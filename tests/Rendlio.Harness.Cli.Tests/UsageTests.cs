@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -21,6 +22,10 @@ public sealed class UsageTests
         "competitors",
         "export-benchmarks",
     ];
+
+    /// <summary>Number words as README §2 spells them, over the range a verb count can take.</summary>
+    private static readonly string[] Cardinals =
+        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
     /// <summary>The same nine, one per theory case.</summary>
     public static TheoryData<string> Fs13Verbs
@@ -120,6 +125,87 @@ public sealed class UsageTests
             .ShouldBe(
                 ["validate", "intake", "coverage", "oracle-export", "rebaseline", "score", "competitors"],
                 ignoreOrder: false);
+    }
+
+    [Fact]
+    public void The_projects_readme_states_the_same_verb_table_this_build_carries()
+    {
+        // `tests/Rendlio.Harness.Cli/README.md` §2 is the table an operator reads before typing
+        // anything, and it is a public file. Nothing else in the tree compares it with `Verbs.All`,
+        // so a verb that gained an implementation — as `competitors` just did — could leave the
+        // document saying it exits 2, which is worse than silence: it reads as a decision.
+        //
+        // Both halves are read back. The rows, because a verb missing from the table is a verb an
+        // operator does not know exists; and the two cardinals of the sentence above it, because a
+        // number in prose has nothing behind it unless something counts the thing it claims.
+        // §2 alone: §10's runbook has a table of `harness competitors` invocations whose rows begin
+        // the same way, and a sweep of the whole file reads three of them as verbs.
+        string readme = Section(
+            File.ReadAllText(Path.Combine(TestCorpus.RepoRoot, "tests", "Rendlio.Harness.Cli", "README.md")),
+            "## 2. Verbs");
+
+        (string Verb, string Status)[] rows =
+        [
+            .. readme
+                .Split('\n')
+                .Where(line => line.StartsWith("| `harness ", StringComparison.Ordinal))
+                .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
+                .Select(cells => (Verb: cells[1].Split(' ')[1].TrimEnd('`'), Status: cells[2])),
+        ];
+
+        rows.Select(row => row.Verb).Order(StringComparer.Ordinal)
+            .ShouldBe(
+                Verbs.All.Select(verb => verb.Name).Order(StringComparer.Ordinal),
+                ignoreOrder: false,
+                "README §2's table must carry every FS-13 §7 verb and no others");
+
+        foreach ((string verb, string status) in rows)
+        {
+            bool documented = status.StartsWith("implemented", StringComparison.Ordinal);
+            status.StartsWith(documented ? "implemented" : "routes", StringComparison.Ordinal).ShouldBeTrue(
+                "'" + verb + "' has a status this row cannot read: " + status);
+
+            documented.ShouldBe(
+                Verbs.All.Single(row => string.Equals(row.Name, verb, StringComparison.Ordinal)).Implemented,
+                "README §2 and Verbs.All disagree about 'harness " + verb + "'");
+        }
+
+        int implemented = rows.Count(row => row.Status.StartsWith("implemented", StringComparison.Ordinal));
+        Match stated = new Regex(
+            @"All (?<all>[A-Za-z]+) verbs of FS-13 §7 parse and route\. (?<done>[A-Za-z]+) are"
+                + @" implemented; the other (?<routed>[A-Za-z]+) exit `2`",
+            RegexOptions.None)
+            .Match(readme);
+
+        stated.Success.ShouldBeTrue(
+            "README §2 no longer states its counts in the form this row reads them back");
+
+        // Case-insensitively, because one of the three words starts a sentence and the other two do
+        // not; which of them is capitalised is the prose's business and not this row's.
+        static void Same(Match match, string group, string expected) =>
+            string.Equals(match.Groups[group].Value, expected, StringComparison.OrdinalIgnoreCase)
+                .ShouldBeTrue(
+                    "README §2 says '" + match.Groups[group].Value + "' " + group + " verbs; the table"
+                        + " has '" + expected + "'");
+
+        Same(stated, "all", Cardinals[rows.Length]);
+        Same(stated, "done", Cardinals[implemented]);
+        Same(stated, "routed", Cardinals[rows.Length - implemented]);
+    }
+
+    /// <summary>One markdown section of a document: its heading, down to the next one of any level.</summary>
+    /// <remarks>
+    /// Self-checking on the heading, so a renamed or renumbered section reddens rather than
+    /// silently handing back an empty string for the assertions above to pass over.
+    /// </remarks>
+    private static string Section(string document, string heading)
+    {
+        int start = document.IndexOf(heading, StringComparison.Ordinal);
+        start.ShouldBeGreaterThan(-1, "the document no longer carries the heading '" + heading + "'");
+
+        int end = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
+
+        return end < 0 ? document[start..] : document[start..end];
     }
 
     [Fact]

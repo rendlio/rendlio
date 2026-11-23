@@ -129,6 +129,29 @@ public sealed class DeterminismTests
         SameUnder(culture, () => corpus.Sweep("--report", corpus.ReportPath), corpus);
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void A_competitors_run_is_the_same_under_any_culture(string culture)
+    {
+        // The sixth verb surface, answering for itself like the four above. What it answers over the
+        // committed tree is FS-13 §6.4's refusal — `tools/competitors.lock.json` pins nothing while
+        // OPEN-6 is open — and that refusal names a file, a competitor and an FS row, so it is the
+        // output every machine has. Over a corpus it would also write a score.json; that half is
+        // `CompetitorVerbTests.A_competitor_leg_is_the_same_under_any_culture`, which needs a
+        // synthetic tree and a fake adapter and so cannot be driven from here.
+        ToolRun invariant = WithCulture(CultureInfo.InvariantCulture, Competitors);
+        ToolRun localised = WithCulture(CultureInfo.GetCultureInfo(culture), Competitors);
+
+        localised.ExitCode.ShouldBe(invariant.ExitCode);
+        localised.Stdout.ShouldBe(invariant.Stdout);
+        localised.Stderr.ShouldBe(invariant.Stderr);
+    }
+
+    /// <summary>The committed tree's <c>harness competitors</c>, which has no corpus to be given.</summary>
+    private static ToolRun Competitors() =>
+        TestCorpus.Run("competitors", "--repo-root", TestCorpus.RepoRoot);
+
     /// <summary>
     /// Runs one invocation twice — invariant, then localised — and requires every byte of both
     /// channels, the exit code and the written artefact to agree.

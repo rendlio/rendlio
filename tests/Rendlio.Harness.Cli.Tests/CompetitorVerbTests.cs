@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Rendlio.Harness.Cli.Tests;
@@ -433,9 +434,264 @@ public sealed class CompetitorVerbTests
         repo.Renders.ShouldBe(2);
     }
 
+    [Fact]
+    public async Task A_repository_carrying_no_manifest_at_all_is_an_infrastructure_error()
+    {
+        // The manifest is committed, so its absence is not an operator's typo — it is a checkout
+        // that is not this repository. The read has to say so rather than throw, because the verb's
+        // whole first act is to ask a file whether it may run anything.
+        using SyntheticRepo repo = Repo();
+
+        (int exit, string stdout, string stderr) = await Run(repo, Fake, adapters: null);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain(CompetitorLockReader.RelativePath);
+        stderr.ShouldContain("cannot be read");
+        repo.Renders.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(Fake)]
+    [InlineData("not-pinned")]
+    public async Task A_refusal_never_asks_where_the_corpus_is(string? name)
+    {
+        // The manifest is read BEFORE the corpus root, and that ordering is the verb's own design
+        // (FS-13 §7's amendment): a corpus root is a local checkout, so on a machine without one
+        // "no corpus" would be the only thing this verb ever said — hiding the refusal that is the
+        // point of it. Asserted through a resolver that counts, because the committed-manifest rows
+        // above can only show the ordering on a machine that happens to have no corpus tree.
+        using SyntheticRepo repo = Repo();
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
+
+        int asked = 0;
+
+        (int exit, string stdout, _) = await Run(
+            repo,
+            name,
+            adapters: null,
+            corpus: () =>
+            {
+                asked++;
+                return (repo.CorpusRoot, "corpus");
+            });
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        asked.ShouldBe(0, "the manifest answers whether anything may run, and it answered no");
+    }
+
+    [Fact]
+    public async Task A_run_whose_corpus_cannot_be_resolved_renders_nothing_and_writes_no_verdict()
+    {
+        // The other side of that ordering: a pin resolved and an adapter built is still not a run,
+        // because the corpus is what would be measured. The resolver has already said why on stderr
+        // — this verb adds no second sentence — so what this row holds is that nothing was rendered
+        // and that stdout carries no line at all, not even the leg's own pin echo.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
+
+        (int exit, string stdout, _) = await Run(
+            repo,
+            Fake,
+            (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion),
+            corpus: () => null);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty("a run that measured no corpus file has nothing to echo and nothing to judge");
+        repo.Renders.ShouldBe(0);
+        Directory.Exists(Path.Combine(repo.Root, "runs")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_already_cancelled_token_stops_the_run_before_an_adapter_is_built()
+    {
+        // FS-13 §6 rule 3's check is a process launch per pinned competitor and a leg is a corpus
+        // sweep, so the token is threaded into both. Cancelled before the call, nothing may be
+        // constructed at all: the first thing a cancelled sweep must not do is ask a competitor
+        // build to identify itself.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        var built = new List<CandidateRenderOptions?>();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => Run(
+                repo,
+                Fake,
+                (pin, render) =>
+                {
+                    built.Add(render);
+                    return new FakeCompetitor(repo, pin, render, PinnedVersion);
+                },
+                ct: cancelled.Token));
+
+        built.ShouldBeEmpty("not even the start-up probe may be constructed under a cancelled token");
+        repo.Renders.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_sweep_cancelled_inside_one_leg_does_not_start_the_next_one()
+    {
+        // Two pins, cancelled while the first is converting its only corpus file. The second leg is
+        // a whole corpus sweep of its own, and starting one after the run was cancelled would put a
+        // benchmark figure in runs/ that nobody waited for.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion), Pin("second-fake", "1.0.0")));
+
+        using var cancelling = new CancellationTokenSource();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => Run(
+                repo,
+                name: null,
+                (pin, render) => new FakeCompetitor(
+                    repo,
+                    pin,
+                    render,
+                    pin.Version,
+                    onConvert: cancelling.Cancel),
+                ct: cancelling.Token));
+
+        repo.Renders.ShouldBe(1, "the second leg must not render after the run was cancelled");
+    }
+
+    [Fact]
+    public async Task Two_pins_at_one_version_write_into_one_directory_which_is_open_28s_answer()
+    {
+        // FS-13 OPEN-28, as the row's documented fallback has it: §1.2 keys runs/ on
+        // <engineVersion>/<profile>/<id>/, no directory is invented for a second engine, and two
+        // competitors pinned at one version therefore share one. This row is what makes that a
+        // recorded decision rather than a surprise — the last leg's document is the one on disk,
+        // and what tells the two apart in the log is the pin line each leg writes before its own
+        // verdict lines. A future amendment to §1.2's layout moves this row with it.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion), Pin("second-fake", PinnedVersion)));
+
+        (int exit, string stdout, string stderr) = await Run(
+            repo, name: null, (pin, render) => new FakeCompetitor(repo, pin, render, pin.Version));
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        repo.Renders.ShouldBe(2);
+
+        stdout.ShouldContain(Fake + " " + PinnedVersion);
+        stdout.ShouldContain("second-fake " + PinnedVersion);
+
+        using var parsed = JsonDocument.Parse(repo.Read(PinnedVersion, Id, ScoreDocument.FileName));
+        parsed.RootElement.GetProperty("engine").GetProperty("name").GetString().ShouldBe(
+            "second-fake",
+            "the second leg wrote over the first, which is what OPEN-28 records and mitigates on stdout");
+    }
+
+    [Fact]
+    public async Task Two_runs_of_one_leg_write_the_same_bytes()
+    {
+        // Determinism is a product feature (FS-00 §3 R4) and a benchmark is the one place a run that
+        // differed from itself would be read as a difference between engines. The document as well
+        // as the console: §5's scoreboard is built from these files.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
+
+        (int first, string firstStdout, string firstStderr) = await Run(
+            repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion));
+        byte[] firstDocument = File.ReadAllBytes(repo.RunFile(PinnedVersion, Id, ScoreDocument.FileName));
+
+        (int second, string secondStdout, string secondStderr) = await Run(
+            repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion));
+
+        second.ShouldBe(first, secondStderr);
+        secondStdout.ShouldBe(firstStdout);
+        secondStderr.ShouldBe(firstStderr);
+        File.ReadAllBytes(repo.RunFile(PinnedVersion, Id, ScoreDocument.FileName)).ShouldBe(firstDocument);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void A_competitor_leg_is_the_same_under_any_culture(string culture)
+    {
+        // `DeterminismTests` holds this for the four verbs it can drive through the tool binary and
+        // says why each surface answers for itself rather than inheriting an answer: each formats
+        // counts of its own into a verdict and into an artefact another gate consumes. A competitor
+        // leg formats a whole score.json, and de-DE is what a number written without an invariant
+        // culture would show; tr-TR is what a comparison that stopped being ordinal would show.
+        //
+        // Driven synchronously — `.GetAwaiter().GetResult()`, which is how `Program.Competitors`
+        // invokes it — because `CultureInfo.CurrentCulture` is the calling thread's and awaiting
+        // inside a culture scope is not a promise about a continuation's thread.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
+
+        (int Exit, string Stdout, string Stderr) invariant = WithCulture(
+            CultureInfo.InvariantCulture,
+            () => Run(repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion))
+                .GetAwaiter()
+                .GetResult());
+        byte[] invariantDocument = File.ReadAllBytes(repo.RunFile(PinnedVersion, Id, ScoreDocument.FileName));
+
+        (int Exit, string Stdout, string Stderr) localised = WithCulture(
+            CultureInfo.GetCultureInfo(culture),
+            () => Run(repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion))
+                .GetAwaiter()
+                .GetResult());
+
+        localised.Exit.ShouldBe(invariant.Exit, localised.Stderr);
+        localised.Stdout.ShouldBe(invariant.Stdout);
+        localised.Stderr.ShouldBe(invariant.Stderr);
+        File.ReadAllBytes(repo.RunFile(PinnedVersion, Id, ScoreDocument.FileName)).ShouldBe(invariantDocument);
+    }
+
+    [Fact]
+    public async Task A_name_that_matches_a_pin_only_after_a_case_fold_is_not_that_pin()
+    {
+        // `--name` selects the row a figure will be attributed to, so the match is ordinal: a
+        // manifest that pinned `fake-i` has not pinned `FAKE-I`, on a Turkish runner or anywhere
+        // else. The two names below differ only in the case of the letter whose casing rules move
+        // between cultures, which is the one shape a case-insensitive match would treat as one row
+        // in some places and two in others.
+        using SyntheticRepo repo = Repo();
+        repo.WriteCompetitorLock(Manifest(Pin("fake-i", PinnedVersion)));
+
+        (int exit, string stdout, string stderr) = await Run(repo, "FAKE-I", adapters: null);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("pins no competitor called 'FAKE-I'");
+        stderr.ShouldContain("Pinned: fake-i.");
+    }
+
     /// <summary>A synthetic repository under the profile FS-13 §6 rule 5 fixes competitor runs to.</summary>
     private static SyntheticRepo Repo(bool signed = true) =>
         new(signed, profile: CompetitorRun.Profile);
+
+    /// <summary>Runs one invocation with the current culture forced, and restores it.</summary>
+    /// <remarks><c>DeterminismTests</c> holds the same helper for the verbs it drives.</remarks>
+    private static T WithCulture<T>(CultureInfo culture, Func<T> run)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        CultureInfo previousUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.CurrentUICulture = culture;
+            return run();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+            CultureInfo.CurrentUICulture = previousUi;
+        }
+    }
 
     /// <summary>Runs the verb over one synthetic repository.</summary>
     /// <remarks>
@@ -446,7 +702,9 @@ public sealed class CompetitorVerbTests
     private static async Task<(int Exit, string Stdout, string Stderr)> Run(
         SyntheticRepo repo,
         string? name,
-        Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter?>? adapters)
+        Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter?>? adapters,
+        Func<(string Root, string Name)?>? corpus = null,
+        CancellationToken ct = default)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -454,11 +712,12 @@ public sealed class CompetitorVerbTests
         int exit = await CompetitorRun.ExecuteAsync(
             repo.Root,
             repo.Config(),
-            () => (repo.CorpusRoot, "corpus"),
+            corpus ?? (() => (repo.CorpusRoot, "corpus")),
             new CompetitorRun.Options(name),
             stdout,
             stderr,
-            adapters);
+            adapters,
+            ct);
 
         return (exit, SyntheticRepo.Normalise(stdout), SyntheticRepo.Normalise(stderr));
     }
@@ -501,7 +760,8 @@ public sealed class CompetitorVerbTests
         string? name = null,
         string? version = null,
         List<string>? observed = null,
-        bool broken = false)
+        bool broken = false,
+        Action? onConvert = null)
         : ICompetitorAdapter
     {
         public string Name => name ?? pin.Name;
@@ -522,6 +782,10 @@ public sealed class CompetitorVerbTests
         {
             observed?.Add("convert");
             repo.CountRender();
+
+            // A conversion is where a real adapter spends a run's wall-clock, so it is where a
+            // cancellation lands in practice; `onConvert` is how a row makes one happen there.
+            onConvert?.Invoke();
 
             // `broken` writes a document step 2 cannot rasterise, which is the cheapest way to make
             // one leg of a sweep fail its gate while another passes. The exit code stays 0: a
