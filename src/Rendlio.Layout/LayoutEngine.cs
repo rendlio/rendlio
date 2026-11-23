@@ -210,62 +210,9 @@ public sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(report);
 
-        // FS-12 §5's two layout caps are workbook totals — §6.4 concatenates every sheet's areas into
-        // one document — so each budget is one per call, not one per sheet and not one per engine: an
-        // engine is built once per conversion, and this call is the conversion.
-        var pageBudget = PageBudget.For(_inputs.Limits);
-        var gridBudget = GridBudget.For(_inputs.Limits);
-
-        // §3.2's measurement, for the whole call: it holds a shaper of its own (AutoHeightCells says
-        // why) and that shaper holds HarfBuzz faces, so it is disposed on the way out however this
-        // returns — including on the ResourceLimitException FS-12 §5's two caps throw from pass 1.
-        using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
-
         // Pass 1: §4–§6 over the selection.
-        List<SheetPages> paginated = [];
-        List<SheetPageMap> maps = [];
-        foreach (Sheet sheet in model.Sheets)
-        {
-            // FS-10's default selection: visible sheets, in workbook order. A hidden sheet is not in
-            // the run at all, so it has no page map — FS-09's sheets[] lists what was considered.
-            if (sheet.Visibility != SheetVisibility.Visible)
-            {
-                continue;
-            }
-
-            // FS-10's --sheets, applied to those candidates and to nothing else — FS-10 OPEN-18(a).
-            // Exact and case-sensitive per FS-10 §2, and asked of the sheet rather than of the list
-            // so that §4.3's workbook order survives a selection written in any order, which is the
-            // same row's (b) and not a ruling this line is free to take.
-            if (options.Sheets is { } selection && !selection.Contains(sheet.Name, StringComparer.Ordinal))
-            {
-                continue;
-            }
-
-            SheetPages paginatedSheet = SheetPaginator.Paginate(
-                sheet,
-                model.DefinedNames,
-                _inputs.Styles,
-                Facets(sheet, model.DateSystem, report),
-                _inputs.NormalFace,
-                _inputs.NormalSizePt,
-                report,
-                pageBudget,
-                gridBudget,
-                autoHeightCells);
-
-            // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
-            // exists — including for a worksheet that prints none, which asked all the same, so it is
-            // charged here in pass 1 rather than in the pass that walks pages. A chartsheet never
-            // reaches §5 (§4.3) and so has no resolved flag to have asked with.
-            if (paginatedSheet.Setup is { } headingsSetup)
-            {
-                PrintHeadings.Report(sheet, headingsSetup, report);
-            }
-
-            paginated.Add(paginatedSheet);
-            maps.Add(paginatedSheet.Map);
-        }
+        List<SheetPages> paginated = Paginate(model, options, report);
+        List<SheetPageMap> maps = [.. paginated.Select(static sheet => sheet.Map)];
 
         // Pass 2: §11.3's numbering over the whole job, then §12 per page.
         int physicalTotal = paginated.Sum(static sheet => sheet.PageCount);
@@ -379,6 +326,145 @@ public sealed class LayoutEngine : ILayoutEngine
             pages);
 
         return new LayoutResult(document, maps);
+    }
+
+    /// <summary>
+    /// FS-03 §13's probe mode: what §4–§6 decided about a workbook, without emitting an IR and
+    /// without a report — the grid metrics and the per-page slices and placement FS-13 §3 step 4 maps
+    /// a cell range through to per-page rectangles.
+    /// </summary>
+    /// <param name="model">The workbook model, as <see cref="Layout"/> takes it.</param>
+    /// <param name="options">
+    /// The options, as <see cref="Layout"/> takes them. The same (model, options) that produced a
+    /// document produce the pages of that document here, in the same order — see
+    /// <see cref="ProbePage.PageNumber"/>.
+    /// </param>
+    /// <returns>One record per printed page, in emission order.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="Rendlio.Ooxml.ResourceLimitException">
+    /// The workbook passes one of FS-12 §5's two layout-stage caps, exactly as <see cref="Layout"/>
+    /// describes: a probe run is charged the same budgets by the same code, so a workbook a
+    /// conversion refuses is a workbook a probe refuses.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <b>No report parameter, and that is the load-bearing part of the signature.</b> The consumer
+    /// FS-13 §3 step 4 names is the harness, whose tool project may not bind a compat-report type at
+    /// all — the HRN diagnostic namespace sits outside the engine's W-ranges precisely so a
+    /// measuring apparatus cannot write into a customer's report, and
+    /// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> asserts it over the emitted
+    /// assembly references. So a probe that threaded a <see cref="ReportBuilder"/> in would not be
+    /// reachable from the only project that can host the call.
+    /// </para>
+    /// <para>
+    /// <b>What that costs, and why it is safe here.</b> §4–§6 decide deviations as they go and FS-00
+    /// §3 R2 has them written at the moment of decision, so pagination cannot run with nowhere to put
+    /// them: this composes a builder of its own over <see cref="LayoutWarnings.Messages"/> and drops
+    /// it. Nothing is thereby unreported — FS-13 §3 step 1 renders the same workbook through the CLI
+    /// with compat-report emission on, and that run publishes every entry this one discards, over the
+    /// same options. The probe is a second reading of a document the harness already has the report
+    /// for; it is not a conversion, and it must never be used as one. That is also why it is a method
+    /// on this class rather than a second member of <see cref="ILayoutEngine"/>: §13's interface is
+    /// the conversion seam and stays one member wide.
+    /// </para>
+    /// <para>
+    /// <b>It runs the engine's own pass 1</b> — <see cref="Paginate"/>, the same method
+    /// <see cref="Layout"/> calls, over the same <see cref="LayoutInputs"/> — so the grid metrics are
+    /// the ones the document was drawn from and the page boundaries are the ones it was cut at. What
+    /// it leaves out is pass 2: no header is composed, no cell is shaped into a glyph run, no page is
+    /// assembled. That is FS-13 §3 step 4's "probe mode, no rendering".
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<ProbePage> Probe(WorkbookModel model, RenderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(options);
+
+        // The table every code path below can raise into: FS-03's own, FS-04's for §4.2(d)'s
+        // evaluation, FS-06's for the faces §3.2's measurement resolves, and FS-02's for the format
+        // codes that measurement formats. A builder short of one of them does not drop the entry —
+        // WarningMessageTable.Format throws for a code it has no template for — so a probe over a
+        // workbook that diagnoses anything would end in an ArgumentException naming no rule.
+        var report = new ReportBuilder(
+            LayoutWarnings.Messages
+                .Combine(CfWarnings.Messages)
+                .Combine(TextWarnings.Messages)
+                .Combine(NumberFormatMessages.Messages));
+
+        return LayoutProbe.Pages(Paginate(model, options, report));
+    }
+
+    /// <summary>
+    /// Pass 1 — §4–§6 over FS-10's selection, charging FS-12 §5's two caps — for the conversion and
+    /// for the probe alike.
+    /// </summary>
+    /// <param name="model">The workbook model.</param>
+    /// <param name="options">The options, whose <see cref="RenderOptions.Sheets"/> narrows the selection.</param>
+    /// <param name="report">The accumulator §4–§6's decisions are written to.</param>
+    /// <returns>One entry per sheet the run considered, in FS-10's order.</returns>
+    /// <remarks>
+    /// <b>One walk, because two would be free to disagree.</b> <see cref="Probe"/> publishes a page
+    /// number that is the IR's page index plus one, which holds only while the two paths select the
+    /// same sheets, paginate them with the same inputs and visit them in the same order. Sharing the
+    /// pass is what makes that a property of the code rather than of two comments agreeing.
+    /// </remarks>
+    private List<SheetPages> Paginate(WorkbookModel model, RenderOptions options, ReportBuilder report)
+    {
+        // FS-12 §5's two layout caps are workbook totals — §6.4 concatenates every sheet's areas into
+        // one document — so each budget is one per call, not one per sheet and not one per engine: an
+        // engine is built once per conversion, and this call is the conversion.
+        var pageBudget = PageBudget.For(_inputs.Limits);
+        var gridBudget = GridBudget.For(_inputs.Limits);
+
+        // §3.2's measurement, for the whole pass: it holds a shaper of its own (AutoHeightCells says
+        // why) and that shaper holds HarfBuzz faces, so it is disposed on the way out however this
+        // returns — including on the ResourceLimitException FS-12 §5's two caps throw from here.
+        using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
+
+        List<SheetPages> paginated = [];
+        foreach (Sheet sheet in model.Sheets)
+        {
+            // FS-10's default selection: visible sheets, in workbook order. A hidden sheet is not in
+            // the run at all, so it has no page map — FS-09's sheets[] lists what was considered.
+            if (sheet.Visibility != SheetVisibility.Visible)
+            {
+                continue;
+            }
+
+            // FS-10's --sheets, applied to those candidates and to nothing else — FS-10 OPEN-18(a).
+            // Exact and case-sensitive per FS-10 §2, and asked of the sheet rather than of the list
+            // so that §4.3's workbook order survives a selection written in any order, which is the
+            // same row's (b) and not a ruling this line is free to take.
+            if (options.Sheets is { } selection && !selection.Contains(sheet.Name, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            SheetPages paginatedSheet = SheetPaginator.Paginate(
+                sheet,
+                model.DefinedNames,
+                _inputs.Styles,
+                Facets(sheet, model.DateSystem, report),
+                _inputs.NormalFace,
+                _inputs.NormalSizePt,
+                report,
+                pageBudget,
+                gridBudget,
+                autoHeightCells);
+
+            // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
+            // exists — including for a worksheet that prints none, which asked all the same, so it is
+            // charged here in pass 1 rather than in the pass that walks pages. A chartsheet never
+            // reaches §5 (§4.3) and so has no resolved flag to have asked with.
+            if (paginatedSheet.Setup is { } headingsSetup)
+            {
+                PrintHeadings.Report(sheet, headingsSetup, report);
+            }
+
+            paginated.Add(paginatedSheet);
+        }
+
+        return paginated;
     }
 
     /// <summary>§4.2(d)'s seam for one sheet: FS-04's evaluation where the sheet states rules, the fixed point where it states none.</summary>

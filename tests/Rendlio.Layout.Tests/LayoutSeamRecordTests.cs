@@ -22,7 +22,7 @@ public sealed class LayoutSeamRecordTests
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
     /// <summary>
-    /// Every record this assembly exports, with a canonical argument vector — §13's eight, the ones
+    /// Every record this assembly exports, with a canonical argument vector — §13's nine, the ones
     /// FS-04's evaluation module publishes into the same assembly (§3's warning row and per-run
     /// context, §5's three plans, §6's claim and composed format, and §7's emitted pair).
     /// The vectors are written
@@ -40,6 +40,24 @@ public sealed class LayoutSeamRecordTests
         (typeof(SheetPageMap), [4, "Sheet1", true, 9]),
         (typeof(HeaderFooterSpec),
             ["oh", "of", "eh", "ef", "fh", "ff", false, true, true, false]),
+
+        // §13.1's probe record. The two ints differ (a page number is not a sheet index), and so do
+        // all three doubles — a scale of 0.75 and two origins that are neither each other nor a
+        // round number — because a transposed pair inside a same-typed group is what a positional
+        // record makes easy and this sweep exists to catch. The grid and the slice are non-empty
+        // instances rather than the empty ones SheetGrid's own vector uses: Perturb has to be able
+        // to move a member of each, and a grid with no columns has none to move.
+        (typeof(ProbePage),
+        [
+            3,
+            4,
+            "Rows",
+            new SheetGrid([new ColMetric(1, 108.75, false)], [new RowMetric(1, 30.0, false, false)], 48.0, 15.0, 7),
+            new PageSlice(0, 1, 2, 47, 90, 1, 4, true, false),
+            0.75,
+            50.4,
+            54.5,
+        ]),
         (typeof(ResolvedPageSetup),
         [
             595.28,
@@ -830,6 +848,16 @@ public sealed class LayoutSeamRecordTests
         HeaderFooterSpec header => header with { OddHeader = header.OddHeader + "-perturbed" },
         ColMetric[] => new ColMetric[] { new(99, 1.0, true) },
         RowMetric[] => new RowMetric[] { new(99, 1.0, true, true) },
+
+        // §13.1's two carried records. The grid moves in its MDW rather than in one of its two
+        // lists, because SheetGrid's own remarks make those compare by REFERENCE like every
+        // collection member of a C# record — a perturbation that replaced a list with an equal one
+        // would "work" for the wrong reason, and one that replaced it with a different one could
+        // not tell the two apart. MdwPx is a value member and takes part in equality on its own
+        // terms. The slice moves in R1: every member of it is an int, so any of them would do, and
+        // the first body row is the one a consumer keys a page off.
+        SheetGrid grid => grid with { MdwPx = grid.MdwPx + 1 },
+        PageSlice slice => slice with { R1 = slice.R1 + 1 },
         CfRule rule => rule with { Priority = rule.Priority + 1 },
         DataBarSpec bar => bar with { MinLength = bar.MinLength + 1 },
         IconSetSpec icons => icons with { SetName = icons.SetName + "-perturbed" },
