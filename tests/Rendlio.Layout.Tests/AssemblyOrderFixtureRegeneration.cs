@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Rendlio.Model;
 
 namespace Rendlio.Layout.Tests;
@@ -145,5 +148,101 @@ public sealed class AssemblyOrderFixtureRegeneration
         // cell, so §3.2 has nothing to measure it by either.
         sheet.Rows.Select(static row => row.Index1)
             .ShouldNotContain(AssemblyOrderFixtures.UnstatedRow);
+    }
+
+    /// <summary>
+    /// The ledger row's evidence counts the inline strings the committed sheet actually states.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>spec/excel-verdicts.json</c>'s row for this workbook describes the bytes it hash-pins,
+    /// and that description counted <b>six</b> inline-string cells while the sheet has stated seven
+    /// since the fixture was written (RE-1071). Nothing in the tree could catch it:
+    /// <c>fixture-verdicts check</c> validates a row's shape, its <c>sha256</c>, and that an
+    /// evidence string is present and is not the probe's TODO placeholder — never its prose. So the
+    /// count sat wrong and inert beside a hash that was right, which is the one combination no
+    /// existing gate here can see.
+    /// </para>
+    /// <para>
+    /// Both sides are read out of the tree: the count off the committed part, the cardinal out of
+    /// the row. A fixture that legitimately gains a cell therefore passes as soon as the prose
+    /// follows the bytes, and only a half-finished edit reddens — the same shape, and the same
+    /// reason, as <c>Fs04FixtureWiringTests</c>'s citation pins. The count is taken off the
+    /// package rather than off <see cref="AssemblyOrderFixtures"/>'s own <c>Text</c> calls because
+    /// it is the committed bytes the row hash-pins and a reader opens; counting the generator's
+    /// calls would let the two drift together and still agree.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_ledger_row_counts_the_inline_strings_the_committed_sheet_states()
+    {
+        // The row's number is spelled, not written in digits, because its prose is addressed to a
+        // person opening the package beside it. So this reads the word and compares an int.
+        Dictionary<string, int> cardinals = new(StringComparer.Ordinal)
+        {
+            ["one"] = 1,
+            ["two"] = 2,
+            ["three"] = 3,
+            ["four"] = 4,
+            ["five"] = 5,
+            ["six"] = 6,
+            ["seven"] = 7,
+            ["eight"] = 8,
+            ["nine"] = 9,
+            ["ten"] = 10,
+            ["eleven"] = 11,
+            ["twelve"] = 12,
+        };
+
+        string sheet = LayoutFixtureRun.Part(
+            AssemblyOrderFixtures.AssemblyOrder,
+            "xl/worksheets/sheet1.xml");
+        int inSheet = Regex.Count(sheet, @"t=""inlineStr""", RegexOptions.None);
+
+        // Non-vacuous first: a part read from the wrong entry, or a writer that moved its strings
+        // into a sharedStrings table, would leave this at zero and then agree with any prose.
+        inSheet.ShouldBeGreaterThan(0, "the committed sheet states no inline string at all");
+
+        // Every one of them carries its text inline, which is what makes the cardinal a count of
+        // cells a reader can see rather than of type attributes.
+        Regex.Count(sheet, "<is>", RegexOptions.None).ShouldBe(inSheet, "<is> elements");
+
+        Match counted = Regex.Match(
+            LedgerEvidence(AssemblyOrderFixtures.AssemblyOrder),
+            @"(?<cardinal>[A-Za-z]+) inline-string cells",
+            RegexOptions.None);
+        counted.Success.ShouldBeTrue(
+            "the ledger row no longer counts this sheet's inline-string cells — restate the "
+            + "number rather than dropping it, because a stated number is a claim");
+
+        string cardinal = counted.Groups["cardinal"].Value;
+        cardinals.ContainsKey(cardinal)
+            .ShouldBeTrue($"'{cardinal}' is not a cardinal this assertion can read");
+        cardinals[cardinal].ShouldBe(
+            inSheet,
+            "spec/excel-verdicts.json counts '" + cardinal + "' inline-string cells; the committed "
+            + "xl/worksheets/sheet1.xml states "
+            + inSheet.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>The evidence prose of the ledger row naming a fixture's <c>input.xlsx</c>.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The row's evidence pointer.</returns>
+    private static string LedgerEvidence(string fixture)
+    {
+        const string ledger = "spec/excel-verdicts.json";
+
+        string path = "spec/fixtures/" + fixture + "/input.xlsx";
+        using var rows = JsonDocument.Parse(LayoutRepoPaths.Doc(ledger));
+
+        foreach (JsonElement row in rows.RootElement.GetProperty("workbooks").EnumerateArray())
+        {
+            if (string.Equals(row.GetProperty("path").GetString(), path, StringComparison.Ordinal))
+            {
+                return row.GetProperty("evidence").GetString() ?? "";
+            }
+        }
+
+        throw new InvalidOperationException($"{ledger} has no row for '{path}'.");
     }
 }
