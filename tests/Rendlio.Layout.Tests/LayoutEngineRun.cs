@@ -161,26 +161,17 @@ internal static class LayoutEngineRun
     internal static ResolvedFont NormalFace => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
 
     /// <summary>
-    /// The tables a layout run can write to: FS-03's own, FS-04's, which §4.2(d)'s evaluation may
-    /// reach, FS-06's, which §8's cell pass and §11's shaping both reach through the font resolver
-    /// and the shaper on <see cref="TextStage"/>, and FS-02's, which the cell pass reaches through
-    /// the display formatter.
+    /// The five tables a layout run can write to — <see cref="LayoutStageMessages.Messages"/>, which
+    /// is where the list and the reason for each of them now live.
     /// </summary>
     /// <remarks>
-    /// FS-02's is not optional and not defensive: <see cref="CellDisplayFormatter"/> publishes every
-    /// diagnostic the format engine returns, at FS-02 §5's cadence, and its own doc says the report's
-    /// table "must carry <c>NumberFormatMessages.Messages</c>". A builder without it does not drop
-    /// the warning — <c>WarningMessageTable.Format</c> throws for a code it has no template for — so
-    /// a workbook whose format code diagnoses anything would end the layout stage in an
-    /// <see cref="ArgumentException"/>. <c>src/Rendlio.Engine</c>'s own table combines all four for
-    /// the same reason.
-    /// </remarks>
-    /// <remarks>
-    /// <b>One source since RE-1073 review round 1.</b> This used to spell the four-way
-    /// <c>Combine</c> out, and <c>LayoutProbe</c> spelled the same one out again — and both were
-    /// short of FS-01's <c>ParseWarnings</c>, which <c>CfDxfReport</c> raises W2001 from. Two
-    /// spellings of one table is a table a widening can reach one of, so the expression now lives in
-    /// <see cref="LayoutStageMessages"/> and this is a pointer at it.
+    /// <b>One source since RE-1073 review round 1.</b> This used to enumerate four fronts here and
+    /// <c>LayoutProbe</c> spelled the same four out again — and both were short of FS-01's
+    /// <c>ParseWarnings</c>, which <c>CfDxfReport</c> raises W2001 from for a CF <c>dxf</c> whose
+    /// <c>numFmt</c> claims an unresolvable id. Two spellings of one table is a table a widening can
+    /// reach one of, so the expression moved and this is a pointer at it. The enumeration that used
+    /// to be here is deleted rather than corrected: a second list that happens to agree today is the
+    /// thing that was wrong, not the number it stopped at.
     /// </remarks>
     internal static WarningMessageTable Messages => LayoutStageMessages.Messages;
 
