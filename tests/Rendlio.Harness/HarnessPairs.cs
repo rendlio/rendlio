@@ -65,7 +65,7 @@ internal static class HarnessPairs
     /// <summary>
     /// FS-13 §Fixtures row 11. It has no pair: it is a corpus tree for <c>harness validate</c> and
     /// is asserted in <c>tests/Rendlio.Harness.Cli.Tests/FixtureTests.cs</c>. Named here only so the
-    /// manifest test can pin all twelve rows of the table from one list.
+    /// manifest test can pin every row of the table from one list.
     /// </summary>
     internal const string MetaInvalid = "harness-meta-invalid";
 
@@ -76,6 +76,25 @@ internal static class HarnessPairs
     /// here, from the same shared page every pair above is built from.
     /// </summary>
     internal const string RebaselineDrift = "harness-rebaseline-drift";
+
+    /// <summary>FS-13 §Fixtures row 13 — RUBRIC §8 met on a tag beyond the release.</summary>
+    /// <remarks>
+    /// This and the three below have no pair either: their inputs are a prepared <c>meta.yaml</c>
+    /// and a prepared <c>report.json</c> (FS-13 §Fixtures' amendment of 2026-11-22), and they are
+    /// asserted in <c>tests/Rendlio.Harness.Cli.Tests/HonestFlaggingFixtureTests.cs</c>, which is
+    /// where the sidecar reader and the registry both are. Named here for the same reason
+    /// <see cref="MetaInvalid"/> is: the table's rows are pinned from one list.
+    /// </remarks>
+    internal const string HonestyPass = "harness-honesty-pass";
+
+    /// <summary>FS-13 §Fixtures row 14 — RUBRIC §8's absent entry.</summary>
+    internal const string HonestyMiss = "harness-honesty-miss";
+
+    /// <summary>FS-13 §Fixtures row 15 — RUBRIC §8's excluded status.</summary>
+    internal const string HonestyRendered = "harness-honesty-rendered";
+
+    /// <summary>FS-13 §Fixtures row 16 — RUBRIC §8's <c>ofl-only</c> clause.</summary>
+    internal const string HonestySubstitution = "harness-honesty-substitution";
 
     /// <summary>The fixture area these all live under.</summary>
     internal const string Area = "HARNESS";
@@ -99,6 +118,11 @@ internal static class HarnessPairs
     /// suite.
     /// </summary>
     internal const string RebaselineFragmentFileName = "expected.review.json";
+    /// <summary>The prepared compat report a RUBRIC §8 row is evaluated against.</summary>
+    internal const string ReportFileName = "report.json";
+
+    /// <summary>The expected RUBRIC §8 outcome beside a honesty row's two documents.</summary>
+    internal const string HonestyFragmentFileName = "expected.honesty.json";
 
     /// <summary>Media-box width, points.</summary>
     internal const double PageWidthPt = 612.0;
@@ -182,10 +206,23 @@ internal static class HarnessPairs
     ];
 
     /// <summary>
-    /// All twelve rows of FS-13 §Fixtures, in the FS's order — the ten pairs above and the two rows
+    /// The four rows that exercise RUBRIC §8, in the order FS-13 §Fixtures lists them. None of them
+    /// is a pair.
+    /// </summary>
+    internal static IReadOnlyList<string> Honesty { get; } =
+    [
+        HonestyPass,
+        HonestyMiss,
+        HonestyRendered,
+        HonestySubstitution,
+    ];
+
+    /// <summary>
+    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the six rows
     /// that are not pairs.
     /// </summary>
-    internal static IReadOnlyList<string> AllRows { get; } = [.. All, MetaInvalid, RebaselineDrift];
+    internal static IReadOnlyList<string> AllRows { get; } =
+        [.. All, MetaInvalid, RebaselineDrift, .. Honesty];
 
     /// <summary>The mean of the stripe field: 50 % coverage of black on white.</summary>
     internal static MinimalPdfColour StripeFieldMean { get; } = new(128, 128, 128);

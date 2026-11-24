@@ -163,6 +163,7 @@ internal sealed class TestRepo : IDisposable
           runs: runs
           fonts: fonts
         referenceDate: 2000-01-01
+        release: M1
         rubric:
           version: 1.0.0
           signedDate: null

@@ -23,6 +23,7 @@ public sealed class FontProfileSelectionTests
         profiles.Length == 0 ? FontProfile.All : profiles,
         new HarnessPaths("corpus", "oracle", "runs", "fonts"),
         Reference,
+        HarnessConfigReader.KnownReleases[0],
         new RubricAttestation("1.0.0", null));
 
     /// <summary>A throwaway tree with a repo marker and one profile in the committed shape.</summary>

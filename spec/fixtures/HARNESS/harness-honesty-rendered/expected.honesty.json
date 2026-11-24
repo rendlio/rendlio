@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-honesty-rendered",
+  "exercises": "RUBRIC §8's excluded status",
+  "release": "M1",
+  "fontProfile": "ms-fonts",
+  "obligations": ["F-STY-fills-gradient"],
+  "misses": ["F-STY-fills-gradient"],
+  "passes": false,
+  "counted": true
+}

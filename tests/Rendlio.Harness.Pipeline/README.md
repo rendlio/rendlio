@@ -168,7 +168,7 @@ pairs and by PDFs `MinimalPdf` writes, and `tests/Rendlio.Harness/README.md` §6
 hand-worked SSIM derivations they assert, because re-deriving a literal is a reader's business with
 the suite rather than with the library.
 
-## 6. The two shared readers this lift made single
+## 6. The shared readers this lift made single
 
 Both existed twice before, held equal by tests that read the other copy, because neither project
 could reference the other:
@@ -181,6 +181,10 @@ could reference the other:
 `HarnessRepoPaths` is the third: the repo-root walk is here, because `RendlioSheetsCli` needs the
 same root to locate the built CLI, and `tests/Rendlio.Harness/HarnessFixturePaths.cs` is the fixture
 half that reads it from here. One walk in the family.
+
+`CompatReportFacts` (§16) is the fourth, and the only one that was never two *projects*: the
+compat-report parse lived inline in `RendlioSheetsCliAdapter` for step 5e's substitutions, and
+RUBRIC §8 needed the same document's `features[]`. One reader answers both.
 
 ## 7. Step 2, and the one pixel FS-13 does not account for
 
@@ -824,7 +828,44 @@ directory of that name cannot buy it, and `spec/fixtures/HARNESSED/` is not `spe
 It is a property of the whole input list, not of each entry: nine fixtures and one corpus file is a
 corpus scoring result.
 
-## 16. Definition of done for a change here
+## 16. RUBRIC §8 — the honest-flagging evaluator, and the compat-report reader under it
+
+`HonestFlagging` is the second criterion of the M1 engine-alpha gate, and it is deliberately **not**
+a step of §3: §3 measures a render against an oracle, and §8 measures a *report* against a corpus
+file's own tags. `harness score` runs it after step 6 (FS-13 §3.1's amendment of 2026-11-22); this
+project owns the rule, and the verb owns the two inputs the rule cannot fetch for itself.
+
+- **`Beyond(release, milestoneOrder)`** derives the milestone set *O(f)* is selected by. Both
+  arguments come from the caller — the vocabulary is `spec/features.yaml`'s and `gen-features` is
+  its gate, and this project references nothing — so a hard-coded token list here would be right for
+  exactly one release and would go silently wrong the day the `release` pin moves. `OUT` is added by
+  name and not by position, because RUBRIC §8's "or OUT" is a clause of its own.
+- **`Select(tags, milestoneOf, beyond)`** returns *O(f)* **and** the tags no registry entry
+  declares, separately. An unregistered tag has no milestone, so it is neither inside the set nor
+  outside it; returning it is what lets the verb raise FS-13 §1.3 rule 3's `HRN006` instead of
+  letting one typo delete a file's whole obligation.
+- **`Evaluate(id, obligations, report, profile)`** applies §8's three conditions per obligation, and
+  its `ofl-only` clause once. A **null** report is `Evaluated: false` — §8's subject is "the compat
+  report produced for *f*", and a file whose run wrote none has no subject, which is a different
+  state from a report that declared nothing. `HonestFlaggingAggregate` counts the population §8's
+  corpus-level sentence names and FS-13 §5.2 publishes; an empty population has **no** percentage.
+- **What the `ofl-only` clause is measured against is FS-13 `OPEN-30`.** The implemented fallback is
+  `fonts.missing` ⊆ `fonts.substitutions[].requested`, grounded in FS-06 §1's reporting contract; a
+  substitution that left no trace in the report at all is invisible to every reader of that report,
+  and the row says so.
+
+`CompatReportFacts` is the reader under it, and it is the **third** shared reader this project owns
+(§6): `RendlioSheetsCliAdapter` used to parse `fonts.substitutions` inline for step 5e, and now
+delegates, so one parser answers both RUBRIC rules. It reads three lists and not FS-09 §2's whole
+shape — the compat report is the engine's public contract and `schemas/compat-report.v1.schema.json`
+is its source of truth, so a second full model here would be a second declaration of a schema this
+project does not own. `Read` answers **null** for a document that will not parse and
+`CompatReportFacts.Empty` for one that declared nothing, for the reason above. `FeatureStatuses`
+holds FS-09 §3's four tokens as data, because the enum that names them lives in `src/Rendlio.Report`
+and §4 forbids the edge; `tests/Rendlio.Harness.Cli.Tests/HonestFlaggingFixtureTests` is where the
+four are held against both that enum and FS-09 §3's own table.
+
+## 17. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

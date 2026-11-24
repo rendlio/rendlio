@@ -87,8 +87,14 @@ public class Fs07DoubleRunGateTests
     /// Every top-level key <see cref="HarnessConfig"/> declares today — the whole set, not a
     /// selection. FS-13 §1.2 annotates the file with the same list in prose.
     /// </summary>
+    /// <remarks>
+    /// <c>release</c> joined the set in RE-640: RUBRIC §8's release under test, which decides which
+    /// of a corpus file's tags its compat report has to have flagged. It is not the corpus sample —
+    /// it names a milestone, not a set of files — which is what the assertion below asks of any key
+    /// added here.
+    /// </remarks>
     private static readonly string[] ConfigPins =
-        ["version", "oracle", "fontProfiles", "paths", "referenceDate", "rubric"];
+        ["version", "oracle", "fontProfiles", "paths", "referenceDate", "release", "rubric"];
 
     /// <summary>
     /// What a corpus subset would be called: FS-07 §8 says <em>sample</em> and RE-906's task description said

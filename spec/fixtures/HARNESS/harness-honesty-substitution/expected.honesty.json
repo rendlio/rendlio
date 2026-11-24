@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-honesty-substitution",
+  "exercises": "RUBRIC §8's `ofl-only` clause",
+  "release": "M1",
+  "fontProfile": "ofl-only",
+  "obligations": ["F-STY-fills-gradient"],
+  "misses": ["fonts.substitutions[requested=Aptos Narrow]"],
+  "passes": false,
+  "counted": true
+}

@@ -140,6 +140,68 @@ public sealed class ConfigTests
     }
 
     [Fact]
+    public void The_release_under_test_is_the_gate_rubric_7_computes_its_denominator_for()
+    {
+        // RUBRIC §7 opens "For the M1 engine-alpha gate (G1)" and §7.1 defines M1's committed scope
+        // as "every tag's milestone in spec/features.yaml is M1" — the one release whose scope the
+        // rubric states. FS-13 OPEN-29 carries what a later one commits to, so this pin does not
+        // move ahead of that row.
+        Committed.Release.ShouldBe("M1");
+
+        File.ReadAllText(Absolute(Rubric)).ShouldContain(
+            "For the M1 engine-alpha gate (G1):",
+            Case.Sensitive,
+            $"{Rubric} §7 is what this pin is set from.");
+    }
+
+    [Fact]
+    public void The_releases_a_config_may_name_are_the_registrys_milestones_less_out()
+    {
+        // Not a list restated here: FS-00 §7 fixes the vocabulary and gen-features is its gate, so
+        // the pin's admissible values move with that file. OUT is dropped because RUBRIC §8 puts it
+        // beyond every release, which a release equal to it could not be.
+        HarnessConfigReader.KnownReleases.ShouldBe(
+            ["M1", "M1S", "M2", "M4", "M5", "M6"],
+            ignoreOrder: false);
+
+        HarnessConfigReader.KnownReleases.ShouldContain(Committed.Release);
+    }
+
+    [Fact]
+    public void A_config_naming_a_release_the_registry_does_not_use_is_rejected()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            Valid().Replace("release: M1", "release: M3", StringComparison.Ordinal));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding => finding.Contains("release 'M3'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_config_naming_out_as_the_release_is_rejected()
+    {
+        // OUT is a milestone and never a release: RUBRIC §8 reads it as beyond every release, so a
+        // run pinned to it would put every OUT-tagged feature both inside and outside its own scope.
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            Valid().Replace("release: M1", "release: OUT", StringComparison.Ordinal));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding => finding.Contains("release 'OUT'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_config_with_no_release_is_rejected_rather_than_defaulted()
+    {
+        // A default would be the same value with nobody's name on it, and RUBRIC §8's whole verdict
+        // turns on it.
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            Valid().Replace("release: M1\n", string.Empty, StringComparison.Ordinal));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding => finding.Contains("declares no 'release'", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void No_secret_shaped_value_is_in_the_committed_config()
     {
         // The file is committed and the repo goes public at M2. The corpus containers are reached

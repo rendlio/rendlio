@@ -106,7 +106,7 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <see cref="RendlioSheetsCli"/> locates the built CLI rather than referencing it — so a
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
-/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach twelve of the
+/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach thirteen of the
 /// sixteen rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
 /// rows no verb emits for itself: <c>HRN013</c>, because a region source is consulted inside the
 /// pipeline and a verb only ever sees the diagnostic it hands back, and <c>HRN014</c>,
@@ -363,6 +363,34 @@ internal static class Hrn
     /// <returns>The diagnostic.</returns>
     internal static HarnessDiagnostic Coverage(string featureId, int count) =>
         new(CoverageGap, CoverageGap.Format(featureId, count.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>
+    /// HRN012 — one thing RUBRIC §8 required a file's compat report to say, and it did not.
+    /// </summary>
+    /// <param name="subject">
+    /// What was not reported: a feature id for §8's tag arm, and
+    /// <c>fonts.substitutions[requested=&lt;family&gt;]</c> for its <c>ofl-only</c> clause. FS-13's
+    /// template names the slot <c>{featureId}</c> because the arm it was written for has one; the
+    /// second arm's subject is a record rather than a feature, and FS-13 <c>OPEN-30</c> is where a
+    /// slot of its own would be decided.
+    /// </param>
+    /// <param name="corpusId">The file, by its FS-13 §1.3 id or its fixture id.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <remarks>
+    /// Error severity, so one occurrence fails the run (FS-13 §4.2 exit code 1). RUBRIC §8 makes
+    /// that unconditional — "any honest-flagging failure is a release blocker at every gate,
+    /// regardless of visual scores" — so there is no threshold to reach and no band that excuses it.
+    /// </remarks>
+    internal static HarnessDiagnostic HonestFlagging(string subject, string corpusId)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(corpusId);
+
+        return new HarnessDiagnostic(
+            HonestFlaggingFailure,
+            HonestFlaggingFailure.Format(subject, corpusId));
+    }
 
     /// <summary>
     /// HRN013 — a FS-13 §3 step 4 region source that could not produce its set.

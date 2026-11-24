@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-honesty-pass",
+  "exercises": "RUBRIC §8 met on a tag beyond the release",
+  "release": "M1",
+  "fontProfile": "ms-fonts",
+  "obligations": ["F-STY-fills-gradient"],
+  "misses": [],
+  "passes": true,
+  "counted": true
+}

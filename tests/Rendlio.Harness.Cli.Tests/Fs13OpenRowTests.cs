@@ -50,6 +50,8 @@ public sealed class Fs13OpenRowTests
         ("OPEN-24", "a page step 4 could not measure", "README.md"),
         ("OPEN-26", "carries mc:AlternateContent", "WorkbookProbeReader.cs"),
         ("OPEN-28", "Which directory a second engine's run writes into", "CompetitorRun.cs"),
+        ("OPEN-29", "scope of the release under test", "README.md"),
+        ("OPEN-30", "establishes that a font was substituted", "README.md"),
     ];
 
     /// <summary>

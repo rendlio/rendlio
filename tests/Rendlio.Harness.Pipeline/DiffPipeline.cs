@@ -53,11 +53,22 @@ internal sealed record CandidateRenderRecord(
     string Diagnostics)
 {
     /// <summary>
+    /// What the run's compat report said, or null when it wrote none — see
+    /// <see cref="AdapterResult.Report"/>, whose value this is. Null on every run with no step 1 at
+    /// all.
+    /// </summary>
+    /// <value>
+    /// The <c>features[]</c> entries RUBRIC §8 tests and the two <c>fonts</c> lists its
+    /// <c>ofl-only</c> clause tests.
+    /// </value>
+    internal CompatReportFacts? Report { get; init; }
+
+    /// <summary>
     /// FS-09 §2's <c>fonts.substitutions</c> from the run's compat report — FS-13 §3 step 5e's
     /// input to <c>M-FONT-LINES</c> and <c>N-KERN</c>. Empty where no report was written, and empty
     /// on every run with no step 1 at all.
     /// </summary>
-    internal IReadOnlyList<FontSubstitution> FontSubstitutions { get; init; } = [];
+    internal IReadOnlyList<FontSubstitution> FontSubstitutions => Report?.Substitutions ?? [];
 
     /// <summary>Composes the record from what an adapter reported.</summary>
     /// <param name="result">The adapter's result.</param>
@@ -75,7 +86,7 @@ internal sealed record CandidateRenderRecord(
             result.DocumentExpected,
             result.Diagnostics)
         {
-            FontSubstitutions = result.FontSubstitutions,
+            Report = result.Report,
         };
     }
 }

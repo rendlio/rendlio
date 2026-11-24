@@ -52,23 +52,41 @@ internal sealed record AdapterResult(
     internal bool DocumentExpected => ExitCode <= 2;
 
     /// <summary>
+    /// What the run's compat report said, as far as a measurement reads it, or
+    /// <see langword="null"/> when the run wrote none.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Null and <see cref="CompatReportFacts.Empty"/> are different states, and both
+    /// occur.</strong> Null is the set of runs <see cref="CanonicalOptionsJson"/> is null on — a
+    /// command line refused before the input was opened (FS-10 §2), a crash, a report that will not
+    /// parse, and every adapter with nothing to say about a report at all. Empty is a report that
+    /// declared no feature, no substitution and no missing font. RUBRIC §8 reads the two in opposite
+    /// directions: an absent <c>features[]</c> entry is a failure, and an absent report is the test
+    /// having no subject.</para>
+    /// <para>It is a separate field rather than something read back out of
+    /// <see cref="CanonicalOptionsJson"/>, because the two are read for opposite reasons: the
+    /// options string is the engine's record of a run and is stored verbatim, while this is a
+    /// <em>measurement input</em> — FS-13 §3 step 5e turns "a substitution recorded in the compat
+    /// report" plus a changed line count into <c>M-FONT-LINES</c>, and RUBRIC §8 turns a missing
+    /// <c>features[]</c> entry into <c>HRN012</c>. A pipeline that had to re-parse a raw options
+    /// blob for either would be deciding a RUBRIC rule inside a JSON reader.</para>
+    /// <para>An init-only property with a default rather than a positional parameter, so that an
+    /// adapter which has nothing to say — every competitor adapter, and every fake in a test — says
+    /// nothing rather than passing a document it had to invent. The same shape
+    /// <see cref="DiffPipelineState.Pairs"/> already uses.</para>
+    /// </remarks>
+    internal CompatReportFacts? Report { get; init; }
+
+    /// <summary>
     /// FS-09 §2's <c>fonts.substitutions</c>, as the compat report recorded them.
     /// </summary>
     /// <remarks>
-    /// <para>Empty by default and empty whenever no report was written, which is the same set of
-    /// runs <see cref="CanonicalOptionsJson"/> is null on. It is a separate field rather than
-    /// something read back out of that JSON because the two are read for opposite reasons: the
-    /// options string is the engine's record of a run and is stored verbatim, while this is a
-    /// <em>measurement input</em> — FS-13 §3 step 5e turns "a substitution recorded in the compat
-    /// report" plus a changed line count into <c>M-FONT-LINES</c> and the same substitution with an
-    /// unchanged one into <c>N-KERN</c>, so a pipeline that had to re-parse a raw options blob to
-    /// find it would be deciding a RUBRIC rule inside a JSON reader.</para>
-    /// <para>An init-only property with a default rather than a positional parameter, so that an
-    /// adapter which has nothing to say about fonts — every competitor adapter, and every fake in a
-    /// test — says nothing rather than passing an empty list it had to invent. The same shape
-    /// <see cref="DiffPipelineState.Pairs"/> already uses.</para>
+    /// Derived from <see cref="Report"/> rather than stored beside it: two fields filled from one
+    /// parse are two chances to fill only one. Empty whenever no report was written, which is what
+    /// FS-13 §3 step 5e's rule needs — no recorded substitution, so no <c>M-FONT-LINES</c> and no
+    /// <c>N-KERN</c> — and is why the distinction <see cref="Report"/> keeps is not needed here.
     /// </remarks>
-    internal IReadOnlyList<FontSubstitution> FontSubstitutions { get; init; } = [];
+    internal IReadOnlyList<FontSubstitution> FontSubstitutions => Report?.Substitutions ?? [];
 }
 
 /// <summary>
