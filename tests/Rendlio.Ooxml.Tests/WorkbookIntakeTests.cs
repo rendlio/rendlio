@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Reflection;
+using System.Text;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
@@ -139,6 +141,137 @@ public sealed class WorkbookIntakeTests
         // The control: the same package under the registry's own defaults reads, so the refusal
         // above is the cap and not a form that cannot read this fixture at all.
         Free(CfFixtures.DupUnique).Workbook.Sheets.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void A_host_cancelling_mid_read_ends_both_forms_rather_than_returning_a_partial_model()
+    {
+        // FS-12 §9, and the <exception> tag on each form claims it. Nothing else asserts it, and an
+        // unasserted exception tag is a promise with no guard: FS-13 §3 step 4's probe runs its
+        // governor under the scoring run's token, so a read that ignored cancellation would keep
+        // parsing a corpus entry after the run was told to stop — and, worse, could return a model
+        // built from a half-read package rather than throwing.
+        //
+        // Cancelled AFTER the container is opened, so what is measured is the READ observing the
+        // token and not GuardedPackage.Open refusing to open under a dead one.
+        using var cts = new CancellationTokenSource();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cts.Token);
+        using var package = GuardedPackage.Open(RepoPaths.FixtureInput(CfFixtures.DupUnique), governor);
+
+        cts.Cancel();
+
+        Should.Throw<OperationCanceledException>(
+            () => WorkbookIntakeReader.ReadWithoutReport(package, governor));
+
+        // The reporting form too, on its own pair — a governor is not reusable once its token is
+        // dead, and the graph this one needs has to be built before the cancellation.
+        using var live = new CancellationTokenSource();
+        using var reporting = new ResourceGovernor(ResourceLimits.Defaults, live.Token);
+        using var second = GuardedPackage.Open(RepoPaths.FixtureInput(CfFixtures.DupUnique), reporting);
+
+        var report = new ReportBuilder(IntakeMessages.Messages);
+        var graph = OpcPartGraph.Build(second, reporting, report);
+
+        live.Cancel();
+
+        Should.Throw<OperationCanceledException>(
+            () => WorkbookIntakeReader.Read(second, graph, reporting, report));
+
+        // The control, without which both throws above would also be what a form that refused this
+        // fixture outright looks like.
+        Free(CfFixtures.DupUnique).Workbook.Sheets.ShouldNotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void The_report_free_read_produces_the_same_model_under_any_current_culture(string culture)
+    {
+        // de-DE swaps the decimal and group separators, so a `width="8.43"` or a `<v>1234.5</v>`
+        // parsed through the ambient culture reads as a different number — or fails to parse and is
+        // dropped. tr-TR has the dotless-i casing rule, which moves any element or attribute name
+        // compared with an ambient-culture ToUpper/ToLower. Either one silently changes FS-03 §2.1's
+        // MDW and through it every column width and every page boundary, so FS-13 §3 step 4's probe
+        // would measure a document the render never produced — on that machine only.
+        //
+        // This project sets InvariantGlobalization=false (see its csproj), so the cultures below are
+        // real and the assertion is not vacuous.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+
+        string invariant = Digest(Free(ValueFixtures.CellTypesAll));
+
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            Digest(Free(ValueFixtures.CellTypesAll)).ShouldBe(
+                invariant,
+                $"FS-01 §3.1's read is a pure function of the package (FS-00 §3 R4); under "
+                    + $"{culture} it produced a different model");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+
+        // The digest is only evidence if it actually carries the culture-sensitive numbers, so this
+        // pins that it reached some: a digest of nothing would compare equal to a digest of nothing.
+        invariant.ShouldContain(".", Case.Sensitive);
+        invariant.Length.ShouldBeGreaterThan(200);
+    }
+
+    /// <summary>
+    /// One intake as a culture-independent string — every number FS-01 §3.1's read parses out of
+    /// the package that a later stage measures with.
+    /// </summary>
+    /// <param name="intake">The read.</param>
+    /// <returns>The digest.</returns>
+    /// <remarks>
+    /// Formatted through <see cref="CultureInfo.InvariantCulture"/> so that the COMPARISON is not
+    /// itself culture-dependent: two models differing only in how this method rendered them would
+    /// read as a divergence, which is the opposite of what the theory concludes.
+    /// </remarks>
+    private static string Digest(WorkbookIntake intake)
+    {
+        var digest = new StringBuilder();
+
+        foreach (Sheet sheet in intake.Workbook.Sheets)
+        {
+            digest.Append(sheet.Index).Append('|').Append(sheet.Name).AppendLine();
+
+            foreach (ColumnSpan column in sheet.Columns)
+            {
+                digest.Append(column.Min).Append(':').Append(column.Max).Append(':')
+                    .Append(column.WidthChars?.ToString("R", CultureInfo.InvariantCulture) ?? "-")
+                    .AppendLine();
+            }
+
+            foreach (Row row in sheet.Rows)
+            {
+                digest.Append(row.Index1).Append(':')
+                    .Append(row.HeightPt?.ToString("R", CultureInfo.InvariantCulture) ?? "-")
+                    .AppendLine();
+
+                foreach (Cell cell in row.Cells)
+                {
+                    digest.Append(cell.XfIndex?.ToString(CultureInfo.InvariantCulture) ?? "-").Append(':');
+
+                    // The numbers a later stage measures with, and the text that decides how wide a
+                    // column has to be — both parsed out of the package by this read.
+                    digest.Append(cell.Value switch
+                    {
+                        Rendlio.Model.CellValue.Number number => number.Value.ToString("R", CultureInfo.InvariantCulture),
+                        Rendlio.Model.CellValue.Text text => text.Value.ToString(),
+                        Rendlio.Model.CellValue.Boolean boolean => boolean.Value ? "true" : "false",
+                        _ => cell.Value.GetType().Name,
+                    }).AppendLine();
+                }
+            }
+
+            digest.Append(sheet.Print?.PageSetup?.ToString() ?? "-").AppendLine();
+        }
+
+        return digest.ToString();
     }
 
     [Fact]
