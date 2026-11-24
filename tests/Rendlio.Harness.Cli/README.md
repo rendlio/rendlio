@@ -570,16 +570,17 @@ refusal.
 
 **Everything else the verb refuses on is exit `2` as well**, because it means nothing was judged: no
 pinned oracle build, an unverified font profile (FS-13 §2.5), an `--ids` value no entry carries, an
-empty tree, or a corpus none of whose entries has an oracle under the pinned build. An entry whose
-oracle has not been exported yet takes `HRN002` (warn) and is skipped, not failed — that is
-`harness oracle-export`'s backlog. Exit `1` is a run that judged and found an error-severity
-diagnostic: `HRN008` (a confidential entry), `HRN004`, `HRN015`, `HRN016`, or `HRN010` — a
-`score.json` that failed its own schema check after being written — which covers the file whose
-`ssimPerPage` is empty because some page admitted no SSIM window, since an empty list is legal only
-for a run that stopped before step 4 and the only such stop that counts a page is step 3's, which
-records a `C-PAGE-COUNT` (FS-13 `OPEN-24`). The page and its window count are printed under that
-line, indented, because no field of §3.1 can carry them; they are never printed alone, and never
-lost, because a page can only be named when step 4 ran and a run that reached step 4 carries no
+empty tree, a `spec/features.yaml` that will not read, or a corpus none of whose entries has an
+oracle under the pinned build. An entry whose oracle has not been exported yet takes `HRN002` (warn)
+and is skipped, not failed — that is `harness oracle-export`'s backlog. Exit `1` is a run that
+judged and found an error-severity diagnostic: `HRN008` (a confidential entry), `HRN004`, `HRN015`,
+`HRN016`, RUBRIC §8's `HRN012` and `HRN006` (the sub-section below), or `HRN010` — a `score.json`
+that failed its own schema check after being written — which covers the file whose `ssimPerPage` is
+empty because some page admitted no SSIM window, since an empty list is legal only for a run that
+stopped before step 4 and the only such stop that counts a page is step 3's, which records a
+`C-PAGE-COUNT` (FS-13 `OPEN-24`). The page and its window count are printed under that line,
+indented, because no field of §3.1 can carry them; they are never printed alone, and never lost,
+because a page can only be named when step 4 ran and a run that reached step 4 carries no
 `C-PAGE-COUNT` for the guard to accept.
 
 **Step 1 is behind `ICandidateAdapter`, which is why this project still starts no process.** FS-13
