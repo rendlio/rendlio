@@ -119,8 +119,14 @@ the closure:
 holds it against both halves, because `tools/licence-gate` cannot see `IsPackable`: a packable
 project added to `projects` would satisfy DEP008 and turn the whole duty table live in silence.
 
-**`PdfPig` is here too, and that widened its row to this same closure** (ADR-012 amendment
-2026-11-21, RE-624). It used to be `projects-only` to `tests/Rendlio.Harness` alone, on the argument
+**`PdfPig` is here too, and that widened its row past one directory** (ADR-012 amendment 2026-11-21,
+RE-624) — but not to the closure enumerated above, not any more.
+**PdfPig scope: `tests/Rendlio.Harness*`** — the family `spec/dependency-policy.json`'s `projects`
+row for the reader forms. It was the whole pdfium closure when RE-624 widened it, and is a strict
+subset of that closure since RE-1099 took the rasteriser to seven for an engine test project.
+`Directory.Packages.props` and `.github/workflows/build.yml` state that scope in the same words, and
+`Adr012RasteriserPinTests` holds all three to the policy row, so none of them can go stale alone.
+It used to be `projects-only` to `tests/Rendlio.Harness` alone, on the argument
 that steps 1–3 rasterise and do not read text. Step 4 reads text: FS-13 §3 step 4 takes its
 text-region masks from "oracle word bounding boxes" and its table masks "via PdfPig path
 enumeration", step 5 extracts both text layers with it, and FS-13 §7 says the `score` verb runs
@@ -134,8 +140,13 @@ That last sentence is asserted rather than left as prose, and from inside the bi
 one and drives an extraction through it. Both halves are needed, because neither failure is visible
 to anything else here — a reader moved back into `tests/Rendlio.Harness` compiles (that assembly
 declares `PdfPig` itself) and every suite exercising step 4 runs inside it, while asset flow is not a
-reference at all, so `PrivateAssets="all" ExcludeAssets="runtime"` on the reference below keeps the
-package out of `harness`'s output and reds nothing.
+reference at all, so nothing that reads the reference graph can see whether the reader reaches the
+`harness` binary's output. The reference below is `PrivateAssets="all"`, which withholds the runtime
+asset as well as the compile-time one, so what puts the reader beside `harness.dll` is
+`tests/Rendlio.Harness.Cli`'s own `PackageReference`. Delete that as redundant and the build stays
+clean at 0 warnings while the extraction half reds
+`FileNotFoundException : Could not load file or assembly 'UglyToad.PdfPig'` — measured, twice and
+independently, under RE-1099.
 
 Three things make that a scope edit rather than a decision: `PdfPig` 0.1.15 is **Apache-2.0**, which
 FS-00 §5 admits and ADR-007 already attested; it is **pure managed with no native assets**, so it
@@ -144,8 +155,11 @@ containment is the three bullets above, which are about the *graph* and never me
 `tests/Rendlio.Harness` keeps its own `PackageReference` as well — three of its rows open the
 committed pairs with the reader directly, and a package a project compiles against belongs in that
 project's reference list — but that is a second name on one list, not a seventh directory.
-`Adr012RasteriserPinTests` measures **seven** ids against the one walk for the same reason a second
-policy row would have been wrong: a copy can drift from the original.
+`Adr012RasteriserPinTests` measures each package against the closure of the projects that **declare**
+it: the six pdfium ids against one walk, because only `PDFtoImage` is named and the other five arrive
+under it, and the reader against its own. One walk for both was right while the two scopes were one
+set (RE-624, "a copy can drift from the original"); RE-1099 made them differ, and a row asserting
+them equal would now be asserting something false.
 
 ## 4. Three things this project may not do
 
