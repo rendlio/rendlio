@@ -283,8 +283,12 @@ internal sealed class SyntheticRepo : IDisposable
     /// <summary>Runs <c>harness run</c> over this repository with the pair adapter.</summary>
     /// <param name="mode">Which of FS-13 §4's two gates to run.</param>
     /// <param name="clock">The run clock, so a suite can drive §4.1's budget and §4.2's expiry.</param>
+    /// <param name="ct">Cancellation, as the verb threads it into every leg.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
-    internal async Task<(int Exit, string Stdout, string Stderr)> Run(RunMode mode, IRunClock? clock = null)
+    internal async Task<(int Exit, string Stdout, string Stderr)> Run(
+        RunMode mode,
+        IRunClock? clock = null,
+        CancellationToken ct = default)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -298,7 +302,8 @@ internal sealed class SyntheticRepo : IDisposable
             clock ?? new FixedRunClock(),
             stdout,
             stderr,
-            Adapter);
+            Adapter,
+            ct);
 
         return (exit, Normalise(stdout), Normalise(stderr));
     }

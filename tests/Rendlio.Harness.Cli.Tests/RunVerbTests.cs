@@ -218,6 +218,108 @@ public sealed class RunVerbTests
     }
 
     [Fact]
+    public async Task A_recorded_waiver_lifts_the_freeze_the_pair_was_held_by()
+    {
+        // Rule 3's THIRD ending, and the one no row above reaches: the two lifts already covered are
+        // "the regression is fixed" and "the baseline is legitimately re-approved". A waiver lifts a
+        // freeze while the pair is STILL regressing, which is a different route through the writer —
+        // the row is measured, so nothing carries it forward, and it is waived, so it is not in
+        // gate.Regressions either. A Carried that ever narrowed to "rows that did not regress" would
+        // silently take this ending away, and only this row would say so.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.NumberTypoPair);
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, repo.RubricVersion, 'A', 0));
+        Frozen(repo, new MergeFreezeEntry(Smoke, repo.Profile));
+        repo.WriteWaivers(
+            "version: 1\n"
+                + "waivers:\n"
+                + "  - id: " + Smoke + "\n"
+                + "    profile: " + repo.Profile + "\n"
+                + "    rationale: the oracle re-export is queued behind the rig window\n"
+                + "    approvers:\n"
+                + "      - A. Maintainer\n"
+                + "      - B. Maintainer\n"
+                + "    expiry: 2026-06-30\n");
+
+        (int exit, string stdout, string stderr) =
+            await repo.Run(RunMode.Nightly, FixedRunClock.On(2026, 6, 30));
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("waived " + Smoke);
+        stdout.ShouldContain("merge freeze: off.");
+        repo.Freeze().Frozen.ShouldBeFalse(
+            "a waiver recorded in spec/corpus-waivers.yaml is one of rule 3's three endings");
+
+        repo.Baseline().Entries.Single().Band.ShouldBe(
+            'A',
+            "a live waiver suppresses the failure and nothing else: a waived regression that "
+                + "ratcheted the baseline would make a dated, signed suspension permanent the day "
+                + "it expired");
+
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeFalse(
+            "the regression is waived, so there is nothing for rule 3 to file");
+    }
+
+    [Fact]
+    public async Task A_rubric_bump_re_opens_the_baseline_and_the_summary_says_so()
+    {
+        // FS-13 §4.2's amendment point 1, at the verb: a recorded band whose rubricVersion is not
+        // this run's is not comparable, so a WORSE letter under a new rubric is not a regression —
+        // it is recorded afresh under its own count. NightlyGateTests holds the arithmetic; what
+        // this adds is the two places §4.2 requires it to be said, because a nightly that silently
+        // re-recorded every band on the day a rubric moved would look exactly like a clean one.
+        const string superseded = "0.9.0";
+
+        using var repo = new SyntheticRepo(signed: true);
+        repo.RubricVersion.ShouldNotBe(
+            superseded,
+            "the committed rubric must not BE the superseded version, or this row compares a "
+                + "version against itself and asserts nothing");
+
+        repo.WriteEntry(Smoke, SyntheticRepo.NumberTypoPair);
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, superseded, 'A', 0));
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stderr.ShouldNotContain(
+            "HRN017",
+            customMessage: "refusing to compare across rubric versions while still calling the "
+                + "difference a regression would fail the whole corpus the day a rubric moves");
+
+        stdout.ShouldContain("re-opened by a rubric change 1");
+        stdout.ShouldContain("is not comparable");
+        repo.ReadGate(RunMode.Nightly, NightlyRun.SummaryFileName)
+            .ShouldContain("- re-opened by a rubric change: 1");
+        repo.Freeze().Frozen.ShouldBeFalse();
+
+        BandBaselineEntry recorded = repo.Baseline().Entries.Single();
+        recorded.RubricVersion.ShouldBe(repo.RubricVersion, "the row is re-keyed to this run's rubric");
+        recorded.Band.ShouldBe('D', "and carries the band this run measured, whatever the old one said");
+        recorded.Criticals.ShouldBe(1, "with the CRITICAL count rule 3's second disjunct needs");
+    }
+
+    [Fact]
+    public async Task A_cancelled_nightly_writes_nothing_and_lifts_no_freeze()
+    {
+        // The same tree as A_freeze_lifts_for_the_pair_it_named_once_that_pair_is_measured_clean,
+        // with one difference: the run is cancelled before it measures anything. That run lifts the
+        // freeze and this one must not — a run that was stopped has established nothing about any
+        // pair, which is the rule An_unsigned_rubric_cannot_lift_a_freeze holds for a refusal.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        Frozen(repo, new MergeFreezeEntry(Smoke, repo.Profile));
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => repo.Run(RunMode.Nightly, ct: new CancellationToken(canceled: true)));
+
+        repo.Renders.ShouldBe(0, "the token is checked before the first scoring leg");
+        repo.Freeze().Frozen.ShouldBeTrue();
+        repo.Baseline().Entries.ShouldBeEmpty();
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.GateFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_freeze_held_by_a_confidential_count_is_never_lifted_by_a_run()
     {
         // §1.6 records no id behind that number, so nothing can re-measure it and no run may decide
