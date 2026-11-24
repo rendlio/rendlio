@@ -154,10 +154,11 @@ public static class AlternateContent
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(partName);
 
-        // The description is built and discarded on this path. Keeping one read loop is
-        // worth an allocation per W1029: the alternative is a filter that gathers on one side
-        // and not the other, which is a second code path through the branch selection — the
-        // thing this type exists to not have.
+        // The description is built and discarded on this path. What that costs is two lists per
+        // mc:AlternateContent the filter enters — resolved wrappers included, since which kind a
+        // wrapper is is not known until its end tag — plus the record itself per W1029. Worth it:
+        // the alternative is a filter that gathers on one side and not the other, which is a
+        // second code path through the branch selection — the thing this type exists to not have.
         return new AlternateContentReader(inner, _ => ReportSkipped(report, partName));
     }
 
@@ -275,8 +276,15 @@ public static class AlternateContent
 /// <param name="RequiredNamespaces">
 /// The namespaces the skipped element's <c>mc:Choice</c> branches required — every prefix in
 /// every losing <c>@Requires</c>, resolved in the scope of the branch that named it — in the
-/// order they were read, without repeats. None of them is in
-/// <see cref="OoxmlNamespaces.Understood"/>, or the branch would have won.
+/// order they were read, without repeats. <strong>What the branches asked for, which is not the
+/// same as what this engine could not give them.</strong> A branch loses when <em>any one</em> of
+/// its prefixes falls outside <see cref="OoxmlNamespaces.Understood"/>, so an <c>@Requires</c>
+/// naming an understood namespace beside an unknown one loses with both, and this list then holds
+/// both — three of that set's five members are declared on essentially every part, so the mixed
+/// value is ordinary input and not a corner. Subtracting the understood set is the consumer's to
+/// do, over a set that is public and where the subtraction can be seen; doing it here would make
+/// this member a reading of the skip rather than a record of it. Pinned by
+/// <c>AlternateContentReportFreeTests.A_losing_branch_contributes_the_understood_namespaces_it_named_as_well</c>.
 /// </param>
 /// <param name="UnresolvedPrefixes">
 /// Prefixes an <c>@Requires</c> named that no namespace declaration in scope binds, in the order
@@ -292,9 +300,11 @@ public static class AlternateContent
 /// otherwise present as an element that required nothing.
 /// </param>
 /// <param name="IgnorableNamespaces">
-/// The part's <c>mc:Ignorable</c> union at this point in the read, ordinally ordered — the
-/// namespaces the producer declared a consumer may ignore. A snapshot: a later declaration
-/// widens the next skip's set and never this one's.
+/// The <c>mc:Ignorable</c> union declared on the elements the filter has surfaced up to this
+/// point, ordinally ordered — the namespaces the producer declared a consumer may ignore. Not
+/// every element in the part: the capture runs on the stream the consumer sees, so a declaration
+/// written on a branch element itself, or inside a subtree that was skipped or drained past, is
+/// not in it. A snapshot: a later declaration widens the next skip's set and never this one's.
 /// </param>
 public sealed record SkippedAlternateContent(
     IReadOnlyList<string> RequiredNamespaces,
