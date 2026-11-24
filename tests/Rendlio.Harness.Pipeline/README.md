@@ -436,18 +436,38 @@ not there. Both accumulations in that grammar are bounded **inside** their loop,
 at a row the file never named is worse than no box because it is measured and reported like a real
 one.
 
-**A part carrying `mc:AlternateContent` is refused — FS-13 `OPEN-26`.** FS-01 §2.3 requires the
-wrapper be resolved before a consumer reads it, and the engine's resolver is a reader *decorator*
-precisely because "a helper is something a reader can forget to call". The probe cannot wrap it: it
-takes a `ReportBuilder` and §4's rule forbids this project's consumer from binding one. Reading the
-part unfiltered is not the fallback either — a rejected `mc:Choice` and the `mc:Fallback` beside it
-would both be read, so a chart written into both branches becomes two frames where the engine
-resolves to one, a rejected Choice holding the chart becomes a frame where the engine's answer is
-none at all, and a rejected Choice's `@sqref` becomes a box over a range the engine discards. So the
-part is refused, the source becomes unavailable, and the `HRN013` names the part. The check is a
-call each of the **four** walks makes — including `Anchor`, which is the one that consumes a subtree
-with a read loop of its own and so needs the call inside that loop rather than above it — and
-there is one test row per walk for exactly the reason the decorator exists.
+**`mc:AlternateContent` is resolved by the engine's own filter, and only a wrapper it resolves to
+*nothing* is refused — FS-13 `OPEN-26`.** FS-01 §2.3 requires the wrapper be resolved before a
+consumer reads it, and the engine's resolver is a reader *decorator* precisely because "a helper is
+something a reader can forget to call". The probe used to be unable to wrap it — the resolver took a
+`ReportBuilder` and §4's rule forbids this project's consumer from binding one — so it refused every
+part that carried one. **RE-1076 landed the report-free overload** (`AlternateContent.CreateReader(XmlReader, Action)`,
+FS-01 §2.3), and RE-1093 consumes it: each of the three SpreadsheetML parts the reader opens is
+wrapped once, where it is opened, so all **four** walks read through the filter — including `Anchor`,
+which consumes a subtree with a read loop of its own and which therefore had to hold a rule of its
+own under the old arrangement and holds none now. The `.rels` parts stay unwrapped, which is
+`PartReader`'s own answer (`applyMarkupCompatibility: false` for the OPC parts, "where Markup
+Compatibility has no meaning") rather than an omission.
+
+What that buys is the engine's answer in both directions: a chart in a branch §2.3 **takes** is one
+frame, a chart in a rejected `mc:Choice` beside a `mc:Fallback` holding an `xdr:sp` is **no** frame,
+and a rejected Choice's `@sqref` is no box — where an unfiltered read gives two, one and one. What
+is left is the §2.3 **drop**: a wrapper with neither an understood Choice nor a Fallback, FS-01's
+W1029 case, whose content the filter reads past. The probe cannot tell what that content was and a
+region set short by a chart frame reads exactly like a workbook that has none, so the drop is
+*counted* — the callback is required, never an empty delegate — and a non-zero count makes the
+source unavailable with the part and the count in the `HRN013`. One test row per walk for the
+resolved case and one per walk for the drop, for exactly the reason the decorator exists.
+
+**Measured 2026-11-22, and it is why `OPEN-26` is narrowed rather than closed.** Of 190 workbooks
+under `spec/fixtures/`, 182 open as packages and **eight** are desktop-Excel saves; all eight carry
+an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
+`mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
+So every workbook desktop Excel saves lands on the drop branch, at the first walk. Zero of the seven
+drawing parts in the tree carry the wrapper at all, which is the 2026-11-21 measurement unchanged.
+The question `OPEN-26` now holds is whether a §2.3 drop — content the *engine* does not read
+either — is a short measurement or an agreement with the engine; answering it needs a `@Requires` or
+an `mc:Ignorable` the `Action` callback does not carry, which is an `Rendlio.Ooxml` change.
 
 **The mapping — this front's own arithmetic.** `WorkbookProbeMapping`, over the metrics it is given:
 
