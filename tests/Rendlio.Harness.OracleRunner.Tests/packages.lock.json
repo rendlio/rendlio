@@ -162,6 +162,7 @@
       "harness": {
         "type": "Project",
         "dependencies": {
+          "HarfBuzzSharp.NativeAssets.Linux": "[8.3.1.1, )",
           "Rendlio.Harness.Pipeline": "[1.0.0, )",
           "Rendlio.Layout": "[1.0.0, )",
           "Rendlio.Model": "[1.0.0, )",
@@ -255,6 +256,12 @@
           "HarfBuzzSharp.NativeAssets.Win32": "8.3.1.1",
           "HarfBuzzSharp.NativeAssets.macOS": "8.3.1.1"
         }
+      },
+      "HarfBuzzSharp.NativeAssets.Linux": {
+        "type": "CentralTransitive",
+        "requested": "[8.3.1.1, )",
+        "resolved": "8.3.1.1",
+        "contentHash": "3EZ1mpIiKWRLL5hUYA82ZHteeDIVaEA/Z0rA/wU6tjx6crcAkJnBPwDXZugBSfo8+J3EznvRJf49uMsqYfKrHg=="
       },
       "PdfPig": {
         "type": "CentralTransitive",

@@ -52,11 +52,22 @@
          That is docs/DEVELOPMENT.md §6 row 7 — the RE-628 pattern, where a project newly CALLS
          HarfBuzz with no line in the diff to say so and goes red on ubuntu alone.
 
-         Here rather than on tests/Rendlio.Harness.Cli because a Linux-only native package on a
-         library lands in every consumer's graph including Windows ones; the same line, for the same
-         reason, is on tests/Rendlio.Layout.Tests and tests/Rendlio.Text.Tests. Already pinned in
-         Directory.Packages.props and already recorded in spec/dependency-policy.json
-         (`"restriction": "none"`, so no directory allow-list gates it).
+         Here AND on tests/Rendlio.Harness.Cli, as of RE-1086. This comment used to say "here rather
+         than on tests/Rendlio.Harness.Cli because a Linux-only native package on a library lands in
+         every consumer's graph including Windows ones", and that sentence was false twice over: that
+         project is OutputType=Exe rather than a library, and since RE-1086 it is a caller — `ScoreRun`
+         composes the probe for real, so the BINARY shapes on any corpus entry with an
+         auto-height-eligible row. The siting rule the sentence was reaching for is the one
+         src/Rendlio.Cli states: the package goes on each *application* whose own run reaches the
+         native, never on the library in between. Two applications now do, so both carry the line;
+         the same line for the same reason is on tests/Rendlio.Layout.Tests and
+         tests/Rendlio.Text.Tests. Already pinned in Directory.Packages.props and already recorded in
+         spec/dependency-policy.json (`"restriction": "none"`, so no directory allow-list gates it).
+
+         Neither copy makes the other redundant, and a reader tempted to drop one should note why:
+         this project's rows shape inside the test host, which loads nothing from the tool's output
+         directory, so the tool's package cannot serve them — and the tool's own `dotnet run` on the
+         nightly workflow loads nothing from this project's.
 
          SkiaSharp's Linux satellite is deliberately NOT here: FS-06 §5's metrics are read from the
          face's own tables, and this suite reaches no SkiaSharp entry point — a probe runs pass 1

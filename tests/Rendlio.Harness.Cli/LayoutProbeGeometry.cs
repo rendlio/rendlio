@@ -282,7 +282,8 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
     /// </summary>
     /// <param name="reason">Why not, in one clause and without a trailing stop.</param>
     /// <returns>The seam implementation.</returns>
-    /// <exception cref="ArgumentException"><paramref name="reason"/> is null or blank.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="reason"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="reason"/> is empty or whitespace.</exception>
     /// <remarks>
     /// Distinct from the refusals <see cref="For"/> itself produces: those are decided after the
     /// arguments exist, by a read or a pagination that was refused, and they carry the engine's own
