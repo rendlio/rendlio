@@ -40,6 +40,17 @@ public sealed class WorkbookProbeReaderTests
     private const string CfWorkbook = "spec/fixtures/CF/dup-unique/input.xlsx";
 
     /// <summary>
+    /// The tree's only hand-authored Markup Compatibility package, over a <em>worksheet</em> part.
+    /// </summary>
+    /// <remarks>
+    /// <c>Rendlio.Ooxml.Tests</c> owns it (<c>ParseFixtures.McAlternateContent</c>) and reads it for
+    /// FS-01 §2.3's own three outcomes. It is read here for the one thing it is the only committed
+    /// workbook able to say: that the probe resolves what §2.3 resolves and refuses only over what
+    /// it drops, in one part that carries both.
+    /// </remarks>
+    private const string MceWorkbook = "spec/fixtures/PARSE/mc-alternatecontent/input.xlsx";
+
+    /// <summary>
     /// A grid wide and tall enough for <c>CHT/detect-families</c>'s anchors: 35 columns of 48 pt and
     /// 17 rows of 15 pt.
     /// </summary>
@@ -856,6 +867,81 @@ public sealed class WorkbookProbeReaderTests
             .ShouldStartWith("1 mc:AlternateContent element of ");
         new WorkbookProbeReader(two).Read().UnavailableReason.ShouldNotBeNull()
             .ShouldStartWith("2 mc:AlternateContent elements of ");
+    }
+
+    [Fact]
+    public void The_committed_mce_fixture_is_refused_over_its_one_drop_and_not_over_the_two_it_resolves()
+    {
+        // The only committed workbook that can tell this implementation from the one it replaced.
+        // Both refuse `PARSE/mc-alternatecontent` — the old one because the part carries a wrapper
+        // at all, this one because ONE of the three resolves to nothing — so "refused" is not the
+        // discriminator and the COUNT is: three wrappers in `xl/worksheets/sheet1.xml`, of which
+        // §2.3 resolves two (a rejected `mc:Choice` beside an `mc:Fallback`, and an understood
+        // Choice) and drops one (a rejected Choice with no Fallback). A reader that still refused on
+        // sight would say three here, and every authored-package row above would keep passing.
+        //
+        // Held over a committed workbook rather than a `%TEMP%` one deliberately: this is the shape
+        // a real hand-authored package puts in one part, and the class remarks' rule — a real
+        // package wherever one can carry the case — reaches it. It commits no new workbook and owes
+        // no new ledger row: `spec/excel-verdicts.json` already carries this path.
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(Absolute(MceWorkbook)).Read();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.Set.ShouldBeNull();
+
+        string reason = outcome.UnavailableReason.ShouldNotBeNull();
+
+        reason.ShouldStartWith(
+            "1 mc:AlternateContent element of ",
+            Case.Sensitive,
+            "§2.3 resolves two of this part's three wrappers, so exactly one is dropped");
+        reason.ShouldContain("xl/worksheets/sheet1.xml");
+        reason.ShouldContain("OPEN-26");
+    }
+
+    [Fact]
+    public void A_malformed_sqref_beside_a_drop_names_the_token_rather_than_the_drop()
+    {
+        // `TrySheetRanges` holds the malformed token and compares it against the drop count at one
+        // exit, and its comment states the precedence: the token wins, because it names the range
+        // the probe could not place where a drop can only say that something was dropped. Nothing
+        // asserted that ordering — the malformed-token row above uses a package with no wrapper, so
+        // the two never met.
+        //
+        // The wrapper goes BEFORE the `conditionalFormatting`, because the walk breaks at the
+        // malformed token: behind it the drop would never be counted and this row would pass over a
+        // reader that had no precedence rule at all. The control below is what proves it was
+        // counted — the same part with the token repaired refuses over the drop instead.
+        const string wrapper = "<mc:AlternateContent><mc:Choice Requires=\"un\"/></mc:AlternateContent>";
+        const string open = "<worksheet xmlns=\"" + Main + "\" xmlns:mc=\""
+            + OoxmlNamespaces.MarkupCompatibility + "\" xmlns:un=\"urn:not-understood\"><sheetData/>";
+
+        using var temp = new TempDirectory();
+        string both = Package(
+            temp,
+            sheet: open + wrapper + "<conditionalFormatting sqref=\"A1:A4 1A\"/></worksheet>",
+            drawing: null);
+
+        string reason = new WorkbookProbeReader(both).Read().UnavailableReason.ShouldNotBeNull();
+
+        reason.ShouldContain("'1A'");
+        reason.ShouldContain("names no cells");
+        reason.ShouldNotContain(
+            "neither an understood mc:Choice",
+            Case.Sensitive,
+            "the token names the range that could not be placed; the drop only says something went");
+
+        using var control = new TempDirectory();
+        string dropOnly = Package(
+            control,
+            sheet: open + wrapper + "<conditionalFormatting sqref=\"A1:A4\"/></worksheet>",
+            drawing: null);
+
+        new WorkbookProbeReader(dropOnly).Read().UnavailableReason.ShouldNotBeNull()
+            .ShouldStartWith(
+                "1 mc:AlternateContent element of ",
+                Case.Sensitive,
+                "the wrapper sits where the walk reads it, so the row above chose between two");
     }
 
     [Fact]
