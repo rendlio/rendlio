@@ -77,6 +77,11 @@ public sealed class AlternateContentReportFreeTests
         // A Choice with no @Requires does not win (FS-01 OPEN-16).
         Wrap("""<mc:Choice><a>choice</a></mc:Choice><mc:Fallback><b>fallback</b></mc:Fallback>"""),
 
+        // One unknown prefix among understood ones loses the whole branch. Every other row here
+        // is all-understood or all-unknown, so without this one no walk crosses the boundary
+        // inside a single @Requires — the shape the record's own reading turns on.
+        Wrap("""<mc:Choice Requires="mc un"><a>choice</a></mc:Choice>"""),
+
         // A branch that carries an mc:AlternateContent of its own.
         Wrap($"""<mc:Fallback><outer><mc:AlternateContent xmlns:mc="{Mc}"><mc:Choice Requires="un"><a>inner-choice</a></mc:Choice><mc:Fallback><b>inner-fallback</b></mc:Fallback></mc:AlternateContent></outer></mc:Fallback>"""),
 
@@ -279,6 +284,34 @@ public sealed class AlternateContentReportFreeTests
         // two namespaces are chosen so those are different answers: AlsoUnknown sorts first and
         // is declared and required second.
         skip.RequiredNamespaces.ShouldBe([Unknown, AlsoUnknown]);
+        skip.UnresolvedPrefixes.ShouldBeEmpty();
+        skip.RequirementsFullyStated.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_losing_branch_contributes_the_understood_namespaces_it_named_as_well()
+    {
+        SkippedAlternateContent skip = SkippedElements(RootOpen
+            + """<mc:AlternateContent><mc:Choice Requires="mc un"><a/></mc:Choice></mc:AlternateContent>"""
+            + "</root>").ShouldHaveSingleItem();
+
+        // The shape that decides how this member has to be read, and it is not exotic: a branch
+        // loses when ANY ONE of its prefixes is unknown, so a Requires naming an understood
+        // namespace beside an unknown one loses with both. Three of the five members of
+        // OoxmlNamespaces.Understood are declared on essentially every part, so mixed values are
+        // ordinary input rather than a corner.
+        //
+        // The record names both, because both are what the element said. It does not name "what
+        // the element needed that this engine cannot give", which is a different question and a
+        // derived one — OoxmlNamespaces.Understood is public, so a consumer that wants that
+        // question answered subtracts the set itself and can see it doing so.
+        skip.RequiredNamespaces.ShouldBe([Mc, Unknown]);
+        skip.RequiredNamespaces.ShouldContain(
+            namespaceUri => OoxmlNamespaces.Understood.Contains(namespaceUri),
+            "RequiredNamespaces is now filtered to what the engine does not understand. That is a "
+                + "reading of what a skip required rather than a record of it, and FS-01 §2.3 "
+                + "states no rule this record may apply — see the paragraph it added. If the "
+                + "filter is wanted, §2.3 says so first and this member's own doc follows.");
         skip.UnresolvedPrefixes.ShouldBeEmpty();
         skip.RequirementsFullyStated.ShouldBeTrue();
     }
