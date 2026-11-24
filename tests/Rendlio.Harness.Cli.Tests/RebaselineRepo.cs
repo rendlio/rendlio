@@ -84,6 +84,9 @@ internal sealed class RebaselineRepo : IDisposable
                 + "  runs: runs\n"
                 + "  fonts: fonts\n"
                 + "referenceDate: 2000-01-01\n"
+                // Required since RE-640, and inert here: `rebaseline` runs no RUBRIC §8
+                // test, but the config it shares with `score` will not load without a pin.
+                + "release: M1\n"
                 + "rubric:\n"
                 + "  version: " + RubricVersion + "\n"
                 + "  signedDate: " + (signed ? "2026-09-01" : "null") + "\n");
