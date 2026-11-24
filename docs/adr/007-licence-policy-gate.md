@@ -128,7 +128,11 @@ permissively licensed and would have worked, and both were rejected:
   with a cost the gate cannot see, and the cost is runtime rather than build-time: private assets
   are withheld from a referrer's `deps.json` as well as from its compile, so a library whose
   in-process caller executes the private package's code needs that caller to declare the package
-  itself, and nothing in a clean build says so. Whether the split is *worth* that cost is a
+  itself, and nothing in a clean build says so — **only a test that actually loads the package from
+  inside the caller's own graph will**, which is what
+  `Rendlio.Harness.Cli.Tests/PdfReaderReachabilityTests` does for this one. Anybody reaching for
+  `PrivateAssets` to tighten a scope owes that row before the tightening is safe. Whether the split
+  is *worth* that cost is a
   question for the FS clause the containment serves, not for this gate — here it was, because
   FS-12 §15.6 names the family PdfPig may appear in and an engine test project is not in it.
 - **The remit is "third-party code this repo ships", not "NuGet packages".** That distinction only

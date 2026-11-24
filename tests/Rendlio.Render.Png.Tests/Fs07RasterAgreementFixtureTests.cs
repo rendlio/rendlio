@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Rendlio.Harness.Pipeline;
 using Rendlio.Ir;
 using SkiaSharp;
 
@@ -9,8 +10,10 @@ namespace Rendlio.Render.Png.Tests;
 /// <c>spec/fixtures/PNG/pdf-raster-agreement</c> — the raster half. FS-07's Fixtures row asks for
 /// "PNG at 600 dpi vs rasterised PDF page: pixel diff below harness threshold, over a display list
 /// carrying all three <c>cap</c> and all three <c>join</c> values". The rasterised-PDF side of that
-/// comparison is FS-13 §3 step 2's, which has not landed; what this suite owns is the PNG side —
-/// the page at 600 dpi, pinned, with its glyphs measured against the very positions
+/// comparison is FS-13 §3 step 2's, and it is not written yet — though since RE-1099 it is
+/// reachable from here, this project referencing <c>tests/Rendlio.Harness.Pipeline</c> for step 2's
+/// renderer and step 4's SSIM definitions; RE-976 owns the diff itself. What this suite owns is the
+/// PNG side — the page at 600 dpi, pinned, with its glyphs measured against the very positions
 /// <see cref="GlyphPlacement.Resolve(IrTextOp)"/> hands the vector back-end.
 /// </summary>
 /// <remarks>
@@ -20,7 +23,7 @@ namespace Rendlio.Render.Png.Tests;
 /// table out of the same file and holds it against <c>GlyphPlacement.Resolve</c>; this suite
 /// transcribes it and holds the ink against it. Neither side compares itself with the other — the
 /// two compare themselves with one written-down answer, which is what "used identically by the PDF
-/// and PNG paths" reduces to while there is no rasteriser to diff the pixels with.
+/// and PNG paths" reduces to while there is no pixel diff between them.
 /// </para>
 /// <para>
 /// <b>What is pinned, and at which resolution.</b> The row's own resolution is 600 dpi and the
@@ -568,6 +571,56 @@ public sealed class Fs07RasterAgreementFixtureTests
     /// <returns>Its text.</returns>
     private static string Readme() =>
         SpecFixtures.ReadRepositoryText("spec/fixtures/" + SpecFixtures.RasterAgreementReadme);
+
+    /// <summary>
+    /// The harness seam the gated half will diff across is crossable from here, and the threshold
+    /// it defers to is read rather than retyped.
+    /// </summary>
+    /// <remarks>
+    /// <para>RE-1099 gave this project a <c>ProjectReference</c> to
+    /// <c>tests/Rendlio.Harness.Pipeline</c> so that FS-07's row can compare a PNG against a
+    /// rasterised PDF page in one process. Nothing compiled against it yet, which made the edge
+    /// and its <c>InternalsVisibleTo</c> look like an unused reference a later cleanup would
+    /// delete — and the same change withholds PdfPig's <b>compile</b> asset from this project, so
+    /// "the grant composes" was a hand check rather than a gate. This row is the gate: it binds
+    /// the members RE-976 needs and runs one of them.</para>
+    /// <para>The threshold half is the part that earns its keep beyond the seam. FS-07's Fixtures
+    /// row defers to "harness threshold" and FS-13 §3 step 4 states it; the fixture's README
+    /// quotes it as <c>0.9700</c>. A number retyped beside a fixture is the drift FS-00 §10 calls
+    /// silent approximation, so the README's copy is held against
+    /// <c>RubricThresholds.SsimFloor</c> itself — which is the whole reason the row takes a
+    /// project reference instead of a local <c>const</c>.</para>
+    /// </remarks>
+    [Fact]
+    public void The_harness_threshold_and_ssim_primitives_are_reachable_across_the_new_seam()
+    {
+        // The README's number and the harness's number are one number. Searched as a token in the
+        // whole file rather than matched per line, because the paragraph reflows and a line-shaped
+        // predicate would go quietly true-of-nothing the next time it does.
+        string token = "**" + RubricThresholds.SsimFloor.ToString("0.0000", CultureInfo.InvariantCulture) + "**";
+
+        Assert.Equal(1, Readme().Split(token).Length - 1);
+
+        // And the primitive runs, not merely binds: two identical planes are perfectly similar, so
+        // a reachable-but-broken seam cannot pass as a reachable one. SsimParameters.WindowPx is
+        // the window the measurement needs to fit inside.
+        int side = SsimParameters.WindowPx;
+        byte[] plane = [.. Enumerable.Range(0, side * side).Select(static i => (byte)(i * 7 % 256))];
+
+        SsimMeasurement identical = Ssim.Compute(plane, plane, side, side);
+
+        Assert.NotNull(identical.Mean);
+        Assert.Equal(1.0, identical.Mean!.Value, 6);
+        Assert.True(identical.Windows > 0, "the SSIM window did not fit the probe plane");
+
+        // The two remaining members RE-976 crosses for. Named through the seam so that deleting
+        // the reference is a build failure here rather than a discovery over there.
+        Assert.Equal(typeof(Ssim).Assembly, typeof(RasterPairing).Assembly);
+        Assert.Equal(
+            1.0,
+            RasterConstants.LumaRed + RasterConstants.LumaGreen + RasterConstants.LumaBlue,
+            6);
+    }
 
     private static IrPage Page() => Assert.Single(SpecFixtures.RasterAgreementInputDocument().Pages);
 

@@ -88,8 +88,13 @@ normatively that `PdfPig` "appears only inside the `tests/Rendlio.Harness*` fami
 graph". So this project's `PdfPig` reference is `PrivateAssets="all"`: the reader stops at the
 projects that name it, and the clause stays true without being reworded to a `tests/Rendlio.*` that
 would assert nothing. `PrivateAssets="all"` withholds the runtime asset too, which is why
-`tests/Rendlio.Harness.Cli` declares `PdfPig` itself — `harness` runs steps 4–5 in its own process,
-and measured without that declaration its `deps.json` carried no `PdfPig` at a clean build.
+`tests/Rendlio.Harness.Cli` and `tests/Rendlio.Harness` each declare `PdfPig` themselves — the
+project that loads the reader is the project that names it. `harness` runs steps 4–5 in its own
+process, and measured without its declaration the `deps.json` carried no `PdfPig` at a build still
+clean at 0 warnings, while
+`Rendlio.Harness.Cli.Tests/PdfReaderReachabilityTests.The_reader_resolves_at_run_time_in_this_binarys_graph`
+failed `FileNotFoundException` on `UglyToad.PdfPig`. The build is what stays silent; that row is
+what speaks.
 
 `docs/adr/012-pdfium-rasteriser-licence-chain.md` enumerates pdfium's components one by one and
 concludes that every attribution duty in that table is a duty of **redistribution** this repo never

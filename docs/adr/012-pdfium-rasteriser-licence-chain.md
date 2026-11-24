@@ -54,10 +54,16 @@ because both were measured rather than assumed:
 - `PrivateAssets="all"` withholds the **runtime** asset as well as the compile-time one. With the
   pipeline's reference private and nothing else changed, `harness.deps.json` carried no `PdfPig`
   entry and no `UglyToad.*` assembly reached `bin/`, at a **clean** build — so FS-13 §7's `score`
-  verb would have thrown `FileNotFoundException` the first time a real run reached step 5, with no
-  gate saying so beforehand. `tests/Rendlio.Harness.Cli` therefore declares `PdfPig` itself: the
-  binary that loads the reader is the one that names it. That declaration is what keeps the four
-  transitive harness directories on the row, so the list is unchanged at six.
+  verb would have thrown `FileNotFoundException` the first time a real run reached step 5. **The
+  build is what says nothing; a test does say it,** and knowing which is which is the useful part:
+  `Rendlio.Harness.Cli.Tests/PdfReaderReachabilityTests.The_reader_resolves_at_run_time_in_this_binarys_graph`
+  drives a real extraction from inside the binary's own graph, and it fails
+  `FileNotFoundException: Could not load file or assembly 'UglyToad.PdfPig'` — measured by removing
+  the declaration, not predicted. That row predates this amendment and was written for exactly this
+  hazard while it was still hypothetical; RE-1099 made it the row that holds a live arrangement.
+  `tests/Rendlio.Harness.Cli` therefore declares `PdfPig` itself: the binary that loads the reader
+  is the one that names it. That declaration is what keeps the three remaining transitive harness
+  directories on the row, so the list is unchanged at six.
 - **RE-624's "one closure asserted once" no longer holds, and its replacement is not a copy of it.**
   That reasoning was right while the two scopes were the same *set*; they are two sets now, and
   asserting them as one would assert something false. `Adr012RasteriserPinTests` computes each
@@ -386,8 +392,13 @@ discharges the OFL for Carlito and Caladea. That move needs its own ADR; this on
   `Adr012RasteriserPinTests` measures each package against the closure of the projects that declare
   it instead of both against one walk. Widening the rasteriser's closure is an edit in six policy
   rows; widening the reader's is a seventh edit that FS-12 §15.6 has to authorise first. The
-  lock files say how small the graph change is: `PdfPig` 0.1.15 has no `dependencies` block at all,
-  so the five files where it newly resolves gain **one** entry each — `Direct` in
+  lock files said how small RE-624's graph change was: `PdfPig` 0.1.15 has no `dependencies` block
+  at all, so the five files where it newly resolved gained **one** entry each — `Direct` in
   `tests/Rendlio.Harness.Pipeline`, `CentralTransitive` in its four referrers — and
-  `tests/Rendlio.Harness`, which already had it `Direct`, gains only the edge on the project row.
-  Nothing platform-specific rides in, because there are no native assets to ride in.
+  `tests/Rendlio.Harness`, which already had it `Direct`, gained only the edge on the project row.
+  **RE-1099 moved one of those five and no others:** `tests/Rendlio.Harness.Cli` went
+  `CentralTransitive` → `Direct`, because the pipeline's reference is now private and the binary
+  that loads the reader has to name it. The row is still six directories; the entry types are three
+  `Direct` (`tests/Rendlio.Harness`, `…Pipeline`, `…Cli`) and three `CentralTransitive`
+  (`…Cli.Tests`, `…OracleRunner`, `…OracleRunner.Tests`). Nothing platform-specific rides in,
+  because there are no native assets to ride in.

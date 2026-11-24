@@ -384,9 +384,10 @@ public sealed class PdfRasterAgreementFixtureTests
     public void The_README_says_which_half_of_the_row_is_live_and_which_waits_on_FS_13()
     {
         // FS-07's Fixtures row for this directory asks for a pixel diff "below harness threshold".
-        // What is missing is the rasteriser FS-13 §3 step 2 pins — attested in
-        // spec/dependency-policy.json, referenced by no project — and NOT the threshold, which
-        // FS-13 §3 step 4 already states. A reader who met a half-wired fixture without being told
+        // What is missing is the comparison — neither the rasteriser FS-13 §3 step 2 pins, which
+        // tests/Rendlio.Harness.Pipeline has referenced since RE-1047 and which RE-1099 made
+        // reachable from the raster suite, nor the threshold, which FS-13 §3 step 4 already
+        // states. A reader who met a half-wired fixture without being told
         // would read the green here as the acceptance the row states, so the README has to say
         // otherwise, name the item that closes it, and not overstate the gap while doing so. This
         // is what keeps it saying all three.

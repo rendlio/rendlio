@@ -81,11 +81,24 @@ PDFs with the reader directly — `HarnessFixtureManifestTests`, `MinimalPdfTest
 `MinTextExtractionTests` — because the FS-13 §Fixtures pairs have to be provably extractable by the
 very reader FS-13 §3 steps 4–5 read them with, and a package a project compiles against belongs in
 that project's own reference list. What changed is the *scope*: step 4 reads text, so the reader
-itself is library code now, and PdfPig's `projects` row widened from this directory alone to the
-six-project pdfium closure (ADR-012 amendment 2026-11-21 — the pipeline's README §3 has the
-argument). It arrives here transitively through the `ProjectReference` above in any case; the
-`PackageReference` stays because three rows here bind it, not because this is the only project that
-may.
+itself is library code now, and PdfPig's `projects` row widened from this directory alone to six
+directories (ADR-012 amendment 2026-11-21 — the pipeline's README §3 has the argument). Those six
+were the whole pdfium closure until RE-1099 took *that* closure to seven for an engine test
+project; the reader stayed at six, so the two rows are no longer the same set and PdfPig's is a
+strict subset of the rasteriser's.
+
+**The `PackageReference` above is load-bearing, and since RE-1099 it is the only thing that puts
+`UglyToad.*` in this assembly's output.** It used to arrive transitively through the
+`ProjectReference` as well, so the declaration was belt-and-braces; it is not any more. The
+pipeline marks its own PdfPig reference `PrivateAssets="all"` — that is what keeps FS-12 §15.6's
+`tests/Rendlio.Harness*` containment true now that `tests/Rendlio.Render.Png.Tests` references the
+pipeline for the rasteriser — and `PrivateAssets="all"` withholds the runtime asset along with the
+compile one. Measured: `Rendlio.Harness.deps.json` lists the pipeline's dependencies as
+`['PDFtoImage']` alone. So do not drop this reference as redundant: the build stays clean at 0
+warnings and `HarnessFixtureManifestTests`, `MinimalPdfTests` and `MinTextExtractionTests` throw
+`FileNotFoundException` instead. The rule the whole arrangement runs on is that **the project that
+loads the reader is the project that names it** — `tests/Rendlio.Harness.Cli` does the same thing
+for `harness`, and its csproj says so.
 
 ## 3. What must never happen here
 
