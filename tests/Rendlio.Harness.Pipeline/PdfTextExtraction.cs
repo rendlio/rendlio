@@ -190,15 +190,27 @@ internal static class PdfTextExtraction
     /// milliseconds, <c>harness</c> reads one document at a time, and the readers that contend are
     /// independent tests rather than one run's own work.</para>
     /// <para><strong>What it does not cover, and why that is still the whole of RE-1096.</strong>
-    /// Every PdfPig read reachable from <c>Rendlio.Harness.Cli.Tests</c> — the assembly RE-1096
-    /// reddened — is <see cref="Extract"/>, and <c>PdfReaderReachabilityTests</c> pins that. What
-    /// stays open is in <c>tests/Rendlio.Harness</c>, where three private helpers read committed
-    /// fixture bytes through a <c>PdfDocument</c> of their own. Those are assertions about what a
-    /// fixture contains rather than a second reader of a pipeline document — the first paragraph of
-    /// this type's own remark is untouched by them — but they are the same lazily-populated caches
-    /// reached around this gate, and each holds its document open across a whole test body, so
-    /// taking the gate is not the edit they need. Filed as its own item, with the three helpers,
-    /// their call-site counts and the shapes worth measuring.</para>
+    /// The only <c>PdfDocument.Open</c> calls in this tree outside <see cref="Read"/> are three
+    /// private helpers in <c>tests/Rendlio.Harness</c>, which read committed fixture bytes through a
+    /// document of their own. Those are assertions about what a fixture contains rather than a
+    /// second reader of a pipeline document — the first paragraph of this type's own remark is
+    /// untouched by them — but they reach the same process-wide state around this gate, and each
+    /// holds its document open across a whole test body, so taking the gate is not the edit they
+    /// need. Filed as its own item, with the three helpers, their call-site counts and the shapes
+    /// worth measuring.</para>
+    /// <para><strong>How much of that is pinned, exactly.</strong>
+    /// <c>PdfReaderReachabilityTests</c> asserts the load-bearing half — the <c>harness</c> binary's
+    /// reference graph does not contain <c>Rendlio.Harness</c>, so those three helpers are not
+    /// reachable from the tool at all — and that this reader's type lands in this assembly. It does
+    /// not, and nothing else does, pin the <em>absence</em> of a second <c>PdfDocument.Open</c>
+    /// added inside <c>Rendlio.Harness.Pipeline</c>, <c>Rendlio.Harness.Cli</c> or
+    /// <c>Rendlio.Harness.Cli.Tests</c>: today there is none — checked, twice, across the whole
+    /// tree — but a new one would go around this gate and no row would redden. That residue is
+    /// unpinned on purpose rather than by oversight: guarding it wants a census of every
+    /// <c>PdfDocument.Open</c> in the gated assemblies, which is a mechanism of its own and has a
+    /// false-positive problem this very paragraph creates — the method is named in prose here, in
+    /// the README and in the reachability suite, so a source sweep has to tell a call from a
+    /// sentence. It is not something this remark can make true by asserting it.</para>
     /// </remarks>
     internal static Lock Gate { get; } = new();
 
