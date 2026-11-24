@@ -147,6 +147,46 @@ public sealed class WorkbookProbeReaderTests
     }
 
     [Fact]
+    public void A_workbook_with_neither_records_no_hrn013_though_the_layout_half_is_unavailable()
+    {
+        // FS-13 §3 step 4, consequence (a): "A workbook holding neither a chart frame nor a CF range
+        // no longer records an HRN013 at all: the geometry half is asked once per sheet the probe set
+        // names, so it is never asked, and the run records a measured empty set." This is that
+        // sentence over the exact pair `ScoreRun` wires — the entry's own package through the real
+        // reader, and the unhosted layout half — because a half that is never asked cannot become a
+        // diagnostic, however unavailable it is.
+        //
+        // The row above is NOT this row. It pairs the same workbook with an AVAILABLE stub, so it
+        // passes whether the half was consulted or skipped; only an unavailable half can tell those
+        // two apart, and which of them holds is the whole difference between a measured empty
+        // region list and an HRN013 an operator has to read.
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                RegionSources.WorkbookProbes(
+                    new WorkbookProbeReader(Absolute(PictureWorkbook)),
+                    LayoutProbeGeometry.Unhosted()),
+            ]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Diagnostics.ShouldBeEmpty();
+        set.Sources.ShouldBe([new RegionSourceRecord(RegionSources.WorkbookProbesName, true, null, 0)]);
+
+        // The control, same reader and same unhosted half over a workbook that DOES hold frames: it
+        // records the HRN013. Without it an empty `Diagnostics` above would also be what a broken
+        // diagnostic route looks like, and the row would pass over the defect it exists to catch.
+        RegionSet chartful = RegionSources.Collect(
+            "PUB-0001",
+            [
+                RegionSources.WorkbookProbes(
+                    new WorkbookProbeReader(Absolute(ChartWorkbook)),
+                    LayoutProbeGeometry.Unhosted()),
+            ]);
+
+        chartful.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("HRN013");
+    }
+
+    [Fact]
     public void Every_sqref_rectangle_of_a_committed_workbook_is_read_including_the_repeat()
     {
         WorkbookProbeOutcome outcome = new WorkbookProbeReader(Absolute(CfWorkbook)).Read();
