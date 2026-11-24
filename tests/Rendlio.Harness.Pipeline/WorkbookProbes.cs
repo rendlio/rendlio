@@ -269,15 +269,25 @@ internal interface IWorkbookProbeReader
 /// words, "because a <c>SheetGrid</c> may describe a print area rather than the whole sheet", and
 /// <c>SheetGridBuilder.Build</c> materialises exactly the range FS-03 §4 chose. A sheet
 /// whose <c>_xlnm.Print_Area</c> lists two rectangles (§4.1) therefore has two engine grids, and this
-/// record models one. So an adapter owes the sheet's real widths and heights for every index from 1,
-/// and where it cannot resolve them it owes <c>SheetGeometryOutcome.Unavailable</c> instead:
-/// inventing extents for the lines before an area moves every rectangle on that area's pages while
-/// <see cref="WorkbookProbeSource.Collect"/> still reports them measured, which is the one outcome
-/// this seam exists to prevent. The honest half of that mistake is caught mechanically — a page whose
-/// own slice runs past these metrics makes the source unavailable
-/// (<c>WorkbookProbeMapping.TryPageWindows</c>), so a grid holding one area's lines and a page slice
-/// naming another's is refused rather than mis-placed. Reconciling the two shapes belongs to the
-/// front that publishes the layout surface; this record is one sheet, one grid, and says so.</para>
+/// record models one. So an adapter owes the sheet's widths and heights for every index from 1, and
+/// a multi-range area leaves it indices no §2 pass measured —
+/// <c>Areas!$H$1:$M$40,Areas!$A$1:$F$40</c> is measured over columns 1–6 and 8–13 and never asks
+/// about column 7.</para>
+/// <para><strong>What an adapter owes there is a record, not a refusal, and the front that publishes
+/// the layout surface settled it.</strong> This record used to ask for
+/// <c>SheetGeometryOutcome.Unavailable</c> at an index the adapter could not resolve, on the reading
+/// that an invented extent "moves every rectangle on that area's pages". <b>That reading was wrong,
+/// and FS-03 §13.1 property 2 states why:</b> every offset <see cref="WorkbookProbeMapping"/> reads
+/// is subtracted from another offset on the same page, the range is clipped to that page's slice
+/// first, and a slice lies wholly inside one area — so both ends of every difference are indices one
+/// §2 pass measured and the unmeasured index cancels. Refusing instead would void every region on
+/// every sheet whose print area does not start at <c>A1</c>, which is the ordinary sheet.
+/// <c>LayoutProbeGeometry</c> therefore fills such an index with <b>zero</b> and records it; the one
+/// real cost is that a reader of this array alone cannot tell a gap from a hidden line, which is why
+/// it is written down there, in FS-13 §3 step 4, and pinned by a test over that fixture rather than
+/// left to be rediscovered. What stays mechanical is the other half: a page whose own slice runs past
+/// these metrics makes the source unavailable (<c>WorkbookProbeMapping.TryPageWindows</c>), so a grid
+/// holding one area's lines and a page slice naming another's is refused rather than mis-placed.</para>
 /// <para>Nothing here is a cumulative offset. FS-03 §13 says why: "a stored offset is a second
 /// encoding of the same fact, free to disagree with the widths it was derived from", so the prefix
 /// sums are computed once per sheet by the consumer that needs them.</para>
@@ -376,21 +386,24 @@ internal sealed record SheetGeometryOutcome(SheetProbeGeometry? Geometry, string
 /// The layout half of FS-13 §3 step 4's third region source: "grid metrics and pagination".
 /// </summary>
 /// <remarks>
-/// <para><strong>An interface and not a call into <c>Rendlio.Layout</c>, because there is nothing
-/// to call.</strong> FS-03 §2's grid and §6.3's pagination are computed by
-/// <c>SheetGridBuilder</c>, <c>SheetPaginator</c> and <c>PageGeometry</c>, and all three are
-/// <see langword="internal"/> to that assembly, as are the records that carry their output
-/// (<c>AreaPages</c>, <c>SheetPages</c>, <c>PagePlacement</c>); its one
-/// <c>InternalsVisibleTo</c> names its own test project. What it publishes is
-/// <c>ILayoutEngine.Layout</c>, whose <c>LayoutResult</c> is a <c>DocumentIr</c> plus per-sheet
-/// page counts — and an <c>IrPage</c> carries a width, a height and a display list, with no sheet,
-/// no slice and no grid on it. So no published surface maps a cell range to a page rectangle.
-/// Measured 2026-11-21, RE-637.</para>
-/// <para>That is why this is a seam with a recorded-unavailable implementation rather than an
-/// adapter: the mapping below is the harness's own arithmetic and is exercised against stated
-/// metrics, and the day layout publishes a probe surface the only change is a second
-/// implementation of this interface. Exposing that surface is the layout front's work, not
-/// something to reach into from here.</para>
+/// <para><strong>An interface and not a call into <c>Rendlio.Layout</c>, because this project may
+/// declare no <c>ProjectReference</c> at all</strong>
+/// (<c>EngineEdgeContainmentTests.The_lifted_pipeline_declares_no_project_reference_of_its_own</c>).
+/// So the metrics arrive as plain numbers and the implementation lives one project up, in
+/// <c>tests/Rendlio.Harness.Cli</c>, where the engine edge already is.</para>
+/// <para><strong>What the seam looked like when it was written, and what changed.</strong> RE-637
+/// measured <c>src/Rendlio.Layout</c> on 2026-11-21 and found nothing to call: <c>SheetGridBuilder</c>
+/// (FS-03 §2/§3), <c>SheetPaginator</c> (§6.3) and <c>PageGeometry</c> (§6.5) were all
+/// <see langword="internal"/>, as were the records carrying their output, and the published entry
+/// point returned a <c>DocumentIr</c> whose pages carry no sheet, no slice and no grid. So the only
+/// implementation was one that recorded its own absence. <b>RE-1073 published the route</b> — FS-03
+/// §13.1's <c>LayoutProbe.Pages</c>, static and obliging its caller to name no <c>Rendlio.Report</c>
+/// type — and RE-1077 wrote the implementation over it (<c>LayoutProbeGeometry</c>), which is exactly
+/// the "second implementation of this interface" this paragraph used to reserve. What a <c>score</c>
+/// run still cannot do is <em>compose the call</em>: two of that route's six arguments are FS-01
+/// reader outputs and reading them takes a <c>ReportBuilder</c> the tool may not bind, so the run
+/// wires the unhosted variant and the <c>HRN013</c> names FS-01's intake. The mapping below is
+/// unaffected either way — it is the harness's own arithmetic over whatever metrics it is given.</para>
 /// </remarks>
 internal interface ISheetProbeGeometry
 {

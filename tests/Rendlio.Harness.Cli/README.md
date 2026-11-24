@@ -39,6 +39,15 @@ Assembly name is `harness`, so the built binary is invoked exactly the way FS-13
     RENDLIO005 makes the arrangement structural — a second OOXML reader in this repo is a build
     error — and neither file constructs a `ReportBuilder`, which `HrnTableTests` asserts over the
     emitted assembly references.
+  - **`src/Rendlio.Layout`** (with `src/Rendlio.Model` and `src/Rendlio.Text` beside it, for the
+    types its signature names) for the other half of the same step-4 sentence: FS-03 §13.1's
+    `LayoutProbe.Pages`, which publishes §2/§3's grid metrics and §6.3/§6.5's page slices and
+    placement. `LayoutProbeGeometry.cs` is the `ISheetProbeGeometry` over it, confined to that one
+    file, and it names no `Rendlio.Report` type either — FS-03 §13.1 shaped the route so that a
+    caller need not. **What a run cannot do yet is compose the call**: two of the six arguments are
+    FS-01 reader outputs and reading them takes a `ReportBuilder`, so `ScoreRun` wires
+    `LayoutProbeGeometry.Unhosted()` and the geometry half is a recorded `HRN013`. The adapter
+    itself is measured end to end in `LayoutProbeGeometryTests`, which may bind one.
   - **`tests/Rendlio.Harness.Pipeline`** for FS-13 §3's differential pipeline, which is what the
     `score` verb runs and where the region seam `WorkbookProbeReader.cs` feeds lives. It brings the
     pdfium and PdfPig chains into this project's graph, which ADR-012 records and

@@ -413,9 +413,10 @@ internal static class RegionSources
     /// <remarks>
     /// The two halves are separate arguments because they are separately available: step 4 reads
     /// the workbook "in-process through <c>Rendlio.Ooxml</c>" and maps it "through grid metrics and
-    /// pagination", and only the first of those is a published surface today (see
-    /// <see cref="ISheetProbeGeometry"/>). A source whose geometry half is unavailable still
-    /// records what the workbook half read, which is a different fact from a run with no workbook.
+    /// pagination", and a run can have the first without the second — both are published surfaces
+    /// today, but composing the second's arguments needs an FS-01 intake the tool cannot reach (see
+    /// <see cref="ISheetProbeGeometry"/>). A source whose geometry half is unavailable still records
+    /// what the workbook half read, which is a different fact from a run with no workbook.
     /// </remarks>
     internal static IRegionSource WorkbookProbes(
         IWorkbookProbeReader workbook,

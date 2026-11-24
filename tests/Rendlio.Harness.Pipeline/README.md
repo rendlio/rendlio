@@ -412,7 +412,7 @@ dependencies and, today, different availability:
 | half | interface | implementation | where it lives, and why |
 |---|---|---|---|
 | the workbook | `IWorkbookProbeReader` | `WorkbookProbeReader` | `tests/Rendlio.Harness.Cli` — the `Rendlio.Ooxml` edge FS-13 §1.5 step 2 and §3 step 4 both call for is already there, and this project declares no `ProjectReference` (§4) |
-| grid metrics + pagination | `ISheetProbeGeometry` | `LayoutProbeGeometry` | the same project. **Unavailable**, and the reason is in the type's own remarks |
+| grid metrics + pagination | `ISheetProbeGeometry` | `LayoutProbeGeometry` | the same project, over FS-03 §13.1's `LayoutProbe.Pages`. A `score` run wires `LayoutProbeGeometry.Unhosted()` instead — **not** because the surface is missing but because the tool cannot compose its FS-01 arguments; the reason is in the type's own remarks |
 
 **The reader.** Every part is opened with `GuardedPackage` under `ResourceLimits.Defaults` and driven
 through `GuardedXml.CreateReader`, and the relationship graph is walked with `OpcRelationships` +
@@ -530,37 +530,66 @@ over this pagination it is five regions: 2 + 1 + 2. The repeat is FS-13 **`OPEN-
 reading — each `conditionalFormatting` element states its own ranges, and collapsing them here would
 be a rule about CF the FS does not state.
 
-**The layout half, and why it is a recorded absence rather than a stub.** Measured against
-`src/Rendlio.Layout` on 2026-11-21: `SheetGridBuilder` (FS-03 §2/§3), `SheetPaginator` (§6.3) and
-`PageGeometry` (§6.5) are all `internal`, as are `SheetPages`, `AreaPages` and `PagePlacement`; that
-assembly's one `InternalsVisibleTo` names its own test project; and its published entry point returns
-a `DocumentIr` whose `IrPage` is a width, a height and a display list. So no published surface maps a
-cell range to a page rectangle, and step 4's own recorded-empty rule applies — an explicitly empty
-set, a `RegionSourceRecord` and an `HRN013` whose reason names the missing surface **and** how many
-frames and ranges the workbook half read. That count is the point: an empty region list over a
-workbook holding eight charts and one over a workbook holding none are otherwise the same run.
-**No new HRN code is owed** — `HRN013`'s When column is already "a §3 step 4 region source cannot
-produce its set".
+**The layout half — published since RE-1073, and hosted nowhere yet.** RE-637 measured
+`src/Rendlio.Layout` on 2026-11-21 and found nothing to call: `SheetGridBuilder` (FS-03 §2/§3),
+`SheetPaginator` (§6.3) and `PageGeometry` (§6.5) were all `internal`, as were `SheetPages`,
+`AreaPages` and `PagePlacement`, and the published entry point returned a `DocumentIr` whose
+`IrPage` is a width, a height and a display list. **That is no longer the state of the tree.**
+FS-03 §13.1 publishes `LayoutProbe.Pages(model, options, styles, fontOptions, limits,
+cfReferenceDate)` — static, returning one `ProbePage` per printed page, and obliging its caller to
+name no `Rendlio.Report` type — and `tests/Rendlio.Harness.Cli/LayoutProbeGeometry` is the
+`ISheetProbeGeometry` over it.
 
-**And the shape that surface will have to be adapted into is not the shape the engine computes.**
-`SheetProbeGrid` is one grid per *sheet*, dense from column 1 and row 1; `Rendlio.Layout.SheetGrid`
-is one per *print area* and need not begin at either — it begins where that area does, or at a §6.1
-print-title band ahead of it. `ColMetric.Index` exists, in its own words, "because a `SheetGrid` may
-describe a print area rather than the whole sheet", and a
-sheet whose `_xlnm.Print_Area` lists two rectangles (FS-03 §4.1) has two of them. So an adapter owes
-the sheet's real extents for every index from 1, and where it cannot resolve them it owes
-`SheetGeometryOutcome.Unavailable` instead: invented widths for the lines before an area move every
-rectangle on that area's pages while `Collect` still reports them measured. The honest half of that
-mistake is already caught — a page whose own slice runs past the metrics refuses the sheet — and the
-records' remarks say the rest, including that `SheetProbePage` deliberately carries no area index.
+What a `score` run still cannot do is **compose the call**. Two of the six arguments are FS-01
+reader outputs: `WorkbookReader.Read` for the model (and `WorksheetReader.Read` for its sheets,
+without which `Sheet.Print` is null and a probe measures nothing) and `StyleTableReader.Read` for
+the style table — every one of them takes a `ReportBuilder`, and `tests/Rendlio.Harness.Cli` may
+bind no `Rendlio.Report` type (`HrnTableTests.The_tool_cannot_reach_a_compat_report`, measured red
+on 2026-11-22 with one such binding). So `ScoreRun` wires `LayoutProbeGeometry.Unhosted()` and step
+4's own recorded-empty rule applies to the geometry half: an explicitly empty set, a
+`RegionSourceRecord` and an `HRN013` whose reason names **FS-01's intake** — not, as it used to,
+a missing FS-03 surface — and how many frames and ranges the workbook half read. That count is the
+point: an empty region list over a workbook holding eight charts and one over a workbook holding
+none are otherwise the same run. **No new HRN code is owed** — `HRN013`'s When column is already "a
+§3 step 4 region source cannot produce its set".
+
+A workbook that holds **neither** a chart frame nor a CF range gets no `HRN013` at all: `Collect`
+asks the geometry half once per sheet the probe set names, so it is never asked, and the run records
+a measured empty set.
+
+**The two grid shapes, and what goes in the gap.** `SheetProbeGrid` is one grid per *sheet*, dense
+from column 1 and row 1; `Rendlio.Layout.SheetGrid` is one per *print area* and need not begin at
+either — it begins where that area does, or at a §6.1 print-title band ahead of it. `ColMetric.Index`
+exists, in its own words, "because a `SheetGrid` may describe a print area rather than the whole
+sheet", and a sheet whose `_xlnm.Print_Area` lists two rectangles (FS-03 §4.1) has two of them, with
+the columns between them measured by neither.
+
+This README used to say an adapter owed `SheetGeometryOutcome.Unavailable` at such an index, because
+"invented widths for the lines before an area move every rectangle on that area's pages". **That was
+wrong, and FS-03 §13.1 property 2 says why:** every offset the mapping reads is subtracted from
+another offset on the same page, the range is clipped to that page's slice first, and a slice lies
+wholly inside one area — so both ends of every difference are indices one §2 pass measured, and the
+unmeasured index cancels. Refusing would have voided every region on every sheet whose print area
+does not start at `A1`. `LayoutProbeGeometry` fills the index with **zero** and records it here; the
+residual cost is that a reader of the array alone cannot tell a gap from a hidden line.
+`LayoutProbeGeometryTests.A_multi_area_sheet_flattens_to_the_engine_s_widths_with_the_unmeasured_column_at_zero`
+pins the fill over `LAY/print-area-multi` and
+`...The_collapsed_gap_moves_no_rectangle_on_either_area_s_pages` pins the cancellation on both of its
+areas. The honest half of the old worry is still caught mechanically — a page whose own slice runs
+past the metrics refuses the sheet — and the records' remarks say the rest, including that
+`SheetProbePage` deliberately carries no area index.
 
 **Where the assertions live.** `tests/Rendlio.Harness/WorkbookProbeTests` holds the mapping against
 the hand-computed table above, over a stated grid; `tests/Rendlio.Harness.Cli.Tests/WorkbookProbeReaderTests`
 holds the reader against committed workbooks — `CF/dup-unique` for the `@sqref`s,
 `CHT/detect-families` for eight chart anchors, `IMG/raster-transcode` for three anchored pictures
-that are *not* frames — and runs the whole source end to end over those bytes. The expected
-rectangles are computed by hand and never from a `SheetGrid` the engine built: a fixture that
-followed the code under test could not falsify it (§5, and `tests/Rendlio.Harness/README.md` §2).
+that are *not* frames — and runs the whole source end to end over those bytes against a grid whose
+every number is in the assertion. Those expectations are computed by hand, which is what makes a
+moved rectangle legible; what it cannot falsify is the adapter reading the engine differently from
+the engine. `tests/Rendlio.Harness.Cli.Tests/LayoutProbeGeometryTests` is that half: the same
+workbooks through the real `LayoutProbe.Pages`, with every expected rectangle computed from the
+`ProbePage`'s own grid, slice, scale and origin. It composes the FS-01 read itself — that project
+may bind a `ReportBuilder`, and the tool may not, which is the whole shape of the gap above.
 
 ### SSIM and CIEDE2000 are implemented here
 

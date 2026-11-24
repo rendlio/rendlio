@@ -8,6 +8,16 @@
         "resolved": "16.3.0",
         "contentHash": "SgMOdxbz8X65z8hraIs6hOEdnkH6hESTAIUa7viEngHOYaH+6q5XJmwr1+yb9vJpNQ19hCQY69xbFsLtXpobQA=="
       },
+      "HarfBuzzSharp.NativeAssets.macOS": {
+        "type": "Transitive",
+        "resolved": "8.3.1.1",
+        "contentHash": "jbtCsgftcaFLCA13tVKo5iWdElJScrulLTKJre36O4YQTIlwDtPPqhRZNk+Y0vv4D1gxbscasGRucUDfS44ofQ=="
+      },
+      "HarfBuzzSharp.NativeAssets.Win32": {
+        "type": "Transitive",
+        "resolved": "8.3.1.1",
+        "contentHash": "UsJtQsfAJoFDZrXc4hCUfRPMqccfKZ0iumJ/upcUjz/cmsTgVFGNEL5yaJWmkqsuFYdMWbj/En5/kS4PFl9hBA=="
+      },
       "SkiaSharp.NativeAssets.macOS": {
         "type": "Transitive",
         "resolved": "3.119.0",
@@ -34,6 +44,20 @@
           "PdfPig": "[0.1.15, )"
         }
       },
+      "rendlio.ir": {
+        "type": "Project"
+      },
+      "rendlio.layout": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
+          "Rendlio.Text": "[1.0.0, )"
+        }
+      },
       "rendlio.model": {
         "type": "Project"
       },
@@ -50,6 +74,17 @@
       },
       "rendlio.report": {
         "type": "Project"
+      },
+      "rendlio.text": {
+        "type": "Project",
+        "dependencies": {
+          "HarfBuzzSharp": "[8.3.1.1, )",
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
+          "SkiaSharp": "[3.119.0, )"
+        }
       },
       "bblanchon.PDFium.Linux": {
         "type": "CentralTransitive",
@@ -68,6 +103,16 @@
         "requested": "[139.0.7215, )",
         "resolved": "139.0.7215",
         "contentHash": "IGhQ+jvnrPs6gV+oL259BDM4eqmSgrTlTgnn01iGv1Lqt4AwJQfq1yyv8K5Py61vPLXtCjzK/Cll1yfXZ06IMg=="
+      },
+      "HarfBuzzSharp": {
+        "type": "CentralTransitive",
+        "requested": "[8.3.1.1, )",
+        "resolved": "8.3.1.1",
+        "contentHash": "tLZN66oe/uiRPTZfrCU4i8ScVGwqHNh5MHrXj0yVf4l7Mz0FhTGnQ71RGySROTmdognAs0JtluHkL41pIabWuQ==",
+        "dependencies": {
+          "HarfBuzzSharp.NativeAssets.Win32": "8.3.1.1",
+          "HarfBuzzSharp.NativeAssets.macOS": "8.3.1.1"
+        }
       },
       "PdfPig": {
         "type": "CentralTransitive",

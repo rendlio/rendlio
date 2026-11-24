@@ -1,0 +1,515 @@
+using Rendlio.Layout;
+using Rendlio.Model;
+using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using Rendlio.Text;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// FS-13 §3 step 4's layout half over FS-03 §13.1's real probe: <see cref="LayoutProbeGeometry"/>
+/// against committed workbooks, with every expectation taken from the engine's own metrics.
+/// </summary>
+/// <remarks>
+/// <para><strong>Why the expectations are not written out.</strong>
+/// <c>WorkbookProbeReaderTests</c> maps the same two workbooks through a <em>stated</em> grid, which
+/// is the right shape for testing the arithmetic — every number is in the assertion. It is the wrong
+/// shape for testing this type, because the thing that can go wrong here is the adapter reading the
+/// engine differently from the engine: a body origin taken for a block origin, a scale dropped, a
+/// per-area grid flattened at the wrong index. A hand-written rectangle cannot see any of those, so
+/// the rows below run <c>LayoutProbe.Pages</c> and compute what the region must be from the
+/// <c>ProbePage</c>'s own grid, slice, scale and origin. That is FS-13 §3 step 4's "one end-to-end
+/// case whose expected rectangles come from the engine's own metrics".</para>
+/// <para><strong>This suite composes the FS-01 read, and the tool cannot.</strong> The two lines
+/// below that reach <c>WorkbookReader.Read</c> and <c>StyleTableReader.Read</c> both take a
+/// <c>ReportBuilder</c>. This project may bind one; <c>tests/Rendlio.Harness.Cli</c> may not
+/// (<c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c>), which is exactly why a run wires
+/// <see cref="LayoutProbeGeometry.Unhosted"/> and not this. The adapter is complete and measured
+/// here; its composition root in <c>ScoreRun</c> waits on a report-free FS-01 intake.</para>
+/// <para><strong>The read is not <c>WorkbookLoading.Load</c>.</strong> That call is FS-00 §3 stages
+/// 1–2 in one place and lives in <c>src/Rendlio.Engine</c>, which this project does not reference;
+/// the sequence below is the subset a probe needs, in the order
+/// <c>tests/Rendlio.Layout.Tests/LayoutFixtureRun</c> takes it. What it leaves out is report-only
+/// (the detect-only, media and chart rows, FS-11's two passes) and cannot move a page boundary —
+/// and it does not need to be a faithful render either, because both sides of every comparison
+/// below read the same model.</para>
+/// </remarks>
+public sealed class LayoutProbeGeometryTests
+{
+    /// <summary>Two <c>conditionalFormatting</c> blocks, three rectangles, one sheet.</summary>
+    private const string CfWorkbook = "spec/fixtures/CF/dup-unique/input.xlsx";
+
+    /// <summary>Its only sheet.</summary>
+    private const string CfSheet = "Dups";
+
+    /// <summary>
+    /// <c>_xlnm.Print_Area</c> = <c>Areas!$H$1:$M$40,Areas!$A$1:$F$40</c> — two grids, and column 7
+    /// measured by neither.
+    /// </summary>
+    private const string MultiAreaWorkbook = "spec/fixtures/LAY/print-area-multi/input.xlsx";
+
+    /// <summary>Its only sheet.</summary>
+    private const string MultiAreaSheet = "Areas";
+
+    /// <summary>The one column of that fixture no §2 pass measures.</summary>
+    private const int GapColumn = 7;
+
+    /// <summary>The options the probe runs under: deterministic, en-US, a fixed date.</summary>
+    /// <remarks>
+    /// The same four values <c>tests/Rendlio.Layout.Tests/LayoutEngineRun.Options</c> uses, so a page
+    /// boundary that moves between the two suites is the engine changing rather than the options.
+    /// </remarks>
+    private static readonly RenderOptions Options = new(
+        deterministic: true,
+        referenceDateTime: new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        culture: CultureSpec.EnUs,
+        inputFileName: "input.xlsx");
+
+    [Fact]
+    public void Every_page_the_engine_probed_reaches_the_seam_member_for_member()
+    {
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
+        IReadOnlyList<ProbePage> probed = Probe(model, styles);
+
+        // A control before anything is compared: a workbook that paginated to nothing would make
+        // every ShouldBe below an assertion over two empty lists.
+        probed.ShouldNotBeEmpty();
+        probed.ShouldAllBe(page => page.SheetName == CfSheet);
+
+        SheetGeometryOutcome outcome = Geometry(model, styles).For(CfSheet);
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        IReadOnlyList<SheetProbePage> pages = outcome.Geometry.ShouldNotBeNull().Pages;
+
+        // All eight members, in one comparison, so a transposed pair cannot hide behind a member
+        // nobody checked. The origin is ProbePage's, unmodified: it is already the BODY corner after
+        // FS-03 §6.1's repeated titles and §6.5's centering and scale, which is what SheetProbePage
+        // asks for, so an adapter that "helpfully" re-applied either would show up right here.
+        pages.ShouldBe(
+        [
+            .. probed.Select(page => new SheetProbePage(
+                page.PageNumber,
+                page.Slice.R1,
+                page.Slice.R2,
+                page.Slice.C1,
+                page.Slice.C2,
+                page.BodyOriginXPt,
+                page.BodyOriginYPt,
+                page.ScaleFactor)),
+        ]);
+    }
+
+    [Fact]
+    public void A_committed_workbooks_ranges_land_where_the_engine_s_own_metrics_put_their_cells()
+    {
+        // The whole path over real bytes and the real engine: CF/dup-unique's own three @sqref
+        // rectangles, through FS-03 §13.1's pagination, to one region per page each paints.
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
+        IReadOnlyList<ProbePage> probed = Probe(model, styles);
+
+        RegionSourceOutcome outcome = RegionSources.WorkbookProbes(
+            new WorkbookProbeReader(Absolute(CfWorkbook)),
+            Geometry(model, styles)).Collect();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        // The reader's own three rectangles, in document order — A1:A8 twice, FS-13 OPEN-25's
+        // implemented reading — each expanded to the pages it paints by the engine's slices.
+        List<(int Page, RegionKind Kind, RectPt Bounds)> expected =
+        [
+            .. new[]
+            {
+                new CellBox(1, 1, 8, 1),
+                new CellBox(1, 3, 4, 3),
+                new CellBox(1, 1, 8, 1),
+            }.SelectMany(box => Expected(probed, box)),
+        ];
+
+        expected.ShouldNotBeEmpty("a comparison against no expectation would pass over anything");
+        outcome.Regions
+            .Select(region => (region.Page, region.Kind, region.Bounds))
+            .ShouldBe(expected);
+
+        // And the source is the one FS-13 §3 step 4 names, on every region — the field step 3.1's
+        // chart/CF attribution reads.
+        outcome.Regions.ShouldAllBe(region => region.Source == RegionSources.WorkbookProbesName);
+    }
+
+    [Fact]
+    public void A_range_covering_a_page_s_body_slice_starts_at_the_engine_s_own_body_origin()
+    {
+        // The assertion with no arithmetic in it at all. A CF range whose box IS a page's body slice
+        // must be placed at that page's own BodyOriginXPt/BodyOriginYPt — the number the engine
+        // computed — and must be as wide as that slice's columns at final scale. Anything the
+        // adapter got wrong about the origin, the scale or the flattening moves this rectangle.
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
+        ProbePage page = Probe(model, styles)[0];
+
+        RegionSourceOutcome outcome = RegionSources.WorkbookProbes(
+            new StubReader(new CfRange(
+                CfSheet,
+                new CellBox(page.Slice.R1, page.Slice.C1, page.Slice.R2, page.Slice.C2))),
+            Geometry(model, styles)).Collect();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        ProbeRegion region = outcome.Regions.First(region => region.Page == page.PageNumber);
+
+        region.Bounds.LeftPt.ShouldBe(page.BodyOriginXPt);
+        region.Bounds.TopPt.ShouldBe(page.BodyOriginYPt);
+        region.Bounds.WidthPt.ShouldBe(Extent(page.Grid.Cols, page.Slice.C1, page.Slice.C2) * page.ScaleFactor);
+        region.Bounds.HeightPt.ShouldBe(Extent(page.Grid.Rows, page.Slice.R1, page.Slice.R2) * page.ScaleFactor);
+    }
+
+    [Fact]
+    public void A_multi_area_sheet_flattens_to_the_engine_s_widths_with_the_unmeasured_column_at_zero()
+    {
+        // FS-03 §13.1 property 2, as this seam has to live with it. `Areas!$H$1:$M$40,Areas!$A$1:$F$40`
+        // is two grids: columns 8-13 and columns 1-6. No §2 pass ever asks about column 7, so the
+        // dense-from-1 array SheetProbeGrid asks for has an index nothing measured, and this records
+        // what went there.
+        (WorkbookModel model, StyleTable styles) = Read(MultiAreaWorkbook);
+        IReadOnlyList<ProbePage> probed = Probe(model, styles);
+
+        // The premise, measured rather than assumed from the fixture README: two areas, so two grids.
+        IReadOnlyList<SheetGrid> grids = [.. probed.Select(page => page.Grid).Distinct()];
+        grids.Count.ShouldBe(2);
+
+        SheetGeometryOutcome outcome = Geometry(model, styles).For(MultiAreaSheet);
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        IReadOnlyList<double> widths = outcome.Geometry.ShouldNotBeNull().Grid.ColWidthsPt;
+
+        // Dense from column 1 to the last column either area measured.
+        widths.Count.ShouldBe(grids.SelectMany(grid => grid.Cols).Max(col => col.Index));
+
+        // Every index either grid measured carries that grid's own width, bit for bit.
+        foreach (ColMetric col in grids.SelectMany(grid => grid.Cols))
+        {
+            widths[col.Index - 1].ShouldBe(col.WidthPt);
+        }
+
+        // And the one index neither did carries zero — the value this seam gives a hidden line, so a
+        // reader of the array alone cannot tell the two apart. LayoutProbeGeometry's remarks say so.
+        grids.SelectMany(grid => grid.Cols).ShouldNotContain(col => col.Index == GapColumn);
+        widths[GapColumn - 1].ShouldBe(0.0);
+    }
+
+    [Fact]
+    public void The_collapsed_gap_moves_no_rectangle_on_either_area_s_pages()
+    {
+        // The claim the row above leaves open, and the reason zero is safe rather than merely
+        // recorded: every offset the mapping reads is subtracted from another offset on the same
+        // page, and a page's slice lies wholly inside one area — so the collapsed column cancels.
+        // Asserted on BOTH areas, because the second area's pages are the ones whose absolute
+        // offsets the collapse actually moves.
+        (WorkbookModel model, StyleTable styles) = Read(MultiAreaWorkbook);
+        IReadOnlyList<ProbePage> probed = Probe(model, styles);
+
+        probed.Count.ShouldBeGreaterThan(1, MultiAreaWorkbook);
+        probed.Select(page => page.Slice.AreaIndex).Distinct().Count().ShouldBe(2);
+
+        foreach (ProbePage page in probed)
+        {
+            RegionSourceOutcome outcome = RegionSources.WorkbookProbes(
+                new StubReader(new CfRange(
+                    MultiAreaSheet,
+                    new CellBox(page.Slice.R1, page.Slice.C1, page.Slice.R2, page.Slice.C2))),
+                Geometry(model, styles)).Collect();
+
+            outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+            ProbeRegion region = outcome.Regions.First(region => region.Page == page.PageNumber);
+
+            region.Bounds.LeftPt.ShouldBe(page.BodyOriginXPt);
+            region.Bounds.WidthPt.ShouldBe(
+                Extent(page.Grid.Cols, page.Slice.C1, page.Slice.C2) * page.ScaleFactor);
+        }
+    }
+
+    [Fact]
+    public void A_sheet_the_document_never_printed_has_no_pages_rather_than_no_geometry()
+    {
+        // FS-10's selection and FS-03 §4.2 both leave sheets off the document, and a sheet that is
+        // on no page shows none of its ranges — which is a measurement. Answering Unavailable would
+        // void every region in the workbook over a sheet that correctly contributes none, because
+        // WorkbookProbeSource is never partially available.
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
+
+        var selected = new RenderOptions(
+            deterministic: true,
+            referenceDateTime: new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            culture: CultureSpec.EnUs,
+            inputFileName: "input.xlsx",
+            sheets: ["a sheet this workbook does not have"]);
+
+        SheetGeometryOutcome outcome = new LayoutProbeGeometry(
+            model,
+            selected,
+            styles,
+            new FontResolverOptions(),
+            ResourceLimits.Defaults,
+            CfReferenceDate.DeterministicReferenceDate).For(CfSheet);
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+        outcome.Geometry.ShouldNotBeNull().Pages.ShouldBeEmpty();
+
+        // The control: the same sheet under the same options with no selection DOES print, so the
+        // empty list above is FS-10's filter and not a probe that stopped working.
+        Geometry(model, styles).For(CfSheet).Geometry.ShouldNotBeNull().Pages.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void A_sheet_the_workbook_model_does_not_hold_is_refused_rather_than_answered_empty()
+    {
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
+
+        SheetGeometryOutcome outcome = Geometry(model, styles).For("Invented");
+
+        outcome.Available.ShouldBeFalse();
+        outcome.Geometry.ShouldBeNull();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("'Invented'");
+        outcome.UnavailableReason.ShouldContain("the two halves disagree");
+    }
+
+    [Fact]
+    public void The_unhosted_half_names_FS_01_s_intake_and_no_longer_FS_03_s_surface()
+    {
+        // The sentence RE-637 wrote here went false the moment RE-1073 merged, and the HRN013 an
+        // operator reads carries it — so this row holds the reason against what is actually missing.
+        string reason = LayoutProbeGeometry.UnhostedReason;
+
+        reason.ShouldContain("WorkbookReader.Read");
+        reason.ShouldContain("StyleTableReader.Read");
+        reason.ShouldContain("ReportBuilder");
+        reason.ShouldContain("HrnTableTests.The_tool_cannot_reach_a_compat_report");
+
+        // And it must not say the old thing. FS-03 §13.1 publishes the probe route; a reader sent to
+        // Rendlio.Layout by this diagnostic would find the surface there and nothing to fix.
+        reason.ShouldNotContain("publishes no probe");
+        reason.ShouldNotContain("SheetGridBuilder");
+        reason.ShouldNotContain("SheetPaginator");
+        reason.EndsWith('.').ShouldBeFalse("a reason is one clause without a trailing stop");
+
+        ISheetProbeGeometry unhosted = LayoutProbeGeometry.Unhosted();
+
+        unhosted.For("Dups").UnavailableReason.ShouldBe(reason);
+        unhosted.For("Areas").UnavailableReason.ShouldBe(reason);
+
+        // A factory, not a constant: no caller can hold one and compare it by reference.
+        LayoutProbeGeometry.Unhosted().ShouldNotBeSameAs(unhosted);
+    }
+
+    [Fact]
+    public void The_adapter_guards_its_arguments_and_observes_cancellation()
+    {
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
+        var fonts = new FontResolverOptions();
+        DateOnly reference = CfReferenceDate.DeterministicReferenceDate;
+
+        Should.Throw<ArgumentNullException>(() =>
+            new LayoutProbeGeometry(null!, Options, styles, fonts, ResourceLimits.Defaults, reference));
+        Should.Throw<ArgumentNullException>(() =>
+            new LayoutProbeGeometry(model, null!, styles, fonts, ResourceLimits.Defaults, reference));
+        Should.Throw<ArgumentNullException>(() =>
+            new LayoutProbeGeometry(model, Options, null!, fonts, ResourceLimits.Defaults, reference));
+        Should.Throw<ArgumentNullException>(() =>
+            new LayoutProbeGeometry(model, Options, styles, null!, ResourceLimits.Defaults, reference));
+        Should.Throw<ArgumentNullException>(() =>
+            new LayoutProbeGeometry(model, Options, styles, fonts, null!, reference));
+
+        LayoutProbeGeometry geometry = Geometry(model, styles);
+
+        Should.Throw<ArgumentNullException>(() => geometry.For(null!));
+        Should.Throw<ArgumentNullException>(() => LayoutProbeGeometry.Unhosted().For(null!));
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        // Both before the probe has run and after it has: the token is honoured at the boundaries,
+        // which is what WorkbookProbeSource's per-sheet walk needs of it.
+        Should.Throw<OperationCanceledException>(() => geometry.For(CfSheet, cancelled.Token));
+        geometry.For(CfSheet).Available.ShouldBeTrue();
+        Should.Throw<OperationCanceledException>(() => geometry.For(CfSheet, cancelled.Token));
+        Should.Throw<OperationCanceledException>(
+            () => LayoutProbeGeometry.Unhosted().For(CfSheet, cancelled.Token));
+    }
+
+    /// <summary>The adapter over one workbook, under <see cref="Options"/>.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="styles">Its style table.</param>
+    /// <returns>The adapter.</returns>
+    private static LayoutProbeGeometry Geometry(WorkbookModel model, StyleTable styles) => new(
+        model,
+        Options,
+        styles,
+        new FontResolverOptions(),
+        ResourceLimits.Defaults,
+        CfReferenceDate.DeterministicReferenceDate);
+
+    /// <summary>The engine's own probe over one workbook, under the same six arguments.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="styles">Its style table.</param>
+    /// <returns>One record per printed page.</returns>
+    private static IReadOnlyList<ProbePage> Probe(WorkbookModel model, StyleTable styles) =>
+        LayoutProbe.Pages(
+            model,
+            Options,
+            styles,
+            new FontResolverOptions(),
+            ResourceLimits.Defaults,
+            CfReferenceDate.DeterministicReferenceDate);
+
+    /// <summary>
+    /// What FS-13 §3 step 4 owes for one cell box, computed from the engine's per-area grids rather
+    /// than from the flattened sheet array the adapter builds.
+    /// </summary>
+    /// <param name="pages">The probed pages.</param>
+    /// <param name="box">The box, 1-based and inclusive.</param>
+    /// <returns>One entry per page the box paints, in page order.</returns>
+    /// <remarks>
+    /// The independent path, and the reason this is not a second copy of
+    /// <c>WorkbookProbeMapping</c>: it indexes each page's <em>own</em> grid by
+    /// <c>ColMetric.Index</c>, so it never sees the sheet-wide array, its gaps, or the order the
+    /// areas were flattened in. Anything the flattening got wrong shows up as a disagreement here.
+    /// </remarks>
+    private static IEnumerable<(int Page, RegionKind Kind, RectPt Bounds)> Expected(
+        IReadOnlyList<ProbePage> pages,
+        CellBox box)
+    {
+        foreach (ProbePage page in pages)
+        {
+            double left = Leading(page.Grid.Cols, box.Col1);
+            double right = Leading(page.Grid.Cols, box.Col2 + 1);
+            double top = Leading(page.Grid.Rows, box.Row1);
+            double bottom = Leading(page.Grid.Rows, box.Row2 + 1);
+
+            double windowLeft = Leading(page.Grid.Cols, page.Slice.C1);
+            double windowRight = Leading(page.Grid.Cols, page.Slice.C2 + 1);
+            double windowTop = Leading(page.Grid.Rows, page.Slice.R1);
+            double windowBottom = Leading(page.Grid.Rows, page.Slice.R2 + 1);
+
+            double clippedLeft = Math.Max(left, windowLeft);
+            double clippedTop = Math.Max(top, windowTop);
+            double clippedRight = Math.Min(right, windowRight);
+            double clippedBottom = Math.Min(bottom, windowBottom);
+
+            if (clippedRight <= clippedLeft || clippedBottom <= clippedTop)
+            {
+                continue;
+            }
+
+            yield return (
+                page.PageNumber,
+                RegionKind.Cf,
+                new RectPt(
+                    page.BodyOriginXPt + ((clippedLeft - windowLeft) * page.ScaleFactor),
+                    page.BodyOriginYPt + ((clippedTop - windowTop) * page.ScaleFactor),
+                    (clippedRight - clippedLeft) * page.ScaleFactor,
+                    (clippedBottom - clippedTop) * page.ScaleFactor));
+        }
+    }
+
+    /// <summary>The distance from a grid's own origin to a column's leading edge.</summary>
+    /// <param name="cols">The grid's columns, ascending by index.</param>
+    /// <param name="index">The 1-based column; one past the last is the grid's trailing edge.</param>
+    /// <returns>The offset in sheet-space points.</returns>
+    private static double Leading(IReadOnlyList<ColMetric> cols, int index) =>
+        cols.Where(col => col.Index < index).Sum(col => col.WidthPt);
+
+    /// <summary>The distance from a grid's own origin to a row's leading edge.</summary>
+    /// <param name="rows">The grid's rows, ascending by index.</param>
+    /// <param name="index">The 1-based row; one past the last is the grid's trailing edge.</param>
+    /// <returns>The offset in sheet-space points.</returns>
+    private static double Leading(IReadOnlyList<RowMetric> rows, int index) =>
+        rows.Where(row => row.Index < index).Sum(row => row.HeightPt);
+
+    /// <summary>The total width of a run of columns, inclusive.</summary>
+    /// <param name="cols">The grid's columns.</param>
+    /// <param name="first">The first column, 1-based.</param>
+    /// <param name="last">The last column, 1-based.</param>
+    /// <returns>The extent in sheet-space points.</returns>
+    private static double Extent(IReadOnlyList<ColMetric> cols, int first, int last) =>
+        cols.Where(col => col.Index >= first && col.Index <= last).Sum(col => col.WidthPt);
+
+    /// <summary>The total height of a run of rows, inclusive.</summary>
+    /// <param name="rows">The grid's rows.</param>
+    /// <param name="first">The first row, 1-based.</param>
+    /// <param name="last">The last row, 1-based.</param>
+    /// <returns>The extent in sheet-space points.</returns>
+    private static double Extent(IReadOnlyList<RowMetric> rows, int first, int last) =>
+        rows.Where(row => row.Index >= first && row.Index <= last).Sum(row => row.HeightPt);
+
+    /// <summary>FS-00 §3 stages 1–2, as much of them as a probe reads.</summary>
+    /// <param name="relativePath">The workbook, repo-relative.</param>
+    /// <returns>The model with its sheets streamed, and the style table beside it.</returns>
+    /// <remarks>
+    /// The worksheet parts are matched to sheets by position among the worksheet relationships —
+    /// the shortcut <c>LayoutFixtureRun</c> and <c>Rendlio.Ooxml.Tests</c>' <c>WorksheetRun</c> both
+    /// take, and for the same reason: FS-01 §4.1 has no member for the <c>r:id</c> that binds them.
+    /// Sound for these two fixtures, whose <c>sheets</c> order and worksheet relationships agree.
+    /// Without this pass <c>Sheet.Print</c> is null for every sheet and a probe measures nothing.
+    /// </remarks>
+    private static (WorkbookModel Model, StyleTable Styles) Read(string relativePath)
+    {
+        var report = new ReportBuilder(ParseWarnings.Messages);
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(Absolute(relativePath), governor);
+
+        var graph = OpcPartGraph.Build(package, governor, report);
+        WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, report);
+        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
+        StyleTable styles = StyleTableReader.Read(package, graph, governor, report, theme);
+
+        var budget = UsedRangeBudget.For(ResourceLimits.Defaults);
+        List<OpcPart> parts =
+        [
+            .. graph.OfRole(PartRole.Worksheet)
+                .Where(static part => part.Part is not null)
+                .Select(static part => part.Part!),
+        ];
+
+        int at = 0;
+        List<Sheet> sheets = [];
+        foreach (Sheet sheet in workbook.Sheets)
+        {
+            sheets.Add(sheet.Kind == SheetKind.Worksheet && at < parts.Count
+                ? WorksheetReader.Read(package, graph, governor, report, budget, sheet, parts[at++])
+                : sheet);
+        }
+
+        return (workbook with { Sheets = sheets }, styles);
+    }
+
+    /// <summary>One committed fixture's absolute path.</summary>
+    /// <param name="relativePath">The repo-relative path, with forward slashes.</param>
+    /// <returns>The absolute path.</returns>
+    private static string Absolute(string relativePath) => Path.Combine(
+        HarnessRepoPaths.Root,
+        relativePath.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>A workbook half that answers with the ranges it was given.</summary>
+    /// <param name="ranges">The CF ranges.</param>
+    /// <remarks>
+    /// For the two rows whose subject is a rectangle no committed workbook states — a page's own
+    /// body slice. The real reader is exercised by the end-to-end row above and by
+    /// <c>WorkbookProbeReaderTests</c>; what is stubbed here is the input, never the geometry.
+    /// </remarks>
+    private sealed class StubReader(params CfRange[] ranges) : IWorkbookProbeReader
+    {
+        /// <inheritdoc/>
+        public string Describe => "a stated probe set";
+
+        /// <inheritdoc/>
+        public WorkbookProbeOutcome Read(CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            return WorkbookProbeOutcome.Found(new WorkbookProbeSet([], ranges));
+        }
+    }
+}
