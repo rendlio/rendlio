@@ -11,11 +11,14 @@
     docs/FS/FS-13-corpus-oracle-harness.md and docs/RUBRIC.md. A table that IS the contract has to be
     asserted against the document that states it, or the code quietly becomes the source of truth.
 
-    The reference to src/Rendlio.Report is test-only and exists for exactly one assertion: that the
-    harness's view of spec/features.yaml equals the engine's generated Features.All. The tool binds
-    no type from it — HrnTableTests reads the tool assembly's own reference list to say so, which is
-    what keeps HRN codes unable to reach a compat report now that Rendlio.Ooxml puts that assembly
-    within transitive reach.
+    The reference to src/Rendlio.Report is test-only and exists for three assertions, each holding
+    one contract from both sides: that the harness's view of spec/features.yaml equals the engine's
+    generated Features.All (FeatureRegistryTests), that FS-09 §3's four status tokens are the
+    engine's own enum (HonestFlaggingFixtureTests), and that the three lists RUBRIC §8 measures are
+    read off the shape the engine's serializer actually writes (CompatReportContractTests). The tool
+    binds no type from it — HrnTableTests reads the tool assembly's own reference list to say so,
+    which is what keeps HRN codes unable to reach a compat report now that Rendlio.Ooxml puts that
+    assembly within transitive reach.
 
     HostileFileFactory and its two collaborators are COMPILED IN rather than referenced, which is
     what tests/Rendlio.Ooxml.Tests, tests/Rendlio.NumberFormats.Tests and tests/Rendlio.Text.Tests

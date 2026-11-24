@@ -10,10 +10,13 @@ namespace Rendlio.Harness.Cli.Tests;
 /// disagree, either the generated file is stale or the loader changed meaning, and a corpus tag
 /// rejected for either reason would send whoever read the diagnostic looking in the wrong file.
 /// <para>
-/// The reference to <c>Rendlio.Report</c> is test-only and exists for this one assertion. The tool
-/// binds no type from it — <c>HrnTableTests</c> reads the tool assembly's own reference list to say
-/// so, which is what keeps an HRN code unable to reach a compat report now that
-/// <c>Rendlio.Ooxml</c> puts that assembly within transitive reach.
+/// The reference to <c>Rendlio.Report</c> is test-only, and this assertion is one of the three it
+/// exists for: the other two are FS-09 §3's status vocabulary
+/// (<c>HonestFlaggingFixtureTests</c>) and the shape of the document the harness reads a run's
+/// compat report out of (<c>CompatReportContractTests</c>). All three hold one contract from both
+/// sides. The tool binds no type from it — <c>HrnTableTests</c> reads the tool assembly's own
+/// reference list to say so, which is what keeps an HRN code unable to reach a compat report now
+/// that <c>Rendlio.Ooxml</c> puts that assembly within transitive reach.
 /// </para>
 /// </remarks>
 public sealed class FeatureRegistryTests
