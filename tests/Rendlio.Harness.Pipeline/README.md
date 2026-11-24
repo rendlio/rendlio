@@ -748,9 +748,12 @@ four, as an `HRN015` that `test-gate` reports as `TRN008` and CONTRIBUTING.md gi
 for. The concurrency is xUnit's; neither this pipeline nor `harness` reads two documents at once, so
 the gate costs a run nothing. `PdfTextExtractionGateTests` pins the exclusion rather than the
 symptom — a row that ran N extractions and asserted they all passed would pass with the gate
-removed, because a warm process has no window left to lose. What the gate does **not** reach is this
-suite's own three `PdfDocument.Open` helpers, which hold a document open across a whole test body;
-that is filed separately.
+removed, because a warm process has no window left to lose. Two of its rows point that same wait at
+step 4's `OracleRegionMasks.Collect` and step 5's `TextLayer.Extract` — the two call sites the
+`HRN015` was actually raised from — so a step handed a reader of its own reddens rather than
+leaving the reader's own row green. What the gate does **not** reach is this suite's own three
+`PdfDocument.Open` helpers, which hold a document open across a whole test body; that is filed
+separately.
 
 The `PdfWordRun`s exist because RUBRIC §2 makes a token whitespace-delimited and PdfPig's word
 extractor does not: a no-break space inside `1 234,56` (the space is U+00A0) comes back as one word
