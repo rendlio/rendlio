@@ -88,6 +88,63 @@ public sealed class NightlyWorkflowTests
     }
 
     [Fact]
+    public void The_binary_this_workflow_runs_on_ubuntu_carries_the_native_it_shapes_with()
+    {
+        // THE DEFECT THIS EXISTS FOR, and it shipped once. HarfBuzzSharp's own nuspec brings the
+        // Win32 and macOS satellites and no Linux one, so `libHarfBuzzSharp` is simply absent on the
+        // runner and the first shaping call throws DllNotFoundException. RE-1086 made `ScoreRun`
+        // compose FS-03 §13.1's probe for real, which put this binary on that path — pass 1's
+        // AutoHeightCells lays a cell out for FS-03 §3.2's row measurement — while the project
+        // carried no Linux native asset. This job `dotnet run`s that binary on ubuntu, so the first
+        // corpus entry with a chart frame or a CF range AND an auto-height-eligible row would have
+        // ended the whole run at Program's top-level handler.
+        //
+        // NEITHER HALF OF THIS IS REDUNDANT WITH THE SUITE AROUND IT, which is the reason it is a
+        // test and not a comment on the csproj. `tools/linux-gate` builds and tests assemblies and
+        // never runs this binary, and tests/Rendlio.Harness.Cli.Tests declares the package itself —
+        // so every Linux row in the tree stays green with the tool's own copy missing. Green *with*
+        // the package is not red *without* it (docs/DEVELOPMENT.md §6 row 7).
+        string cli = File.ReadAllText(Absolute(CliProject + "/Rendlio.Harness.Cli.csproj"));
+
+        cli.ShouldContain(
+            "HarfBuzzSharp.NativeAssets.Linux",
+            customMessage: CliProject + " is an Exe that shapes text, and this workflow runs it on "
+                + "ubuntu-latest. Without the Linux native asset the first workbook whose rows FS-03 "
+                + "§3.2 measures throws DllNotFoundException. The package is pinned in "
+                + "Directory.Packages.props and spec/dependency-policy.json gives it "
+                + "\"restriction\": \"none\", so adding it back is one line.");
+
+        // And the declaration is not the claim — the produced output is. A RID-less build puts each
+        // satellite under runtimes/<rid>/native/ and the host resolves it through the deps file at
+        // run time, so this file is present in a Windows build too and the row is not platform-
+        // conditional. Read out of the tool's OWN output directory rather than this suite's: this
+        // one carries the same native from its own PackageReference, so it cannot tell the two apart.
+        string native = Path.Combine(
+            Absolute(CliProject),
+            "bin",
+            BuiltConfiguration(),
+            "net10.0",
+            "runtimes",
+            "linux-x64",
+            "native",
+            "libHarfBuzzSharp.so");
+
+        File.Exists(native).ShouldBeTrue(
+            "the harness binary's own output must carry libHarfBuzzSharp.so and does not: " + native);
+    }
+
+    /// <summary>The configuration this suite was built in, for reading a sibling project's output.</summary>
+    /// <returns><c>Debug</c> or <c>Release</c>.</returns>
+    /// <remarks>
+    /// Taken from this assembly's own path rather than from <see cref="Configuration"/>: that
+    /// constant is what the *workflow* builds, and a local run is Debug. `Platform` is pinned to
+    /// AnyCPU repo-wide (Directory.Build.props, FS-00 §5), so the output tree has no platform
+    /// segment to account for and `bin/&lt;Configuration&gt;/&lt;TFM&gt;` is the whole of it.
+    /// </remarks>
+    private static string BuiltConfiguration() =>
+        new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name ?? Configuration;
+
+    [Fact]
     public void The_run_configuration_is_the_one_the_build_step_wrote()
     {
         string yaml = Read();
