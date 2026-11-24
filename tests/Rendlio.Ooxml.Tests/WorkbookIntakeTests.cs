@@ -279,6 +279,135 @@ public sealed class WorkbookIntakeTests
                 + string.Join(", ", unspellable));
     }
 
+    [Fact]
+    public void The_report_free_read_of_every_workbook_this_repo_commits_records_or_refuses()
+    {
+        // WHAT THIS CATCHES THAT THE CENSUS ABOVE CANNOT, which is the reason it is a second row and
+        // not more of the same. That one asks whether IntakeMessages can SPELL every code this
+        // module's sources NAME: it sweeps identifiers, and its own comment calls itself an
+        // over-approximation. Two shortfalls are invisible to it — a code raised through this
+        // accumulator from below these readers, whose constant no source here names, and a template
+        // whose placeholder count does not match the arguments its call site passes. Both come out
+        // of WarningMessageTable.Format as an ArgumentException, and ReportBuilder.Warn formats
+        // eagerly, so either one ends the read on whichever workbook first diagnoses something —
+        // which for a harness is whichever corpus entry it happens to be handed.
+        //
+        // So this is the same claim as behaviour, over every package the repo commits. Measured
+        // 2026-11-22 on this tip: 184 workbooks, 166 read and 18 refused — 16
+        // InvalidContainerException (the four CLI stubs, encrypted-cfb, legacy-xls-cfb, the XLSB
+        // refusal and SEC's hostile bytes) and 2 ResourceLimitException (SEC/deep-xml,
+        // SEC/ratio-bomb). Nothing else, on either form.
+        List<string> undocumented = [];
+        int read = 0;
+
+        foreach (string workbook in CommittedWorkbooks)
+        {
+            Exception? failure = Record.Exception(
+                () => FreeAt(FrontFixtureInventory.Absolute(workbook)));
+
+            if (failure is null)
+            {
+                read++;
+            }
+            else if (failure is not ContainerGuardException)
+            {
+                undocumented.Add($"{workbook} -> {failure.GetType().Name}: {failure.Message}");
+            }
+        }
+
+        // Floors, and the second one is the one that matters: a walk that reached only PARSE/ would
+        // sweep the front FS-01 commits under and miss the area the historical instance of this
+        // defect was on. Deliberately under the measured numbers, so a fixture retired elsewhere
+        // does not redden a row about message tables.
+        CommittedWorkbooks.Count.ShouldBeGreaterThan(170, "184 workbooks were committed when this was written");
+        CommittedWorkbooks
+            .Select(static id => id.Split('/')[0])
+            .Distinct(StringComparer.Ordinal)
+            .Count()
+            .ShouldBeGreaterThan(10, "thirteen fixture areas commit a workbook");
+        read.ShouldBeGreaterThan(150, "166 of them read on 2026-11-22; a sweep that refused nearly "
+            + "everything would satisfy the assertion below having read almost nothing");
+
+        undocumented.ShouldBeEmpty(
+            "FS-01 §3.1's report-free read owes its caller the refusals its own <exception> tags "
+                + "name and nothing else. An ArgumentException here is a code IntakeMessages cannot "
+                + "spell or a template it cannot fill, which ends FS-13 §3 step 4's probe on a "
+                + "corpus entry instead of measuring it: "
+                + string.Join(", ", undocumented));
+    }
+
+    [Theory]
+    [MemberData(nameof(WarningWorkbooks))]
+    public void A_table_short_of_a_code_the_read_raises_ends_it_naming_that_code(string fixture, string code)
+    {
+        // The floor under both rows above, because a sweep that comes back green over 184 workbooks
+        // proves nothing until the failure it looked for is known to be reachable. Three committed
+        // packages each drive an entry through the accumulator from a different reader of §3.1's
+        // order, and against WarningMessageTable.Empty each read dies rather than dropping it.
+        //
+        // Measured shape, 2026-11-22:
+        //   System.ArgumentException: Warning code 'W1017' has no message template. Add it to the
+        //   owning FS module's code table. (Parameter 'code')
+        //     at Rendlio.Report.WarningMessageTable.Format
+        //     at Rendlio.Report.ReportBuilder.Warn
+        //     at Rendlio.Ooxml.TypedCellValueReader.SharedString
+        IntakeMessages.Messages.Contains(code).ShouldBeTrue(
+            "this row's premise is that the module's own table carries the code; a code it does "
+                + "not carry would make the throw below the census's failure, not this one's");
+
+        ArgumentException died = Should.Throw<ArgumentException>(
+            () => Reported(fixture, WarningMessageTable.Empty));
+
+        // The code and not the sentence: which code was missing is the diagnostic's substance, and
+        // pinning the wording would redden this row for a rephrasing that changed nothing.
+        died.Message.ShouldContain(code);
+
+        // And the control, which is what makes the throw attributable: the same read, the same
+        // fixture, this module's own table — it records the entry and returns a model.
+        Reported(fixture, IntakeMessages.Messages).Workbook.Sheets.ShouldNotBeEmpty();
+    }
+
+    /// <summary>
+    /// Three committed workbooks that each drive an entry through the read, with the code each
+    /// raises first — one per reader, so a table short for either side of the MODEL checkpoint is
+    /// caught.
+    /// </summary>
+    /// <remarks>
+    /// Discovered by reading, not chosen: each was measured to throw against
+    /// <see cref="WarningMessageTable.Empty"/> and to read clean against
+    /// <see cref="IntakeMessages.Messages"/>. <c>CF/dup-unique</c>, the fixture the parity theory
+    /// above leads with, raises <b>no</b> entry at all — which is why that theory cannot stand in
+    /// for this one.
+    /// </remarks>
+    public static TheoryData<string, string> WarningWorkbooks => new()
+    {
+        // TypedCellValueReader.SharedString, inside the per-sheet pass — after the checkpoint.
+        { ValueFixtures.CellTypesAll, ParseWarnings.SharedStringIndexOutOfRange },
+
+        // WorksheetReader's own cell pass, one frame out from the same walk.
+        { ParseFixtures.WorksheetStream, ParseWarnings.CellOutsideSheetLimits },
+
+        // StyleTableReader, which runs BEFORE the checkpoint — the front a table assembled for the
+        // sheets alone would be short of.
+        { StyleFixtures.AlignmentModel, ParseWarnings.UnknownEnumValue },
+    };
+
+    /// <summary>
+    /// Every workbook the fixture tree commits, as <c>AREA/name/file.xlsx</c> ids in ordinal order.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Every area, and not <see cref="FrontFixtureInventory.Areas"/>' two.</strong>
+    /// That inventory is FS-01's own front, and it is the right scope for an audit that reads a
+    /// model member back against the generator beside it. It is the wrong scope for a message
+    /// table: RE-1073's probe table was short of FS-01's <c>W2001</c> and the read it fed died on
+    /// <c>CF/</c> workbooks, an area FS-01's front commits nothing under. A table is short for the
+    /// whole tree at once or not at all, so the sweep is the whole tree.</para>
+    /// <para><c>SEC/</c> is in deliberately. Its bytes are hostile and most are refused before a
+    /// sheet is reached, which is the arm no well-formed workbook exercises: what the report-free
+    /// form discards is the report, never the guards.</para>
+    /// </remarks>
+    private static List<string> CommittedWorkbooks { get; } = DiscoverWorkbooks();
+
     /// <summary>One fixture read through both published forms.</summary>
     /// <param name="fixture">The fixture id, <c>AREA/name</c>.</param>
     /// <returns>The reporting form's result, then the report-free form's.</returns>
@@ -314,11 +443,75 @@ public sealed class WorkbookIntakeTests
     /// <summary>One fixture read through the report-free form alone.</summary>
     /// <param name="fixture">The fixture id, <c>AREA/name</c>.</param>
     /// <returns>The intake.</returns>
-    private static WorkbookIntake Free(string fixture)
+    private static WorkbookIntake Free(string fixture) =>
+        FreeAt(RepoPaths.FixtureInput(fixture));
+
+    /// <summary>One workbook read through the report-free form, by path.</summary>
+    /// <param name="path">The package.</param>
+    /// <returns>The intake.</returns>
+    /// <remarks>
+    /// Taken by path rather than by fixture id because the sweep walks the tree and reaches a
+    /// fixture's second and third workbooks, which <c>RepoPaths.FixtureInput</c> cannot name. A
+    /// governor and a package per read, for the reason <see cref="Both"/>'s remarks give.
+    /// </remarks>
+    private static WorkbookIntake FreeAt(string path)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(path, governor);
+
+        return WorkbookIntakeReader.ReadWithoutReport(package, governor);
+    }
+
+    /// <summary>One fixture read through the reporting form, against a table the caller chooses.</summary>
+    /// <param name="fixture">The fixture id, <c>AREA/name</c>.</param>
+    /// <param name="messages">The table the read's accumulator formats through.</param>
+    /// <returns>The intake.</returns>
+    /// <remarks>
+    /// The <b>graph</b> is built against this module's own table whatever
+    /// <paramref name="messages"/> is, so a narrowed one can only fail inside §3.1's read:
+    /// <see cref="OpcPartGraph.Build"/> is FS-12 §3's walk and belongs to the caller, not to the
+    /// sequence under test.
+    /// </remarks>
+    private static WorkbookIntake Reported(string fixture, WarningMessageTable messages)
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         using var package = GuardedPackage.Open(RepoPaths.FixtureInput(fixture), governor);
 
-        return WorkbookIntakeReader.ReadWithoutReport(package, governor);
+        var graph = OpcPartGraph.Build(
+            package,
+            governor,
+            new ReportBuilder(IntakeMessages.Messages));
+
+        return WorkbookIntakeReader.Read(package, graph, governor, new ReportBuilder(messages));
+    }
+
+    /// <summary>Walks the fixture tree for <see cref="CommittedWorkbooks"/>.</summary>
+    /// <returns>The ids, ordinal-sorted.</returns>
+    private static List<string> DiscoverWorkbooks()
+    {
+        string fixtures = Path.Combine(RepoPaths.Root, "spec", "fixtures");
+        List<string> inputs = [];
+
+        foreach (string area in Directory.EnumerateDirectories(fixtures))
+        {
+            foreach (string directory in Directory.EnumerateDirectories(area))
+            {
+                // `input*` and the .xlsb exclusion are both FrontFixtureInventory's convention: a
+                // fixture directory also holds its README and may hold an expected.ir.json, a
+                // fixture whose subject is a second workbook names it `input-<what-it-varies>.xlsx`,
+                // and a file actually named .xlsb is FS-01 §1.1 refusal bytes rather than a package
+                // to read.
+                foreach (string file in Directory
+                    .EnumerateFiles(directory, "input*.xls*")
+                    .Where(static path => !path.EndsWith(".xlsb", StringComparison.OrdinalIgnoreCase)))
+                {
+                    inputs.Add(
+                        $"{Path.GetFileName(area)}/{Path.GetFileName(directory)}/{Path.GetFileName(file)}");
+                }
+            }
+        }
+
+        inputs.Sort(StringComparer.Ordinal);
+        return inputs;
     }
 }
