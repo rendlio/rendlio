@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-baseline-gate",
+  "exercises": "§4.2's gate arithmetic over a prepared baseline, waiver list and score set",
+  "failed": true,
+  "counts": {
+    "measured": 6,
+    "regressions": 2,
+    "waivedRegressions": 1,
+    "improvements": 1,
+    "introduced": 1,
+    "rubricChanged": 1,
+    "unchanged": 0
+  },
+  "movements": [
+    { "fileId": "PUB-0001", "profile": "ms-fonts", "movement": "Regressed", "waived": true },
+    { "fileId": "PUB-0001", "profile": "ofl-only", "movement": "Regressed", "waived": false },
+    { "fileId": "PUB-0002", "profile": "ms-fonts", "movement": "Regressed", "waived": false },
+    { "fileId": "PUB-0002", "profile": "ofl-only", "movement": "Improved", "waived": false },
+    { "fileId": "PUB-0003", "profile": "ms-fonts", "movement": "RubricChanged", "waived": false },
+    { "fileId": "PUB-0003", "profile": "ofl-only", "movement": "Introduced", "waived": false }
+  ],
+  "diagnostics": [
+    "HRN017: Band regression for PUB-0001 under ofl-only: baseline A (0 CRITICAL), measured B (0 CRITICAL)",
+    "HRN019: Waiver for PUB-0001 under ofl-only expired on 2026-05-31",
+    "HRN017: Band regression for PUB-0002 under ms-fonts: baseline D (1 CRITICAL), measured D (3 CRITICAL)"
+  ],
+  "baselineAfter": [
+    { "fileId": "PUB-0001", "profile": "ms-fonts", "rubricVersion": "1.0.0", "band": "A", "criticals": 0 },
+    { "fileId": "PUB-0001", "profile": "ofl-only", "rubricVersion": "1.0.0", "band": "A", "criticals": 0 },
+    { "fileId": "PUB-0002", "profile": "ms-fonts", "rubricVersion": "1.0.0", "band": "D", "criticals": 1 },
+    { "fileId": "PUB-0002", "profile": "ofl-only", "rubricVersion": "1.0.0", "band": "A", "criticals": 0 },
+    { "fileId": "PUB-0003", "profile": "ms-fonts", "rubricVersion": "1.0.0", "band": "D", "criticals": 2 },
+    { "fileId": "PUB-0003", "profile": "ofl-only", "rubricVersion": "1.0.0", "band": "B", "criticals": 0 }
+  ]
+}

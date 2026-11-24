@@ -96,6 +96,17 @@ internal static class HarnessPairs
     /// <summary>FS-13 §Fixtures row 16 — RUBRIC §8's <c>ofl-only</c> clause.</summary>
     internal const string HonestySubstitution = "harness-honesty-substitution";
 
+    /// <summary>FS-13 §Fixtures row 17 — §4.2's gate arithmetic over prepared inputs.</summary>
+    /// <remarks>
+    /// The seventh row that is not a pair, and the only one whose inputs are three documents rather
+    /// than two: a prepared baseline, a prepared waiver list and a prepared score set. §4.2
+    /// compares BANDS, and a band is a letter and a count by the time that arithmetic sees it, so
+    /// there is nothing here to render. Asserted in
+    /// <c>tests/Rendlio.Harness.Cli.Tests/BaselineGateFixtureTests.cs</c>, which is where the two
+    /// committed readers are.
+    /// </remarks>
+    internal const string BaselineGate = "harness-baseline-gate";
+
     /// <summary>The fixture area these all live under.</summary>
     internal const string Area = "HARNESS";
 
@@ -218,11 +229,11 @@ internal static class HarnessPairs
     ];
 
     /// <summary>
-    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the six rows
+    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the seven rows
     /// that are not pairs.
     /// </summary>
     internal static IReadOnlyList<string> AllRows { get; } =
-        [.. All, MetaInvalid, RebaselineDrift, .. Honesty];
+        [.. All, MetaInvalid, RebaselineDrift, .. Honesty, BaselineGate];
 
     /// <summary>The mean of the stripe field: 50 % coverage of black on white.</summary>
     internal static MinimalPdfColour StripeFieldMean { get; } = new(128, 128, 128);

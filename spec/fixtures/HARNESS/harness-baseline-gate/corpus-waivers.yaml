@@ -1,0 +1,30 @@
+# A prepared waiver list for FS-13 §Fixtures' harness-baseline-gate row. Two waivers over one file,
+# one per §2.5 profile, differing only in their expiry date — which is what makes the pair the whole
+# of §4.2 rule 3's waiver clause: on the fixture's asOf day (2026-06-15) the first is live and the
+# second has lapsed, so one regression is suppressed and the other has come back.
+#
+# Not a real waiver of anything: PUB-0001 is an id FS-13's own examples use, and no corpus file has
+# ever been scored.
+
+version: 1
+
+waivers:
+  - id: PUB-0001
+    profile: ms-fonts
+    rationale: >
+      LIVE on the fixture's asOf day. A prepared rationale, long enough to be one — the reader
+      refuses an empty string, which is FS-13 §4.2 rule 3's "written rationale" mechanised.
+    approvers:
+      - A. Maintainer
+      - B. Maintainer
+    expiry: 2026-12-31
+
+  - id: PUB-0001
+    profile: ofl-only
+    rationale: >
+      EXPIRED on the fixture's asOf day. The regression it covered is live again, which is FS-13
+      §4.2 rule 3's "expired waivers fail the run again" — reported as HRN019 beside the HRN017.
+    approvers:
+      - A. Maintainer
+      - B. Maintainer
+    expiry: 2026-05-31

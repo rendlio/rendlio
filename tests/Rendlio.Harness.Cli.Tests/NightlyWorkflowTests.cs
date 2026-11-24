@@ -182,6 +182,27 @@ public sealed class NightlyWorkflowTests
             $"{Workflow} must validate the sidecars before it scores against them.");
     }
 
+    /// <summary>
+    /// The documents under <c>runs/</c> that may be uploaded whole, and the reason each may.
+    /// </summary>
+    /// <remarks>
+    /// FS-13 §1.6's rule is about what a confidential file's ROW may reach, and there are two ways to
+    /// satisfy it. A per-file tree like <c>runs/&lt;version&gt;/&lt;profile&gt;/&lt;id&gt;/</c> is
+    /// satisfied by the glob, because the id is in the path. The §4 gate documents are not: they are
+    /// one file per run, and what makes them safe is that <see cref="NightlyRun"/> composes them with
+    /// public rows and confidential COUNTS and writes every one of them through
+    /// <see cref="HarnessReports.Write"/>, which refuses a document carrying a confidential
+    /// reference. So they are listed here by name and the list is the writer's own constants — a
+    /// fourth document appearing in an upload has to be added here deliberately, and the reason above
+    /// has to be true of it.
+    /// </remarks>
+    private static readonly string[] GuardedGateDocuments =
+    [
+        NightlyRun.GateFileName,
+        NightlyRun.SummaryFileName,
+        NightlyRun.IssueFileName,
+    ];
+
     [Fact]
     public void The_uploaded_artefact_names_the_public_tier_only()
     {
@@ -189,16 +210,10 @@ public sealed class NightlyWorkflowTests
         // and `runs/` holds both tiers side by side. So the glob is what enforces the isolation, not
         // the directory — HRN008 is the code for getting this wrong, and an upload is the one step
         // that gets it wrong irreversibly.
-        var artefacts = new List<string>();
-
-        foreach (Match match in Regex.Matches(Read(), @"^\s*path:\s*(?<path>\S+)\s*$", RegexOptions.Multiline))
-        {
-            string path = match.Groups["path"].Value;
-            if (path.Contains("runs", StringComparison.Ordinal))
-            {
-                artefacts.Add(path);
-            }
-        }
+        string[] artefacts =
+        [
+            .. UploadedPaths(Read()).Where(path => path.Contains("runs", StringComparison.Ordinal)),
+        ];
 
         // Self-check: no upload of the runs tree at all would make the assertion below pass over
         // nothing, and this workflow's whole output is that tree.
@@ -206,11 +221,122 @@ public sealed class NightlyWorkflowTests
 
         foreach (string artefact in artefacts)
         {
-            artefact.ShouldContain(
-                "PUB-",
-                customMessage: $"{Workflow} uploads '{artefact}', which does not restrict itself to "
-                    + "the public tier. FS-13 §1.6 keeps confidential files out of artefacts.");
+            bool guarded = GuardedGateDocuments.Any(name =>
+                artefact.EndsWith("runs/nightly/" + name, StringComparison.Ordinal));
+
+            (artefact.Contains("PUB-", StringComparison.Ordinal) || guarded).ShouldBeTrue(
+                $"{Workflow} uploads '{artefact}', which neither restricts itself to the public tier "
+                    + "nor is one of the §4 gate documents the harness writes through the isolation "
+                    + "guard. FS-13 §1.6 keeps confidential files out of artefacts.");
         }
+    }
+
+    [Fact]
+    public void The_workflow_runs_the_section_1_7_coverage_verb()
+    {
+        // FS-13 §1.7 plans its weekly cadence as a step in THIS workflow rather than a second
+        // scheduled job, because the verb needs the corpus tree this job's blob fetch produces and
+        // nothing else in CI has one. Informational until OPEN-18 — which is a `continue-on-error`
+        // on the step and not a property of the verb, whose own exit code is already blocking.
+        List<HarnessStep> steps = HarnessSteps();
+
+        IndexOfVerb(steps, "coverage").ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{Workflow} no longer runs `harness coverage`; FS-13 §1.7 names this workflow as where "
+                + "that check is scheduled.");
+
+        Read().ShouldContain(
+            "continue-on-error: true",
+            customMessage: $"{Workflow}'s coverage step must not block while FS-13 OPEN-18 leaves the "
+                + "M1 row unsatisfiable by any corpus.");
+    }
+
+    [Fact]
+    public void The_write_back_and_the_issue_have_the_permissions_they_need()
+    {
+        // FS-13 §4.2 rules 3 and 4 commit two files and file an issue. A workflow that did the work
+        // and could not record it would leave a freeze nobody can see, which is worse than no freeze:
+        // the run would be red for a reason the repository does not carry.
+        string yaml = Read();
+
+        yaml.ShouldContain("contents: write");
+        yaml.ShouldContain("issues: write");
+        yaml.ShouldContain("git push origin HEAD:main");
+        yaml.ShouldContain(BandBaseline.RelativePath);
+        yaml.ShouldContain(MergeFreeze.RelativePath);
+        yaml.ShouldContain("gh issue create");
+        yaml.ShouldContain(
+            "runs/nightly/" + NightlyRun.IssueFileName,
+            customMessage: "the issue body is a document the verb wrote, not markdown built in YAML");
+    }
+
+    [Fact]
+    public void The_gates_exit_code_is_still_the_jobs_verdict()
+    {
+        // The scoring step carries `continue-on-error` so that FS-13 §4.2 rule 3's consequences — the
+        // freeze, the write-back, the issue — run at all on the run that needs them. That flag is a
+        // hole unless something re-asserts the outcome afterwards, and this pins that something does.
+        string yaml = Read();
+
+        yaml.ShouldContain("id: gate");
+        yaml.ShouldContain("steps.gate.outcome");
+        yaml.ShouldContain(
+            "The gate's verdict is the job's verdict",
+            customMessage: "a `continue-on-error` scoring step with nothing re-asserting its outcome "
+                + "is a nightly that reports a band regression as green.");
+    }
+
+    /// <summary>
+    /// Every <c>path:</c> an <c>upload-artifact</c> step names, block scalars included.
+    /// </summary>
+    /// <param name="yaml">The workflow.</param>
+    /// <returns>One entry per path.</returns>
+    /// <remarks>
+    /// A single-line <c>path:</c> and a <c>path: |</c> block are the same declaration to Actions and
+    /// have to be the same declaration here: a scan that read only the first would report an
+    /// unrestricted upload as absent the moment somebody added a second line to the step.
+    /// </remarks>
+    internal static IReadOnlyList<string> UploadedPaths(string yaml)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+
+        var paths = new List<string>();
+        string[] lines = yaml.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        for (int index = 0; index < lines.Length; index++)
+        {
+            Match declaration = Regex.Match(lines[index], @"^(?<indent>\s*)path:\s*(?<value>.*)$");
+            if (!declaration.Success)
+            {
+                continue;
+            }
+
+            string value = declaration.Groups["value"].Value.Trim();
+            if (value.Length > 0 && !string.Equals(value, "|", StringComparison.Ordinal))
+            {
+                paths.Add(value);
+                continue;
+            }
+
+            int indent = declaration.Groups["indent"].Value.Length;
+            for (int item = index + 1; item < lines.Length; item++)
+            {
+                string line = lines[item];
+                if (line.Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                if (line.Length - line.TrimStart().Length <= indent)
+                {
+                    break;
+                }
+
+                paths.Add(line.Trim());
+            }
+        }
+
+        return paths;
     }
 
     /// <summary>Every harness invocation in the workflow, in file order.</summary>

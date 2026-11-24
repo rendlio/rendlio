@@ -1,0 +1,202 @@
+# corpus-smoke.yml — FS-13 §4.1 rule 2: the PR-time smoke gate
+#
+# DISABLED BY DEFAULT, exactly as corpus-nightly.yml is, and behind the same three things: the
+# repository variable SMOKE_ENABLED, the self-hosted [self-hosted, corpus] runner, and a
+# CORPUS_STORAGE_ACCOUNT that does not exist yet. Enable it only once all three do.
+#
+# WHY THIS IS A SEPARATE WORKFLOW FROM build.yml
+# build.yml is FS-13 §4.1 rule 1 — the golden-IR fixture tests — and its own header states an
+# invariant this gate would break: "This workflow needs NO secrets and NO cloud access. Keep it that
+# way: anything that needs Azure belongs in corpus-nightly.yml". Rule 2 needs the corpus, the corpus
+# is in a private Azure Blob container, and reaching it needs the OIDC login and a trusted runner. So
+# the two rules of §4.1 are two workflows: rule 1 stays cloud-free and merge-blocking on every PR,
+# rule 2 lives here with the arming discipline the corpus forces.
+#
+# WHY AN UNARMED RUN IS LOUD RATHER THAN ABSENT
+# GitHub reports a SKIPPED job as success to a branch-protection rule. A gate written as one job with
+# `if: vars.SMOKE_ENABLED == 'true'` would therefore read, to every reviewer and to the ruleset, as a
+# gate that passed — on a runner that by design has no corpus at all (M1-WORK-PLAN wk-1: PR runners
+# deliberately have no corpus access). So there are two jobs. `arming` always runs, always says in
+# the pull request's own summary whether the smoke set was measured, and is green either way because
+# an unarmed repository is not a broken pull request. `smoke` is the gate and runs only when armed.
+# The honest signal is the summary line, and it is never absent.
+#
+# REQUIRED GITHUB REPOSITORY VARIABLES — the same four ids corpus-nightly.yml documents (they are
+# ids, not secrets: Settings -> Secrets and variables -> Actions -> Variables), plus:
+#   SMOKE_ENABLED = 'true' to arm this workflow
+# No secret of any kind is stored: the container is reached with this job's federated OIDC identity.
+
+name: corpus-smoke
+
+on:
+  pull_request:
+
+permissions:
+  id-token: write   # mint the GitHub OIDC token that azure/login exchanges — no stored Azure credential exists
+  contents: read    # FS-13 §4.1 writes nothing back; the baseline ratchet and the freeze are §4.2's
+
+concurrency:
+  group: corpus-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  CORPUS_STORAGE_ACCOUNT: ${{ vars.CORPUS_STORAGE_ACCOUNT }}
+
+jobs:
+  # Always runs, on the free pool, and its whole job is to say which of the two states this pull
+  # request is in. Green in both, because "this repository has no corpus runner yet" is not a defect
+  # in somebody's branch — what would be a defect is a reviewer believing the smoke set was measured.
+  arming:
+    name: smoke gate arming (says whether §4.1 rule 2 measured anything)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      armed: ${{ steps.state.outputs.armed }}
+    steps:
+      - id: state
+        env:
+          SMOKE_ENABLED: ${{ vars.SMOKE_ENABLED }}
+        run: |
+          if [ "$SMOKE_ENABLED" = "true" ]; then
+            echo 'armed=true' >> "$GITHUB_OUTPUT"
+            {
+              echo '## FS-13 §4.1 rule 2 — smoke gate: ARMED'
+              echo
+              echo 'The `corpus-smoke` job below fetched the corpus and ran `harness run --smoke`'
+              echo 'over every `smoke: true` entry on both font profiles. Its verdict is this'
+              echo 'pull request'"'"'s smoke gate.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'armed=false' >> "$GITHUB_OUTPUT"
+            {
+              echo '## FS-13 §4.1 rule 2 — smoke gate: NOT ARMED'
+              echo
+              echo '**No corpus file was scored for this pull request, and no band was compared.**'
+              echo 'The repository variable `SMOKE_ENABLED` is not `true`, so the gate job did not'
+              echo 'run. The corpus lives in a private Azure Blob container and pull-request runners'
+              echo 'have no access to it by design (FS-13 §1.1); arming needs the self-hosted'
+              echo '`[self-hosted, corpus]` runner and `CORPUS_STORAGE_ACCOUNT`, neither of which'
+              echo 'exists yet.'
+              echo
+              echo 'FS-13 §4.1 rule 1 — the golden-IR fixture tests — is unaffected and runs in'
+              echo '`build.yml` on this pull request as usual.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo '::notice title=FS-13 §4.1 smoke gate not armed::No corpus file was scored for this pull request. Rule 1 (fixtures) still ran in build.yml.'
+          fi
+
+  smoke:
+    name: corpus smoke (FS-13 §4.1 rule 2)
+    needs: arming
+    if: ${{ needs.arming.outputs.armed == 'true' }}
+    # The corpus is fetched here, so this must be the trusted self-hosted runner for
+    # corpus-nightly.yml's reason: the confidential tier must never land on a GitHub-hosted one.
+    runs-on: [self-hosted, corpus]
+    # Twenty and not ten. FS-13 §4.1's ten-minute budget is enforced IN THE VERB (HRN018), which is
+    # the whole point — a job timeout cancels the run and produces no verdict, no artefact and no
+    # sentence naming the budget. This is a backstop against a hung runner, sized well above the
+    # budget so that the verb is always the thing that reports a budget failure.
+    timeout-minutes: 20
+    steps:
+      - name: Preflight — required repository variables
+        run: |
+          missing=0
+          for v in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID CORPUS_STORAGE_ACCOUNT; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Repository variable $v is not set — see the header comment of corpus-nightly.yml for who provides it and the exact values."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Azure login (OIDC — no secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # PUBLIC TIER ONLY, and that is not a shortcut. FS-13 §1.6 processes confidential files on the
+      # dedicated confidential runner alone, and a pull-request gate is the one place a corpus file's
+      # bytes are closest to a contributor's branch. The smoke set is "one per feature area minimum"
+      # (§4.1), which the public tier satisfies — §1.7's M1 rule already requires the public tier to
+      # stand alone. The nightly is where both tiers are scored.
+      - name: Fetch corpus from Azure Blob (public tier)
+        run: |
+          mkdir -p corpus/public
+          az storage blob download-batch \
+            --account-name "$CORPUS_STORAGE_ACCOUNT" \
+            --source corpus-public \
+            --destination corpus/public \
+            --auth-mode login \
+            --output none
+          count=$(find corpus -type f | wc -l)
+          echo "Fetched $count corpus files."
+          if [ "$count" -eq 0 ]; then
+            echo "::error::The public corpus container is empty — the smoke set would be empty and a gate that measured nothing must not pass."
+            exit 1
+          fi
+
+      - name: Build harness
+        run: dotnet build tests/Rendlio.Harness.Cli -c Release
+
+      # FS-13 §1.3, before the scoring and for corpus-nightly.yml's reason: a corpus whose metadata
+      # does not describe it produces bands nobody can attribute, and a partial blob fetch shows up
+      # as exactly that. It is also what `run --smoke` relies on — the smoke SELECTION is a sidecar
+      # field, so an unreadable sidecar silently drops a file out of the set this gate is made of.
+      - name: Validate corpus sidecars
+        run: |
+          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
+            validate \
+            --corpus corpus
+
+      # FS-13 §4.1 rule 2, in the §7 grammar. Every `smoke: true` entry, both font profiles, the same
+      # baseline comparison the nightly runs (§4.2 rules 2-3), and the ten-minute budget measured by
+      # the verb itself. It writes nothing outside runs/smoke/: the baseline ratchet and the merge
+      # freeze belong to §4.2, and a pull-request branch that ratcheted the baseline would be a
+      # branch raising its own bar.
+      #
+      # Exit codes are FS-13 §4.2's — 0 pass, 1 gate failure (a file below its baseline band, or the
+      # budget spent), 2 infrastructure error. No continue-on-error: unlike the nightly this gate has
+      # no consequences to carry out after a failure, so the verb's exit code is the job's verdict
+      # directly.
+      - name: Smoke corpus against RUBRIC bands
+        run: |
+          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
+            run --smoke
+
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f runs/smoke/summary.md ]; then
+            cat runs/smoke/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo '## FS-13 §4.1 rule 2 — smoke gate'
+              echo
+              echo '_The gate wrote no summary: it judged nothing. The step log says why — while'
+              echo 'RUBRIC §12 is unsigned that is the rubric-signature refusal, FS-13 §3.1._'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Public tier only, and only the gate documents — never a candidate render. FS-13 §1.6: a
+      # confidential file may never appear in an artefact. This job fetches only the public tier, and
+      # the verb refuses to write a confidential id into any of these anyway (HRN008).
+      - name: Upload the smoke gate verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-smoke
+          path: |
+            runs/smoke/gate.json
+            runs/smoke/summary.md
+          if-no-files-found: warn
+          retention-days: 30

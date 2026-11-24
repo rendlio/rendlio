@@ -101,9 +101,9 @@ public sealed class HarnessFixtureManifestTests
 
     /// <summary>
     /// How many rows FS-13 §Fixtures declares — ten pairs, one corpus tree, one pair of oracle
-    /// trees, four honesty rows.
+    /// trees, four honesty rows, one gate-arithmetic row.
     /// </summary>
-    private const int FsRowCount = 16;
+    private const int FsRowCount = 17;
 
     [Fact]
     public void The_fs_table_is_the_rows_this_tree_has()
@@ -246,6 +246,30 @@ public sealed class HarnessFixtureManifestTests
 
         Directory.EnumerateFiles(directory, "*.pdf", SearchOption.AllDirectories).ShouldBeEmpty();
         File.Exists(Path.Combine(directory, HarnessPairs.FragmentFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_baseline_gate_row_holds_three_prepared_documents_and_no_pair()
+    {
+        // Row 17, and the third shape of non-pair row in this tree: FS-13 §4.2 compares BANDS, which
+        // are a letter and a count by the time its arithmetic sees them, so there is nothing here to
+        // render and nothing to score. Stated here for rows 11 and 12's reason — so nobody
+        // "completes" it with a pair, which would be a second copy of one of the ten under a name
+        // that promises a gate.
+        string directory = HarnessFixturePaths.Fixture(HarnessPairs.BaselineGate);
+
+        foreach (string fileName in (string[])
+            ["README.md", "corpus-baseline.json", "corpus-waivers.yaml", "measured.json", "expected.gate.json"])
+        {
+            File.Exists(Path.Combine(directory, fileName)).ShouldBeTrue(
+                HarnessPairs.BaselineGate + "/" + fileName);
+        }
+
+        Directory.EnumerateFiles(directory, "*.pdf", SearchOption.AllDirectories).ShouldBeEmpty();
+        File.Exists(Path.Combine(directory, HarnessPairs.FragmentFileName)).ShouldBeFalse(
+            HarnessPairs.BaselineGate + " states its expectations in expected.gate.json; an "
+                + HarnessPairs.FragmentFileName + " beside it would be a second expectation nothing "
+                + "reads.");
     }
 
     [Fact]

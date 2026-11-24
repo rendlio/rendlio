@@ -38,16 +38,37 @@ internal static class ScoreRun
     /// <param name="Ids">The ids named by <c>--ids</c>, or null for every entry in the tree.</param>
     internal sealed record Options(string Profile, IReadOnlyList<string>? Ids);
 
-    /// <summary>What one file's run produced, for the verdict line.</summary>
+    /// <summary>What one file's run produced, for the verdict line and for FS-13 §4.2's gate.</summary>
     /// <param name="Id">The corpus id.</param>
     /// <param name="Band">Its RUBRIC §6 band.</param>
+    /// <param name="Criticals">
+    /// How many CRITICAL findings stood behind that band. Carried out of the run rather than
+    /// re-derived from the letter, because FS-13 §4.2 rule 3's second disjunct — "or any new
+    /// CRITICAL" — cannot be read off a band D that was already a band D.
+    /// </param>
     /// <param name="ScorePath">Where the <c>score.json</c> went, as output names it.</param>
+    /// <param name="WorstFindings">
+    /// FS-13 §3 step 6's up-to-ten worst findings — what §4.2 rule 3's auto-filed issue carries.
+    /// </param>
     /// <param name="Honesty">RUBRIC §8's verdict on the same file, under the same profile.</param>
-    private sealed record Scored(
+    internal sealed record Scored(
         string Id,
         char Band,
+        int Criticals,
         string ScorePath,
+        IReadOnlyList<ScoreFinding> WorstFindings,
         HonestFlaggingResult Honesty);
+
+    /// <summary>What one whole scoring run produced.</summary>
+    /// <param name="ExitCode">The FS-13 §4.2 exit code this leg earns on its own.</param>
+    /// <param name="Scored">Every file it scored, in the order it scored them.</param>
+    /// <remarks>
+    /// The list is what <c>run --nightly</c> gates on (FS-13 §4.2) and what <c>run --smoke</c> gates
+    /// on (§4.1); <c>score</c> and <c>competitors</c> take the exit code and drop it. Handed back
+    /// rather than re-read from the <c>runs/</c> tree, so a gate over two profiles is a gate over
+    /// what those two legs measured and not over whatever happens to be on disk.
+    /// </remarks>
+    internal sealed record Outcome(int ExitCode, IReadOnlyList<Scored> Scored);
 
     /// <summary>
     /// Runs the verb.
@@ -64,9 +85,9 @@ internal static class ScoreRun
     /// CLI.
     /// </param>
     /// <param name="ct">Cancellation, threaded into every step of every file.</param>
-    /// <returns>The FS-13 §4.2 exit code.</returns>
+    /// <returns>The FS-13 §4.2 exit code, and every file the run scored.</returns>
     /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
-    internal static async Task<int> ExecuteAsync(
+    internal static async Task<Outcome> ExecuteAsync(
         string repoRoot,
         HarnessConfig config,
         string corpusRoot,
@@ -94,12 +115,12 @@ internal static class ScoreRun
                 "harness score: '" + corpusName + "' holds no " + CorpusScanner.PublicTierDirectory
                     + "/<id>/ or " + CorpusScanner.ConfidentialTierDirectory + "/<id>/ entry, so"
                     + " there is nothing to score.");
-            return Program.ExitInfrastructure;
+            return Refused();
         }
 
         if (Select(scanned.Entries, options.Ids, stderr) is not { } entries)
         {
-            return Program.ExitInfrastructure;
+            return Refused();
         }
 
         string oracleRoot = RepoLocator.Absolute(repoRoot, config.Paths.Oracle);
@@ -114,7 +135,7 @@ internal static class ScoreRun
         // oracles are all missing slip past the refusal on a technicality.
         if (Authorise(repoRoot, config, entries, oracleRoot, stderr) is not { } authority)
         {
-            return Program.ExitInfrastructure;
+            return Refused();
         }
 
         if (config.Oracle.Baseline is not { } baseline)
@@ -123,7 +144,7 @@ internal static class ScoreRun
                 "harness score: " + RepoLocator.ConfigRelativePath + " pins no oracle build, so"
                     + " there is no baseline to score against. FS-13 §2.1 registers the rig in"
                     + " docs/ops/oracle-rig.md and §2.3 copies its build and channel into the config.");
-            return Program.ExitInfrastructure;
+            return Refused();
         }
 
         IReadOnlyList<OracleBacklogEntry> backlog =
@@ -138,7 +159,7 @@ internal static class ScoreRun
                 stderr.WriteLine(finding);
             }
 
-            return Program.ExitInfrastructure;
+            return Refused();
         }
 
         // RUBRIC §8's two run-wide inputs, read once and ahead of the first file. A registry that
@@ -157,7 +178,7 @@ internal static class ScoreRun
                 stderr.WriteLine("  " + finding);
             }
 
-            return Program.ExitInfrastructure;
+            return Refused();
         }
 
         return await ScoreAllAsync(
@@ -178,8 +199,11 @@ internal static class ScoreRun
             .ConfigureAwait(false);
     }
 
+    /// <summary>A leg that judged nothing: FS-13 §4.2 exit 2, with no measurement to gate on.</summary>
+    private static Outcome Refused() => new(Program.ExitInfrastructure, []);
+
     /// <summary>Runs steps 1–6 over every entry that has an oracle, and writes the verdict.</summary>
-    private static async Task<int> ScoreAllAsync(
+    private static async Task<Outcome> ScoreAllAsync(
         string repoRoot,
         HarnessConfig config,
         string corpusName,
@@ -254,14 +278,14 @@ internal static class ScoreRun
             stderr.WriteLine(
                 "harness score: none of " + Count(entries.Count) + " in '" + corpusName + "' has an"
                     + " oracle under " + baseline.Directory + ", so nothing was scored.");
-            return Program.ExitInfrastructure;
+            return Refused();
         }
 
         ConfidentialIsolation.WriteLines(
             stdout,
             [.. Lines(scored, corpusName, baseline, profile, policy, skipped)]);
 
-        return failed ? Program.ExitGateFailure : Program.ExitPass;
+        return new Outcome(failed ? Program.ExitGateFailure : Program.ExitPass, scored);
     }
 
     /// <summary>FS-13 §3 steps 1–6 over one corpus entry.</summary>
@@ -409,7 +433,13 @@ internal static class ScoreRun
         Adjudicate(runDirectory, id, score, state.Regions, authority);
 
         return (
-            new Scored(id, score.Verdict.Band, RepoLocator.Display(repoRoot, path), honesty),
+            new Scored(
+                id,
+                score.Verdict.Band,
+                score.Verdict.Criticals,
+                RepoLocator.Display(repoRoot, path),
+                score.WorstFindings,
+                honesty),
             errored);
     }
 
@@ -682,7 +712,7 @@ internal static class ScoreRun
 
     /// <summary>The verdict a run writes to stdout.</summary>
     private static List<string> Lines(
-        IReadOnlyList<Scored> scored,
+        List<Scored> scored,
         string corpusName,
         OracleBaseline baseline,
         ActiveFontProfile profile,

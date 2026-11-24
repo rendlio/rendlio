@@ -169,7 +169,7 @@ internal static class CompetitorRun
             // One adapter per corpus file, built with that file's FS-13 §3 step 1 decisions — see
             // `Adapters`. ScoreRun asks for it at exactly the point those decisions are known, which
             // is why the seam it hands them to is a factory and not an instance.
-            int leg = await ScoreRun
+            ScoreRun.Outcome leg = await ScoreRun
                 .ExecuteAsync(
                     repoRoot,
                     config,
@@ -187,7 +187,7 @@ internal static class CompetitorRun
             // to a sweep rather than to one file: a leg that exited 2 produced no verdict at all, so
             // a sweep reporting 1 over it would be describing a partial benchmark as a complete one.
             // Every leg's own verdict is on stdout either way.
-            worst = Math.Max(worst, leg);
+            worst = Math.Max(worst, leg.ExitCode);
         }
 
         return worst;

@@ -63,8 +63,15 @@ corpus/                       # LOCAL, git-ignored, never committed — the work
                               # its generator, the SHA-256 of the bytes and the load verdict Excel
                               # gave them, in docs/internal/oracle-probes/ — never the workbook.
 spec/
-  corpus-baseline.json        # per-file band baseline used by the nightly gate (§4.2) — committed
+  corpus-baseline.json        # per-file band baseline used by the nightly gate (§4.2) — committed.
+                              # One row per (fileId, profile), each carrying the rubricVersion the
+                              # band was measured under and the CRITICAL count behind it; §4.2 rule
+                              # 2's key is all three of file, profile and rubric version.
   corpus-waivers.yaml         # recorded regression waivers (§4.2) — committed
+  merge-freeze.json           # §4.2 rule 3's freeze state — committed. Written by the nightly and
+                              # read by build.yml, which fails while it says frozen; the file
+                              # itself and the harness README record exactly what that enforces
+                              # and what it merely signals.
   harness-config.yaml         # the pins a run may not choose for itself — committed. Holds the one
                               # current oracle build + channel (§2.3) and the docs/ops/rebaseline-log.md
                               # entry that reviewed it (§2.4 step 5), the active candidate font
@@ -84,6 +91,15 @@ runs/                         # candidate renders + scores, per engine version (
   rebaseline/<oldBuild>__<newBuild>/review.json, review.md
                               # §2.4 step 3's review report. NOT under an engine version, because a
                               # re-baseline has no engine: both sides are Excel.
+  nightly/gate.json, summary.md, issue.md
+  smoke/gate.json, summary.md # §4's two gate verdicts. NOT under an engine version either, and for
+                              # a reason of their own: a gate compares BANDS across every profile a
+                              # run measured, so its verdict belongs to the run and not to one
+                              # engine/profile/file leg of it. `issue.md` is the body §4.2 rule 3's
+                              # auto-filed issue is created from and exists only on a frozen run;
+                              # `smoke/` never holds one, because §4.1 files nothing and freezes
+                              # nothing. Per-file rows in all three are PUBLIC tier only — the
+                              # confidential tier reaches them as counts (§1.6).
 data/
   benchmarks/                 # scoreboard export (§5) — committed
 ```
@@ -178,7 +194,23 @@ procedure, including the staging-tree sweep, is `docs/CORPUS-INTAKE.md`.
 
 `harness coverage` computes the tag matrix and emits HRN007 for every gap; it blocks each milestone gate review until clean, and its intended CI cadence is weekly — a cadence the nightly corpus workflow satisfies a fortiori, which is why the paragraph below plans the step there rather than as a second scheduled job, and why RFC-0004 §4 proposes that this sentence name that workflow instead of a bare "weekly" once the step exists.
 
-**No workflow runs it, and the weekly job is deliberately not wired yet.** `corpus-nightly.yml` runs `validate` and `run --nightly`; `build.yml` runs the fixture and gen-features gates; nothing in `.github/workflows/` invokes the verb. So the one check this section names as the enforcement of its own rule has never run in CI — which is why the M1 row's unsatisfiability surfaced from a corpus batch rather than from a red build. Two things gate the wiring, and only the first is this module's to settle. The M1 row cannot go clean (`OPEN-18`), and a gate that cannot pass should not be scheduled first. And the verb needs a corpus tree, which is git-ignored (§1.1) and arrives only through the blob fetch `corpus-nightly` performs — a job itself disabled behind the `NIGHTLY_ENABLED` variable, the self-hosted `corpus` runner, and a `CORPUS_STORAGE_ACCOUNT` that does not exist yet. The schedule lands as a step in that workflow, in the change that settles `OPEN-18`.
+**Amended 2026-11-22 (RE-650): the step exists, in the workflow this paragraph named, and it is
+informational until `OPEN-18` is settled.** Until that date nothing in `.github/workflows/` invoked
+the verb, so the one check this section names as the enforcement of its own rule had never run in CI
+— which is why the M1 row's unsatisfiability surfaced from a corpus batch rather than from a red
+build. Two things gated the wiring and only one of them has moved. The verb needs a corpus tree,
+which is git-ignored (§1.1) and arrives only through the blob fetch `corpus-nightly` performs, so
+the step is in that workflow after the fetch rather than in a second scheduled job — a nightly
+cadence satisfies a weekly one a fortiori, which is what the paragraph above says and what RFC-0004
+§4 proposes this section say in place of the bare "weekly". What has NOT moved is `OPEN-18`: the M1
+row still cannot go clean, so `harness coverage` still reports every gap and exits 1, and a gate that
+cannot pass may not be the thing that reddens a nightly whose job is to find fidelity regressions.
+The step therefore runs `continue-on-error` and prints its gaps into the job summary — the same
+arrangement `build.yml` gives the REG002 fixture backlog, and for the same reason. **Flipping it to
+blocking is `OPEN-18`'s change and nothing else's**; the verb's own exit code is already the blocking
+one, so what that change moves is a line of YAML rather than any rule here. The whole job remains
+disabled behind the `NIGHTLY_ENABLED` variable, the self-hosted `corpus` runner and a
+`CORPUS_STORAGE_ACCOUNT` that does not exist yet, so nothing described here has executed.
 
 **The M1 row as written cannot be satisfied by any corpus, and that is `OPEN-18`.** Measured over 360 public files (RE-663's 328 real-world entries plus RE-668's 32 synthetic ones), 101 of the 142 M1 feature IDs reach three files and 41 do not — and 39 of the 41 name behaviour no workbook can select: output-side properties of the render (`F-PDF-*`, `F-PNG-*`), engine options and CLI surface (`F-SEC-*` runtime guards, `F-TXT-*` font-pipeline ids, and `F-PARSE-cli-convert`, `F-PARSE-cli-stdin-stdout`, `F-PARSE-diagnose`, `F-PARSE-report-emit`), and two layout consequences with no markup of their own (`F-LAY-spill`, `F-NUM-hash-fill`). The other two are out of reach for a narrower reason: the §Scope table puts `.xlsb` out, and an encrypted container is a `spec/fixtures/SEC/` case. Closing them would mean tagging files with features they do not exercise, which would produce a green line saying the corpus is covered — the one outcome worse than a failing gate. Until `OPEN-18` is decided the verb reports every gap and exits 1, which is what it does today; the evidence is the unpublished corpus-intake record gap-batch-2 §5.
 
@@ -511,7 +543,8 @@ record above leaves to the emitter.**
    (§11 rule 2, which suppresses M6 and nothing else), and §4 says the floor "never excuses findings
    under any other rule".
 4. **THE RUBRIC-SIGNATURE GATE.** RUBRIC v1.0.0 §12 carries three blank signature rows.
-   `harness score` — and `harness run --nightly` when it lands — **refuses**, with §4.2's exit code
+   `harness score` — and `harness run`, in both its modes, through the scoring legs it is made of
+   — **refuses**, with §4.2's exit code
    2 and a message naming the gate, unless `spec/harness-config.yaml` records both a
    `rubric.signedDate` and a `rubric.version` equal to the document's. The refusal is checked before
    the oracle pin, before the font profile and before any candidate is rendered: a refusal that
@@ -599,6 +632,34 @@ a committed expectation the adjudication, already made.
 1. All golden-IR fixture tests (xUnit, `spec/fixtures/**`) — hard fail on any mismatch.
 2. Smoke corpus: all files with `smoke: true` (target ~30, one per feature area minimum) run through the full pipeline on both profiles, budget < 10 minutes. Any file scoring below its baseline band fails the PR.
 
+**Amended 2026-11-22 (RE-650): rule 1 is `build.yml`, rule 2 is `corpus-smoke.yml`, and the two are
+separate workflows because rule 2 needs the corpus and rule 1 must not.** Rule 1 has run since the
+first fixture landed and is not duplicated: `build.yml` runs the whole suite and the test gate over
+it. Rule 2 is `harness run --smoke`, whose selection is every entry whose sidecar reads
+`smoke: true`, whose comparison is §4.2's — the same key, the same regression test, the same waiver
+clause, because a PR gate judging bands by a different rule than the nightly would fail what the
+nightly passes — and which writes nothing back: the baseline ratchet and the freeze of §4.2 belong to
+the nightly, and a pull-request branch that ratcheted the baseline would be a branch raising its own
+bar.
+
+**The budget is enforced in the verb, not by a job timeout.** `harness run --smoke` reads a clock at
+the point the run starts and takes `HRN018` when the whole invocation — corpus scan and both profile
+legs — reaches ten minutes, naming the budget and what the run took. A workflow `timeout-minutes`
+would cancel the job instead, which produces no verdict, no artefact and no sentence saying what the
+budget was. It is one of exactly two things the `harness` tool's own code reads a clock for; the
+other is the waiver expiry of §4.2. (`intake`'s guarded parse meets a third — FS-12 §8's wall-clock
+deadline — but that is the *engine's* clock, inside a limit set the screen runs under.)
+`tests/Rendlio.Harness.Cli/README.md` §14 carries the whole of the carve-out and its cost.
+
+**Armed only where the corpus is, and visibly skipped where it is not.** The corpus lives in a
+private Azure Blob container and PR runners have no access to it by design (§1.1), so
+`corpus-smoke.yml` mirrors `corpus-nightly.yml`'s arming exactly: a repository variable
+(`SMOKE_ENABLED`) plus the self-hosted `[self-hosted, corpus]` runner, neither of which exists yet.
+What the workflow adds is that an unarmed run is **loud rather than absent**: a job that always runs
+writes into the pull request's own summary that the smoke gate measured nothing and why. A skipped
+job is reported as success to a branch-protection rule, so a gate that were merely `if:`-ed away
+would read to every reviewer as a gate that passed.
+
 ### 4.2 Nightly full-corpus run
 
 1. Nightly, both profiles, full public corpus on the standard runners; confidential corpus on the confidential runner.
@@ -607,6 +668,71 @@ a committed expectation the adjudication, already made.
 4. Band improvements update the baseline automatically and are listed in the nightly summary.
 
 Harness process exit codes (distinct from engine exit codes): 0 = pass, 1 = gate failure (regression/coverage/honesty), 2 = infrastructure error.
+
+**Amended 2026-11-22 (RE-650): rules 2–4 are `harness run --nightly`, and five things this section
+left to be decided are decided here.** The arithmetic is `NightlyGate` and it measures only — the
+bands are RUBRIC §6's, computed from each file's own findings before the gate sees them.
+
+1. **The key is all three fields, and a rubric bump is not a regression.** Rule 2 keys the comparison
+   on file id, profile and rubric version. A recorded band whose `rubricVersion` is not this run's is
+   therefore not comparable at all, and the run treats it exactly as it treats a file the baseline
+   has never seen: the band is recorded afresh, the row is reported in the summary under its own
+   count, and nothing about it fails. The alternative readings both fail: comparing across rubric
+   versions measures two documents against each other, and refusing to compare while still calling
+   the difference a regression would fail the whole corpus on the day a rubric moves.
+2. **"or any new CRITICAL" is an independent disjunct, and that is `OPEN-31`.** For every file that
+   is not already at band D the clause adds nothing — a first CRITICAL is a move to D and RUBRIC §6's
+   letter rule already catches it. It bites only for a file at D whose CRITICAL count rises, and the
+   two documents do not agree on their face about that case: RUBRIC §6's own regression sentence is
+   about letters, while this rule adds four words that would otherwise be inert. The gate implements
+   the stricter reading — a rise in the CRITICAL count is a regression at equal band — which is why
+   `spec/corpus-baseline.json` records the count beside the letter. `OPEN-31` carries the ruling that
+   would settle it.
+3. **A waiver covers one file under one profile, and never moves the baseline.** §2.5's two profiles
+   are two measurements, so waiving both is two rows, two rationales and two sets of signatures. A
+   live waiver suppresses the failure and nothing else: the row is still reported as a regression in
+   the verdict and in `gate.json`, and rule 4's ratchet does not touch it — a waived regression that
+   re-baselined itself would convert a dated, signed suspension into a permanent lowering the moment
+   the waiver expired. "Two maintainers" is read as at least two DISTINCT names, because a third
+   signature is not less authorisation than two. A waiver missing any of §4.2's three requirements is
+   a configuration error under exit 2 and not a waiver read one way or the other. An expired waiver
+   is `HRN019` whether or not it is still covering anything, so a row that has quietly stopped
+   protecting a file is visible rather than dead config nobody re-reads.
+4. **The freeze is a committed marker, and what enforces it is written down.** `spec/merge-freeze.json`
+   is the state; `build.yml` reads it and fails while it says frozen, which blocks any pull request
+   whose checks are required and reddens the next build of `main`. Nothing in this repository can
+   block a **local fast-forward push**, which is how `main` is merged today, and the marker does not
+   claim to. A nightly whose gate is clean writes the marker back to `frozen: false`, which is rule
+   3's "until the regression is fixed" mechanised; a run that could not judge never reaches the
+   writer, so an infrastructure failure cannot lift a freeze. Per-file rows in the marker, in the
+   auto-filed issue and in `gate.json` are public tier only, with the confidential tier carried as a
+   count — §1.6 admits aggregates and forbids rows, and all three of those documents are published.
+5. **The write-back is the workflow's, and it is a direct commit.** `harness` starts no process, so
+   it writes the updated baseline, the marker and the issue body as files; `corpus-nightly.yml`
+   commits the first two to `main` and creates the issue with the `gh` CLI. A direct commit and not a
+   pull request, because rule 3 freezes merges *now* and rule 4 says the baseline updates
+   *automatically* — both become "when somebody merges a bot's PR" under any other arrangement. It
+   needs `contents: write` on that workflow and a ruleset that admits the Actions app; if the push is
+   refused the step fails loudly and the issue is still filed, so the freeze signals even where it
+   could not be recorded.
+
+**One consequence of point 4 that this section did not state, and now does: a confidential file has
+no band baseline.** `spec/corpus-baseline.json` is committed and reviewable, so a row in it names a
+file by id — which is the per-file row §1.6 forbids in every document it forbids anything in. The
+reader therefore refuses a `CNF-` row and rule 4's ratchet never writes one. Nothing is lost today:
+`score` will not produce a band for a confidential entry at all, because the oracle backlog refuses
+it under `HRN008` first, and M1 onboards none (`OPEN-5`). When §1.6's confidential runner exists it
+will need a baseline store of its own on that runner, which is that row's question and not this
+one's — and a run that meanwhile measured a confidential band would still fail the gate and hold the
+freeze, as a count.
+
+**The rubric-signature gate sits in front of all of it.** `harness score` refuses every corpus file
+with exit 2 while RUBRIC §12 carries three blank signature rows (§3.1), so on this repository today
+`run --nightly` produces no band, compares nothing, and touches neither the baseline nor the marker —
+and says so in one line rather than reporting a clean corpus. The first population of
+`spec/corpus-baseline.json` is the first clean run after those signatures exist: every file is
+`Introduced`, every band is recorded, and no row is a regression, which is what makes the committed
+empty baseline the honest starting state rather than a stub.
 
 ---
 
@@ -696,7 +822,7 @@ where it does not — and rule 5's re-run triggers are documented as the operato
 | `harness oracle-export [--build <b>]` | Drive the rig runner for files lacking oracles under the pinned build (§2.2) |
 | `harness rebaseline --old <b1> --new <b2>` | Oracle-vs-oracle diff + review report (§2.4) |
 | `harness score --profile <p> [--ids ...]` | Steps 1–6 for the given files (§3) |
-| `harness run --nightly` | Full corpus, both profiles, gate evaluation (§4.2) |
+| `harness run (--nightly \| --smoke)` | Full corpus (§4.2) or the `smoke: true` set (§4.1 rule 2), both profiles, gate evaluation |
 | `harness competitors [--name <n>]` | Competitor runs (§6) |
 | `harness export-benchmarks` | Aggregate to `data/benchmarks/` (§5) |
 
@@ -776,6 +902,20 @@ will not read is exit 2 like every other refusal upstream of the corpus speaking
 milestones there is no *O(f)*, and a run that scored on would report a clean corpus because it could
 not compute a single obligation.
 
+**Amended 2026-11-22 (RE-650): `run` is the eighth implemented verb, it is the only one with two
+mutually exclusive modes, and it is the only one that reads a clock.** Its row now writes
+`(--nightly | --smoke)`: exactly one is required, a line giving neither has not said which of §4's
+two gates it is, and a line giving both has asked for a full-corpus run under a ten-minute budget,
+which is neither. Both modes run every pinned profile of §2.5 and both apply §4.2's comparison; they
+differ in which files run, in whether §4.1's budget applies, and in whether the run may write back —
+only `--nightly` touches `spec/corpus-baseline.json` and `spec/merge-freeze.json`. The clock is
+§4.1's budget and §4.2's waiver expiry, both of which the FS states as functions of wall-clock time;
+everything else in the tool remains a pure function of committed inputs, and
+`tests/Rendlio.Harness.Cli/README.md` §14 records the carve-out and its cost. What it answers over a
+corpus today is `score`'s refusal — the rubric-signature gate of §3.1 — with one line naming it,
+because a gate producing bands under an unsigned rubric would be producing exactly the results the
+signature exists to precede.
+
 **Amended 2026-11-22 (RE-660): `competitors` is the seventh implemented verb, and it refuses for a
 reason of its own.** It runs §6's benchmark: resolve the competitor `--name` names in
 `tools/competitors.lock.json` — or every pinned one — check each build's version against its pin
@@ -832,10 +972,13 @@ Harness diagnostics use the `HRN` namespace, deliberately outside the engine `W1
 | HRN014 | warn | "Text order may be unreliable for {id} page {n}: {reason}" | §3 step 5a meets bidirectional controls, right-to-left script or private-use characters (OPEN-3) |
 | HRN015 | error | "Text extraction failed for {id}: {reason}" | §3 step 5a's reader refuses a document pdfium opened; the file's text layer is not measured on either side (OPEN-22) |
 | HRN016 | error | "Text alignment bound exceeded for {id} page {n}: {oracle} x {candidate} tokens exceed the {limit}-cell bound" | §3 step 5b's guard: the page is not aligned and the run fails |
+| HRN017 | error | "Band regression for {id} under {profile}: baseline {baseline}, measured {measured}" | §4.2 rule 3: a file scored below its recorded baseline band, and no live waiver covers it. Both sides carry their CRITICAL count as well as their letter, because rule 3's second disjunct is invisible in the letters alone for a file already at band D |
+| HRN018 | error | "Smoke budget exceeded: {elapsed} against the {budget} budget" | §4.1 rule 2: `run --smoke` reached the ten-minute budget. Measured in the verb rather than as a job timeout, so the failure names the budget instead of arriving as a cancelled job |
+| HRN019 | warn | "Waiver for {id} under {profile} expired on {date}" | §4.2 rule 3: a recorded waiver is past its expiry. Warn because what fails the run is the regression the waiver has stopped covering — an HRN017 beside it; a lapsed waiver covering nothing fails nothing and is dead config to re-read |
 
 ## Fixtures
 
-Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Six rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair, and the four `harness-honesty-*` rows are the amendment below's.
+Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Seven rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair, `harness-baseline-gate` is a prepared baseline, waiver list and score set for §4.2's comparison, and the four `harness-honesty-*` rows are the amendment below's.
 
 **Amended 2026-11-22 (RE-640): the inputs are prepared *documents*, and four rows read documents that are not PDFs.** The sentence above is written against §3's diff pipeline, whose two inputs are two PDFs. RUBRIC §8's honest-flagging test — which `score` runs beside step 6, per §3.1's amendment of the same date — reads a corpus file's `meta.yaml` and the compat report its run produced, and neither is a PDF; so the four `harness-honesty-*` rows hold a prepared `meta.yaml`, a prepared `report.json` and an `expected.honesty.json` fragment, with no pair and no `score.json` fragment. `harness-meta-invalid` and `harness-rebaseline-drift` were already rows of that kind, holding a corpus tree and two oracle trees. What is unchanged is the rule the parenthesis exists for and which every row obeys: **the inputs are prepared artefacts and never workbooks** — a workbook here would have to be rendered to become an input, which is the engine, not the harness.
 
@@ -857,6 +1000,7 @@ Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserv
 | harness-honesty-miss | RUBRIC §8's absent entry | The report carries no `features[]` entry for the M4 tag → HRN012, run fails |
 | harness-honesty-rendered | RUBRIC §8's excluded status | The entry is present with `status: rendered` → HRN012; naming the id is not flagging it |
 | harness-honesty-substitution | RUBRIC §8's `ofl-only` clause | A family in `fonts.missing` with no `fonts.substitutions` row → HRN012, on a file whose tag arm passes |
+| harness-baseline-gate | §4.2's gate arithmetic over a prepared baseline, waiver list and score set | Six measured rows: a multi-letter worsening and a new CRITICAL at band D are regressions, one of them waived and one released by an expired waiver (HRN019); a rubric bump reads as no baseline; the improvement is written through and the regressions are not |
 
 ## Traceability
 
@@ -902,3 +1046,4 @@ Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserv
 | OPEN-28 | **Which directory a second engine's run writes into.** §1.2 keys `runs/` on `<engineVersion>/<profile>/<id>/`, which was written when one engine could produce a candidate; §6 introduces a second, and a competitor pinned at a version string the engine under test also carries would write its `candidate.pdf` and its `score.json` over the engine's. Nothing in §1.2 or §6 says the engine's name is part of the path, and nothing says it is not. **Documented fallback, implemented (RE-660):** §1.2's layout is used exactly as written, and no run directory is invented for competitors — the engine each document belongs to is `score.json`'s own `engine.name`, and `harness competitors` names the competitor and its pin on stdout before that leg's verdict lines, so a sweep's output says which run wrote which directory even where two of them share one. Refusing a collision was not taken: the refusal would be behaviour this specification does not ask for, and it would fire on the one case a benchmark most wants measured. | Decide at the first sweep that pins a competitor, which is `OPEN-6`'s to unblock — the version strings that will actually collide are unknown until a real pin exists, and a layout chosen against imagined ones would be a guess with a directory in it. The shapes to weigh: a segment per engine (`runs/<engineName>/<engineVersion>/…`, which moves every existing path and so is a §1.2 amendment with a migration in it), a segment only competitors carry (which makes the layout depend on which engine ran, and asks §1.2 to state a rule about that), and leaving it as is with the collision recorded. Whichever is chosen amends §1.2's layout block and this row moves with it. |
 | OPEN-29 | **What "the scope of the release under test" is, for any release other than M1.** RUBRIC §8 selects *O(f)* by "the tags in *T(f)* whose milestone is beyond the scope of the release under test, or OUT", and the rubric defines that scope exactly once: §7.1's "committed M1 scope (every tag's milestone in `spec/features.yaml` is M1)". So at M1 the set is decided and at every later release it is not — and the value is a pin (`release` in `spec/harness-config.yaml`, §1.2), so the day it moves the whole corpus's obligations move with it. **Documented fallback, implemented:** FS-00 §7's token order (`M1 | M1S | M2 | M4 | M5 | M6 | OUT`) is read as the progression it is written as — a release's scope is every milestone at or before it, and `OUT` is in no release's scope ever. That reproduces §7.1 word for word at M1 (scope = {M1}, so *O(f)* = M1S, M2, M4, M5, M6, OUT) and is corroborated at M4 by §1.7's own row, which extends the coverage rule "to all M1S + M4 feature IDs" — ids a milestone can only be asked to cover once it commits to them. `release: OUT` is refused by the config reader rather than interpreted: OUT names content that is out of scope forever, and RUBRIC §8 puts it beyond every release, which a release equal to it could not be. | Decide with the rubric's signatories, at the revision §11.3 already schedules, or at the first gate that is not G1 — whichever comes first, and the second is the one with a deadline: the pin cannot move to M4 on this front's reading of a sentence RUBRIC did not write. Two questions in one row. Whether a release's scope really is every earlier milestone — M2 is the awkward one, because §1.7's M4 row names M1S and M4 and not M2, and M2's ids are launch-surface features (FS-00 §7) rather than rendering ones, so a corpus file tagged only M2 is a case nobody has met yet. And whether "beyond" should be read off an order at all, rather than off an explicit per-release scope list the rubric states — which is the shape that cannot go wrong by re-ordering a vocabulary, at the cost of a rubric edit per release. Evidence to bring: the tag histogram of the corpus at the time (`harness coverage --report`), which says how many files each reading would move. |
 | OPEN-30 | **How a reader of a compat report establishes that a font was substituted** — RUBRIC §8's `ofl-only` clause, and the slot FS-13's `HRN012` gives it. §8 says "every substituted font must additionally appear in `fonts.substitutions`" and §2.5 says "absence is an honest-flagging failure"; neither says what the *presence* is measured against, and the harness has no independent list of the families a workbook requested. Nor does the Warning-codes table have a place to put the answer: `HRN012`'s template is "Honest-flagging failure: {featureId} not reported in compat report of {id}", and an undeclared substitution has no feature id. **Documented fallback, implemented:** every family in `fonts.missing` must appear as a `requested` in `fonts.substitutions`, compared ordinally, and a family on one list and not the other takes `HRN012` with the slot carrying `fonts.substitutions[requested=<family>]` — the record that is absent, named rather than paraphrased. The basis is FS-06 §1's own reporting contract: a family reaches `fonts.missing` only when the conversion "resolved it only by step 5/6", which is a resolution whose `UsedFamily != Requested.Family`, and that same sentence requires such a resolution to append a `fonts.substitutions` row. Ordinal rather than FS-06 §3's case-insensitive family match, because both lists come out of one engine's one resolution record: a case difference between them is the engine disagreeing with itself, not a lookup this side may smooth over. **What the fallback cannot see is the point of the row:** a substitution that left no trace in the report at all is invisible to every reader of that report, so the clause is enforced against what the report admits and not against what the workbook asked for. | Decide with the rubric's signatories and the FS-06 front together, at the first `ofl-only` corpus run that produces a substitution — which needs the rig, the profile materialised against its lock (§2.5) and at least one corpus file requesting a Microsoft family. Two shapes to weigh. Give the harness the requested-family list independently, by loading the workbook through `Rendlio.Ooxml` in the probe mode §3 step 4 already uses, and compare that against `fonts.substitutions` — which makes the clause enforceable against the file rather than against the report, at the cost of a second font-resolution rule living in the harness. Or state in RUBRIC §8 that the clause is a consistency check on the report, which is what the fallback implements, and say so plainly. Whichever is chosen, this table needs a template `HRN012` can carry an undeclared substitution in, or a code of its own — the current slot is named `{featureId}` and is being handed a record path. |
+| OPEN-31 | **Whether §4.2 rule 3's "or any new CRITICAL" is an independent disjunct or an example of a band letter worsening.** The two readings differ for exactly one shape: a file already at band D whose CRITICAL count rises while its letter does not. For every other file a first CRITICAL *is* a move to D, so RUBRIC §6's letter rule already catches it and the clause adds nothing. The documents do not agree on their face. RUBRIC §6's own regression sentence is about letters and letters only — "any file whose band letter worsens (A→B, B→C, C→D, or any step spanning more than one letter)" — while §4.2 rule 3 quotes that sentence and substitutes four words for the last clause, which under the letters-only reading are inert. RUBRIC fixes the bands and §4.2 fixes the gating procedure (§6 says so), so the four words are procedure and ought not to be inert. **Documented fallback, implemented:** the independent-disjunct reading — a rise in the CRITICAL count is a regression at equal band — which is why `spec/corpus-baseline.json` records `criticals` beside `band` and why `HRN017` prints both on both sides. Chosen in that direction because the failure modes are not symmetric: a gate that reports a regression nobody meant costs a conversation, and one that misses a second CRITICAL on a file already known to be broken hides a real fidelity loss behind a letter that could not get worse. Pinned by `NightlyGateTests` and by §Fixtures' `harness-baseline-gate`, so a ruling the other way is one assertion and one fixture row rather than an excavation. | Put it to the rubric's signatories with §4.2, at or before the first signed nightly — it needs no rig, no corpus and no measurement, only a ruling, and until a band-D file exists the two readings agree on every row a run can produce. Two settlements are available and each is one edit. Amend RUBRIC §6's regression sentence to name the CRITICAL count, which makes the disjunct the rubric's and this row's fallback its implementation; or amend §4.2 rule 3 to drop the four words, which makes the letters the whole test and takes `criticals` out of the baseline schema. Whichever is chosen, the other document moves in the same change. |

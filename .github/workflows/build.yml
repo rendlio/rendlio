@@ -18,6 +18,11 @@
 #   9. PDF/A-2b conformance (FS-07 §7): veraPDF over every PdfA2b fixture the suite emitted, at
 #      ZERO failed rules, with its report and failed-rule count uploaded as the `verapdf` artifact.
 #      veraPDF is GPL and Java and never becomes a dependency — `tools/verapdf-gate/README.md`.
+#  10. Merge freeze (FS-13 §4.2 rule 3): spec/merge-freeze.json says whether the last nightly corpus
+#      run left a band regression on main. This workflow is what ENFORCES it — a frozen marker fails
+#      the build, which blocks every pull request whose checks are required and reddens the next
+#      build of main. It cannot block a local fast-forward push, and neither the FS nor the harness
+#      README claims it can.
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
 # needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
@@ -82,6 +87,26 @@ jobs:
         run: |
           dotnet restore rendlio.sln
           dotnet restore apps/apps.sln
+
+      # FS-13 §4.2 rule 3's merge freeze, and the one thing in this repository that ENFORCES it.
+      # The nightly corpus run commits spec/merge-freeze.json when a file drops a band; while it says
+      # frozen, main is meant to be closed to merges until the regression is fixed, the baseline is
+      # legitimately re-approved (§2.4) or a waiver is recorded in spec/corpus-waivers.yaml.
+      #
+      # First, and deliberately: a frozen main should cost seconds, not a full Release build. The
+      # marker is committed at `frozen: false` and no nightly has ever run — the job is disarmed
+      # behind NIGHTLY_ENABLED — so this step is inert today and is here so that it is already
+      # correct the day the freeze can be written. `jq -e` on a missing file is a failure, which is
+      # the right direction: a freeze state nobody can read is not a state anybody may build past.
+      - name: Merge freeze — main is not frozen by a corpus regression (FS-13 §4.2)
+        run: |
+          if [ "$(jq -r '.frozen' spec/merge-freeze.json)" = "true" ]; then
+            echo "::error::main is FROZEN by FS-13 §4.2 rule 3: $(jq -r '.reason // "no reason recorded"' spec/merge-freeze.json)"
+            jq -r '.files[]? | "  frozen by: \(.)"' spec/merge-freeze.json
+            echo "Fix the regression, re-approve the baseline through an oracle re-baseline (FS-13 §2.4), or record a waiver in spec/corpus-waivers.yaml; then set frozen to false in spec/merge-freeze.json. The next clean nightly does it by itself."
+            exit 1
+          fi
+          echo "merge freeze: off."
 
       # Dependency licence-policy gate (FS-00 §5, FS-12 §15.6; contract in
       # tools/licence-gate/README.md). Deliberately placed BEFORE the build: a banned

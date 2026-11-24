@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "fileId": "PUB-0001",
+      "profile": "ms-fonts",
+      "rubricVersion": "1.0.0",
+      "band": "A",
+      "criticals": 0
+    },
+    {
+      "fileId": "PUB-0001",
+      "profile": "ofl-only",
+      "rubricVersion": "1.0.0",
+      "band": "A",
+      "criticals": 0
+    },
+    {
+      "fileId": "PUB-0002",
+      "profile": "ms-fonts",
+      "rubricVersion": "1.0.0",
+      "band": "D",
+      "criticals": 1
+    },
+    {
+      "fileId": "PUB-0002",
+      "profile": "ofl-only",
+      "rubricVersion": "1.0.0",
+      "band": "C",
+      "criticals": 0
+    },
+    {
+      "fileId": "PUB-0003",
+      "profile": "ms-fonts",
+      "rubricVersion": "0.9.0",
+      "band": "A",
+      "criticals": 0
+    }
+  ]
+}

@@ -40,12 +40,25 @@
 # SCORING CONTRACT
 # The harness renders every corpus file, diffs it against the Excel-oracle reference
 # (FS-13), and assigns each file a band as defined in RUBRIC.md. It compares each
-# file's band against spec/corpus-baseline.json (committed; ratcheted upwards by PR when
-# scores improve — the corpus steward commits the first baseline from the first green
-# run), honouring the steering-reviewed waivers in spec/corpus-waivers.yaml (also
-# committed and reviewable). Exit code 0 = no file below its baseline band; non-zero =
-# at least one file dropped a band, which fails this workflow. score.json (per-file
-# bands + diff metrics; schema owned by the harness) is always uploaded as an artifact.
+# file's band against spec/corpus-baseline.json (committed), honouring the
+# steering-reviewed waivers in spec/corpus-waivers.yaml (also committed and reviewable).
+# Exit code 0 = no file below its baseline band; non-zero = at least one file dropped a
+# band, which fails this workflow. score.json (per-file bands + diff metrics; schema
+# owned by the harness) is always uploaded as an artifact.
+#
+# WRITE-BACK: A DIRECT COMMIT, NOT A PULL REQUEST (RE-650, FS-13 §4.2's amendment)
+# This header used to say the baseline was "ratcheted upwards by PR". It is not, and the
+# two FS rules are why. Rule 3 freezes merges to main NOW; rule 4 says band improvements
+# update the baseline AUTOMATICALLY. Both become "whenever somebody merges a bot's pull
+# request" under any other arrangement — a freeze that waits to be merged is not a
+# freeze. So this job commits spec/corpus-baseline.json and spec/merge-freeze.json
+# straight to main, which is what `contents: write` below is for, and which needs a
+# ruleset that admits the GitHub Actions app. If the push is refused the step fails
+# LOUDLY and the issue step still runs, so a freeze that could not be recorded is still
+# signalled. Nothing here can block a local fast-forward push — this repo's merges are
+# exactly that today, and FS-13 §4.2 and the harness README §14 both say so rather than
+# claiming an enforcement that is not real. What DOES enforce the marker is build.yml,
+# which reads it on every pull request and every push to main and fails while it is on.
 #
 # The paths and pins the two harness steps below need are NOT flags on the command line:
 # they live in spec/harness-config.yaml (FS-13 §1.2) so a reviewer can see the pinned
@@ -68,7 +81,8 @@ on:
 
 permissions:
   id-token: write   # mint the GitHub OIDC token that azure/login exchanges — no stored Azure credential exists
-  contents: read
+  contents: write   # FS-13 §4.2 rules 3 and 4: commit the freeze marker and the ratcheted baseline to main
+  issues: write     # FS-13 §4.2 rule 3: auto-file the regression issue carrying the worstFindings
 
 concurrency:
   group: corpus-nightly
@@ -152,23 +166,56 @@ jobs:
             validate \
             --corpus corpus
 
+      # FS-13 §1.7's coverage gate, and the weekly cadence that section plans. A nightly satisfies a
+      # weekly one a fortiori, which is why it is a step here rather than a second scheduled job —
+      # and it has to be here in any case, because the verb needs the corpus tree the fetch above
+      # produced and nothing else in CI has one.
+      #
+      # INFORMATIONAL, and that is FS-13 OPEN-18 rather than a softening. The M1 coverage row cannot
+      # be satisfied by any corpus — 39 of its 41 unreachable ids name behaviour no workbook can
+      # select — so `harness coverage` reports every gap and exits 1 today, and a gate that cannot
+      # pass must not be the thing that reddens a run whose job is to find fidelity regressions.
+      # Same arrangement, and same reason, as build.yml's "Fixture backlog toward G1". Flipping this
+      # to blocking is OPEN-18's change and moves this one line; the verb's exit code is already the
+      # blocking one.
+      - name: Feature-tag coverage (informational until FS-13 OPEN-18)
+        id: coverage
+        continue-on-error: true
+        run: |
+          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
+            coverage \
+            --corpus corpus \
+            --report artifacts/coverage.json
+
       # The FS-13 §7 grammar, verbatim. Exit codes are FS-13 §4.2 and NOT the engine's FS-10 §4
       # ladder: 0 pass, 1 gate failure (a file dropped a band), 2 infrastructure error.
       #
       # `run --nightly` is the whole of §4.2 — full corpus, both font profiles, baseline comparison
       # against spec/corpus-baseline.json honouring spec/corpus-waivers.yaml. It reads those paths
       # from spec/harness-config.yaml rather than taking them as flags, which is what keeps the pins
-      # reviewable in a committed file. The verb currently exits 2 ("not implemented"); it lands with
-      # the differential-pipeline and gate children of FS-13 §3/§4, at which point this workflow is
-      # already invoking it correctly.
+      # reviewable in a committed file.
+      #
+      # `continue-on-error` is NOT a licence for a red gate: this step's outcome is re-asserted as
+      # the job's verdict in the last step, and everything between the two exists to make a failure
+      # actionable — the freeze marker, the baseline write-back and the auto-filed issue. Without it
+      # a regression would fail the job here and none of §4.2 rule 3's consequences would run, which
+      # is the one failure mode the whole section is written to prevent.
+      #
+      # Exit 2 is the answer today and is the intended one: RUBRIC §12 carries three blank signature
+      # rows, so the rubric-signature gate refuses every corpus file before anything is rendered and
+      # the verb says so in one line. The steps below all read the verb's own documents, and on a
+      # refusal it writes none — so a blocked run touches neither the baseline nor the marker.
       - name: Score corpus against RUBRIC bands
+        id: gate
+        continue-on-error: true
         run: |
           dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
             run --nightly
 
       # Counts only, never a file's contents. This job scores the confidential tier too, and
       # FS-13 §1.6 keeps those files out of public CI logs, artefacts and the scoreboard —
-      # aggregates may include them as counts and nothing else.
+      # aggregates may include them as counts and nothing else. The gate's own summary is written by
+      # the verb (runs/nightly/summary.md) and obeys the same rule at the row level.
       - name: Job summary
         if: always()
         run: |
@@ -181,7 +228,73 @@ jobs:
             echo
             echo 'Bands and regressions are in the artefact below; the aggregate the scoreboard'
             echo 'reads is a separate verb (`export-benchmarks`, FS-13 §5) and is committed.'
+            echo
+            if [ -f runs/nightly/summary.md ]; then
+              cat runs/nightly/summary.md
+            else
+              echo '_The gate wrote no summary: it judged nothing. Its own line above says why —'
+              echo 'while RUBRIC §12 is unsigned that is the rubric-signature refusal, FS-13 §3.1._'
+            fi
+            echo
+            echo "Coverage step (FS-13 §1.7, informational — OPEN-18): ${{ steps.coverage.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # FS-13 §4.2 rules 3 and 4, made durable. The verb writes both files; this commits them.
+      # Nothing is committed on a run that judged nothing, because the verb writes nothing then —
+      # `git diff --quiet` is what makes that structural rather than a claim about the verb.
+      #
+      # The identity is the Actions bot, so a machine-authored commit says so by its author
+      # field alone.
+      - name: Commit the freeze marker and the ratcheted baseline (FS-13 §4.2)
+        id: writeback
+        if: always()
+        run: |
+          if git diff --quiet -- spec/corpus-baseline.json spec/merge-freeze.json; then
+            echo "no baseline movement and no change of freeze state; nothing to commit."
+            exit 0
+          fi
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add spec/corpus-baseline.json spec/merge-freeze.json
+          git commit -m 'corpus nightly: FS-13 §4.2 baseline ratchet and freeze state'
+          if ! git push origin HEAD:main; then
+            echo "::error::the nightly could not push its FS-13 §4.2 write-back to main. The freeze is NOT recorded in the repository; the issue below is the only signal. Check that the main ruleset admits the GitHub Actions app."
+            exit 1
+          fi
+
+      # FS-13 §4.2 rule 3's auto-filed issue, carrying the worstFindings. The body is a file the verb
+      # wrote — this project starts no process and formats no markdown in YAML — and it exists only
+      # on a run that froze, so the `-f` test is the condition rather than a second reading of the
+      # gate's exit code.
+      - name: File the regression issue (FS-13 §4.2)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f runs/nightly/issue.md ]; then
+            echo "the gate froze nothing, so there is no issue to file."
+            exit 0
+          fi
+          gh issue create \
+            --title "Corpus nightly: band regression (FS-13 §4.2)" \
+            --body-file runs/nightly/issue.md \
+            --label corpus-regression
+
+      # The verb's own gate verdict, as data. Public-tier rows only by construction (FS-13 §1.6) —
+      # the verb refuses to write a confidential id into any of these three and aborts under HRN008
+      # rather than producing an artefact nobody can recall.
+      - name: Upload the gate verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-gate
+          path: |
+            runs/nightly/gate.json
+            runs/nightly/summary.md
+            runs/nightly/issue.md
+            artifacts/coverage.json
+          if-no-files-found: warn
+          retention-days: 90
 
       # Public tier only, and only the score documents — never a candidate render. FS-13 §1.6:
       # a confidential file may never appear in an artefact, and `runs/` holds both tiers side
@@ -194,3 +307,24 @@ jobs:
           path: runs/*/*/PUB-*/score.json
           if-no-files-found: warn
           retention-days: 90
+
+      # The gate's verdict IS the job's verdict, re-asserted after every consequence of a failure has
+      # been carried out. `continue-on-error` on the scoring step above is what let the freeze, the
+      # write-back and the issue run; without this step it would also let a regression pass as green,
+      # which is the hole the flag would otherwise open. Last, so nothing is skipped by it.
+      - name: The gate's verdict is the job's verdict
+        if: always()
+        env:
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+          WRITEBACK_OUTCOME: ${{ steps.writeback.outcome }}
+        run: |
+          rc=0
+          if [ "$GATE_OUTCOME" != "success" ]; then
+            echo "::error::harness run --nightly came back '$GATE_OUTCOME' (FS-13 §4.2: 1 = a band regressed, 2 = nothing was judged). The job summary and the corpus-gate artefact carry the detail."
+            rc=1
+          fi
+          if [ "$WRITEBACK_OUTCOME" != "success" ]; then
+            echo "::error::the FS-13 §4.2 write-back step came back '$WRITEBACK_OUTCOME'; the committed freeze state may not reflect this run."
+            rc=1
+          fi
+          exit "$rc"

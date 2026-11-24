@@ -1,0 +1,628 @@
+using System.Globalization;
+using System.Text;
+using Rendlio.Harness.Pipeline;
+
+namespace Rendlio.Harness.Cli;
+
+/// <summary>Which of FS-13 §4's two gates a <c>harness run</c> invocation is.</summary>
+internal enum RunMode
+{
+    /// <summary>FS-13 §4.2 — the nightly full-corpus run, with the baseline ratchet and the freeze.</summary>
+    Nightly,
+
+    /// <summary>FS-13 §4.1 rule 2 — the PR-time smoke set, under a ten-minute budget.</summary>
+    Smoke,
+}
+
+/// <summary>
+/// FS-13 §7's <c>harness run (--nightly | --smoke)</c>: §4.1 rule 2 and the whole of §4.2.
+/// </summary>
+/// <remarks>
+/// <para><strong>One verb, two modes, one gate.</strong> §4.1 rule 2 and §4.2 differ in three things
+/// and nothing else: which files run (<c>smoke: true</c> versus the whole corpus), whether a
+/// wall-clock budget applies, and whether the run may write back. The comparison itself — rule 2's
+/// key, rule 3's regression test and its waiver clause, rule 4's ratchet — is
+/// <see cref="NightlyGate"/>'s and is the same arithmetic in both, which is the point: a PR gate
+/// that judged bands by a different rule than the nightly would fail things the nightly passes.</para>
+/// <para><strong>Only the nightly writes.</strong> §4.2 rule 4 updates the baseline and rule 3
+/// freezes merges and files an issue. §4.1 is a read of the same baseline on a runner that has a
+/// pull request checked out, so the smoke mode touches neither
+/// <c>spec/corpus-baseline.json</c> nor <c>spec/merge-freeze.json</c>: a PR branch that ratcheted
+/// the baseline would be a PR that raised its own bar, and one that froze main would let any branch
+/// stop the queue.</para>
+/// <para><strong>It files no issue and pushes no commit.</strong> Both are the workflow's, through
+/// the <c>gh</c> CLI and <c>git</c>. This project starts no process (its csproj states it), so what
+/// it does is write the documents those steps read: the gate verdict, the issue body, the job
+/// summary, the updated baseline and the freeze marker. Everything a reader of a red nightly needs
+/// is in a file on disk rather than in a shell line inside a YAML.</para>
+/// <para><strong>What it answers today.</strong> RUBRIC §12 carries three blank signature rows, so
+/// <see cref="ScoreRun"/> refuses every corpus file with exit 2 before rendering anything, and this
+/// verb's whole answer over any corpus is that refusal with one line naming it. That is the intended
+/// answer — a gate that produced bands under an unsigned rubric would be producing exactly the
+/// results the signature exists to precede.</para>
+/// </remarks>
+internal static class NightlyRun
+{
+    /// <summary>The verb's own options, as FS-13 §7 writes them.</summary>
+    /// <param name="Mode">Which of §4's two gates this invocation is.</param>
+    internal sealed record Options(RunMode Mode);
+
+    /// <summary>The directory under <c>paths.runs</c> a mode writes its gate documents to.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns><c>nightly</c> or <c>smoke</c> — the token FS-13 §1.2 names the directory by.</returns>
+    internal static string Token(RunMode mode) => mode == RunMode.Nightly ? "nightly" : "smoke";
+
+    /// <summary>The machine-readable gate verdict (FS-13 §1.2).</summary>
+    internal const string GateFileName = "gate.json";
+
+    /// <summary>The body FS-13 §4.2 rule 3's auto-filed issue is created from.</summary>
+    internal const string IssueFileName = "issue.md";
+
+    /// <summary>The run summary the workflow appends to its job summary.</summary>
+    internal const string SummaryFileName = "summary.md";
+
+    /// <summary>
+    /// Runs the verb.
+    /// </summary>
+    /// <param name="repoRoot">Absolute repo root.</param>
+    /// <param name="config">The harness configuration.</param>
+    /// <param name="corpusRoot">The corpus root this run works over.</param>
+    /// <param name="corpusName">That root, as output names it.</param>
+    /// <param name="options">The verb's options.</param>
+    /// <param name="clock">The run clock — FS-13 §4.1's budget and §4.2's waiver expiry.</param>
+    /// <param name="stdout">Where the verdict goes.</param>
+    /// <param name="stderr">Where diagnostics go.</param>
+    /// <param name="adapters">How to build the engine adapter, or null for the Rendlio Sheets CLI.</param>
+    /// <param name="ct">Cancellation, threaded into every leg.</param>
+    /// <returns>The FS-13 §4.2 exit code.</returns>
+    /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
+    internal static async Task<int> ExecuteAsync(
+        string repoRoot,
+        HarnessConfig config,
+        string corpusRoot,
+        string corpusName,
+        Options options,
+        IRunClock clock,
+        TextWriter stdout,
+        TextWriter stderr,
+        Func<CandidateRenderOptions, ICandidateAdapter>? adapters = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(repoRoot);
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(corpusRoot);
+        ArgumentNullException.ThrowIfNull(corpusName);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+
+        string verb = "harness run --" + Token(options.Mode);
+
+        // The two committed gate inputs, read BEFORE anything is scored. A baseline or a waiver list
+        // that will not parse makes the gate unable to have an opinion about whatever the run then
+        // measures, and finding that out after a full corpus render would burn the run to say so.
+        BandBaseline.Result baseline = BandBaseline.Load(repoRoot);
+        if (baseline.Document is null)
+        {
+            return Refuse(verb, baseline.Findings, stderr);
+        }
+
+        if (config.FontProfiles.Count == 0)
+        {
+            // §4.1 and §4.2 both say "both profiles". A run under none would produce an empty gate
+            // that passed, which is the one outcome worse than a failing one. Ahead of the waivers,
+            // because a waiver names a profile and is checked against this list: with the list empty
+            // every waiver would be refused, and the run would blame the waiver file for the config.
+            stderr.WriteLine(
+                verb + ": " + RepoLocator.ConfigRelativePath + " pins no font profile, so FS-13 §2.5"
+                    + " has nothing for either gate to measure under.");
+            return Program.ExitInfrastructure;
+        }
+
+        RegressionWaivers.Result waivers = RegressionWaivers.Load(repoRoot, config.FontProfiles);
+        if (waivers.Waivers is null)
+        {
+            return Refuse(verb, waivers.Findings, stderr);
+        }
+
+        IReadOnlyList<string>? ids = options.Mode == RunMode.Smoke
+            ? SmokeSet(corpusRoot, corpusName, verb, stderr)
+            : null;
+
+        if (options.Mode == RunMode.Smoke && ids is null)
+        {
+            return Program.ExitInfrastructure;
+        }
+
+        var measured = new List<MeasuredBand>();
+        var worst = new Dictionary<string, IReadOnlyList<ScoreFinding>>(StringComparer.Ordinal);
+        int legs = Program.ExitPass;
+
+        foreach (string profile in config.FontProfiles)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            ScoreRun.Outcome leg = await ScoreRun
+                .ExecuteAsync(
+                    repoRoot,
+                    config,
+                    corpusRoot,
+                    corpusName,
+                    new ScoreRun.Options(profile, ids),
+                    stdout,
+                    stderr,
+                    adapters,
+                    ct)
+                .ConfigureAwait(false);
+
+            // The highest code wins, for `competitors`' reason: a leg that exited 2 produced no
+            // verdict at all, so a run reporting 1 over it would describe a partial gate as a
+            // complete one. FS-13 §4.2 does not order its three codes; this repo's own rule — a run
+            // that judged nothing never exits 0 — does.
+            legs = Math.Max(legs, leg.ExitCode);
+
+            foreach (ScoreRun.Scored file in leg.Scored)
+            {
+                measured.Add(new MeasuredBand(file.Id, profile, file.Band, file.Criticals));
+                worst[file.Id + " " + profile] = file.WorstFindings;
+            }
+        }
+
+        if (legs == Program.ExitInfrastructure)
+        {
+            // Nothing was judged, so there is nothing to gate and nothing to write back. On this
+            // repository today that is the rubric-signature refusal, and naming it here means the
+            // workflow's log says why rather than leaving the reader to find it in a score leg.
+            stderr.WriteLine(
+                verb + ": no band was produced, so FS-13 §4.2's comparison did not run and neither"
+                    + " the baseline nor the freeze marker was touched. The reason is above; while"
+                    + " RUBRIC §12 carries three blank signature rows it is the rubric-signature"
+                    + " gate, and that is the intended answer.");
+            return Program.ExitInfrastructure;
+        }
+
+        GateResult gate = NightlyGate.Evaluate(
+            measured,
+            baseline.Document,
+            waivers.Waivers,
+            // The config's attestation, and not a second parse of docs/RUBRIC.md.
+            // RubricSignatureGate has already refused to let any band exist unless the two are equal
+            // (it is checked on every run, fixture ones included), so by the time a band reaches
+            // here they are one value — and a gate whose whole job is not to have opinions of its
+            // own should not be re-reading the document those opinions would come from.
+            config.Rubric.Version,
+            clock.Today);
+
+        foreach (HarnessDiagnostic diagnostic in gate.Diagnostics)
+        {
+            stderr.WriteLine(diagnostic.Line);
+        }
+
+        bool overBudget = options.Mode == RunMode.Smoke
+            && RunBudget.Exceeded(clock.Elapsed, RunBudget.Smoke);
+
+        if (overBudget)
+        {
+            stderr.WriteLine(
+                Hrn.BudgetExceeded(RunBudget.Spell(clock.Elapsed), RunBudget.Spell(RunBudget.Smoke)).Line);
+            stderr.WriteLine(
+                "  FS-13 §4.1 rule 2 budgets the smoke set at under ten minutes. Either the set has"
+                    + " grown past what a PR gate can carry or the runner has: trim the `smoke: true`"
+                    + " sidecars, or move the file to the nightly (§4.2).");
+        }
+
+        bool failed = gate.Failed || overBudget || legs == Program.ExitGateFailure;
+
+        Write(repoRoot, config, options.Mode, gate, worst, failed, stderr);
+
+        ConfidentialIsolation.WriteLines(stdout, Verdict(verb, corpusName, config, gate, options.Mode, clock));
+
+        return failed ? Program.ExitGateFailure : Program.ExitPass;
+    }
+
+    /// <summary>
+    /// The ids FS-13 §4.1 rule 2's smoke set names: every entry whose sidecar reads <c>smoke: true</c>.
+    /// </summary>
+    /// <returns>The ids in scan order, or null when the set cannot be formed.</returns>
+    /// <remarks>
+    /// A sidecar that will not read is skipped here and NOT reported: §1.3's rules belong to
+    /// <c>harness validate</c>, which the PR gate runs before this verb for exactly that reason, and
+    /// a second opinion here would give one corpus problem two codes. What is refused is an EMPTY
+    /// set — a smoke gate that measured nothing must never come back green, and on a corpus whose
+    /// sidecars are all unreadable that is the honest verdict.
+    /// </remarks>
+    private static List<string>? SmokeSet(
+        string corpusRoot,
+        string corpusName,
+        string verb,
+        TextWriter stderr)
+    {
+        var ids = new List<string>();
+
+        foreach (CorpusEntry entry in CorpusScanner.Scan(corpusRoot).Entries)
+        {
+            if (!File.Exists(entry.SidecarPath))
+            {
+                continue;
+            }
+
+            if (CorpusMetaReader.Read(File.ReadAllText(entry.SidecarPath)) is { Meta: { Smoke: true } })
+            {
+                ids.Add(entry.DirectoryName);
+            }
+        }
+
+        if (ids.Count > 0)
+        {
+            return ids;
+        }
+
+        stderr.WriteLine(
+            verb + ": no entry in '" + corpusName + "' carries `smoke: true`, so FS-13 §4.1's smoke"
+                + " set is empty and this gate measured nothing. Run `harness validate` first — an"
+                + " unreadable sidecar is the commonest reason a set that should exist does not.");
+        return null;
+    }
+
+    /// <summary>Writes everything the run leaves behind, in the order a reader would want it.</summary>
+    private static void Write(
+        string repoRoot,
+        HarnessConfig config,
+        RunMode mode,
+        GateResult gate,
+        IReadOnlyDictionary<string, IReadOnlyList<ScoreFinding>> worst,
+        bool failed,
+        TextWriter stderr)
+    {
+        string directory = Path.Combine(
+            RepoLocator.Absolute(repoRoot, config.Paths.Runs),
+            Token(mode));
+
+        bool frozen = mode == RunMode.Nightly && gate.Failed;
+
+        HarnessReports.Write(
+            Path.Combine(directory, GateFileName),
+            HarnessReports.Render(Report(config, mode, gate, frozen)));
+
+        HarnessReports.Write(
+            Path.Combine(directory, SummaryFileName),
+            Markdown(Summary(mode, gate, failed)));
+
+        if (mode != RunMode.Nightly)
+        {
+            return;
+        }
+
+        // §4.2 rule 4's ratchet, written back into the committed file. The workflow commits it; this
+        // verb only ever produces bytes, and a run that produced no movement writes nothing at all
+        // so that a clean nightly leaves an empty diff rather than a re-serialised file.
+        if (gate.BaselineMoved)
+        {
+            HarnessReports.Write(
+                RepoLocator.Absolute(repoRoot, BandBaseline.RelativePath),
+                BandBaseline.Render(gate.Baseline));
+        }
+
+        MergeFreeze.Result current = MergeFreeze.Load(repoRoot);
+        if (current.Document is null)
+        {
+            // Reported and not fatal: the run's verdict about the corpus stands whatever state the
+            // marker was in, and refusing here would throw away a completed gate over a file the
+            // gate does not depend on. The write below replaces it with a well-formed one.
+            foreach (string finding in current.Findings)
+            {
+                stderr.WriteLine("harness run --nightly: " + finding);
+            }
+        }
+
+        MergeFreezeDocument marker = frozen
+            ? Marker(gate, current.Document is { Frozen: true, Since: { } since } ? since : gate.AsOf)
+            : MergeFreeze.Clear;
+
+        HarnessReports.Write(
+            RepoLocator.Absolute(repoRoot, MergeFreeze.RelativePath),
+            MergeFreeze.Render(marker));
+
+        string issue = Path.Combine(directory, IssueFileName);
+        if (frozen)
+        {
+            HarnessReports.Write(issue, Markdown(Issue(gate, worst)));
+        }
+        else if (File.Exists(issue))
+        {
+            // Deleted, not left. This is the one document a run writes CONDITIONALLY, and the
+            // nightly runs on a self-hosted runner whose workspace persists between runs — so last
+            // night's issue body would still be sitting here after tonight's clean gate, and the
+            // workflow files an issue from the file's presence. A clean run that re-filed yesterday's
+            // regression would be worse than no issue at all: the freeze it describes has lifted.
+            File.Delete(issue);
+        }
+    }
+
+    /// <summary>
+    /// FS-13 §4.2 rule 3's freeze marker for a run that regressed.
+    /// </summary>
+    /// <param name="gate">The verdict.</param>
+    /// <param name="since">
+    /// The day the freeze began — the day an existing freeze started, or this run's. A freeze that
+    /// re-dated itself every night would lose the one number that says how long main has been shut.
+    /// </param>
+    /// <returns>The marker.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="gate"/> is null.</exception>
+    internal static MergeFreezeDocument Marker(GateResult gate, DateOnly since)
+    {
+        ArgumentNullException.ThrowIfNull(gate);
+
+        return new MergeFreezeDocument(
+            MergeFreeze.SupportedVersion,
+            Frozen: true,
+            Since: since,
+            Reason: Reason(gate),
+            Files: [.. Public(gate.Regressions).Select(row => row.FileId + " (" + row.Profile + ")")],
+            ConfidentialFiles: gate.Regressions.Count - Public(gate.Regressions).Count);
+    }
+
+    /// <summary>The freeze marker's one-line reason.</summary>
+    private static string Reason(GateResult gate) =>
+        Count(gate.Regressions.Count, "band regression", "band regressions")
+            + " in the nightly corpus run of " + gate.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            + " (FS-13 §4.2 rule 3).";
+
+    /// <summary>FS-13 §4's machine-readable gate verdict.</summary>
+    /// <param name="config">The run's pins — the rubric version and the profiles it measured.</param>
+    /// <param name="mode">Which of §4's two gates ran.</param>
+    /// <param name="gate">The verdict.</param>
+    /// <param name="frozen">Whether this run left §4.2's merge freeze in place.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
+    internal static GateReport Report(HarnessConfig config, RunMode mode, GateResult gate, bool frozen) =>
+        new(
+            HarnessReports.SchemaVersion,
+            Token(mode),
+            config.Rubric.Version,
+            gate.AsOf,
+            config.FontProfiles,
+            gate.Rows.Count,
+            gate.Regressions.Count,
+            gate.WaivedRegressions.Count,
+            gate.Improvements.Count,
+            gate.Introduced.Count,
+            gate.RubricChanged.Count,
+            gate.Rows.Count - Public(gate.Rows).Count,
+            gate.Regressions.Count - Public(gate.Regressions).Count,
+            frozen,
+            [.. Public(gate.Rows).Select(row => new GateReportRow(
+                row.FileId,
+                row.Profile,
+                row.Band.ToString(),
+                row.Criticals,
+                row.BaselineBand?.ToString(),
+                row.BaselineCriticals,
+                row.BaselineRubricVersion,
+                row.Movement.ToString(),
+                row.Waived))]);
+
+    /// <summary>
+    /// The public-tier subset of a row list.
+    /// </summary>
+    /// <remarks>
+    /// FS-13 §1.6: a confidential file never appears in a public log, artefact or scoreboard row, and
+    /// every document this verb writes is one of those — the gate report is uploaded, the summary is
+    /// printed into a job page, the issue is filed on a repository that goes public at M2 and the
+    /// freeze marker is committed. Aggregates may carry the tier as counts, so every one of those
+    /// documents carries the count beside the public rows. <see cref="ConfidentialIsolation"/> is the
+    /// backstop and not the mechanism: it refuses a write that got this wrong, which is what makes a
+    /// mistake here a stopped run rather than an artefact nobody can recall.
+    /// </remarks>
+    private static IReadOnlyList<GateRow> Public(IReadOnlyList<GateRow> rows) =>
+        [.. rows.Where(row => !ConfidentialIsolation.IsConfidentialId(row.FileId))];
+
+    /// <summary>The verdict on stdout.</summary>
+    private static List<string> Verdict(
+        string verb,
+        string corpusName,
+        HarnessConfig config,
+        GateResult gate,
+        RunMode mode,
+        IRunClock clock)
+    {
+        List<string> lines =
+        [
+            corpusName + ": " + Count(gate.Rows.Count, "band", "bands") + " compared against "
+                + BandBaseline.RelativePath + " under " + string.Join(" + ", config.FontProfiles)
+                + " (FS-13 §" + (mode == RunMode.Nightly ? "4.2" : "4.1") + ").",
+        ];
+
+        foreach (GateRow row in Public(gate.Regressions))
+        {
+            lines.Add(
+                "  REGRESSION " + row.FileId + " (" + row.Profile + "): baseline "
+                    + NightlyGate.Describe(row.BaselineBand!.Value, row.BaselineCriticals!.Value)
+                    + ", measured " + NightlyGate.Describe(row.Band, row.Criticals));
+        }
+
+        foreach (GateRow row in Public(gate.WaivedRegressions))
+        {
+            lines.Add(
+                "  waived " + row.FileId + " (" + row.Profile + "): baseline "
+                    + NightlyGate.Describe(row.BaselineBand!.Value, row.BaselineCriticals!.Value)
+                    + ", measured " + NightlyGate.Describe(row.Band, row.Criticals));
+        }
+
+        int confidential = gate.Regressions.Count - Public(gate.Regressions).Count;
+        if (confidential > 0)
+        {
+            // A count and never a row: FS-13 §1.6. The ids are on stderr, which §1.6's own OPEN-15
+            // exempts, because a confidential regression nobody may name is one nobody could fix.
+            lines.Add(
+                "  " + Count(confidential, "regression", "regressions")
+                    + " on the confidential tier — counted here, named only on stderr (FS-13 §1.6).");
+        }
+
+        lines.Add(
+            "improved " + gate.Improvements.Count.ToString(CultureInfo.InvariantCulture)
+                + ", unchanged "
+                + (gate.Rows.Count
+                    - gate.Improvements.Count
+                    - gate.Introduced.Count
+                    - gate.RubricChanged.Count
+                    - gate.Regressions.Count
+                    - gate.WaivedRegressions.Count).ToString(CultureInfo.InvariantCulture)
+                + ", new to the baseline " + gate.Introduced.Count.ToString(CultureInfo.InvariantCulture)
+                + ", re-opened by a rubric change "
+                + gate.RubricChanged.Count.ToString(CultureInfo.InvariantCulture) + ".");
+
+        if (gate.RubricChanged.Count > 0)
+        {
+            lines.Add(
+                "  a band recorded under another rubric version is not comparable, so FS-13 §4.2"
+                    + " rule 2's key treats it as no baseline at all — those rows are recorded"
+                    + " afresh and none of them is a regression.");
+        }
+
+        if (mode == RunMode.Nightly)
+        {
+            lines.Add(
+                gate.Failed
+                    ? "merge freeze: ON — " + MergeFreeze.RelativePath + " records "
+                        + Count(gate.Regressions.Count, "regression", "regressions") + "."
+                    : "merge freeze: off.");
+        }
+        else
+        {
+            lines.Add(
+                "budget: " + RunBudget.Spell(clock.Elapsed) + " of "
+                    + RunBudget.Spell(RunBudget.Smoke) + " (FS-13 §4.1).");
+        }
+
+        return lines;
+    }
+
+    /// <summary>The job-summary markdown.</summary>
+    private static List<string> Summary(RunMode mode, GateResult gate, bool failed)
+    {
+        List<string> lines =
+        [
+            "## Corpus " + Token(mode) + " gate",
+            string.Empty,
+            "- verdict: **" + (failed ? "FAIL" : "pass") + "**",
+            "- bands compared: " + gate.Rows.Count.ToString(CultureInfo.InvariantCulture)
+                + " (" + (gate.Rows.Count - Public(gate.Rows).Count).ToString(CultureInfo.InvariantCulture)
+                + " confidential, counted only)",
+            "- regressions: " + gate.Regressions.Count.ToString(CultureInfo.InvariantCulture)
+                + " (" + gate.WaivedRegressions.Count.ToString(CultureInfo.InvariantCulture) + " waived)",
+            "- improvements: " + gate.Improvements.Count.ToString(CultureInfo.InvariantCulture),
+            "- new to the baseline: " + gate.Introduced.Count.ToString(CultureInfo.InvariantCulture),
+            "- re-opened by a rubric change: "
+                + gate.RubricChanged.Count.ToString(CultureInfo.InvariantCulture),
+        ];
+
+        if (Public(gate.Regressions).Count > 0)
+        {
+            lines.Add(string.Empty);
+            lines.Add("| file | profile | baseline | measured |");
+            lines.Add("|---|---|---|---|");
+            foreach (GateRow row in Public(gate.Regressions))
+            {
+                lines.Add(
+                    "| " + row.FileId + " | " + row.Profile + " | "
+                        + NightlyGate.Describe(row.BaselineBand!.Value, row.BaselineCriticals!.Value)
+                        + " | " + NightlyGate.Describe(row.Band, row.Criticals) + " |");
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>FS-13 §4.2 rule 3's issue body: the regressions, with their <c>worstFindings</c>.</summary>
+    /// <param name="gate">The verdict.</param>
+    /// <param name="worst">Each measured pair's up-to-ten worst findings, keyed <c>id profile</c>.</param>
+    /// <returns>The body, one line per element.</returns>
+    internal static List<string> Issue(
+        GateResult gate,
+        IReadOnlyDictionary<string, IReadOnlyList<ScoreFinding>> worst)
+    {
+        List<string> lines =
+        [
+            "The nightly corpus run of "
+                + gate.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " recorded "
+                + Count(gate.Regressions.Count, "band regression", "band regressions")
+                + ". FS-13 §4.2 rule 3 freezes merges to main until each is fixed, the baseline is"
+                + " re-approved through an oracle re-baseline (§2.4), or a waiver is recorded in "
+                + RegressionWaivers.RelativePath + ".",
+            string.Empty,
+            "The freeze state is " + MergeFreeze.RelativePath + "; "
+                + ".github/workflows/build.yml fails while it is on.",
+        ];
+
+        foreach (GateRow row in Public(gate.Regressions))
+        {
+            lines.Add(string.Empty);
+            lines.Add("### " + row.FileId + " — " + row.Profile);
+            lines.Add(string.Empty);
+            lines.Add(
+                "baseline " + NightlyGate.Describe(row.BaselineBand!.Value, row.BaselineCriticals!.Value)
+                    + ", measured " + NightlyGate.Describe(row.Band, row.Criticals) + ".");
+
+            IReadOnlyList<ScoreFinding> findings =
+                worst.TryGetValue(row.FileId + " " + row.Profile, out IReadOnlyList<ScoreFinding>? recorded)
+                    ? recorded
+                    : [];
+
+            if (findings.Count == 0)
+            {
+                lines.Add(string.Empty);
+                lines.Add("No finding was recorded for this file — see its `score.json` in the run artefact.");
+                continue;
+            }
+
+            lines.Add(string.Empty);
+            lines.Add("| severity | code | page | detail |");
+            lines.Add("|---|---|---|---|");
+            foreach (ScoreFinding finding in findings)
+            {
+                lines.Add(
+                    "| " + finding.Severity.ToString() + " | `" + finding.Code + "` | "
+                        + (finding.Page?.ToString(CultureInfo.InvariantCulture) ?? "—") + " | "
+                        + finding.Detail.Replace("|", "\\|", StringComparison.Ordinal) + " |");
+            }
+        }
+
+        int confidential = gate.Regressions.Count - Public(gate.Regressions).Count;
+        if (confidential > 0)
+        {
+            lines.Add(string.Empty);
+            lines.Add(
+                "A further " + Count(confidential, "regression", "regressions")
+                    + " is on the confidential tier and is not named here (FS-13 §1.6); it holds the"
+                    + " freeze too, and its ids are in the run's stderr on the confidential runner.");
+        }
+
+        return lines;
+    }
+
+    private static string Markdown(IReadOnlyList<string> lines)
+    {
+        var text = new StringBuilder();
+        foreach (string line in lines)
+        {
+            text.Append(line).Append('\n');
+        }
+
+        return text.ToString();
+    }
+
+    private static string Count(int value, string singular, string plural) =>
+        value.ToString(CultureInfo.InvariantCulture) + " " + (value == 1 ? singular : plural);
+
+    private static int Refuse(string verb, IReadOnlyList<string> findings, TextWriter stderr)
+    {
+        foreach (string finding in findings)
+        {
+            stderr.WriteLine(verb + ": " + finding);
+        }
+
+        return Program.ExitInfrastructure;
+    }
+}
