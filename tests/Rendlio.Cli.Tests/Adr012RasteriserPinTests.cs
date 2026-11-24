@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Rendlio.Cli.Tests;
@@ -15,6 +16,10 @@ namespace Rendlio.Cli.Tests;
 /// set: it is declared alongside the rasteriser but <c>PrivateAssets="all"</c>, so it stops inside
 /// the <c>tests/Rendlio.Harness*</c> family FS-12 §15.6 contains it to. RE-624 measured the two as
 /// one closure, correctly, while they were one set; they are two now, and two rows is what says so.
+/// A third row reads the records that state that family in prose — the pins file,
+/// <c>build.yml</c>'s gate-step comment and <c>tests/Rendlio.Harness.Pipeline/README.md</c> — because
+/// the split left all three of them defining the reader's scope as the rasteriser's closure, and
+/// nothing executable could see it.
 /// </para>
 /// <para>
 /// Only some of that is reachable by <c>tools/licence-gate</c>, which is the whole reason this
@@ -65,6 +70,29 @@ public sealed class Adr012RasteriserPinTests
 
     /// <summary>The FS-13 §3 step 4/5 PDF reader — ADR-007's package, not ADR-012's.</summary>
     private const string Reader = "PdfPig";
+
+    /// <summary>
+    /// The records that DEFINE the reader's scope, as opposed to narrating how it got there. Each
+    /// carries one <c>PdfPig scope:</c> line, and
+    /// <see cref="The_records_that_state_the_readers_scope_name_the_family_the_policy_enforces"/>
+    /// holds every one of them to <see cref="Policy"/>. FS-12 §15.6 is the fourth such record and is
+    /// pinned in the licence lane instead, which is the assembly that can read the gate it
+    /// specifies.
+    /// </summary>
+    private static readonly string[] ReaderScopeRecords =
+    [
+        Pins,
+        ".github/workflows/build.yml",
+        "tests/Rendlio.Harness.Pipeline/README.md",
+    ];
+
+    /// <summary>
+    /// The one spelling those records state the scope in. Backticks are optional because Markdown
+    /// wants them and a YAML comment does not; the glob is captured with the path so the assertion
+    /// can tell a family from a bare directory.
+    /// </summary>
+    private static readonly Regex ReaderScope =
+        new(@"PdfPig scope: `?(tests/[A-Za-z0-9.*/-]+)`?", RegexOptions.None);
 
     /// <summary>
     /// The ids ADR-012 brought into the tree. <c>PDFtoImage</c> is the only one any project names;
@@ -220,6 +248,78 @@ public sealed class Adr012RasteriserPinTests
 
         Assert.Contains(PngTests, rasteriser);
         Assert.DoesNotContain(PngTests, reader);
+    }
+
+    /// <summary>
+    /// The records that STATE the reader's scope name the family the policy row forms, in one
+    /// spelling, so a move of that row cannot leave any of them behind.
+    /// </summary>
+    /// <remarks>
+    /// <para>This claim has now gone stale in silence four times. FS-12 §15.6 read
+    /// "<c>tests/Rendlio.Harness</c>'s graph" for the whole commit in which RE-624 widened the row
+    /// past that one directory, and got the pin
+    /// <c>SupplyChainWiringTests.The_FS_clause_that_specifies_the_gate_names_the_PdfPig_scope_the_policy_enforces</c>
+    /// is; then RE-1099 split the reader's scope from the rasteriser's and left the pins file,
+    /// <c>build.yml</c>'s gate-step comment and the pipeline README each still defining the reader's
+    /// scope AS ADR-012's closure. Three review rounds and a claim-class sweep read past all three,
+    /// which is the evidence that the class does not close by looking harder.</para>
+    /// <para><b>What carries the anchor.</b> A record that states the reader's CURRENT scope as a
+    /// claim about the tree — not one narrating how the scope got there. ADR-007, ADR-012 and the
+    /// harness READMEs are the second kind and are deliberately absent: prose that names
+    /// <c>tests/Rendlio.Harness</c> alone stays true of the date it names. Membership is therefore a
+    /// review obligation, and it is the one thing here no assertion can see; the alternative — a
+    /// sweep for every phrasing a scope could be written in — is a universal negative that any
+    /// paraphrase walks straight past, which is how these three survived.</para>
+    /// <para>The scope is held against the policy row's own common prefix rather than a literal, for
+    /// the reason the row above gives: a literal here and a list over there is two records of one
+    /// fact. The glob is required while the row lists more than one directory, because a bare
+    /// directory name reads as exactly one and one directory's graph does not contain its
+    /// siblings'.</para>
+    /// </remarks>
+    [Fact]
+    public void The_records_that_state_the_readers_scope_name_the_family_the_policy_enforces()
+    {
+        string[] projects = Projects(PolicyEntry(Reader));
+
+        Assert.NotEmpty(projects);
+
+        string family = CommonPrefix(projects);
+
+        foreach (string record in ReaderScopeRecords)
+        {
+            string[] scopes =
+            [
+                .. ReaderScope.Matches(Read(record))
+                    .Select(static match => match.Groups[1].Value)
+                    .Distinct(StringComparer.Ordinal),
+            ];
+
+            Assert.True(
+                scopes.Length == 1,
+                $"{record} should state the reader's scope exactly once, on one line, as "
+                + "'PdfPig scope: `tests/…`'. It states "
+                + (scopes.Length == 0
+                    ? "none — the line was dropped, reworded, or wrapped across two lines, and each "
+                        + "of those puts this record back to describing the scope in prose that "
+                        + "nothing checks"
+                    : $"{scopes.Length} different ones: {string.Join(", ", scopes)}"));
+
+            Assert.True(
+                string.Equals(scopes[0].TrimEnd('*'), family, StringComparison.Ordinal),
+                $"{record} scopes the reader to '{scopes[0]}', and {Policy}'s `projects` row for it "
+                + $"forms the family '{family}'. Whichever of the two moved, the record is now "
+                + "either narrower than the gate enforces — documenting a containment nothing "
+                + "holds — or wider, which asserts nothing. The policy row is the requirement: "
+                + "reword the record to name the family that row forms, and do not enumerate its "
+                + "members there. Note it is ADR-012's closure only by coincidence of the moment — "
+                + "since RE-1099 it is a strict subset — so a record that defines the reader's "
+                + "scope by pointing at that closure is exactly what this row refuses.");
+
+            if (projects.Length > 1)
+            {
+                Assert.EndsWith("*", scopes[0], StringComparison.Ordinal);
+            }
+        }
     }
 
     /// <summary>
@@ -586,6 +686,31 @@ public sealed class Adr012RasteriserPinTests
     /// <returns>The entry's <c>evidence</c> text.</returns>
     private static string Evidence(string id) =>
         PolicyEntry(id).GetProperty("evidence").GetString() ?? string.Empty;
+
+    /// <summary>
+    /// The longest character-wise common prefix of <paramref name="values"/> — the family a
+    /// <c>projects</c> list forms, which is what a record naming a scope has to be naming.
+    /// </summary>
+    /// <param name="values">A policy row's project directories; must not be empty.</param>
+    /// <returns>The prefix, which for a single directory is that directory.</returns>
+    private static string CommonPrefix(string[] values)
+    {
+        string prefix = values[0];
+
+        foreach (string value in values)
+        {
+            int shared = 0;
+
+            while (shared < prefix.Length && shared < value.Length && prefix[shared] == value[shared])
+            {
+                shared++;
+            }
+
+            prefix = prefix[..shared];
+        }
+
+        return prefix;
+    }
 
     /// <summary>The project directories a <c>projects-only</c> entry admits its package into.</summary>
     /// <param name="entry">A policy <c>packages</c> entry.</param>
