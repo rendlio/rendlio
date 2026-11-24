@@ -151,10 +151,19 @@ public sealed class ScoreVerbTests
         File.Exists(repo.ExtractionFile(Id, TextExtractionStore.OracleFileName)).ShouldBeTrue();
         File.Exists(repo.ExtractionFile(Id, TextExtractionStore.CandidateFileName)).ShouldBeTrue();
 
-        // Step 4's third region source has nothing to read — a corpus entry whose workbook this
-        // synthetic adapter never opened — and that is an HRN013 rather than an empty region list.
+        // Step 4's third region source reads the entry's own workbook. These bytes are a string,
+        // not a package, so the workbook half refuses and names the file — and that is an HRN013
+        // rather than an empty region list.
         stderr.ShouldContain("HRN013");
         stderr.ShouldContain(RegionSources.WorkbookProbesName);
+        stderr.ShouldContain(CorpusScanner.WorkbookFileName);
+
+        // What it must not say. `RegionSources.WorkbookProbes()` — the no-argument factory this verb
+        // used until RE-1077 — reports "this run has no workbook to probe", which its own remarks
+        // call false of a run that has one, and every score run reaches step 4 past a
+        // `workbook.Path is null` return. A regression to it would leave the operator reading a true
+        // code with a false reason, which no other assertion here can see.
+        stderr.ShouldNotContain("no workbook to probe");
 
         // Nothing to adjudicate: no chart frame and no CF range was probed, so FS-13 OPEN-4's review
         // report is absent rather than empty. Its contents are held in RubricClassifierTests.

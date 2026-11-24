@@ -23,10 +23,14 @@ namespace Rendlio.Harness.Cli.Tests;
 /// into a temporary package: bytes under <c>%TEMP%</c> are not committed under <c>spec/</c>, so the
 /// verdict ledger does not reach them, and a fixture directory for them would owe an FS-13
 /// §Fixtures row — which that table gives to prepared PDF pairs.</para>
-/// <para><strong>The expected rectangles are hand-computed.</strong> The grid and the pagination
-/// below are stated, never read out of <c>Rendlio.Layout</c> — which publishes no surface to read
-/// them from (<see cref="LayoutProbeGeometry"/>) — and the arithmetic from them to each rectangle is
-/// written out in <c>tests/Rendlio.Harness.Pipeline/README.md</c> §10.</para>
+/// <para><strong>The expected rectangles here are hand-computed, and that is now a choice rather
+/// than the only option.</strong> The grid and the pagination below are stated — a small one whose
+/// every number is legible in the assertion — and the arithmetic from them to each rectangle is
+/// written out in <c>tests/Rendlio.Harness.Pipeline/README.md</c> §10. Two hand computations
+/// agreeing is a weak oracle, so the case that closes it is elsewhere:
+/// <c>LayoutProbeGeometryTests</c> runs the same workbooks through FS-03 §13.1's real probe and
+/// takes its expectations from the engine's own metrics. What stays here is the reader's own
+/// behaviour and the mapping over a grid nobody has to look up.</para>
 /// </remarks>
 public sealed class WorkbookProbeReaderTests
 {
@@ -233,7 +237,7 @@ public sealed class WorkbookProbeReaderTests
             [
                 RegionSources.WorkbookProbes(
                     new WorkbookProbeReader(Absolute(ChartWorkbook)),
-                    new LayoutProbeGeometry()),
+                    LayoutProbeGeometry.Unhosted()),
             ]);
 
         set.Regions.ShouldBeEmpty();
@@ -243,7 +247,7 @@ public sealed class WorkbookProbeReaderTests
         string line = set.Diagnostics.ShouldHaveSingleItem().Line;
 
         line.ShouldStartWith("HRN013: Region source workbook-probes unavailable for PUB-0001: ");
-        line.ShouldContain(LayoutProbeGeometry.Reason);
+        line.ShouldContain(LayoutProbeGeometry.UnhostedReason);
         line.ShouldContain("8 chart frame(s) and 0 CF range(s)");
         set.Diagnostics[0].IsError.ShouldBeFalse("FS-13's Severity column reads 'warn' for HRN013");
 
@@ -698,9 +702,9 @@ public sealed class WorkbookProbeReaderTests
     [Fact]
     public void The_layout_half_reports_the_same_reason_for_every_sheet_and_observes_cancellation()
     {
-        var geometry = new LayoutProbeGeometry();
+        ISheetProbeGeometry geometry = LayoutProbeGeometry.Unhosted();
 
-        geometry.For("Sales").UnavailableReason.ShouldBe(LayoutProbeGeometry.Reason);
+        geometry.For("Sales").UnavailableReason.ShouldBe(LayoutProbeGeometry.UnhostedReason);
         geometry.For("Dups").Available.ShouldBeFalse();
         geometry.For("Dups").Geometry.ShouldBeNull();
 
@@ -971,9 +975,10 @@ public sealed class WorkbookProbeReaderTests
 
     /// <summary>A layout half that answers with the geometry it was given.</summary>
     /// <remarks>
-    /// The production one is <see cref="LayoutProbeGeometry"/> and is unavailable by construction;
-    /// these rows measure the mapping over a <em>stated</em> grid, which is what FS-13 §3 step 4's
-    /// narrowed deliverable is.
+    /// The production one is <see cref="LayoutProbeGeometry"/>, over FS-03 §13.1's probe route;
+    /// these rows measure the mapping over a <em>stated</em> grid, so that a rectangle that moves
+    /// says the mapping changed and not that the engine did. <c>LayoutProbeGeometryTests</c> is the
+    /// other half of that pair and runs the real one.
     /// </remarks>
     private sealed class StubGeometry(SheetProbeGeometry geometry) : ISheetProbeGeometry
     {

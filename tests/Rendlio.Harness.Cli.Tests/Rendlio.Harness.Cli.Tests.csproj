@@ -42,6 +42,25 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+    <!-- HarfBuzzSharp 8.3.1.1's own nuspec brings the Win32 and macOS satellites and no Linux one,
+         so `libHarfBuzzSharp` is simply absent on the runner and the first shaping call throws
+         DllNotFoundException. LayoutProbeGeometryTests runs FS-03 §13.1's probe, and pass 1 shapes:
+         §2.1 measures the Normal face's digit for MDW and §3.2 measures a row's content to grow it.
+         That is docs/DEVELOPMENT.md §6 row 7 — the RE-628 pattern, where a project newly CALLS
+         HarfBuzz with no line in the diff to say so and goes red on ubuntu alone.
+
+         Here rather than on tests/Rendlio.Harness.Cli because a Linux-only native package on a
+         library lands in every consumer's graph including Windows ones; the same line, for the same
+         reason, is on tests/Rendlio.Layout.Tests and tests/Rendlio.Text.Tests. Already pinned in
+         Directory.Packages.props and already recorded in spec/dependency-policy.json
+         (`"restriction": "none"`, so no directory allow-list gates it).
+
+         SkiaSharp's Linux satellite is deliberately NOT here: FS-06 §5's metrics are read from the
+         face's own tables, and this suite reaches no SkiaSharp entry point — a probe runs pass 1
+         only, and the one layout site that outlines with SkiaSharp is FS-03 §12's layer 9 watermark,
+         which is pass 2. Measured on the Linux leg rather than argued: see this WI's
+         docs/internal/test-results record. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
 
   <ItemGroup>
@@ -57,6 +76,16 @@
   <ItemGroup>
     <ProjectReference Include="..\Rendlio.Harness.Cli\Rendlio.Harness.Cli.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Report\Rendlio.Report.csproj" />
+    <!-- FS-03 §13.1's probe route, for LayoutProbeGeometryTests: the suite composes the FS-01 read
+         itself — which is why THIS project is where that case can live and the tool is not — and
+         then takes both the expectations and the code under test's input from the same
+         LayoutProbe.Pages run.
+
+         It is also what makes the Rendlio.Report reference above load-bearing for a second reason.
+         Until now that reference existed for one assertion about spec/features.yaml; the read below
+         needs a ReportBuilder, and needing one HERE while the tool may not bind one is the whole
+         shape of LayoutProbeGeometry.UnhostedReason. -->
+    <ProjectReference Include="..\..\src\Rendlio.Layout\Rendlio.Layout.csproj" />
   </ItemGroup>
 
   <ItemGroup>

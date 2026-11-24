@@ -305,14 +305,25 @@ internal static class ScoreRun
                 ct)
             .ConfigureAwait(false);
 
-        // Step 4. The workbook probe source is FS-13 §3 step 4's third, and it is not built here —
-        // RegionSources.WorkbookProbes() is how its absence becomes an HRN013 and a provenance row
-        // rather than an empty region list nobody can tell from a measured one.
+        // Step 4. The workbook probe source is FS-13 §3 step 4's third, and this run HAS a workbook
+        // — so it gets the two-argument factory. The no-argument one records "this run has no
+        // workbook to probe", which its own remarks say "would be false" of a call site like this,
+        // and every score run reaches here past a `workbook.Path is null` return.
+        //
+        // The two halves are separately available and the diagnostic says which is missing. The
+        // workbook half reads the anchors and the @sqrefs; the layout half is unhosted, because the
+        // model and style table FS-03 §13.1's route takes are read by FS-01 readers that take a
+        // ReportBuilder this project may not bind (LayoutProbeGeometry.UnhostedReason). So a
+        // workbook holding neither a chart nor a CF range is a MEASURED empty set with no HRN013 —
+        // the geometry is never asked — and one that holds either records an HRN013 naming the
+        // intake gap and how much the workbook half had already read.
         state = RegionAnalysis.Run(
             state,
             [
                 new OracleRegionMasks(File.ReadAllBytes(oracle.Pdf)),
-                RegionSources.WorkbookProbes(),
+                RegionSources.WorkbookProbes(
+                    new WorkbookProbeReader(workbook.Path),
+                    LayoutProbeGeometry.Unhosted()),
             ],
             ct);
 
