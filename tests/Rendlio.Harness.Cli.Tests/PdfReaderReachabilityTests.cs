@@ -21,9 +21,19 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <c>tests/Rendlio.Cli.Tests/Adr012RasteriserPinTests</c> asserts the policy list equals the
 /// pdfium closure, which is a property of the reference graph and unchanged by where the reader
 /// sits; <c>tools/licence-gate</c>'s DEP008 is silent inside that list; and asset flow is not a
-/// reference at all — <c>PrivateAssets="all" ExcludeAssets="runtime"</c> on the library's own
-/// reference (the shape <c>src/Rendlio.Analyzers</c> uses, so a live idiom in this tree) keeps the
-/// package out of every referrer's output and reds nothing that exists.</para>
+/// reference at all.</para>
+/// <para><strong>That last one stopped being hypothetical (RE-1099).</strong> The library's own
+/// <c>PdfPig</c> reference IS <c>PrivateAssets="all"</c> now — deliberately, because
+/// <c>tests/Rendlio.Render.Png.Tests</c> needs the FS-13 §3 step 2 rasteriser and FS-12 §15.6
+/// contains the *reader* to the <c>tests/Rendlio.Harness*</c> family, so the two packages had to
+/// stop sharing a scope. <c>PrivateAssets="all"</c> withholds the runtime asset along with the
+/// compile one, so what puts <c>UglyToad.*</c> in this binary's output is
+/// <c>tests/Rendlio.Harness.Cli</c>'s own <c>PackageReference</c> and nothing else. The second row
+/// below is therefore no longer a guard against a change nobody has made: it is the row that holds
+/// the arrangement the tree runs on. Measured — with that declaration removed, it fails
+/// <c>FileNotFoundException: Could not load file or assembly 'UglyToad.PdfPig'</c> while the build
+/// stays clean at 0 warnings, which is exactly the shape this class was written for and is now
+/// evidence rather than argument.</para>
 /// <para>Asserted from this suite because of what its csproj says it is: it reaches the pipeline
 /// "through the tool's own <c>ProjectReference</c>, so this suite sees exactly what <c>harness</c>
 /// sees". A run-time claim about the binary's graph has to be made from inside that graph.</para>
@@ -90,11 +100,13 @@ public sealed class PdfReaderReachabilityTests
     /// <remarks>
     /// <para>The extraction is driven for real rather than reflected over, because the failure this
     /// row exists for is a resolution failure and nothing about the source or the reference graph
-    /// shows it. <c>PdfPig</c> is declared by the library and arrives in this assembly's output
-    /// transitively; cut that flow and the call below throws before it reaches its own
-    /// <c>try</c> — <see cref="PdfTextExtraction.Extract"/> deliberately does not catch a missing
-    /// assembly, because "the apparatus failing must not be reported as a property of the
-    /// file".</para>
+    /// shows it. Since RE-1099 <c>PdfPig</c> reaches this assembly's output through
+    /// <c>tests/Rendlio.Harness.Cli</c>'s own <c>PackageReference</c> — <c>Direct</c> in that
+    /// project's <c>packages.lock.json</c> and in <c>harness.deps.json</c> — and no longer
+    /// transitively from the library, whose reference is <c>PrivateAssets="all"</c>. Cut that
+    /// declaration and the call below throws before it reaches its own <c>try</c>:
+    /// <see cref="PdfTextExtraction.Extract"/> deliberately does not catch a missing assembly,
+    /// because "the apparatus failing must not be reported as a property of the file".</para>
     /// <para>Asserted on the words rather than on a count so that the row is about the reader and
     /// not about the fixture's layout, which <c>tests/Rendlio.Harness/HarnessFixtureManifestTests</c>
     /// owns. The three are the header of the table

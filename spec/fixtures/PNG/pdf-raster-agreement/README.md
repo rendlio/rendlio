@@ -182,19 +182,21 @@ from `EmitterStrokeState.MiterLimit`; and the six **`cap`/`join` values** are co
 
 FS-07's Fixtures row for `PNG/pdf-raster-agreement` reads: "PNG at 600 dpi vs rasterised PDF page:
 pixel diff below harness threshold, over a display list carrying all three `cap` and all three
-`join` values". **The rasterised-PDF side of that comparison does not exist yet.** FS-13 §3 step 2
+`join` values". **The rasterised-PDF side of that comparison is not written yet.** FS-13 §3 step 2
 pins the renderer — pdfium through the `PDFtoImage` package, at 5.1.1, with its licence chain in
-`docs/adr/012-pdfium-rasteriser-licence-chain.md` — and the package is pinned in
-`Directory.Packages.props` and attested in `spec/dependency-policy.json`, but no project references
-it: the consuming `PackageReference` lands with the FS-13 §3 steps 1–3 change, as
-`tests/Rendlio.Cli.Tests/Adr012RasteriserPinTests.cs` says in so many words.
+`docs/adr/012-pdfium-rasteriser-licence-chain.md`.
 
-**What is missing is the rasteriser, not the number.** FS-13 §3 step 4 already states the harness
-threshold FS-07's row defers to — global SSIM below **0.9700** raises `M-SSIM-FLOOR`, over an 11×11
-Gaussian window with σ = 1.5, K1 = 0.01, K2 = 0.03, L = 255, stride 1, no downsampling, on the
-`Y = round(0.299R + 0.587G + 0.114B)` grayscale derivation step 2 defines. So the gated half has a
-number to consume and no implementation to consume it with, which is a different sentence from
-"there is no threshold" and is why nothing here invents one.
+**What is missing is neither the rasteriser nor the number: it is the comparison.** The renderer is
+reachable from the suite that owns this row — `tests/Rendlio.Harness.Pipeline` has held the
+`PackageReference` since RE-1047, and RE-1099 gave `tests/Rendlio.Render.Png.Tests` a
+`ProjectReference` to it, which is also what settled the licence question that edge raises (pdfium
+follows it; `PdfPig` does not, so FS-12 §15.6's containment of the PDF *reader* survives). And
+FS-13 §3 step 4 already states the harness threshold FS-07's row defers to — global SSIM below
+**0.9700** raises `M-SSIM-FLOOR`, over an 11×11 Gaussian window with σ = 1.5, K1 = 0.01, K2 = 0.03,
+L = 255, stride 1, no downsampling, on the `Y = round(0.299R + 0.587G + 0.114B)` grayscale
+derivation step 2 defines. So the gated half has a number to consume and a renderer to consume it
+with, and what it still owes is the diff itself — which is a different sentence from "there is no
+threshold" and is why nothing here invents one.
 
 **And it has one reconciliation to make first, which is stated here rather than left to be
 discovered: step 2 rasterises at 150 dpi, while FS-07's row and this fixture are at 600.** That is
@@ -204,7 +206,8 @@ owes.
 
 So this directory ships the half that needs no rasteriser, and says which half that is. RE-692
 landed the fixture and the Live rows; the pixel-diff half is filed as a gated follow-up, **RE-976**,
-which waits on the FS-13 front and, when it lands, flips the Gated rows and deletes this paragraph.
+which waited on the FS-13 front for the packaging and no longer does — RE-1099 cleared it — and
+which, when it lands, flips the Gated rows and deletes this paragraph.
 
 | state | assertion | where |
 |---|---|---|

@@ -125,7 +125,16 @@
       the compile one. Measured, not assumed: with the pipeline's reference private and this line
       absent, `harness.deps.json` carries no PdfPig entry and no UglyToad assembly reaches
       bin/, while the build stays clean at 0 warnings — so step 5 would throw FileNotFoundException
-      the first time a real run reached it, and nothing before that run would say so.
+      the first time a real run reached it.
+
+      THE BUILD SAYS NOTHING; A TEST SAYS IT. Do not read the paragraph above as "delete this line
+      and find out in production": Rendlio.Harness.Cli.Tests'
+      PdfReaderReachabilityTests.The_reader_resolves_at_run_time_in_this_binarys_graph drives a
+      real extraction from inside this binary's graph, and with this line removed it fails
+      `FileNotFoundException: Could not load file or assembly 'UglyToad.PdfPig'` — measured by
+      removing it, not predicted. That row was written before this arrangement existed, for this
+      hazard while it was still hypothetical. It is the reason this line can be load-bearing
+      without being fragile.
 
       So the host declares what the host loads. `Adr012RasteriserPinTests` measures each chain
       package's policy scope against the closure of the projects that DECLARE it, which is what

@@ -51,8 +51,18 @@ Assembly name is `harness`, so the built binary is invoked exactly the way FS-13
     end to end in `LayoutProbeGeometryTests`.
   - **`tests/Rendlio.Harness.Pipeline`** for FS-13 §3's differential pipeline, which is what the
     `score` verb runs and where the region seam `WorkbookProbeReader.cs` feeds lives. It brings the
-    pdfium and PdfPig chains into this project's graph, which ADR-012 records and
-    `Adr012RasteriserPinTests` measures.
+    pdfium chain into this project's graph, which ADR-012 records and `Adr012RasteriserPinTests`
+    measures. Since RE-1099 it does **not** bring PdfPig — that reference is `PrivateAssets="all"`
+    over there, so the package arrives here only through the `PackageReference` below.
+- **`PdfPig`**, declared by this project directly and compiled against by no file in it. FS-13 §3
+  steps 4–5 are the reader's callers and they run **in this process** whenever §7's `score` verb
+  executes "Steps 1–6", so the binary that loads the reader is the one that names it;
+  `PrivateAssets="all"` on the pipeline's own reference withholds the runtime asset as well as the
+  compile one, which is what makes this line necessary rather than tidy.
+  `Rendlio.Harness.Cli.Tests/PdfReaderReachabilityTests.The_reader_resolves_at_run_time_in_this_binarys_graph`
+  is what holds it: it drives a real extraction from inside this binary's graph, and with this
+  declaration removed it fails `FileNotFoundException: Could not load file or assembly
+  'UglyToad.PdfPig'` at a build that is still clean at 0 warnings — measured, RE-1099.
 - `tests/Rendlio.Harness.Cli.Tests` is the acceptance suite and the way `dotnet test` reaches this
   tool. It has a row of its own in `spec/test-assemblies.json`.
 

@@ -77,8 +77,9 @@
       every real run while looking implemented. One reader, here: PdfTextExtraction, which step 5
       consumes as it stands.
 
-      That widened PdfPig's `projects` row from this project's suite alone to the same six-project
-      closure the pdfium chain already has, which is an ADR-012 amendment (dated 2026-11-21) and
+      That widened PdfPig's `projects` row from this project's suite alone to six directories —
+      which were the pdfium chain's whole closure at the time, and are a strict subset of it since
+      RE-1099 took that closure to seven. An ADR-012 amendment (dated 2026-11-21) and
       not a new decision: PdfPig is Apache-2.0, on the FS-00 §5 allow-list, pure managed with no
       natives, and every project in the closure is IsPackable=false and outside src/ — so its
       attribution duty is a duty of redistribution this repo does not incur, word for word the
