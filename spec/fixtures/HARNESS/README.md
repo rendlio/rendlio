@@ -1,9 +1,13 @@
 # `spec/fixtures/HARNESS/` — the differential harness's self-test fixtures
 
-The twelve rows of the **Fixtures** table in
+The sixteen rows of the **Fixtures** table in
 [`docs/FS/FS-13-corpus-oracle-harness.md`](../../../docs/FS/FS-13-corpus-oracle-harness.md), one
 directory each. That table is the set: a directory here that the table does not name, or a row the
 tree does not have, reds `HarnessFixtureManifestTests` in `tests/Rendlio.Harness`.
+
+Three kinds of row live here, and each says which it is in its own README: **ten pairs** (§2), the
+one **corpus tree** `harness-meta-invalid`, and **four honesty rows** (§5) whose inputs are a
+prepared `meta.yaml` and a prepared `report.json`.
 
 ---
 
@@ -16,6 +20,12 @@ and it follows from what is under test — the differential pipeline of FS-13 §
 and produces a `score.json`. Feeding it a workbook would mean rendering one first, which is the
 engine, not the harness.
 
+FS-13 §Fixtures' amendment of 2026-11-22 widens the *artefact* and not the rule: RUBRIC §8's
+honest-flagging test reads a corpus file's `meta.yaml` and the compat report its run produced, and
+neither is a PDF, so the four `harness-honesty-*` rows carry those two documents instead of a pair
+(§5). What every row here still obeys is the parenthesis's own point — **the inputs are prepared
+artefacts and never workbooks**.
+
 Three consequences worth stating so nobody has to rediscover them:
 
 - **No `spec/excel-verdicts.json` rows.** That ledger covers every committed *workbook* under
@@ -27,7 +37,9 @@ Three consequences worth stating so nobody has to rediscover them:
   directory before the REG013 area check, and `tools/gen-features/README.md` §7 states it is
   "exempt from fixture checks". Do not add a required-files rule for it: the tool's own
   `AT14_the_harness_tree_is_exempt` pins an *empty* HARNESS fixture directory as valid, and the
-  eleven rows are pinned by the manifest test instead.
+  fifteen rows are pinned by the manifest test instead. The exemption is also what lets three
+  different directory shapes live here at once — a required-files rule would have to be right about
+  all three, and would red the two that are not pairs.
 
 ## 2. What a pair directory holds
 
@@ -40,7 +52,7 @@ harness-<row>/
   regions.json          probe regions, on the one row whose metric needs them
 ```
 
-**Two rows are not pairs**, and each says why in its own README:
+**Six rows are not pairs**, and each says why in its own README:
 
 - `harness-meta-invalid` exercises `harness validate`, so it holds a **corpus tree** —
   `public/<id>/meta.yaml` — and no PDF at all.
@@ -48,9 +60,12 @@ harness-<row>/
   FS-13 §1.2 shape (`oracle/<build>-<channelCode>/<id>.pdf` + `<id>.oracle.json`) and an
   `expected.review.json` rather than an `expected.score.json`. FS-13 §2.4 step 3 compares two
   baselines, and a pair of documents cannot state which files of a corpus changed.
+- The four `harness-honesty-*` rows exercise RUBRIC §8, which never looks at a render, so each holds
+  **two prepared documents** — a `meta.yaml` and a `report.json` — and an `expected.honesty.json`
+  rather than an `expected.score.json` (§5).
 
-Both are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each has a
-shape assertion of its own there stating what it is **not** — so nobody "completes" either with a
+All six are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each has
+a shape assertion of its own there stating what it is **not** — so nobody "completes" one with a
 pair that would never be read.
 
 **The pairs are generated, not hand-drawn.** `tests/Rendlio.Harness/HarnessPairs.cs` states every
@@ -184,3 +199,58 @@ one place rather than in every reader of this file.
 **This is a fixture-injection seam and not a substitute for the workbook path.** Deriving probe
 regions from `conditionalFormatting/@sqref` through grid metrics and pagination is layout work with
 its own child; nothing about it is settled here.
+
+## 5. The honesty rows — `meta.yaml`, `report.json`, `expected.honesty.json`
+
+RUBRIC §8's honest-flagging test is G1's second criterion, and it never looks at a render: it asks
+whether the compat report produced for a file flagged every tag whose milestone is beyond the release
+under test. FS-13 §3.1's amendment of 2026-11-22 states the rule; `harness score` runs it after step
+6. So the four rows that exercise it hold the two documents it reads, and no PDF:
+
+```
+harness-honesty-<row>/
+  meta.yaml               a corpus sidecar in the FS-13 §1.3 shape — its `features` list is T(f)
+  report.json             a compat report in the FS-09 §2 shape — what a run said about that file
+  expected.honesty.json   what RUBRIC §8 must conclude from the two
+  README.md               intent and provenance: why the report is the document it is
+```
+
+The four are a set and are read together: `harness-honesty-pass` is the control that passes,
+`-miss` and `-rendered` are the two ways the tag arm fails, and `-substitution` is the `ofl-only`
+clause on a file whose tag arm passes. The first three share one sidecar, so the tag arm's three
+verdicts differ by the report and by nothing else.
+
+**`meta.yaml`'s `sha256` is the SHA-256 of the empty input** on all four. There is no workbook here
+(§1), so the field describes bytes that are not present; the empty-input digest is the one 64-hex
+value nobody can mistake for a measurement of a real one. Sidecar rule 2 belongs to
+`harness validate` and its committed instance is `harness-meta-invalid`.
+
+Every fragment carries every key. There is no `null`-means-unconstrained convention here: unlike a
+`score.json` fragment, each of these fields is fully decided by the two documents beside it.
+
+| key | meaning |
+|---|---|
+| `schemaVersion` | `1`. |
+| `fixtureId` | Must equal the directory name and an FS-13 §Fixtures row. |
+| `exercises` | The FS table's **Exercises** cell for that row, verbatim. |
+| `release` | RUBRIC §8's release under test, as `spec/harness-config.yaml` pins it. |
+| `fontProfile` | The FS-13 §2.5 profile the row is evaluated under; only `ofl-only` runs the substitution clause. |
+| `obligations` | *O(f)* — the **exhaustive**, ordinal-ordered set of tags beyond `release`. |
+| `misses` | The **exhaustive**, ordered subjects RUBRIC §8 was not satisfied on: a feature id, or `fonts.substitutions[requested=<family>]`. |
+| `passes` | Derived: `misses` is empty. |
+| `counted` | Derived: `obligations` is non-empty on an evaluated file — FS-13 §5.2's `honestFlagging.files`. |
+
+Two rules, and they are the pair fragments' rules one document over:
+
+1. **Exhaustive, not a lower bound.** RUBRIC §8 is a conjunction over *O(f)* and its corpus-level
+   requirement is 100 %, so there is no severity to be lenient about and nothing to leave open. A
+   fragment that listed some of its obligations would be satisfiable by an evaluator that missed the
+   rest.
+2. **`passes` and `counted` are derived, not asserted.** `HonestFlaggingFixtureTests` recomputes both
+   from the fields beside them, so a fragment cannot state an outcome its own inputs do not produce —
+   the discipline §3 rule 4 applies to a band.
+
+Fragments are written **from RUBRIC §8, FS-13 and FS-09**, never from an implementation's output,
+and the reports are hand-written rather than captured: the engine does not implement the M4 feature
+these rows tag, so a captured document would be a snapshot of today's engine rather than an oracle
+for the rule.

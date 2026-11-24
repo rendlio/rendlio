@@ -25,6 +25,20 @@ public sealed class ScoreVerbTests
     private const string Profile = SyntheticRepo.DefaultProfile;
     private const string Id = "PUB-0001";
 
+    /// <summary>The release the synthetic repository pins — RUBRIC §8's release under test.</summary>
+    private const string Release = SyntheticRepo.Release;
+
+    /// <summary>
+    /// A registered feature whose milestone is beyond <see cref="Release"/>, so a file tagged with
+    /// it carries an obligation under RUBRIC §8.
+    /// </summary>
+    /// <remarks>
+    /// Named rather than derived, and held against the committed registry by
+    /// <see cref="The_stretch_tag_these_rows_use_is_still_beyond_the_release_under_test"/> — a row
+    /// that picked its own tag out of the registry would re-derive the rule it is testing.
+    /// </remarks>
+    private const string StretchTag = "F-CHT-area";
+
     // The two committed pairs this suite borrows two PDFs from are named on SyntheticRepo, which
     // copies them: this project compiles three of tests/Rendlio.Harness's files in and takes no
     // ProjectReference to it (see the csproj), so HarnessPairs is not reachable and the names are
@@ -247,6 +261,128 @@ public sealed class ScoreVerbTests
         exit.ShouldBe(Program.ExitInfrastructure);
         stderr.ShouldContain("HRN002");
         stderr.ShouldContain("nothing was scored");
+    }
+
+    [Fact]
+    public void The_stretch_tag_these_rows_use_is_still_beyond_the_release_under_test()
+    {
+        // The control for the rows below. A registry move that brought F-CHT-area into M1 would
+        // leave every one of them asserting RUBRIC §8 over a file with no obligation — which
+        // passes, silently, for the wrong reason.
+        HonestFlaggingPolicy.Result loaded = HonestFlaggingPolicy.Load(TestCorpus.RepoRoot, Release);
+        loaded.Findings.ShouldBeEmpty();
+
+        HonestFlaggingPolicy policy = loaded.Policy.ShouldNotBeNull();
+        string milestone = policy.MilestoneOf[StretchTag];
+
+        policy.Beyond.ShouldContain(
+            milestone,
+            $"{StretchTag} is milestone {milestone}, which {Release} now commits to. Pick a tag "
+                + "whose milestone is still beyond the release under test, or the rows below test "
+                + "nothing.");
+    }
+
+    [Fact]
+    public async Task A_stretch_tagged_file_whose_report_flags_it_passes_and_is_counted()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.Report = new CompatReportFacts(
+            [new ReportedFeature(StretchTag, FeatureStatuses.Unsupported, 1)],
+            [],
+            []);
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stderr.ShouldNotContain("HRN012");
+        stdout.ShouldContain(Id + " band A, §8 pass");
+        stdout.ShouldContain("honest flagging (RUBRIC §8, beyond " + Release + "): 1 of 1 file pass — 100.0 %");
+    }
+
+    [Fact]
+    public async Task A_stretch_tagged_file_whose_report_hides_it_is_hrn012_and_exit_1()
+    {
+        // G1's second criterion, end to end: the file renders perfectly — the identical pair scores
+        // band A — and the run still fails, because the report did not say the engine cannot draw
+        // what the file contains.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.Report = CompatReportFacts.Empty;
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        // The visual score is irrelevant to RUBRIC §8: the pair is byte-identical, so the file is
+        // band A and the run fails anyway.
+        stdout.ShouldContain(Id + " band A, §8 fail");
+        stderr.ShouldContain(
+            "HRN012: Honest-flagging failure: " + StretchTag + " not reported in compat report of " + Id);
+        stdout.ShouldContain("honest flagging (RUBRIC §8, beyond " + Release + "): 0 of 1 file pass — 0.0 %");
+        stdout.ShouldContain("  " + Id + " fails: " + StretchTag);
+    }
+
+    [Fact]
+    public async Task A_stretch_tagged_file_reported_as_rendered_is_hrn012()
+    {
+        // The sneaky case: the id is in the report, so a check that only asked "is it mentioned"
+        // would pass it — while the entry claims the engine drew faithfully something the release
+        // under test does not implement.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.Report = new CompatReportFacts(
+            [new ReportedFeature(StretchTag, FeatureStatuses.Rendered, 3)],
+            [],
+            []);
+
+        (int exit, _, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        stderr.ShouldContain("HRN012: Honest-flagging failure: " + StretchTag);
+        stderr.ShouldContain("status '" + FeatureStatuses.Rendered + "' count 3");
+    }
+
+    [Fact]
+    public async Task An_undeclared_substitution_under_ofl_only_is_hrn012_on_a_file_with_no_stretch_tag()
+    {
+        // RUBRIC §8's ofl-only clause is stated without reference to O(f), so it is tested on this
+        // file too — whose only tag is an M1 one. The aggregate still counts the population §8's
+        // corpus-level sentence names, which is none of them, so the two numbers say different
+        // things and the run fails on the one that is a failure.
+        Profile.ShouldBe(HonestFlagging.SubstitutionProfile);
+
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair);
+        repo.Report = new CompatReportFacts([], [], ["Aptos Narrow"]);
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        stderr.ShouldContain(
+            "HRN012: Honest-flagging failure: fonts.substitutions[requested=Aptos Narrow] not "
+                + "reported in compat report of " + Id);
+        stdout.ShouldContain("no scored file carries a tag beyond " + Release);
+        stdout.ShouldContain("  " + Id + " fails: fonts.substitutions[requested=Aptos Narrow]");
+    }
+
+    [Fact]
+    public async Task A_stretch_tagged_file_whose_run_wrote_no_report_is_recorded_rather_than_judged()
+    {
+        // RUBRIC §8's subject is "the compat report produced for f". There is none, so there is
+        // nothing to fail — and nothing to count, either: a denominator that quietly shrank would
+        // report a percentage over a population nobody measured.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.Report = null;
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stderr.ShouldNotContain("HRN012");
+        stderr.ShouldContain(Id + " was not tested against RUBRIC §8");
+        stdout.ShouldContain(Id + " band A, §8 not tested");
+        stdout.ShouldContain("no scored file carries a tag beyond " + Release);
+        stdout.ShouldContain("  " + Id + " not tested: the run produced no compat report");
     }
 
     /// <summary>The committed configuration, which today attests no signature.</summary>

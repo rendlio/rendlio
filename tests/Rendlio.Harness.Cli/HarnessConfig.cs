@@ -1,4 +1,6 @@
 using System.Globalization;
+using Rendlio.Harness.Pipeline;
+using Rendlio.Tools.GenFeatures;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -83,6 +85,11 @@ internal sealed record RubricAttestation(string Version, DateOnly? SignedDate)
 /// file rather than defaulted in code: this project must contain no clock, and a corpus scored
 /// against "today" would drift its own time-period conditional formatting overnight.
 /// </param>
+/// <param name="Release">
+/// RUBRIC §8's "release under test", as a milestone token from <c>spec/features.yaml</c>'s
+/// vocabulary — the boundary <em>O(f)</em> is selected by, and with it which tags a file's compat
+/// report has to have flagged.
+/// </param>
 /// <param name="Rubric">The rubric version and its signature state.</param>
 internal sealed record HarnessConfig(
     int Version,
@@ -90,6 +97,7 @@ internal sealed record HarnessConfig(
     IReadOnlyList<string> FontProfiles,
     HarnessPaths Paths,
     DateOnly ReferenceDate,
+    string Release,
     RubricAttestation Rubric);
 
 /// <summary>
@@ -118,7 +126,24 @@ internal static class HarnessConfigReader
 
     /// <summary>The keys the file declares, in the order they are written.</summary>
     internal static readonly string[] TopLevelFields =
-        ["version", "oracle", "fontProfiles", "paths", "referenceDate", "rubric"];
+        ["version", "oracle", "fontProfiles", "paths", "referenceDate", "release", "rubric"];
+
+    /// <summary>
+    /// The milestone tokens that can name a release under test — <c>spec/features.yaml</c>'s
+    /// vocabulary in FS-00 §7's order, less <c>OUT</c>.
+    /// </summary>
+    /// <remarks>
+    /// Taken from the registry's own loader rather than restated, for the reason
+    /// <see cref="FeatureRegistry"/> gives: a second opinion about which tokens exist would be a
+    /// second parser of that file. <c>OUT</c> is dropped because it names content that is out of
+    /// scope forever and no release is ever "OUT" — RUBRIC §8 puts it beyond every release, which a
+    /// release equal to it could not be.
+    /// </remarks>
+    internal static readonly IReadOnlyList<string> KnownReleases =
+    [
+        .. RegistryAreas.Milestones.Where(static token =>
+            !string.Equals(token, HonestFlagging.OutOfScopeForever, StringComparison.Ordinal)),
+    ];
 
     /// <summary>The keys under <c>oracle:</c>.</summary>
     internal static readonly string[] OracleFields = ["build", "channel", "reviewRef"];
@@ -221,9 +246,15 @@ internal static class HarnessConfigReader
         IReadOnlyList<string> profiles = ReadFontProfiles(root, findings);
         HarnessPaths? paths = ReadPaths(root, findings);
         DateOnly? referenceDate = ReadDate(root, "referenceDate", required: true, findings);
+        string? release = ReadRelease(root, findings);
         RubricAttestation? rubric = ReadRubric(root, findings);
 
-        if (findings.Count > 0 || version is null || paths is null || referenceDate is null || rubric is null)
+        if (findings.Count > 0
+            || version is null
+            || paths is null
+            || referenceDate is null
+            || release is null
+            || rubric is null)
         {
             return new Result(
                 null,
@@ -231,7 +262,14 @@ internal static class HarnessConfigReader
         }
 
         return new Result(
-            new HarnessConfig(version.Value, oracle, profiles, paths, referenceDate.Value, rubric),
+            new HarnessConfig(
+                version.Value,
+                oracle,
+                profiles,
+                paths,
+                referenceDate.Value,
+                release,
+                rubric),
             []);
     }
 
@@ -417,6 +455,40 @@ internal static class HarnessConfigReader
         return corpus is null || oracle is null || runs is null || fonts is null
             ? null
             : new HarnessPaths(corpus, oracle, runs, fonts);
+    }
+
+    /// <summary>Reads <c>release</c> — RUBRIC §8's release under test.</summary>
+    /// <param name="root">The file's root mapping.</param>
+    /// <param name="findings">Where a problem is recorded.</param>
+    /// <returns>The milestone token, or null.</returns>
+    /// <remarks>
+    /// Required and validated against the registry's vocabulary, because every value it can take is
+    /// a different corpus verdict: the token decides which of a file's tags are in <em>O(f)</em>,
+    /// and a token no registry entry uses would put <em>every</em> tag beyond the release and fail
+    /// a whole corpus on RUBRIC §8. A default in code would be the same value with nobody's name on
+    /// it — and this file's own header is that every value in it is a pin whose movement is a
+    /// reviewed procedure.
+    /// </remarks>
+    private static string? ReadRelease(YamlMappingNode root, List<string> findings)
+    {
+        string? token = Scalar(root, "release");
+        if (token is null)
+        {
+            findings.Add(Finding(
+                "declares no 'release'. RUBRIC §8 tests every tag whose milestone is beyond the"
+                    + " release under test, so a run without one has no boundary to test against."));
+            return null;
+        }
+
+        if (!KnownReleases.Contains(token, StringComparer.Ordinal))
+        {
+            findings.Add(Finding(
+                "names release '" + token + "', which is not a milestone spec/features.yaml uses"
+                    + " (expected " + string.Join(", ", KnownReleases) + ")"));
+            return null;
+        }
+
+        return token;
     }
 
     private static RubricAttestation? ReadRubric(YamlMappingNode root, List<string> findings)

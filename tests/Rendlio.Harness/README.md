@@ -28,6 +28,15 @@ So `DiffPipelineTests`, `PdfRasterTests`, `RasterPairingTests`, `RasterCacheTest
 `RendlioSheetsCliTests` and `PipelineContractTests` stayed, and the library's types are in scope
 through one `<Using Include="Rendlio.Harness.Pipeline" />` in the csproj.
 
+**RUBRIC §8 splits the other way, and that is the exception worth stating.** `HonestFlaggingTests`
+and `CompatReportFactsTests` are here, over a *synthetic* registry and hand-written report text,
+because the rule is a function of a vocabulary and a document and needs neither a fixture nor a
+render. What is **not** here is the four committed `harness-honesty-*` rows: reading one takes the
+YAML sidecar reader and the `spec/features.yaml` loader, and both live in `tests/Rendlio.Harness.Cli`
+— so `HonestFlaggingFixtureTests` is in that project's suite, where `harness-meta-invalid` already
+is. `HarnessFixtureManifestTests` still pins all fifteen rows of the table from here, because the
+table is the set.
+
 **Step 4 landed under the same rule.** `Ssim`, `Ciede2000`, `RegionAnalysis`, the region seam and
 `PdfTextExtraction` are library code and went next door with the rest of the pipeline; their suites
 — `SsimTests`, `Ciede2000Tests`, `RegionAnalysisTests`, `RegionAnalysisContractTests` and

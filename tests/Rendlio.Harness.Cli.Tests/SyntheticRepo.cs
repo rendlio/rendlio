@@ -38,6 +38,9 @@ internal sealed class SyntheticRepo : IDisposable
     /// <summary>Its channel code — FS-13 §2.3 keys the tree on both halves.</summary>
     internal const string Channel = "MEC";
 
+    /// <summary>The release this repository declares — RUBRIC §8's release under test.</summary>
+    internal const string Release = "M1";
+
     /// <summary>The committed fixture area the two PDFs come out of.</summary>
     internal const string FixtureArea = "HARNESS";
 
@@ -91,6 +94,7 @@ internal sealed class SyntheticRepo : IDisposable
         WriteRubric();
         WriteFontProfile();
         WriteRebaselineLog();
+        WriteRegistry();
         WriteConfig();
     }
 
@@ -109,6 +113,17 @@ internal sealed class SyntheticRepo : IDisposable
     /// <summary>The committed pair an adapter over this repository renders.</summary>
     internal string Pair { get; private set; } = IdenticalPair;
 
+    /// <summary>
+    /// What the pair adapter's fake engine says its compat report said, or null for a run that
+    /// wrote none.
+    /// </summary>
+    /// <remarks>
+    /// Null by default, because most rows over this repository are about the pipeline and not about
+    /// RUBRIC §8: an adapter with nothing to say about a report says nothing, and the
+    /// honest-flagging rows set this to the document they are about.
+    /// </remarks>
+    internal CompatReportFacts? Report { get; set; }
+
     /// <summary>Its corpus root.</summary>
     internal string CorpusRoot => Path.Combine(Root, "corpus");
 
@@ -116,7 +131,16 @@ internal sealed class SyntheticRepo : IDisposable
     /// <param name="id">The corpus id.</param>
     /// <param name="fixtureId">The committed pair whose two PDFs stand in for oracle and candidate.</param>
     /// <param name="oracle">Whether to write the oracle PDF and its sidecar.</param>
-    internal void WriteEntry(string id, string fixtureId, bool oracle = true)
+    /// <param name="features">
+    /// The sidecar's feature tags — <em>T(f)</em>. Every one must exist in the copied
+    /// <c>spec/features.yaml</c>; the default is the one <c>TestCorpus</c> uses, whose milestone
+    /// is M1.
+    /// </param>
+    internal void WriteEntry(
+        string id,
+        string fixtureId,
+        bool oracle = true,
+        params string[] features)
     {
         Pair = fixtureId;
 
@@ -126,7 +150,7 @@ internal sealed class SyntheticRepo : IDisposable
         File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);
         Write(
             Path.Combine(entry, CorpusScanner.SidecarFileName),
-            TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook)));
+            TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook), "S", features));
 
         if (!oracle)
         {
@@ -272,6 +296,19 @@ internal sealed class SyntheticRepo : IDisposable
         "# Rendlio Acceptance Rubric (RUBRIC)\n\n**Version:** " + RubricVersion
             + " · **Status:** synthetic copy for a harness self-test\n");
 
+    /// <summary>
+    /// The committed <c>spec/features.yaml</c>, copied rather than synthesised: RUBRIC §8's
+    /// obligations are milestones out of that file, so a stub registry would let this suite
+    /// assert a boundary the real corpus is never judged by.
+    /// </summary>
+    private void WriteRegistry()
+    {
+        Directory.CreateDirectory(Path.Combine(Root, "spec"));
+        File.Copy(
+            Path.Combine(TestCorpus.RepoRoot, "spec", "features.yaml"),
+            Path.Combine(Root, "spec", "features.yaml"));
+    }
+
     private void WriteFontProfile()
     {
         // A profile is a hash-locked directory (FS-13 §2.5) and FontProfileSelector will not hand
@@ -330,6 +367,7 @@ internal sealed class SyntheticRepo : IDisposable
             + "  runs: runs\n"
             + "  fonts: fonts\n"
             + "referenceDate: 2000-01-01\n"
+            + "release: " + Release + "\n"
             + "rubric:\n"
             + "  version: " + attestedVersion + "\n"
             + "  signedDate: " + (signed ? "2026-09-01" : "null") + "\n");
@@ -364,7 +402,11 @@ internal sealed class SyntheticRepo : IDisposable
             repo.CountRender();
             File.Copy(Fixture(repo.Pair, CandidatePdf), pdfOutPath, overwrite: true);
 
-            return Task.FromResult(new AdapterResult(0, EngineName, EngineVersion, null, string.Empty));
+            return Task.FromResult(
+                new AdapterResult(0, EngineName, EngineVersion, null, string.Empty)
+                {
+                    Report = repo.Report,
+                });
         }
     }
 }

@@ -68,6 +68,26 @@ paths:
 # step 1 renders with --deterministic, so pinning it here states what the engine would do anyway.
 referenceDate: 2000-01-01
 
+# RUBRIC §8 — the release under test, as a milestone token from spec/features.yaml's own vocabulary
+# (M1 | M1S | M2 | M4 | M5 | M6; OUT names content that is out of scope forever and is never a
+# release). It is the boundary the honest-flagging test is computed against: O(f) is every tag of a
+# file whose milestone is beyond this value, or OUT, and each of those must be flagged in that
+# file's compat report as approximated / unsupported / skipped with count >= 1. One miss blocks the
+# gate at every level, whatever the visual scores — silent approximation is the one product promise
+# that admits no threshold.
+#
+# It is a pin and not a code constant because it is what the whole test turns on. Moving it moves
+# every file's obligations in one direction — a corpus that told the truth about M4 content stops
+# being asked to, the moment M4 is the release — so the move belongs in a reviewed diff of this
+# file, beside the oracle build and the rubric attestation, rather than in a source edit.
+#
+# M1 is the release under test today: the M1 engine-alpha gate is the gate RUBRIC §7 computes its
+# denominator for, and §7.1 defines M1's committed scope as "every tag's milestone in
+# spec/features.yaml is M1". What a LATER release's scope is, RUBRIC does not state — FS-13 OPEN-29
+# carries that, and the harness implements FS-00 §7's token order as the progression it is written
+# as until the row is decided.
+release: M1
+
 # docs/RUBRIC.md owns the thresholds and the verdict bands; FS-13 owns the measurements. The rubric
 # is signed by all three steering members BEFORE any fidelity result exists, so that it can never be
 # adjusted to fit one — which is why the harness records the signature rather than assuming it.

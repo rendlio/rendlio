@@ -1,0 +1,17 @@
+id: PUB-0113
+title: quarterly-invoice-fr
+source:
+  kind: synthetic
+  origin: "authored for this fixture; there is no workbook — see README.md"
+  url: null
+  licence: null
+  permissionRef: null
+sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+sizeClass: S
+locale: fr-FR
+features:
+  - F-NUM-locale
+  - F-STY-fills-gradient
+smoke: false
+addedDate: 2026-03-14
+notes: "one M1 tag and one M4 tag, so O(f) is exactly the second"

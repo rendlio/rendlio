@@ -99,15 +99,22 @@ public sealed class HarnessFixtureManifestTests
         string Band,
         bool Acceptable);
 
+    /// <summary>
+    /// How many rows FS-13 §Fixtures declares — ten pairs, one corpus tree, one pair of oracle
+    /// trees, four honesty rows.
+    /// </summary>
+    private const int FsRowCount = 16;
+
     [Fact]
-    public void The_fs_table_is_the_twelve_rows_this_tree_has()
+    public void The_fs_table_is_the_rows_this_tree_has()
     {
         List<FsRow> rows = FixturesTable();
 
         // Self-check first: a renamed heading would make every assertion below pass over nothing.
         rows.Count.ShouldBe(
-            12,
-            $"{HarnessFixturePaths.Relative(HarnessFixturePaths.Fs13)} §Fixtures should hold twelve rows. "
+            FsRowCount,
+            $"{HarnessFixturePaths.Relative(HarnessFixturePaths.Fs13)} §Fixtures should hold "
+                + FsRowCount.ToString(CultureInfo.InvariantCulture) + " rows. "
                 + "Found: " + string.Join(", ", rows.Select(row => row.Id)));
 
         string[] onDisk =
@@ -126,13 +133,78 @@ public sealed class HarnessFixtureManifestTests
     }
 
     [Fact]
-    public void The_generator_knows_the_same_twelve_rows_in_the_fs_order()
+    public void The_generator_knows_the_same_rows_in_the_fs_order()
     {
         HarnessPairs.AllRows.ShouldBe(
             [.. FixturesTable().Select(row => row.Id)],
             ignoreOrder: false,
             customMessage: "HarnessPairs must list FS-13 §Fixtures' rows in the FS's order, so a "
                 + "reader of one is reading the other.");
+    }
+
+    [Fact]
+    public void The_rows_that_are_not_pairs_hold_no_pair_and_no_score_fragment()
+    {
+        // The tree holds three directory shapes (README §1) and only one of them is a pair. Without
+        // this, a honesty row that acquired an `oracle.pdf` — or a pair row that lost one — would be
+        // caught by nothing: `Every_pair_directory_holds_a_pair_a_fragment_and_a_readme` iterates
+        // the pair list, so a file appearing beside a non-pair row is invisible to it.
+        foreach (string fixtureId in HarnessPairs.Honesty)
+        {
+            string directory = HarnessFixturePaths.Fixture(fixtureId);
+
+            Directory.EnumerateFiles(directory, "*.pdf", SearchOption.AllDirectories).ShouldBeEmpty(
+                $"{fixtureId} is a RUBRIC §8 row: it reads a sidecar and a compat report, never a "
+                    + "render.");
+
+            File.Exists(Path.Combine(directory, HarnessPairs.FragmentFileName)).ShouldBeFalse(
+                $"{fixtureId} states its expectations in {HarnessPairs.HonestyFragmentFileName}; an "
+                    + $"{HarnessPairs.FragmentFileName} beside it would be a second expectation "
+                    + "nothing reads.");
+
+            foreach (string fileName in (string[])
+                ["meta.yaml", HarnessPairs.ReportFileName, HarnessPairs.HonestyFragmentFileName, "README.md"])
+            {
+                File.Exists(Path.Combine(directory, fileName)).ShouldBeTrue($"{fixtureId}/{fileName}");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(HonestyRows))]
+    public void Every_honesty_fragment_identifies_itself_and_quotes_its_fs_rows_exercises_cell(string fixtureId)
+    {
+        // The pair rows' rule, one fragment shape over: two statements of what a fixture is for
+        // drift apart unless one is checked against the other. The rest of a honesty fragment —
+        // the obligations it selects and the misses it expects — is asserted against the real
+        // sidecar reader, the real registry and the real evaluator in
+        // tests/Rendlio.Harness.Cli.Tests/HonestFlaggingFixtureTests.cs, which is the assembly that
+        // can reach all three.
+        using var json = JsonDocument.Parse(
+            File.ReadAllText(
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.HonestyFragmentFileName)));
+
+        JsonElement root = json.RootElement;
+        FsRow row = FixturesTable().Single(r => string.Equals(r.Id, fixtureId, StringComparison.Ordinal));
+
+        root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
+        root.GetProperty("fixtureId").GetString().ShouldBe(fixtureId);
+        root.GetProperty("exercises").GetString().ShouldBe(
+            row.Exercises,
+            $"{fixtureId}: the fragment's `exercises` is FS-13 §Fixtures' Exercises cell, verbatim.");
+    }
+
+    /// <summary>The four RUBRIC §8 rows, as theory data.</summary>
+    /// <returns>One row per honesty fixture.</returns>
+    public static TheoryData<string> HonestyRows()
+    {
+        TheoryData<string> rows = [];
+        foreach (string fixtureId in HarnessPairs.Honesty)
+        {
+            rows.Add(fixtureId);
+        }
+
+        return rows;
     }
 
     [Fact]

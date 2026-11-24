@@ -587,6 +587,61 @@ lost, because a page can only be named when step 4 ran and a run that reached st
 the line; `ScoreRun` takes the adapter factory as a parameter, so §11 has somewhere to hand a
 competitor adapter through and a suite can drive the whole verb without the engine binary.
 
+### RUBRIC §8 — the honest-flagging test, and the one thing a band cannot excuse
+
+After step 6 the verb runs RUBRIC §8 over each file it scored: *O(f)* is every tag of the file whose
+milestone is beyond the release under test or `OUT`, and each of those must appear in the compat
+report step 1 captured, as `approximated` / `unsupported` / `skipped` with `count ≥ 1` — never
+`rendered`, never absent. Under `ofl-only` the report must additionally declare every font it
+substituted. The rule and its five consequences are FS-13 §3.1's amendment of 2026-11-22; the
+evaluator is `HonestFlagging` in the pipeline library, and this project supplies the two inputs it
+cannot fetch: `spec/features.yaml`'s milestones and the `release` pin (`HonestFlaggingPolicy`).
+
+Each file's verdict line carries the outcome beside its band, and the verdict gains a block — §5.2's
+`honestFlagging{files, pass, pct}` for the profile, then one line per failing file naming every
+subject its report did not carry:
+
+```
+  PUB-0112 band A, §8 pass — runs/0.4.0/ofl-only/PUB-0112/score.json
+  PUB-0113 band A, §8 fail — runs/0.4.0/ofl-only/PUB-0113/score.json
+band A: 2 files
+honest flagging (RUBRIC §8, beyond M1): 2 of 3 files pass — 66.7 %
+  PUB-0113 fails: F-CHT-stacked, fonts.substitutions[requested=Aptos Narrow]
+```
+
+A file with no obligation gets **no** clause on its band line under a profile the substitution clause
+does not run on: §8 tested it against nothing, and "pass" would claim it took a test it did not. A
+failure is always stated, obligations or not.
+
+Four things about that block are decisions rather than formatting.
+
+- **Each miss is also an `HRN012` on stderr**, with what the report said instead under it — "status
+  'rendered' count 4", or that no entry carries the id. `HRN012` is error severity, so **one miss is
+  exit `1`** on an otherwise clean corpus. RUBRIC §8 makes that unconditional: "any honest-flagging
+  failure is a release blocker at every gate, regardless of visual scores".
+- **The percentage is not the verdict, and the failure list is.** §8's definition of "*f* passes"
+  puts no *O(f)* restriction on the `ofl-only` clause, while its 100 % requirement is scoped to files
+  with a non-empty *O(f)* — so a file outside the counted population can still fail, and printing
+  the percentage alone would let a failing run read as 100 %. Both numbers are printed.
+- **An empty population prints no percentage** ("no scored file carries a tag beyond M1"). 100 %
+  over no file would assert that every file passed a test no file took.
+- **A file whose run wrote no compat report is named, not judged and not counted.** §8's subject is
+  the report; there is none. The file's own failure is the `C-RENDER-FAIL` beside it, and the run
+  says on stderr and in the verdict that the test could not be run — a denominator that shrank
+  quietly would give the same percentage as one that was measured.
+
+A tag no registry entry declares is `HRN006` (FS-13 §1.3 rule 3) and fails the run: its milestone is
+unknown, so it is neither inside *O(f)* nor outside it. A registry that will not read at all is exit
+`2`, like every other refusal upstream of the corpus speaking.
+
+**Two of the rule's edges are Open rows and are implemented as fallbacks.** `OPEN-29` — what "the
+scope of the release under test" is for any release other than M1, which RUBRIC defines and the rest
+of the ladder does not; the fallback reads FS-00 §7's token order as the progression it is written
+as. `OPEN-30` — how a reader of a compat report establishes that a font was substituted at all,
+which neither RUBRIC §8 nor FS-13 §2.5 says; the fallback is `fonts.missing` against
+`fonts.substitutions`, grounded in FS-06 §1's reporting contract, and it is also where `HRN012`'s
+`{featureId}` slot being handed a record path is recorded.
+
 ## 11. `harness competitors` — FS-13 §6, §7
 
 ```
@@ -701,9 +756,17 @@ take:
 ## 12. `spec/harness-config.yaml`
 
 The pins a run may not choose for itself: the §2.3 oracle build and channel, the §2.5 font profiles,
-the §1.2 paths, the `--reference-date` candidate renders are anchored to, and the rubric attestation.
-A problem with it is an infrastructure error (`2`) and never a gate failure — the corpus has not
-spoken yet.
+the §1.2 paths, the `--reference-date` candidate renders are anchored to, the `release` RUBRIC §8's
+boundary is computed from, and the rubric attestation. A problem with it is an infrastructure error
+(`2`) and never a gate failure — the corpus has not spoken yet.
+
+`release` is a milestone token from `spec/features.yaml`'s own vocabulary, validated against it, and
+`OUT` is refused: it names content that is out of scope forever and RUBRIC §8 puts it beyond every
+release, which a release equal to it could not be. It is a pin rather than a constant in code for the
+reason the file's header gives about every value in it — moving it moves every file's obligations in
+one direction, so the move belongs in a reviewed diff. It reads `M1` today: RUBRIC §7 computes its
+denominator for the M1 engine-alpha gate, and §7.1 is the one release whose scope the rubric states.
+What a later release commits to is FS-13 `OPEN-29`.
 
 Two values are `null` on purpose and the file says why at length: the **oracle pin**, because the rig
 is not registered yet and FS-13's worked example would be a fabricated build number indistinguishable
@@ -718,6 +781,12 @@ The corpus containers are reached with the nightly workflow's federated OIDC ide
 `spec/fixtures/HARNESS/harness-meta-invalid` is FS-13's §Fixtures row 11: a broken sidecar, `HRN005`,
 run fails. The fixture directory *is* a corpus root, so the whole fixture is one invocation. Its
 `README.md` records why it commits no `workbook.xlsx`.
+
+The four `harness-honesty-*` rows (§Fixtures rows 13–16) are RUBRIC §8's, and they are asserted here
+too — `HonestFlaggingFixtureTests` — because this is the one assembly that can reach the sidecar
+reader, the registry loader and the evaluator at once. Each holds a prepared `meta.yaml` and a
+prepared `report.json` and no pair: §8 measures a report against a file's tags and never looks at a
+render. `spec/fixtures/HARNESS/README.md` §5 is their contract.
 
 `spec/fixtures/HARNESS/` is exempt from `tools/gen-features`' fixture checks by design
 (`tools/gen-features/README.md` §"HARNESS"): its inputs are prepared artefacts rather than workbooks.

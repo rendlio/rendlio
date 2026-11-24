@@ -42,7 +42,12 @@ internal static class ScoreRun
     /// <param name="Id">The corpus id.</param>
     /// <param name="Band">Its RUBRIC §6 band.</param>
     /// <param name="ScorePath">Where the <c>score.json</c> went, as output names it.</param>
-    private sealed record Scored(string Id, char Band, string ScorePath);
+    /// <param name="Honesty">RUBRIC §8's verdict on the same file, under the same profile.</param>
+    private sealed record Scored(
+        string Id,
+        char Band,
+        string ScorePath,
+        HonestFlaggingResult Honesty);
 
     /// <summary>
     /// Runs the verb.
@@ -136,6 +141,25 @@ internal static class ScoreRun
             return Program.ExitInfrastructure;
         }
 
+        // RUBRIC §8's two run-wide inputs, read once and ahead of the first file. A registry that
+        // will not read is exit 2 for the reason every other upstream refusal is: nothing was
+        // judged, and a run that scored on without the milestones would report a clean corpus
+        // because it could not compute a single obligation.
+        HonestFlaggingPolicy.Result honesty = HonestFlaggingPolicy.Load(repoRoot, config.Release);
+        if (honesty.Policy is not { } policy)
+        {
+            stderr.WriteLine(
+                "harness score: spec/features.yaml does not read, so RUBRIC §8's honest-flagging"
+                    + " test has no milestone for any tag. gen-features validate owns these"
+                    + " findings.");
+            foreach (string finding in honesty.Findings)
+            {
+                stderr.WriteLine("  " + finding);
+            }
+
+            return Program.ExitInfrastructure;
+        }
+
         return await ScoreAllAsync(
                 repoRoot,
                 config,
@@ -146,6 +170,7 @@ internal static class ScoreRun
                 oracleRoot,
                 profile,
                 authority,
+                policy,
                 stdout,
                 stderr,
                 adapters,
@@ -164,6 +189,7 @@ internal static class ScoreRun
         string oracleRoot,
         ActiveFontProfile profile,
         ScoringAuthority authority,
+        HonestFlaggingPolicy policy,
         TextWriter stdout,
         TextWriter stderr,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
@@ -210,6 +236,7 @@ internal static class ScoreRun
                     oracleRoot,
                     profile,
                     authority,
+                    policy,
                     stderr,
                     adapters,
                     ct)
@@ -230,7 +257,10 @@ internal static class ScoreRun
             return Program.ExitInfrastructure;
         }
 
-        ConfidentialIsolation.WriteLines(stdout, [.. Lines(scored, corpusName, baseline, profile, skipped)]);
+        ConfidentialIsolation.WriteLines(
+            stdout,
+            [.. Lines(scored, corpusName, baseline, profile, policy, skipped)]);
+
         return failed ? Program.ExitGateFailure : Program.ExitPass;
     }
 
@@ -244,6 +274,7 @@ internal static class ScoreRun
         string oracleRoot,
         ActiveFontProfile profile,
         ScoringAuthority authority,
+        HonestFlaggingPolicy policy,
         TextWriter stderr,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
         CancellationToken ct)
@@ -364,9 +395,93 @@ internal static class ScoreRun
             errored = true;
         }
 
+        // RUBRIC §8, over the compat report step 1 captured. It is not part of `score.json`: §3.1's
+        // shape is closed and validated field for field above, so the honest-flagging verdict goes
+        // where the run's other conclusions go — HRN012 per miss on stderr, the file's outcome and
+        // the run's aggregate on stdout.
+        (HonestFlaggingResult honesty, bool honestyErrored) =
+            HonestFlaggingOf(id, meta, state, profile, policy, stderr);
+
+        errored |= honestyErrored;
+
         Adjudicate(runDirectory, id, score, state.Regions, authority);
 
-        return (new Scored(id, score.Verdict.Band, RepoLocator.Display(repoRoot, path)), errored);
+        return (
+            new Scored(id, score.Verdict.Band, RepoLocator.Display(repoRoot, path), honesty),
+            errored);
+    }
+
+    /// <summary>
+    /// RUBRIC §8's honest-flagging test over one scored file, and the diagnostics it produces.
+    /// </summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="meta">The entry's sidecar, whose <c>features</c> list is <em>T(f)</em>.</param>
+    /// <param name="state">The run state, whose step-1 record carries the compat report.</param>
+    /// <param name="profile">The FS-13 §2.5 profile — the <c>ofl-only</c> clause turns on it.</param>
+    /// <param name="policy">The release under test and the registry's milestones.</param>
+    /// <param name="stderr">Where the diagnostics go.</param>
+    /// <returns>The verdict, and whether an error-severity diagnostic was recorded.</returns>
+    /// <remarks>
+    /// <para>An unregistered tag is <c>HRN006</c>, FS-13 §1.3 rule 3's own code, and it fails the
+    /// run: its milestone is unknown, so it can be neither inside <em>O(f)</em> nor outside it, and
+    /// a run that passed over it would let one typo remove a file's whole obligation. That the
+    /// sidecar rules belong to <c>harness validate</c> is unchanged — this is not a sixth rule, it
+    /// is the one input §8 cannot do without.</para>
+    /// <para>A run that produced no compat report is recorded and not judged, and the
+    /// <c>C-RENDER-FAIL</c> beside it is what fails the file: RUBRIC §8's subject is "the compat
+    /// report produced for <em>f</em>", and reading a report that does not exist as a report saying
+    /// nothing would put one failure's blame on a different rule.</para>
+    /// </remarks>
+    private static (HonestFlaggingResult Result, bool Errored) HonestFlaggingOf(
+        string id,
+        CorpusMeta meta,
+        DiffPipelineState state,
+        ActiveFontProfile profile,
+        HonestFlaggingPolicy policy,
+        TextWriter stderr)
+    {
+        (IReadOnlyList<string> obligations, IReadOnlyList<string> unknown) = policy.Select(meta.Features);
+
+        bool errored = false;
+        foreach (string tag in unknown)
+        {
+            HarnessDiagnostic diagnostic = Hrn.UnknownTag(tag, id);
+            stderr.WriteLine(diagnostic.Line);
+            stderr.WriteLine(
+                "  RUBRIC §8 needs its milestone to decide whether " + id + "'s report had to flag"
+                    + " it.");
+            errored |= diagnostic.IsError;
+        }
+
+        HonestFlaggingResult result = HonestFlagging.Evaluate(
+            id,
+            obligations,
+            state.Candidate?.Report,
+            profile.Name);
+
+        if (!result.Evaluated)
+        {
+            if (obligations.Count > 0)
+            {
+                // Not an HRN012 and not a silent pass: the file is out of the aggregate and the run
+                // says so, the way FS-13 §3 step 4 records a region source that could not produce
+                // its set rather than an empty one.
+                stderr.WriteLine(
+                    "harness score: " + id + " was not tested against RUBRIC §8 — the run produced"
+                        + " no compat report, so its " + Obligations(obligations.Count)
+                        + " beyond " + policy.Release + " could not be checked.");
+            }
+
+            return (result, errored);
+        }
+
+        foreach (HonestFlaggingMiss miss in result.Misses)
+        {
+            stderr.WriteLine(Hrn.HonestFlagging(miss.Subject, id).Line);
+            stderr.WriteLine("  " + miss.Reason);
+        }
+
+        return (result, errored || result.Misses.Count > 0);
     }
 
     /// <summary>
@@ -569,6 +684,7 @@ internal static class ScoreRun
         string corpusName,
         OracleBaseline baseline,
         ActiveFontProfile profile,
+        HonestFlaggingPolicy policy,
         int skipped)
     {
         List<string> lines =
@@ -583,7 +699,8 @@ internal static class ScoreRun
 
         foreach (Scored file in scored.OrderBy(static file => file.Id, StringComparer.Ordinal))
         {
-            lines.Add("  " + file.Id + " band " + file.Band + " — " + file.ScorePath);
+            lines.Add(
+                "  " + file.Id + " band " + file.Band + Honesty(file.Honesty) + " — " + file.ScorePath);
         }
 
         // Counted rather than listed: FS-13 §6's bands are what a scoreboard aggregates, and a run
@@ -599,9 +716,93 @@ internal static class ScoreRun
             }
         }
 
+        lines.AddRange(HonestFlaggingLines(scored, policy));
         return lines;
+    }
+
+    /// <summary>
+    /// The honest-flagging block of the verdict: FS-13 §5.2's aggregate, and every file that failed.
+    /// </summary>
+    /// <param name="scored">Every file the run scored.</param>
+    /// <param name="policy">The release under test.</param>
+    /// <returns>The lines, in the order they are written.</returns>
+    /// <remarks>
+    /// <para><strong>Two numbers, because one of them cannot be the verdict.</strong>
+    /// <see cref="HonestFlaggingAggregate"/> counts the population RUBRIC §8's corpus-level
+    /// requirement names — files with a non-empty <em>O(f)</em> — and FS-13 §5.2's
+    /// <c>honestFlagging{files, pass, pct}</c> publishes exactly that. §8's own definition of "f
+    /// passes" puts no such restriction on the <c>ofl-only</c> substitution clause, so a file with
+    /// no obligation can still fail it, and printing the percentage alone would let a run that
+    /// failed read as 100 %. The failure list is over every file, and it is what the exit code
+    /// follows.</para>
+    /// <para>Percentages are formatted to one decimal, as RUBRIC §10's own worked example writes
+    /// them (89/97 = 91.8 %), invariant so two hosts write one verdict.</para>
+    /// </remarks>
+    private static List<string> HonestFlaggingLines(
+        IReadOnlyList<Scored> scored,
+        HonestFlaggingPolicy policy)
+    {
+        var aggregate = HonestFlaggingAggregate.Of([.. scored.Select(file => file.Honesty)]);
+
+        List<string> lines =
+        [
+            "honest flagging (RUBRIC §8, beyond " + policy.Release + "): "
+                + (aggregate.Pct is { } pct
+                    ? aggregate.Pass.ToString(CultureInfo.InvariantCulture) + " of "
+                        + Count(aggregate.Files) + " pass — "
+                        + pct.ToString("0.0", CultureInfo.InvariantCulture) + " %"
+                    : "no scored file carries a tag beyond " + policy.Release + "."),
+        ];
+
+        foreach (Scored file in scored
+            .Where(static file => file.Honesty.Evaluated && !file.Honesty.Passed)
+            .OrderBy(static file => file.Id, StringComparer.Ordinal))
+        {
+            lines.Add(
+                "  " + file.Id + " fails: "
+                    + string.Join(", ", file.Honesty.Misses.Select(static miss => miss.Subject)));
+        }
+
+        foreach (Scored file in scored
+            .Where(static file => !file.Honesty.Evaluated && file.Honesty.Obligations.Count > 0)
+            .OrderBy(static file => file.Id, StringComparer.Ordinal))
+        {
+            lines.Add(
+                "  " + file.Id + " not tested: the run produced no compat report, so its "
+                    + Obligations(file.Honesty.Obligations.Count) + " are unmeasured.");
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// One file's RUBRIC §8 outcome, as its verdict line carries it.
+    /// </summary>
+    /// <param name="result">The file's result.</param>
+    /// <returns>The clause, or the empty string when §8 had nothing to say about the file.</returns>
+    /// <remarks>
+    /// Nothing rather than "pass" for a file with no obligation under a profile the substitution
+    /// clause does not run on: §8 tested it against nothing, and "pass" would claim it took a test
+    /// it did not. A failure is always stated, obligations or not, because §8's definition of
+    /// "<em>f</em> passes" does not restrict the <c>ofl-only</c> clause to the counted population.
+    /// </remarks>
+    private static string Honesty(HonestFlaggingResult result)
+    {
+        if (result.Evaluated)
+        {
+            return result.Passed
+                ? result.Counted ? ", §8 pass" : string.Empty
+                : ", §8 fail";
+        }
+
+        return result.Obligations.Count > 0 ? ", §8 not tested" : string.Empty;
     }
 
     private static string Count(int files) =>
         files == 1 ? "1 file" : files.ToString(CultureInfo.InvariantCulture) + " files";
+
+    private static string Obligations(int count) =>
+        count == 1
+            ? "1 tag"
+            : count.ToString(CultureInfo.InvariantCulture) + " tags";
 }
