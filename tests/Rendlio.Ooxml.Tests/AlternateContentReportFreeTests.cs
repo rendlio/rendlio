@@ -386,6 +386,103 @@ public sealed class AlternateContentReportFreeTests
     }
 
     [Fact]
+    public void A_requires_value_separated_by_a_tab_names_two_namespaces_and_no_unresolved_prefix()
+    {
+        // The description's half of the claim `AlternateContent.SplitRequires` exists to make:
+        // that the branch selection and the skip description can never disagree about what a
+        // value asked for. Its doc-comment names the divergence it prevents — "one splitting on
+        // spaces alone and the other on all whitespace would differ on exactly the tab-separated
+        // value that would then be reported as one unresolvable prefix" — and until this test
+        // and its sibling in AlternateContentTests, nothing in the tree had a @Requires
+        // containing anything but spaces, so the narrowing was invisible to the whole suite.
+        //
+        // What the mutation produces here is not a near-miss: UnresolvedPrefixes gains the
+        // uninterpretable "un\tun2" and RequiredNamespaces goes EMPTY, so a consumer asking "was
+        // everything this element required declared ignorable?" is answered over a requirement
+        // that names nothing.
+        //
+        // `&#9;` rather than a literal tab, because XML 1.0 §3.3.3 normalises literal whitespace
+        // in an attribute value to a space and appends a character reference as itself. A part
+        // written with a real tab therefore cannot reach this code path, and one written with the
+        // reference can.
+        SkippedAlternateContent skip = SkippedElements(RootOpen
+            + """<mc:AlternateContent><mc:Choice Requires="un&#9;un2"><a/></mc:Choice></mc:AlternateContent>"""
+            + "</root>").ShouldHaveSingleItem();
+
+        skip.RequiredNamespaces.ShouldBe([Unknown, AlsoUnknown]);
+        skip.UnresolvedPrefixes.ShouldBeEmpty(
+            "A tab separates two prefixes, so neither of them is the unbindable string that a "
+                + "space-only split would report here.");
+        skip.RequirementsFullyStated.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void One_skips_requirements_do_not_leak_into_the_next_skips_record()
+    {
+        // Each record describes ONE element, which is the whole basis on which a caller may
+        // attribute a skip to the part it was in. The gather is per-wrapper scratch held in
+        // locals for exactly this reason, and a field — the ordinary way to write the same
+        // thing — would accumulate across the part while passing every other assertion in this
+        // file: the two-wrapper document above requires `un` in both of its wrappers, so a
+        // leaking union is indistinguishable from a correct one there.
+        //
+        // Both members that accumulate are checked, because they leak differently. `required`
+        // would grow; `fullyStated` is `&=`-ed and would be sticky, so the FIRST wrapper's
+        // unstated branch would mark every later skip in the part unstated too — and
+        // RequirementsFullyStated is the member the OPEN-26 consumer reads first, to reject a
+        // skip no subset rule can be applied to. A sticky false rejects the rest of the part.
+        List<SkippedAlternateContent> skips = SkippedElements(RootOpen + """
+            <mc:AlternateContent>
+              <mc:Choice><a/></mc:Choice>
+              <mc:Choice Requires="un"><b/></mc:Choice>
+            </mc:AlternateContent>
+            <mc:AlternateContent>
+              <mc:Choice Requires="un2"><c/></mc:Choice>
+            </mc:AlternateContent>
+            """ + "</root>");
+
+        skips.Count.ShouldBe(2);
+
+        skips[0].RequiredNamespaces.ShouldBe([Unknown]);
+        skips[0].RequirementsFullyStated.ShouldBeFalse();
+
+        skips[1].RequiredNamespaces.ShouldBe(
+            [AlsoUnknown],
+            "The second wrapper required only what its own branch named.");
+        skips[1].RequirementsFullyStated.ShouldBeTrue(
+            "Every branch of the second wrapper stated a requirement. The unstated one belongs "
+                + "to the wrapper before it.");
+    }
+
+    [Fact]
+    public void A_prefix_is_resolved_in_the_scope_of_the_branch_that_named_it()
+    {
+        // FS-01 §2.3's new paragraph and the <param> doc both say "resolved in the scope of the
+        // branch that named them", and that wording is load-bearing rather than decorative: a
+        // namespace declaration on an mc:Choice is in scope for its own @Requires, and the
+        // prefix may be one the part root already bound to something else. Resolving against the
+        // wrapper's scope instead — the shape any implementation that captured a resolver before
+        // descending would have — reads a requirement the element did not state.
+        //
+        // The rebinding form is used because it is the only one that tells the two scopes apart:
+        // a prefix declared only on the branch would come back unresolved under the mutation
+        // (visible), while a REBOUND one comes back resolved to the wrong namespace, which is
+        // the answer a consumer cannot tell from a right one.
+        const string ReboundOnBranch = "http://example.invalid/rebound-on-the-branch";
+
+        SkippedAlternateContent skip = SkippedElements(RootOpen
+            + $"""<mc:AlternateContent><mc:Choice Requires="un2" xmlns:un2="{ReboundOnBranch}"><a/></mc:Choice></mc:AlternateContent>"""
+            + "</root>").ShouldHaveSingleItem();
+
+        skip.RequiredNamespaces.ShouldBe(
+            [ReboundOnBranch],
+            $"The root binds un2 to {AlsoUnknown}; the branch rebinds it, and the branch's "
+                + "binding is the one its own @Requires names.");
+        skip.UnresolvedPrefixes.ShouldBeEmpty();
+        skip.RequirementsFullyStated.ShouldBeTrue();
+    }
+
+    [Fact]
     public void Each_skip_carries_the_ignorable_union_as_it_stood_when_the_element_was_skipped()
     {
         // Two skips with a widening mc:Ignorable between them, which pins three things at once:

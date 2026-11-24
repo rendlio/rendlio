@@ -81,6 +81,32 @@ public sealed class AlternateContentTests
     }
 
     [Fact]
+    public void A_requires_value_separated_by_a_tab_still_names_two_prefixes()
+    {
+        // ECMA-376 Part 3 types @Requires as a whitespace-separated list, and
+        // AlternateContent.SplitRequires splits on all whitespace rather than on the space alone
+        // precisely so a tab-separated value names two prefixes. Nothing exercised that: every
+        // other multi-prefix value in this assembly is space-separated, so a split narrowed to
+        // ' ' — the obvious simplification, and the one the helper's own doc-comment warns
+        // about — passes the whole suite while reading this document as ONE prefix that binds to
+        // nothing. The branch would then lose, and content the engine is supposed to render
+        // would be dropped under W1029.
+        //
+        // The tab has to be written as a character reference. XML 1.0 §3.3.3 normalises a
+        // LITERAL tab in an attribute value to a space, so `Requires="x14ac<TAB>mc"` typed into
+        // a part never reaches this code as a tab at all; `&#9;` is appended to the normalised
+        // value as itself and does. Measured through XmlReader before this test was written.
+        Filtered filtered = Run(Wrap(
+            """<mc:Choice Requires="x14ac&#9;mc"><a>choice</a></mc:Choice><mc:Fallback><b>fallback</b></mc:Fallback>"""));
+
+        filtered.Text.ShouldBe(
+            "choice",
+            "Both prefixes are in the §2.3 understood set, so the Choice wins — unless the value "
+                + "was read as the single prefix \"x14ac\\tmc\", which binds to nothing.");
+        filtered.Skips.ShouldBe(0);
+    }
+
+    [Fact]
     public void The_first_satisfiable_choice_wins()
     {
         Filtered filtered = Run(Wrap(
