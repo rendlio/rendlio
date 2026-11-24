@@ -100,6 +100,51 @@ public static class AlternateContent
     public static XmlReader CreateReader(XmlReader inner, Action onSkipped) =>
         Create(inner, onSkipped);
 
+    /// <summary>
+    /// Wraps a reader in the §2.3 filter without recording anything, describing each element it
+    /// skips.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The same overload as <see cref="CreateReader(XmlReader, Action)"/> in every respect that
+    /// decides a branch — a caller chooses between them by whether the bare fact of a skip is
+    /// enough. It is not enough for a caller that has to say what a skip <em>cost</em>: the
+    /// content inside the element is content this engine does not read, and whether skipping it
+    /// leaves a measurement short depends on what the element asked for, which is not on the
+    /// wrapper but on the <c>mc:Choice</c> branches inside it and on the part's
+    /// <c>mc:Ignorable</c>. Neither survives the skip, and neither is reachable afterwards: the
+    /// filter has already read past the branches by the time the callback fires, and it is the
+    /// only thing that saw them.
+    /// </para>
+    /// <para>
+    /// <see cref="SkippedAlternateContent"/> therefore carries what the filter saw and nothing more.
+    /// It reports; it does not judge. FS-01 §2.3 states no rule about a skip whose requirements
+    /// the part itself declared ignorable, so no member here says whether a skip was harmless,
+    /// and a consumer that wants to treat one as harmless needs that rule written into §2.3
+    /// first.
+    /// </para>
+    /// </remarks>
+    /// <param name="inner">
+    /// The reader to wrap, from <see cref="GuardedXml.CreateReader(Stream, ResourceGovernor, string)"/>.
+    /// The filter takes ownership and disposes it.
+    /// </param>
+    /// <param name="onSkipped">
+    /// Invoked once per skipped <c>mc:AlternateContent</c> element, at the same point in the read
+    /// as <see cref="CreateReader(XmlReader, Action)"/>'s callback and on the same elements, with
+    /// what that element required. An exception thrown out of it propagates through
+    /// <see cref="XmlReader.Read"/>.
+    /// </param>
+    /// <returns>A reader in which <c>mc:AlternateContent</c> has already been resolved.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <example>
+    /// <code>
+    /// List&lt;SkippedAlternateContent&gt; skipped = [];
+    /// using XmlReader reader = AlternateContent.CreateReader(guarded, skipped.Add);
+    /// </code>
+    /// </example>
+    public static XmlReader CreateReader(XmlReader inner, Action<SkippedAlternateContent> onSkipped) =>
+        Create(inner, onSkipped);
+
     internal static AlternateContentReader Create(
         XmlReader inner,
         ReportBuilder report,
@@ -108,10 +153,22 @@ public static class AlternateContent
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(partName);
-        return new AlternateContentReader(inner, () => ReportSkipped(report, partName));
+
+        // The description is built and discarded on this path. Keeping one read loop is
+        // worth an allocation per W1029: the alternative is a filter that gathers on one side
+        // and not the other, which is a second code path through the branch selection — the
+        // thing this type exists to not have.
+        return new AlternateContentReader(inner, _ => ReportSkipped(report, partName));
     }
 
     internal static AlternateContentReader Create(XmlReader inner, Action onSkipped)
+    {
+        ArgumentNullException.ThrowIfNull(inner);
+        ArgumentNullException.ThrowIfNull(onSkipped);
+        return new AlternateContentReader(inner, _ => onSkipped());
+    }
+
+    internal static AlternateContentReader Create(XmlReader inner, Action<SkippedAlternateContent> onSkipped)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(onSkipped);
@@ -139,9 +196,7 @@ public static class AlternateContent
             return false;
         }
 
-        foreach (string prefix in requires.Split(
-            (char[]?)null,
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (string prefix in SplitRequires(requires))
         {
             string? resolved = resolve(prefix);
             if (resolved is null || !OoxmlNamespaces.Understood.Contains(resolved))
@@ -152,6 +207,23 @@ public static class AlternateContent
 
         return true;
     }
+
+    /// <summary>
+    /// The prefixes an <c>@Requires</c> value names. ECMA-376 Part 3 types the attribute as a
+    /// whitespace-separated list of prefixes.
+    /// </summary>
+    /// <param name="requires">The attribute value.</param>
+    /// <returns>The prefixes, in the order the value names them.</returns>
+    /// <remarks>
+    /// Shared by the branch selection and by the skip description so the two can never disagree
+    /// about what a value asked for — one splitting on spaces alone and the other on all
+    /// whitespace would differ on exactly the tab-separated value that would then be reported as
+    /// one unresolvable prefix.
+    /// </remarks>
+    internal static string[] SplitRequires(string requires) =>
+        requires.Split(
+            (char[]?)null,
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>
     /// The record FS-01 §2.3 asks for when an element has neither an understood
@@ -181,6 +253,56 @@ public static class AlternateContent
 }
 
 /// <summary>
+/// What an <c>mc:AlternateContent</c> element that FS-01 §2.3 skipped — no understood
+/// <c>mc:Choice</c>, no <c>mc:Fallback</c> — asked for, as the filter read it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A description, not a verdict. §2.3 says what is skipped and gives it W1029; it says nothing
+/// about whether a particular skip costs a consumer anything, so nothing here says so either. In
+/// particular, "every namespace in <see cref="RequiredNamespaces"/> is in
+/// <see cref="IgnorableNamespaces"/>" is a fact this record makes checkable and not a rule it
+/// applies — the producer's own statement that the content may be ignored is evidence for such a
+/// rule, and turning evidence into a rule is §2.3's to do.
+/// </para>
+/// <para>
+/// <strong>Read the three requirement members together.</strong> Each alone under-describes the
+/// element: a wrapper whose only branch named an undeclared prefix has an empty
+/// <see cref="RequiredNamespaces"/> and required something all the same, and one holding markup
+/// that is not an <c>mc:Choice</c> at all has no <c>@Requires</c> to read anywhere.
+/// </para>
+/// </remarks>
+/// <param name="RequiredNamespaces">
+/// The namespaces the skipped element's <c>mc:Choice</c> branches required — every prefix in
+/// every losing <c>@Requires</c>, resolved in the scope of the branch that named it — in the
+/// order they were read, without repeats. None of them is in
+/// <see cref="OoxmlNamespaces.Understood"/>, or the branch would have won.
+/// </param>
+/// <param name="UnresolvedPrefixes">
+/// Prefixes an <c>@Requires</c> named that no namespace declaration in scope binds, in the order
+/// they were read, without repeats. Schema-invalid markup, kept rather than passed over because a
+/// requirement that cannot be named as a namespace is still a requirement: silently omitting it
+/// would present the element as having asked for less than it did.
+/// </param>
+/// <param name="RequirementsFullyStated">
+/// Whether the two lists above are the whole of what the element asked for. False when the
+/// wrapper held a child that stated no requirement to read — an <c>mc:Choice</c> with no
+/// <c>@Requires</c> (FS-01 OPEN-16's shape), or a child element that is not an <c>mc:Choice</c>.
+/// Both are outside ECMA-376 Part 3's <c>Choice+ Fallback?</c> content model, and both would
+/// otherwise present as an element that required nothing.
+/// </param>
+/// <param name="IgnorableNamespaces">
+/// The part's <c>mc:Ignorable</c> union at this point in the read, ordinally ordered — the
+/// namespaces the producer declared a consumer may ignore. A snapshot: a later declaration
+/// widens the next skip's set and never this one's.
+/// </param>
+public sealed record SkippedAlternateContent(
+    IReadOnlyList<string> RequiredNamespaces,
+    IReadOnlyList<string> UnresolvedPrefixes,
+    bool RequirementsFullyStated,
+    IReadOnlyList<string> IgnorableNamespaces);
+
+/// <summary>
 /// The read-loop half of FS-01 §2.3. Splices the chosen branch into the stream and hides
 /// everything else about the <c>mc:AlternateContent</c> element.
 /// </summary>
@@ -197,13 +319,14 @@ internal sealed class AlternateContentReader : XmlReader
 
     /// <summary>
     /// What the filter does about an element it could not resolve. A delegate rather than a
-    /// <see cref="ReportBuilder"/> so the read loop is the same code on both sides of
-    /// <see cref="AlternateContent.CreateReader(XmlReader, Action)"/> — a caller with no compat
-    /// report changes what is recorded, never how the branch is chosen.
+    /// <see cref="ReportBuilder"/> so the read loop is the same code behind all three factories —
+    /// a caller with no compat report changes what is recorded, never how the branch is chosen,
+    /// and the two that want less than a <see cref="SkippedAlternateContent"/> discard it here
+    /// rather than making the loop build less.
     /// </summary>
-    private readonly Action _onSkipped;
+    private readonly Action<SkippedAlternateContent> _onSkipped;
 
-    internal AlternateContentReader(XmlReader inner, Action onSkipped)
+    internal AlternateContentReader(XmlReader inner, Action<SkippedAlternateContent> onSkipped)
     {
         _inner = inner;
         _onSkipped = onSkipped;
@@ -336,11 +459,20 @@ internal sealed class AlternateContentReader : XmlReader
     /// </summary>
     private void EnterOrSkip()
     {
+        // Per-wrapper scratch, and locals rather than fields on purpose. Nesting alone does not
+        // force it — a branch may hold an mc:AlternateContent of its own, but the inner one is
+        // entered by a later Read() and never from inside this call. A callback that read on
+        // from inside itself would re-enter, though, and a buffer on the reader would then be
+        // describing the wrong element.
+        List<string> required = [];
+        List<string> unresolved = [];
+        bool fullyStated = true;
+
         if (_inner.IsEmptyElement)
         {
             // <mc:AlternateContent/> — no Choice and no Fallback, which is the W1029 case with
-            // nothing to skip.
-            _onSkipped();
+            // nothing to skip, and so an element that asked for nothing.
+            _onSkipped(Skipped(required, unresolved, fullyStated));
             return;
         }
 
@@ -349,7 +481,7 @@ internal sealed class AlternateContentReader : XmlReader
         {
             if (_inner.NodeType == XmlNodeType.EndElement && _inner.Depth == wrapperDepth)
             {
-                _onSkipped();
+                _onSkipped(Skipped(required, unresolved, fullyStated));
                 return;
             }
 
@@ -372,8 +504,16 @@ internal sealed class AlternateContentReader : XmlReader
                 return;
             }
 
-            // A Choice whose requirements are not met, or foreign markup. Read past its
-            // subtree; the loop's end-element check then sees the wrapper's own end tag.
+            // A Choice whose requirements are not met, or foreign markup. What it asked for is
+            // read off it here, before the drain: @Requires is an attribute of this element and
+            // its prefixes resolve in this element's scope, and the reader is past both a moment
+            // later. Gathered on every losing branch, including in wrappers that go on to
+            // resolve — where the winner returns above and the gathering is discarded with the
+            // locals — because which of the two a wrapper is is not known until its end tag.
+            fullyStated &= GatherRequirement(required, unresolved);
+
+            // Read past its subtree; the loop's end-element check then sees the wrapper's own
+            // end tag.
             if (!_inner.IsEmptyElement)
             {
                 DrainTo(_inner.Depth);
@@ -383,8 +523,66 @@ internal sealed class AlternateContentReader : XmlReader
         // Unreachable for well-formed XML — an unterminated element is an XmlException from the
         // reader, not a silent EOF. Reported rather than ignored so the element is never
         // dropped without a trace.
-        _onSkipped();
+        _onSkipped(Skipped(required, unresolved, fullyStated));
     }
+
+    /// <summary>
+    /// Positioned on a child of an <c>mc:AlternateContent</c> that did not win: adds what it
+    /// required to <paramref name="required"/> or <paramref name="unresolved"/>.
+    /// </summary>
+    /// <param name="required">Resolved namespaces, appended to in document order.</param>
+    /// <param name="unresolved">Prefixes that bind to nothing, appended to in document order.</param>
+    /// <returns>Whether this child stated a requirement at all.</returns>
+    private bool GatherRequirement(List<string> required, List<string> unresolved)
+    {
+        // Not an mc:Choice, so there is no @Requires anywhere on it to read. mc:Fallback is not
+        // reachable here — it wins — so this is markup outside the Choice+ Fallback? content
+        // model, and content whose requirement is genuinely unknown rather than empty.
+        if (!IsMarkupCompatibility(AlternateContent.ChoiceElement))
+        {
+            return false;
+        }
+
+        string? requires = _inner.GetAttribute(AlternateContent.RequiresAttribute);
+        if (string.IsNullOrWhiteSpace(requires))
+        {
+            return false;
+        }
+
+        foreach (string prefix in AlternateContent.SplitRequires(requires))
+        {
+            string? resolved = _inner.LookupNamespace(prefix);
+            List<string> target = resolved is null ? unresolved : required;
+            string value = resolved ?? prefix;
+
+            // Two branches of one wrapper may require the same namespace, and a caller comparing
+            // this against mc:Ignorable is asking a set question.
+            if (!target.Contains(value, StringComparer.Ordinal))
+            {
+                target.Add(value);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Copies the gathered facts into the record the callback is handed.</summary>
+    /// <param name="required">Resolved namespaces, in document order.</param>
+    /// <param name="unresolved">Prefixes that bound to nothing, in document order.</param>
+    /// <param name="fullyStated">Whether every child stated a requirement.</param>
+    /// <returns>The description of this skipped element.</returns>
+    /// <remarks>
+    /// Copies rather than hands over the lists: the caller keeps whatever it is given, and a
+    /// consumer that cast one back to <see cref="List{T}"/> could otherwise edit the filter's own
+    /// working state. <c>mc:Ignorable</c> is ordered because it is accumulated in a
+    /// <see cref="HashSet{T}"/>, whose enumeration order is not a contract, and FS-00 §3 R4 makes
+    /// determinism one.
+    /// </remarks>
+    private SkippedAlternateContent Skipped(
+        List<string> required,
+        List<string> unresolved,
+        bool fullyStated) =>
+        new([.. required], [.. unresolved], fullyStated, [.. _ignorable.Order(StringComparer.Ordinal)]);
 
     private bool IsWinningBranch()
     {

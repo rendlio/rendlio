@@ -88,11 +88,23 @@ unreachable for a conforming file; closing it would mean buffering the Fallback 
 giving up streaming (FS-01 §3).
 
 `tests/Rendlio.Ooxml.Tests/AlternateContentReportFreeTests.cs` covers §2.3's report-free form —
-`AlternateContent.CreateReader(XmlReader, Action)`, for a caller that produces no compat report at
-all. Nothing this fixture exercises takes it, and that is the point: it has no CLI-observable
-behaviour, so what those tests assert is the equivalence instead — the same documents through both
-overloads, element for element and skip for skip, so a future fork of the resolution reddens rather
-than quietly measuring a workbook the engine reads differently.
+`AlternateContent.CreateReader(XmlReader, Action)` and its describing twin
+`AlternateContent.CreateReader(XmlReader, Action<SkippedAlternateContent>)`, for a caller that
+produces no compat report at all. Nothing this fixture exercises takes either, and that is the
+point: they have no CLI-observable behaviour, so what those tests assert is the equivalence
+instead — the same documents through all three overloads, element for element and skip for skip, so
+a future fork of the resolution reddens rather than quietly measuring a workbook the engine reads
+differently.
+
+What the describing overload adds is asserted beside that equivalence rather than through this
+fixture, because it is about an element this fixture has exactly one of and needs several shapes
+of: what the skipped element required, resolved; a `@Requires` prefix nothing in scope binds; the
+two shapes in which a branch states no requirement at all (no `@Requires`, and a child that is not
+an `mc:Choice`); and the part's `mc:Ignorable` union, snapshotted where the element was rather than
+where the part ended. Child 2 above is the record's ordinary shape — one `mc:Choice` requiring
+`http://example.invalid/not-understood`, in a part whose `mc:Ignorable` names `x14ac` and so does
+*not* cover what was skipped — and it stays in the equivalence walk, which is the assertion this
+fixture's bytes are needed for.
 
 ## Expectation once the pipeline lands
 

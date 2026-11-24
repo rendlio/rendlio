@@ -22,6 +22,17 @@ public sealed class AlternateContentReportFreeTests
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Unknown = "http://example.invalid/not-understood";
 
+    /// <summary>
+    /// A second unsatisfiable namespace, so a question about a <em>set</em> of requirements has
+    /// two members to be a set of. Ordinally before <see cref="Unknown"/> and declared after it,
+    /// which is what lets an assertion tell document order from sorted order.
+    /// </summary>
+    private const string AlsoUnknown = "http://example.invalid/also-not-understood";
+
+    /// <summary>A root declaring both unsatisfiable namespaces, open.</summary>
+    private const string RootOpen =
+        $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:un="{Unknown}" xmlns:un2="{AlsoUnknown}">""";
+
     /// <summary>What one pass through a filter saw.</summary>
     /// <param name="Elements">Each element's local name and the depth it arrived at.</param>
     /// <param name="Text">Every text node, concatenated.</param>
@@ -231,6 +242,186 @@ public sealed class AlternateContentReportFreeTests
         guarded.ReadState.ShouldBe(ReadState.Closed, "The overload documents that it takes ownership.");
     }
 
+    [Theory]
+    [MemberData(nameof(Documents))]
+    public void The_describing_overload_resolves_exactly_as_the_bare_one_does(string xml)
+    {
+        // Carrying what a skip required must not change which branch is taken or where the
+        // callback lands, or the two report-free forms measure different workbooks — the same
+        // property the theory above holds the report-free side to against the reporting one.
+        Walk bare = ReportFree(xml);
+        Walk describing = Describing(xml);
+
+        describing.Elements.ShouldBe(bare.Elements, xml);
+        describing.Text.ShouldBe(bare.Text, xml);
+        describing.Ignorable.ShouldBe(bare.Ignorable, xml);
+        describing.Skips.ShouldBe(
+            bare.Skips,
+            "The describing callback fires on a different set of elements from the bare one, so "
+                + "one of the two report-free forms is counting a skip the other does not see.");
+    }
+
+    [Fact]
+    public void The_record_names_the_namespaces_the_skipped_elements_losing_choices_required()
+    {
+        SkippedAlternateContent skip = SkippedElements(RootOpen + """
+            <mc:AlternateContent>
+              <mc:Choice Requires="un un2"><a/></mc:Choice>
+              <mc:Choice Requires="un2"><b/></mc:Choice>
+            </mc:AlternateContent>
+            """ + "</root>").ShouldHaveSingleItem();
+
+        // Both branches, not just the first: the element is skipped because EVERY branch failed,
+        // so what it required is the union and a reading that stopped at the first one would
+        // under-describe every multi-branch wrapper.
+        //
+        // Document order rather than sorted, and no repeat of un2 across the two branches. The
+        // two namespaces are chosen so those are different answers: AlsoUnknown sorts first and
+        // is declared and required second.
+        skip.RequiredNamespaces.ShouldBe([Unknown, AlsoUnknown]);
+        skip.UnresolvedPrefixes.ShouldBeEmpty();
+        skip.RequirementsFullyStated.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_requires_prefix_that_binds_to_nothing_is_reported_rather_than_passed_over()
+    {
+        SkippedAlternateContent skip = SkippedElements(RootOpen
+            + """<mc:AlternateContent><mc:Choice Requires="un ghost"><a/></mc:Choice></mc:AlternateContent>"""
+            + "</root>").ShouldHaveSingleItem();
+
+        // A prefix no declaration in scope binds has no namespace to name, and leaving it out of
+        // the record would present this element as having required `un` alone — which a consumer
+        // asking "was everything this element needed declared ignorable?" could then answer yes
+        // to, over content whose requirement nobody knows.
+        skip.RequiredNamespaces.ShouldBe([Unknown]);
+        skip.UnresolvedPrefixes.ShouldBe(["ghost"]);
+
+        // Still fully stated: the element said what it needed, and this reader could not resolve
+        // it. That is a different fact from the element having said nothing.
+        skip.RequirementsFullyStated.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_choice_with_no_requires_leaves_the_requirements_not_fully_stated()
+    {
+        // Two branches, the stating one second, because a record that assigned rather than
+        // accumulated this flag would be corrected by the branch that follows and would report a
+        // wrapper nobody can describe as one that asked only for `un`.
+        SkippedAlternateContent skip = SkippedElements(RootOpen + """
+            <mc:AlternateContent>
+              <mc:Choice><a/></mc:Choice>
+              <mc:Choice Requires="un"><b/></mc:Choice>
+            </mc:AlternateContent>
+            """ + "</root>").ShouldHaveSingleItem();
+
+        skip.RequiredNamespaces.ShouldBe([Unknown]);
+        skip.RequirementsFullyStated.ShouldBeFalse(
+            "An mc:Choice with no @Requires states no requirement to read (FS-01 OPEN-16), so "
+                + "the namespaces beside it are not the whole of what was skipped.");
+    }
+
+    [Fact]
+    public void A_child_that_is_not_a_choice_leaves_the_requirements_not_fully_stated()
+    {
+        // Same accumulation question, over the other shape ECMA-376 Part 3's Choice+ Fallback?
+        // content model excludes: a child there is no @Requires to read anywhere on.
+        SkippedAlternateContent skip = SkippedElements(RootOpen + """
+            <mc:AlternateContent>
+              <foreign>content</foreign>
+              <mc:Choice Requires="un"><b/></mc:Choice>
+            </mc:AlternateContent>
+            """ + "</root>").ShouldHaveSingleItem();
+
+        skip.RequiredNamespaces.ShouldBe([Unknown]);
+        skip.RequirementsFullyStated.ShouldBeFalse(
+            "Markup that is not an mc:Choice was skipped with the wrapper, and nothing on it "
+                + "says what it needed.");
+    }
+
+    [Fact]
+    public void An_empty_wrapper_is_skipped_having_required_nothing()
+    {
+        SkippedAlternateContent skip = SkippedElements(RootOpen + "<mc:AlternateContent/></root>")
+            .ShouldHaveSingleItem();
+
+        // The one skip that genuinely cost nothing, and it has to be distinguishable from the
+        // ones above by the record alone: no content was inside it to need anything.
+        skip.RequiredNamespaces.ShouldBeEmpty();
+        skip.UnresolvedPrefixes.ShouldBeEmpty();
+        skip.RequirementsFullyStated.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Each_skip_carries_the_ignorable_union_as_it_stood_when_the_element_was_skipped()
+    {
+        // Two skips with a widening mc:Ignorable between them, which pins three things at once:
+        // that the set is a snapshot rather than a live view of the filter's own, that it is
+        // ordered rather than a hash set's enumeration (FS-00 §3 R4), and — because the first
+        // skip does NOT see the second declaration — that the callback fires where the element
+        // is and not at the end of the part.
+        List<SkippedAlternateContent> skips = SkippedElements(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:un="{Unknown}" xmlns:un2="{AlsoUnknown}" mc:Ignorable="un">"""
+            + """<mc:AlternateContent><mc:Choice Requires="un"><a/></mc:Choice></mc:AlternateContent>"""
+            + """<wider mc:Ignorable="un2">"""
+            + """<mc:AlternateContent><mc:Choice Requires="un"><b/></mc:Choice></mc:AlternateContent>"""
+            + "</wider></root>");
+
+        skips.Count.ShouldBe(2);
+        skips[0].IgnorableNamespaces.ShouldBe([Unknown]);
+
+        // Ordinal, so AlsoUnknown comes first — it was declared ignorable second, so insertion
+        // order and sorted order are different answers here.
+        skips[1].IgnorableNamespaces.ShouldBe([AlsoUnknown, Unknown]);
+    }
+
+    [Fact]
+    public void The_describing_factory_rejects_null_arguments()
+    {
+        using var stream = new MemoryStream("<a/>"u8.ToArray());
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using XmlReader inner = GuardedXml.CreateReader(stream, governor, "part.xml");
+
+        Should.Throw<ArgumentNullException>(
+                () => AlternateContent.CreateReader(null!, static (SkippedAlternateContent _) => { }))
+            .ParamName.ShouldBe("inner");
+        Should.Throw<ArgumentNullException>(
+                () => AlternateContent.CreateReader(inner, (Action<SkippedAlternateContent>)null!))
+            .ParamName.ShouldBe("onSkipped");
+    }
+
+    [Fact]
+    public void No_compat_report_type_hides_in_the_describing_overload_or_in_what_it_hands_over()
+    {
+        // The same guarantee as the two above, over the overload whose callback carries a
+        // payload — which is the shape they warned about. A payload is where "while you are
+        // here, hand the caller what you would have recorded" actually lands.
+        MethodInfo describing = Overload(typeof(XmlReader), typeof(Action<SkippedAlternateContent>));
+
+        SignatureTypes(describing).ShouldBe(
+            [typeof(XmlReader), typeof(Action<SkippedAlternateContent>), typeof(SkippedAlternateContent), typeof(XmlReader)]);
+        SignatureTypes(describing).ShouldNotContain(
+            type => type.Assembly.GetName().Name == "Rendlio.Report",
+            "The describing overload's signature reaches a compat-report type.");
+
+        // And one level past the signature, because the payload is this project's own type: a
+        // member added to it typed ReportBuilder presents a signature whose every type is
+        // Rendlio.Ooxml's or the runtime's, and puts the reference in the consumer that reads it.
+        IReadOnlyList<Type> payload =
+        [
+            .. typeof(SkippedAlternateContent)
+                .GetProperties()
+                .SelectMany(property => Unwrap(property.PropertyType)),
+        ];
+
+        payload.ShouldNotBeEmpty("A walk over no property cannot fail the assertion below.");
+        payload.ShouldNotContain(
+            type => type.Assembly.GetName().Name == "Rendlio.Report",
+            "SkippedAlternateContent names a compat-report type. A caller that reads it takes a "
+                + "Rendlio.Report assembly reference with it, which is the one thing the "
+                + "report-free overloads exist to avoid.");
+    }
+
     /// <summary>
     /// Every type <paramref name="method"/>'s signature names — parameters and return — each one
     /// unwrapped through its generic arguments and element types rather than read at face value.
@@ -293,6 +484,40 @@ public sealed class AlternateContentReportFreeTests
                 warning.Code,
                 ParseWarnings.AlternateContentSkipped,
                 StringComparison.Ordinal)));
+    }
+
+    /// <summary>The same walk through the overload whose callback describes each skip.</summary>
+    private static Walk Describing(string xml)
+    {
+        int skips = 0;
+
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using XmlReader guarded = GuardedXml.CreateReader(stream, governor, "part.xml");
+        using AlternateContentReader filtered =
+            AlternateContent.Create(guarded, (SkippedAlternateContent _) => skips++);
+
+        (IReadOnlyList<string> elements, string text, IReadOnlyList<string> ignorable) = Drain(filtered);
+
+        return new Walk(elements, text, ignorable, skips);
+    }
+
+    /// <summary>Every element <paramref name="xml"/> has skipped, in the order the filter reported them.</summary>
+    private static List<SkippedAlternateContent> SkippedElements(string xml)
+    {
+        List<SkippedAlternateContent> skipped = [];
+
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using XmlReader guarded = GuardedXml.CreateReader(stream, governor, "part.xml");
+        using XmlReader filtered = AlternateContent.CreateReader(guarded, skipped.Add);
+
+        while (filtered.Read())
+        {
+            // The part is read to the end; what is collected is the callbacks, not the nodes.
+        }
+
+        return skipped;
     }
 
     private static Walk ReportFree(string xml)
