@@ -650,6 +650,43 @@ public sealed class WorkbookProbeTests
     }
 
     [Fact]
+    public void A_chart_frame_on_a_sheet_that_printed_no_page_is_no_region_rather_than_a_refusal()
+    {
+        // The row above is the refusal, and this is the one case it does not cover. A sheet the
+        // document never printed answers Found with an empty page list — the geometry half's own
+        // contract for a sheet FS-10's selection excluded or FS-03 §4.2 emitted no page for — and a
+        // provider that derives its grid from the pages it printed hands back an empty grid with
+        // it, which puts EVERY anchor on that sheet past the metrics. Refusing there would discard
+        // the other sheet's regions too, this source being never partially available, under a
+        // diagnostic that sends the reader to the grid instead of to a sheet nobody printed.
+        //
+        // Not a contrived shape: FS-03 §4.2 clause (e) — "(M1S) a drawing anchor rectangle (FS-05)
+        // intersects it" — is a documented no-op in `PrintRegions`, so a worksheet whose only
+        // content is an embedded chart has no significant cell and emits zero pages (W3021) while
+        // the workbook half still reads its frame off the drawing relationship.
+        RegionSourceOutcome outcome = new WorkbookProbeSource(
+            new StubReader(new WorkbookProbeSet(
+                [new ChartFrame("Chartless", new AnchorCell(3, 0.0, 4, 0.0), new AnchorCell(5, 0.0, 6, 0.0), null, null)],
+                [new CfRange(Sheet, new CellBox(1, 1, 2, 1))])),
+            new PerSheetGeometry(new Dictionary<string, SheetProbeGeometry>(StringComparer.Ordinal)
+            {
+                // Chart frames before CF ranges in first-mention order, so the sheet with no pages
+                // is the FIRST one visited — which is what made the old refusal reach the second.
+                ["Chartless"] = new SheetProbeGeometry(new SheetProbeGrid([], []), []),
+                [Sheet] = new SheetProbeGeometry(Grid, Pages),
+            })).Collect();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        // The frame contributes nothing — it is on no page of the document — and `Dups`'s A1:A2 is
+        // still mapped, which is the half the refusal used to take with it.
+        outcome.Regions.Select(region => (region.Kind, region.Bounds)).ShouldBe(
+        [
+            (RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 30.0)),
+        ]);
+    }
+
+    [Fact]
     public void The_geometry_half_is_asked_once_per_sheet_the_probe_has_something_on()
     {
         var geometry = new StubGeometry(new SheetProbeGeometry(Grid, Pages));

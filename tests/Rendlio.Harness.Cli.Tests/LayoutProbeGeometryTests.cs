@@ -239,20 +239,7 @@ public sealed class LayoutProbeGeometryTests
         // WorkbookProbeSource is never partially available.
         (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
 
-        var selected = new RenderOptions(
-            deterministic: true,
-            referenceDateTime: new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            culture: CultureSpec.EnUs,
-            inputFileName: "input.xlsx",
-            sheets: ["a sheet this workbook does not have"]);
-
-        SheetGeometryOutcome outcome = new LayoutProbeGeometry(
-            model,
-            selected,
-            styles,
-            new FontResolverOptions(),
-            ResourceLimits.Defaults,
-            CfReferenceDate.DeterministicReferenceDate).For(CfSheet);
+        SheetGeometryOutcome outcome = Unprinted(model, styles).For(CfSheet);
 
         outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
         outcome.Geometry.ShouldNotBeNull().Pages.ShouldBeEmpty();
@@ -260,6 +247,84 @@ public sealed class LayoutProbeGeometryTests
         // The control: the same sheet under the same options with no selection DOES print, so the
         // empty list above is FS-10's filter and not a probe that stopped working.
         Geometry(model, styles).For(CfSheet).Geometry.ShouldNotBeNull().Pages.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void A_chart_frame_on_a_never_printed_sheet_does_not_void_the_workbook()
+    {
+        // The consumer half of the row above, and the reason that row's Found is the right answer
+        // rather than a technicality. A sheet with no pages composes an EMPTY grid — Compose derives
+        // the grids from the pages — so every drawing anchor on it is past the metrics. A chart arm
+        // that refused over one would discard every region in the workbook, because the source is
+        // never partially available, under a diagnostic naming the grid instead of the sheet nobody
+        // printed. FS-03 §4.2 clause (e) is a documented no-op in PrintRegions, so a worksheet whose
+        // only content is a chart is exactly this shape.
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
+
+        // Anchored far past any grid this workbook can produce, so nothing places it either way and
+        // the two arms below differ only in whether the sheet printed.
+        var frame = new ChartFrame(
+            CfSheet,
+            new AnchorCell(200, 0.0, 5_000, 0.0),
+            new AnchorCell(204, 0.0, 5_010, 0.0),
+            null,
+            null);
+
+        RegionSourceOutcome unprinted = RegionSources.WorkbookProbes(
+            new StubReader(new WorkbookProbeSet([frame], [])),
+            Unprinted(model, styles)).Collect();
+
+        unprinted.Available.ShouldBeTrue(unprinted.UnavailableReason);
+        unprinted.Regions.ShouldBeEmpty();
+
+        // The control, and what keeps OPEN-27 where it was: the same frame on the same sheet when
+        // the document DOES print it is still refused, because there a page exists that the frame is
+        // missing from and no clip could say where on it the chart belongs.
+        RegionSourceOutcome printed = RegionSources.WorkbookProbes(
+            new StubReader(new WorkbookProbeSet([frame], [])),
+            Geometry(model, styles)).Collect();
+
+        printed.Available.ShouldBeFalse();
+        printed.UnavailableReason.ShouldNotBeNull().ShouldContain("chart frame anchored at r5000c200");
+    }
+
+    [Fact]
+    public void A_workbook_past_an_fs12_cap_is_refused_for_every_sheet_and_names_the_cap()
+    {
+        // FS-12 §5's layout-stage caps are charged to a probe by the same code that charges a
+        // conversion, so a workbook the engine refuses is a workbook this refuses. MaxGridEntries is
+        // the reachable one on a small fixture: GridBudget commits a sheet's rows x columns before
+        // its first grid, so one entry is under any sheet this tree holds.
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
+
+        var capped = new LayoutProbeGeometry(
+            model,
+            Options,
+            styles,
+            new FontResolverOptions(),
+            ResourceLimits.Defaults with { MaxGridEntries = 1L },
+            CfReferenceDate.DeterministicReferenceDate);
+
+        SheetGeometryOutcome held = capped.For(CfSheet);
+
+        held.Available.ShouldBeFalse();
+        held.Geometry.ShouldBeNull();
+        held.UnavailableReason.ShouldNotBeNull().ShouldContain("FS-12 §5 layout-stage cap");
+        held.UnavailableReason.ShouldContain("no sheet of it has grid metrics or pages");
+
+        // Every sheet, not the sheets that would have printed: the cap fired during pagination, so
+        // which those are is not known. A sheet the model does not hold takes the refusal too — the
+        // cap outranks the halves-disagree arm, which would otherwise blame the workbook reader for
+        // a workbook that was never paginated.
+        SheetGeometryOutcome unknown = capped.For("Invented");
+
+        unknown.Available.ShouldBeFalse();
+        unknown.UnavailableReason.ShouldBe(held.UnavailableReason);
+        unknown.UnavailableReason.ShouldNotBeNull().ShouldNotContain("the two halves disagree");
+
+        // The control: the same workbook under the registry's own defaults paginates, so the refusal
+        // above is the cap and not a probe that cannot run at all.
+        Geometry(model, styles).For(CfSheet).Available.ShouldBeTrue();
     }
 
     [Fact]
@@ -345,6 +410,29 @@ public sealed class LayoutProbeGeometryTests
     private static LayoutProbeGeometry Geometry(WorkbookModel model, StyleTable styles) => new(
         model,
         Options,
+        styles,
+        new FontResolverOptions(),
+        ResourceLimits.Defaults,
+        CfReferenceDate.DeterministicReferenceDate);
+
+    /// <summary>The adapter over one workbook that FS-10's selection leaves entirely unprinted.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="styles">Its style table.</param>
+    /// <returns>The adapter, whose every sheet answers Found with no pages.</returns>
+    /// <remarks>
+    /// <see cref="Options"/> with a <c>sheets</c> filter naming a sheet the workbook does not have.
+    /// FS-03 §4.2's own route to the same state — a sheet with no significant cell — needs a fixture
+    /// this tree does not hold (clause (e), the drawing anchor, is the case that reaches it and is a
+    /// documented no-op), and the two arrive at the same empty page list.
+    /// </remarks>
+    private static LayoutProbeGeometry Unprinted(WorkbookModel model, StyleTable styles) => new(
+        model,
+        new RenderOptions(
+            deterministic: true,
+            referenceDateTime: new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            culture: CultureSpec.EnUs,
+            inputFileName: "input.xlsx",
+            sheets: ["a sheet this workbook does not have"]),
         styles,
         new FontResolverOptions(),
         ResourceLimits.Defaults,
@@ -492,15 +580,23 @@ public sealed class LayoutProbeGeometryTests
         HarnessRepoPaths.Root,
         relativePath.Replace('/', Path.DirectorySeparatorChar));
 
-    /// <summary>A workbook half that answers with the ranges it was given.</summary>
-    /// <param name="ranges">The CF ranges.</param>
+    /// <summary>A workbook half that answers with the set it was given.</summary>
+    /// <param name="set">The chart frames and CF ranges.</param>
     /// <remarks>
-    /// For the two rows whose subject is a rectangle no committed workbook states — a page's own
-    /// body slice. The real reader is exercised by the end-to-end row above and by
-    /// <c>WorkbookProbeReaderTests</c>; what is stubbed here is the input, never the geometry.
+    /// For the rows whose subject is a rectangle no committed workbook states — a page's own body
+    /// slice, and a chart frame on a sheet the tree has no chart-only fixture for. The real reader
+    /// is exercised by the end-to-end row above and by <c>WorkbookProbeReaderTests</c>; what is
+    /// stubbed here is the input, never the geometry.
     /// </remarks>
-    private sealed class StubReader(params CfRange[] ranges) : IWorkbookProbeReader
+    private sealed class StubReader(WorkbookProbeSet set) : IWorkbookProbeReader
     {
+        /// <summary>The CF-only shape the rows over a body slice want.</summary>
+        /// <param name="ranges">The CF ranges.</param>
+        internal StubReader(params CfRange[] ranges)
+            : this(new WorkbookProbeSet([], ranges))
+        {
+        }
+
         /// <inheritdoc/>
         public string Describe => "a stated probe set";
 
@@ -509,7 +605,7 @@ public sealed class LayoutProbeGeometryTests
         {
             ct.ThrowIfCancellationRequested();
 
-            return WorkbookProbeOutcome.Found(new WorkbookProbeSet([], ranges));
+            return WorkbookProbeOutcome.Found(set);
         }
     }
 }

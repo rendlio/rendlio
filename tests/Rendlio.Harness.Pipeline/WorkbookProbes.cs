@@ -841,6 +841,14 @@ internal static class WorkbookProbeMapping
 /// place and dropped the ones it could not would report a measured empty set for the sheets it
 /// dropped, which is the one thing <see cref="RegionSourceOutcome"/> exists to make impossible. So
 /// the first sheet that cannot be placed makes the whole source unavailable.</para>
+/// <para><strong>A sheet that printed no page is not that case</strong>, and the distinction is the
+/// whole reason <see cref="SheetGeometryOutcome"/> separates the two. Such a sheet's geometry is
+/// <em>found</em> with an empty <see cref="SheetProbeGeometry.Pages"/> — the geometry half's stated
+/// answer for a sheet FS-10's selection excluded or FS-03 §4.2 emitted no page for — so no
+/// rectangle on it is on any page of the document, and contributing none is a measurement rather
+/// than a drop. Both arms below take that reading where they meet it: a provider that derives its
+/// grid from the pages it printed answers such a sheet with an empty grid too, which would
+/// otherwise put every anchor and every range on the sheet past the metrics.</para>
 /// </remarks>
 internal sealed class WorkbookProbeSource : IRegionSource
 {
@@ -923,6 +931,30 @@ internal sealed class WorkbookProbeSource : IRegionSource
 
                 if (rect is not { } chart)
                 {
+                    if (placed.Pages.Count == 0)
+                    {
+                        // A sheet the document never printed has no page for the frame to be
+                        // missing from, and its grid is empty — which puts every anchor past the
+                        // metrics. Refusing there would discard every region on every OTHER sheet
+                        // of the workbook over a frame that appears nowhere in the document, which
+                        // is the opposite of what the geometry half composes an empty page list
+                        // for. No region and no diagnostic, exactly as the CF arm below answers a
+                        // range beginning past the grid: this is a measurement about the document.
+                        //
+                        // Ordinary input, not a hostile shape: FS-03 §4.2 clause (e) — a drawing
+                        // anchor makes a cell significant — is (M1S) and `PrintRegions` implements
+                        // it as a documented no-op, so a worksheet whose only content is an
+                        // embedded chart has no significant cell, emits zero pages and W3021,
+                        // while the workbook half still finds its frame through the drawing
+                        // relationship.
+                        //
+                        // OPEN-27 is unnarrowed by this. A frame the metrics of a sheet that DID
+                        // print do not reach is still refused below, because there a page exists
+                        // that the frame is missing from and no clip could say where on it the
+                        // chart belongs.
+                        continue;
+                    }
+
                     return RegionSourceOutcome.Unavailable(Outside(
                         sheet,
                         "the chart frame anchored at "
