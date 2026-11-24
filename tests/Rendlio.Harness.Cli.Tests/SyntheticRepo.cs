@@ -175,6 +175,17 @@ internal sealed class SyntheticRepo : IDisposable
                 TestCorpus.Hash([2])).ToJson());
     }
 
+    /// <summary>Replaces the copied registry with a document the loader cannot parse.</summary>
+    /// <remarks>
+    /// An unterminated flow mapping, which is a <c>YamlException</c> and so <c>GEN001</c>'s
+    /// sibling <c>GEN002</c> — a registry that is present and will not read, rather than one
+    /// that is absent. The distinction matters to the arm under test only in the finding text,
+    /// and this is the half an operator is likelier to produce by hand.
+    /// </remarks>
+    internal void BreakRegistry() => Write(
+        Path.Combine(Root, "spec", "features.yaml"),
+        "version: 1\nfeatures:\n  - { id: F-NUM-locale, area: NUM\n");
+
     /// <summary>Writes this repository's <c>tools/competitors.lock.json</c>.</summary>
     /// <param name="json">The manifest's text.</param>
     /// <remarks>

@@ -276,7 +276,6 @@ public sealed class HonestFlaggingTests
 
         aggregate.Files.ShouldBe(3);
         aggregate.Pass.ShouldBe(2);
-        aggregate.Clean.ShouldBeFalse();
         aggregate.Pct.ShouldNotBeNull().ShouldBe(200.0 / 3, 1e-9);
     }
 
@@ -289,9 +288,20 @@ public sealed class HonestFlaggingTests
         HonestFlaggingAggregate.Empty.Pct.ShouldBeNull();
         HonestFlaggingAggregate.Of([Result("PUB-0001", [], passes: true)]).Pct.ShouldBeNull();
 
-        // And it is still "clean": nothing failed. The two questions are separate, which is why the
-        // verb prints the failures beside the percentage rather than instead of it.
-        HonestFlaggingAggregate.Empty.Clean.ShouldBeTrue();
+        // And the percentage is not the verdict: this file FAILS — the ofl-only clause is stated
+        // without reference to O(f) — and still contributes nothing to a population §8's
+        // corpus-level sentence defines as "files with non-empty O(f)". The two questions are
+        // separate, which is why the verb prints the failures beside the percentage rather than
+        // instead of it.
+        HonestFlaggingResult failedAndUncounted = HonestFlagging.Evaluate(
+            "PUB-0002",
+            [],
+            new CompatReportFacts([], [], ["Aptos Narrow"]),
+            HonestFlagging.SubstitutionProfile);
+
+        failedAndUncounted.Passed.ShouldBeFalse();
+        failedAndUncounted.Counted.ShouldBeFalse();
+        HonestFlaggingAggregate.Of([failedAndUncounted]).Pct.ShouldBeNull();
     }
 
     [Fact]
@@ -300,7 +310,7 @@ public sealed class HonestFlaggingTests
         var aggregate = HonestFlaggingAggregate.Of(
             [Result("PUB-0001", ["F-B-late"], passes: true), Result("PUB-0002", ["F-C-out"], passes: true)]);
 
-        aggregate.Clean.ShouldBeTrue();
+        aggregate.Pass.ShouldBe(aggregate.Files);
         aggregate.Pct.ShouldNotBeNull().ShouldBe(100.0, 1e-9);
         aggregate.Pct!.Value.ToString("0.0", CultureInfo.InvariantCulture).ShouldBe("100.0");
     }

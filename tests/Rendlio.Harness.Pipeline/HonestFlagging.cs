@@ -74,9 +74,6 @@ internal sealed record HonestFlaggingAggregate(int Files, int Pass)
     /// </remarks>
     internal double? Pct => Files == 0 ? null : 100.0 * Pass / Files;
 
-    /// <summary>Whether RUBRIC §8's corpus-level requirement is met — 100 % of the population.</summary>
-    internal bool Clean => Pass == Files;
-
     /// <summary>Composes the aggregate over one run's per-file results.</summary>
     /// <param name="results">Every file the run evaluated, in run order.</param>
     /// <returns>The aggregate.</returns>

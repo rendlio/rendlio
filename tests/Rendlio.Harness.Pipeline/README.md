@@ -854,16 +854,17 @@ project owns the rule, and the verb owns the two inputs the rule cannot fetch fo
   substitution that left no trace in the report at all is invisible to every reader of that report,
   and the row says so.
 
-`CompatReportFacts` is the reader under it, and it is the **third** shared reader this project owns
-(§6): `RendlioSheetsCliAdapter` used to parse `fonts.substitutions` inline for step 5e, and now
-delegates, so one parser answers both RUBRIC rules. It reads three lists and not FS-09 §2's whole
-shape — the compat report is the engine's public contract and `schemas/compat-report.v1.schema.json`
-is its source of truth, so a second full model here would be a second declaration of a schema this
-project does not own. `Read` answers **null** for a document that will not parse and
-`CompatReportFacts.Empty` for one that declared nothing, for the reason above. `FeatureStatuses`
-holds FS-09 §3's four tokens as data, because the enum that names them lives in `src/Rendlio.Report`
-and §4 forbids the edge; `tests/Rendlio.Harness.Cli.Tests/HonestFlaggingFixtureTests` is where the
-four are held against both that enum and FS-09 §3's own table.
+`CompatReportFacts` is the reader under it, and it is the **fourth** shared reader this project owns
+(§6, which counts `HarnessRepoPaths` third): `RendlioSheetsCliAdapter` used to parse
+`fonts.substitutions` inline for step 5e, and now delegates, so one parser answers both RUBRIC
+rules. It reads three lists and not FS-09 §2's whole shape — the compat report is the engine's
+public contract and `schemas/compat-report.v1.schema.json` is its source of truth, so a second full
+model here would be a second declaration of a schema this project does not own. `Read` answers
+**null** for a document that will not parse and `CompatReportFacts.Empty` for one that declared
+nothing, for the reason above. `FeatureStatuses` holds FS-09 §3's four tokens as data, because the
+enum that names them lives in `src/Rendlio.Report` and §4 forbids the edge;
+`tests/Rendlio.Harness.Cli.Tests/HonestFlaggingFixtureTests` is where the four are held against
+both that enum and FS-09 §3's own table.
 
 ## 17. Definition of done for a change here
 

@@ -39,6 +39,19 @@ public sealed class ScoreVerbTests
     /// </remarks>
     private const string StretchTag = "F-CHT-area";
 
+    /// <summary>
+    /// A tag no registry entry declares, and so one with no milestone at all — FS-13 §1.3 rule 3's
+    /// subject, and the input RUBRIC §8 cannot do without.
+    /// </summary>
+    /// <remarks>
+    /// <c>BOGUS</c> is not one of the areas <c>RegistryAreas.FeatureIdReference()</c> alternates
+    /// over, so this literal is invisible to REG001's reference scan and needs no
+    /// <c>registry:ignore</c> line — which <c>docs/FEATURE-REGISTRY-TOOLING.md</c> §6.4 tells
+    /// reviewers to read as a red flag in a <c>.cs</c> file anyway. Same literal, same reason, as
+    /// <see cref="ConfidentialIsolationTests"/>' use of it against <c>coverage</c>.
+    /// </remarks>
+    private const string BogusTag = "F-BOGUS-nope";
+
     // The two committed pairs this suite borrows two PDFs from are named on SyntheticRepo, which
     // copies them: this project compiles three of tests/Rendlio.Harness's files in and takes no
     // ProjectReference to it (see the csproj), so HarnessPairs is not reachable and the names are
@@ -383,6 +396,65 @@ public sealed class ScoreVerbTests
         stdout.ShouldContain(Id + " band A, §8 not tested");
         stdout.ShouldContain("no scored file carries a tag beyond " + Release);
         stdout.ShouldContain("  " + Id + " not tested: the run produced no compat report");
+    }
+
+    [Fact]
+    public async Task A_tag_no_registry_entry_declares_stops_the_run_rather_than_shrinking_the_obligation()
+    {
+        // FS-13 §3.1's amendment, end to end. The tag has no milestone, so it can be neither inside
+        // O(f) nor outside it — and a run that passed over it would let one typo in a sidecar delete
+        // a file's whole obligation while the verdict still read clean. Note what this file's lines
+        // do NOT say: no HRN012, no §8 clause on the verdict line, and no percentage. Nothing about
+        // this file was judged under §8; the run fails because the input to §8 was unreadable.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, BogusTag);
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        stderr.ShouldContain(
+            "HRN006: Feature tag " + BogusTag + " in " + Id + " not present in spec/features.yaml");
+        stderr.ShouldContain(
+            "  RUBRIC §8 needs its milestone to decide whether " + Id + "'s report had to flag it.");
+
+        stderr.ShouldNotContain("HRN012");
+
+        // The band line's §8 clause is absent, read from both sides: the em dash follows the band
+        // directly, and none of the three clause forms — ", §8 pass", ", §8 fail", ", §8 not
+        // tested" — can be there, since all three open with that comma. The run-level line still
+        // names §8, because it is that block's own heading, and it reports an empty counted
+        // population rather than a percentage.
+        stdout.ShouldContain("  " + Id + " band A — ");
+        stdout.ShouldNotContain(", §8");
+        stdout.ShouldContain(
+            "honest flagging (RUBRIC §8, beyond " + Release + "): no scored file carries a tag"
+                + " beyond " + Release + ".");
+    }
+
+    [Fact]
+    public async Task A_registry_that_will_not_read_stops_the_run_before_it_scores()
+    {
+        // FS-13 §7's amendment: exit 2, not 1. Without the milestones there is no O(f) for any file,
+        // so a run that scored on would report a clean corpus on the strength of a file it could not
+        // open — the corpus has said nothing, which is what separates an infrastructure error from a
+        // gate failure. The render count is the half of that sentence a stream assertion cannot see.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.BreakRegistry();
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        repo.Renders.ShouldBe(0);
+        stdout.ShouldBeEmpty();
+
+        stderr.ShouldContain(
+            "harness score: spec/features.yaml does not read, so RUBRIC §8's honest-flagging test"
+                + " has no milestone for any tag. gen-features validate owns these findings.");
+
+        // The loader's own lines, indented under it and not paraphrased: gen-features validate is
+        // the gate that owns them, and an operator sent to that verb needs the finding it will name.
+        stderr.ShouldContain("  GEN002: spec/features.yaml:");
     }
 
     /// <summary>The committed configuration, which today attests no signature.</summary>
