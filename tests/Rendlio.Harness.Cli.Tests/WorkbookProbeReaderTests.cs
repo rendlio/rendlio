@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Xml;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Harness.Cli.Tests;
@@ -37,17 +38,6 @@ public sealed class WorkbookProbeReaderTests
     private const string ChartWorkbook = "spec/fixtures/CHT/detect-families/input.xlsx";
     private const string PictureWorkbook = "spec/fixtures/IMG/raster-transcode/input.xlsx";
     private const string CfWorkbook = "spec/fixtures/CF/dup-unique/input.xlsx";
-
-    /// <summary>
-    /// One of the tree's eight desktop-Excel saves, for the FS-13 <c>OPEN-26</c> measurement.
-    /// </summary>
-    /// <remarks>
-    /// Any of the eight would do — they are one sweep, saved by one build — and this is the one
-    /// without a point size in its name. It is already in <c>spec/excel-verdicts.json</c>, so
-    /// reading it commits no workbook and needs no new ledger row.
-    /// </remarks>
-    private const string ExcelSavedWorkbook =
-        "spec/fixtures/TXT/default-row-height-excel-sweep/input.xlsx";
 
     /// <summary>
     /// A grid wide and tall enough for <c>CHT/detect-families</c>'s anchors: 35 columns of 48 pt and
@@ -658,6 +648,57 @@ public sealed class WorkbookProbeReaderTests
             [new CellBox(1, 1, 4, 1), new CellBox(1, 3, 2, 3)]);
     }
 
+    [Fact]
+    public void A_sheet_in_the_branch_the_filter_takes_is_spliced_to_depth_one_and_read()
+    {
+        // The workbook walk's own branch-content row, and it is what `TrySheets`' depth comment
+        // claims: a `sheets` list's child inside a branch §2.3 takes arrives at the depth it would
+        // have had written inline, so `inSheets` is still true of it and the sheet is read. The
+        // filter subtracts two per spliced branch, and that arithmetic is the whole reason this
+        // walk can keep testing `Depth == 1` after the wrap.
+        //
+        // The same `sheet` goes in both branches, so a reader that read past the wrapper would
+        // report THREE sheets. `rId1` is reused deliberately: it resolves to the one worksheet part
+        // the package holds, so the spliced sheet is read like any other and its ranges arrive
+        // under its own name — which is how the row tells "read once" from "not read".
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: null,
+            mceIn: "xl/workbook.xml",
+            mceDropped: false,
+            mceBranch: "<sheet name=\"Spliced\" sheetId=\"2\" r:id=\"rId1\"/>");
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull();
+
+        set.CfRanges.Select(range => range.SheetName).ShouldBe(["Probed", "Spliced"]);
+    }
+
+    [Fact]
+    public void A_drop_past_the_sheet_list_is_not_refused_over()
+    {
+        // `TrySheets` counts drops AFTER its loop, and that loop breaks at `</sheets>` — so a
+        // wrapper past that tag is markup the walk never reads and must not refuse over. Held
+        // because it is a rule this front wrote (the count moved below the loop) rather than one
+        // main already had, and because the sibling rows would all pass without it.
+        //
+        // The same wrapper before `</sheets>` DOES refuse; that is the theory row above, and the
+        // pair is what makes this one a statement about position rather than about the bytes.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: null,
+            mceIn: "xl/workbook.xml",
+            mceBefore: "</workbook>");
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull(
+            "the wrapper sits past `</sheets>`, where the sheet walk has already stopped");
+
+        set.CfRanges.Select(range => range.Box).ShouldBe([new CellBox(1, 1, 4, 1)]);
+    }
+
     [Theory]
     [InlineData("xl/workbook.xml")]
     [InlineData("xl/worksheets/sheet1.xml")]
@@ -820,32 +861,61 @@ public sealed class WorkbookProbeReaderTests
     [Fact]
     public void Every_desktop_excel_save_in_the_tree_carries_the_drop_shape_in_its_workbook_part()
     {
-        // FS-13 OPEN-26 asked for this measurement and told the front not to assume the answer.
-        // Measured 2026-11-22 over spec/fixtures/: 182 of 190 workbooks open as packages, EIGHT of
-        // them are desktop-Excel saves, and all eight carry an mc:AlternateContent in
-        // xl/workbook.xml — the x15ac:absPath wrapper, one mc:Choice Requires="x15" and no
-        // mc:Fallback. `x15` is not in OoxmlNamespaces.Understood, so §2.3 drops it, the engine
-        // records W1029, and the probe refuses. Zero of the seven drawing parts in the tree carry
-        // the wrapper at all, which is the 2026-11-21 measurement unchanged.
+        // FS-13 OPEN-26 asked for this measurement and told the front not to assume the answer, and
+        // the answer it gave is what keeps the row open: the refusal is no longer over "any
+        // wrapper", and it still reaches every workbook a real producer wrote.
         //
-        // Pinned over one of the eight rather than left in prose, because it is the fact that keeps
-        // OPEN-26 open: the refusal is no longer over "any wrapper" and it still reaches every
-        // workbook a real producer wrote.
-        string workbook = Absolute(ExcelSavedWorkbook);
-        string part = Part(workbook, "xl/workbook.xml");
+        // A census and not a sample. Three normative sentences rest on these cardinals — FS-13
+        // OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1, and WorkbookProbeReader.Dropped's
+        // remarks — so a ninth Excel save, or an Excel build that starts writing an mc:Fallback,
+        // has to redden here rather than leave three files quietly false.
+        FixtureCensus census = Census.Value;
 
-        part.ShouldContain("<fileVersion appName=\"xl\"", Case.Sensitive);
-        part.ShouldContain("<mc:AlternateContent", Case.Sensitive);
-        part.ShouldContain("<mc:Choice Requires=\"x15\"", Case.Sensitive);
-        part.ShouldNotContain("<mc:Fallback", Case.Sensitive);
+        census.Workbooks.ShouldBe(190, RefreshTheProse);
+        census.Packages.ShouldBe(182, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBe(8, RefreshTheProse);
+
+        // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
+        // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather
+        // than assumed, because the whole census turns on that one membership.
         OoxmlNamespaces.Understood.ShouldNotContain(
             "http://schemas.microsoft.com/office/spreadsheetml/2010/11/main");
 
-        WorkbookProbeOutcome outcome = new WorkbookProbeReader(workbook).Read();
+        foreach (ExcelSave save in census.ExcelSaves)
+        {
+            save.WorkbookPart.ShouldContain("<mc:AlternateContent", Case.Sensitive, save.Path);
+            save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, save.Path);
+            save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, save.Path);
 
-        outcome.Available.ShouldBeFalse();
-        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/workbook.xml");
-        outcome.UnavailableReason.ShouldContain("OPEN-26");
+            // The bytes above are the shape; this is the consequence, taken through the engine's
+            // own filter rather than inferred from them. Exactly one element dropped, per file.
+            save.Dropped.ShouldBe(1, save.Path);
+
+            // And the consequence one level up: the probe refuses, at the FIRST walk, over a part
+            // whose wrapper holds a file path. "Every workbook desktop Excel saves lands on the
+            // drop branch" is this loop and not a sentence.
+            WorkbookProbeOutcome outcome = new WorkbookProbeReader(Absolute(save.Path)).Read();
+
+            outcome.Available.ShouldBeFalse(save.Path);
+            outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/workbook.xml");
+            outcome.UnavailableReason.ShouldContain("OPEN-26");
+        }
+    }
+
+    [Fact]
+    public void No_drawing_part_in_the_tree_carries_the_wrapper_at_all()
+    {
+        // The other half of the same census, and the half that decides whether the refusal is
+        // narrow or wide: FS-13 OPEN-26 opened on what the probe does with a wrapped DRAWING, and
+        // the answer is still that the tree has none to be wrong about. The 2026-11-21 measurement
+        // this row inherited said the same; unlike that one it is now observed on every run.
+        //
+        // A substring and not the filter: a wrapper the filter resolves leaves no trace in a drop
+        // count, and what this claims is that no drawing part carries one at all.
+        FixtureCensus census = Census.Value;
+
+        census.DrawingParts.ShouldBe(7, RefreshTheProse);
+        census.WrappedDrawingParts.ShouldBeEmpty(RefreshTheProse);
     }
 
     [Fact]
@@ -929,6 +999,221 @@ public sealed class WorkbookProbeReaderTests
     /// <summary>The SpreadsheetML main namespace, as the authored packages below declare it.</summary>
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
+    /// <summary>What a reader of a failed cardinal has to do about it.</summary>
+    /// <remarks>
+    /// Named rather than repeated, and it names the three sites: a census whose message says only
+    /// "expected 8, was 9" leaves the reader to find out for themselves which prose went false.
+    /// </remarks>
+    private const string RefreshTheProse =
+        "FS-13 OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1 and "
+        + "WorkbookProbeReader.Dropped's remarks all state this measurement in prose. If the tree "
+        + "changed on purpose, re-measure and refresh all three in the same change; if a new "
+        + "workbook is a desktop-Excel save whose wrapper FS-01 §2.3 does NOT drop, OPEN-26's "
+        + "remaining question has its first counter-example and the row wants it.";
+
+    /// <summary>
+    /// The `spec/fixtures/` census FS-13 <c>OPEN-26</c> rests on, measured once per assembly.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Lazy{T}"/> rather than a field initialiser so the walk is paid for only by a run
+    /// that asserts over it, and once rather than per test — xUnit builds a fresh instance of this
+    /// class for each <c>[Fact]</c>, and two tests read it.
+    /// </remarks>
+    private static readonly Lazy<FixtureCensus> Census = new(MeasureFixtures);
+
+    /// <summary>One committed workbook desktop Excel saved.</summary>
+    /// <param name="Path">Its repo-relative path, forward-slashed.</param>
+    /// <param name="WorkbookPart">The text of its <c>xl/workbook.xml</c>.</param>
+    /// <param name="Dropped">
+    /// How many <c>mc:AlternateContent</c> elements FS-01 §2.3 resolves to nothing in that part.
+    /// </param>
+    private sealed record ExcelSave(string Path, string WorkbookPart, int Dropped);
+
+    /// <summary>The measurement FS-13 <c>OPEN-26</c>'s discovery cell records.</summary>
+    /// <param name="Workbooks">Every <c>*.xlsx</c>/<c>*.xlsm</c> under <c>spec/fixtures/</c>.</param>
+    /// <param name="Packages">How many of them open as an OPC package.</param>
+    /// <param name="ExcelSaves">Those whose workbook part carries <c>fileVersion/@appName="xl"</c>.</param>
+    /// <param name="DrawingParts">How many packages hold at least one <c>xl/drawings/*.xml</c>.</param>
+    /// <param name="WrappedDrawingParts">
+    /// The paths of any whose drawing part mentions <c>AlternateContent</c> — the claim that is
+    /// <em>empty</em>, carried as a list so a failure names the file rather than a number.
+    /// </param>
+    private sealed record FixtureCensus(
+        int Workbooks,
+        int Packages,
+        IReadOnlyList<ExcelSave> ExcelSaves,
+        int DrawingParts,
+        IReadOnlyList<string> WrappedDrawingParts);
+
+    /// <summary>Walks <c>spec/fixtures/</c> and measures it.</summary>
+    /// <returns>The census.</returns>
+    /// <remarks>
+    /// <para>Ordinally sorted, so a failure names the same file on both platforms and in the same
+    /// order every run (FS-00 §3 R4). The extension match is case-insensitive because a Linux
+    /// filesystem is, and this walk is one of the two things in this suite that reads the tree
+    /// rather than a path it was given.</para>
+    /// <para>Only two kinds of part are read — the workbook part and the drawing parts — because
+    /// those are the two the prose makes a claim about. A part that will not decompress is
+    /// collected rather than skipped: silently counting it as "carries no wrapper" is exactly the
+    /// false negative a census exists to prevent, so it lands in
+    /// <see cref="FixtureCensus.WrappedDrawingParts"/>'s sibling assertion by throwing.</para>
+    /// </remarks>
+    private static FixtureCensus MeasureFixtures()
+    {
+        string root = Absolute("spec/fixtures");
+        string[] paths =
+        [
+            .. Directory
+                .EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .Where(path => Path.GetExtension(path) is string extension
+                    && (extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
+                        || extension.Equals(".xlsm", StringComparison.OrdinalIgnoreCase)))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        int packages = 0;
+        int drawingParts = 0;
+        List<ExcelSave> excelSaves = [];
+        List<string> wrapped = [];
+
+        foreach (string path in paths)
+        {
+            try
+            {
+                Measure(path, excelSaves, wrapped, ref packages, ref drawingParts);
+            }
+            catch (InvalidDataException)
+            {
+                // A fixture that is deliberately not a zip — SEC/not-a-zip, the CFB rows — counted
+                // by its absence from `packages`, which is one of the asserted cardinals. Only the
+                // *open* can reach here: <see cref="Text"/> rethrows a part-level decompression
+                // failure as something else, so a part nobody could read can never be counted as a
+                // part that carries no wrapper.
+            }
+        }
+
+        return new FixtureCensus(paths.Length, packages, excelSaves, drawingParts, wrapped);
+    }
+
+    /// <summary>Measures one committed workbook into the census being built.</summary>
+    /// <param name="path">The workbook's path.</param>
+    /// <param name="excelSaves">Appended to when it is a desktop-Excel save.</param>
+    /// <param name="wrapped">Appended to for each drawing part mentioning the wrapper.</param>
+    /// <param name="packages">Incremented once it has opened.</param>
+    /// <param name="drawingParts">Incremented when it holds at least one drawing part.</param>
+    /// <exception cref="InvalidDataException">It is not a zip container at all.</exception>
+    private static void Measure(
+        string path,
+        List<ExcelSave> excelSaves,
+        List<string> wrapped,
+        ref int packages,
+        ref int drawingParts)
+    {
+        using ZipArchive archive = ZipFile.OpenRead(path);
+
+        packages++;
+
+        string relative = HarnessRepoPaths.Relative(path).Replace(Path.DirectorySeparatorChar, '/');
+
+        if (Text(archive, relative, "xl/workbook.xml") is { } workbook
+            && workbook.Contains("<fileVersion", StringComparison.Ordinal)
+            && workbook.Contains("appName=\"xl\"", StringComparison.Ordinal))
+        {
+            excelSaves.Add(new ExcelSave(relative, workbook, Drops(workbook)));
+        }
+
+        string[] drawings =
+        [
+            .. archive.Entries
+                .Select(entry => entry.FullName)
+                .Where(name => name.StartsWith("xl/drawings/", StringComparison.Ordinal)
+                    && name.EndsWith(".xml", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        if (drawings.Length == 0)
+        {
+            return;
+        }
+
+        drawingParts++;
+
+        foreach (string drawing in drawings)
+        {
+            if (Text(archive, relative, drawing)?.Contains(
+                "AlternateContent",
+                StringComparison.Ordinal) == true)
+            {
+                wrapped.Add(relative + " :: " + drawing);
+            }
+        }
+    }
+
+    /// <summary>One part of an open package, or null when it holds none by that name.</summary>
+    /// <param name="archive">The package.</param>
+    /// <param name="workbook">The package's repo-relative path, for a failure that names it.</param>
+    /// <param name="name">The part's name.</param>
+    /// <returns>Its text, decoded as UTF-8.</returns>
+    /// <exception cref="InvalidOperationException">The part is present and will not decompress.</exception>
+    /// <remarks>
+    /// A part that will not decompress fails the census rather than reading as absent, and it is
+    /// re-thrown as something other than <see cref="InvalidDataException"/> deliberately: that is
+    /// the type <see cref="MeasureFixtures"/> reads as "not a package at all", and a part nobody
+    /// could read is not a part that carries no wrapper. One fixture in the tree does hold a part
+    /// under an unsupported compression method, so this is a case rather than a precaution.
+    /// </remarks>
+    private static string? Text(ZipArchive archive, string workbook, string name)
+    {
+        ZipArchiveEntry? entry = archive.GetEntry(name);
+
+        if (entry is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using Stream content = entry.Open();
+            using var text = new StreamReader(content, Encoding.UTF8);
+
+            return text.ReadToEnd();
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new InvalidOperationException(
+                $"{workbook} :: {name} will not decompress, so the census could not read it. It is "
+                    + "neither present-and-clean nor absent, and counting it as either would make "
+                    + "one of FS-13 OPEN-26's cardinals a guess.",
+                exception);
+        }
+        catch (NotSupportedException exception)
+        {
+            throw new InvalidOperationException(
+                $"{workbook} :: {name} uses a compression method this runtime does not implement, "
+                    + "so the census could not read it. See the sibling clause above.",
+                exception);
+        }
+    }
+
+    /// <summary>How many <c>mc:AlternateContent</c> elements FS-01 §2.3 resolves to nothing.</summary>
+    /// <param name="part">The part's text.</param>
+    /// <returns>The drop count, through the engine's own filter.</returns>
+    private static int Drops(string part)
+    {
+        int dropped = 0;
+
+        using var text = new StringReader(part);
+        using var inner = XmlReader.Create(text);
+        using XmlReader reader = AlternateContent.CreateReader(inner, () => dropped++);
+
+        while (reader.Read())
+        {
+            // Driven to the end for the callbacks alone; nothing here reads a node.
+        }
+
+        return dropped;
+    }
+
     /// <summary>The relationship namespace, for the authored packages' <c>.rels</c> parts.</summary>
     private const string Rels = "http://schemas.openxmlformats.org/package/2006/relationships";
 
@@ -978,11 +1263,16 @@ public sealed class WorkbookProbeReaderTests
     /// Whether that wrapper is the shape FS-01 §2.3 resolves to nothing — see <see cref="Mce"/>.
     /// </param>
     /// <param name="mceBranch">Content written into both of the wrapper's branches.</param>
+    /// <param name="mceBefore">
+    /// The tag to put the wrapper in front of, or null for each part's default — the place inside
+    /// what that part's walk actually reads. Named by a row that wants it somewhere else.
+    /// </param>
     /// <returns>The package's path.</returns>
     /// <remarks>
     /// Written here rather than committed under <c>spec/</c>: a committed workbook owes a
-    /// <c>spec/excel-verdicts.json</c> row observed against desktop Excel, and these packages exist
-    /// to be refused or to carry an EMU offset — neither is a claim about what Excel does with them.
+    /// <c>spec/excel-verdicts.json</c> row observed against desktop Excel (FS-00 §11), and these
+    /// packages exist to be refused, to carry an EMU offset or to state a Markup Compatibility
+    /// shape — none of which is a claim about what Excel does with them.
     /// The bytes are the minimum <c>GuardedPackage</c> and the relationship walk need, which is also
     /// what keeps them readable as a statement of the case.
     /// </remarks>
@@ -992,7 +1282,8 @@ public sealed class WorkbookProbeReaderTests
         string? drawing,
         string? mceIn = null,
         bool mceDropped = true,
-        string mceBranch = "")
+        string mceBranch = "",
+        string? mceBefore = null)
     {
         string path = Path.Combine(temp.Path, "input.xlsx");
 
@@ -1015,10 +1306,11 @@ public sealed class WorkbookProbeReaderTests
                     + "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
                     + "\"><sheets><sheet name=\"Probed\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
                     + "</workbook>",
-                    // Before `</sheets>`, not after it: the sheet walk stops at that tag, so a
-                    // wrapper past it could not change which sheets the probe reads and refusing
-                    // over one would be refusing over markup that cannot move a region.
-                    "</sheets>",
+                    // Before `</sheets>` by default, not after it: the sheet walk stops at that
+                    // tag, so a wrapper past it could not change which sheets the probe reads and
+                    // refusing over one would be refusing over markup that cannot move a region.
+                    // `A_drop_past_the_sheet_list_is_not_refused_over` names the other side.
+                    mceBefore ?? "</sheets>",
                     mceDropped,
                     mceBranch));
 
@@ -1038,7 +1330,7 @@ public sealed class WorkbookProbeReaderTests
                         "xl/worksheets/sheet1.xml",
                         mceIn,
                         sheet,
-                        "</worksheet>",
+                        mceBefore ?? "</worksheet>",
                         mceDropped,
                         mceBranch));
             }
@@ -1063,7 +1355,7 @@ public sealed class WorkbookProbeReaderTests
                         // of its own was wrong and where the filter — which sits under both loops —
                         // is right without either walk knowing.
                         // `A_wrapper_at_wsDr_level_is_dropped_too` holds the other position.
-                        "</xdr:twoCellAnchor>",
+                        mceBefore ?? "</xdr:twoCellAnchor>",
                         mceDropped,
                         mceBranch));
             }

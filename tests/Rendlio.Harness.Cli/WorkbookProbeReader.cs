@@ -734,7 +734,9 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
     /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records W1029. Every
     /// workbook desktop Excel saves therefore lands on this branch, and it lands on it at the first
-    /// walk. Still zero of the seven drawing parts in the tree carry the wrapper at all. FS-13
+    /// walk. Still zero of the seven drawing parts in the tree carry the wrapper at all. Every
+    /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
+    /// <c>spec/fixtures/</c> rather than left as prose, so a ninth Excel save reddens here. FS-13
     /// <c>OPEN-26</c> holds the question that measurement opens: whether a §2.3 drop — content the
     /// <em>engine</em> does not read either — is a short measurement or an agreement with the
     /// engine. Answering it needs a <c>@Requires</c> or an <c>mc:Ignorable</c> the callback does not
