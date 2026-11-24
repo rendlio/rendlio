@@ -21,10 +21,10 @@ namespace Rendlio.Harness;
 /// extractions and asserted they all succeeded would pass with the gate removed, which is no pin at
 /// all. What is deterministic is the exclusion itself: with the gate held, a reader must wait, and
 /// with the gate gone it must not.</para>
-/// <para><strong>Every thread here reports through <see cref="Run"/>.</strong> An assertion that
-/// threw on a thread of its own would be an unhandled exception, and an unhandled exception on any
-/// thread takes the test host down with it — which is the <c>TRN003</c> a whole run has no verdict
-/// after. So each body is caught, and the test thread is where it is raised.</para>
+/// <para><strong>Every thread here is a <see cref="Worker"/>.</strong> Its remark carries the two
+/// ways a row can otherwise destroy its own failure message: an assertion thrown on a thread of its
+/// own takes the test host down, and a <c>finally</c> that joins a worker an earlier assertion
+/// stopped from starting throws over the sentence that would have explained it.</para>
 /// </remarks>
 public sealed class PdfTextExtractionGateTests
 {
@@ -55,7 +55,7 @@ public sealed class PdfTextExtractionGateTests
         using var finished = new ManualResetEventSlim(false);
         PdfTextResult? read = null;
 
-        (Thread reader, Func<Exception?> reported) = Run(
+        var reader = new Worker(
             nameof(A_read_waits_while_the_gate_is_held_and_finishes_once_it_is_free),
             () =>
             {
@@ -84,7 +84,7 @@ public sealed class PdfTextExtractionGateTests
             reader.Join(Released);
         }
 
-        Raise(reported());
+        reader.Rethrow();
 
         // Not vacuous: what waited was a real read, not a refusal that returned before the gate.
         read.ShouldNotBeNull().Document.ShouldNotBeNull();
@@ -101,7 +101,7 @@ public sealed class PdfTextExtractionGateTests
         using var release = new ManualResetEventSlim(false);
         using var refused = new ManualResetEventSlim(false);
 
-        (Thread holder, Func<Exception?> held) = Run(
+        var holder = new Worker(
             "gate-holder",
             () =>
             {
@@ -112,7 +112,7 @@ public sealed class PdfTextExtractionGateTests
                 }
             });
 
-        (Thread caller, Func<Exception?> called) = Run(
+        var caller = new Worker(
             "refused-caller",
             () =>
             {
@@ -139,13 +139,15 @@ public sealed class PdfTextExtractionGateTests
         }
         finally
         {
+            // Both joins are reached even when `acquired` failed above and `caller` was therefore
+            // never started -- Worker.Join returns rather than throwing over that message.
             release.Set();
             holder.Join(Released);
             caller.Join(Released);
         }
 
-        Raise(held());
-        Raise(called());
+        holder.Rethrow();
+        caller.Rethrow();
     }
 
     [Fact]
@@ -162,13 +164,12 @@ public sealed class PdfTextExtractionGateTests
 
         using var barrier = new Barrier(Readers);
         string[] answers = new string[Readers];
-        var threads = new Thread[Readers];
-        var reports = new Func<Exception?>[Readers];
+        var readers = new Worker[Readers];
 
         for (int index = 0; index < Readers; index++)
         {
             int slot = index;
-            (threads[slot], reports[slot]) = Run(
+            readers[slot] = new Worker(
                 "reader-" + slot.ToString(CultureInfo.InvariantCulture),
                 () =>
                 {
@@ -178,17 +179,19 @@ public sealed class PdfTextExtractionGateTests
                     answers[slot] = Text(PdfTextExtraction.Extract(mine));
                 });
 
-            threads[slot].Start();
+            // Started unconditionally, in the same iteration, which is what lets the assertion
+            // below read Worker.Join's answer as "finished in time" rather than "or never ran".
+            readers[slot].Start();
         }
 
-        foreach (Thread thread in threads)
+        foreach (Worker reader in readers)
         {
-            thread.Join(Released).ShouldBeTrue("a reader did not finish");
+            reader.Join(Released).ShouldBeTrue("a reader did not finish");
         }
 
-        foreach (Func<Exception?> report in reports)
+        foreach (Worker reader in readers)
         {
-            Raise(report());
+            reader.Rethrow();
         }
 
         expected.ShouldNotBeEmpty();
@@ -196,41 +199,79 @@ public sealed class PdfTextExtractionGateTests
     }
 
     /// <summary>
-    /// A background thread whose failure is handed back rather than thrown where nobody can catch it.
+    /// A background thread that survives every way a row here can leave early.
     /// </summary>
-    /// <param name="name">The thread's name, so a stuck run names who is stuck.</param>
-    /// <param name="body">What it does.</param>
-    /// <returns>The thread, not yet started, and what it threw once it has been joined.</returns>
-    private static (Thread Thread, Func<Exception?> Reported) Run(string name, Action body)
+    /// <remarks>
+    /// <para>Two hazards, and both of them destroy a message rather than a result, which is the
+    /// harm RE-1096 itself was filed for — a red that names something other than its cause.</para>
+    /// <para><strong>An assertion that throws on its own thread</strong> is an unhandled exception,
+    /// and an unhandled exception on any thread takes the test host down with it: the
+    /// <c>TRN003</c> a whole run has no verdict after. So <see cref="Start"/>'s body is caught and
+    /// <see cref="Rethrow"/> raises it on the test thread, where xUnit can attribute it.</para>
+    /// <para><strong>A <c>finally</c> reached by a failed assertion</strong> may find this worker
+    /// never started — the assertion that failed can be the one guarding the start. <c>Thread.Join</c>
+    /// on an unstarted thread throws <see cref="ThreadStateException"/>, which then replaces the
+    /// assertion message on its way out. <see cref="Join"/> knows whether <see cref="Start"/> was
+    /// called and returns rather than throwing, so a cleanup path never speaks over the failure that
+    /// sent it there. Measured on review round 1: forcing the second row's wait to zero reported
+    /// "Thread has not been started" and never printed "the gate was never taken".</para>
+    /// <para>The alternative — starting every worker before the first assertion — is rejected on
+    /// purpose: the second row's caller must not reach the gate until the holder has it, or the
+    /// mutation that row exists to catch would escape.</para>
+    /// </remarks>
+    private sealed class Worker
     {
-        Exception? thrown = null;
+        private readonly Thread thread;
+        private Exception? thrown;
+        private bool started;
 
-        var thread = new Thread(() =>
+        /// <summary>Prepares a worker, without starting it.</summary>
+        /// <param name="name">Its thread name, so a stuck run names who is stuck.</param>
+        /// <param name="body">What it does.</param>
+        internal Worker(string name, Action body)
         {
-            try
+            thread = new Thread(() =>
             {
-                body();
-            }
-            catch (Exception exception)
+                try
+                {
+                    body();
+                }
+                catch (Exception exception)
+                {
+                    thrown = exception;
+                }
+            })
             {
-                thrown = exception;
+                IsBackground = true,
+                Name = name,
+            };
+        }
+
+        /// <summary>Starts it.</summary>
+        internal void Start()
+        {
+            started = true;
+            thread.Start();
+        }
+
+        /// <summary>
+        /// Waits for it to finish, or returns at once when it was never started.
+        /// </summary>
+        /// <param name="timeout">How long to wait.</param>
+        /// <returns>
+        /// <see langword="false"/> only when a worker that WAS started did not finish in time. A
+        /// worker that never started has nothing to wait for and reports true, so callers that
+        /// assert on this value start theirs unconditionally.
+        /// </returns>
+        internal bool Join(TimeSpan timeout) => !started || thread.Join(timeout);
+
+        /// <summary>Re-raises what it caught, with its own stack kept, or returns.</summary>
+        internal void Rethrow()
+        {
+            if (thrown is not null)
+            {
+                ExceptionDispatchInfo.Capture(thrown).Throw();
             }
-        })
-        {
-            IsBackground = true,
-            Name = name,
-        };
-
-        return (thread, () => thrown);
-    }
-
-    /// <summary>Re-raises what a background thread caught, with its own stack kept.</summary>
-    /// <param name="thrown">What it caught, or null.</param>
-    private static void Raise(Exception? thrown)
-    {
-        if (thrown is not null)
-        {
-            ExceptionDispatchInfo.Capture(thrown).Throw();
         }
     }
 
