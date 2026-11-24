@@ -506,6 +506,31 @@ public sealed class AlternateContentReportFreeTests
     }
 
     [Fact]
+    public void A_tab_separated_ignorable_declaration_contributes_both_of_its_namespaces()
+    {
+        // The record's OTHER operand, and its own split: `mc:Ignorable` is divided by
+        // CaptureIgnorable rather than by AlternateContent.SplitRequires, so narrowing that
+        // second site to ' ' is a separate mutation from the @Requires one and needs a separate
+        // pin. The existing coverage of a multi-prefix declaration
+        // (AlternateContentTests.Ignorable_namespaces_are_recorded_and_never_warned_about) is
+        // space-separated, so the narrowing survives it.
+        //
+        // The split is older than this record; what is new is that the union is now published,
+        // where a missing member is one half of the subset question FS-13 OPEN-26 puts to it —
+        // and a short IgnorableNamespaces answers that question the wrong way round for content
+        // the producer did say could be ignored.
+        SkippedAlternateContent skip = SkippedElements(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:un="{Unknown}" xmlns:un2="{AlsoUnknown}" mc:Ignorable="un&#9;un2">"""
+            + """<mc:AlternateContent><mc:Choice Requires="un"><a/></mc:Choice></mc:AlternateContent>"""
+            + "</root>").ShouldHaveSingleItem();
+
+        skip.IgnorableNamespaces.ShouldBe(
+            [AlsoUnknown, Unknown],
+            "A tab separates two prefixes here exactly as a space would, and both were declared "
+                + "ignorable. Ordinal order, so the one declared second sorts first.");
+    }
+
+    [Fact]
     public void The_describing_factory_rejects_null_arguments()
     {
         using var stream = new MemoryStream("<a/>"u8.ToArray());
