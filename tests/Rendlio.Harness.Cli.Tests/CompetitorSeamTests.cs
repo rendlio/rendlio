@@ -101,13 +101,14 @@ public sealed class CompetitorSeamTests
     }
 
     [Fact]
-    public void An_adapter_result_is_fs13_step_ones_five_plus_the_two_the_pipeline_reads()
+    public void An_adapter_result_is_fs13_step_ones_five_plus_the_three_the_pipeline_reads()
     {
         // The exact-set half, which is what a defaulted addition would trip over. The five
         // positional members are FS-13 §3 step 1's "engine version, options, CLI exit code" plus the
         // name and the engine's own diagnostics; `DocumentExpected` is FS-10 §4's scripting contract
-        // read off the exit code, and `FontSubstitutions` is step 5e's measurement input. Growing
-        // this set is an FS-13 §3.1 question, so it reddens here first.
+        // read off the exit code, `Report` is what step 1 captured of the compat report and RUBRIC
+        // §8's whole subject, and `FontSubstitutions` is step 5e's measurement input, derived from
+        // it. Growing this set is an FS-13 §3.1 question, so it reddens here first.
         Members(typeof(AdapterResult)).Select(property => property.Name).Order(StringComparer.Ordinal)
             .ShouldBe(
                 [
@@ -118,6 +119,7 @@ public sealed class CompetitorSeamTests
                     nameof(AdapterResult.EngineVersion),
                     nameof(AdapterResult.ExitCode),
                     nameof(AdapterResult.FontSubstitutions),
+                    nameof(AdapterResult.Report),
                 ],
                 ignoreOrder: false);
     }
