@@ -282,17 +282,33 @@ public sealed class WorkbookIntakeTests
     /// <summary>One fixture read through both published forms.</summary>
     /// <param name="fixture">The fixture id, <c>AREA/name</c>.</param>
     /// <returns>The reporting form's result, then the report-free form's.</returns>
+    /// <remarks>
+    /// <strong>A governor and a package per read, not one pair for both.</strong> An FS-12 governor
+    /// accumulates: two reads sharing one would charge the second on top of the first, and
+    /// <see cref="WorkbookIntakeReader.ReadWithoutReport"/> additionally builds its own graph and
+    /// takes a second <c>PipelineStage.Model</c> checkpoint on it. Harmless on these three fixtures
+    /// and it passed either way, but it makes the comparison a function of the order the two reads
+    /// happen to run in — so the next fixture large enough to approach a cap would fail the second
+    /// read and read as a divergence between the forms, which is exactly the conclusion this theory
+    /// exists to draw.
+    /// </remarks>
     private static (WorkbookIntake Reported, WorkbookIntake Free) Both(string fixture)
     {
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
-        using var package = GuardedPackage.Open(RepoPaths.FixtureInput(fixture), governor);
+        WorkbookIntake reported;
 
-        var report = new ReportBuilder(ParseWarnings.Messages.Combine(NumberFormatMessages.Messages));
-        var graph = OpcPartGraph.Build(package, governor, report);
+        using (var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None))
+        using (var package = GuardedPackage.Open(RepoPaths.FixtureInput(fixture), governor))
+        {
+            var report = new ReportBuilder(ParseWarnings.Messages.Combine(NumberFormatMessages.Messages));
 
-        return (
-            WorkbookIntakeReader.Read(package, graph, governor, report),
-            WorkbookIntakeReader.ReadWithoutReport(package, governor));
+            reported = WorkbookIntakeReader.Read(
+                package,
+                OpcPartGraph.Build(package, governor, report),
+                governor,
+                report);
+        }
+
+        return (reported, Free(fixture));
     }
 
     /// <summary>One fixture read through the report-free form alone.</summary>

@@ -70,6 +70,38 @@
     <!-- The meta.yaml sidecars of FS-13 §1.3. Same pin, same ADR-004 licence check; the policy row
          in spec/dependency-policy.json restricts YamlDotNet to not-in-src, which this is. -->
     <PackageReference Include="YamlDotNet" />
+    <!-- HarfBuzzSharp 8.3.1.1's own nuspec brings the Win32 and macOS satellites and no Linux one,
+         so `libHarfBuzzSharp` is simply absent on the runner and the first shaping call throws
+         DllNotFoundException.
+
+         Here as of RE-1086, and not before, because before it nothing this BINARY did reached the
+         library: `ScoreRun` wired an unhosted layout half and the executable never entered
+         `LayoutProbe.Pages`. It now composes the probe for real, and pass 1 shapes — FS-03 §3.2's
+         row measurement goes LayoutEngine.Paginate -> AutoHeightCells -> CellContentLayout for any
+         cell `CannotRaise` does not prune. That is docs/DEVELOPMENT.md §6 row 7 exactly, and its
+         trigger is the one the row names: not an API in the diff, but an assembly that newly CALLS
+         HarfBuzz. Measured rather than argued, by probing committed fixtures and reading the
+         process's loaded modules: `LAY/row-auto-metrics`, `LAY/wrap-hard-lf`, `LAY/rotation-stacked`
+         and `LAY/row-heights` each load `libHarfBuzzSharp`; `CF/dup-unique` and
+         `LAY/print-area-multi` do not, which is why every earlier row in this WI missed it.
+
+         On the *application*, which is the siting rule `src/Rendlio.Cli` states for the same package
+         and the same reason: a Linux-only native package on a LIBRARY lands in every consumer's
+         graph including Windows ones, and an Exe's own closure is where it belongs. A RID-less build
+         puts the satellite under `runtimes/<rid>/native/` and the host resolves it through the deps
+         file at run time, so a Windows build is unchanged and a Linux one works. Already pinned in
+         Directory.Packages.props and already recorded in spec/dependency-policy.json
+         (`"restriction": "none"`), so neither a dependency decision nor an allow-list widening.
+
+         Not academic: .github/workflows/corpus-nightly.yml builds this project and `dotnet run`s it
+         on ubuntu, NightlyWorkflowTests pins that pairing, and README.md §1 rests this project's
+         no-Process.Start / no-clock / no-randomness discipline on "the whole of it builds and runs
+         on Linux CI".
+
+         SkiaSharp's Linux satellite is deliberately NOT added beside it: a probe runs pass 1 only,
+         and pass 1 reaches no SkiaSharp entry point. The pdfium chain that IS in this project's graph arrives through
+         tests/Rendlio.Harness.Pipeline and carries its own Linux native. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
 
   <ItemGroup>

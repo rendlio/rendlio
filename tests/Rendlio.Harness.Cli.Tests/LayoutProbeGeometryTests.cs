@@ -60,6 +60,27 @@ public sealed class LayoutProbeGeometryTests
     private const int GapColumn = 7;
 
     /// <summary>
+    /// Sixteen rows of one to four hard-LF lines under a <c>defaultRowHeight</c> of 6 pt — the one
+    /// committed fixture in these rows whose pagination actually reaches FS-03 §3.2's measurement.
+    /// </summary>
+    private const string RowAutoWorkbook = "spec/fixtures/LAY/row-auto-metrics/input.xlsx";
+
+    /// <summary>
+    /// Its first sheet: a (family, size) × line-count grid, four families crossed with one to four
+    /// hard-LF lines. The fixture's own README says which row is which; nothing here depends on
+    /// that beyond the line counts rising across each band of four.
+    /// </summary>
+    private const string RowAutoSheet = "Probe";
+
+    /// <summary>That sheet's stated <c>sheetFormatPr/@defaultRowHeight</c>, in points.</summary>
+    /// <remarks>
+    /// Deliberately tiny in the fixture, which is what makes it a usable floor here: every one of
+    /// its sixteen rows carries text, so §3.2 grows every one of them well past this and a
+    /// pagination that skipped the measurement would come back at exactly this on all sixteen.
+    /// </remarks>
+    private const double RowAutoDefaultHeightPt = 6.0;
+
+    /// <summary>
     /// The <c>referenceDate</c> pin a run scores under — <c>spec/harness-config.yaml</c>'s in a real
     /// run, a fixed value here, never a clock (FS-13 §1.2).
     /// </summary>
@@ -419,6 +440,63 @@ public sealed class LayoutProbeGeometryTests
     }
 
     [Fact]
+    public void The_hosted_half_reaches_the_row_measurement_that_shapes_text()
+    {
+        // WHY THIS ROW EXISTS, and it is not "more coverage". Every other fixture these rows probe
+        // — CF/dup-unique, LAY/print-area-multi — comes back with every row at its sheet default:
+        // FS-03 §3.2's `CannotRaise` prunes every cell before `AutoHeightCells` lays one out, so the
+        // probe never enters FS-06's shaper and never touches HarfBuzz. That made the whole suite
+        // blind to the one part of pass 1 with a native dependency, and RE-1086's review found it:
+        // `tests/Rendlio.Harness.Cli` had become a caller of HarfBuzz with no Linux native asset,
+        // which is a DllNotFoundException on the runner and green on every Windows gate
+        // (docs/DEVELOPMENT.md §6 row 7). This row is the one that would have reddened.
+        //
+        // It is asserted through the measurement's own OUTPUT rather than by inspecting loaded
+        // modules: a module probe would be spelled differently per platform and would say nothing
+        // about whether the height that reached the seam was the engine's. A grown row cannot be
+        // produced without the shaping pass having run.
+        SheetProbeGeometry probe = Hosted(RowAutoWorkbook)
+            .For(RowAutoSheet)
+            .Geometry
+            .ShouldNotBeNull();
+
+        IReadOnlyList<double> heights = probe.Grid.RowHeightsPt;
+
+        // The fixture's sixteen rows, all of them present in the flattened per-sheet array.
+        heights.Count.ShouldBeGreaterThanOrEqualTo(16);
+
+        // Every one of them grew. The floor is the sheet's own stated default, so this fails as a
+        // whole if §3.2 stopped being reached rather than only for the row that changed.
+        heights.Take(16).ShouldAllBe(height => height > RowAutoDefaultHeightPt);
+
+        // And it grew BY LINE COUNT, which a measurement that merely returned some constant could
+        // not do. The fixture's four bands are (Calibri 8, Calibri 11, Arial 10, Times New Roman 12)
+        // × 1..4 hard-LF lines, so within each band the height is strictly increasing.
+        foreach (int band in new[] { 0, 4, 8, 12 })
+        {
+            for (int line = 1; line < 4; line++)
+            {
+                heights[band + line].ShouldBeGreaterThan(
+                    heights[band + line - 1],
+                    $"rows {band + 1}..{band + 4} carry 1..4 hard-LF lines, so row {band + line + 1} "
+                        + "must be taller than the one above it");
+            }
+        }
+
+        // The control the rest of this suite gives from the other side, restated here so this row
+        // carries its own: the fixtures the other rows use do NOT reach the measurement, which is
+        // why they could not have caught what this catches.
+        Hosted(CfWorkbook)
+            .For(CfSheet)
+            .Geometry
+            .ShouldNotBeNull()
+            .Grid.RowHeightsPt
+            .Distinct()
+            .Count()
+            .ShouldBe(1, "CF/dup-unique paginates with every row at its default — nothing is grown");
+    }
+
+    [Fact]
     public void The_hosted_half_reads_nothing_until_a_sheet_is_asked_for()
     {
         // FS-13 §3 step 4 consequence (a) has the geometry asked once per sheet the WORKBOOK half
@@ -542,6 +620,10 @@ public sealed class LayoutProbeGeometryTests
 
         Should.Throw<ArgumentNullException>(() => LayoutProbeGeometry.Hosted(null!, Render("en-US")));
         Should.Throw<ArgumentNullException>(() => LayoutProbeGeometry.Hosted(Absolute(CfWorkbook), null!));
+        // Both arms the doc names, because ThrowIfNullOrWhiteSpace splits them: null is an
+        // ArgumentNullException and blank is an ArgumentException, and the first derives from
+        // the second, so a row asserting only the base type would pass over either.
+        Should.Throw<ArgumentNullException>(() => LayoutProbeGeometry.Unavailable(null!));
         Should.Throw<ArgumentException>(() => LayoutProbeGeometry.Unavailable(" "));
 
         ISheetProbeGeometry refused = LayoutProbeGeometry.Unavailable("nothing composed it");
