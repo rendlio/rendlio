@@ -124,6 +124,18 @@ internal sealed class SyntheticRepo : IDisposable
     /// </remarks>
     internal CompatReportFacts? Report { get; set; }
 
+    /// <summary>
+    /// What the fake engine's compat report says for one entry, overriding <see cref="Report"/>.
+    /// </summary>
+    /// <remarks>
+    /// A run over a population needs a report per file: RUBRIC §8's aggregate is only
+    /// interesting when the files in it do not all give the same answer. Keyed by corpus id,
+    /// which the adapter recovers from the workbook path it is handed — the entry directory's
+    /// own name (FS-13 §1.2).
+    /// </remarks>
+    internal Dictionary<string, CompatReportFacts?> ReportOf { get; } =
+        new(StringComparer.Ordinal);
+
     /// <summary>Its corpus root.</summary>
     internal string CorpusRoot => Path.Combine(Root, "corpus");
 
@@ -413,10 +425,16 @@ internal sealed class SyntheticRepo : IDisposable
             repo.CountRender();
             File.Copy(Fixture(repo.Pair, CandidatePdf), pdfOutPath, overwrite: true);
 
+            // The entry directory's name is the corpus id (FS-13 §1.2), which is the only thing
+            // an adapter is told about which file it is rendering.
+            string id = Path.GetFileName(Path.GetDirectoryName(xlsxPath)!);
+
             return Task.FromResult(
                 new AdapterResult(0, EngineName, EngineVersion, null, string.Empty)
                 {
-                    Report = repo.Report,
+                    Report = repo.ReportOf.TryGetValue(id, out CompatReportFacts? own)
+                        ? own
+                        : repo.Report,
                 });
         }
     }

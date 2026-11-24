@@ -226,6 +226,34 @@ public sealed class HonestFlaggingTests
     }
 
     [Fact]
+    public void Several_misses_are_ordered_by_obligation_and_the_substitution_clause_comes_last()
+    {
+        // Every row above has at most one miss, so nothing says what order a file with several is
+        // reported in — and the order is the diagnostics' order on stderr and the subjects' order
+        // in the verdict line, which is what makes two runs' logs diffable (FS-00 §3 R4). O(f) is
+        // ordinal, and the ofl-only clause is a second arm rather than a second obligation, so it
+        // is appended: the tags are what a reader compares against the sidecar.
+        HonestFlaggingResult result = HonestFlagging.Evaluate(
+            Id,
+            ["F-B-late", "F-C-out"],
+            new CompatReportFacts([], [], ["Zapfino", "Aptos Narrow"]),
+            HonestFlagging.SubstitutionProfile);
+
+        result.Misses.Select(static miss => miss.Subject).ShouldBe(
+            [
+                "F-B-late",
+                "F-C-out",
+
+                // The two families in the REPORT's order, which is neither ordinal nor the order
+                // O(f) is in: what the report says about itself is not re-sorted on the way to a
+                // diagnostic about it.
+                "fonts.substitutions[requested=Zapfino]",
+                "fonts.substitutions[requested=Aptos Narrow]",
+            ],
+            ignoreOrder: false);
+    }
+
+    [Fact]
     public void A_run_that_produced_no_report_is_recorded_as_unevaluated_rather_than_passed()
     {
         // RUBRIC §8's subject is "the compat report produced for f". There is none, so the result is

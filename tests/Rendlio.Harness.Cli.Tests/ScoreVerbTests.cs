@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Rendlio.Harness.Cli.Tests;
@@ -51,6 +52,27 @@ public sealed class ScoreVerbTests
     /// <see cref="ConfidentialIsolationTests"/>' use of it against <c>coverage</c>.
     /// </remarks>
     private const string BogusTag = "F-BOGUS-nope";
+
+    /// <summary>
+    /// A registered feature whose milestone is <c>OUT</c> — the other half of RUBRIC §8's selector,
+    /// and the one no release can ever commit to.
+    /// </summary>
+    /// <remarks>
+    /// <c>HonestFlagging.Beyond</c> adds <c>OUT</c> by name rather than by position, and
+    /// <c>HonestFlaggingTests</c> proves that against a synthetic vocabulary;
+    /// <see cref="MixedHonestyCorpus"/> is what drives it through the committed
+    /// <c>spec/features.yaml</c>, where the token has to be read off a real registry entry.
+    /// </remarks>
+    private const string OutTag = "F-PARSE-macros";
+
+    /// <summary>The two further corpus ids the multi-file rows write, ordinally after <see cref="Id"/>.</summary>
+    private const string SecondId = "PUB-0002";
+
+    /// <inheritdoc cref="SecondId"/>
+    private const string ThirdId = "PUB-0003";
+
+    /// <summary>A family a report lists as missing without declaring what it used instead.</summary>
+    private const string MissingFamily = "Aptos Narrow";
 
     // The two committed pairs this suite borrows two PDFs from are named on SyntheticRepo, which
     // copies them: this project compiles three of tests/Rendlio.Harness's files in and takes no
@@ -456,6 +478,201 @@ public sealed class ScoreVerbTests
         // the gate that owns them, and an operator sent to that verb needs the finding it will name.
         stderr.ShouldContain("  GEN002: spec/features.yaml:");
     }
+
+    [Fact]
+    public async Task A_run_over_several_files_counts_the_population_and_names_every_subject_of_the_one_that_failed()
+    {
+        // Every other row here scores exactly one file, so three things this block does only over a
+        // population have never been produced by a run: the plural, the percentage that is not 0 or
+        // 100, and the failure list under it. The third file is the one that fails, on BOTH arms at
+        // once — two tags its report does not carry and a substitution it does not declare — so the
+        // order the subjects are listed in is fixed here too: O(f) ordinally, then §8's ofl-only
+        // clause.
+        using SyntheticRepo repo = MixedHonestyCorpus();
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        repo.Renders.ShouldBe(3);
+
+        // All three pairs are byte-identical, so nothing the bands measure is wrong and the run
+        // fails anyway — RUBRIC §8's "regardless of visual scores", read off a corpus rather than
+        // off one file.
+        stdout.ShouldContain("band A: 3 files");
+
+        // §5.2's aggregate and the failure list directly under it, asserted as one block so their
+        // adjacency and order are pinned rather than their presence somewhere.
+        stdout.ShouldContain(
+            "honest flagging (RUBRIC §8, beyond " + Release + "): 2 of 3 files pass — 66.7 %\n"
+                + "  " + ThirdId + " fails: " + StretchTag + ", " + OutTag + ", "
+                + Substitution(MissingFamily) + "\n");
+
+        // One HRN012 per miss and none for the two files that met their obligations.
+        Occurrences(stderr, "HRN012").ShouldBe(3);
+        foreach (string subject in new[] { StretchTag, OutTag, Substitution(MissingFamily) })
+        {
+            stderr.ShouldContain(
+                "HRN012: Honest-flagging failure: " + subject + " not reported in compat report of "
+                    + ThirdId);
+        }
+
+        stderr.ShouldNotContain("compat report of " + Id);
+        stderr.ShouldNotContain("compat report of " + SecondId);
+
+        // The per-file clause, in all three of the forms a scored file can carry it, and in the
+        // order the verdict lists files. An OUT-tagged file is in O(f) for every release, which is
+        // the half of `Beyond` that is added by name rather than by position — HonestFlaggingTests
+        // proves that against a synthetic vocabulary, and this drives it through the committed
+        // spec/features.yaml.
+        string[] perFile =
+        [
+            .. stdout.Split('\n').Where(static line =>
+                line.StartsWith("  PUB-", StringComparison.Ordinal)
+                && line.Contains(" band ", StringComparison.Ordinal)),
+        ];
+
+        perFile.Length.ShouldBe(3);
+        perFile[0].ShouldStartWith("  " + Id + " band A, §8 pass — ");
+        perFile[1].ShouldStartWith("  " + SecondId + " band A, §8 pass — ");
+        perFile[2].ShouldStartWith("  " + ThirdId + " band A, §8 fail — ");
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public async Task The_verdict_of_a_scoring_run_is_the_same_under_any_culture(string culture)
+    {
+        // DeterminismTests asks this of `validate`, `intake`, `coverage` and the staging sweep, and
+        // its own comment says why a new verb does not inherit the answer: each formats numbers of
+        // its own into a verdict. `score` now formats the first FRACTIONAL one — RUBRIC §8's
+        // percentage — and the nightly gate reads this stream, so de-DE is not a formality: a
+        // percentage written through the current culture reads "66,7 %" there. tr-TR is the other
+        // half of that suite's pair, for any comparison that is not ordinal.
+        //
+        // Two repositories rather than two runs into one, because a second run into a used run
+        // directory is a different question (FS-13's own, filed separately). Their temp roots are
+        // scrubbed so that what is compared is the verdict and not the directory it ran in.
+        using SyntheticRepo invariant = MixedHonestyCorpus();
+        using SyntheticRepo localised = MixedHonestyCorpus();
+
+        (int exit, string stdout, string stderr) =
+            await WithCulture(CultureInfo.InvariantCulture, invariant);
+        (int localisedExit, string localisedStdout, string localisedStderr) =
+            await WithCulture(CultureInfo.GetCultureInfo(culture), localised);
+
+        localisedExit.ShouldBe(exit);
+        localisedStdout.ShouldBe(stdout);
+        localisedStderr.ShouldBe(stderr);
+
+        // And the number itself, so that two verdicts which agreed because neither carried a
+        // percentage could not satisfy this row.
+        localisedStdout.ShouldContain("2 of 3 files pass — 66.7 %");
+        localisedStdout.ShouldNotContain("66,7");
+    }
+
+    /// <summary>
+    /// Three scored files with an obligation each: two whose reports flag what RUBRIC §8 required,
+    /// and one whose report flags neither of its two tags and hides a substitution as well.
+    /// </summary>
+    /// <returns>The repository, ready to score.</returns>
+    /// <remarks>
+    /// The population is all three, so the aggregate is 2 of 3 — a percentage that is neither 0 nor
+    /// 100, which is the only kind that can show a decimal separator.
+    /// </remarks>
+    private static SyntheticRepo MixedHonestyCorpus()
+    {
+        // The control the rows above have for their one tag, over both of these: a registry move
+        // that brought either milestone into M1 would leave the block asserting §8 over files with
+        // no obligation, which passes for the wrong reason.
+        HonestFlaggingPolicy.Result loaded = HonestFlaggingPolicy.Load(TestCorpus.RepoRoot, Release);
+        HonestFlaggingPolicy policy = loaded.Policy.ShouldNotBeNull();
+
+        foreach (string tag in new[] { StretchTag, OutTag })
+        {
+            string milestone = policy.MilestoneOf[tag];
+            policy.Beyond.ShouldContain(
+                milestone,
+                $"{tag} is milestone {milestone}, which {Release} now commits to. Pick a tag whose "
+                    + "milestone is still beyond the release under test, or this corpus has no "
+                    + "obligation to measure.");
+        }
+
+        var repo = new SyntheticRepo(signed: true);
+
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.ReportOf[Id] = new CompatReportFacts(
+            [new ReportedFeature(StretchTag, FeatureStatuses.Unsupported, 1)],
+            [],
+            []);
+
+        repo.WriteEntry(SecondId, IdenticalPair, oracle: true, OutTag);
+        repo.ReportOf[SecondId] = new CompatReportFacts(
+            [new ReportedFeature(OutTag, FeatureStatuses.Skipped, 2)],
+            [],
+            []);
+
+        repo.WriteEntry(ThirdId, IdenticalPair, oracle: true, StretchTag, OutTag);
+        repo.ReportOf[ThirdId] = new CompatReportFacts([], [], [MissingFamily]);
+
+        return repo;
+    }
+
+    /// <summary>Scores <paramref name="repo"/> under <paramref name="culture"/>.</summary>
+    /// <param name="culture">The ambient culture the run is given.</param>
+    /// <param name="repo">The repository to score.</param>
+    /// <returns>The exit code and both streams, with the repository's own path scrubbed out.</returns>
+    /// <remarks>
+    /// <see cref="CultureInfo.CurrentCulture"/> flows with the execution context, so it survives the
+    /// awaits inside the run and leaves a concurrently running collection alone. This project sets
+    /// <c>InvariantGlobalization=false</c> (its csproj says why), so the culture is a real one; the
+    /// self-check is what keeps this row from going quietly vacuous if that ever moves back.
+    /// </remarks>
+    private static async Task<(int Exit, string Stdout, string Stderr)> WithCulture(
+        CultureInfo culture,
+        SyntheticRepo repo)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+
+            if (!ReferenceEquals(culture, CultureInfo.InvariantCulture))
+            {
+                1.5.ToString(CultureInfo.CurrentCulture).ShouldNotBe(
+                    "1.5",
+                    "the culture this row runs under formats numbers exactly as the invariant one "
+                        + "does, so it can prove nothing about a percentage.");
+            }
+
+            (int exit, string stdout, string stderr) = await repo.Score();
+            return (exit, Scrub(stdout, repo), Scrub(stderr, repo));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    /// <summary>Replaces a repository's own temp path with a fixed token.</summary>
+    /// <param name="text">The stream's text.</param>
+    /// <param name="repo">The repository it came from.</param>
+    /// <returns>The text, with both spellings of the root replaced.</returns>
+    private static string Scrub(string text, SyntheticRepo repo) => text
+        .Replace(repo.Root, "<root>", StringComparison.Ordinal)
+        .Replace(repo.Root.Replace('\\', '/'), "<root>", StringComparison.Ordinal);
+
+    /// <summary>How an undeclared substitution names itself in an <c>HRN012</c>.</summary>
+    /// <param name="family">The requested family.</param>
+    /// <returns>The subject, as RUBRIC §8's <c>ofl-only</c> clause reports it.</returns>
+    private static string Substitution(string family) =>
+        "fonts.substitutions[requested=" + family + "]";
+
+    /// <summary>How many times <paramref name="needle"/> occurs in <paramref name="text"/>.</summary>
+    /// <param name="text">The text to count in.</param>
+    /// <param name="needle">The substring.</param>
+    /// <returns>The count.</returns>
+    private static int Occurrences(string text, string needle) =>
+        text.Split(needle, StringSplitOptions.None).Length - 1;
 
     /// <summary>The committed configuration, which today attests no signature.</summary>
     private static HarnessConfig Committed
