@@ -117,7 +117,7 @@ public sealed class ScoreVerbTests
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 
-        int exit = await ScoreRun.ExecuteAsync(
+        ScoreRun.Outcome outcome = await ScoreRun.ExecuteAsync(
             TestCorpus.RepoRoot,
             Committed,
             corpus.Root,
@@ -127,7 +127,8 @@ public sealed class ScoreVerbTests
             stderr,
             _ => adapter);
 
-        exit.ShouldBe(Program.ExitInfrastructure);
+        outcome.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        outcome.Scored.ShouldBeEmpty("a run that judged nothing has no band for a gate to compare");
         adapter.Renders.ShouldBe(0, "the engine must not run for a corpus file the gate refused");
         stdout.ToString().ShouldBeEmpty();
         stderr.ToString().ShouldContain("rubric.signedDate");

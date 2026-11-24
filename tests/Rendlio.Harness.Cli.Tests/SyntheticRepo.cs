@@ -75,15 +75,22 @@ internal sealed class SyntheticRepo : IDisposable
     /// The FS-13 §2.5 profile this repository locks and declares. <c>ms-fonts</c> for a competitor
     /// run, which FS-13 §6 rule 5 fixes to that profile's machine configuration.
     /// </param>
+    /// <param name="secondProfile">
+    /// A second profile to lock and declare, or null for a one-profile repository. FS-13 §4.1 and
+    /// §4.2 both run "both profiles", so the rows about <c>harness run</c> need a configuration that
+    /// pins two — a gate measured under one would pass a claim about two.
+    /// </param>
     internal SyntheticRepo(
         bool signed,
         string? attestedVersion = null,
         bool pinned = true,
-        string profile = DefaultProfile)
+        string profile = DefaultProfile,
+        string? secondProfile = null)
     {
         this.signed = signed;
         this.pinned = pinned;
         Profile = profile;
+        Profiles = secondProfile is null ? [profile] : [profile, secondProfile];
 
         Root = Path.Combine(
             Path.GetTempPath(),
@@ -92,17 +99,25 @@ internal sealed class SyntheticRepo : IDisposable
         this.attestedVersion = attestedVersion ?? RubricVersion;
 
         WriteRubric();
-        WriteFontProfile();
+        foreach (string name in Profiles)
+        {
+            WriteFontProfile(name);
+        }
+
         WriteRebaselineLog();
         WriteRegistry();
+        WriteGateInputs();
         WriteConfig();
     }
 
     /// <summary>The synthetic repository's root.</summary>
     internal string Root { get; }
 
-    /// <summary>The FS-13 §2.5 profile it locks.</summary>
+    /// <summary>The FS-13 §2.5 profile it locks — the first, where it locks two.</summary>
     internal string Profile { get; }
+
+    /// <summary>Every profile it locks and declares, in the order the configuration pins them.</summary>
+    internal IReadOnlyList<string> Profiles { get; }
 
     /// <summary>The version its <c>docs/RUBRIC.md</c> states.</summary>
     internal string RubricVersion { get; }
@@ -252,7 +267,7 @@ internal sealed class SyntheticRepo : IDisposable
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 
-        int exit = await ScoreRun.ExecuteAsync(
+        ScoreRun.Outcome outcome = await ScoreRun.ExecuteAsync(
             Root,
             Config(),
             CorpusRoot,
@@ -262,7 +277,89 @@ internal sealed class SyntheticRepo : IDisposable
             stderr,
             Adapter);
 
+        return (outcome.ExitCode, Normalise(stdout), Normalise(stderr));
+    }
+
+    /// <summary>Runs <c>harness run</c> over this repository with the pair adapter.</summary>
+    /// <param name="mode">Which of FS-13 §4's two gates to run.</param>
+    /// <param name="clock">The run clock, so a suite can drive §4.1's budget and §4.2's expiry.</param>
+    /// <returns>The exit code and both streams, LF-normalised.</returns>
+    internal async Task<(int Exit, string Stdout, string Stderr)> Run(RunMode mode, IRunClock? clock = null)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = await NightlyRun.ExecuteAsync(
+            Root,
+            Config(),
+            CorpusRoot,
+            "corpus",
+            new NightlyRun.Options(mode),
+            clock ?? new FixedRunClock(),
+            stdout,
+            stderr,
+            Adapter);
+
         return (exit, Normalise(stdout), Normalise(stderr));
+    }
+
+    /// <summary>Replaces this repository's <c>spec/corpus-baseline.json</c>.</summary>
+    /// <param name="rows">One row per <c>(fileId, profile)</c>, as the document writes them.</param>
+    internal void WriteBaseline(params BandBaselineEntry[] rows) =>
+        Write(
+            Path.Combine(Root, BandBaseline.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            BandBaseline.Render(new BandBaselineDocument(BandBaseline.SupportedVersion, rows)));
+
+    /// <summary>Replaces this repository's <c>spec/corpus-waivers.yaml</c> with the given text.</summary>
+    /// <param name="yaml">The document.</param>
+    internal void WriteWaivers(string yaml) =>
+        Write(
+            Path.Combine(Root, RegressionWaivers.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            yaml);
+
+    /// <summary>This repository's committed baseline, as its own reader loads it.</summary>
+    /// <returns>The document.</returns>
+    internal BandBaselineDocument Baseline()
+    {
+        BandBaseline.Result loaded = BandBaseline.Load(Root);
+        loaded.Findings.ShouldBeEmpty();
+        return loaded.Document.ShouldNotBeNull();
+    }
+
+    /// <summary>This repository's committed freeze marker, as its own reader loads it.</summary>
+    /// <returns>The document.</returns>
+    internal MergeFreezeDocument Freeze()
+    {
+        MergeFreeze.Result loaded = MergeFreeze.Load(Root);
+        loaded.Findings.ShouldBeEmpty();
+        return loaded.Document.ShouldNotBeNull();
+    }
+
+    /// <summary>A document one gate mode wrote under <c>paths.runs</c>.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <param name="fileName">The document's name.</param>
+    /// <returns>The absolute path.</returns>
+    internal string GateFile(RunMode mode, string fileName) =>
+        Path.Combine(Root, "runs", NightlyRun.Token(mode), fileName);
+
+    /// <summary>A document one gate mode wrote, LF-normalised.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <param name="fileName">The document's name.</param>
+    /// <returns>Its text.</returns>
+    internal string ReadGate(RunMode mode, string fileName) =>
+        File.ReadAllText(GateFile(mode, fileName)).Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The empty-but-valid gate inputs FS-13 §4.2 reads. Written by the constructor, because a run
+    /// refuses outright without them and every row here would then be about that refusal.
+    /// </summary>
+    private void WriteGateInputs()
+    {
+        WriteBaseline();
+        WriteWaivers("version: 1\nwaivers: []\n");
+        Write(
+            Path.Combine(Root, MergeFreeze.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            MergeFreeze.Render(MergeFreeze.Clear));
     }
 
     /// <summary>A file inside one entry's run directory, under the pair adapter's version.</summary>
@@ -356,21 +453,21 @@ internal sealed class SyntheticRepo : IDisposable
             Path.Combine(Root, "spec", "features.yaml"));
     }
 
-    private void WriteFontProfile()
+    private void WriteFontProfile(string name)
     {
         // A profile is a hash-locked directory (FS-13 §2.5) and FontProfileSelector will not hand
         // back one it has not verified. One fabricated file is enough to make the lock true of the
         // directory, which is the property the selector checks.
         byte[] font = Encoding.UTF8.GetBytes("not a font, and the lock does not read one");
-        string directory = Path.Combine(Root, "fonts", Profile);
+        string directory = Path.Combine(Root, "fonts", name);
         Directory.CreateDirectory(directory);
         File.WriteAllBytes(Path.Combine(directory, FontFile), font);
 
         Write(
-            Path.Combine(Root, "spec", "font-profiles", Profile, "fonts.lock.json"),
+            Path.Combine(Root, "spec", "font-profiles", name, "fonts.lock.json"),
             "{\n"
                 + "  \"schemaVersion\": 1,\n"
-                + "  \"profile\": \"" + Profile + "\",\n"
+                + "  \"profile\": \"" + name + "\",\n"
                 + "  \"state\": \"locked\",\n"
                 + "  \"requiredFamilies\": [\"Synthetic\"],\n"
                 + "  \"fonts\": [\n"
@@ -407,7 +504,7 @@ internal sealed class SyntheticRepo : IDisposable
             + "  channel: " + (pinned ? Channel : "null") + "\n"
             + "  reviewRef: " + (pinned ? TestCorpus.ReviewEntry : "null") + "\n"
             + "fontProfiles:\n"
-            + "  - " + Profile + "\n"
+            + string.Concat(Profiles.Select(name => "  - " + name + "\n"))
             + "paths:\n"
             + "  corpus: corpus\n"
             + "  oracle: oracle\n"

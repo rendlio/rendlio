@@ -42,11 +42,10 @@ public sealed class UsageTests
         }
     }
 
-    /// <summary>The two §7 verbs no build carries out yet, with a satisfying command line each.</summary>
+    /// <summary>The §7 verbs no build carries out yet, with a satisfying command line each.</summary>
     public static TheoryData<string, string[]> UnimplementedVerbs =>
         new()
         {
-            { "run", ["run", "--nightly"] },
             { "export-benchmarks", ["export-benchmarks"] },
         };
 
@@ -111,19 +110,23 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Seven_verbs_are_implemented_in_this_build()
+    public void Eight_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which seven is the fact a reader wants, and a count would stay
+        // Named rather than counted: which eight is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
         // that flipping `Implemented` is a diff a reviewer sees.
         //
-        // `competitors` is implemented in the sense the other six are — it parses, routes, and
+        // `competitors` is implemented in the sense the other seven are — it parses, routes, and
         // carries FS-13 §6 out to the end. What it will not do while tools/competitors.lock.json
         // pins nothing is run a competitor, and that refusal is the verb working (FS-13 OPEN-6);
-        // CompetitorVerbTests holds both halves.
+        // CompetitorVerbTests holds both halves. `run` is the same shape against RUBRIC §12's blank
+        // signatures, through the scoring legs it is made of — RunVerbTests holds both of its.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
             .ShouldBe(
-                ["validate", "intake", "coverage", "oracle-export", "rebaseline", "score", "competitors"],
+                [
+                    "validate", "intake", "coverage", "oracle-export", "rebaseline", "score", "run",
+                    "competitors",
+                ],
                 ignoreOrder: false);
     }
 
@@ -173,7 +176,7 @@ public sealed class UsageTests
         int implemented = rows.Count(row => row.Status.StartsWith("implemented", StringComparison.Ordinal));
         Match stated = new Regex(
             @"All (?<all>[A-Za-z]+) verbs of FS-13 §7 parse and route\. (?<done>[A-Za-z]+) are"
-                + @" implemented; the other (?<routed>[A-Za-z]+) exit `2`",
+                + @" implemented; the other (?<routed>[A-Za-z]+) exits? `2`",
             RegexOptions.None)
             .Match(readme);
 
@@ -282,7 +285,6 @@ public sealed class UsageTests
     [InlineData("rebaseline --old 16.0.1-MEC")]
     [InlineData("rebaseline --new 16.0.2-MEC")]
     [InlineData("score")]
-    [InlineData("run")]
     public void A_verb_missing_a_required_option_is_a_usage_error(string commandLine)
     {
         string[] args = commandLine.Split(' ');
@@ -291,6 +293,24 @@ public sealed class UsageTests
 
         run.ExitCode.ShouldBe(Program.ExitInfrastructure);
         run.Stderr.ShouldContain("usage: '" + args[0] + "' requires ");
+    }
+
+    [Theory]
+    [InlineData("run", "neither")]
+    [InlineData("run --nightly --smoke", "both")]
+    public void A_verb_with_an_exclusive_option_group_needs_exactly_one_of_them(
+        string commandLine,
+        string given)
+    {
+        // `run` is the only verb FS-13 §7 writes with a `(a | b)` clause, and it is a different
+        // usage error from a missing required option: neither arm is required on its own, and both
+        // together are a full-corpus run under a ten-minute budget, which is neither of §4's gates.
+        ToolRun run = TestCorpus.Run([.. commandLine.Split(' '), "--repo-root", TestCorpus.RepoRoot]);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain(
+            "usage: 'run' takes exactly one of --nightly or --smoke and was given " + given);
+        run.Stdout.ShouldBeEmpty();
     }
 
     [Fact]

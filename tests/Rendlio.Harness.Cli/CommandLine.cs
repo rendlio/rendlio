@@ -153,9 +153,31 @@ internal static class CommandLine
                 .Select(option => option.Name),
         ];
 
-        return missing.Length > 0
-            ? Failed("'" + verb.Name + "' requires " + string.Join(" and ", missing) + " — " + verb.Usage)
-            : new Result(new Invocation(verb, values, corpus, repoRoot), null);
+        if (missing.Length > 0)
+        {
+            return Failed("'" + verb.Name + "' requires " + string.Join(" and ", missing) + " — " + verb.Usage);
+        }
+
+        // FS-13 §7's `(a | b)` clause. Both arms are ordinary options above, so a line naming one is
+        // already parsed; what is checked here is the count, and both directions are usage errors
+        // for the same reason. `harness run` with neither has not said which of §4's two gates it
+        // is, and `harness run --nightly --smoke` has asked for a full-corpus run under a ten-minute
+        // budget, which is neither of them.
+        string[] given =
+        [
+            .. verb.ExactlyOneOf.Where(values.ContainsKey),
+        ];
+
+        if (verb.ExactlyOneOf.Count > 0 && given.Length != 1)
+        {
+            return Failed(
+                "'" + verb.Name + "' takes exactly one of "
+                    + string.Join(" or ", verb.ExactlyOneOf)
+                    + (given.Length == 0 ? " and was given neither" : " and was given both")
+                    + " — " + verb.Usage);
+        }
+
+        return new Result(new Invocation(verb, values, corpus, repoRoot), null);
     }
 
     private static bool TrySingle(

@@ -100,7 +100,8 @@ one definition of where a baseline lives.
 ### Determinism
 
 Not under `src/`, so the `RENDLIO001`–`005` analyzers do not see this project. It behaves as if they
-did: no network, no `Process.Start`, no clock, no randomness. **Still literally true of this
+did: no network, no `Process.Start`, no randomness, and — outside the one carve-out FS-13 §4 forces
+and §14 states — no clock. **The `Process.Start` half is still literally true of this
 assembly's own source after RE-1047**, and it is the reason the FS-13 §3 pipeline is a library
 rather than part of this project: §3 step 1 calls the Rendlio Sheets CLI "the surface under test",
 which is a process by construction, and the seam that crosses this line is §6.2's
@@ -109,18 +110,22 @@ add `Process.Start` here** — that would make this sentence a carve-out, and FS
 normatively, not as a local preference. Directory enumeration is ordinal-sorted
 and diagnostics are emitted in entry order then rule order, so two runs over one corpus produce
 identical bytes — which is what makes a CI log diffable and a diagnostic reproducible on another box.
-The one quantity that needs a date is `referenceDate` in `spec/harness-config.yaml`, which is data;
-neither report this tool writes carries a timestamp, so yesterday's can be diffed against today's.
+The one quantity a *scoring* run needs a date for is `referenceDate` in `spec/harness-config.yaml`,
+which is data; no report this tool writes carries a timestamp, so yesterday's can be diffed against
+today's.
 
-**The one clock in a harness run** is inside the guarded parse: `ResourceGovernor` measures FS-12
-§8's wall-clock deadline, which is one of the default limits `intake`'s screen runs under. It is the
-engine's clock, it can produce a verdict, and when it does the verdict is recorded like any other —
-a `W8109` limit trip — rather than silently.
+**Two clocks, and both are named.** The first is inside the guarded parse: `ResourceGovernor`
+measures FS-12 §8's wall-clock deadline, which is one of the default limits `intake`'s screen runs
+under. It is the engine's clock, it can produce a verdict, and when it does the verdict is recorded
+like any other — a `W8109` limit trip — rather than silently. The second is `harness run`'s, added
+by RE-650, and it is this project's own: FS-13 §4.1 budgets the smoke set in wall-clock minutes and
+§4.2 gives a waiver an expiry date, and neither can be data. §14 states the carve-out, what it costs
+and what it does not touch; every other verb remains a pure function of committed inputs.
 
 ## 2. Verbs
 
-All nine verbs of FS-13 §7 parse and route. Seven are implemented; the other two exit `2` naming
-themselves and their FS section.
+All nine verbs of FS-13 §7 parse and route. Eight are implemented; the other one exits `2` naming
+itself and its FS section.
 
 | Verb | Status |
 |---|---|
@@ -130,19 +135,25 @@ themselves and their FS section.
 | `harness oracle-export [--build <b>]` | implemented |
 | `harness rebaseline --old <b1> --new <b2>` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9 below) |
 | `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
+| `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§14 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
-| `harness run --nightly` | routes, exit 2 |
 | `harness export-benchmarks` | routes, exit 2 |
 
-Three of the seven answer a refusal today and that is not the same as being unimplemented: they
+Four of the eight answer a refusal today and that is not the same as being unimplemented: they
 parse, route and carry their FS section out to the end, and what stops them is a rule rather than a
-gap — RUBRIC §12's blank signatures for `rebaseline` and `score`, FS-13 `OPEN-6`'s undecided
-competitor list for `competitors`. A verb in the bottom two has no implementation at all.
+gap — RUBRIC §12's blank signatures for `rebaseline`, `score` and both modes of `run`, FS-13
+`OPEN-6`'s undecided competitor list for `competitors`. The verb in the bottom row has no
+implementation at all.
 
-**Why the unimplemented two route rather than not existing.** The grammar is the contract a
+**Why the unimplemented one routes rather than not existing.** The grammar is the contract a
 workflow and an operator's muscle memory are written against, and it is settled in FS-13 §7. A
 dispatcher grown a verb at a time spends the whole of M1 answering `harness rebaseline` with
 "unknown verb", which reads exactly like a typo and sends the reader looking for one.
+
+**`run` is the only verb with two mutually exclusive modes**, and the parser enforces the count from
+the grammar table rather than from a branch of its own (`Verb.ExactlyOneOf`). A line giving neither
+has not said which of FS-13 §4's two gates it is; a line giving both has asked for a full-corpus run
+under a ten-minute budget, which is neither of them. Both are usage errors under exit `2`.
 
 **And why `intake` is a ninth verb rather than a private helper.** It entered by an edit to FS-13
 §7's table in the change that implemented it (amendment of 2026-10-27), which is the only route into
@@ -795,7 +806,101 @@ render. `spec/fixtures/HARNESS/README.md` §5 is their contract.
 Do not add a required-files rule for the tree — `gen-features` has a test asserting an empty
 directory under it validates clean.
 
-## 14. Definition of done for a change here
+## 14. `harness run` — FS-13 §4.1, §4.2, §7
+
+FS-13 §4's two CI gates, as one verb with two mutually exclusive modes.
+
+| | `--nightly` (§4.2) | `--smoke` (§4.1 rule 2) |
+|---|---|---|
+| files | every corpus entry | every entry whose sidecar reads `smoke: true` |
+| profiles | every profile `fontProfiles` pins | the same |
+| comparison | §4.2 rules 2–3 against `spec/corpus-baseline.json` | identical |
+| budget | none | under 10 minutes, `HRN018` past it |
+| writes back | the baseline (rule 4), `spec/merge-freeze.json`, `runs/nightly/issue.md` | nothing outside `runs/smoke/` |
+| workflow | `corpus-nightly.yml` | `corpus-smoke.yml` |
+
+**One comparison, deliberately.** A PR gate judging bands by a different rule than the nightly would
+fail what the nightly passes, so `NightlyGate` is the arithmetic in both and the mode decides only
+what is fed to it and what may be written afterwards. The gate measures and never redefines: RUBRIC
+§6 computes the band from each file's own findings long before the gate sees it, and nothing here
+carries a threshold.
+
+### What §4.2's four rules become
+
+| Rule | Here |
+|---|---|
+| 2 — key | `(fileId, profile, rubricVersion)`. A recorded band under another rubric version is **not comparable** and is treated as no baseline at all: recorded afresh, counted separately in the summary, never a regression |
+| 3 — regression | the letter worsened (`A` < `B` < `C` < `D` ordinally, so a multi-letter jump needs no case of its own) **or** the CRITICAL count rose. The second disjunct only ever bites at band D — FS-13 `OPEN-31` |
+| 3 — waivers | `spec/corpus-waivers.yaml`, keyed `(id, profile)`. A live one suppresses the failure and nothing else — the row is still reported, and rule 4 still leaves the baseline alone |
+| 4 — ratchet | improvements, files new to the baseline, and rows re-opened by a rubric change are written through; regressions never are, waived or not |
+
+### The baseline, and how it gets its first row
+
+`spec/corpus-baseline.json` is committed empty, and that is the honest state rather than a stub: no
+corpus file has ever been scored, because RUBRIC §12 carries three blank signature rows. The first
+population is the first clean run after those signatures exist — every file comes back `Introduced`,
+every band is recorded, and no row is a regression. Rows are one per `(fileId, profile)`, ordinal, so
+the auto-update diff a reviewer reads shows the bands that moved and not a reshuffle.
+
+### The freeze: what enforces it, and what only signals it
+
+`spec/merge-freeze.json` is the state FS-13 §4.2 rule 3's "freezes merges to main" is written as.
+
+- **Enforces:** `.github/workflows/build.yml` reads it and fails while it says frozen. Any pull
+  request whose checks are required is blocked, and the next build of `main` is red.
+- **Signals:** the auto-filed issue, and the marker itself in a reviewer's diff.
+- **Does not touch:** a local fast-forward push. That is how `main` is merged today, and no file in
+  this repository can intercept one. Written down because a freeze believed to be stronger than it
+  is is worse than one nobody claims.
+
+A nightly whose gate is clean writes the marker back to `frozen: false` — rule 3's "until the
+regression is fixed", mechanised. A run that could not judge never reaches the writer, so an
+infrastructure failure can never lift a freeze.
+
+### FS-13 §1.6, in every document this verb writes
+
+`gate.json`, `summary.md`, `issue.md` and the freeze marker are all published — uploaded, printed
+into a job page, filed on a repository that goes public at M2, or committed. So each carries
+**public-tier rows and a confidential COUNT**, which is exactly what §1.6 admits ("aggregates may
+include confidential files only as counts … never per-file rows"). `ConfidentialIsolation` is the
+backstop and not the mechanism: it refuses a write that got this wrong, so a mistake is a stopped run
+under `HRN008` rather than an artefact nobody can recall. A confidential regression still holds the
+freeze and still fails the run — the verdict is a count and an exit code, neither of which needs an
+id — and its ids are on stderr, which `OPEN-15` exempts, because a file nobody may name is one
+nobody could fix.
+
+### The one clock, and what it costs
+
+`IRunClock` is this project's whole carve-out from "no clock", and it exists because FS-13 §4 asks
+for two things that cannot be data: §4.1's budget is elapsed wall-clock by definition, and §4.2's
+"expired waivers fail the run again" is a comparison against the day the run executes.
+`SystemRunClock` is the only production implementation and the only place `DateTime.UtcNow` or a
+`Stopwatch` appears in this assembly.
+
+What it costs, exactly, and it is two different things for the two clocks:
+
+- **The day.** Two runs over one corpus **on one UTC day** reach the same verdict and write the same
+  bytes; `asOf` is a date and not a timestamp. Across a day boundary they may legitimately differ,
+  which is the rule working — an expiry date whose crossing changed nothing would be decoration.
+- **The elapsed time.** No *document* carries one: not `gate.json`, not `summary.md`, not the freeze
+  marker, not the baseline. It appears in exactly two places, both of them a run's own stdout — the
+  smoke verdict's last line, which reports how much of §4.1's budget the set spent and is the only
+  warning anybody gets that it is creeping toward ten minutes, and the `HRN018` on a run that spent
+  it. So two smoke runs differ in that one line and their artefacts do not.
+  `RunVerbTests.A_smoke_gates_documents_carry_no_elapsed_time` is what holds the second half.
+
+Every other verb is untouched, and `NightlyGate` itself is pure — the day arrives as an argument,
+which is what lets the whole of §4.2 be tested on synthetic score sets without waiting for midnight.
+
+### What it answers today
+
+The rubric-signature gate (§10 above) refuses every corpus file with exit 2 before anything is
+rendered, so over any corpus this verb produces no band, compares nothing, touches neither the
+baseline nor the marker, and says so in one line. That is the intended answer. `run --smoke`
+additionally refuses a corpus in which no entry carries `smoke: true`: a gate that measured nothing
+must never come back green.
+
+## 15. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

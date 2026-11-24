@@ -88,10 +88,10 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// and nothing else.
 /// </summary>
 /// <remarks>
-/// <para><strong>Why all sixteen are here before all sixteen are reachable.</strong> The table is the
+/// <para><strong>Why all nineteen are here before all nineteen are reachable.</strong> The table is the
 /// contract, not a by-product of the code that happens to emit each row. FS-13 fixes the codes, the
 /// severities and the wording; a feature that lands later finds its row already written and cannot
-/// quietly invent a seventeenth spelling of a failure the FS already named. Adding a genuinely new
+/// quietly invent a twentieth spelling of a failure the FS already named. Adding a genuinely new
 /// code is an edit to FS-13's table in the same change, never a string appearing here first.</para>
 /// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
 /// outside the engine's <c>W1xxx</c>–<c>W9xxx</c> ranges (FS-00 §8). These are diagnostics about the
@@ -106,8 +106,8 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <see cref="RendlioSheetsCli"/> locates the built CLI rather than referencing it — so a
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
-/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach thirteen of the
-/// sixteen rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
+/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach sixteen of the
+/// nineteen rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
 /// rows no verb emits for itself: <c>HRN013</c>, because a region source is consulted inside the
 /// pipeline and a verb only ever sees the diagnostic it hands back, and <c>HRN014</c>,
 /// <c>HRN015</c> and <c>HRN016</c>, which are step 5's reading of a text layer. The verbs are in
@@ -206,6 +206,40 @@ internal static class Hrn
             "Text alignment bound exceeded for {id} page {n}: {oracle} x {candidate} tokens exceed "
                 + "the {limit}-cell bound");
 
+    /// <summary>A file scoring below its recorded baseline band (FS-13 §4.2 rule 3).</summary>
+    /// <remarks>
+    /// Error severity: a regression fails the nightly run, which is §4.2 rule 3 in so many words.
+    /// A regression covered by a LIVE waiver produces no occurrence of this code at all — a waiver
+    /// is not a downgraded diagnostic, it is a signed decision that this movement does not fail the
+    /// run, and it is reported as its own row of the gate verdict.
+    /// </remarks>
+    internal static readonly HrnCode BandRegressed =
+        new(
+            "HRN017",
+            HrnSeverity.Error,
+            "Band regression for {id} under {profile}: baseline {baseline}, measured {measured}");
+
+    /// <summary>The PR-time smoke set ran past its budget (FS-13 §4.1 rule 2).</summary>
+    /// <remarks>
+    /// Error severity, because §4.1 states the budget as part of the gate: a smoke set that no longer
+    /// fits inside ten minutes has stopped being a PR-time gate, whatever it scored. Enforced in the
+    /// verb rather than as a workflow timeout, so the failure names the budget instead of arriving
+    /// as a cancelled job.
+    /// </remarks>
+    internal static readonly HrnCode SmokeBudgetExceeded =
+        new("HRN018", HrnSeverity.Error, "Smoke budget exceeded: {elapsed} against the {budget} budget");
+
+    /// <summary>A recorded waiver whose expiry date has passed (FS-13 §4.2 rule 3).</summary>
+    /// <remarks>
+    /// Warn severity, and that is not a softening of "expired waivers fail the run again": what fails
+    /// the run is the regression the waiver has stopped covering, and that is an
+    /// <see cref="BandRegressed"/> at error severity. This row is the reason beside it — and it is
+    /// also emitted for a lapsed waiver covering nothing, which fails nothing and is dead config
+    /// somebody has to look at.
+    /// </remarks>
+    internal static readonly HrnCode WaiverHasExpired =
+        new("HRN019", HrnSeverity.Warn, "Waiver for {id} under {profile} expired on {date}");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -225,6 +259,9 @@ internal static class Hrn
         TextOrderUnreliable,
         TextExtractionFailed,
         AlignmentBoundExceeded,
+        BandRegressed,
+        SmokeBudgetExceeded,
+        WaiverHasExpired,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>
@@ -489,5 +526,59 @@ internal static class Hrn
                 oracleTokens.ToString(CultureInfo.InvariantCulture),
                 candidateTokens.ToString(CultureInfo.InvariantCulture),
                 TokenAlignment.MaxCells.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>HRN017 — a file scored below its recorded baseline band (FS-13 §4.2 rule 3).</summary>
+    /// <param name="id">The corpus file, by its FS-13 §1.3 id.</param>
+    /// <param name="profile">The FS-13 §2.5 profile it was measured under.</param>
+    /// <param name="baseline">The recorded band and its CRITICAL count.</param>
+    /// <param name="measured">The band and CRITICAL count this run measured.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// Both sides carry their CRITICAL count as well as their letter, because rule 3's second
+    /// disjunct — "or any new CRITICAL" — is invisible in the letters alone for a file already at
+    /// band D, and a reader of "baseline D, measured D" would take the line for a defect in the gate.
+    /// </remarks>
+    internal static HarnessDiagnostic BandRegression(
+        string id,
+        string profile,
+        string baseline,
+        string measured)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(baseline);
+        ArgumentNullException.ThrowIfNull(measured);
+
+        return new HarnessDiagnostic(BandRegressed, BandRegressed.Format(id, profile, baseline, measured));
+    }
+
+    /// <summary>HRN018 — the smoke set ran past FS-13 §4.1's budget.</summary>
+    /// <param name="elapsed">What the run took, as the verdict spells it.</param>
+    /// <param name="budget">§4.1's budget, in the same spelling.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    internal static HarnessDiagnostic BudgetExceeded(string elapsed, string budget)
+    {
+        ArgumentNullException.ThrowIfNull(elapsed);
+        ArgumentNullException.ThrowIfNull(budget);
+
+        return new HarnessDiagnostic(SmokeBudgetExceeded, SmokeBudgetExceeded.Format(elapsed, budget));
+    }
+
+    /// <summary>HRN019 — a recorded waiver is past its expiry date (FS-13 §4.2 rule 3).</summary>
+    /// <param name="id">The corpus file the waiver named.</param>
+    /// <param name="profile">The FS-13 §2.5 profile it covered.</param>
+    /// <param name="date">The expiry date, <c>yyyy-MM-dd</c>.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    internal static HarnessDiagnostic WaiverExpired(string id, string profile, string date)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(date);
+
+        return new HarnessDiagnostic(WaiverHasExpired, WaiverHasExpired.Format(id, profile, date));
     }
 }

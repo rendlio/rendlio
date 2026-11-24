@@ -23,11 +23,22 @@
     See the ProjectReference below for what that edge is and is not.
 
     Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if they did:
-    no network, no Process.Start, no clock, no randomness. Determinism is what lets two runs over
-    one corpus produce byte-identical output, and what makes a diagnostic copied out of a CI log
-    reproducible on a developer's box. The one quantity that needs a date — the reference date
-    candidate renders are anchored to (FS-04 §5.7) — is data in spec/harness-config.yaml, never
-    DateTime.Now.
+    no network, no Process.Start, no randomness, and no clock outside the ONE carve-out below.
+    Determinism is what lets two runs over one corpus produce byte-identical output, and what makes
+    a diagnostic copied out of a CI log reproducible on a developer's box. The one quantity a
+    SCORING run needs a date for — the reference date candidate renders are anchored to (FS-04
+    §5.7) — is data in spec/harness-config.yaml, never DateTime.Now.
+
+    THE CARVE-OUT, AND ITS WHOLE EXTENT (RE-650). FS-13 §4.1 budgets the PR-time smoke set at "under
+    10 minutes" and §4.2 gives a regression waiver an expiry date past which the run "fails again".
+    Neither can be data: a budget measured against anything but elapsed wall-clock is not a budget,
+    and a gate that cannot tell what day it is cannot expire anything. So `harness run` — and no
+    other verb — reads a clock, through IRunClock, whose only production implementation
+    (SystemRunClock) is the only place DateTime.UtcNow or a Stopwatch appears here. What it costs is
+    bounded and stated: two runs over one corpus ON ONE UTC DAY still write identical bytes, because
+    the day is recorded as a date rather than an instant and no artefact carries an elapsed time
+    unless the budget was exceeded. README.md §14 has the rest. Nothing else may acquire a clock
+    without an FS row asking for one.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

@@ -165,6 +165,7 @@ internal static class Program
             Verbs.OracleExportVerb => OracleExport(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.RebaselineVerb => Rebaseline(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.RunVerb => Run(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.CompetitorsVerb => Competitors(invocation, repoRoot, config.Config, stdout, stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
@@ -443,6 +444,53 @@ internal static class Program
 
         return ScoreRun
             .ExecuteAsync(repoRoot, config, corpus.Root, corpus.Name, new ScoreRun.Options(profile, ids), stdout, stderr)
+            .GetAwaiter()
+            .GetResult()
+            .ExitCode;
+    }
+
+    /// <summary>
+    /// FS-13 §7's <c>run (--nightly | --smoke)</c>: §4.2's nightly gate and §4.1 rule 2's smoke gate.
+    /// </summary>
+    /// <remarks>
+    /// <para>Joined for <see cref="Score"/>'s reason and by the same route: the work is
+    /// <see cref="NightlyRun"/>'s, it is asynchronous because a candidate render is a process a
+    /// scoring leg waits for, and a console verb has nothing to overlap that wait with.</para>
+    /// <para><strong>The clock is constructed here and nowhere else.</strong>
+    /// <see cref="SystemRunClock"/> starts when this method is entered, which is what FS-13 §4.1's
+    /// budget is measured from — the corpus scan and both scoring legs are inside it, because a
+    /// smoke gate's ten minutes is wall-clock on a runner and not the sum of the parts somebody
+    /// decided to count. It is the one clock in this project, and <see cref="IRunClock"/> carries
+    /// the whole argument for why there is one at all.</para>
+    /// </remarks>
+    private static int Run(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        var clock = new SystemRunClock();
+
+        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        {
+            return ExitInfrastructure;
+        }
+
+        // The parser has already refused a line giving neither mode or both (Verb.ExactlyOneOf), so
+        // this reads which of the two it is rather than deciding anything.
+        RunMode mode = invocation.Given(Verbs.NightlyOption) ? RunMode.Nightly : RunMode.Smoke;
+
+        return NightlyRun
+            .ExecuteAsync(
+                repoRoot,
+                config,
+                corpus.Root,
+                corpus.Name,
+                new NightlyRun.Options(mode),
+                clock,
+                stdout,
+                stderr)
             .GetAwaiter()
             .GetResult();
     }

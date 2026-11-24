@@ -40,9 +40,12 @@ an otherwise byte-comparable ordered baseline:
 
 ## Why this resolves OPEN-9 without the corpus scan
 
-**The corpus scan OPEN-9 asks for was not run — there is no corpus.** No `corpus/` checkout
-exists, `tests/Rendlio.Harness` is a stub, and `spec/corpus-baseline.json` /
-`spec/corpus-waivers.yaml` / `spec/corpus-confidential-index.yaml` are all absent.
+**The corpus scan OPEN-9 asks for was not run — there is no corpus.** No `corpus/` checkout exists;
+it is git-ignored and arrives only through the blob fetch of `.github/workflows/corpus-nightly.yml`,
+a job still disabled behind `NIGHTLY_ENABLED`. *(The three committed FS-13 files this paragraph used
+to list as absent — `spec/corpus-baseline.json`, `spec/corpus-waivers.yaml` and
+`spec/corpus-confidential-index.yaml` — now exist and are empty, which says the same thing about the
+population and no longer says it by their absence. Corrected 2026-11-22, RE-650.)*
 
 The scan is nevertheless not needed to make OPEN-9's decision. OPEN-9's own rule was "if zero
 occurrences, add a warn code; else keep silent tolerance", and the count is **necessarily

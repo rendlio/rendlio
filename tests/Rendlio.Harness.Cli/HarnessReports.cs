@@ -111,8 +111,75 @@ internal sealed record CoverageReport(
     IReadOnlyList<CoverageReportRow> Rows,
     IReadOnlyList<string> UnknownTags);
 
+/// <summary>One measured file's row of the FS-13 §4 gate report.</summary>
+/// <param name="FileId">The corpus id. Public tier only — see <see cref="GateReport.Rows"/>.</param>
+/// <param name="Profile">The FS-13 §2.5 profile it was measured under.</param>
+/// <param name="Band">RUBRIC §6's letter, as this run measured it.</param>
+/// <param name="Criticals">How many CRITICAL findings stood behind it.</param>
+/// <param name="BaselineBand">The comparable baseline's letter, or null when there is none.</param>
+/// <param name="BaselineCriticals">The comparable baseline's CRITICAL count, or null.</param>
+/// <param name="BaselineRubricVersion">
+/// The rubric version the recorded row was measured under, or null when the baseline had no row at
+/// all. Present even where it is the reason the row is not comparable.
+/// </param>
+/// <param name="Movement">FS-13 §4.2 rule 2's conclusion, as <see cref="BandMovement"/> names it.</param>
+/// <param name="Waived">Whether a live waiver suppressed a regression on this row.</param>
+internal sealed record GateReportRow(
+    string FileId,
+    string Profile,
+    string Band,
+    int Criticals,
+    string? BaselineBand,
+    int? BaselineCriticals,
+    string? BaselineRubricVersion,
+    string Movement,
+    bool Waived);
+
+/// <summary>The machine-readable verdict of FS-13 §4.1's smoke gate and §4.2's nightly gate.</summary>
+/// <param name="SchemaVersion">Schema version of this document. <c>1</c>.</param>
+/// <param name="Mode"><c>nightly</c> or <c>smoke</c> — which of §4's two gates ran.</param>
+/// <param name="RubricVersion">The version of <c>docs/RUBRIC.md</c> the bands were computed under.</param>
+/// <param name="AsOf">
+/// The UTC day waiver expiry was measured against (§4.2 rule 3). A date and never a timestamp: two
+/// runs on one day write one document, so a reviewer diffing yesterday's against today's sees what
+/// the corpus did.
+/// </param>
+/// <param name="Profiles">The FS-13 §2.5 profiles the run measured, in run order.</param>
+/// <param name="Measured">How many <c>(file, profile)</c> pairs were measured, both tiers.</param>
+/// <param name="Regressions">Unwaived regressions — what fails the run.</param>
+/// <param name="WaivedRegressions">Regressions a live waiver covers.</param>
+/// <param name="Improvements">Rows §4.2 rule 4's ratchet moved.</param>
+/// <param name="Introduced">Rows the baseline had never recorded.</param>
+/// <param name="RubricChanged">Rows whose recorded band was measured under another rubric version.</param>
+/// <param name="ConfidentialMeasured">
+/// How many of <paramref name="Measured"/> were confidential-tier pairs. A COUNT and never a row
+/// (FS-13 §1.6): this document is a CI artefact.
+/// </param>
+/// <param name="ConfidentialRegressions">How many of <paramref name="Regressions"/> were on that tier.</param>
+/// <param name="Frozen">Whether this run left FS-13 §4.2's merge freeze in place.</param>
+/// <param name="Rows">
+/// One row per measured PUBLIC-tier pair, ordinal by <c>(fileId, profile)</c>. Confidential files
+/// reach this document through the two counts above and in no other way.
+/// </param>
+internal sealed record GateReport(
+    int SchemaVersion,
+    string Mode,
+    string RubricVersion,
+    DateOnly AsOf,
+    IReadOnlyList<string> Profiles,
+    int Measured,
+    int Regressions,
+    int WaivedRegressions,
+    int Improvements,
+    int Introduced,
+    int RubricChanged,
+    int ConfidentialMeasured,
+    int ConfidentialRegressions,
+    bool Frozen,
+    IReadOnlyList<GateReportRow> Rows);
+
 /// <summary>
-/// Source-generated serialization for the two artefacts this tool writes.
+/// Source-generated serialization for the three artefacts this tool writes.
 /// </summary>
 /// <remarks>
 /// Source generation rather than reflection, the reason <c>tools/sec-status</c> gives for the same
@@ -125,6 +192,7 @@ internal sealed record CoverageReport(
     DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
 [JsonSerializable(typeof(IntakeReport))]
 [JsonSerializable(typeof(CoverageReport))]
+[JsonSerializable(typeof(GateReport))]
 internal sealed partial class HarnessReportJson : JsonSerializerContext
 {
     /// <summary>The single configured instance.</summary>
@@ -132,7 +200,7 @@ internal sealed partial class HarnessReportJson : JsonSerializerContext
 }
 
 /// <summary>
-/// Renders and writes the machine-readable reports of FS-13 §1.5 and §1.7.
+/// Renders and writes the machine-readable reports of FS-13 §1.5, §1.7 and §4.
 /// </summary>
 /// <remarks>
 /// <para><strong>Every write passes the isolation guard.</strong> A report is the artefact §1.6
@@ -144,9 +212,12 @@ internal sealed partial class HarnessReportJson : JsonSerializerContext
 /// a Linux runner is one nobody can diff — the same normalisation <c>tools/sec-status</c> applies
 /// for the same reason.</para>
 /// <para><strong>No timestamp.</strong> Every other status artefact in this repo carries a generated
-/// time; these two deliberately do not. This project contains no clock (see the csproj), and two
+/// time; these three deliberately do not. This project contains no clock (see the csproj), and two
 /// runs over one corpus have to produce identical bytes — which is what lets a reviewer diff
-/// yesterday's gap report against today's and see only what the corpus did.</para>
+/// yesterday's gap report against today's and see only what the corpus did. The gate report's
+/// <c>asOf</c> is not an exception to that rule: it is the DAY FS-13 §4.2 measures waiver expiry
+/// against, it is a date rather than an instant, and two runs on one day still write one document —
+/// see <see cref="IRunClock"/> for the whole of what §4 makes a run read a clock for.</para>
 /// </remarks>
 internal static class HarnessReports
 {
@@ -171,6 +242,16 @@ internal static class HarnessReports
     {
         ArgumentNullException.ThrowIfNull(report);
         return Normalise(JsonSerializer.Serialize(report, HarnessReportJson.Context.CoverageReport));
+    }
+
+    /// <summary>Renders an FS-13 §4 gate verdict.</summary>
+    /// <param name="report">The verdict.</param>
+    /// <returns>Indented JSON, LF endings, one trailing newline.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="report"/> is null.</exception>
+    internal static string Render(GateReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return Normalise(JsonSerializer.Serialize(report, HarnessReportJson.Context.GateReport));
     }
 
     /// <summary>Writes a rendered report, having checked it may leave this process.</summary>

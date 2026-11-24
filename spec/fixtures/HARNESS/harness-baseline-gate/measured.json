@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "rubricVersion": "1.0.0",
+  "asOf": "2026-06-15",
+  "measured": [
+    { "fileId": "PUB-0001", "profile": "ms-fonts", "band": "C", "criticals": 0 },
+    { "fileId": "PUB-0001", "profile": "ofl-only", "band": "B", "criticals": 0 },
+    { "fileId": "PUB-0002", "profile": "ms-fonts", "band": "D", "criticals": 3 },
+    { "fileId": "PUB-0002", "profile": "ofl-only", "band": "A", "criticals": 0 },
+    { "fileId": "PUB-0003", "profile": "ms-fonts", "band": "D", "criticals": 2 },
+    { "fileId": "PUB-0003", "profile": "ofl-only", "band": "B", "criticals": 0 }
+  ]
+}

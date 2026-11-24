@@ -1,0 +1,567 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// FS-13 §7's <c>harness run (--nightly | --smoke)</c>, driven end to end over a synthetic
+/// repository — the two gates of FS-13 §4 as a caller meets them.
+/// </summary>
+/// <remarks>
+/// <para><see cref="NightlyGateTests"/> holds the arithmetic; this holds everything around it: which
+/// files each mode selects, which documents each writes and which it must not, the budget, the
+/// refusals, and FS-13 §1.6 over every artefact. The same <see cref="SyntheticRepo"/>
+/// <c>ScoreVerbTests</c> and <c>CompetitorVerbTests</c> use, for the same reason — a second copy of
+/// the tree would let the three verbs quietly stop agreeing about what a corpus is.</para>
+/// <para>The clock is always a <see cref="FixedRunClock"/>. FS-13 §4.1's budget and §4.2's expiry are
+/// the two things a run reads a clock for, and a row that took the real one would pass or fail with
+/// the calendar and the runner's speed.</para>
+/// </remarks>
+public sealed class RunVerbTests
+{
+    private const string Smoke = "PUB-0001";
+    private const string NotSmoke = "PUB-0002";
+
+    [Fact]
+    public async Task A_nightly_over_a_signed_repository_records_every_band_it_measured()
+    {
+        // The populate path of FS-13 §4.2, which is also the first thing that will ever happen to
+        // the committed baseline: an empty baseline, a clean corpus, every file `Introduced`, and a
+        // baseline that now has rows. Two profiles, because §4.2 says "both profiles" and a gate
+        // measured under one would be half a gate.
+        using var repo = new SyntheticRepo(signed: true, secondProfile: "ms-fonts");
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("2 bands compared against " + BandBaseline.RelativePath);
+        stdout.ShouldContain("new to the baseline 2");
+        stdout.ShouldContain("merge freeze: off.");
+
+        repo.Baseline().Entries.Select(row => row.Profile + " " + row.Band).ShouldBe(
+            ["ms-fonts A", "ofl-only A"],
+            ignoreOrder: false);
+    }
+
+    [Fact]
+    public async Task A_nightly_that_regresses_fails_freezes_and_writes_the_issue()
+    {
+        // FS-13 §4.2 rule 3's three consequences, together, because they are one sentence in the FS
+        // and a run that did two of them would look like it had worked.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.NumberTypoPair);
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, repo.RubricVersion, 'A', 0));
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stderr.ShouldContain("HRN017: Band regression for " + Smoke);
+        stdout.ShouldContain("REGRESSION " + Smoke);
+        stdout.ShouldContain("merge freeze: ON");
+
+        MergeFreezeDocument marker = repo.Freeze();
+        marker.Frozen.ShouldBeTrue();
+        marker.Since.ShouldBe(FixedRunClock.DefaultDay);
+        marker.Files.ShouldBe([Smoke + " (" + repo.Profile + ")"]);
+
+        string issue = repo.ReadGate(RunMode.Nightly, NightlyRun.IssueFileName);
+        issue.ShouldContain("FS-13 §4.2 rule 3 freezes merges to main");
+        issue.ShouldContain("### " + Smoke + " — " + repo.Profile);
+        issue.ShouldContain(
+            "C-TEXT-NUM",
+            customMessage: "the auto-filed issue carries the worstFindings (FS-13 §4.2 rule 3)");
+
+        repo.Baseline().Entries.Single().Band.ShouldBe(
+            'A',
+            "a regression never ratchets the baseline down");
+    }
+
+    [Fact]
+    public async Task A_clean_nightly_lifts_a_freeze_the_previous_one_left()
+    {
+        // "until the regression is fixed" (FS-13 §4.2 rule 3), mechanised. Without this the marker
+        // is a one-way switch somebody has to remember to flip back, which is the class of rule the
+        // whole section exists to replace.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.NumberTypoPair);
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, repo.RubricVersion, 'A', 0));
+
+        (int first, _, _) = await repo.Run(RunMode.Nightly);
+        first.ShouldBe(Program.ExitGateFailure);
+        repo.Freeze().Frozen.ShouldBeTrue();
+
+        // The band the run measured, recorded by hand: this is the "legitimately re-approved" arm of
+        // rule 3 rather than a fix, and it is the arm a test can produce without a second engine.
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, repo.RubricVersion, 'D', 2));
+
+        (int second, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        second.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("merge freeze: off.");
+        repo.Freeze().Frozen.ShouldBeFalse();
+
+        // And last night's issue body is GONE. The nightly runs on a self-hosted runner whose
+        // workspace persists, the workflow files an issue from this file's presence, and issue.md is
+        // the one document a run writes conditionally — so a clean gate that left it behind would
+        // re-file a regression whose freeze it had just lifted.
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeFalse(
+            "a clean nightly must remove the previous run's issue body, not merely stop writing one");
+    }
+
+    [Fact]
+    public async Task A_smoke_run_measures_the_smoke_set_and_nothing_else()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry(NotSmoke, SyntheticRepo.IdenticalPair);
+        MarkSmoke(repo, Smoke);
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Smoke);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("1 band compared");
+        stdout.ShouldNotContain(NotSmoke);
+        Rows(repo, RunMode.Smoke).Select(row => row.GetProperty("fileId").GetString())
+            .ShouldBe([Smoke]);
+    }
+
+    [Fact]
+    public async Task A_smoke_run_writes_neither_the_baseline_nor_the_freeze_marker()
+    {
+        // FS-13 §4.1 is a READ of §4.2's baseline. A pull-request branch that ratcheted it would be
+        // a branch raising its own bar, and one that froze main would let any branch stop the queue.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.NumberTypoPair);
+        MarkSmoke(repo, Smoke);
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, repo.RubricVersion, 'A', 0));
+
+        (int exit, string stdout, string _) = await repo.Run(RunMode.Smoke);
+
+        exit.ShouldBe(Program.ExitGateFailure, "a file below its baseline band fails the PR (§4.1)");
+        repo.Baseline().Entries.Single().Band.ShouldBe('A');
+        repo.Freeze().Frozen.ShouldBeFalse();
+        File.Exists(repo.GateFile(RunMode.Smoke, NightlyRun.IssueFileName)).ShouldBeFalse(
+            "§4.1 files no issue; the failing check IS the notification");
+        stdout.ShouldNotContain("merge freeze");
+    }
+
+    [Fact]
+    public async Task A_smoke_run_over_a_corpus_with_no_smoke_entry_judges_nothing()
+    {
+        // A gate that measured nothing must never come back green — the rule `validate`, `intake`
+        // and `score` all apply, and here it is likelier than anywhere else: the selection is a
+        // sidecar field, so one unreadable sidecar silently shrinks the set this gate is made of.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(NotSmoke, SyntheticRepo.IdenticalPair);
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Smoke);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("carries `smoke: true`");
+        stdout.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_smoke_run_past_its_budget_fails_and_names_the_budget()
+    {
+        // FS-13 §4.1's "budget < 10 minutes", enforced in the verb. A workflow timeout would cancel
+        // the job instead: no verdict, no artefact, and no sentence saying what the budget was.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        MarkSmoke(repo, Smoke);
+
+        (int exit, _, string stderr) = await repo.Run(
+            RunMode.Smoke,
+            FixedRunClock.After(TimeSpan.FromMinutes(11)));
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stderr.ShouldContain("HRN018: Smoke budget exceeded: 660 s against the 600 s budget");
+        stderr.ShouldContain("FS-13 §4.1 rule 2 budgets the smoke set");
+    }
+
+    [Fact]
+    public async Task A_smoke_gates_documents_carry_no_elapsed_time()
+    {
+        // The precise half of IRunClock's determinism claim. The elapsed time is genuinely useful on
+        // stdout — it is the only warning anybody gets that the set is creeping toward ten minutes —
+        // and it must not reach a document, because two runs of one gate that produced two different
+        // gate.json files would be undiffable for a reason that says nothing about the corpus.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        MarkSmoke(repo, Smoke);
+
+        (int fast, string fastOut, _) = await repo.Run(RunMode.Smoke, FixedRunClock.After(TimeSpan.FromSeconds(7)));
+        string[] documents = Documents(repo, RunMode.Smoke);
+
+        (int slow, string slowOut, _) = await repo.Run(RunMode.Smoke, FixedRunClock.After(TimeSpan.FromMinutes(9)));
+
+        slow.ShouldBe(fast);
+        Documents(repo, RunMode.Smoke).ShouldBe(documents, ignoreOrder: false);
+
+        // ...and the stdout line that legitimately differs is the budget line and only it.
+        fastOut.ShouldContain("budget: 7 s of 600 s");
+        slowOut.ShouldContain("budget: 540 s of 600 s");
+        Lines(fastOut, "budget:").ShouldBe(Lines(slowOut, "budget:"), ignoreOrder: false);
+    }
+
+    [Fact]
+    public async Task A_nightly_has_no_budget_however_long_it_takes()
+    {
+        // §4.1 budgets the smoke set; §4.2 budgets nothing, and a full corpus on a self-hosted runner
+        // is expected to take hours. A budget that leaked into the nightly would fail every real run.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+
+        (int exit, _, string stderr) = await repo.Run(
+            RunMode.Nightly,
+            FixedRunClock.After(TimeSpan.FromHours(3)));
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stderr.ShouldNotContain("HRN018");
+    }
+
+    [Fact]
+    public async Task An_expired_waiver_reopens_the_regression_it_covered()
+    {
+        // The whole of FS-13 §4.2's waiver clause through the verb, on the two days that decide it.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.NumberTypoPair);
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, repo.RubricVersion, 'A', 0));
+        repo.WriteWaivers(
+            "version: 1\n"
+                + "waivers:\n"
+                + "  - id: " + Smoke + "\n"
+                + "    profile: " + repo.Profile + "\n"
+                + "    rationale: the oracle re-export is queued behind the rig window\n"
+                + "    approvers:\n"
+                + "      - A. Maintainer\n"
+                + "      - B. Maintainer\n"
+                + "    expiry: 2026-06-30\n");
+
+        (int live, string stdout, _) = await repo.Run(RunMode.Nightly, FixedRunClock.On(2026, 6, 30));
+        live.ShouldBe(Program.ExitPass);
+        stdout.ShouldContain("waived " + Smoke);
+        repo.Freeze().Frozen.ShouldBeFalse();
+
+        (int expired, _, string stderr) = await repo.Run(RunMode.Nightly, FixedRunClock.On(2026, 7, 1));
+        expired.ShouldBe(Program.ExitGateFailure);
+        stderr.ShouldContain("HRN017: Band regression for " + Smoke);
+        stderr.ShouldContain("HRN019: Waiver for " + Smoke);
+        repo.Freeze().Frozen.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_waiver_file_that_will_not_read_stops_the_run_before_anything_is_scored()
+    {
+        // Exit 2 and not 1: FS-13 §4.2's three requirements are not optional, and a run that had an
+        // opinion about a malformed waiver would be having it in one of two wrong directions.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        repo.WriteWaivers(
+            "version: 1\n"
+                + "waivers:\n"
+                + "  - id: " + Smoke + "\n"
+                + "    profile: " + repo.Profile + "\n"
+                + "    rationale: signed by one\n"
+                + "    approvers:\n"
+                + "      - A. Maintainer\n"
+                + "    expiry: 2026-12-31\n");
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("1 distinct maintainer(s); FS-13 §4.2 rule 3 requires 2");
+        stdout.ShouldBeEmpty("a run that judged nothing writes no verdict");
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.GateFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_unsigned_rubric_blocks_the_gate_and_says_so_rather_than_reporting_a_clean_corpus()
+    {
+        // What this verb answers over any corpus today. The scoring legs refuse first (FS-13 §3.1's
+        // rubric-signature gate); the verb's own line is what makes a workflow log say why, instead
+        // of leaving a reader to work it out from a leg's message.
+        using var repo = new SyntheticRepo(signed: false);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("RUBRIC §12's three signature rows are blank");
+        stderr.ShouldContain("no band was produced");
+        stderr.ShouldContain("it is the rubric-signature gate");
+        stdout.ShouldBeEmpty();
+        repo.Baseline().Entries.ShouldBeEmpty("a run that judged nothing may not populate a baseline");
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.GateFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_unsigned_rubric_cannot_lift_a_freeze()
+    {
+        // The direction that matters: an infrastructure failure must never end a freeze, or a corpus
+        // that stopped being fetchable would clear every regression it had recorded.
+        using var repo = new SyntheticRepo(signed: false);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        Frozen(repo);
+
+        (int exit, _, _) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        repo.Freeze().Frozen.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_confidential_entry_stops_the_run_and_reaches_no_document_it_writes()
+    {
+        // FS-13 §1.6 over the whole verb, driven by a synthetic CNF- entry. What happens is NOT that
+        // the file is scored and reported as a count: `score` refuses a confidential entry outright
+        // (the oracle backlog, HRN008) because §1.6's confidential runner does not exist and M1
+        // onboards no such file at all. So the run fails, no band exists for the id, and — the part
+        // this row is for — not one of the documents the nightly leaves behind names it.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry("CNF-0001", SyntheticRepo.IdenticalPair);
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stderr.ShouldContain(
+            "HRN008: Confidential file CNF-0001",
+            customMessage: "stderr names it: FS-13 OPEN-15 exempts diagnostics, because a file "
+                + "nobody may name is one nobody could fix");
+
+        stdout.ShouldNotContain("CNF-0001");
+        foreach (string document in Documents(repo, RunMode.Nightly))
+        {
+            document.ShouldNotContain("CNF-0001");
+        }
+
+        repo.Baseline().Entries.ShouldBeEmpty(
+            "spec/corpus-baseline.json is committed and published; §1.6 keeps a per-file row for "
+                + "that tier out of it");
+    }
+
+    [Fact]
+    public void A_confidential_regression_would_hold_the_freeze_as_a_count_and_never_as_a_row()
+    {
+        // The other half of §1.6, at the layer that can be driven today. The verb cannot produce a
+        // confidential band at all (the row above), so this composes the gate result one would make
+        // and asserts what the three published documents do with it: counts, never rows. Written now
+        // rather than when the confidential runner exists, because the day it does the first thing
+        // that happens is a run — and the mistake this guards is irreversible.
+        using var repo = new SyntheticRepo(signed: true);
+
+        GateResult gate = NightlyGate.Evaluate(
+            [
+                new MeasuredBand("CNF-0001", repo.Profile, 'C', 0),
+                new MeasuredBand("PUB-0001", repo.Profile, 'C', 0),
+            ],
+            new BandBaselineDocument(
+                BandBaseline.SupportedVersion,
+                [
+                    new BandBaselineEntry("CNF-0001", repo.Profile, repo.RubricVersion, 'A', 0),
+                    new BandBaselineEntry("PUB-0001", repo.Profile, repo.RubricVersion, 'A', 0),
+                ]),
+            [],
+            repo.RubricVersion,
+            FixedRunClock.DefaultDay);
+
+        gate.Regressions.Count.ShouldBe(2, "a confidential regression is a regression");
+
+        MergeFreezeDocument marker = NightlyRun.Marker(gate, FixedRunClock.DefaultDay);
+        marker.Frozen.ShouldBeTrue();
+        marker.Files.ShouldBe(["PUB-0001 (" + repo.Profile + ")"], ignoreOrder: false);
+        marker.ConfidentialFiles.ShouldBe(1);
+
+        GateReport report = NightlyRun.Report(repo.Config(), RunMode.Nightly, gate, frozen: true);
+        report.Rows.Select(row => row.FileId).ShouldBe(["PUB-0001"], ignoreOrder: false);
+        report.ConfidentialMeasured.ShouldBe(1);
+        report.ConfidentialRegressions.ShouldBe(1);
+
+        // The bytes, not the record: the isolation guard runs over a rendered document, and a field
+        // that carried an id into some other string would pass every assertion above.
+        foreach (string rendered in new[]
+        {
+            MergeFreeze.Render(marker),
+            HarnessReports.Render(report),
+            string.Join(
+                Environment.NewLine,
+                NightlyRun.Issue(gate, new Dictionary<string, IReadOnlyList<ScoreFinding>>(StringComparer.Ordinal))),
+        })
+        {
+            ConfidentialIsolation.Find(rendered).ShouldBeNull(rendered);
+        }
+    }
+
+    [Fact]
+    public async Task The_gate_report_records_the_day_and_the_profiles_the_run_used()
+    {
+        using var repo = new SyntheticRepo(signed: true, secondProfile: "ms-fonts");
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+
+        await repo.Run(RunMode.Nightly, FixedRunClock.On(2026, 8, 4));
+
+        using var gate = JsonDocument.Parse(
+            repo.ReadGate(RunMode.Nightly, NightlyRun.GateFileName));
+        JsonElement root = gate.RootElement;
+
+        root.GetProperty("mode").GetString().ShouldBe("nightly");
+        root.GetProperty("asOf").GetString().ShouldBe("2026-08-04");
+        root.GetProperty("rubricVersion").GetString().ShouldBe(repo.RubricVersion);
+        root.GetProperty("profiles").EnumerateArray().Select(item => item.GetString())
+            .ShouldBe(["ofl-only", "ms-fonts"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public async Task Two_runs_on_one_day_write_identical_documents()
+    {
+        // The determinism claim, stated precisely: identical WITHIN a UTC day. IRunClock's whole
+        // carve-out is that a day boundary may legitimately change a verdict, and nothing narrower
+        // than "same day" is promised — so this is the property that is actually asserted.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+
+        // Settled first, and that is not a workaround: the first run over an empty baseline RECORDS
+        // the band it measured (rule 4's populate path), so run one and run two legitimately reach
+        // different verdicts. What has to be identical is two runs from one state, which is what a
+        // nightly does every night after the first.
+        await repo.Run(RunMode.Nightly);
+
+        (int firstExit, string firstOut, _) = await repo.Run(RunMode.Nightly);
+        string[] first = Documents(repo, RunMode.Nightly);
+
+        (int secondExit, string secondOut, _) = await repo.Run(RunMode.Nightly);
+
+        secondExit.ShouldBe(firstExit);
+        secondOut.ShouldBe(firstOut);
+        Documents(repo, RunMode.Nightly).ShouldBe(first, ignoreOrder: false);
+    }
+
+    [Fact]
+    public void The_verb_refuses_a_line_that_names_neither_mode_or_both()
+    {
+        TestCorpus.Run("run", "--repo-root", TestCorpus.RepoRoot).Stderr.ShouldContain(
+            "'run' takes exactly one of --nightly or --smoke and was given neither");
+
+        TestCorpus.Run("run", "--nightly", "--smoke", "--repo-root", TestCorpus.RepoRoot)
+            .Stderr
+            .ShouldContain("'run' takes exactly one of --nightly or --smoke and was given both");
+    }
+
+    [Theory]
+    [InlineData(".github/workflows/corpus-nightly.yml", "run --nightly")]
+    [InlineData(".github/workflows/corpus-smoke.yml", "run --smoke")]
+    public void The_command_line_the_workflow_writes_reaches_the_gate_through_the_real_entry_point(
+        string workflow,
+        string invocation)
+    {
+        // The argv comes OUT OF THE WORKFLOW, not out of this file. NightlyWorkflowTests and
+        // SmokeWorkflowTests prove those lines parse; the rows above prove the verb behaves. What
+        // neither says is that `Program.Run` composes the two — the dispatcher, the corpus
+        // resolution, the config load and the verb — for the exact line a scheduled job will type.
+        string[] args = [.. WorkflowInvocation(workflow, invocation)];
+
+        using var repo = new SyntheticRepo(signed: false);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        MarkSmoke(repo, Smoke);
+
+        ToolRun run = TestCorpus.Run([.. args, "--corpus", repo.CorpusRoot, "--repo-root", repo.Root]);
+
+        // The rubric-signature refusal, which is the whole of what either gate answers today and is
+        // reached before any candidate is rendered — so this row needs no adapter and no engine.
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("RUBRIC §12's three signature rows are blank");
+        run.Stderr.ShouldContain("no band was produced");
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    /// <summary>The named invocation's arguments, confirmed against the workflow that writes them.</summary>
+    /// <param name="workflow">The workflow, repo-relative.</param>
+    /// <param name="invocation">The command line, as the workflow writes it after the <c>--</c>.</param>
+    /// <returns>Its arguments, verb first.</returns>
+    /// <remarks>
+    /// The confirmation is what makes this the workflow's line rather than a copy of it: the theory
+    /// data is only a locator, and a workflow that stopped writing that exact line reddens here
+    /// instead of leaving this row exercising an invocation nothing runs.
+    /// </remarks>
+    private static string[] WorkflowInvocation(string workflow, string invocation)
+    {
+        File.ReadAllText(
+                Path.Combine(TestCorpus.RepoRoot, workflow.Replace('/', Path.DirectorySeparatorChar)))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .ShouldContain(
+                "-- \\\n            " + invocation + "\n",
+                customMessage: $"{workflow} no longer runs `harness {invocation}` as its own "
+                    + "continuation line, so this row is no longer replaying what it runs.");
+
+        return [.. invocation.Split(' ', StringSplitOptions.RemoveEmptyEntries)];
+    }
+
+    [Theory]
+    [InlineData("--nightly")]
+    [InlineData("--smoke")]
+    public void Both_modes_route_and_report_a_corpus_that_is_not_there(string mode)
+    {
+        // Over the committed tree, which has no corpus/ (FS-13 §1.1) — the shape a developer's box
+        // and a PR runner are both in. Exit 2 and not 1: the corpus said nothing.
+        ToolRun run = TestCorpus.Run("run", mode, "--repo-root", TestCorpus.RepoRoot);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("no corpus at");
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    /// <summary>Rewrites one entry's sidecar so FS-13 §4.1's selection picks it up.</summary>
+    private static void MarkSmoke(SyntheticRepo repo, string id)
+    {
+        string sidecar = Path.Combine(
+            repo.CorpusRoot,
+            CorpusScanner.PublicTierDirectory,
+            id,
+            CorpusScanner.SidecarFileName);
+
+        File.WriteAllBytes(
+            sidecar,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(
+                File.ReadAllText(sidecar).Replace("smoke: false", "smoke: true", StringComparison.Ordinal)));
+    }
+
+    /// <summary>Puts a repository into the frozen state a previous nightly would have left.</summary>
+    private static void Frozen(SyntheticRepo repo) =>
+        File.WriteAllBytes(
+            Path.Combine(repo.Root, MergeFreeze.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(
+                MergeFreeze.Render(new MergeFreezeDocument(
+                    MergeFreeze.SupportedVersion,
+                    Frozen: true,
+                    Since: new DateOnly(2026, 1, 1),
+                    Reason: "a regression a previous run recorded",
+                    Files: ["PUB-0009 (ofl-only)"],
+                    ConfidentialFiles: 0))));
+
+    /// <summary>A verdict's lines, less the one whose prefix is given.</summary>
+    /// <param name="verdict">The whole of stdout.</param>
+    /// <param name="prefix">The prefix of the line to drop, after trimming.</param>
+    /// <returns>Every other line.</returns>
+    private static string[] Lines(string verdict, string prefix) =>
+    [
+        .. verdict
+            .Split('\n')
+            .Where(line => !line.TrimStart().StartsWith(prefix, StringComparison.Ordinal)),
+    ];
+
+    /// <summary>Every document one gate mode left behind, in a fixed order.</summary>
+    private static string[] Documents(SyntheticRepo repo, RunMode mode) =>
+    [
+        .. new[] { NightlyRun.GateFileName, NightlyRun.SummaryFileName, NightlyRun.IssueFileName }
+            .Where(name => File.Exists(repo.GateFile(mode, name)))
+            .Select(name => repo.ReadGate(mode, name)),
+    ];
+
+    /// <summary>The per-file rows of one gate report.</summary>
+    private static JsonElement[] Rows(SyntheticRepo repo, RunMode mode)
+    {
+        using var gate = JsonDocument.Parse(repo.ReadGate(mode, NightlyRun.GateFileName));
+        return [.. gate.RootElement.GetProperty("rows").EnumerateArray().Select(row => row.Clone())];
+    }
+}

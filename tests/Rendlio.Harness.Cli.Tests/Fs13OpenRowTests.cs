@@ -52,6 +52,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-28", "Which directory a second engine's run writes into", "CompetitorRun.cs"),
         ("OPEN-29", "scope of the release under test", "README.md"),
         ("OPEN-30", "establishes that a font was substituted", "README.md"),
+        ("OPEN-31", "is an independent disjunct or an example of a band letter worsening", "NightlyGate.cs"),
     ];
 
     /// <summary>

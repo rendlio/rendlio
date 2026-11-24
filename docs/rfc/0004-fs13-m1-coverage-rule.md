@@ -384,11 +384,12 @@ clause in the ruling closes it: *the M4 and M5 rows extend the amended rule, inc
 ## 4. Ask B — the weekly CI job does not exist
 
 §1.7 said, before the correction filed alongside this document, that `harness coverage` "runs weekly
-in CI". **No workflow in the tree invokes the verb.** `corpus-nightly.yml` runs `validate` and
-`run --nightly`; `build.yml` runs the fixture and gen-features gates; a search of
-`.github/workflows/` for the verb returns nothing. So the one check §1.7 names as the enforcement of
-its own rule has never run in CI — which is also why §3's finding surfaced from a corpus batch
-rather than from a red build.
+in CI". **At filing, no workflow in the tree invoked the verb** — `corpus-nightly.yml` ran `validate`
+and `run --nightly`, `build.yml` ran the fixture and gen-features gates, and a search of
+`.github/workflows/` for the verb returned nothing. So the one check §1.7 names as the enforcement of
+its own rule had never run in CI — which is also why §3's finding surfaced from a corpus batch rather
+than from a red build. **The step landed with RE-650; the update at the end of this section records
+what that did and did not change, and Ask B below is what it answered.**
 
 The wiring was not an oversight and should not be done first. Three things stand in the way:
 
@@ -411,6 +412,26 @@ also the only phrasing that will still be true once the step exists.
 `.github/workflows/` is a maintainer-write path, so the front does not edit it here. `NightlyWorkflowTests`
 replays that workflow's command lines through `CommandLine.Parse`, so the step arrives with its
 assertion already waiting for it.
+
+**Update 2026-11-22 (RE-650): the step exists, and only the first of the three preconditions is
+gone.** `corpus-nightly.yml` now runs `harness coverage --corpus corpus --report
+artifacts/coverage.json` after `validate` and before the scoring step, exactly where the
+recommendation above puts it, and the sentence "no workflow in the tree invokes the verb" is no
+longer true of this repository. Preconditions 2 and 3 are satisfied *by placement* rather than by
+having been fixed: the step sits after the fetch that produces the corpus tree, inside a job that is
+still disabled behind `NIGHTLY_ENABLED`, still wants the self-hosted `corpus` runner and still reads
+a `CORPUS_STORAGE_ACCOUNT` that does not exist — so nothing described here has executed.
+
+**Precondition 1 has NOT moved, and it decides one line of YAML.** The gate still cannot pass while
+§3's ruling is outstanding, so the step carries `continue-on-error: true` and prints its gaps into
+the job summary — the arrangement `build.yml` already gives the REG002 fixture backlog, and for this
+paragraph's own reason: a schedule that goes red on its first run and every run after trains everyone
+to ignore it. **Flipping it to blocking is the ruling's change and nothing else's.** The verb's exit
+code is already the blocking one; what that change moves is the flag.
+
+FS-13 §1.7 carries the same amendment. Its cadence word is still "weekly" in the row itself, which
+this section's last recommendation asks to become the nightly corpus workflow — that wording is
+part of §3's ruling and is not taken here.
 
 ## 5. What the steward is asked to return
 

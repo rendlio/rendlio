@@ -34,10 +34,37 @@ internal sealed record Verb(
     string Effect,
     bool Implemented)
 {
+    /// <summary>
+    /// Options of which a command line must give exactly one — FS-13 §7's <c>(a | b)</c>, as data.
+    /// </summary>
+    /// <value>The option names, in the order §7 writes them; empty when the verb has no such group.</value>
+    /// <remarks>
+    /// <para>A group rather than <c>Required</c> on each, because <c>Required</c> means "this one, and
+    /// also that one" and §4's two gates are alternatives: <c>harness run --nightly --smoke</c> would
+    /// be a full-corpus run under a ten-minute budget, which is neither gate. Expressed here so the
+    /// parser stays branch-free — the grammar is the table, and a per-verb rule in
+    /// <see cref="CommandLine"/> would be the first place the two could disagree.</para>
+    /// <para>Every member must also appear in <see cref="Options"/>, so a line naming one is parsed
+    /// like any other option; the group adds the count, not the option.</para>
+    /// </remarks>
+    internal IReadOnlyList<string> ExactlyOneOf { get; init; } = [];
+
     /// <summary>The usage line for this verb: <c>harness &lt;name&gt; [options]</c>.</summary>
     internal string Usage =>
-        "harness " + Name + string.Concat(Options.Select(option =>
-            " " + (option.Required ? Syntax(option) : "[" + Syntax(option) + "]")));
+        "harness " + Name + Group() + string.Concat(
+            Options
+                .Where(option => !ExactlyOneOf.Contains(option.Name, StringComparer.Ordinal))
+                .Select(option => " " + (option.Required ? Syntax(option) : "[" + Syntax(option) + "]")));
+
+    /// <summary>The <c>(a | b)</c> clause, or the empty string when the verb has no exclusive group.</summary>
+    private string Group() =>
+        ExactlyOneOf.Count == 0
+            ? string.Empty
+            : " (" + string.Join(
+                " | ",
+                ExactlyOneOf.Select(name =>
+                    Syntax(Options.Single(option => string.Equals(option.Name, name, StringComparison.Ordinal)))))
+                + ")";
 
     private static string Syntax(VerbOption option) => option.Arity switch
     {
@@ -119,6 +146,19 @@ internal static class Verbs
     /// <summary>The corpus ids a scoring run is narrowed to.</summary>
     internal const string IdsOption = "--ids";
 
+    /// <summary>FS-13 §4's two CI gates — §4.2's nightly and §4.1's PR-time smoke set.</summary>
+    internal const string RunVerb = "run";
+
+    /// <summary>FS-13 §4.2's full-corpus nightly.</summary>
+    internal const string NightlyOption = "--nightly";
+
+    /// <summary>
+    /// FS-13 §4.1 rule 2's smoke set. A mode of <c>run</c> and not a verb of its own: §4.1 and §4.2
+    /// are the same comparison over a different file selection, and a second verb would be a second
+    /// place for that comparison to be written.
+    /// </summary>
+    internal const string SmokeOption = "--smoke";
+
     /// <summary>FS-13 §6's competitor benchmark runs.</summary>
     internal const string CompetitorsVerb = "competitors";
 
@@ -168,10 +208,17 @@ internal static class Verbs
             "Steps 1-6 for the given files (FS-13 §3).",
             Implemented: true),
         new(
-            "run",
-            [new("--nightly", OptionArity.Flag, Required: true)],
-            "Full corpus, both profiles, gate evaluation (FS-13 §4.2).",
-            Implemented: false),
+            RunVerb,
+            [
+                new(NightlyOption, OptionArity.Flag, Required: false),
+                new(SmokeOption, OptionArity.Flag, Required: false),
+            ],
+            "Full corpus (--nightly, FS-13 §4.2) or the smoke set (--smoke, §4.1), both profiles,"
+                + " gate evaluation.",
+            Implemented: true)
+        {
+            ExactlyOneOf = [NightlyOption, SmokeOption],
+        },
         new(
             CompetitorsVerb,
             [new(NameOption, OptionArity.Single, Required: false)],
