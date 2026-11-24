@@ -48,13 +48,22 @@
       reference is PrivateAssets="all" since RE-1099, so nothing arrives here through the
       ProjectReference below. This line is the ONLY thing putting UglyToad.* in this assembly's
       output — measured: Rendlio.Harness.deps.json lists the pipeline's dependencies as
-      ['PDFtoImage'] alone. Do not delete it as redundant; three rows in this assembly bind the
-      reader DIRECTLY and would throw FileNotFoundException at a build that stays clean at
-      0 warnings. It belongs here on its own merits too: a package a project compiles against
-      belongs in that project's own reference list. HarnessFixtureManifestTests, MinimalPdfTests and MinTextExtractionTests open the
-      committed pairs with it, for the reason FS-13 §3 step 5 gives: the fixture pairs have to be
-      provably extractable by the very reader that will read them, and a pair whose text layer only
-      *looks* right is a fixture that fails the day the pipeline reads it.
+      ['PDFtoImage'] alone. Do not delete it as redundant — and if you do, the failure here is
+      LOUD, not silent: three rows in this assembly bind the reader through `using
+      UglyToad.PdfPig`, so the compiler stops first and no run is ever reached. Measured by
+      removing this line: Build FAILED, CS0246 at every UglyToad, PdfDocument, Page and Letter
+      site across the three files. Keep that asymmetry straight, because the QUIET version of this
+      failure is real and lives next door: no file in tests/Rendlio.Harness.Cli names an UglyToad
+      type, so a missing declaration there leaves a build clean at 0 warnings and only
+      PdfReaderReachabilityTests catches it. This project COMPILES against the reader; that one
+      only LOADS it.
+
+      It belongs here on its own merits too: a package a project compiles against belongs in that
+      project's own reference list. HarnessFixtureManifestTests, MinimalPdfTests and
+      MinTextExtractionTests open the committed pairs with it, for the reason FS-13 §3 step 5
+      gives: the fixture pairs have to be provably extractable by the very reader that will read
+      them, and a pair whose text layer only *looks* right is a fixture that fails the day the
+      pipeline reads it.
 
       Its spec/dependency-policy.json row is `projects-only` over six projects since the reader
       moved (ADR-012, amended 2026-11-21) — no longer this directory alone. Those six were the
