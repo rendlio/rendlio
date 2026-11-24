@@ -39,6 +39,17 @@ public sealed class WorkbookProbeReaderTests
     private const string CfWorkbook = "spec/fixtures/CF/dup-unique/input.xlsx";
 
     /// <summary>
+    /// One of the tree's eight desktop-Excel saves, for the FS-13 <c>OPEN-26</c> measurement.
+    /// </summary>
+    /// <remarks>
+    /// Any of the eight would do — they are one sweep, saved by one build — and this is the one
+    /// without a point size in its name. It is already in <c>spec/excel-verdicts.json</c>, so
+    /// reading it commits no workbook and needs no new ledger row.
+    /// </remarks>
+    private const string ExcelSavedWorkbook =
+        "spec/fixtures/TXT/default-row-height-excel-sweep/input.xlsx";
+
+    /// <summary>
     /// A grid wide and tall enough for <c>CHT/detect-families</c>'s anchors: 35 columns of 48 pt and
     /// 17 rows of 15 pt.
     /// </summary>
@@ -582,36 +593,38 @@ public sealed class WorkbookProbeReaderTests
     [InlineData("xl/workbook.xml")]
     [InlineData("xl/worksheets/sheet1.xml")]
     [InlineData("xl/drawings/drawing1.xml")]
-    public void A_part_carrying_unresolved_markup_compatibility_is_refused_and_named(string part)
+    public void A_wrapper_the_filter_resolves_is_read_and_the_part_measured(string part)
     {
-        // FS-01 §2.3 requires `mc:AlternateContent` be resolved before a consumer reads it, and the
-        // engine's resolver is a decorator taking a `ReportBuilder` this project may not bind
-        // (HrnTableTests). Reading the part unfiltered is not the fallback — a rejected `mc:Choice`
-        // and the `mc:Fallback` beside it would BOTH be read, so a chart written into both branches
-        // becomes two frames where the engine resolves to one, and a rejected Choice holding the
-        // chart becomes a frame where the engine's answer is none at all. FS-13 OPEN-25's own
-        // argument is that the region count reaches `totalFindings`.
+        // The inversion of what this row asserted before RE-1093. FS-01 §2.3 requires
+        // `mc:AlternateContent` be resolved before a consumer reads it, and RE-1076 landed the
+        // report-free overload of the engine's own resolver — no `ReportBuilder` in the signature,
+        // so `HrnTableTests.The_tool_cannot_reach_a_compat_report` still holds. Every part is now
+        // read THROUGH it, so a wrapper §2.3 can resolve is no longer a refusal: the regions are
+        // the ones the wrapper-free control produces, which is the next row.
         //
-        // One row per part the reader walks, because the check is a call each walk makes and a
-        // walk that forgot it would be the exact failure `AlternateContent`'s own remarks name:
-        // "a helper is something a reader can forget to call".
+        // One row per part the reader opens, and the fourth walk — `Anchor` — is the drawing row:
+        // `Package` puts the wrapper inside the anchor, the one position that walk's caller never
+        // reaches. That the filter covers it without either walk holding a rule is the whole of
+        // what a decorator buys over "a helper is something a reader can forget to call".
         using var temp = new TempDirectory();
-        string path = Package(temp, sheet: Sheet(), drawing: Drawing(), mceIn: part);
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: Drawing(),
+            mceIn: part,
+            mceDropped: false);
 
-        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull(
+            $"{part}'s mc:AlternateContent has an mc:Fallback, so FS-01 §2.3 resolves it");
 
-        outcome.Available.ShouldBeFalse($"{part} carries mc:AlternateContent");
-        outcome.Set.ShouldBeNull();
-        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain(part);
-        outcome.UnavailableReason.ShouldContain("mc:AlternateContent");
-        outcome.UnavailableReason.ShouldContain("FS-01 §2.3");
-        outcome.UnavailableReason.ShouldContain("OPEN-26");
+        set.CfRanges.Select(range => range.Box).ShouldBe([new CellBox(1, 1, 4, 1)]);
+        set.ChartFrames.ShouldHaveSingleItem().From.ShouldBe(new AnchorCell(1, 0.0, 1, 0.0));
     }
 
     [Fact]
     public void The_same_package_without_the_wrapper_is_read_so_the_refusal_is_the_wrapper_and_not_the_bytes()
     {
-        // The control for the three rows above. Without it, a `Package` helper that had simply
+        // The control for the rows above and below. Without it, a `Package` helper that had simply
         // stopped producing a readable package would satisfy every one of them.
         using var temp = new TempDirectory();
         string path = Package(temp, sheet: Sheet(), drawing: Drawing());
@@ -623,15 +636,65 @@ public sealed class WorkbookProbeReaderTests
     }
 
     [Fact]
-    public void A_rejected_choice_holding_the_chart_is_refused_and_not_read_as_a_frame()
+    public void The_branch_the_filter_takes_is_read_and_the_branch_it_rejects_is_not()
+    {
+        // The rows above would pass over a filter that read NEITHER branch, so this one puts the
+        // same `conditionalFormatting` in both. `@Requires="un"` is outside
+        // `OoxmlNamespaces.Understood`, so §2.3 takes the Fallback —
+        // `spec/fixtures/PARSE/mc-alternatecontent/README.md` pins that as "from-fallback, never
+        // from-rejected-choice" — and the range appears exactly ONCE beside the sheet's own.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: null,
+            mceIn: "xl/worksheets/sheet1.xml",
+            mceDropped: false,
+            mceBranch: "<conditionalFormatting xmlns=\"" + Main + "\" sqref=\"C1:C2\"/>");
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull();
+
+        set.CfRanges.Select(range => range.Box).ShouldBe(
+            [new CellBox(1, 1, 4, 1), new CellBox(1, 3, 2, 3)]);
+    }
+
+    [Theory]
+    [InlineData("xl/workbook.xml")]
+    [InlineData("xl/worksheets/sheet1.xml")]
+    [InlineData("xl/drawings/drawing1.xml")]
+    public void A_wrapper_the_filter_drops_refuses_the_source_and_names_the_part(string part)
+    {
+        // The other half, and the one the callback exists for. A wrapper with neither an understood
+        // `mc:Choice` nor an `mc:Fallback` is FS-01 §2.3's W1029 case: the filter reads past it and
+        // the content inside reaches nobody. The probe cannot tell what that was, and a region set
+        // short by a chart frame reads exactly like a workbook that has none — FS-13 OPEN-25's own
+        // argument, that the region count reaches `totalFindings`. So the source is refused.
+        //
+        // One row per walk again, because a walk that passed an empty delegate would swallow
+        // precisely this and nothing else would notice.
+        using var temp = new TempDirectory();
+        string path = Package(temp, sheet: Sheet(), drawing: Drawing(), mceIn: part);
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+
+        outcome.Available.ShouldBeFalse($"{part}'s mc:AlternateContent resolves to nothing");
+        outcome.Set.ShouldBeNull();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain(part);
+        outcome.UnavailableReason.ShouldContain("mc:AlternateContent");
+        outcome.UnavailableReason.ShouldContain("FS-01 §2.3");
+        outcome.UnavailableReason.ShouldContain("OPEN-26");
+    }
+
+    [Fact]
+    public void A_rejected_choice_holding_the_chart_is_no_frame_rather_than_a_refusal()
     {
         // The position `TryChartFrames`' own loop cannot see, and the shape where reading past the
         // wrapper is worst: `mc:Choice Requires="un"` holds the chart `xdr:graphicFrame` and
         // `mc:Fallback` holds an `xdr:sp`. `un` resolves outside `OoxmlNamespaces.Understood`, so
-        // FS-01 §2.3 takes the Fallback — `spec/fixtures/PARSE/mc-alternatecontent/README.md` pins
-        // that as "from-fallback, never from-rejected-choice" — and a Fallback holding a shape
-        // carries no `a:graphicData/@uri`, so the engine's answer is NO chart frame. An unfiltered
-        // read reports one, and reports it as measured.
+        // FS-01 §2.3 takes the Fallback, and a Fallback holding a shape carries no
+        // `a:graphicData/@uri` — so the engine's answer is NO chart frame. Before RE-1093 the probe
+        // refused here; now it gives that answer, which is the whole point of consuming the filter.
+        // An unfiltered read would report a frame, and report it as measured.
         using var temp = new TempDirectory();
         string path = Package(
             temp,
@@ -654,20 +717,58 @@ public sealed class WorkbookProbeReaderTests
                 + "</mc:AlternateContent>"
                 + "<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>");
 
-        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull(
+            "the wrapper resolves, so the drawing part is read");
 
-        outcome.Available.ShouldBeFalse("the anchor carries an mc:AlternateContent");
-        outcome.Set.ShouldBeNull("no frame may be reported from a branch the engine rejects");
-        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/drawings/drawing1.xml");
-        outcome.UnavailableReason.ShouldContain("OPEN-26");
+        set.ChartFrames.ShouldBeEmpty("no frame may be reported from a branch the engine rejects");
     }
 
     [Fact]
-    public void A_wrapper_at_wsDr_level_is_refused_too()
+    public void A_choice_the_filter_takes_holding_the_chart_is_read_as_a_frame()
     {
-        // The other position, held separately now that the theory row above moved inside the
-        // anchor: a wrapper between two anchors is seen by `TryChartFrames`' own loop. Both
-        // positions matter and they are found by different calls to the same check.
+        // The other direction of the same anchor, and the control that keeps the row above from
+        // passing over a walk that had simply stopped finding frames: the same package with
+        // `@Requires="xr"` — a prefix bound to `OoxmlNamespaces.SpreadsheetMlRevision`, which IS in
+        // the understood set — so §2.3 takes the Choice and its `xdr:graphicFrame` is the frame.
+        // It also pins the splice depth: `Anchor` bounds its walk by `reader.Depth`, and a branch
+        // spliced two levels shallower than it was written is what makes that bound hold.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: "<xdr:wsDr xmlns:xdr=\"" + WorkbookProbeReader.SpreadsheetDrawingNamespace
+                + "\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:mc=\"" + OoxmlNamespaces.MarkupCompatibility + "\""
+                + " xmlns:xr=\"" + OoxmlNamespaces.SpreadsheetMlRevision + "\">"
+                + "<xdr:twoCellAnchor>"
+                + "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+                + "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
+                + "<mc:AlternateContent>"
+                + "<mc:Choice Requires=\"xr\">"
+                + "<xdr:graphicFrame><a:graphic><a:graphicData uri=\""
+                + WorkbookProbeReader.ChartGraphicUri + "\"/></a:graphic></xdr:graphicFrame>"
+                + "</mc:Choice>"
+                + "<mc:Fallback><xdr:sp><xdr:spPr/></xdr:sp></mc:Fallback>"
+                + "</mc:AlternateContent>"
+                + "<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>");
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull();
+
+        ChartFrame frame = set.ChartFrames.ShouldHaveSingleItem();
+
+        frame.From.ShouldBe(new AnchorCell(1, 0.0, 1, 0.0));
+        frame.To.ShouldBe(new AnchorCell(3, 0.0, 3, 0.0));
+    }
+
+    [Fact]
+    public void A_wrapper_at_wsDr_level_is_dropped_too()
+    {
+        // The other position, held separately because the theory rows put the wrapper inside the
+        // anchor: one between two anchors is a node `TryChartFrames`' own loop does see. Both
+        // positions reach the same filter and the same counter, which is what "wrapped once, at
+        // the part" means and what counting walks could never state.
         using var temp = new TempDirectory();
         string path = Package(
             temp,
@@ -676,13 +777,75 @@ public sealed class WorkbookProbeReaderTests
                 "</xdr:wsDr>",
                 "<mc:AlternateContent xmlns:mc=\"" + OoxmlNamespaces.MarkupCompatibility
                     + "\" xmlns:un=\"urn:not-understood\">"
-                    + "<mc:Choice Requires=\"un\"/><mc:Fallback/></mc:AlternateContent></xdr:wsDr>",
+                    + "<mc:Choice Requires=\"un\"/></mc:AlternateContent></xdr:wsDr>",
                 StringComparison.Ordinal));
 
         WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
 
         outcome.Available.ShouldBeFalse();
         outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/drawings/drawing1.xml");
+    }
+
+    [Fact]
+    public void Two_drops_in_one_part_are_counted_rather_than_reported_as_one()
+    {
+        // The callback is `Action` and fires once per dropped element, so what the refusal carries
+        // is a count and not a flag. Asserted because "1" and "2" are the difference between a
+        // reader that recorded every drop and one that latched on the first.
+        using var temp = new TempDirectory();
+        string one = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: null,
+            mceIn: "xl/worksheets/sheet1.xml");
+
+        using var second = new TempDirectory();
+        string two = Package(
+            second,
+            sheet: Sheet().Replace(
+                "<sheetData/>",
+                "<sheetData/><mc:AlternateContent xmlns:mc=\""
+                    + OoxmlNamespaces.MarkupCompatibility + "\" xmlns:un=\"urn:not-understood\">"
+                    + "<mc:Choice Requires=\"un\"/></mc:AlternateContent>",
+                StringComparison.Ordinal),
+            drawing: null,
+            mceIn: "xl/worksheets/sheet1.xml");
+
+        new WorkbookProbeReader(one).Read().UnavailableReason.ShouldNotBeNull()
+            .ShouldStartWith("1 mc:AlternateContent element of ");
+        new WorkbookProbeReader(two).Read().UnavailableReason.ShouldNotBeNull()
+            .ShouldStartWith("2 mc:AlternateContent elements of ");
+    }
+
+    [Fact]
+    public void Every_desktop_excel_save_in_the_tree_carries_the_drop_shape_in_its_workbook_part()
+    {
+        // FS-13 OPEN-26 asked for this measurement and told the front not to assume the answer.
+        // Measured 2026-11-22 over spec/fixtures/: 182 of 190 workbooks open as packages, EIGHT of
+        // them are desktop-Excel saves, and all eight carry an mc:AlternateContent in
+        // xl/workbook.xml — the x15ac:absPath wrapper, one mc:Choice Requires="x15" and no
+        // mc:Fallback. `x15` is not in OoxmlNamespaces.Understood, so §2.3 drops it, the engine
+        // records W1029, and the probe refuses. Zero of the seven drawing parts in the tree carry
+        // the wrapper at all, which is the 2026-11-21 measurement unchanged.
+        //
+        // Pinned over one of the eight rather than left in prose, because it is the fact that keeps
+        // OPEN-26 open: the refusal is no longer over "any wrapper" and it still reaches every
+        // workbook a real producer wrote.
+        string workbook = Absolute(ExcelSavedWorkbook);
+        string part = Part(workbook, "xl/workbook.xml");
+
+        part.ShouldContain("<fileVersion appName=\"xl\"", Case.Sensitive);
+        part.ShouldContain("<mc:AlternateContent", Case.Sensitive);
+        part.ShouldContain("<mc:Choice Requires=\"x15\"", Case.Sensitive);
+        part.ShouldNotContain("<mc:Fallback", Case.Sensitive);
+        OoxmlNamespaces.Understood.ShouldNotContain(
+            "http://schemas.microsoft.com/office/spreadsheetml/2010/11/main");
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(workbook).Read();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/workbook.xml");
+        outcome.UnavailableReason.ShouldContain("OPEN-26");
     }
 
     [Fact]
@@ -706,7 +869,7 @@ public sealed class WorkbookProbeReaderTests
 
         line.ShouldStartWith("HRN013: Region source workbook-probes unavailable for PUB-0001: ");
         line.ShouldContain("xl/worksheets/sheet1.xml");
-        line.ShouldContain("reads no branch rather than reading every branch");
+        line.ShouldContain("neither an understood mc:Choice nor an mc:Fallback");
         set.Diagnostics[0].IsError.ShouldBeFalse("FS-13's Severity column reads 'warn' for HRN013");
     }
 
@@ -811,6 +974,10 @@ public sealed class WorkbookProbeReaderTests
     /// <param name="mceIn">
     /// The one part to give an <c>mc:AlternateContent</c> wrapper, or null for a package with none.
     /// </param>
+    /// <param name="mceDropped">
+    /// Whether that wrapper is the shape FS-01 §2.3 resolves to nothing — see <see cref="Mce"/>.
+    /// </param>
+    /// <param name="mceBranch">Content written into both of the wrapper's branches.</param>
     /// <returns>The package's path.</returns>
     /// <remarks>
     /// Written here rather than committed under <c>spec/</c>: a committed workbook owes a
@@ -823,7 +990,9 @@ public sealed class WorkbookProbeReaderTests
         TempDirectory temp,
         string? sheet,
         string? drawing,
-        string? mceIn = null)
+        string? mceIn = null,
+        bool mceDropped = true,
+        string mceBranch = "")
     {
         string path = Path.Combine(temp.Path, "input.xlsx");
 
@@ -849,7 +1018,9 @@ public sealed class WorkbookProbeReaderTests
                     // Before `</sheets>`, not after it: the sheet walk stops at that tag, so a
                     // wrapper past it could not change which sheets the probe reads and refusing
                     // over one would be refusing over markup that cannot move a region.
-                    "</sheets>"));
+                    "</sheets>",
+                    mceDropped,
+                    mceBranch));
 
             Write(
                 archive,
@@ -863,7 +1034,13 @@ public sealed class WorkbookProbeReaderTests
                 Write(
                     archive,
                     "xl/worksheets/sheet1.xml",
-                    Mce("xl/worksheets/sheet1.xml", mceIn, sheet, "</worksheet>"));
+                    Mce(
+                        "xl/worksheets/sheet1.xml",
+                        mceIn,
+                        sheet,
+                        "</worksheet>",
+                        mceDropped,
+                        mceBranch));
             }
 
             if (drawing is not null)
@@ -881,12 +1058,14 @@ public sealed class WorkbookProbeReaderTests
                         "xl/drawings/drawing1.xml",
                         mceIn,
                         drawing,
-                        // INSIDE the anchor, which is the position that matters and the only one
-                        // `TryChartFrames`' own loop cannot see: `Anchor` consumes the subtree, so
-                        // a wrapper before `</xdr:wsDr>` fires the caller's guard only after the
-                        // frame has already been appended. `A_wrapper_at_wsDr_level_is_refused_too`
-                        // holds that other position separately.
-                        "</xdr:twoCellAnchor>"));
+                        // INSIDE the anchor: the position `TryChartFrames`' own loop never reaches,
+                        // because `Anchor` consumes the subtree. It is where a walk keeping a rule
+                        // of its own was wrong and where the filter — which sits under both loops —
+                        // is right without either walk knowing.
+                        // `A_wrapper_at_wsDr_level_is_dropped_too` holds the other position.
+                        "</xdr:twoCellAnchor>",
+                        mceDropped,
+                        mceBranch));
             }
         }
 
@@ -903,15 +1082,29 @@ public sealed class WorkbookProbeReaderTests
     /// The tag to insert the wrapper in front of — a place inside what the probe's walk of this part
     /// actually reads.
     /// </param>
+    /// <param name="dropped">
+    /// Whether to write the wrapper in the shape FS-01 §2.3 resolves to <em>nothing</em> — a
+    /// rejected <c>mc:Choice</c> and no <c>mc:Fallback</c>, the W1029 case.
+    /// </param>
+    /// <param name="branch">Content written into both branches, or empty for two empty ones.</param>
     /// <returns>The part's text, wrapped or unchanged.</returns>
     /// <remarks>
-    /// A rejected <c>mc:Choice</c> beside an <c>mc:Fallback</c> — the shape whose two branches the
-    /// engine resolves to one and an unfiltered reader reads as two. <c>@Requires="un"</c> names a
-    /// prefix bound to a namespace that is not in <c>OoxmlNamespaces.Understood</c>, so FS-01 §2.3
-    /// takes the Fallback; the wrapper carries no content the probe would read either way, because
-    /// what these rows assert is the refusal, not which branch would have won.
+    /// <para><c>@Requires="un"</c> names a prefix bound to a namespace that is not in
+    /// <c>OoxmlNamespaces.Understood</c>, so FS-01 §2.3 never takes the <c>mc:Choice</c>. What is
+    /// left decides the case, and both shapes are written: with an <c>mc:Fallback</c> the wrapper
+    /// resolves and the part is read; without one it resolves to nothing, which is content neither
+    /// the engine nor the probe reads, and the probe refuses the source over it.</para>
+    /// <para><paramref name="branch"/> goes into <em>both</em> branches on purpose. A reader that
+    /// read past the wrapper rather than through it would report the Choice's copy as well as the
+    /// Fallback's, so one occurrence in the outcome is the assertion that §2.3 chose.</para>
     /// </remarks>
-    private static string Mce(string part, string? mceIn, string content, string before)
+    private static string Mce(
+        string part,
+        string? mceIn,
+        string content,
+        string before,
+        bool dropped,
+        string branch = "")
     {
         if (!string.Equals(part, mceIn, StringComparison.Ordinal))
         {
@@ -928,7 +1121,9 @@ public sealed class WorkbookProbeReaderTests
         return content[..at]
             + "<mc:AlternateContent xmlns:mc=\"" + OoxmlNamespaces.MarkupCompatibility
             + "\" xmlns:un=\"urn:not-understood\">"
-            + "<mc:Choice Requires=\"un\"/><mc:Fallback/></mc:AlternateContent>"
+            + "<mc:Choice Requires=\"un\">" + branch + "</mc:Choice>"
+            + (dropped ? string.Empty : "<mc:Fallback>" + branch + "</mc:Fallback>")
+            + "</mc:AlternateContent>"
             + content[at..];
     }
 

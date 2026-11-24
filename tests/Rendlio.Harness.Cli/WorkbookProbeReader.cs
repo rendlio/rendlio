@@ -20,6 +20,37 @@ namespace Rendlio.Harness.Cli;
 /// relationship graph is walked with <see cref="OpcRelationships"/> and
 /// <see cref="RelationshipRegistry"/>, so which part is a worksheet and which is a drawing is the
 /// engine's answer rather than a filename pattern.</para>
+/// <para><strong>Markup Compatibility is resolved by the engine's own filter, through its
+/// report-free overload — FS-13 <c>OPEN-26</c>.</strong> Each of the three SpreadsheetML parts this
+/// reader opens is wrapped once, where it is opened, in
+/// <c>AlternateContent.CreateReader(XmlReader, Action)</c>: the same understood set, the same
+/// first-satisfiable-<c>mc:Choice</c>-then-<c>mc:Fallback</c> order, the same splice depth and the
+/// same <c>mc:Ignorable</c> capture as the reporting overload every engine part reader takes through
+/// <c>PartReader</c>. Only the record differs — no W1029 and no <c>F-PARSE-mc-compat</c>
+/// occurrence — and no <c>Rendlio.Report</c> type appears in the signature, so
+/// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> still holds. That overload's own
+/// remarks name this consumer: "an out-of-band probe that produces no compat report at all".</para>
+/// <para><strong>A wrap, not a check, and there are three of them for four walks.</strong> What this
+/// replaced was a predicate each of the four walks called at the top of its loop, with
+/// <see cref="Anchor"/> — which consumes a subtree — needing its own call inside: the arrangement
+/// <c>AlternateContent</c>'s remarks warn about, since "a helper is something a reader can forget to
+/// call". A decorator wrapped once where the part is opened covers every node of it at every depth,
+/// so <see cref="Anchor"/> reads through the filter without holding a rule about it and a fifth walk
+/// added later inherits it. What each walk still owns is its own drop count — see
+/// <see cref="Dropped"/>. The <c>.rels</c> parts are deliberately <em>not</em> wrapped, which is the
+/// engine's answer and not an omission: <c>PartReader</c>'s <c>applyMarkupCompatibility</c> is false
+/// for <c>[Content_Types].xml</c> and every <c>.rels</c> part, "where Markup Compatibility has no
+/// meaning", so <see cref="Relationships"/> keeps the bare guarded reader.</para>
+/// <para><strong>Two <c>using</c>s over one ownership chain, at each of the three sites.</strong>
+/// The decorator disposes the reader it wraps and the guarded reader's <c>CloseInput</c> disposes
+/// the part stream, so the outer claim already closes all three and the inner one is a second
+/// <c>Dispose</c> on a closed <see cref="System.Xml.XmlReader"/> — a no-op. <c>PartReader</c> holds
+/// the same composition through a single owner and says why ("a <c>using</c> on each would claim
+/// the same object twice — harmless, but it contradicts the documented ownership"); it can, because
+/// its wrap is <em>conditional</em> and CA2000's dispose analysis therefore still sees a path on
+/// which the guarded reader is the one disposed. Here the wrap is unconditional, that analysis
+/// loses the first object across the reassignment, and the choice is between the second no-op call
+/// and a suppression bought with nothing.</para>
 /// <para><strong>Why not the model.</strong> <c>Sheet.ConditionalFormatting</c> carries these very
 /// ranges, and the reader that fills it — <c>ConditionalFormattingReader</c> — is
 /// <see langword="internal"/> to <c>Rendlio.Ooxml</c>; the public route to it,
@@ -623,19 +654,16 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
         }
 
         reading = workbookPart;
+        int dropped = 0;
         using MemoryStream content = package.OpenPart(found);
-        using XmlReader reader = GuardedXml.CreateReader(content, governor, workbookPart);
+        // Two `using`s over one ownership chain, deliberately — see the type's remarks.
+        using XmlReader guarded = GuardedXml.CreateReader(content, governor, workbookPart);
+        using XmlReader reader = AlternateContent.CreateReader(guarded, () => dropped++);
 
         bool inSheets = false;
 
         while (reader.Read())
         {
-            if (IsAlternateContent(reader))
-            {
-                refusal = Unresolved(workbookPart);
-                return false;
-            }
-
             if (reader.NodeType == XmlNodeType.EndElement
                 && Named(reader, OoxmlNamespaces.SpreadsheetMl, SheetsElement))
             {
@@ -649,8 +677,10 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
 
             if (Named(reader, OoxmlNamespaces.SpreadsheetMl, SheetsElement))
             {
-                // Depth 1 under `workbook`, so a `sheets` element nested anywhere else — inside an
-                // mc:AlternateContent branch, say — cannot be mistaken for the sheet list.
+                // Depth 1 under `workbook`, so a `sheets` element nested anywhere else is not
+                // the sheet list. Which depth a `sheets` inside Markup Compatibility has is the
+                // filter's answer now, not this walk's: one in a branch §2.3 takes is spliced to
+                // depth 1 and read, one in a branch it rejects never arrives at all.
                 inSheets = reader.Depth == 1;
                 continue;
             }
@@ -661,7 +691,9 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             }
 
             string? name = reader.GetAttribute(NameAttribute);
-            string? id = reader.GetAttribute(IdAttribute, OoxmlNamespaces.OfficeDocumentRelationships);
+            string? id = reader.GetAttribute(
+                IdAttribute,
+                OoxmlNamespaces.OfficeDocumentRelationships);
 
             if (name is not null && id is not null)
             {
@@ -669,58 +701,54 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             }
         }
 
-        return true;
+        // After the walk, not inside it. The break above stops at `</sheets>`, and a wrapper past
+        // that tag is markup this walk never reads — so a drop the reader never reached cannot have
+        // shortened the sheet list and must not refuse over it.
+        refusal = Dropped(workbookPart, dropped);
+
+        return refusal is null;
     }
 
     /// <summary>
-    /// Whether the reader is on an <c>mc:AlternateContent</c> element — markup FS-01 §2.3 requires
-    /// be resolved away, and which this probe cannot resolve.
+    /// The refusal for a part whose Markup Compatibility resolved to nothing, or null when none did.
     /// </summary>
-    /// <param name="reader">The reader, on any node.</param>
-    /// <returns><see langword="true"/> when the part carries unresolved Markup Compatibility.</returns>
+    /// <param name="part">The part that was read.</param>
+    /// <param name="count">How many <c>mc:AlternateContent</c> elements the filter dropped.</param>
+    /// <returns>A clause for a diagnostic, or null when the part resolved whole.</returns>
     /// <remarks>
-    /// <para><strong>Refused, not read past — FS-13 <c>OPEN-26</c>.</strong> The engine resolves
-    /// §2.3 with <c>AlternateContent.CreateReader</c>, a decorator whose own remarks say why it is
-    /// a decorator and not a helper: "a helper is something a reader can forget to call". This probe
-    /// cannot wrap it, because it takes a <c>ReportBuilder</c> and
-    /// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> forbids this project from binding
-    /// one. Reading the part unfiltered is not the fallback: an <c>mc:Choice</c> the engine rejects
-    /// and an <c>mc:Fallback</c> it takes would both be read, so a chart written into both branches
-    /// yields two frames where the engine resolves to one; a rejected Choice holding the chart while
-    /// the Fallback holds an <c>xdr:sp</c> yields a frame where the engine's answer is <em>none</em>;
-    /// and a rejected Choice's <c>@sqref</c> yields a box over a range the engine discards. The
-    /// argument the CF-duplicate row of FS-13's Open table makes applies to all three: the region
-    /// <em>count</em> reaches <c>RegionMeasurement</c> and, past step 6, <c>totalFindings</c>, so
-    /// every direction moves a verdict.</para>
-    /// <para>So the part is refused and the whole source becomes unavailable with an
-    /// <c>HRN013</c> naming it. That is this section's rule applied to the apparatus rather than to
-    /// the document: a set nobody could measure must not read like a set that was measured and came
-    /// back empty. Implementing §2.3 here instead would be a second copy of engine semantics —
-    /// including <c>mc:Ignorable</c> and the attribute-level rules — and a copy that was subtly
-    /// wrong would be silently wrong, which is the outcome this whole seam exists to prevent.</para>
-    /// <para><strong>Called from four walks, and counting the walks is not how the rule is held.</strong>
-    /// <see cref="TrySheets"/>, <see cref="TrySheetRanges"/> and <see cref="TryChartFrames"/>
-    /// advance one node per iteration, so one call at the top of each loop covers their whole part
-    /// at any depth. <see cref="Anchor"/> consumes a subtree, so its caller's loop never sees the
-    /// nodes inside an anchor and the call has to be in <em>its</em> loop too — the shape
-    /// <c>AlternateContent</c>'s remarks warn about, met in this file. A fifth walk added later
-    /// needs the same call, and a walk that consumes a subtree needs it inside.</para>
+    /// <para><strong>The narrow refusal, and it is what is left of the wide one.</strong> A wrapper
+    /// with an understood <c>mc:Choice</c> or an <c>mc:Fallback</c> is now <em>read</em> — the
+    /// branch FS-01 §2.3 chooses, spliced in at the depth it would have had written inline — so a
+    /// chart in the taken branch becomes a frame and a chart in a rejected Choice becomes none,
+    /// which is the engine's answer in both directions. What no branch can supply is the §2.3 drop:
+    /// neither an understood Choice nor a Fallback, the W1029 case, whose content the filter reads
+    /// past. The probe cannot tell what that content was, and a region set short by a chart frame
+    /// reads exactly like a workbook that has none — so the source is refused with the count and the
+    /// part named, and the <c>HRN013</c> carries it. A set nobody could measure must not read like a
+    /// set that was measured and came back empty; here it is a set measured over a document read
+    /// short, which the same sentence covers.</para>
+    /// <para><strong>Measured 2026-11-22, and the measurement is why this row is not closed.</strong>
+    /// Of 190 workbooks under <c>spec/fixtures/</c>, 182 open as packages and <strong>eight</strong>
+    /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). All eight carry an
+    /// <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a
+    /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
+    /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records W1029. Every
+    /// workbook desktop Excel saves therefore lands on this branch, and it lands on it at the first
+    /// walk. Still zero of the seven drawing parts in the tree carry the wrapper at all. FS-13
+    /// <c>OPEN-26</c> holds the question that measurement opens: whether a §2.3 drop — content the
+    /// <em>engine</em> does not read either — is a short measurement or an agreement with the
+    /// engine. Answering it needs a <c>@Requires</c> or an <c>mc:Ignorable</c> the callback does not
+    /// carry, which is an <c>Rendlio.Ooxml</c> change and not this project's to make.</para>
     /// </remarks>
-    private static bool IsAlternateContent(XmlReader reader) =>
-        reader.NodeType == XmlNodeType.Element
-        && Named(
-            reader,
-            OoxmlNamespaces.MarkupCompatibility,
-            AlternateContent.AlternateContentElement);
-
-    /// <summary>The refusal for a part carrying unresolved Markup Compatibility.</summary>
-    /// <param name="part">The part it was found in.</param>
-    /// <returns>A clause for a diagnostic.</returns>
-    private string Unresolved(string part) =>
-        $"{part} of {Describe} carries mc:AlternateContent, which FS-01 §2.3 requires be resolved "
-            + "before a consumer reads it; this probe reads no branch rather than reading every "
-            + "branch, because a rejected mc:Choice would put a probe box over content the engine "
-            + "discards (FS-13 OPEN-26)";
+    private string? Dropped(string part, int count) => count == 0
+        ? null
+        : count.ToString(CultureInfo.InvariantCulture)
+            + " mc:AlternateContent element"
+            + (count == 1 ? " of " : "s of ")
+            + $"{part} of {Describe} " + (count == 1 ? "has" : "have")
+            + " neither an understood mc:Choice nor an mc:Fallback, so FS-01 §2.3 reads no branch "
+            + "and the content inside is not read; the probe refuses the source rather than measure "
+            + "a region set short by whatever that content held (FS-13 OPEN-26)";
 
     /// <summary>Whether an element is the named one in the named namespace.</summary>
     /// <param name="reader">The reader, on an element or end element.</param>
@@ -757,19 +785,18 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
         }
 
         reading = sheetPart;
+        int dropped = 0;
         using MemoryStream content = package.OpenPart(found);
-        using XmlReader reader = GuardedXml.CreateReader(content, governor, sheetPart);
+        // Two `using`s over one ownership chain, deliberately — see the type's remarks.
+        using XmlReader guarded = GuardedXml.CreateReader(content, governor, sheetPart);
+        using XmlReader reader = AlternateContent.CreateReader(guarded, () => dropped++);
+
+        string? malformed = null;
 
         List<CellBox> boxes = [];
 
         while (reader.Read())
         {
-            if (IsAlternateContent(reader))
-            {
-                refusal = Unresolved(sheetPart);
-                return false;
-            }
-
             if (reader.NodeType != XmlNodeType.Element
                 || !Named(reader, OoxmlNamespaces.SpreadsheetMl, ConditionalFormattingElement))
             {
@@ -780,10 +807,12 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
 
             if (!Sqref(reader.GetAttribute(SqrefAttribute), boxes, out string? token))
             {
-                refusal = $"the conditionalFormatting @sqref token '{token}' on sheet "
+                // Held rather than returned, so the drop count below is compared against it
+                // rather than skipped: one exit, and the precedence between the two written out.
+                malformed = $"the conditionalFormatting @sqref token '{token}' on sheet "
                     + $"'{sheetName}' names no cells (FS-01 §4.2), so the range it was meant to "
                     + "place could not be measured";
-                return false;
+                break;
             }
 
             foreach (CellBox box in boxes)
@@ -792,7 +821,11 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             }
         }
 
-        return true;
+        // The malformed token wins over a drop counted beside it: it names the range the probe
+        // could not place, where a drop can only say that something was dropped.
+        refusal = malformed ?? Dropped(sheetPart, dropped);
+
+        return refusal is null;
     }
 
     /// <summary>One drawing part's chart frames, in document order.</summary>
@@ -821,17 +854,14 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
         }
 
         reading = drawingPart;
+        int dropped = 0;
         using MemoryStream content = package.OpenPart(found);
-        using XmlReader reader = GuardedXml.CreateReader(content, governor, drawingPart);
+        // Two `using`s over one ownership chain, deliberately — see the type's remarks.
+        using XmlReader guarded = GuardedXml.CreateReader(content, governor, drawingPart);
+        using XmlReader reader = AlternateContent.CreateReader(guarded, () => dropped++);
 
         while (reader.Read())
         {
-            if (IsAlternateContent(reader))
-            {
-                refusal = Unresolved(drawingPart);
-                return false;
-            }
-
             if (reader.NodeType != XmlNodeType.Element
                 || !Named(reader, SpreadsheetDrawingNamespace, TwoCellAnchorElement)
                     && !Named(reader, SpreadsheetDrawingNamespace, OneCellAnchorElement))
@@ -839,19 +869,18 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
                 continue;
             }
 
-            if (Anchor(reader, sheetName, out bool unresolved) is { } frame)
+            if (Anchor(reader, sheetName) is { } frame)
             {
                 frames.Add(frame);
             }
-
-            if (unresolved)
-            {
-                refusal = Unresolved(drawingPart);
-                return false;
-            }
         }
 
-        return true;
+        // The drop that matters most is the one INSIDE an anchor, and it is counted here without
+        // Anchor knowing: the callback fires from the filter, which sits under both loops. That is
+        // the whole of what the decorator bought over the predicate this replaced.
+        refusal = Dropped(drawingPart, dropped);
+
+        return refusal is null;
     }
 
     /// <summary>
@@ -859,30 +888,30 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// </summary>
     /// <param name="reader">The reader, positioned on the anchor's start element.</param>
     /// <param name="sheetName">The sheet the drawing belongs to.</param>
-    /// <param name="unresolved">
-    /// Whether the anchor carries an <c>mc:AlternateContent</c> the probe cannot resolve. The caller
-    /// turns it into <see cref="Unresolved"/> for the whole source.
-    /// </param>
     /// <returns>The chart frame, or null when the anchor holds something that is not a chart.</returns>
     /// <remarks>
     /// <para>The whole subtree is walked whatever it holds, so the reader is left on the anchor's end
     /// element either way and the next anchor is found by the caller's own loop. An anchor whose
     /// <c>xdr:from</c> is missing is not a frame: <c>xdr:from</c> is where every anchor starts, and
     /// inventing (0, 0) would put a probe box over cell A1.</para>
-    /// <para><strong>This is the walk that needs <see cref="IsAlternateContent"/> inside its own
-    /// loop, and it is the reason "one call per walk" is not a rule anyone can hold by counting
-    /// walks.</strong> The other three advance the reader one node per iteration, so a check at the
-    /// top of the loop sees every node of the part at any depth. This one consumes a whole subtree,
-    /// so a wrapper <em>inside</em> an anchor is a node its caller's loop never sees — and that is
-    /// the position where the wrapper does the most damage: an <c>mc:Choice</c> the engine rejects
-    /// can hold the <c>xdr:graphicFrame</c> while the <c>mc:Fallback</c> holds an <c>xdr:sp</c>, so
-    /// FS-01 §2.3's answer is <em>no</em> chart frame and an unfiltered read reports one.</para>
+    /// <para><strong>This is the walk that used to need a Markup Compatibility check of its own, and
+    /// the one that shows why the §2.3 filter is a wrap rather than a check.</strong> The
+    /// other three advance the reader one node per iteration, so a predicate at the top of the loop
+    /// saw every node of the part; this one consumes a whole subtree, so a wrapper <em>inside</em>
+    /// an anchor was a node its caller's loop never saw — and that is the position where the wrapper
+    /// does the most damage: an <c>mc:Choice</c> the engine rejects can hold the
+    /// <c>xdr:graphicFrame</c> while the <c>mc:Fallback</c> holds an <c>xdr:sp</c>, so FS-01 §2.3's
+    /// answer is <em>no</em> chart frame and an unfiltered read reports one. The reader handed in
+    /// here has already resolved that, at every depth, without this walk holding a rule about it —
+    /// so what is asserted of this position now is the frame count, not a refusal.</para>
+    /// <para>Its <c>@Requires</c>-satisfied twin follows from the same wrap: a <c>graphicFrame</c>
+    /// inside a Choice §2.3 <em>takes</em> arrives spliced at the depth it would have had written
+    /// inline, so the <c>reader.Depth &lt;= depth</c> bound below still ends this walk on the
+    /// anchor's own end element.</para>
     /// </remarks>
-    private static ChartFrame? Anchor(XmlReader reader, string sheetName, out bool unresolved)
+    private static ChartFrame? Anchor(XmlReader reader, string sheetName)
     {
         bool oneCell = Named(reader, SpreadsheetDrawingNamespace, OneCellAnchorElement);
-
-        unresolved = false;
 
         if (reader.IsEmptyElement)
         {
@@ -911,15 +940,6 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             if (reader.Depth <= depth)
             {
                 break;
-            }
-
-            if (IsAlternateContent(reader))
-            {
-                // Not returned from here: the reader is mid-subtree, and leaving it there would
-                // make the caller's next `Read` land inside an anchor it thinks it is past. The
-                // flag is set and the walk runs to the anchor's end element as it always does; the
-                // caller refuses once the reader is back on solid ground.
-                unresolved = true;
             }
 
             switch (reader.NodeType)
