@@ -25,6 +25,12 @@ namespace Rendlio.Harness;
 /// ways a row can otherwise destroy its own failure message: an assertion thrown on a thread of its
 /// own takes the test host down, and a <c>finally</c> that joins a worker an earlier assertion
 /// stopped from starting throws over the sentence that would have explained it.</para>
+/// <para><strong>The last two rows pin the two call sites that actually reddened.</strong>
+/// RE-1096's <c>HRN015</c> came out of FS-13 §3 step 4 and step 5, not out of a direct call to
+/// <see cref="PdfTextExtraction.Extract"/> — so every row above would stay green if either step
+/// were given a reader of its own. <see cref="OracleRegionMasks.Collect"/> and
+/// <see cref="TextLayer.Extract"/> are therefore held to the same wait, by the entry point the
+/// pipeline reaches them through.</para>
 /// </remarks>
 public sealed class PdfTextExtractionGateTests
 {
@@ -196,6 +202,103 @@ public sealed class PdfTextExtractionGateTests
 
         expected.ShouldNotBeEmpty();
         answers.ShouldAllBe(answer => answer == expected);
+    }
+
+    [Fact]
+    public void Step_4s_oracle_region_masks_wait_for_the_gate_like_any_other_read()
+    {
+        TheStepWaitsWhileTheGateIsHeld(
+            nameof(Step_4s_oracle_region_masks_wait_for_the_gate_like_any_other_read),
+            static oracle =>
+            {
+                RegionSourceOutcome outcome = new OracleRegionMasks(oracle).Collect();
+                string count = outcome.Regions.Count.ToString(CultureInfo.InvariantCulture);
+
+                return outcome.Available
+                    ? "read: " + count + " regions"
+                    : "unreadable: " + outcome.UnavailableReason;
+            });
+    }
+
+    [Fact]
+    public void Step_5s_text_layer_waits_for_the_gate_like_any_other_read()
+    {
+        TheStepWaitsWhileTheGateIsHeld(
+            nameof(Step_5s_text_layer_waits_for_the_gate_like_any_other_read),
+            static oracle =>
+            {
+                DocumentText text = TextLayer.Extract(oracle);
+                string count = text.Pages.Count.ToString(CultureInfo.InvariantCulture);
+
+                return text.Readable
+                    ? "read: " + count + " pages"
+                    : "unreadable: " + text.Unreadable;
+            });
+    }
+
+    /// <summary>
+    /// Holds <see cref="PdfTextExtraction.Gate"/> and asserts that one pipeline step waits for it.
+    /// </summary>
+    /// <param name="name">The worker's thread name, so a stuck run names who is stuck.</param>
+    /// <param name="step">The step, as the description of what it read.</param>
+    /// <remarks>
+    /// <para>The same shape as the first row, and a different subject. That row pins the reader;
+    /// this one pins that a step still goes through it. The distinction is the whole reason these
+    /// two exist: the reader can keep its lock while a step stops calling it, and RE-1096's
+    /// <c>HRN015</c> was raised by a step — <see cref="OracleRegionMasks.Collect"/> reading step 4's
+    /// masks, <see cref="TextLayer.Extract"/> reading step 5's text — rather than by a caller of
+    /// <see cref="PdfTextExtraction.Extract"/>.</para>
+    /// <para>What reddens it is a step routed around that reader: a <c>PdfDocument.Open</c> in place
+    /// of the call, or a second reader with a gate of its own. What does NOT redden it is an open
+    /// ADDED beside the call it keeps — the step would still wait on the call — which is the residue
+    /// <see cref="PdfTextExtraction.Gate"/>'s remark leaves unpinned for the tree at large, and
+    /// these two rows narrow it only for these two methods.</para>
+    /// </remarks>
+    private static void TheStepWaitsWhileTheGateIsHeld(string name, Func<byte[], string> step)
+    {
+        byte[] oracle = HarnessPairs.OracleBytes(HarnessPairs.IdenticalPair);
+
+        // Warm outside the gate, for the reason the first row gives — and the answer is kept, so
+        // that what waited below is known to have been a real read of this document rather than a
+        // refusal that never reached PdfPig at all.
+        string expected = step(oracle);
+        expected.ShouldStartWith("read: ");
+
+        using var started = new ManualResetEventSlim(false);
+        using var finished = new ManualResetEventSlim(false);
+        string? answer = null;
+
+        var reader = new Worker(
+            name,
+            () =>
+            {
+                started.Set();
+                answer = step(oracle);
+                finished.Set();
+            });
+
+        try
+        {
+            lock (PdfTextExtraction.Gate)
+            {
+                reader.Start();
+                started.Wait(Released).ShouldBeTrue("the step's thread never ran");
+
+                finished.Wait(Held).ShouldBeFalse(
+                    "the step read a document while another holder of the gate was inside PdfPig");
+            }
+
+            finished.Wait(Released).ShouldBeTrue("the step did not finish after the gate was freed");
+        }
+        finally
+        {
+            reader.Join(Released);
+        }
+
+        reader.Rethrow();
+
+        // Not vacuous twice over: the step ran, and it read the same document the warm-up did.
+        answer.ShouldBe(expected);
     }
 
     /// <summary>
