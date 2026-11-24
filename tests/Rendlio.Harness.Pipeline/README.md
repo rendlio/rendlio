@@ -471,7 +471,8 @@ A range that survives on two pages therefore yields **one rectangle per page**, 
 both — step 4 measures a region against one page's raster, and a rectangle covering both would
 measure pixels that are not there.
 
-**A CF range past the metrics is clipped; a chart frame past them is refused — FS-13 `OPEN-27`.**
+**A CF range past the metrics is clipped; a chart frame past them is refused on any sheet that
+printed — FS-13 `OPEN-27`.**
 FS-01 §4.6 expands `A:A` to 1 048 576 rows and no grid a sheet is paginated over holds that many
 lines, so a whole-column `@sqref` never fits — and it is the ordinary shape, not an exotic one:
 `ConditionalFormattingReader` records that Excel's own output spells a whole column `A1:A1048576`,

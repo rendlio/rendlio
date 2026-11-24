@@ -523,7 +523,8 @@ internal static class WorkbookProbeMapping
     /// <c>@sqref</c> grammar cannot produce and the caller refuses.
     /// </returns>
     /// <remarks>
-    /// <para><strong>Why a CF range is clipped where a chart frame is refused.</strong> FS-01 §4.6
+    /// <para><strong>Why a CF range is clipped where a chart frame on a sheet that printed is
+    /// refused.</strong> FS-01 §4.6
     /// expands <c>A:A</c> to rows 1..1 048 576 and FS-03 §4.1 clamps to the same sheet limits, so a
     /// whole-column <c>@sqref</c> arrives as a box no grid a sheet is paginated over can hold — and
     /// it is ordinary input, not an exotic shape: <c>ConditionalFormattingReader</c> records that
@@ -549,8 +550,13 @@ internal static class WorkbookProbeMapping
     /// pages are indexed into it, so requiring the used range instead would leave such a print area
     /// unplaceable and refuse the sheet outright.</para>
     /// <para>A chart frame gets the opposite treatment because there is no engine behaviour of any
-    /// shape to mirror — nothing under <c>src/</c> reads a drawing anchor at all — so an anchor
-    /// outside the metrics stays a refusal rather than a guess.</para>
+    /// shape to mirror — nothing under <c>src/</c> reads a drawing anchor at all — so on a sheet
+    /// that <em>printed</em>, an anchor outside the metrics stays a refusal rather than a guess.
+    /// <strong>On a sheet that printed no page it does not</strong>, and that is not a clip either:
+    /// such a sheet's grid is empty, so every anchor on it is past the metrics, and there is no page
+    /// for the frame to be missing from. <c>WorkbookProbeSource.Collect</c>'s chart arm is where that
+    /// is taken, on the same argument the paragraph below makes for a range beginning past the
+    /// extent — no region and no diagnostic, because none was missed.</para>
     /// <para><strong>Beginning outside the extent is a measurement, not a gap.</strong> A range whose
     /// first row is past the last row of the grid meets no page of the sheet, so there is no region
     /// to measure and none was missed. That is the one arm of this method that returns null without
