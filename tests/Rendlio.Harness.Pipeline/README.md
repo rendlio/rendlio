@@ -459,7 +459,10 @@ region set short by a chart frame reads exactly like a workbook that has none, s
 source unavailable with the part and the count in the `HRN013`. One test row per walk for the
 resolved case and one per walk for the drop, for exactly the reason the decorator exists.
 
-**Measured 2026-11-22, and it is why `OPEN-26` is narrowed rather than closed.** Of 190 workbooks
+**Measured 2026-11-22, and it is why `OPEN-26` is narrowed rather than closed.** The cardinals below
+are gated rather than recorded — `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and
+asserts each one, so a ninth Excel save or the first wrapped drawing part reddens instead of leaving
+this paragraph quietly false. Of 190 workbooks
 under `spec/fixtures/`, 182 open as packages and **eight** are desktop-Excel saves; all eight carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
