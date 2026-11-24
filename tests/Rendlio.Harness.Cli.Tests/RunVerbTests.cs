@@ -63,7 +63,7 @@ public sealed class RunVerbTests
         MergeFreezeDocument marker = repo.Freeze();
         marker.Frozen.ShouldBeTrue();
         marker.Since.ShouldBe(FixedRunClock.DefaultDay);
-        marker.Files.ShouldBe([Smoke + " (" + repo.Profile + ")"]);
+        marker.Files.ShouldBe([new MergeFreezeEntry(Smoke, repo.Profile)]);
 
         string issue = repo.ReadGate(RunMode.Nightly, NightlyRun.IssueFileName);
         issue.ShouldContain("FS-13 §4.2 rule 3 freezes merges to main");
@@ -107,6 +107,136 @@ public sealed class RunVerbTests
         // re-file a regression whose freeze it had just lifted.
         File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeFalse(
             "a clean nightly must remove the previous run's issue body, not merely stop writing one");
+    }
+
+    [Fact]
+    public async Task A_green_nightly_that_never_measured_the_frozen_file_keeps_the_freeze()
+    {
+        // The distinction the row above cannot make: there the frozen file WAS re-measured, so
+        // "fixed" and "not looked at" are the same shape to it. FS-13 §4.2 rule 3 lifts a freeze when
+        // the regression is FIXED, and a run establishes that for a file only by comparing it.
+        //
+        // Built as the route actually is, not as a file simply missing from the tree: PUB-0009 IS in
+        // the corpus and has no oracle yet, which is HRN002 at *warn* — the file is skipped, the leg
+        // is not failed, and the run exits 0. Mid-§2.4 re-baseline, or a partial blob fetch, is
+        // exactly this, which is what makes it the ordinary case rather than an exotic one.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry("PUB-0009", SyntheticRepo.IdenticalPair, oracle: false);
+        Frozen(repo, new MergeFreezeEntry("PUB-0009", repo.Profile));
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("merge freeze: ON");
+        stdout.ShouldContain("PUB-0009 (" + repo.Profile + ")");
+        stdout.ShouldContain("went unmeasured");
+
+        MergeFreezeDocument marker = repo.Freeze();
+        marker.Frozen.ShouldBeTrue("a pair nobody looked at cannot have been fixed");
+        marker.Files.ShouldBe([new MergeFreezeEntry("PUB-0009", repo.Profile)]);
+        marker.Since.ShouldBe(
+            new DateOnly(2026, 1, 1),
+            "a carried freeze keeps the day it began; re-dating it loses how long main has been shut");
+        marker.Reason.ShouldNotBeNull().ShouldContain("did not measure");
+
+        // No issue: this freeze was filed on the night it was recorded, and re-filing it every night
+        // a file goes unmeasured would bury the one issue somebody has to act on.
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeFalse();
+
+        using var gate = JsonDocument.Parse(repo.ReadGate(RunMode.Nightly, NightlyRun.GateFileName));
+        gate.RootElement.GetProperty("carriedFrozen").GetInt32().ShouldBe(1);
+        gate.RootElement.GetProperty("frozen").GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_red_nightly_that_never_measured_the_frozen_file_keeps_the_freeze()
+    {
+        // The second route, and the one that reads worst in a log: the run FAILS and the old code
+        // cleared the marker anyway, because `frozen` followed the gate's own regressions alone. A
+        // run that failed and lifted the freeze in the same breath is what this row makes impossible.
+        //
+        // The red-with-no-band shape here is a confidential entry: the oracle backlog refuses it
+        // under HRN008, which fails the leg (exit 1) and produces no band — the same position an
+        // errored render leaves a file in, and the one this suite can construct.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry("CNF-0001", SyntheticRepo.IdenticalPair);
+        Frozen(repo, new MergeFreezeEntry("PUB-0009", repo.Profile));
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stderr.ShouldContain("HRN008: Confidential file CNF-0001");
+        stdout.ShouldContain("merge freeze: ON");
+        stdout.ShouldContain("went unmeasured");
+
+        MergeFreezeDocument marker = repo.Freeze();
+        marker.Frozen.ShouldBeTrue("a failing run must not lift a freeze it established nothing about");
+        marker.Files.ShouldBe([new MergeFreezeEntry("PUB-0009", repo.Profile)]);
+
+        // §1.6 holds over the carry-forward too: the run named a confidential id on stderr and in no
+        // document it wrote.
+        foreach (string document in Documents(repo, RunMode.Nightly))
+        {
+            document.ShouldNotContain("CNF-0001");
+        }
+    }
+
+    [Fact]
+    public async Task A_nightly_that_judged_nothing_at_all_leaves_the_marker_untouched()
+    {
+        // The all-or-nothing guard, which is the OTHER half of the rule and predates the carry: a run
+        // that produced no band returns before the writer, so an infrastructure refusal cannot lift a
+        // freeze — or write one. Here the single entry has no oracle, so nothing is scorable.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair, oracle: false);
+        Frozen(repo, new MergeFreezeEntry("PUB-0009", repo.Profile));
+
+        (int exit, _, _) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        repo.Freeze().Frozen.ShouldBeTrue();
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.GateFileName)).ShouldBeFalse(
+            "a run that judged nothing writes no gate verdict either");
+    }
+
+    [Fact]
+    public async Task A_freeze_lifts_for_the_pair_it_named_once_that_pair_is_measured_clean()
+    {
+        // The other direction, so the carry-forward is not just "the freeze never lifts". The frozen
+        // pair IS in this corpus and comes back clean, so it leaves the marker — which is rule 3's
+        // "until the regression is fixed", earned.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        Frozen(repo, new MergeFreezeEntry(Smoke, repo.Profile));
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("merge freeze: off.");
+        repo.Freeze().Frozen.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_freeze_held_by_a_confidential_count_is_never_lifted_by_a_run()
+    {
+        // §1.6 records no id behind that number, so nothing can re-measure it and no run may decide
+        // it was fixed. Unreachable today — a confidential entry is refused before a band exists —
+        // and asserted so that the day it is reachable, the freeze is not lifted by a run that could
+        // not have looked.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        FrozenOnConfidential(repo, count: 2);
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("merge freeze: ON");
+
+        MergeFreezeDocument marker = repo.Freeze();
+        marker.Frozen.ShouldBeTrue();
+        marker.Files.ShouldBeEmpty();
+        marker.ConfidentialFiles.ShouldBe(2);
     }
 
     [Fact]
@@ -368,12 +498,21 @@ public sealed class RunVerbTests
 
         gate.Regressions.Count.ShouldBe(2, "a confidential regression is a regression");
 
-        MergeFreezeDocument marker = NightlyRun.Marker(gate, FixedRunClock.DefaultDay);
+        MergeFreezeDocument marker = NightlyRun.Marker(
+            gate,
+            carried: [],
+            MergeFreeze.Clear,
+            FixedRunClock.DefaultDay);
         marker.Frozen.ShouldBeTrue();
-        marker.Files.ShouldBe(["PUB-0001 (" + repo.Profile + ")"], ignoreOrder: false);
+        marker.Files.ShouldBe([new MergeFreezeEntry("PUB-0001", repo.Profile)], ignoreOrder: false);
         marker.ConfidentialFiles.ShouldBe(1);
 
-        GateReport report = NightlyRun.Report(repo.Config(), RunMode.Nightly, gate, frozen: true);
+        GateReport report = NightlyRun.Report(
+            repo.Config(),
+            RunMode.Nightly,
+            gate,
+            carried: [],
+            frozen: true);
         report.Rows.Select(row => row.FileId).ShouldBe(["PUB-0001"], ignoreOrder: false);
         report.ConfidentialMeasured.ShouldBe(1);
         report.ConfidentialRegressions.ShouldBe(1);
@@ -526,18 +665,40 @@ public sealed class RunVerbTests
                 File.ReadAllText(sidecar).Replace("smoke: false", "smoke: true", StringComparison.Ordinal)));
     }
 
+    /// <summary>Puts a repository into a freeze held by a confidential count and no named pair.</summary>
+    /// <param name="repo">The repository.</param>
+    /// <param name="count">How many confidential-tier regressions a previous run recorded.</param>
+    private static void FrozenOnConfidential(SyntheticRepo repo, int count) =>
+        Write(
+            repo,
+            new MergeFreezeDocument(
+                MergeFreeze.SupportedVersion,
+                Frozen: true,
+                Since: new DateOnly(2026, 1, 1),
+                Reason: "confidential-tier regressions a previous run recorded",
+                Files: [],
+                ConfidentialFiles: count));
+
     /// <summary>Puts a repository into the frozen state a previous nightly would have left.</summary>
-    private static void Frozen(SyntheticRepo repo) =>
+    private static void Frozen(SyntheticRepo repo, params MergeFreezeEntry[] files) =>
+        Write(
+            repo,
+            new MergeFreezeDocument(
+                MergeFreeze.SupportedVersion,
+                Frozen: true,
+                Since: new DateOnly(2026, 1, 1),
+                Reason: "a regression a previous run recorded",
+                Files: [.. files],
+                ConfidentialFiles: 0));
+
+    /// <summary>Writes a marker into a repository, the way a previous run's commit would have.</summary>
+    /// <param name="repo">The repository.</param>
+    /// <param name="marker">The state to leave it in.</param>
+    private static void Write(SyntheticRepo repo, MergeFreezeDocument marker) =>
         File.WriteAllBytes(
             Path.Combine(repo.Root, MergeFreeze.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(
-                MergeFreeze.Render(new MergeFreezeDocument(
-                    MergeFreeze.SupportedVersion,
-                    Frozen: true,
-                    Since: new DateOnly(2026, 1, 1),
-                    Reason: "a regression a previous run recorded",
-                    Files: ["PUB-0009 (ofl-only)"],
-                    ConfidentialFiles: 0))));
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                .GetBytes(MergeFreeze.Render(marker)));
 
     /// <summary>A verdict's lines, less the one whose prefix is given.</summary>
     /// <param name="verdict">The whole of stdout.</param>

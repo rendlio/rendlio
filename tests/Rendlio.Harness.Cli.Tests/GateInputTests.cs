@@ -233,7 +233,7 @@ public sealed class GateInputTests
             Frozen: true,
             Since: new DateOnly(2026, 6, 15),
             Reason: "1 band regression",
-            Files: ["PUB-0001 (ms-fonts)"],
+            Files: [new MergeFreezeEntry("PUB-0001", "ms-fonts")],
             ConfidentialFiles: 2);
 
         MergeFreeze.Result reread = MergeFreeze.Read(MergeFreeze.Render(frozen));
@@ -248,6 +248,7 @@ public sealed class GateInputTests
         document.Since.ShouldBe(frozen.Since);
         document.Reason.ShouldBe(frozen.Reason);
         document.Files.ShouldBe(frozen.Files, ignoreOrder: false);
+        document.Files.Single().Display.ShouldBe("PUB-0001 (ms-fonts)");
         document.ConfidentialFiles.ShouldBe(frozen.ConfidentialFiles);
 
         MergeFreeze.Read("{ \"schemaVersion\": 1, \"frozen\": false, \"thaw\": true }")

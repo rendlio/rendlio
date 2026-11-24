@@ -156,6 +156,10 @@ internal sealed record GateReportRow(
 /// (FS-13 §1.6): this document is a CI artefact.
 /// </param>
 /// <param name="ConfidentialRegressions">How many of <paramref name="Regressions"/> were on that tier.</param>
+/// <param name="CarriedFrozen">
+/// How many <c>(file, profile)</c> pairs a live freeze names that this run did not measure, and which
+/// therefore keep the freeze (FS-13 §4.2 rule 3). Always 0 on a smoke run, which writes no marker.
+/// </param>
 /// <param name="Frozen">Whether this run left FS-13 §4.2's merge freeze in place.</param>
 /// <param name="Rows">
 /// One row per measured PUBLIC-tier pair, ordinal by <c>(fileId, profile)</c>. Confidential files
@@ -175,6 +179,7 @@ internal sealed record GateReport(
     int RubricChanged,
     int ConfidentialMeasured,
     int ConfidentialRegressions,
+    int CarriedFrozen,
     bool Frozen,
     IReadOnlyList<GateReportRow> Rows);
 

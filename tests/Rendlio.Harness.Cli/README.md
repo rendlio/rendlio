@@ -847,15 +847,36 @@ the auto-update diff a reviewer reads shows the bands that moved and not a reshu
 `spec/merge-freeze.json` is the state FS-13 §4.2 rule 3's "freezes merges to main" is written as.
 
 - **Enforces:** `.github/workflows/build.yml` reads it and fails while it says frozen. Any pull
-  request whose checks are required is blocked, and the next build of `main` is red.
+  request whose checks are required is blocked, and the next build of `main` is red. The read is
+  **fail-closed**: a marker that is missing, malformed or carries a non-boolean `frozen` fails the
+  build too, because a freeze state nobody can parse is not a state anybody may build past. That is a
+  property of *how* the value is read — jq's exit status has to reach `set -e`, which it does not
+  when the read sits inside a `[` test — so `SmokeWorkflowTests` pins the shape and not merely the
+  presence of the step.
 - **Signals:** the auto-filed issue, and the marker itself in a reviewer's diff.
 - **Does not touch:** a local fast-forward push. That is how `main` is merged today, and no file in
   this repository can intercept one. Written down because a freeze believed to be stronger than it
   is is worse than one nobody claims.
 
-A nightly whose gate is clean writes the marker back to `frozen: false` — rule 3's "until the
-regression is fixed", mechanised. A run that could not judge never reaches the writer, so an
-infrastructure failure can never lift a freeze.
+**A freeze lifts only for the pairs a run measured.** A nightly whose gate is clean writes the marker
+back to `frozen: false` — rule 3's "until the regression is fixed", mechanised — and "fixed" means
+*compared*, which is stronger than "the run came back green". A whole-run refusal never reaches the
+writer, so a corpus nobody could score cannot end a freeze; but that guard is all-or-nothing, and a
+run completes with a single file missing from its verdict in two ordinary ways:
+
+| how a file goes unmeasured | what the run does | what clearing the marker would do |
+|---|---|---|
+| its oracle is not exported yet (`HRN002`, **warn**) | skips the file, exits **0** | the file lifts its own freeze by not being looked at |
+| its render errored | fails the run, produces no band | the run fails *and* lifts the freeze |
+
+So the marker's `files` is a list of `(fileId, profile)` **keys**, and `NightlyRun.Carried` carries
+forward every pair a live freeze names that this run did not measure. The freeze stays on, the
+carried pairs are named on stdout, in `gate.json` and in the job summary, and the reason line says
+they went unmeasured rather than that they regressed. Only a regression writes `issue.md` — a freeze
+held by a carried pair was already filed on the night it was recorded, and re-filing it every night
+would bury the one issue somebody has to act on. The confidential count is carried whole and never
+lifts by itself: §1.6 records no id behind it, so nothing can re-measure it, and clearing that freeze
+is a maintainer editing the file.
 
 ### FS-13 §1.6, in every document this verb writes
 
@@ -864,10 +885,19 @@ into a job page, filed on a repository that goes public at M2, or committed. So 
 **public-tier rows and a confidential COUNT**, which is exactly what §1.6 admits ("aggregates may
 include confidential files only as counts … never per-file rows"). `ConfidentialIsolation` is the
 backstop and not the mechanism: it refuses a write that got this wrong, so a mistake is a stopped run
-under `HRN008` rather than an artefact nobody can recall. A confidential regression still holds the
-freeze and still fails the run — the verdict is a count and an exit code, neither of which needs an
-id — and its ids are on stderr, which `OPEN-15` exempts, because a file nobody may name is one
-nobody could fix.
+under `HRN008` rather than an artefact nobody can recall. Confidential ids do reach **stderr**, which
+`OPEN-15` exempts, because a file nobody may name is one nobody could fix.
+
+**Those counts are 0 by construction today, and the code says so more honestly than "a confidential
+regression holds the freeze" would.** A confidential entry never reaches the gate: `OracleBacklog`
+refuses it under `HRN008` before a candidate is rendered, which fails the *leg*, so no band exists.
+`BandBaseline` refuses a `CNF-` row as well — that file is committed and published — so even a
+measured confidential band would find no comparable baseline and read as `Introduced`, which is not a
+regression. The count fields are therefore defensive: they are the shape §1.6 admits an aggregate may
+carry, and they become load-bearing the day §1.6's confidential runner brings a baseline store of its
+own (`OPEN-5`). `RunVerbTests` holds both halves — the refusal end to end, and the composition of the
+three published documents over a **hand-built** confidential row, which is a defensive test and not
+evidence that a run can produce one.
 
 ### The one clock, and what it costs
 
