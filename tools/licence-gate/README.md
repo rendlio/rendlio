@@ -166,9 +166,14 @@ usage:
 
 FS-12 §15.6 asks for these to be *verified*, not described:
 
-- **PdfPig is harness-*family*-only.** `restriction: projects-only`, and since 2026-11-20 the
-  `projects` list is the same six directories the pdfium chain has rather than
-  `tests/Rendlio.Harness` alone. The gate asserts it appears in no other project's graph (DEP008).
+- **PdfPig is harness-*family*-only.** `restriction: projects-only`, and since 2026-11-21 the
+  `projects` list is six directories rather than `tests/Rendlio.Harness` alone. The gate asserts it
+  appears in no other project's graph (DEP008). Those six were the whole pdfium closure until
+  2026-11-23, when RE-1099 took that closure to seven for `tests/Rendlio.Render.Png.Tests` and held
+  the reader at six: the pipeline's `PdfPig` reference is `PrivateAssets="all"`, so the package
+  stops at the projects that name it and this clause keeps meaning `tests/Rendlio.Harness*` rather
+  than widening to a `tests/Rendlio.*` that would assert nothing. A private reference simply stops
+  appearing in a referrer's lock file, so DEP008 needed no change to enforce the narrower list.
   What widened it is FS-13 §3 step 4: it builds text-region and table masks from the oracle PDF
   "via PdfPig path enumeration", step 5 extracts both text layers with it, and after RE-1047 the
   `harness` binary reaches step code only through `tests/Rendlio.Harness.Pipeline` — so the reader
@@ -176,10 +181,13 @@ FS-12 §15.6 asks for these to be *verified*, not described:
   a dated amendment to ADR-012 (whose closure argument it inherits verbatim, PdfPig being
   Apache-2.0, pure managed and IsPackable-false everywhere in the list) rather than as a new ADR,
   because the scope is the decision and the scope is that ADR's.
-- **The pdfium rasteriser chain is harness-*family*-only**, which is the same restriction over six
-  directories rather than one: `PDFtoImage`, the three `bblanchon.PDFium.*` natives and the two
-  browser satellites are `projects-only` to `tests/Rendlio.Harness.Pipeline` — which holds the
-  reference — plus every project that reaches it transitively. DEP008 is the half the gate holds;
+- **The pdfium rasteriser chain is scoped to the pipeline's referrers**, which is the same
+  restriction over seven directories rather than one: `PDFtoImage`, the three `bblanchon.PDFium.*`
+  natives and the two browser satellites are `projects-only` to `tests/Rendlio.Harness.Pipeline` —
+  which holds the reference — plus every project that reaches it transitively. Six of those seven
+  are the harness family; the seventh, `tests/Rendlio.Render.Png.Tests`, is an engine test project
+  that rasterises a PDF page for FS-07's `PNG/pdf-raster-agreement` row, which is why this bullet
+  no longer says "harness-family-only" while the `PdfPig` one above still does. DEP008 is the half the gate holds;
   the half it cannot is `IsPackable`, since a packable project added to `projects` satisfies the
   gate and turns ADR-012's whole attribution table into a bill. `Adr012RasteriserPinTests` in
   `tests/Rendlio.Cli.Tests` computes the closure from the project files and holds both halves.

@@ -21,13 +21,16 @@
     `spec/dependency-policy.json` admits PDFtoImage and the three bblanchon.PDFium.* natives
     `projects-only`, and the list is no longer one project: this one plus every project that
     references it, transitively — tests/Rendlio.Harness, tests/Rendlio.Harness.Cli and its suite,
-    and tests/Rendlio.Harness.OracleRunner and its suite. Six directories, all IsPackable=false,
+    tests/Rendlio.Harness.OracleRunner and its suite, and since RE-1099 the engine-side
+    tests/Rendlio.Render.Png.Tests. Seven directories, all IsPackable=false,
     none of them under src/. That closure is what ADR-012's "Do we owe anything today" now rests
     on: every attribution duty in its per-component table is a duty of REDISTRIBUTION, and pdfium
     still reaches a developer's machine and a CI runner and stops there.
     Adr012RasteriserPinTests in tests/Rendlio.Cli.Tests measures the closure against the policy
-    list and against IsPackable, so a seventh referrer — or a packable one — is a red test rather
+    list and against IsPackable, so an eighth referrer — or a packable one — is a red test rather
     than a silent widening. tools/licence-gate's DEP008 holds the other half from the lock files.
+    PdfPig's closure is measured separately and is six of those seven; see the PdfPig reference
+    below for why the two scopes differ.
 
     NO ProjectReference OUT OF THIS PROJECT, and the reason is now transitive.
     RendlioSheetsCli.Binary() locates the built `rendlio` binary by walking its own output path
@@ -35,6 +38,14 @@
     this project, and its whole rule is that its byte factories reference no engine project — a
     fixture that followed the code under test could not falsify it. An edge from here would put the
     engine in that assembly's graph transitively, which is the same defect one hop further out.
+
+    INCOMING edges from engine test projects are a different question and the answer is yes.
+    tests/Rendlio.Render.Png.Tests references this library (RE-1099) for FS-07's
+    `PNG/pdf-raster-agreement` row. That direction adds nothing to this project's graph and so
+    cannot reach the rule above: the engine is a dependency of THAT project, never a referrer of
+    this one, and tests/Rendlio.Harness's own graph is untouched. What it does do is put a seventh
+    directory in the pdfium chain's licence closure, which is the licence edit above and not a
+    build detail.
 
     Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if they did,
     with one stated exception: Process.Start, because FS-13 §3 step 1 measures the product and an
@@ -75,9 +86,28 @@
       of its rows bind the reader directly (HarnessFixtureManifestTests, MinimalPdfTests,
       MinTextExtractionTests) to prove the FS-13 §Fixtures pairs extractable by the very reader the
       pipeline reads them with.
+
+      WHY PdfPig IS PrivateAssets="all" AND PDFtoImage IS NOT (RE-1099).
+      The two packages stopped having the same scope the moment an ENGINE test project needed the
+      rasteriser: tests/Rendlio.Render.Png.Tests references this library for FS-07's
+      `PNG/pdf-raster-agreement` row, which compares a PNG against a rasterised PDF page and so
+      needs step 2's renderer and step 4's SSIM definitions in one process. pdfium SHOULD follow
+      that edge — the row cannot run without it — and ADR-012's containment argument is re-checked
+      against the new referrer, which is IsPackable=false and outside src/ like the other six.
+      PdfPig should NOT: FS-12 §15.6 says normatively that it "appears only inside the
+      `tests/Rendlio.Harness*` family's dependency graph", the engine reads no PDF, and letting the
+      reader ride along would collapse that documented containment to a `tests/Rendlio.*` that
+      asserts nothing. PrivateAssets="all" is what makes the two scopes differ, so the family stays
+      exactly the six projects the policy names.
+
+      It withholds the RUNTIME asset too, not only the compile-time one, and that is load-bearing
+      rather than incidental: `harness` runs steps 4-5 in its own process, so
+      tests/Rendlio.Harness.Cli declares PdfPig itself and says why. Measured — with that
+      declaration absent, harness.deps.json carried no PdfPig and bin/ no UglyToad assembly, at a
+      clean build.
     -->
     <PackageReference Include="PDFtoImage" />
-    <PackageReference Include="PdfPig" />
+    <PackageReference Include="PdfPig" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -90,6 +120,11 @@
     <InternalsVisibleTo Include="Rendlio.Harness.Cli.Tests" />
     <InternalsVisibleTo Include="oracle-runner" />
     <InternalsVisibleTo Include="Rendlio.Harness.OracleRunner.Tests" />
+    <!-- The engine test project of FS-07's `PNG/pdf-raster-agreement` row. It reads the step 2
+         rasteriser and the step 4 SSIM definitions; it is granted the same internal surface as the
+         harness rather than any of them being made public, because nothing in this repo packs and
+         a public surface here would be a contract with no second reader. -->
+    <InternalsVisibleTo Include="Rendlio.Render.Png.Tests" />
   </ItemGroup>
 
 </Project>

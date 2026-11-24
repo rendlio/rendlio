@@ -1181,9 +1181,10 @@
         "tests/Rendlio.Harness.Cli.Tests",
         "tests/Rendlio.Harness.OracleRunner",
         "tests/Rendlio.Harness.OracleRunner.Tests",
-        "tests/Rendlio.Harness.Pipeline"
+        "tests/Rendlio.Harness.Pipeline",
+        "tests/Rendlio.Render.Png.Tests"
       ],
-      "why": "FS-00 §5 exception: the FS-13 §3 step 2 rasteriser (pdfium) for the corpus diff pipeline, harness-only. Resolves FS-13 OPEN-1 as outcome A (ADR-012). 5.1.1 rather than the latest, because PDFtoImage's SkiaSharp floor is repo-wide under CentralPackageTransitivePinningEnabled and 5.3.0+ would force a SkiaSharp 3.x -> 4.x major bump on the engine. The reference is in tests/Rendlio.Harness.Pipeline; the other five directories are its referrers, transitively, and the list is the whole closure so DEP008 fires on a seventh. Every one of them is IsPackable=false and none is under src/, which is what keeps ADR-012's per-component attribution table a table of redistribution duties this repo does not incur."
+      "why": "FS-00 §5 exception: the FS-13 §3 step 2 rasteriser (pdfium) for the corpus diff pipeline, harness-only. Resolves FS-13 OPEN-1 as outcome A (ADR-012). 5.1.1 rather than the latest, because PDFtoImage's SkiaSharp floor is repo-wide under CentralPackageTransitivePinningEnabled and 5.3.0+ would force a SkiaSharp 3.x -> 4.x major bump on the engine. The reference is in tests/Rendlio.Harness.Pipeline; the other six directories are its referrers, transitively, and the list is the whole closure so DEP008 fires on an eighth. Six of the seven are the harness family; the seventh, tests/Rendlio.Render.Png.Tests, is an ENGINE test project and joined on 2026-11-23 (RE-1099) because FS-07's PNG/pdf-raster-agreement row compares a PNG against a rasterised PDF page and so needs step 2's renderer in the same process as both emitters -- the edge points from that project INTO the pipeline, so it widens this list without putting an engine project in the harness's own graph. Every one of them is IsPackable=false and none is under src/, which is what keeps ADR-012's per-component attribution table a table of redistribution duties this repo does not incur. This list is deliberately WIDER than PdfPig's: the pipeline marks its PdfPig reference PrivateAssets=all so the reader does not follow the rasteriser onto the engine side (FS-12 §15.6)."
     },
     {
       "id": "PdfPig",
@@ -1198,7 +1199,7 @@
         "tests/Rendlio.Harness.OracleRunner.Tests",
         "tests/Rendlio.Harness.Pipeline"
       ],
-      "why": "FS-00 §5 exception: PDF *reading* for the corpus harness only. The engine writes PDFs, it never reads them. Widened from tests/Rendlio.Harness alone to the pdfium closure on 2026-11-21 (RE-624, ADR-012 amendment): FS-13 §3 step 4 builds text-region and table masks from the ORACLE pdf 'via PdfPig path enumeration' and step 5 extracts both text layers with it, and since the RE-1047 lift the `harness` binary reaches step code only through tests/Rendlio.Harness.Pipeline -- so the one reader has to resolve there or steps 4-5 are inert in every run FS-13 §7 specifies as 'Steps 1-6'. The reference is in tests/Rendlio.Harness.Pipeline; tests/Rendlio.Harness also names it, because three of its rows bind the reader directly to prove the §Fixtures pairs extractable; the other four directories are referrers, transitively, and the list is the whole closure so DEP008 fires on a seventh. Same containment as PDFtoImage above -- every project IsPackable=false, none under src/, the one engine edge inside points outward -- and PdfPig is pure managed with no native assets, so nothing platform-specific rides in with it."
+      "why": "FS-00 §5 exception: PDF *reading* for the corpus harness only. The engine writes PDFs, it never reads them. Widened from tests/Rendlio.Harness alone to the pdfium closure on 2026-11-21 (RE-624, ADR-012 amendment): FS-13 §3 step 4 builds text-region and table masks from the ORACLE pdf 'via PdfPig path enumeration' and step 5 extracts both text layers with it, and since the RE-1047 lift the `harness` binary reaches step code only through tests/Rendlio.Harness.Pipeline -- so the one reader has to resolve there or steps 4-5 are inert in every run FS-13 §7 specifies as 'Steps 1-6'. The reference is in tests/Rendlio.Harness.Pipeline; tests/Rendlio.Harness also names it, because three of its rows bind the reader directly to prove the §Fixtures pairs extractable; the other four directories are referrers, transitively, and the list is the whole closure so DEP008 fires on a seventh. Same containment as PDFtoImage above -- every project IsPackable=false, none under src/, the one engine edge inside points outward -- and PdfPig is pure managed with no native assets, so nothing platform-specific rides in with it. NARROWER THAN THE pdfium ROW SINCE 2026-11-23 (RE-1099), AND THAT IS THE POINT: tests/Rendlio.Render.Png.Tests now references the pipeline for the FS-13 §3 step 2 rasteriser, and if the reader rode along with it, FS-12 §15.6's normative 'PdfPig appears only inside the tests/Rendlio.Harness* family's dependency graph' would become false -- or vacuous if reworded to tests/Rendlio.*. So the pipeline marks its PdfPig reference PrivateAssets=all and the package stops at the two directories that NAME it, leaving this list exactly the harness family it has always been. PrivateAssets=all withholds the runtime asset as well as the compile-time one, so tests/Rendlio.Harness.Cli declares PdfPig itself: the `harness` binary runs steps 4-5 in its own process, and without that declaration harness.deps.json carries no PdfPig at a clean build. That declaration is why the four referrers are still on this list rather than dropping off it."
     },
     {
       "id": "SSH.NET",
@@ -1278,7 +1279,8 @@
         "tests/Rendlio.Harness.Cli.Tests",
         "tests/Rendlio.Harness.OracleRunner",
         "tests/Rendlio.Harness.OracleRunner.Tests",
-        "tests/Rendlio.Harness.Pipeline"
+        "tests/Rendlio.Harness.Pipeline",
+        "tests/Rendlio.Render.Png.Tests"
       ],
       "why": "Transitive via PDFtoImage 5.1.1 (ADR-012), whose non-browser dependency group is not yet split, so this arrives with it and cannot be declined. Inert on the win/linux RIDs the harness runs on. Unlike the Win32/macOS entries above it does NOT arrive with SkiaSharp itself, so it is scoped to the pdfium closure rather than tree-wide; it disappears at PDFtoImage 5.2.1."
     },
@@ -1307,7 +1309,8 @@
         "tests/Rendlio.Harness.Cli.Tests",
         "tests/Rendlio.Harness.OracleRunner",
         "tests/Rendlio.Harness.OracleRunner.Tests",
-        "tests/Rendlio.Harness.Pipeline"
+        "tests/Rendlio.Harness.Pipeline",
+        "tests/Rendlio.Render.Png.Tests"
       ],
       "why": "Transitive via PDFtoImage 5.1.1 (ADR-012) and not declinable: a SECOND, older pdfium build (134.0.6982) for the Blazor WebAssembly path, which this repo never runs. Attested rather than ignored precisely because it is a distinct pdfium. It disappears at PDFtoImage 5.2.1, which splits the browser target framework out."
     },
@@ -1528,9 +1531,10 @@
         "tests/Rendlio.Harness.Cli.Tests",
         "tests/Rendlio.Harness.OracleRunner",
         "tests/Rendlio.Harness.OracleRunner.Tests",
-        "tests/Rendlio.Harness.Pipeline"
+        "tests/Rendlio.Harness.Pipeline",
+        "tests/Rendlio.Render.Png.Tests"
       ],
-      "why": "Transitive via PDFtoImage 5.1.1: the pdfium natives the FS-13 §3 step 2 rasteriser loads (ADR-012). Pinned centrally so a pdfium bump is a visible one-line diff — it can move antialiasing by a pixel, which re-baselines the whole corpus. The package ships no LICENSE file despite its own headers pointing at one, so the attribution duty is undischarged upstream; what keeps it from being ours is that the six projects listed are the whole closure of the rasteriser's graph and every one of them is IsPackable=false (ADR-012 §\"Do we owe anything today\")."
+      "why": "Transitive via PDFtoImage 5.1.1: the pdfium natives the FS-13 §3 step 2 rasteriser loads (ADR-012). Pinned centrally so a pdfium bump is a visible one-line diff — it can move antialiasing by a pixel, which re-baselines the whole corpus. The package ships no LICENSE file despite its own headers pointing at one, so the attribution duty is undischarged upstream; what keeps it from being ours is that the seven projects listed are the whole closure of the rasteriser's graph and every one of them is IsPackable=false (ADR-012 §\"Do we owe anything today\")."
     },
     {
       "id": "bblanchon.PDFium.Win32",
@@ -1543,7 +1547,8 @@
         "tests/Rendlio.Harness.Cli.Tests",
         "tests/Rendlio.Harness.OracleRunner",
         "tests/Rendlio.Harness.OracleRunner.Tests",
-        "tests/Rendlio.Harness.Pipeline"
+        "tests/Rendlio.Harness.Pipeline",
+        "tests/Rendlio.Render.Png.Tests"
       ],
       "why": "Transitive via PDFtoImage 5.1.1: the pdfium natives the FS-13 §3 step 2 rasteriser loads on the Windows local loop's RID (ADR-012)."
     },
@@ -1558,7 +1563,8 @@
         "tests/Rendlio.Harness.Cli.Tests",
         "tests/Rendlio.Harness.OracleRunner",
         "tests/Rendlio.Harness.OracleRunner.Tests",
-        "tests/Rendlio.Harness.Pipeline"
+        "tests/Rendlio.Harness.Pipeline",
+        "tests/Rendlio.Render.Png.Tests"
       ],
       "why": "Transitive via PDFtoImage 5.1.1 and not declinable — PDFtoImage depends on all three platform packages regardless of RID (ADR-012). No macOS lane exists in CI; it is pinned and attested so the graph is complete rather than silently partial."
     },

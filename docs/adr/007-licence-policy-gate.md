@@ -111,11 +111,26 @@ permissively licensed and would have worked, and both were rejected:
   graphs, so PDFsharp is recorded `restriction: none` and the confinement stays a review rule.
   The `projects-only` restriction is exact only while its `projects` list is the whole closure of
   the graph the package can be reached from — if a referrer appears, it must be added to the
-  entry's list. **That contingency has since been exercised twice, and both times the answer was
-  to widen the list rather than to weaken the restriction:** RE-1047 lifted the FS-13 §3 pipeline
-  into `tests/Rendlio.Harness.Pipeline` and took the pdfium chain's row from one directory to six,
-  and RE-624 took PdfPig's row to the same six when FS-13 §3 step 4's PDF reader followed it
-  (ADR-012, amended 2026-11-20, is where the closure argument for both lives).
+  entry's list. **That contingency has since been exercised three times, and never by weakening the
+  restriction:** RE-1047 lifted the FS-13 §3 pipeline into `tests/Rendlio.Harness.Pipeline` and took
+  the pdfium chain's row from one directory to six; RE-624 took PdfPig's row to the same six when
+  FS-13 §3 step 4's PDF reader followed it; and RE-1099 took the pdfium row to seven for an engine
+  test project while holding PdfPig at six (ADR-012, amended 2026-11-19, 2026-11-21 and 2026-11-23,
+  is where the closure argument for all three lives).
+
+  **RE-1099 is the one worth reading twice, because it is the case where "the closure" stopped being
+  a single thing.** Two packages declared side by side in one csproj can have different closures:
+  `PrivateAssets="all"` makes a reference resolve in its own project and in none of its referrers.
+  That is a *tightening* and the gate handles it with no change — DEP008 reads lock files, and a
+  private reference simply stops appearing in them — but it does change what a correct `projects`
+  list looks like, so the rule stated exactly is: **a package's list is the closure of the projects
+  that declare it, following only the declarations that flow.** Reaching for it is a deliberate act
+  with a cost the gate cannot see, and the cost is runtime rather than build-time: private assets
+  are withheld from a referrer's `deps.json` as well as from its compile, so a library whose
+  in-process caller executes the private package's code needs that caller to declare the package
+  itself, and nothing in a clean build says so. Whether the split is *worth* that cost is a
+  question for the FS clause the containment serves, not for this gate — here it was, because
+  FS-12 §15.6 names the family PdfPig may appear in and an engine test project is not in it.
 - **The remit is "third-party code this repo ships", not "NuGet packages".** That distinction only
   became visible when FS-06 §2 vendored eight OFL font faces as `EmbeddedResource`s: they are in no
   lock file, no pin and no CycloneDX run, so the mechanism this ADR built could not see them at all

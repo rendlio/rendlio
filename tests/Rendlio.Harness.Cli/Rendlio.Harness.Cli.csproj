@@ -113,6 +113,25 @@
          and pass 1 reaches no SkiaSharp entry point. The pdfium chain that IS in this project's graph arrives through
          tests/Rendlio.Harness.Pipeline and carries its own Linux native. -->
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+
+    <!--
+      PdfPig is a RUNTIME dependency of this binary and a compile-time dependency of nothing in it.
+      No file here names an UglyToad type; what needs the reader is FS-13 §3 steps 4-5, which live
+      in tests/Rendlio.Harness.Pipeline and run IN THIS PROCESS whenever §7's `score` verb executes
+      "Steps 1-6". The pipeline marks its own PdfPig reference PrivateAssets="all" so the package
+      stops at the projects that name it — that is what keeps FS-12 §15.6's `tests/Rendlio.Harness*`
+      containment true now that an ENGINE test project references the pipeline for the FS-13 §3
+      step 2 rasteriser (RE-1099) — and PrivateAssets="all" withholds the runtime asset along with
+      the compile one. Measured, not assumed: with the pipeline's reference private and this line
+      absent, `harness.deps.json` carries no PdfPig entry and no UglyToad assembly reaches
+      bin/, while the build stays clean at 0 warnings — so step 5 would throw FileNotFoundException
+      the first time a real run reached it, and nothing before that run would say so.
+
+      So the host declares what the host loads. `Adr012RasteriserPinTests` measures each chain
+      package's policy scope against the closure of the projects that DECLARE it, which is what
+      turns this line into a policy row rather than a private arrangement between two csproj files.
+    -->
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
 
   <ItemGroup>
@@ -174,8 +193,11 @@
 
          It also brings the pdfium chain into this project's graph. That is attested, not
          incidental: spec/dependency-policy.json names this directory in the `projects` list of all
-         six ids, ADR-012 restates its redistribution conclusion against the whole closure, and
-         Adr012RasteriserPinTests measures the closure rather than trusting the prose. -->
+         six pdfium ids, ADR-012 restates its redistribution conclusion against the whole closure,
+         and Adr012RasteriserPinTests measures the closure rather than trusting the prose. What it
+         does NOT bring is PdfPig, whose reference over there is PrivateAssets="all" (RE-1099) —
+         this project names the reader itself, in the PackageReference group above, and that is
+         why this directory is on its row too. -->
     <ProjectReference Include="..\Rendlio.Harness.Pipeline\Rendlio.Harness.Pipeline.csproj" />
   </ItemGroup>
 

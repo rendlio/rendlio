@@ -52,8 +52,11 @@
       provably extractable by the very reader that will read them, and a pair whose text layer only
       *looks* right is a fixture that fails the day the pipeline reads it.
 
-      Its spec/dependency-policy.json row is `projects-only` over the six-project pdfium closure
-      since the reader moved (ADR-012, amended 2026-11-21) — no longer this directory alone. Any
+      Its spec/dependency-policy.json row is `projects-only` over six projects since the reader
+      moved (ADR-012, amended 2026-11-21) — no longer this directory alone. Those six were the
+      whole pdfium closure until RE-1099 took that closure to seven for an engine test project;
+      the reader stayed at six, because the pipeline's PdfPig reference is PrivateAssets="all" and
+      FS-12 §15.6 contains it to the tests/Rendlio.Harness* family. Any
       reference from src/ still fails review: the engine writes PDFs and never reads them
       (FS-00 §5).
 

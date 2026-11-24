@@ -73,10 +73,23 @@ why, and it is not a gap.
 ## 3. The pdfium chain and the PDF reader live here now, and that is a licence fact
 
 `spec/dependency-policy.json` admits `PDFtoImage` and the three `bblanchon.PDFium.*` natives
-`projects-only`. The list used to be one project and is now six: this one, which holds the
+`projects-only`. The list used to be one project and is now seven: this one, which holds the
 `PackageReference`, plus `tests/Rendlio.Harness`, `tests/Rendlio.Harness.Cli`,
-`tests/Rendlio.Harness.Cli.Tests`, `tests/Rendlio.Harness.OracleRunner` and
-`tests/Rendlio.Harness.OracleRunner.Tests`, which reach it transitively.
+`tests/Rendlio.Harness.Cli.Tests`, `tests/Rendlio.Harness.OracleRunner`,
+`tests/Rendlio.Harness.OracleRunner.Tests` and `tests/Rendlio.Render.Png.Tests`, which reach it
+transitively.
+
+**`PdfPig` is on six of those seven, and the difference is deliberate (RE-1099).**
+`tests/Rendlio.Render.Png.Tests` is an *engine* test project; it references this library because
+FS-07's `PNG/pdf-raster-agreement` row compares a PNG against a rasterised PDF page, so it needs
+step 2's renderer and step 4's SSIM definitions in one process with both emitters. It has no
+business with a PDF *reader* — the engine writes PDFs and never reads them — and FS-12 §15.6 says
+normatively that `PdfPig` "appears only inside the `tests/Rendlio.Harness*` family's dependency
+graph". So this project's `PdfPig` reference is `PrivateAssets="all"`: the reader stops at the
+projects that name it, and the clause stays true without being reworded to a `tests/Rendlio.*` that
+would assert nothing. `PrivateAssets="all"` withholds the runtime asset too, which is why
+`tests/Rendlio.Harness.Cli` declares `PdfPig` itself — `harness` runs steps 4–5 in its own process,
+and measured without that declaration its `deps.json` carried no `PdfPig` at a clean build.
 
 `docs/adr/012-pdfium-rasteriser-licence-chain.md` enumerates pdfium's components one by one and
 concludes that every attribution duty in that table is a duty of **redistribution** this repo never
@@ -85,13 +98,14 @@ incurs. That conclusion survives the lift, but its argument does not: the ADR us
 re-read is recorded in the ADR's own "Do we owe anything today" section, and what carries it now is
 the closure:
 
-- the six projects are **exactly** the policy's `projects` list, so a seventh referrer is a DEP008
-  failure on its first restore rather than a silent widening;
+- the seven projects are **exactly** the policy's `projects` list for the pdfium ids, so an eighth
+  referrer is a DEP008 failure on its first restore rather than a silent widening;
 - **every one of them is `IsPackable=false`**, which is the property that was always doing the work
   — a referrer only matters if it *ships*;
-- **none of them is under `src/`**, and the one engine edge inside the closure points outward
-  (`tests/Rendlio.Harness.Cli` → `src/Rendlio.Ooxml`, FS-13 §1.5 step 2), so a package cannot travel
-  it.
+- **none of them is under `src/`**, and every engine edge inside the closure points outward
+  (`tests/Rendlio.Harness.Cli` → `src/Rendlio.Ooxml`, FS-13 §1.5 step 2; `tests/Rendlio.Render.Png.Tests`
+  → `src/Rendlio.Ir` and `src/Rendlio.Render.Png`, its own subject), so a package cannot travel
+  them.
 
 `tests/Rendlio.Cli.Tests/Adr012RasteriserPinTests` computes that closure from the project files and
 holds it against both halves, because `tools/licence-gate` cannot see `IsPackable`: a packable
@@ -937,9 +951,12 @@ every diagnostic comes from `Hrn`, whose rows are asserted against FS-13's own t
 `tests/Rendlio.Harness.Cli.Tests/HrnTableTests`.
 
 A change that adds a referrer to this project is a **licence** change: `spec/dependency-policy.json`
-needs the new directory in the `projects` list of all **seven** scoped ids — the six pdfium-chain
-ids and `PdfPig` — the new project has to be `IsPackable=false`, and ADR-012's closure paragraph has
-to still be true of the result. §3 above is the checklist.
+needs the new directory in the `projects` list of the **six** pdfium-chain ids, the new project has
+to be `IsPackable=false`, and ADR-012's closure paragraph has to still be true of the result. §3
+above is the checklist. `PdfPig` is the seventh scoped id and is deliberately *not* on that list
+since RE-1099: its reference here is `PrivateAssets="all"`, so a new referrer does not resolve it
+and must not be added to its row — a directory outside `tests/Rendlio.Harness*` on that row
+falsifies FS-12 §15.6, which is a change to the FS before it is a change to a csproj.
 
 A diff here reaches pdfium and Skia natives, which is row 7 of `docs/DEVELOPMENT.md` §6's
 platform-sensitivity checklist; it starts a process, which is row 5; and since step 5 landed it
