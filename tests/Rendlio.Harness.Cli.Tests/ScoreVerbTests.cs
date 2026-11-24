@@ -82,6 +82,12 @@ public sealed class ScoreVerbTests
     private const string IdenticalPair = SyntheticRepo.IdenticalPair;
     private const string NumberTypoPair = SyntheticRepo.NumberTypoPair;
 
+    /// <summary>
+    /// A committed package with three `conditionalFormatting/@sqref` rectangles on one sheet — the
+    /// workbook FS-13 §3 step 4 has something to probe on.
+    /// </summary>
+    private const string CfWorkbook = "spec/fixtures/CF/dup-unique/input.xlsx";
+
     [Fact]
     public void The_committed_config_refuses_a_corpus_run_and_names_the_gate()
     {
@@ -220,6 +226,39 @@ public sealed class ScoreVerbTests
     }
 
     [Fact]
+    public async Task An_attested_run_over_a_real_package_probes_it_and_records_no_hrn013()
+    {
+        // FS-13 §3 step 4 as a workbook-backed run stands since RE-1086: both halves answer. The
+        // entry's workbook is a committed package holding three `conditionalFormatting/@sqref`
+        // rectangles, so the workbook half finds ranges, the geometry half is asked, and FS-01
+        // §3.1's report-free intake plus FS-03 §13.1's probe place them on pages.
+        //
+        // The row above is the control and must stay one: it writes the same entry with bytes that
+        // are NOT a package, and asserts the HRN013. A run that had lost the geometry half would
+        // pass there and fail here, which is the whole point of keeping both.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, workbookFrom: CfWorkbook);
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain(Id + " band A");
+
+        // The claim, stated the way FS-13 §3 step 4 states it.
+        stderr.ShouldNotContain("HRN013");
+
+        // And a control on the control: the workbook half really did read this package, so the
+        // silence above is two halves answering rather than a source that never ran. `Collect` asks
+        // the geometry once per sheet the probe set names, so a set with no ranges would also be
+        // silent — which is why the assertion is on the reader rather than on the stderr.
+        WorkbookProbeOutcome probed = new WorkbookProbeReader(
+            Path.Combine(repo.CorpusRoot, "public", Id, CorpusScanner.WorkbookFileName)).Read();
+
+        probed.Available.ShouldBeTrue(probed.UnavailableReason);
+        probed.Set.ShouldNotBeNull().CfRanges.ShouldNotBeEmpty();
+    }
+
+    [Fact]
     public async Task An_attested_run_over_a_differing_pair_scores_the_band_its_findings_give_it()
     {
         // The other end of the range, so the pass-through row above cannot be satisfied by a verb
@@ -321,7 +360,7 @@ public sealed class ScoreVerbTests
     public async Task A_stretch_tagged_file_whose_report_flags_it_passes_and_is_counted()
     {
         using var repo = new SyntheticRepo(signed: true);
-        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, features: [StretchTag]);
         repo.Report = new CompatReportFacts(
             [new ReportedFeature(StretchTag, FeatureStatuses.Unsupported, 1)],
             [],
@@ -342,7 +381,7 @@ public sealed class ScoreVerbTests
         // band A — and the run still fails, because the report did not say the engine cannot draw
         // what the file contains.
         using var repo = new SyntheticRepo(signed: true);
-        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, features: [StretchTag]);
         repo.Report = CompatReportFacts.Empty;
 
         (int exit, string stdout, string stderr) = await repo.Score();
@@ -364,7 +403,7 @@ public sealed class ScoreVerbTests
         // would pass it — while the entry claims the engine drew faithfully something the release
         // under test does not implement.
         using var repo = new SyntheticRepo(signed: true);
-        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, features: [StretchTag]);
         repo.Report = new CompatReportFacts(
             [new ReportedFeature(StretchTag, FeatureStatuses.Rendered, 3)],
             [],
@@ -407,7 +446,7 @@ public sealed class ScoreVerbTests
         // nothing to fail — and nothing to count, either: a denominator that quietly shrank would
         // report a percentage over a population nobody measured.
         using var repo = new SyntheticRepo(signed: true);
-        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, features: [StretchTag]);
         repo.Report = null;
 
         (int exit, string stdout, string stderr) = await repo.Score();
@@ -429,7 +468,7 @@ public sealed class ScoreVerbTests
         // do NOT say: no HRN012, no §8 clause on the verdict line, and no percentage. Nothing about
         // this file was judged under §8; the run fails because the input to §8 was unreadable.
         using var repo = new SyntheticRepo(signed: true);
-        repo.WriteEntry(Id, IdenticalPair, oracle: true, BogusTag);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, features: [BogusTag]);
 
         (int exit, string stdout, string stderr) = await repo.Score();
 
@@ -461,7 +500,7 @@ public sealed class ScoreVerbTests
         // open — the corpus has said nothing, which is what separates an infrastructure error from a
         // gate failure. The render count is the half of that sentence a stream assertion cannot see.
         using var repo = new SyntheticRepo(signed: true);
-        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, features: [StretchTag]);
         repo.BreakRegistry();
 
         (int exit, string stdout, string stderr) = await repo.Score();
@@ -599,19 +638,19 @@ public sealed class ScoreVerbTests
 
         var repo = new SyntheticRepo(signed: true);
 
-        repo.WriteEntry(Id, IdenticalPair, oracle: true, StretchTag);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true, features: [StretchTag]);
         repo.ReportOf[Id] = new CompatReportFacts(
             [new ReportedFeature(StretchTag, FeatureStatuses.Unsupported, 1)],
             [],
             []);
 
-        repo.WriteEntry(SecondId, IdenticalPair, oracle: true, OutTag);
+        repo.WriteEntry(SecondId, IdenticalPair, oracle: true, features: [OutTag]);
         repo.ReportOf[SecondId] = new CompatReportFacts(
             [new ReportedFeature(OutTag, FeatureStatuses.Skipped, 2)],
             [],
             []);
 
-        repo.WriteEntry(ThirdId, IdenticalPair, oracle: true, StretchTag, OutTag);
+        repo.WriteEntry(ThirdId, IdenticalPair, oracle: true, features: [StretchTag, OutTag]);
         repo.ReportOf[ThirdId] = new CompatReportFacts([], [], [MissingFamily]);
 
         return repo;

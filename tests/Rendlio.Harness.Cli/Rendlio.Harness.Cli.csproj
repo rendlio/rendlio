@@ -101,18 +101,22 @@
          is FS-03 §13.1's `LayoutProbe.Pages`, and LayoutProbeGeometry is the ISheetProbeGeometry
          over it — the second implementation of that seam its own remarks reserved.
 
-         The three below are what THIS project's source binds, listed rather than left to
+         The four below are what THIS project's source binds, listed rather than left to
          transitivity because a directly bound assembly that arrives through someone else's
          reference disappears the day they stop needing it: Rendlio.Layout for LayoutProbe,
          ProbePage, RenderOptions, SheetGrid and PageSlice; Rendlio.Model for the WorkbookModel and
-         StyleTable that route takes; Rendlio.Text for its FontResolverOptions.
+         StyleTable that route takes; Rendlio.Text for its FontResolverOptions; and
+         Rendlio.NumberFormats for the CultureSpec a RenderOptions carries and the EngineCultures
+         lookup that maps a sidecar's `locale` onto one.
 
          Rendlio.Report is still NOT among them and must not become one — HrnTableTests measures the
-         emitted list, and it was measured red on 2026-11-22 by binding one ReportBuilder here. That
-         is also why the layout half is unhosted rather than composed: see
-         LayoutProbeGeometry.Unhosted. -->
+         emitted list, and it was measured red on 2026-11-22 by binding one ReportBuilder here. The
+         layout half is nonetheless hosted for real: FS-01 §3.1's WorkbookIntakeReader.ReadWithoutReport
+         composes the model and the style table LayoutProbe.Pages takes, keeping every report type
+         behind its own signature. See LayoutProbeGeometry.Hosted. -->
     <ProjectReference Include="..\..\src\Rendlio.Layout\Rendlio.Layout.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Model\Rendlio.Model.csproj" />
+    <ProjectReference Include="..\..\src\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Text\Rendlio.Text.csproj" />
     <!-- FS-13 §3's differential pipeline, and with it the §Warning-codes table and the FS-10 §2
          argument vector one candidate render is invoked with. This is the lift the CLUSTER note

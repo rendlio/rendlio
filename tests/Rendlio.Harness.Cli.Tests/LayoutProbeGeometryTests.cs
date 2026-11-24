@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Layout;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
@@ -21,12 +22,15 @@ namespace Rendlio.Harness.Cli.Tests;
 /// the rows below run <c>LayoutProbe.Pages</c> and compute what the region must be from the
 /// <c>ProbePage</c>'s own grid, slice, scale and origin. That is FS-13 §3 step 4's "one end-to-end
 /// case whose expected rectangles come from the engine's own metrics".</para>
-/// <para><strong>This suite composes the FS-01 read, and the tool cannot.</strong> The two lines
-/// below that reach <c>WorkbookReader.Read</c> and <c>StyleTableReader.Read</c> both take a
-/// <c>ReportBuilder</c>. This project may bind one; <c>tests/Rendlio.Harness.Cli</c> may not
-/// (<c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c>), which is exactly why a run wires
-/// <see cref="LayoutProbeGeometry.Unhosted"/> and not this. The adapter is complete and measured
-/// here; its composition root in <c>ScoreRun</c> waits on a report-free FS-01 intake.</para>
+/// <para><strong>This suite composes the FS-01 read twice over, and that is deliberate.</strong>
+/// <see cref="Read"/> reaches <c>WorkbookReader.Read</c> and <c>StyleTableReader.Read</c> with a
+/// <c>ReportBuilder</c> of its own, which this project may bind and
+/// <c>tests/Rendlio.Harness.Cli</c> may not
+/// (<c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c>). The tool reaches the same model
+/// through FS-01 §3.1's report-free form instead, and
+/// <see cref="The_hosted_half_reads_the_workbook_itself_and_answers_what_the_composed_half_does"/>
+/// holds the two against each other — so a report-free intake that quietly read a different
+/// workbook would redden here rather than move a score.</para>
 /// <para><strong>The read is not <c>WorkbookLoading.Load</c>.</strong> That call is FS-00 §3 stages
 /// 1–2 in one place and lives in <c>src/Rendlio.Engine</c>, which this project does not reference;
 /// the sequence below is the subset a probe needs, in the order
@@ -54,6 +58,26 @@ public sealed class LayoutProbeGeometryTests
 
     /// <summary>The one column of that fixture no §2 pass measures.</summary>
     private const int GapColumn = 7;
+
+    /// <summary>
+    /// The <c>referenceDate</c> pin a run scores under — <c>spec/harness-config.yaml</c>'s in a real
+    /// run, a fixed value here, never a clock (FS-13 §1.2).
+    /// </summary>
+    private static readonly DateOnly ReferenceDate = new(2026, 3, 14);
+
+    /// <summary>
+    /// The materialised font-profile directory a run passes as <c>--fonts-dir</c>.
+    /// </summary>
+    /// <remarks>
+    /// A path this box does not hold: <c>fonts/</c> is git-ignored (ADR-014) and no profile is
+    /// materialised in a unit-test run, so FS-06 §1's scan finds nothing there and the bundled set
+    /// answers — which is the same face <see cref="Options"/>' default
+    /// <c>FontResolverOptions</c> resolves, and why the hosted and composed halves can be compared
+    /// at all. What is under test here is that the directory the render was given is the directory
+    /// the probe is given, not what is inside it.
+    /// </remarks>
+    private static readonly string FontsDirectory =
+        Path.Combine(HarnessRepoPaths.Root, "fonts", "ofl-only");
 
     /// <summary>The options the probe runs under: deterministic, en-US, a fixed date.</summary>
     /// <remarks>
@@ -135,6 +159,24 @@ public sealed class LayoutProbeGeometryTests
         // And the source is the one FS-13 §3 step 4 names, on every region — the field step 3.1's
         // chart/CF attribution reads.
         outcome.Regions.ShouldAllBe(region => region.Source == RegionSources.WorkbookProbesName);
+
+        // The same, over the exact pair `ScoreRun` wires: a path and the render's pins, with FS-01
+        // §3.1's report-free intake supplying the model. Nothing about the rectangles may depend on
+        // which of the two reads produced the workbook, and this is where that is measured — the
+        // composition root itself has no artefact carrying a region list, so `ScoreVerbTests` can
+        // only see the absence of an HRN013.
+        RegionSourceOutcome wired = RegionSources.WorkbookProbes(
+            new WorkbookProbeReader(Absolute(CfWorkbook)),
+            Hosted(CfWorkbook)).Collect();
+
+        wired.Available.ShouldBeTrue(wired.UnavailableReason);
+        wired.Regions
+            .Select(region => (region.Page, region.Kind, region.Bounds, region.Source))
+            .ShouldBe(
+            [
+                .. outcome.Regions.Select(
+                    region => (region.Page, region.Kind, region.Bounds, region.Source)),
+            ]);
     }
 
     [Fact]
@@ -341,31 +383,139 @@ public sealed class LayoutProbeGeometryTests
     }
 
     [Fact]
-    public void The_unhosted_half_names_FS_01_s_intake_and_no_longer_FS_03_s_surface()
+    public void The_hosted_half_reads_the_workbook_itself_and_answers_what_the_composed_half_does()
     {
-        // The sentence RE-637 wrote here went false the moment RE-1073 merged, and the HRN013 an
-        // operator reads carries it — so this row holds the reason against what is actually missing.
-        string reason = LayoutProbeGeometry.UnhostedReason;
+        // FS-01 §3.1's whole claim, measured rather than argued: the report-free intake and the read
+        // this suite composes with a ReportBuilder of its own produce the same pages for the same
+        // workbook. If the two ever diverged — a reader dropped, a pass reordered — a `score` run
+        // would measure a document nobody rendered, and no other row here could see it.
+        (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
 
-        reason.ShouldContain("WorkbookReader.Read");
-        reason.ShouldContain("StyleTableReader.Read");
-        reason.ShouldContain("ReportBuilder");
-        reason.ShouldContain("HrnTableTests.The_tool_cannot_reach_a_compat_report");
+        SheetGeometryOutcome composed = Geometry(model, styles).For(CfSheet);
+        SheetGeometryOutcome hosted = Hosted(CfWorkbook).For(CfSheet);
 
-        // And it must not say the old thing. FS-03 §13.1 publishes the probe route; a reader sent to
-        // Rendlio.Layout by this diagnostic would find the surface there and nothing to fix.
-        reason.ShouldNotContain("publishes no probe");
-        reason.ShouldNotContain("SheetGridBuilder");
-        reason.ShouldNotContain("SheetPaginator");
-        reason.EndsWith('.').ShouldBeFalse("a reason is one clause without a trailing stop");
+        composed.Available.ShouldBeTrue(composed.UnavailableReason);
+        hosted.Available.ShouldBeTrue(hosted.UnavailableReason);
 
-        ISheetProbeGeometry unhosted = LayoutProbeGeometry.Unhosted();
+        SheetProbeGeometry expected = composed.Geometry.ShouldNotBeNull();
+        SheetProbeGeometry actual = hosted.Geometry.ShouldNotBeNull();
 
-        unhosted.For("Dups").UnavailableReason.ShouldBe(reason);
-        unhosted.For("Areas").UnavailableReason.ShouldBe(reason);
+        // Member by member rather than ShouldBe on the record: SheetProbeGeometry holds
+        // IReadOnlyList members, so the record's own equality is reference equality on them and
+        // would pass over two entirely different grids.
+        expected.Pages.ShouldNotBeEmpty("a comparison over no pages would pass over anything");
+        actual.Pages.ShouldBe(expected.Pages);
+        actual.Grid.ColWidthsPt.ShouldBe(expected.Grid.ColWidthsPt);
+        actual.Grid.RowHeightsPt.ShouldBe(expected.Grid.RowHeightsPt);
 
-        // A factory, not a constant: no caller can hold one and compare it by reference.
-        LayoutProbeGeometry.Unhosted().ShouldNotBeSameAs(unhosted);
+        // Both halves of the multi-area case too, because that fixture is the one whose grid the
+        // adapter has to flatten — the arithmetic most likely to differ between two reads.
+        (WorkbookModel areas, StyleTable areaStyles) = Read(MultiAreaWorkbook);
+
+        Hosted(MultiAreaWorkbook).For(MultiAreaSheet).Geometry.ShouldNotBeNull()
+            .Grid.ColWidthsPt
+            .ShouldBe(Geometry(areas, areaStyles).For(MultiAreaSheet).Geometry.ShouldNotBeNull()
+                .Grid.ColWidthsPt);
+    }
+
+    [Fact]
+    public void The_hosted_half_reads_nothing_until_a_sheet_is_asked_for()
+    {
+        // FS-13 §3 step 4 consequence (a) has the geometry asked once per sheet the WORKBOOK half
+        // named, so a workbook with neither a chart frame nor a CF range never asks — and `Hosted`
+        // must not read the package anyway. A path that does not exist is the cheapest way to see
+        // it: composing over one is silent, and asking for a sheet is what raises the refusal.
+        ISheetProbeGeometry absent = Hosted("no-such-workbook.xlsx");
+
+        SheetGeometryOutcome outcome = absent.For(CfSheet);
+
+        outcome.Available.ShouldBeFalse();
+        outcome.Geometry.ShouldBeNull();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("FS-01 §3.1's intake");
+    }
+
+    [Fact]
+    public void A_package_the_intake_refuses_is_recorded_rather_than_thrown()
+    {
+        // The bytes a corpus entry can actually carry that the render also refused: not a package at
+        // all. FS-01 §1.1's sniffer answers that with an InvalidContainerException, and the seam owes
+        // an HRN013 rather than an exception out of ScoreRun's composition root.
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            "rh-intake-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+
+        File.WriteAllText(path, "not a package");
+
+        try
+        {
+            SheetGeometryOutcome outcome = LayoutProbeGeometry
+                .Hosted(path, Render("en-US"))
+                .For(CfSheet);
+
+            outcome.Available.ShouldBeFalse();
+            outcome.Geometry.ShouldBeNull();
+            outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("FS-01 §3.1's read");
+            outcome.UnavailableReason.ShouldContain("no sheet of it has a model");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_locale_outside_the_engine_s_cultures_is_recorded_rather_than_defaulted()
+    {
+        // The sidecar's `locale` is free text (FS-13 §1.3) and FS-02 §15.4's snapshot is closed, so a
+        // tag outside it is a tag the candidate render itself refused with exit 3. Substituting
+        // en-US would answer about a document nobody produced, and would do it silently.
+        SheetGeometryOutcome outcome = LayoutProbeGeometry
+            .Hosted(Absolute(CfWorkbook), Render("xx-XX"))
+            .For(CfSheet);
+
+        outcome.Available.ShouldBeFalse();
+        outcome.Geometry.ShouldBeNull();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("'xx-XX'");
+        outcome.UnavailableReason.ShouldContain("FS-02 §15.4");
+
+        // The control: the same call with a tag the snapshot does carry answers.
+        Hosted(CfWorkbook).For(CfSheet).Available.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Every_pin_the_probe_runs_under_is_the_candidate_render_s_own()
+    {
+        // FS-03 §13.1 makes the font sources a parameter and not a default because the Normal face
+        // decides §2.1's MDW and therefore every column width and every page boundary; the reference
+        // date reaches §4.2(d)'s painted bounds and the culture reaches FS-02's display formatting
+        // and through it §3.2's auto row heights. So the mapping is asserted field by field rather
+        // than through its effect: on any one committed fixture a dropped pin produces identical
+        // pages, which is precisely the mutation a behavioural row cannot see.
+        var render = new CandidateRenderOptions("de-DE", ReferenceDate, "ms-fonts", FontsDirectory);
+
+        EngineCultures.TryGet(render.Culture, out CultureSpec? culture).ShouldBeTrue();
+
+        RenderOptions options = LayoutProbeGeometry.ProbeOptions(
+            Absolute(CfWorkbook),
+            render,
+            culture!);
+
+        options.Culture.ShouldBeSameAs(culture);
+        options.ReferenceDateTime.ShouldBe(new DateTime(2026, 3, 14, 0, 0, 0, DateTimeKind.Utc));
+        options.ReferenceDateTime.Kind.ShouldBe(DateTimeKind.Utc);
+        options.Deterministic.ShouldBeTrue("the argument vector passes --deterministic always");
+        options.InputFileName.ShouldBe("input.xlsx");
+
+        // The two the vector does not state: --sheets is absent so FS-10 §4.3's default selection
+        // stands, and Title reaches FS-08 §3's metadata only.
+        options.Sheets.ShouldBeNull();
+        options.Title.ShouldBeNull();
+        options.Watermark.ShouldBeFalse();
+
+        FontResolverOptions fonts = LayoutProbeGeometry.ProbeFonts(render);
+
+        fonts.FontDirectories.ShouldBe([FontsDirectory]);
+        fonts.UseSystemFonts.ShouldBeFalse("FS-06 §1 step 2, and the vector never passes --use-system-fonts");
     }
 
     [Fact]
@@ -389,18 +539,28 @@ public sealed class LayoutProbeGeometryTests
         LayoutProbeGeometry geometry = Geometry(model, styles);
 
         Should.Throw<ArgumentNullException>(() => geometry.For(null!));
-        Should.Throw<ArgumentNullException>(() => LayoutProbeGeometry.Unhosted().For(null!));
+
+        Should.Throw<ArgumentNullException>(() => LayoutProbeGeometry.Hosted(null!, Render("en-US")));
+        Should.Throw<ArgumentNullException>(() => LayoutProbeGeometry.Hosted(Absolute(CfWorkbook), null!));
+        Should.Throw<ArgumentException>(() => LayoutProbeGeometry.Unavailable(" "));
+
+        ISheetProbeGeometry refused = LayoutProbeGeometry.Unavailable("nothing composed it");
+
+        refused.For(CfSheet).UnavailableReason.ShouldBe("nothing composed it");
+        Should.Throw<ArgumentNullException>(() => refused.For(null!));
 
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
         // Both before the probe has run and after it has: the token is honoured at the boundaries,
-        // which is what WorkbookProbeSource's per-sheet walk needs of it.
+        // which is what WorkbookProbeSource's per-sheet walk needs of it — and for the hosted half
+        // it is also the token FS-01 §3.1's read runs its governor under.
         Should.Throw<OperationCanceledException>(() => geometry.For(CfSheet, cancelled.Token));
         geometry.For(CfSheet).Available.ShouldBeTrue();
         Should.Throw<OperationCanceledException>(() => geometry.For(CfSheet, cancelled.Token));
         Should.Throw<OperationCanceledException>(
-            () => LayoutProbeGeometry.Unhosted().For(CfSheet, cancelled.Token));
+            () => Hosted(CfWorkbook).For(CfSheet, cancelled.Token));
+        Should.Throw<OperationCanceledException>(() => refused.For(CfSheet, cancelled.Token));
     }
 
     /// <summary>The adapter over one workbook, under <see cref="Options"/>.</summary>
@@ -530,6 +690,18 @@ public sealed class LayoutProbeGeometryTests
     /// <returns>The extent in sheet-space points.</returns>
     private static double Extent(IReadOnlyList<RowMetric> rows, int first, int last) =>
         rows.Where(row => row.Index >= first && row.Index <= last).Sum(row => row.HeightPt);
+
+    /// <summary>The pins a candidate render of one of these fixtures is invoked with.</summary>
+    /// <param name="culture">The BCP-47 tag, which the sidecar's <c>locale</c> supplies in a real run.</param>
+    /// <returns>The record <c>ScoreRun</c> hands <c>LayoutProbeGeometry.Hosted</c>.</returns>
+    private static CandidateRenderOptions Render(string culture) =>
+        new(culture, ReferenceDate, "ofl-only", FontsDirectory);
+
+    /// <summary>The hosted adapter over one committed workbook, under <see cref="Render"/>'s pins.</summary>
+    /// <param name="relativePath">The workbook, repo-relative.</param>
+    /// <returns>The adapter, which has read nothing yet.</returns>
+    private static ISheetProbeGeometry Hosted(string relativePath) =>
+        LayoutProbeGeometry.Hosted(Absolute(relativePath), Render("en-US"));
 
     /// <summary>FS-00 §3 stages 1–2, as much of them as a probe reads.</summary>
     /// <param name="relativePath">The workbook, repo-relative.</param>

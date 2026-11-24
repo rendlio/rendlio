@@ -2,6 +2,7 @@ using System.Globalization;
 using Rendlio.Harness.Pipeline;
 using Rendlio.Layout;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Text;
 
@@ -45,36 +46,17 @@ namespace Rendlio.Harness.Cli;
 /// measuring apparatus cannot write into a user's report, and
 /// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> asserts it over the assembly references
 /// the compiler emitted. FS-03 §13.1 shaped <c>LayoutProbe.Pages</c> around exactly that — static, no
-/// accumulator parameter, no report type on <c>ProbePage</c>. What it does not settle is where the
-/// <see cref="WorkbookModel"/> and the <see cref="StyleTable"/> come from: see
-/// <see cref="Unhosted"/>.</para>
+/// accumulator parameter, no report type on <c>ProbePage</c> — and FS-01 §3.1 completed it from the
+/// other end: <c>WorkbookIntakeReader.ReadWithoutReport</c> produces the
+/// <see cref="WorkbookModel"/> and the <see cref="StyleTable"/> the route takes, composing the
+/// accumulator those readers need behind its own signature.
+/// <see cref="Hosted(string, CandidateRenderOptions)"/> is where the two
+/// meet, and it is what a <c>score</c> run wires.</para>
 /// </remarks>
 internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
 {
-    /// <summary>
-    /// Why this tool cannot compose the probe's own arguments, in one clause and without a trailing
-    /// stop.
-    /// </summary>
-    /// <remarks>
-    /// A constant because two readers need it: the <c>HRN013</c> a run emits, and the tests that
-    /// hold that diagnostic against it rather than against a paraphrase. <b>Measured, not inferred
-    /// — 2026-11-22:</b> one <c>new ReportBuilder(ParseWarnings.Messages)</c> in this project put
-    /// <c>Rendlio.Report</c> into <c>typeof(Program).Assembly.GetReferencedAssemblies()</c> and
-    /// reddened <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c>.
-    /// </remarks>
-    internal const string UnhostedReason =
-        "FS-03 §13.1's probe route is published and this project implements the seam over it "
-        + "(LayoutProbeGeometry), but two of LayoutProbe.Pages' six arguments are FS-01 reader "
-        + "outputs — WorkbookReader.Read for the model, whose sheets additionally need "
-        + "WorksheetReader.Read or Sheet.Print is null for every one of them, and "
-        + "StyleTableReader.Read for the style table — and all three take a ReportBuilder, which "
-        + "tests/Rendlio.Harness.Cli may not bind "
-        + "(HrnTableTests.The_tool_cannot_reach_a_compat_report), so a run has no report-free FS-01 "
-        + "intake to compose the call from";
-
-    private readonly WorkbookModel model;
+    private readonly Func<CancellationToken, (WorkbookModel Model, StyleTable Styles)> intake;
     private readonly RenderOptions options;
-    private readonly StyleTable styles;
     private readonly FontResolverOptions fontOptions;
     private readonly ResourceLimits limits;
     private readonly DateOnly cfReferenceDate;
@@ -82,7 +64,7 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
     private Dictionary<string, SheetGeometryOutcome>? probed;
     private string? refused;
 
-    /// <summary>Composes the layout half over one workbook.</summary>
+    /// <summary>Composes the layout half over a workbook that has already been read.</summary>
     /// <param name="model">
     /// The FS-01 model, with every worksheet part read into it. A model whose sheets were not
     /// streamed carries no <c>Sheet.Print</c> and paginates to nothing, which this cannot detect and
@@ -113,39 +95,205 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
         FontResolverOptions fontOptions,
         ResourceLimits limits,
         DateOnly cfReferenceDate)
+        : this(Given(model, styles), options, fontOptions, limits, cfReferenceDate)
     {
-        ArgumentNullException.ThrowIfNull(model);
+    }
+
+    private LayoutProbeGeometry(
+        Func<CancellationToken, (WorkbookModel Model, StyleTable Styles)> intake,
+        RenderOptions options,
+        FontResolverOptions fontOptions,
+        ResourceLimits limits,
+        DateOnly cfReferenceDate)
+    {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(fontOptions);
         ArgumentNullException.ThrowIfNull(limits);
 
-        this.model = model;
+        this.intake = intake;
         this.options = options;
-        this.styles = styles;
         this.fontOptions = fontOptions;
         this.limits = limits;
         this.cfReferenceDate = cfReferenceDate;
     }
 
     /// <summary>
-    /// The layout half for a run that cannot compose the probe's arguments: unavailable, and
-    /// recorded as such.
+    /// Composes the layout half over a workbook this has not read yet — the shape a <c>score</c>
+    /// run wires, which holds a path and not a model.
     /// </summary>
+    /// <param name="workbookPath">The corpus entry's workbook; it need not exist.</param>
+    /// <param name="options">The options the candidate render was invoked with; see the constructor.</param>
+    /// <param name="fontOptions">FS-06 §1's font sources — the render's own; see the constructor.</param>
+    /// <param name="limits">
+    /// The FS-12 §5 registry. Charged twice over, once by FS-01 §3.1's read and once by pagination,
+    /// which is what a conversion of the same workbook is charged.
+    /// </param>
+    /// <param name="cfReferenceDate">FS-04 §5.7's <b>R</b>; see the constructor.</param>
     /// <returns>The seam implementation.</returns>
+    /// <exception cref="ArgumentNullException">A reference argument is null.</exception>
     /// <remarks>
-    /// <para><strong>The obstacle is FS-01's intake, not FS-03's surface</strong> — the distinction
-    /// matters because the previous occupant of this file said the opposite, and a reader of an
-    /// <c>HRN013</c> would have gone looking in the wrong module. <see cref="UnhostedReason"/> states
-    /// it; FS-03 §13.1's closing paragraphs record the same gap from the engine's side and name it
-    /// FS-01's decision.</para>
-    /// <para>A factory rather than a constant, for the reason <c>RegionSources.WorkbookProbes()</c>
-    /// is one: no caller can then hold one and compare it by reference. The day a report-free FS-01
-    /// intake lands, the only change is that <c>ScoreRun</c> composes a
-    /// <see cref="LayoutProbeGeometry"/> instead — the seam, the mapping and this project's
-    /// reference list all stay as they are.</para>
+    /// <para><strong>The read is deferred to the first ask, and that is not laziness for its own
+    /// sake.</strong> <c>WorkbookProbeSource.Collect</c> asks the geometry once per sheet the
+    /// <em>workbook</em> half named, so a workbook holding neither a chart frame nor a CF range never
+    /// asks at all (FS-13 §3 step 4, consequence (a)) — and reading its every worksheet up front to
+    /// answer a question nobody puts would double the parse cost of an ordinary corpus entry. It also
+    /// puts the read inside the one place that can report a failure the seam's own way: a package
+    /// that cannot be opened becomes an <c>HRN013</c> naming it rather than an exception out of a
+    /// composition root.</para>
+    /// <para><strong>It obliges this project to name no <c>Rendlio.Report</c> type.</strong> FS-01
+    /// §3.1's report-free form composes the accumulator its readers need and discards it, which is
+    /// safe for the reason that section gives and FS-13 §3 step 1 supplies: the same workbook is
+    /// rendered through the CLI with report emission on, over the same options, so every entry this
+    /// read drops is published by the run it is measuring.</para>
     /// </remarks>
-    internal static ISheetProbeGeometry Unhosted() => new UnhostedGeometry();
+    internal static ISheetProbeGeometry Hosted(
+        string workbookPath,
+        RenderOptions options,
+        FontResolverOptions fontOptions,
+        ResourceLimits limits,
+        DateOnly cfReferenceDate)
+    {
+        ArgumentNullException.ThrowIfNull(workbookPath);
+        ArgumentNullException.ThrowIfNull(limits);
+
+        return new LayoutProbeGeometry(
+            ct => Read(workbookPath, limits, ct),
+            options,
+            fontOptions,
+            limits,
+            cfReferenceDate);
+    }
+
+    /// <summary>
+    /// The same, composed from the pins the candidate render was invoked with — the overload a
+    /// <c>score</c> run wires, because those pins are the only thing it holds.
+    /// </summary>
+    /// <param name="workbookPath">The corpus entry's workbook.</param>
+    /// <param name="render">
+    /// FS-13 §3 step 1's pins for this entry, as <c>ActiveFontProfile.RenderOptions</c> built them
+    /// and <c>RendlioSheetsCli.Arguments</c> turns them into the CLI's argument vector.
+    /// </param>
+    /// <returns>The seam implementation, or an unavailable one naming what could not be mapped.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <remarks>
+    /// <para><strong>Every value below is the render's, and the mapping is the point of this
+    /// method.</strong> FS-03 §13.1 makes the font sources a parameter rather than a default because
+    /// the Normal face decides §2.1's MDW and therefore every column width and every page boundary;
+    /// the same reasoning covers the culture, the reference date and the deterministic flag. So this
+    /// reads them off the one record the argument vector is also built from, rather than restating
+    /// the CLI's flags — a second reading of them could differ from the render on exactly the
+    /// workbooks a run is measuring.</para>
+    /// <para><strong>Three of <c>RenderOptions</c>' seven members are deliberately left at their
+    /// defaults, and none of them can move a page boundary.</strong> <c>Sheets</c> is null because
+    /// the vector passes no <c>--sheets</c>, so the run renders FS-10 §4.3's default selection.
+    /// <c>Title</c> reaches FS-08 §3's IR metadata and no geometry.</para>
+    /// <para><strong>Limits are <c>ResourceLimits.Defaults</c>, matching
+    /// <c>WorkbookProbeReader</c>.</strong> The vector passes no limit flag, and reading
+    /// <c>RENDLIO_MAX_*</c> off the environment here would make two runs over one corpus disagree
+    /// with each other rather than agree with the render.</para>
+    /// <para><strong>An unmappable culture is recorded, not defaulted.</strong> The sidecar's
+    /// <c>locale</c> is free text (FS-13 §1.3) and FS-02 §15.4's snapshot is a closed set, so a tag
+    /// outside it is a tag the candidate render itself refused with FS-10 §4's exit 3 — step 1
+    /// records that as a fidelity result, and substituting <c>en-US</c> here would answer about a
+    /// document nobody produced.</para>
+    /// </remarks>
+    internal static ISheetProbeGeometry Hosted(string workbookPath, CandidateRenderOptions render)
+    {
+        ArgumentNullException.ThrowIfNull(workbookPath);
+        ArgumentNullException.ThrowIfNull(render);
+
+        if (!EngineCultures.TryGet(render.Culture, out CultureSpec? culture))
+        {
+            return Unavailable(
+                "the entry's meta.yaml locale '" + render.Culture + "' is not one of FS-02 §15.4's "
+                    + "engine cultures, so no probe can be run under the culture the candidate "
+                    + "render was invoked with — and that render was itself refused for the same "
+                    + "reason (FS-10 §4, exit 3)");
+        }
+
+        return Hosted(
+            workbookPath,
+            ProbeOptions(workbookPath, render, culture),
+            ProbeFonts(render),
+            ResourceLimits.Defaults,
+            render.ReferenceDate);
+    }
+
+    /// <summary>
+    /// FS-03's half of the mapping: one candidate render's pins as <see cref="RenderOptions"/>.
+    /// </summary>
+    /// <param name="workbookPath">The workbook, whose file name is FS-03 §11.2's <c>&amp;F</c>.</param>
+    /// <param name="render">The pins.</param>
+    /// <param name="culture">The render's culture, already resolved through FS-02 §15.4's snapshot.</param>
+    /// <returns>The options the probe paginates under.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// A named member rather than an expression inside
+    /// <see cref="Hosted(string, CandidateRenderOptions)"/> so that every field of the mapping is
+    /// assertable one by one: a dropped pin is what makes a probe answer about a different document,
+    /// and on any one committed fixture two of the four would produce identical pages — which is
+    /// exactly the mutation a behavioural test cannot see.
+    /// </remarks>
+    internal static RenderOptions ProbeOptions(
+        string workbookPath,
+        CandidateRenderOptions render,
+        CultureSpec culture)
+    {
+        ArgumentNullException.ThrowIfNull(workbookPath);
+        ArgumentNullException.ThrowIfNull(render);
+        ArgumentNullException.ThrowIfNull(culture);
+
+        return new RenderOptions(
+            // The vector passes --deterministic unconditionally (RendlioSheetsCli.Arguments), which
+            // is what makes candidate bytes a pure function of (input, options, engine version).
+            deterministic: true,
+            referenceDateTime: render.ReferenceDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            culture: culture,
+            inputFileName: Path.GetFileName(workbookPath));
+    }
+
+    /// <summary>
+    /// FS-06's half of the same mapping: the render's font sources.
+    /// </summary>
+    /// <param name="render">The pins.</param>
+    /// <returns>The sources the probe resolves faces through.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="render"/> is null.</exception>
+    /// <remarks>
+    /// One directory and no OS set, because that is what the argument vector states: FS-13 §2.5's
+    /// two profiles differ by their font sets and by nothing else, and
+    /// <c>RendlioSheetsCli.SystemFontsOption</c> is asserted absent from it so machine state cannot
+    /// leak into a score. A probe that admitted the OS set would resolve faces the render did not
+    /// have.
+    /// </remarks>
+    internal static FontResolverOptions ProbeFonts(CandidateRenderOptions render)
+    {
+        ArgumentNullException.ThrowIfNull(render);
+
+        return new FontResolverOptions
+        {
+            FontDirectories = [render.FontsDirectory],
+            UseSystemFonts = false,
+        };
+    }
+
+    /// <summary>
+    /// The layout half for a run that could not compose the probe's arguments at all: unavailable,
+    /// with the reason recorded.
+    /// </summary>
+    /// <param name="reason">Why not, in one clause and without a trailing stop.</param>
+    /// <returns>The seam implementation.</returns>
+    /// <exception cref="ArgumentException"><paramref name="reason"/> is null or blank.</exception>
+    /// <remarks>
+    /// Distinct from the refusals <see cref="For"/> itself produces: those are decided after the
+    /// arguments exist, by a read or a pagination that was refused, and they carry the engine's own
+    /// message. This one is for the caller that never got that far.
+    /// </remarks>
+    internal static ISheetProbeGeometry Unavailable(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        return new RefusedGeometry(reason);
+    }
 
     /// <inheritdoc/>
     public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default)
@@ -155,8 +303,9 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
 
         // FS-03 §13.1's route takes no cancellation token: pass 1 is one call and is not
         // interruptible from here. The token is honoured at the boundaries, which is what
-        // WorkbookProbeSource's per-sheet walk needs of it.
-        probed ??= Probe();
+        // WorkbookProbeSource's per-sheet walk needs of it — and it is the token FS-01 §3.1's read
+        // runs its governor under, which is the one stage here that CAN be interrupted.
+        probed ??= Probe(ct);
 
         ct.ThrowIfCancellationRequested();
 
@@ -173,7 +322,36 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
                     + "what the file contains, and no rectangle on this sheet is trustworthy");
     }
 
-    /// <summary>Runs the probe once and groups its pages by sheet.</summary>
+    /// <summary>
+    /// Reads FS-01 §3.1's intake for the deferred half of
+    /// <see cref="Hosted(string, RenderOptions, FontResolverOptions, ResourceLimits, DateOnly)"/>.
+    /// </summary>
+    /// <param name="workbookPath">The workbook.</param>
+    /// <param name="limits">The run's FS-12 §5 registry.</param>
+    /// <param name="ct">The token the governor runs under.</param>
+    /// <returns>The model with its sheets streamed, and the style table beside it.</returns>
+    /// <remarks>
+    /// The package is closed before this returns: the intake has materialised everything the probe
+    /// reads, so holding the container open for the rest of a scoring run would keep a file handle
+    /// on a corpus entry for no gain. The limits are the run's own — the same registry
+    /// <c>WorkbookProbeReader</c> opens the same file under, so the two halves of step 4 agree about
+    /// what the file is allowed to be.
+    /// </remarks>
+    private static (WorkbookModel Model, StyleTable Styles) Read(
+        string workbookPath,
+        ResourceLimits limits,
+        CancellationToken ct)
+    {
+        using var governor = new ResourceGovernor(limits, ct);
+        using var package = GuardedPackage.Open(workbookPath, governor);
+
+        WorkbookIntake intake = WorkbookIntakeReader.ReadWithoutReport(package, governor);
+
+        return (intake.Workbook, intake.Styles);
+    }
+
+    /// <summary>Reads the workbook, runs the probe once, and groups its pages by sheet.</summary>
+    /// <param name="ct">The token FS-01 §3.1's read runs its governor under.</param>
     /// <returns>One outcome per sheet the model holds, keyed by name.</returns>
     /// <remarks>
     /// Every sheet of the model gets an entry, not only the sheets that printed: a sheet FS-10's
@@ -190,8 +368,43 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
     /// settled: both of its arms read an empty page list as the measurement it is. The two halves
     /// of this decision are in different projects and neither is complete alone.</para>
     /// </remarks>
-    private Dictionary<string, SheetGeometryOutcome> Probe()
+    private Dictionary<string, SheetGeometryOutcome> Probe(CancellationToken ct)
     {
+        WorkbookModel model;
+        StyleTable styles;
+
+        try
+        {
+            (model, styles) = intake(ct);
+        }
+        catch (ContainerGuardException guard)
+        {
+            // FS-01 §1.4's structural refusals and FS-12 §5's parse-stage caps, both raised by the
+            // same readers a conversion of this workbook goes through. Kept apart from the
+            // pagination arm below because the two say different things about the file, and an
+            // operator reading one HRN013 has to know which stage refused: a package this cannot
+            // open is a package the render could not have opened either, and step 1's own
+            // C-RENDER-FAIL is where that shows up as a fidelity result.
+            refused = "FS-01 §3.1's read of the workbook was refused, so no sheet of it has a "
+                + "model, grid metrics or pages: " + guard.Message;
+
+            return Empty();
+        }
+        catch (IOException read)
+        {
+            refused = "the workbook could not be read for FS-01 §3.1's intake, so no sheet of it "
+                + "has grid metrics or pages: " + read.Message;
+
+            return Empty();
+        }
+        catch (UnauthorizedAccessException denied)
+        {
+            refused = "the workbook could not be read for FS-01 §3.1's intake, so no sheet of it "
+                + "has grid metrics or pages: " + denied.Message;
+
+            return Empty();
+        }
+
         IReadOnlyList<ProbePage> pages;
 
         try
@@ -209,7 +422,7 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
             refused = "probing the workbook passed an FS-12 §5 layout-stage cap, so no sheet of it "
                 + "has grid metrics or pages: " + limit.Message;
 
-            return new Dictionary<string, SheetGeometryOutcome>(StringComparer.Ordinal);
+            return Empty();
         }
 
         var grouped = new Dictionary<string, List<ProbePage>>(StringComparer.Ordinal);
@@ -355,8 +568,34 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
         return true;
     }
 
-    /// <summary>The implementation behind <see cref="Unhosted"/>.</summary>
-    private sealed class UnhostedGeometry : ISheetProbeGeometry
+    /// <summary>The map a refused probe returns — every sheet answers from <c>refused</c>.</summary>
+    /// <returns>An empty map.</returns>
+    private static Dictionary<string, SheetGeometryOutcome> Empty() =>
+        new(StringComparer.Ordinal);
+
+    /// <summary>The eager half of the model-in-hand constructor, validated before it is captured.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="styles">Its style table.</param>
+    /// <returns>A source that hands both back and reads nothing.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <remarks>
+    /// A method rather than a lambda in the constructor body, so the two null checks run at
+    /// construction: a caller that passed null would otherwise not hear about it until the first
+    /// sheet was asked for, by which time the stack no longer names the argument.
+    /// </remarks>
+    private static Func<CancellationToken, (WorkbookModel Model, StyleTable Styles)> Given(
+        WorkbookModel model,
+        StyleTable styles)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(styles);
+
+        return _ => (model, styles);
+    }
+
+    /// <summary>The implementation behind <see cref="Unavailable"/>.</summary>
+    /// <param name="reason">Why every sheet is unavailable.</param>
+    private sealed class RefusedGeometry(string reason) : ISheetProbeGeometry
     {
         /// <inheritdoc/>
         public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default)
@@ -364,7 +603,7 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
             ArgumentNullException.ThrowIfNull(sheetName);
             ct.ThrowIfCancellationRequested();
 
-            return SheetGeometryOutcome.Unavailable(UnhostedReason);
+            return SheetGeometryOutcome.Unavailable(reason);
         }
     }
 }

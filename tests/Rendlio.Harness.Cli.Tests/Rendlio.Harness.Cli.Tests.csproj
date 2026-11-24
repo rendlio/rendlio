@@ -86,8 +86,11 @@
 
          It is also what makes the Rendlio.Report reference above load-bearing for a second reason.
          Until now that reference existed for one assertion about spec/features.yaml; the read below
-         needs a ReportBuilder, and needing one HERE while the tool may not bind one is the whole
-         shape of LayoutProbeGeometry.UnhostedReason. -->
+         needs a ReportBuilder, and this project may bind one where the tool may not. Since RE-1086
+         the tool no longer needs to: FS-01 §3.1's WorkbookIntakeReader.ReadWithoutReport composes
+         the same model behind its own signature, and LayoutProbeGeometryTests holds the two reads
+         against each other so the report-free form cannot quietly answer about a different
+         workbook. -->
     <ProjectReference Include="..\..\src\Rendlio.Layout\Rendlio.Layout.csproj" />
   </ItemGroup>
 
