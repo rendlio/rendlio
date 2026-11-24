@@ -265,6 +265,12 @@ internal static class NightlyGate
     /// </remarks>
     private static BandMovement Compare(BandBaselineEntry recorded, MeasuredBand measured)
     {
+        // The CRITICAL comparison is written unconditionally rather than "only at an equal letter",
+        // and today the two are the same test: `RubricVerdict.From` and this baseline's own reader
+        // both make band D exactly the files with at least one CRITICAL, so a count can only differ
+        // from the letter's implication at D. Left as the wider form because it is the one that
+        // stays right if RUBRIC §6 ever bands on something other than the CRITICAL count — the
+        // equivalence is a property of §6 today, not of this comparison.
         if (measured.Band > recorded.Band || measured.Criticals > recorded.Criticals)
         {
             return BandMovement.Regressed;

@@ -96,14 +96,36 @@ jobs:
       # First, and deliberately: a frozen main should cost seconds, not a full Release build. The
       # marker is committed at `frozen: false` and no nightly has ever run — the job is disarmed
       # behind NIGHTLY_ENABLED — so this step is inert today and is here so that it is already
-      # correct the day the freeze can be written. `jq -e` on a missing file is a failure, which is
-      # the right direction: a freeze state nobody can read is not a state anybody may build past.
+      # correct the day the freeze can be written.
+      #
+      # THE READ IS ON ITS OWN LINE, AND THAT IS THE WHOLE OF WHETHER THIS GATE FAILS CLOSED.
+      # `if [ "$(jq …)" = "true" ]` is FAIL-OPEN: jq's exit status is swallowed because the
+      # substitution is an argument to `[` rather than the command `set -e` inspects, so a missing or
+      # malformed marker printed "off" and exited 0 — measured both ways. This step is the only
+      # enforcement in the whole design (FS-13 §4.2's amendment, tests/Rendlio.Harness.Cli/README.md
+      # §14), and its own message below invites the hand-edit most likely to produce a malformed
+      # marker. So the value is read by a command whose failure this step can see, and a state nobody
+      # can parse fails the build rather than passing it.
+      #
+      # `-e` is deliberately NOT used: jq's -e reports the VALUE (false and null exit 1), so it would
+      # fail every unfrozen build. The filter asserts the shape instead — a non-boolean `.frozen`,
+      # a malformed document and a missing file are all a non-zero jq.
+      #
+      # Measured, in the SDK image on Ubuntu 24.04 with jq 1.7 (tools/linux-gate -Probe), over the
+      # exact body below: missing file -> exit 1; `{ "frozen": tru` -> exit 1; `"frozen": "yes"` ->
+      # exit 1; the committed clear marker -> exit 0; a frozen marker -> exit 1 naming its pairs.
+      # The old spelling (`if [ "$(jq …)" = "true" ]`) returned 0 for the first three.
       - name: Merge freeze — main is not frozen by a corpus regression (FS-13 §4.2)
         run: |
-          if [ "$(jq -r '.frozen' spec/merge-freeze.json)" = "true" ]; then
+          if ! frozen=$(jq -r 'if (.frozen | type) == "boolean" then .frozen else error("no boolean .frozen") end' spec/merge-freeze.json); then
+            echo "::error::spec/merge-freeze.json is missing, malformed, or has no boolean .frozen — a freeze state nobody can read is not a state anybody may build past (FS-13 §4.2 rule 3)."
+            exit 1
+          fi
+          if [ "$frozen" = "true" ]; then
             echo "::error::main is FROZEN by FS-13 §4.2 rule 3: $(jq -r '.reason // "no reason recorded"' spec/merge-freeze.json)"
-            jq -r '.files[]? | "  frozen by: \(.)"' spec/merge-freeze.json
-            echo "Fix the regression, re-approve the baseline through an oracle re-baseline (FS-13 §2.4), or record a waiver in spec/corpus-waivers.yaml; then set frozen to false in spec/merge-freeze.json. The next clean nightly does it by itself."
+            jq -r '.files[]? | "  frozen by: \(.fileId) (\(.profile))"' spec/merge-freeze.json
+            jq -r 'if (.confidentialFiles // 0) > 0 then "  and \(.confidentialFiles) confidential-tier regression(s), named only on the confidential runner (FS-13 §1.6)" else empty end' spec/merge-freeze.json
+            echo "Fix the regression, re-approve the baseline through an oracle re-baseline (FS-13 §2.4), or record a waiver in spec/corpus-waivers.yaml; then set frozen to false in spec/merge-freeze.json. A nightly that re-measures every frozen pair and finds them clean does it by itself."
             exit 1
           fi
           echo "merge freeze: off."

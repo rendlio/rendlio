@@ -56,11 +56,33 @@ jobs:
     outputs:
       armed: ${{ steps.state.outputs.armed }}
     steps:
+      # SAME-REPO ONLY, and it is folded in here rather than added to the gate job's `if:` so that a
+      # fork's pull request gets a summary saying why it measured nothing instead of a silent skip.
+      #
+      # Not reachable today — the repo is private, SMOKE_ENABLED is unset and the runner does not
+      # exist. It is here because FS-13 has this repository going PUBLIC at M2, and from that day a
+      # fork PR would otherwise build and run its own code on a trusted self-hosted runner holding an
+      # Azure identity that can read the private corpus. One line, before the class can be armed.
       - id: state
         env:
           SMOKE_ENABLED: ${{ vars.SMOKE_ENABLED }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
-          if [ "$SMOKE_ENABLED" = "true" ]; then
+          if [ "$SMOKE_ENABLED" = "true" ] && [ "$SAME_REPO" != "true" ]; then
+            echo 'armed=false' >> "$GITHUB_OUTPUT"
+            {
+              echo '## FS-13 §4.1 rule 2 — smoke gate: NOT ARMED (fork pull request)'
+              echo
+              echo '**No corpus file was scored for this pull request, and no band was compared.**'
+              echo 'The smoke gate runs on a self-hosted runner that holds an Azure identity able to'
+              echo 'read the private corpus, so it never runs a fork'"'"'s code. A maintainer'
+              echo 're-running these changes from a branch in this repository arms it.'
+              echo
+              echo 'FS-13 §4.1 rule 1 — the golden-IR fixture tests — is unaffected and runs in'
+              echo '`build.yml` on this pull request as usual.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo '::notice title=FS-13 §4.1 smoke gate not armed (fork)::No corpus file was scored for this pull request. Rule 1 (fixtures) still ran in build.yml.'
+          elif [ "$SMOKE_ENABLED" = "true" ]; then
             echo 'armed=true' >> "$GITHUB_OUTPUT"
             {
               echo '## FS-13 §4.1 rule 2 — smoke gate: ARMED'

@@ -214,9 +214,11 @@ internal static class NightlyRun
 
         bool failed = gate.Failed || overBudget || legs == Program.ExitGateFailure;
 
-        Write(repoRoot, config, options.Mode, gate, worst, failed, stderr);
+        FreezeOutcome freeze = Write(repoRoot, config, options.Mode, gate, worst, failed, stderr);
 
-        ConfidentialIsolation.WriteLines(stdout, Verdict(verb, corpusName, config, gate, options.Mode, clock));
+        ConfidentialIsolation.WriteLines(
+            stdout,
+            Verdict(verb, corpusName, config, gate, freeze.Carried, freeze.Frozen, options.Mode, clock));
 
         return failed ? Program.ExitGateFailure : Program.ExitPass;
     }
@@ -265,8 +267,16 @@ internal static class NightlyRun
         return null;
     }
 
+    /// <summary>What a nightly's freeze handling concluded, for the verdict that follows it.</summary>
+    /// <param name="Frozen">Whether the marker this run wrote says frozen.</param>
+    /// <param name="Carried">
+    /// Pairs a live freeze named that this run did not measure, and which therefore keep it.
+    /// </param>
+    private sealed record FreezeOutcome(bool Frozen, IReadOnlyList<MergeFreezeEntry> Carried);
+
     /// <summary>Writes everything the run leaves behind, in the order a reader would want it.</summary>
-    private static void Write(
+    /// <returns>What the freeze concluded, so the verdict can say it without recomputing it.</returns>
+    private static FreezeOutcome Write(
         string repoRoot,
         HarnessConfig config,
         RunMode mode,
@@ -279,19 +289,29 @@ internal static class NightlyRun
             RepoLocator.Absolute(repoRoot, config.Paths.Runs),
             Token(mode));
 
-        bool frozen = mode == RunMode.Nightly && gate.Failed;
+        // The live marker is read before anything is written, because on a nightly it is an INPUT:
+        // §4.2 rule 3's freeze lifts "until the regression is fixed", and a pair this run did not
+        // measure has not been fixed as far as this run can tell.
+        MergeFreeze.Result current = mode == RunMode.Nightly ? MergeFreeze.Load(repoRoot) : new(null, []);
+        MergeFreezeDocument live = current.Document ?? MergeFreeze.Clear;
+
+        IReadOnlyList<MergeFreezeEntry> carried = mode == RunMode.Nightly
+            ? Carried(live, gate)
+            : [];
+
+        bool frozen = mode == RunMode.Nightly && (gate.Failed || carried.Count > 0 || live.ConfidentialFiles > 0);
 
         HarnessReports.Write(
             Path.Combine(directory, GateFileName),
-            HarnessReports.Render(Report(config, mode, gate, frozen)));
+            HarnessReports.Render(Report(config, mode, gate, carried, frozen)));
 
         HarnessReports.Write(
             Path.Combine(directory, SummaryFileName),
-            Markdown(Summary(mode, gate, failed)));
+            Markdown(Summary(mode, gate, carried, failed)));
 
         if (mode != RunMode.Nightly)
         {
-            return;
+            return new FreezeOutcome(Frozen: false, Carried: []);
         }
 
         // §4.2 rule 4's ratchet, written back into the committed file. The workflow commits it; this
@@ -304,12 +324,15 @@ internal static class NightlyRun
                 BandBaseline.Render(gate.Baseline));
         }
 
-        MergeFreeze.Result current = MergeFreeze.Load(repoRoot);
         if (current.Document is null)
         {
             // Reported and not fatal: the run's verdict about the corpus stands whatever state the
             // marker was in, and refusing here would throw away a completed gate over a file the
             // gate does not depend on. The write below replaces it with a well-formed one.
+            //
+            // It DOES cost the carry-forward, and that is the honest consequence of an unreadable
+            // marker rather than a second failure mode: a document nobody can parse names no pair to
+            // carry, so this run's own verdict is all there is to write.
             foreach (string finding in current.Findings)
             {
                 stderr.WriteLine("harness run --nightly: " + finding);
@@ -317,7 +340,7 @@ internal static class NightlyRun
         }
 
         MergeFreezeDocument marker = frozen
-            ? Marker(gate, current.Document is { Frozen: true, Since: { } since } ? since : gate.AsOf)
+            ? Marker(gate, carried, live, live is { Frozen: true, Since: { } since } ? since : gate.AsOf)
             : MergeFreeze.Clear;
 
         HarnessReports.Write(
@@ -325,8 +348,11 @@ internal static class NightlyRun
             MergeFreeze.Render(marker));
 
         string issue = Path.Combine(directory, IssueFileName);
-        if (frozen)
+        if (gate.Failed)
         {
+            // Only a REGRESSION files an issue. A freeze held purely by a carried pair is a freeze
+            // that was already filed on the night it was recorded, and re-filing it every night a
+            // file goes unmeasured would bury the one issue somebody has to act on.
             HarnessReports.Write(issue, Markdown(Issue(gate, worst)));
         }
         else if (File.Exists(issue))
@@ -335,48 +361,149 @@ internal static class NightlyRun
             // nightly runs on a self-hosted runner whose workspace persists between runs — so last
             // night's issue body would still be sitting here after tonight's clean gate, and the
             // workflow files an issue from the file's presence. A clean run that re-filed yesterday's
-            // regression would be worse than no issue at all: the freeze it describes has lifted.
+            // regression would be worse than no issue at all: the regression it describes is gone.
             File.Delete(issue);
         }
+
+        return new FreezeOutcome(frozen, carried);
+    }
+
+    /// <summary>
+    /// The pairs a live freeze names that this run did not measure — FS-13 §4.2 rule 3's "until the
+    /// regression is fixed", held to what a run can actually establish.
+    /// </summary>
+    /// <param name="live">The marker as this run found it.</param>
+    /// <param name="gate">This run's verdict, whose rows are what it measured.</param>
+    /// <returns>The carried pairs, ordinal, or empty when the marker holds no live freeze.</returns>
+    /// <remarks>
+    /// <para><strong>The gap this closes.</strong> A run's verdict is over the pairs in its own rows,
+    /// and a nightly can complete with a file missing from them in two ordinary ways: its oracle has
+    /// not been exported yet (<c>HRN002</c> at warn — the run stays GREEN), or its render errored
+    /// (the run goes red but produces no band). Clearing the marker on either would let the file that
+    /// froze <c>main</c> last night lift its own freeze by not being looked at.</para>
+    /// <para><strong>Carried, not re-measured.</strong> Nothing here re-judges anything: a carried
+    /// pair keeps exactly the state a previous run recorded, and it leaves the moment a run measures
+    /// it and finds it clean. A pair the marker names that this run measured and passed is simply
+    /// absent from the result — which is the lift, earned.</para>
+    /// </remarks>
+    internal static IReadOnlyList<MergeFreezeEntry> Carried(MergeFreezeDocument live, GateResult gate)
+    {
+        ArgumentNullException.ThrowIfNull(live);
+        ArgumentNullException.ThrowIfNull(gate);
+
+        if (!live.Frozen)
+        {
+            return [];
+        }
+
+        var measured = new HashSet<string>(
+            gate.Rows.Select(row => row.FileId + " " + row.Profile),
+            StringComparer.Ordinal);
+
+        return
+        [
+            .. live.Files
+                .Where(entry => !measured.Contains(entry.FileId + " " + entry.Profile))
+                .OrderBy(entry => entry.FileId, StringComparer.Ordinal)
+                .ThenBy(entry => entry.Profile, StringComparer.Ordinal),
+        ];
     }
 
     /// <summary>
     /// FS-13 §4.2 rule 3's freeze marker for a run that regressed.
     /// </summary>
     /// <param name="gate">The verdict.</param>
+    /// <param name="carried">
+    /// Pairs a previous run froze on that this run did not measure (<see cref="Carried"/>). They keep
+    /// the freeze exactly as they were recorded; nothing here re-judges them.
+    /// </param>
+    /// <param name="live">The marker as this run found it, whose confidential count is carried on.</param>
     /// <param name="since">
     /// The day the freeze began — the day an existing freeze started, or this run's. A freeze that
     /// re-dated itself every night would lose the one number that says how long main has been shut.
     /// </param>
     /// <returns>The marker.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="gate"/> is null.</exception>
-    internal static MergeFreezeDocument Marker(GateResult gate, DateOnly since)
+    /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
+    internal static MergeFreezeDocument Marker(
+        GateResult gate,
+        IReadOnlyList<MergeFreezeEntry> carried,
+        MergeFreezeDocument live,
+        DateOnly since)
     {
         ArgumentNullException.ThrowIfNull(gate);
+        ArgumentNullException.ThrowIfNull(carried);
+        ArgumentNullException.ThrowIfNull(live);
+
+        // A pair can be both: carried in from a marker AND regressed again this run. Deduplicated on
+        // the key rather than on the record, so the list is one row per pair however it got there.
+        IReadOnlyList<MergeFreezeEntry> files =
+        [
+            .. Public(gate.Regressions)
+                .Select(row => new MergeFreezeEntry(row.FileId, row.Profile))
+                .Concat(carried)
+                .DistinctBy(entry => entry.FileId + " " + entry.Profile, StringComparer.Ordinal)
+                .OrderBy(entry => entry.FileId, StringComparer.Ordinal)
+                .ThenBy(entry => entry.Profile, StringComparer.Ordinal),
+        ];
 
         return new MergeFreezeDocument(
             MergeFreeze.SupportedVersion,
             Frozen: true,
             Since: since,
-            Reason: Reason(gate),
-            Files: [.. Public(gate.Regressions).Select(row => row.FileId + " (" + row.Profile + ")")],
-            ConfidentialFiles: gate.Regressions.Count - Public(gate.Regressions).Count);
+            Reason: Reason(gate, carried, live),
+
+            // Carried whole. §1.6 records no id behind this number, so nothing can establish that
+            // the files it counts were fixed — see MergeFreezeDocument.ConfidentialFiles.
+            Files: files,
+            ConfidentialFiles: Math.Max(
+                gate.Regressions.Count - Public(gate.Regressions).Count,
+                live.Frozen ? live.ConfidentialFiles : 0));
     }
 
     /// <summary>The freeze marker's one-line reason.</summary>
-    private static string Reason(GateResult gate) =>
-        Count(gate.Regressions.Count, "band regression", "band regressions")
-            + " in the nightly corpus run of " + gate.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            + " (FS-13 §4.2 rule 3).";
+    private static string Reason(
+        GateResult gate,
+        IReadOnlyList<MergeFreezeEntry> carried,
+        MergeFreezeDocument live)
+    {
+        var clauses = new List<string>();
+        if (gate.Regressions.Count > 0)
+        {
+            clauses.Add(Count(gate.Regressions.Count, "band regression", "band regressions"));
+        }
+
+        if (carried.Count > 0)
+        {
+            clauses.Add(
+                Count(carried.Count, "frozen pair", "frozen pairs") + " this run did not measure");
+        }
+
+        int confidential = live.Frozen ? live.ConfidentialFiles : 0;
+        if (gate.Regressions.Count == 0 && carried.Count == 0 && confidential > 0)
+        {
+            clauses.Add(
+                Count(confidential, "confidential-tier regression", "confidential-tier regressions")
+                    + " a run cannot re-measure");
+        }
+
+        return string.Join(" and ", clauses) + " in the nightly corpus run of "
+            + gate.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " (FS-13 §4.2 rule 3).";
+    }
 
     /// <summary>FS-13 §4's machine-readable gate verdict.</summary>
     /// <param name="config">The run's pins — the rubric version and the profiles it measured.</param>
     /// <param name="mode">Which of §4's two gates ran.</param>
     /// <param name="gate">The verdict.</param>
+    /// <param name="carried">Pairs a live freeze names that this run did not measure.</param>
     /// <param name="frozen">Whether this run left §4.2's merge freeze in place.</param>
     /// <returns>The document.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
-    internal static GateReport Report(HarnessConfig config, RunMode mode, GateResult gate, bool frozen) =>
+    internal static GateReport Report(
+        HarnessConfig config,
+        RunMode mode,
+        GateResult gate,
+        IReadOnlyList<MergeFreezeEntry> carried,
+        bool frozen) =>
         new(
             HarnessReports.SchemaVersion,
             Token(mode),
@@ -391,6 +518,7 @@ internal static class NightlyRun
             gate.RubricChanged.Count,
             gate.Rows.Count - Public(gate.Rows).Count,
             gate.Regressions.Count - Public(gate.Regressions).Count,
+            carried.Count,
             frozen,
             [.. Public(gate.Rows).Select(row => new GateReportRow(
                 row.FileId,
@@ -424,6 +552,8 @@ internal static class NightlyRun
         string corpusName,
         HarnessConfig config,
         GateResult gate,
+        IReadOnlyList<MergeFreezeEntry> carried,
+        bool frozen,
         RunMode mode,
         IRunClock clock)
     {
@@ -481,12 +611,28 @@ internal static class NightlyRun
                     + " afresh and none of them is a regression.");
         }
 
+        if (carried.Count > 0)
+        {
+            // The whole of the carry-forward, said on stdout where a reader of a GREEN nightly will
+            // see it: a run whose only anomaly is a missing oracle exits 0, and without this line
+            // the freeze it kept would be visible only in a committed diff nobody opened.
+            lines.Add(
+                "  " + Count(carried.Count, "pair", "pairs") + " the freeze names went unmeasured"
+                    + " this run and keep it: "
+                    + string.Join(", ", carried.Select(entry => entry.Display))
+                    + ". FS-13 §4.2 rule 3 lifts a freeze when the regression is FIXED, and a pair"
+                    + " nobody looked at has not been.");
+        }
+
         if (mode == RunMode.Nightly)
         {
             lines.Add(
-                gate.Failed
+                frozen
                     ? "merge freeze: ON — " + MergeFreeze.RelativePath + " records "
-                        + Count(gate.Regressions.Count, "regression", "regressions") + "."
+                        + Count(gate.Regressions.Count, "regression", "regressions")
+                        + (carried.Count == 0
+                            ? "."
+                            : " and " + Count(carried.Count, "carried pair", "carried pairs") + ".")
                     : "merge freeze: off.");
         }
         else
@@ -500,7 +646,11 @@ internal static class NightlyRun
     }
 
     /// <summary>The job-summary markdown.</summary>
-    private static List<string> Summary(RunMode mode, GateResult gate, bool failed)
+    private static List<string> Summary(
+        RunMode mode,
+        GateResult gate,
+        IReadOnlyList<MergeFreezeEntry> carried,
+        bool failed)
     {
         List<string> lines =
         [
@@ -517,6 +667,14 @@ internal static class NightlyRun
             "- re-opened by a rubric change: "
                 + gate.RubricChanged.Count.ToString(CultureInfo.InvariantCulture),
         ];
+
+        if (carried.Count > 0)
+        {
+            lines.Add(
+                "- **holding the freeze but not measured this run: "
+                    + carried.Count.ToString(CultureInfo.InvariantCulture) + "** — "
+                    + string.Join(", ", carried.Select(entry => entry.Display)));
+        }
 
         if (Public(gate.Regressions).Count > 0)
         {
