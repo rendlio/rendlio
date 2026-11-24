@@ -285,12 +285,15 @@ public sealed class WorkbookIntakeTests
         // WHAT THIS CATCHES THAT THE CENSUS ABOVE CANNOT, which is the reason it is a second row and
         // not more of the same. That one asks whether IntakeMessages can SPELL every code this
         // module's sources NAME: it sweeps identifiers, and its own comment calls itself an
-        // over-approximation. Two shortfalls are invisible to it — a code raised through this
-        // accumulator from below these readers, whose constant no source here names, and a template
-        // whose placeholder count does not match the arguments its call site passes. Both come out
-        // of WarningMessageTable.Format as an ArgumentException, and ReportBuilder.Warn formats
-        // eagerly, so either one ends the read on whichever workbook first diagnoses something —
-        // which for a harness is whichever corpus entry it happens to be handed.
+        // over-approximation. Three shortfalls are invisible to it: a code raised through this
+        // accumulator from below these readers, whose constant no source here names; a template
+        // whose placeholders do not match the arguments its call site passes, which
+        // WarningMessageTable.Format raises as a FormatException rather than the ArgumentException
+        // the census's failure mode is; and — the one no census over IntakeMessages could ever see
+        // — a table ReadWithoutReport itself passes that is narrower than the one being inspected.
+        // ReportBuilder.Warn formats eagerly, so each of the three ends the read on whichever
+        // workbook first diagnoses something, which for a harness is whichever corpus entry it
+        // happens to be handed.
         //
         // So this is the same claim as behaviour, over every package the repo commits. Measured
         // 2026-11-22 on this tip: 184 workbooks, 166 read and 18 refused — 16
@@ -315,25 +318,29 @@ public sealed class WorkbookIntakeTests
             }
         }
 
-        // Floors, and the second one is the one that matters: a walk that reached only PARSE/ would
-        // sweep the front FS-01 commits under and miss the area the historical instance of this
-        // defect was on. Deliberately under the measured numbers, so a fixture retired elsewhere
-        // does not redden a row about message tables.
-        CommittedWorkbooks.Count.ShouldBeGreaterThan(170, "184 workbooks were committed when this was written");
-        CommittedWorkbooks
-            .Select(static id => id.Split('/')[0])
-            .Distinct(StringComparer.Ordinal)
-            .Count()
-            .ShouldBeGreaterThan(10, "thirteen fixture areas commit a workbook");
-        read.ShouldBeGreaterThan(150, "166 of them read on 2026-11-22; a sweep that refused nearly "
-            + "everything would satisfy the assertion below having read almost nothing");
-
+        // The claim, and FIRST because Shouldly stops at the first failing assertion: a table one
+        // row short reddens the floors below too — it turns reads into refusals, so `read` drops —
+        // and a run that reported "133 read, expected >150" would say nothing about which workbook
+        // died of what. This assertion names every one of them.
         undocumented.ShouldBeEmpty(
             "FS-01 §3.1's report-free read owes its caller the refusals its own <exception> tags "
                 + "name and nothing else. An ArgumentException here is a code IntakeMessages cannot "
                 + "spell or a template it cannot fill, which ends FS-13 §3 step 4's probe on a "
                 + "corpus entry instead of measuring it: "
                 + string.Join(", ", undocumented));
+
+        // Then the floors, and the second is the one that matters: a walk that reached only PARSE/
+        // would sweep the front FS-01 commits under and miss the area the historical instance of
+        // this defect was on. Deliberately under the measured numbers, so a fixture retired
+        // elsewhere does not redden a row about message tables.
+        CommittedWorkbooks.Count.ShouldBeGreaterThan(170, "184 workbooks were committed when this was written");
+        CommittedWorkbooks
+            .Select(static id => id.Split('/')[0])
+            .Distinct(StringComparer.Ordinal)
+            .Count()
+            .ShouldBeGreaterThan(10, "thirteen fixture areas commit a workbook");
+        read.ShouldBeGreaterThan(150, "166 of them read on 2026-11-22; a sweep whose every row was "
+            + "refused would satisfy the assertion above having read nothing at all");
     }
 
     [Theory]
