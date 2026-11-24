@@ -182,6 +182,13 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
     /// <c>SheetProbeGeometry.Pages</c> is documented empty for exactly it. Answering
     /// <c>Unavailable</c> there would void every region in the workbook over a sheet that correctly
     /// contributes none.
+    /// <para><strong>That reason is only true because the consumer holds up its half.</strong> A
+    /// sheet with no pages composes an empty grid — <c>Compose</c> derives the grids from the pages
+    /// — so every anchor and every range on it lies past the metrics, and a consumer that refused
+    /// over one would void the workbook anyway, just under a diagnostic about grid metrics rather
+    /// than about a sheet nobody printed. <c>WorkbookProbeSource.Collect</c> is where that is
+    /// settled: both of its arms read an empty page list as the measurement it is. The two halves
+    /// of this decision are in different projects and neither is complete alone.</para>
     /// </remarks>
     private Dictionary<string, SheetGeometryOutcome> Probe()
     {

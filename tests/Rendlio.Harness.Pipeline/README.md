@@ -490,7 +490,14 @@ that residual is `OPEN-27`'s, because the seam gets one extent and the pages are
 demanding the used range instead would leave such a print area unplaceable and refuse the sheet. A
 range *beginning* past the extent contributes no region and no diagnostic: it meets no page. A chart
 frame is refused instead, and the asymmetry is deliberate: nothing under `src/` reads a drawing
-anchor, so there is no engine behaviour of any shape to mirror and a clip there would be a guess. The
+anchor, so there is no engine behaviour of any shape to mirror and a clip there would be a guess.
+**With one exception, and it is the same argument the CF sentence above makes:** on a sheet that
+printed **no page at all** the frame is no region and no diagnostic either. Such a sheet's grid is
+empty, so every anchor on it is past the metrics; there is no page for the frame to be missing from;
+and refusing would discard every region on every *other* sheet, this source being never partially
+available. Nothing is clipped and no rectangle is guessed at — the frame simply appears nowhere in
+the document, which is what FS-03 §4.2 says of a sheet with no significant cell, clause (e)'s
+drawing anchor being `(M1S)` and a documented no-op in `PrintRegions`. The
 clip is not recorded per region — the HRN table is closed, W2509 is the engine's code, and a
 `clipped` flag on `ProbeRegion` would widen a seam three sources share for one producer's benefit;
 `OPEN-27` is where that trade is written down.
