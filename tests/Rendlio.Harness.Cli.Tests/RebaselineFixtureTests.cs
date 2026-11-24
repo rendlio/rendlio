@@ -237,6 +237,8 @@ public sealed class RebaselineFixtureTests
                     + "  runs: runs\n"
                     + "  fonts: fonts\n"
                     + "referenceDate: 2000-01-01\n"
+                    // Required since RE-640; inert here, as `rebaseline` runs no RUBRIC §8 test.
+                    + "release: M1\n"
                     + "rubric:\n"
                     + "  version: " + version + "\n"
                     + "  signedDate: null\n");
