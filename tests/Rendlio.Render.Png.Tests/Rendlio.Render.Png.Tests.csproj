@@ -45,6 +45,32 @@
          (Rendlio.Text, and through it the spreadsheet model) is unaffected either way. -->
     <ProjectReference Include="..\..\src\Rendlio.Ir\Rendlio.Ir.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Render.Png\Rendlio.Render.Png.csproj" />
+
+    <!--
+      FS-07's `PNG/pdf-raster-agreement` row compares a PNG against a RASTERISED PDF page, so one
+      process has to hold both back-ends and the FS-13 §3 step 2 rasteriser. Both emitters are under
+      src/, and tests/Rendlio.Harness.Pipeline's own rule is that no project in its closure
+      references an engine project — a byte factory that followed the code under test could not
+      falsify it — so the edge has to point THIS way. It is incoming to the pipeline, which that
+      rule permits and that csproj already describes: the pipeline's outgoing graph is unchanged,
+      and nothing here puts an engine project into the harness's.
+
+      This reference and not a copied threshold. FS-07's row defers to "harness threshold", and
+      RubricThresholds.SsimFloor, SsimParameters' window/σ/K1/K2/L/stride, PdfRaster's luma
+      derivation and RasterPairing.Pair are the definitions FS-13 §3 step 4 states once. A constant
+      retyped beside a fixture is the drift FS-00 §10 calls silent approximation, so the one
+      declaration is referenced rather than transcribed.
+
+      WHAT THIS EDGE DOES AND DOES NOT DRAG. PDFtoImage and the three bblanchon.PDFium.* natives
+      flow here and put this directory in the pdfium chain's `projects` list in
+      spec/dependency-policy.json — intended, and it is why ADR-012's containment argument is
+      re-checked against this project: IsPackable=false above, outside src/, so the chain still
+      reaches a developer's machine and a CI runner and stops there. PdfPig does NOT flow: the
+      pipeline marks it PrivateAssets="all" precisely so this edge cannot widen FS-12 §15.6's
+      `tests/Rendlio.Harness*` containment (RE-1099). The engine reads no PDF, and neither does
+      this suite.
+    -->
+    <ProjectReference Include="..\Rendlio.Harness.Pipeline\Rendlio.Harness.Pipeline.csproj" />
   </ItemGroup>
 
 </Project>

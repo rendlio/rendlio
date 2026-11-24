@@ -530,13 +530,16 @@ what the shipped emitter writes; `SizeBudgetShippedEmitterTests` measures that.
 
 **`PNG/pdf-raster-agreement` ships in halves, and its README says which half is live.** The row's
 pixel diff needs the rasteriser FS-13 §3 step 2 pins — pdfium through the `PDFtoImage` package,
-whose licence chain ADR-012 enumerates — and that package is pinned in `Directory.Packages.props`
-and attested in `spec/dependency-policy.json` while no project references it: the consuming
-`PackageReference` lands with the FS-13 §3 steps 1–3 change. **What is missing is that rasteriser
-and not this row's threshold** — FS-13 §3 step 4 states one, an SSIM floor of 0.9700 under a pinned
-window, σ, K1, K2, L and stride, over the grayscale derivation step 2 defines — and step 2's own
-resolution is 150 dpi where this row is 600, which is the reconciliation the gated half owes before
-it writes a comparison. What landed instead is everything the row asks for that a rasteriser is not
+whose licence chain ADR-012 enumerates. That package is pinned in `Directory.Packages.props`,
+attested in `spec/dependency-policy.json`, referenced by `tests/Rendlio.Harness.Pipeline` since
+RE-1047, and reachable from this row's raster suite since RE-1099 — which added the
+`ProjectReference` and settled the licence question that edge raises: the rasteriser follows it
+and `PdfPig` does not, so FS-12 §15.6's containment of the PDF *reader* to the
+`tests/Rendlio.Harness*` family survives an engine test project resolving the *renderer*.
+**What is missing is therefore neither the rasteriser nor this row's threshold** — FS-13 §3 step 4
+states one, an SSIM floor of 0.9700 under a pinned window, σ, K1, K2, L and stride, over the
+grayscale derivation step 2 defines — but the comparison itself, and with it the reconciliation of
+step 2's own 150 dpi against this row's 600, which the gated half owes before it writes one. What landed instead is everything the row asks for that a rasteriser is not
 needed for: the display list, carrying all six `cap`/`join` values, a glyph at `dy ≠ 0`, an
 even-odd fill, a nested clip and a translucent paint; the 600 dpi PNG pinned by digest as one table
 both platforms assert against; the glyph origins §4's shared function hands both back-ends, checked

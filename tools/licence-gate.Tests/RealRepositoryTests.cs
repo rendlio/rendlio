@@ -111,6 +111,12 @@ public sealed class RealRepositoryTests
         // through — which is ADR-012's closure and its amendment of 2026-11-21. The list is
         // asserted whole, ordinally: FS-00 §5's exception is the *scope*, so a seventh directory
         // arriving without an argument is what this row exists to catch.
+        //
+        // These six stopped being ADR-012's whole closure on 2026-11-23 (RE-1099): the pdfium row
+        // is seven now, because tests/Rendlio.Render.Png.Tests references the pipeline for FS-07's
+        // PNG/pdf-raster-agreement rasteriser. The reader did NOT follow it — the pipeline's
+        // PdfPig reference is PrivateAssets="all" — which is exactly what keeps FS-12 §15.6's
+        // `tests/Rendlio.Harness*` true and keeps this literal unchanged through that change.
         PolicyPackage pdfPig = policy.Find("PdfPig").ShouldNotBeNull();
         pdfPig.Restriction.ShouldBe(Restriction.ProjectsOnly);
         pdfPig.Projects.ShouldBe([

@@ -163,6 +163,7 @@
         "type": "Project",
         "dependencies": {
           "HarfBuzzSharp.NativeAssets.Linux": "[8.3.1.1, )",
+          "PdfPig": "[0.1.15, )",
           "Rendlio.Harness.Pipeline": "[1.0.0, )",
           "Rendlio.Layout": "[1.0.0, )",
           "Rendlio.Model": "[1.0.0, )",
@@ -183,8 +184,7 @@
       "rendlio.harness.pipeline": {
         "type": "Project",
         "dependencies": {
-          "PDFtoImage": "[5.1.1, )",
-          "PdfPig": "[0.1.15, )"
+          "PDFtoImage": "[5.1.1, )"
         }
       },
       "rendlio.ir": {

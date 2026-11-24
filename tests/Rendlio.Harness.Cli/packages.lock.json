@@ -8,6 +8,12 @@
         "resolved": "8.3.1.1",
         "contentHash": "3EZ1mpIiKWRLL5hUYA82ZHteeDIVaEA/Z0rA/wU6tjx6crcAkJnBPwDXZugBSfo8+J3EznvRJf49uMsqYfKrHg=="
       },
+      "PdfPig": {
+        "type": "Direct",
+        "requested": "[0.1.15, )",
+        "resolved": "0.1.15",
+        "contentHash": "Bf0NO4o2ZSVnemMyj21KDU1sfSgmamFC0pD4aAv19CDNXQsoO1Z6O99gNqpiK/XWWZ5d5i7JkQoT7PUBxEPz5g=="
+      },
       "YamlDotNet": {
         "type": "Direct",
         "requested": "[16.3.0, )",
@@ -46,8 +52,7 @@
       "rendlio.harness.pipeline": {
         "type": "Project",
         "dependencies": {
-          "PDFtoImage": "[5.1.1, )",
-          "PdfPig": "[0.1.15, )"
+          "PDFtoImage": "[5.1.1, )"
         }
       },
       "rendlio.ir": {
@@ -119,12 +124,6 @@
           "HarfBuzzSharp.NativeAssets.Win32": "8.3.1.1",
           "HarfBuzzSharp.NativeAssets.macOS": "8.3.1.1"
         }
-      },
-      "PdfPig": {
-        "type": "CentralTransitive",
-        "requested": "[0.1.15, )",
-        "resolved": "0.1.15",
-        "contentHash": "Bf0NO4o2ZSVnemMyj21KDU1sfSgmamFC0pD4aAv19CDNXQsoO1Z6O99gNqpiK/XWWZ5d5i7JkQoT7PUBxEPz5g=="
       },
       "PDFtoImage": {
         "type": "CentralTransitive",

@@ -7,7 +7,15 @@ namespace Rendlio.Cli.Tests;
 /// The four records ADR-012 leaves behind, and the invariants that keep them agreeing. FS-13 §3
 /// step 2's rasteriser is <c>PDFtoImage</c>: pinned in <c>Directory.Packages.props</c>, attested in
 /// <c>spec/dependency-policy.json</c>, enumerated component-by-component in the ADR, and scoped to
-/// the six projects of <c>tests/Rendlio.Harness.Pipeline</c>'s graph and nothing else.
+/// the projects that resolve it and nothing else — <c>tests/Rendlio.Harness.Pipeline</c>, the five
+/// harness projects that reach it, and since RE-1099 the one ENGINE test project that rasterises a
+/// PDF for FS-07's <c>PNG/pdf-raster-agreement</c> row.
+/// <para>
+/// <c>PdfPig</c>, ADR-007's PDF reader, is scoped by the same machinery and to a strictly smaller
+/// set: it is declared alongside the rasteriser but <c>PrivateAssets="all"</c>, so it stops inside
+/// the <c>tests/Rendlio.Harness*</c> family FS-12 §15.6 contains it to. RE-624 measured the two as
+/// one closure, correctly, while they were one set; they are two now, and two rows is what says so.
+/// </para>
 /// <para>
 /// Only some of that is reachable by <c>tools/licence-gate</c>, which is the whole reason this
 /// suite exists. The chain resolves now, so DEP008 holds the policy list from the lock files and
@@ -52,24 +60,23 @@ public sealed class Adr012RasteriserPinTests
     private static readonly string[] Natives =
         ["bblanchon.PDFium.Linux", "bblanchon.PDFium.Win32", "bblanchon.PDFium.macOS"];
 
+    /// <summary>The engine test project FS-07's <c>PNG/pdf-raster-agreement</c> row rasterises in.</summary>
+    private const string PngTests = "tests/Rendlio.Render.Png.Tests";
+
+    /// <summary>The FS-13 §3 step 4/5 PDF reader — ADR-007's package, not ADR-012's.</summary>
+    private const string Reader = "PdfPig";
+
     /// <summary>
-    /// Every id scoped to the closure ADR-012 argues about — its own six, plus <c>PdfPig</c>.
+    /// The ids ADR-012 brought into the tree. <c>PDFtoImage</c> is the only one any project names;
+    /// the other five arrive under it and therefore resolve wherever it does, which is why one
+    /// closure answers for all six.
     /// </summary>
-    /// <remarks>
-    /// The first six are the ids ADR-012 brought into the tree. <c>PdfPig</c> is ADR-007's and was
-    /// scoped to <c>tests/Rendlio.Harness</c> alone until the FS-13 §3 step 4/5 text reader moved
-    /// into the pipeline library; the ADR's 2026-11-21 amendment puts it under the same closure
-    /// argument, so it is measured by the same row rather than by a copy of it. What is NOT shared
-    /// is the version and evidence pins above — those are about a pdfium build and say nothing
-    /// about a managed PDF reader, which is why only the scope rows below name all seven.
-    /// </remarks>
-    private static readonly string[] Chain =
+    private static readonly string[] PdfiumChain =
     [
         "PDFtoImage",
         "SkiaSharp.NativeAssets.WebAssembly",
         "Sungaila.PDFium.BlazorWebAssembly",
         .. Natives,
-        "PdfPig",
     ];
 
     [Fact]
@@ -123,7 +130,7 @@ public sealed class Adr012RasteriserPinTests
     }
 
     /// <summary>
-    /// Every id in the chain is scoped to the same list, and that list is the whole of the
+    /// Every id in the pdfium chain is scoped to the same list, and that list is the whole of the
     /// rasteriser's project graph — no wider, and no narrower.
     /// </summary>
     /// <remarks>
@@ -131,21 +138,17 @@ public sealed class Adr012RasteriserPinTests
     /// ADR-012's table a duty of redistribution we never incur. `none` or `not-in-src` would both
     /// still admit pdfium into a `tools/**` graph, and DEP008 is silent *inside* the list — so the
     /// restriction's FORM is the containment, not the prose around it.</para>
-    /// <para>The list is asserted against <see cref="PdfiumGraph"/> rather than against a literal,
-    /// because a literal here and a reference graph over there is two records of one fact. Six
-    /// entries too many is a widening nothing would have caught; six too few is a DEP008 on the
+    /// <para>The list is asserted against <see cref="ResolutionClosure"/> rather than against a
+    /// literal, because a literal here and a reference graph over there is two records of one fact.
+    /// One entry too many is a widening nothing would have caught; one too few is a DEP008 on the
     /// next restore.</para>
-    /// <para><c>PdfPig</c> rides in <see cref="Chain"/> too, which is why this row's name is
-    /// narrower than what it measures. It is not a pdfium package — it is the FS-13 §3 step 4/5
-    /// PDF *reader*, ADR-007's, Apache-2.0 and pure managed — but since 2026-11-21 it is scoped to
-    /// the same closure by the same argument (ADR-012's amendment), and one closure asserted once
-    /// is better than a second row that could drift from this one. A third id joining the scope
-    /// belongs here rather than in a copy.</para>
+    /// <para>Only <c>PDFtoImage</c> is named by a project; the other five arrive under it, so they
+    /// cannot resolve anywhere it does not and one closure answers for all six.</para>
     /// </remarks>
     [Fact]
     public void Every_pdfium_chain_package_is_scoped_to_the_whole_graph_and_nothing_else()
     {
-        string[] expected = [.. PdfiumGraph().Order(StringComparer.Ordinal)];
+        string[] expected = [.. ResolutionClosure("PDFtoImage").Order(StringComparer.Ordinal)];
 
         // The chain reaches more than the project that names it, and that IS the change RE-1047
         // made — so a graph that came back as one project would mean the walk stopped finding
@@ -154,7 +157,7 @@ public sealed class Adr012RasteriserPinTests
         Assert.Contains(Harness, expected);
         Assert.True(expected.Length > 2, $"the referrer walk found only {expected.Length} projects");
 
-        foreach (string id in Chain)
+        foreach (string id in PdfiumChain)
         {
             JsonElement entry = PolicyEntry(id);
 
@@ -164,7 +167,64 @@ public sealed class Adr012RasteriserPinTests
     }
 
     /// <summary>
-    /// Nothing in the rasteriser's project graph packs, and nothing in it is an engine project.
+    /// The reader is scoped to the projects that actually resolve it, which since RE-1099 is a
+    /// strictly smaller set than the rasteriser's.
+    /// </summary>
+    /// <remarks>
+    /// <para>RE-624 measured <c>PdfPig</c> by the pdfium row, on the argument that "one closure
+    /// asserted once is better than a second row that could drift". That was right while the two
+    /// scopes were the same set. They are not any more, and asserting them as one would now be
+    /// asserting something false: FS-07's <c>PNG/pdf-raster-agreement</c> row needs the step 2
+    /// rasteriser in the same process as both emitters, so <c>tests/Rendlio.Render.Png.Tests</c>
+    /// references the pipeline — and FS-12 §15.6 says normatively that the reader "appears only
+    /// inside the `tests/Rendlio.Harness*` family's dependency graph". The engine reads no PDF.
+    /// So the pipeline marks its <c>PdfPig</c> reference <c>PrivateAssets="all"</c> and the reader
+    /// stops at the projects that name it, while the rasteriser follows the new edge.</para>
+    /// <para>The subset assertion is what keeps this pair honest in both directions. Drop the
+    /// <c>PrivateAssets</c> and the reader's closure grows to the rasteriser's, so the sets stop
+    /// being distinct and this reddens; drop the engine test project's edge and they collapse the
+    /// other way, which reddens too. Neither can happen quietly, which is the whole reason the two
+    /// rows are worth having separately.</para>
+    /// </remarks>
+    [Fact]
+    public void The_reader_is_scoped_more_tightly_than_the_rasteriser_and_stays_inside_the_harness_family()
+    {
+        string[] reader = [.. ResolutionClosure(Reader).Order(StringComparer.Ordinal)];
+        HashSet<string> rasteriser = ResolutionClosure("PDFtoImage");
+
+        JsonElement entry = PolicyEntry(Reader);
+        Assert.Equal("projects-only", entry.GetProperty("restriction").GetString());
+        Assert.Equal(reader, Projects(entry).Order(StringComparer.Ordinal).ToArray());
+
+        // FS-12 §15.6's clause is held to the policy list by licence-gate.Tests, which reads the
+        // prose. What that cannot see is the tree: a directory outside the family would satisfy a
+        // reworded clause just as well. This is the half that measures the directories themselves.
+        string[] strays = [.. reader.Where(static p => !p.StartsWith(Harness, StringComparison.Ordinal))];
+        Assert.True(
+            strays.Length == 0,
+            "FS-12 §15.6 says PdfPig appears only inside the tests/Rendlio.Harness* family's "
+            + "dependency graph, and these projects in its resolution closure are outside that "
+            + $"family: {string.Join(", ", strays)}. The engine reads no PDF — if an edge genuinely "
+            + "needs the reader outside the harness, the FS clause is what has to change first.");
+
+        // Distinct, and in the direction the containment argument requires: everything that
+        // resolves the reader also resolves the rasteriser, and at least one project resolves the
+        // rasteriser alone. Equal sets would mean the split stopped existing.
+        Assert.True(
+            reader.All(rasteriser.Contains) && rasteriser.Count > reader.Length,
+            $"the reader resolves in {reader.Length} project(s) and the rasteriser in "
+            + $"{rasteriser.Count}; RE-1099 split them because an ENGINE test project needs the "
+            + "rasteriser and must not get the reader. Equal sets mean PrivateAssets stopped "
+            + "holding or the engine-side edge is gone — the first widens a documented containment, "
+            + "the second leaves FS-07's pixel diff with no rasteriser.");
+
+        Assert.Contains(PngTests, rasteriser);
+        Assert.DoesNotContain(PngTests, reader);
+    }
+
+    /// <summary>
+    /// Nothing in the rasteriser's or the reader's project graph packs, and nothing in either is an
+    /// engine project.
     /// </summary>
     /// <remarks>
     /// <para>This is the load-bearing half of ADR-012's "we owe nothing today", and RE-1047 is why
@@ -182,6 +242,11 @@ public sealed class Adr012RasteriserPinTests
     /// <para>DEP008 covers the policy list from the lock files now that the chain resolves. What it
     /// cannot see is <c>IsPackable</c>: a packable project added to <c>projects</c> would satisfy
     /// the gate and turn the whole duty table live in silence. That is the gap this row is for.</para>
+    /// <para>The UNION of the two closures is walked, not the rasteriser's alone. Since RE-1099 the
+    /// reader's is a subset, so the union is the rasteriser's — but the duty argument is owed by
+    /// every project that resolves any package in either scope, and a future private reference
+    /// somewhere else would make the reader's closure hold a directory the rasteriser's does not.
+    /// Taking the union costs one line and means this row cannot go partly blind.</para>
     /// </remarks>
     [Fact]
     public void Nothing_in_the_pdfium_graph_packs_and_nothing_in_it_is_an_engine_project()
@@ -189,8 +254,10 @@ public sealed class Adr012RasteriserPinTests
         string root = RepoRoot();
         var packable = new List<string>();
         var inSrc = new List<string>();
+        HashSet<string> closure = ResolutionClosure("PDFtoImage");
+        closure.UnionWith(ResolutionClosure(Reader));
 
-        foreach (string directory in PdfiumGraph())
+        foreach (string directory in closure)
         {
             string file = Path.Combine(
                 root,
@@ -241,17 +308,122 @@ public sealed class Adr012RasteriserPinTests
     }
 
     /// <summary>
-    /// The projects the pdfium chain resolves in: the one that references it, plus every project
-    /// that reaches that one through <c>ProjectReference</c> edges, transitively.
+    /// The projects one package resolves in: every project that names it in a
+    /// <c>PackageReference</c>, plus — for each such project whose reference is not
+    /// <c>PrivateAssets="all"</c> — every project that reaches it through <c>ProjectReference</c>
+    /// edges, transitively.
     /// </summary>
+    /// <param name="id">The package id, exactly as a <c>PackageReference</c> spells it.</param>
     /// <returns>Repo-relative project directories, unordered.</returns>
     /// <remarks>
-    /// Computed from the project files rather than from the lock files, so it is the same walk
-    /// whether or not a restore has run, and so a referrer added in the same change as its policy
-    /// row is still measured. Edges are read out of every <c>csproj</c>, <c>props</c> and
-    /// <c>targets</c> in the tree — a <c>ProjectReference</c> in an imported file is an edge too.
+    /// <para>Computed from the project files rather than from the lock files, so it is the same
+    /// walk whether or not a restore has run, and so a referrer added in the same change as its
+    /// policy row is still measured. Edges are read out of every <c>csproj</c>, <c>props</c> and
+    /// <c>targets</c> in the tree — a <c>ProjectReference</c> in an imported file is an edge
+    /// too.</para>
+    /// <para><b>Why the roots are the declaring projects rather than one named project.</b> Until
+    /// RE-1099 this walk was rooted at <see cref="Pipeline"/>, which was sound while every package
+    /// in scope entered the tree there. <c>PrivateAssets="all"</c> ended that: a private reference
+    /// resolves in its own project and in none of its referrers, so two packages declared side by
+    /// side in one csproj now have different closures. Reading the roots — and the privacy — off
+    /// the same csproj files the build reads is what keeps this a measurement of the tree instead
+    /// of a second copy of the policy.</para>
+    /// <para>A package that no project declares has no root and would come back empty, which
+    /// <see cref="ResolutionClosure"/> refuses rather than reporting: the five ids that arrive
+    /// under <c>PDFtoImage</c> are measured against <em>its</em> closure, deliberately.</para>
     /// </remarks>
-    private static HashSet<string> PdfiumGraph()
+    private static HashSet<string> ResolutionClosure(string id)
+    {
+        Dictionary<string, List<string>> referrersOf = ReferrersOf();
+        var graph = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        int declarations = 0;
+
+        foreach ((string directory, bool flows) in Declarations(id))
+        {
+            declarations++;
+            graph.Add(directory);
+
+            if (flows)
+            {
+                pending.Push(directory);
+            }
+        }
+
+        Assert.True(
+            declarations > 0,
+            $"no project in the tree names '{id}' in a PackageReference, so its resolution closure "
+            + "is empty and every assertion over it would be vacuous. A package that only ever "
+            + "arrives transitively has to be measured against the closure of the package that "
+            + "brings it in.");
+
+        while (pending.Count > 0)
+        {
+            string directory = pending.Pop();
+            if (!referrersOf.TryGetValue(directory, out List<string>? referrers))
+            {
+                continue;
+            }
+
+            foreach (string referrer in referrers)
+            {
+                if (graph.Add(referrer))
+                {
+                    pending.Push(referrer);
+                }
+            }
+        }
+
+        return graph;
+    }
+
+    /// <summary>
+    /// Every project that declares <paramref name="id"/>, and whether that declaration flows the
+    /// package on to the project's own referrers.
+    /// </summary>
+    /// <param name="id">The package id.</param>
+    /// <returns>The declaring directory and its asset flow, one row per declaration.</returns>
+    /// <remarks>
+    /// <c>PrivateAssets="all"</c> is read in both spellings MSBuild accepts — the attribute and the
+    /// child element — because a reference written the other way would otherwise read as flowing
+    /// and quietly widen the closure this measures.
+    /// </remarks>
+    private static IEnumerable<(string Directory, bool Flows)> Declarations(string id)
+    {
+        string root = RepoRoot();
+
+        foreach (string file in ProjectFiles())
+        {
+            foreach (XElement reference in XDocument
+                .Load(Path.Combine(root, file))
+                .Descendants()
+                .Where(static element => string.Equals(
+                    element.Name.LocalName,
+                    "PackageReference",
+                    StringComparison.Ordinal))
+                .Where(element => string.Equals(
+                    element.Attribute("Include")?.Value,
+                    id,
+                    StringComparison.Ordinal)))
+            {
+                string private_ = reference.Attribute("PrivateAssets")?.Value
+                    ?? reference
+                        .Elements()
+                        .FirstOrDefault(static element => string.Equals(
+                            element.Name.LocalName,
+                            "PrivateAssets",
+                            StringComparison.Ordinal))
+                        ?.Value
+                    ?? string.Empty;
+
+                yield return (DirectoryOf(file), !string.Equals(private_.Trim(), "all", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+    }
+
+    /// <summary>Every project directory, mapped to the directories that <c>ProjectReference</c> it.</summary>
+    /// <returns>The reverse edge map.</returns>
+    private static Dictionary<string, List<string>> ReferrersOf()
     {
         string root = RepoRoot();
         var referrersOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -296,24 +468,7 @@ public sealed class Adr012RasteriserPinTests
         Assert.True(projectFiles > 20, $"the walk found only {projectFiles} project files under {root}");
         Assert.True(references > 0, "the walk found no ProjectReference at all, so it asserts nothing");
 
-        var graph = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Stack<string>([Pipeline]);
-
-        while (pending.Count > 0)
-        {
-            string directory = pending.Pop();
-            if (!graph.Add(directory) || !referrersOf.TryGetValue(directory, out List<string>? referrers))
-            {
-                continue;
-            }
-
-            foreach (string referrer in referrers)
-            {
-                pending.Push(referrer);
-            }
-        }
-
-        return graph;
+        return referrersOf;
     }
 
     /// <summary>The directory of a repo-relative, forward-slashed project file path.</summary>
