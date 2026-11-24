@@ -224,10 +224,11 @@ internal sealed record WorkbookProbeOutcome(WorkbookProbeSet? Set, string? Unava
 /// </summary>
 /// <remarks>
 /// <para>Separate from <see cref="ISheetProbeGeometry"/> because the two halves have different
-/// dependencies and, today, different availability: step 4 reads the anchors and the
+/// dependencies, and — until RE-1086 — different availability: step 4 reads the anchors and the
 /// <c>@sqref</c>s "in-process through <c>Rendlio.Ooxml</c>" and maps them "through grid metrics and
-/// pagination", and only the first of those is a published surface. Splitting them is what lets an
-/// <c>HRN013</c> say which half was missing instead of "the workbook source did not run".</para>
+/// pagination", and for a while only the first of those was a published surface. Both are now, and
+/// the split still earns its keep: it is what lets an <c>HRN013</c> say which half could not answer
+/// instead of "the workbook source did not run".</para>
 /// <para>An implementation lives in <c>tests/Rendlio.Harness.Cli</c>, which is where the
 /// <c>Rendlio.Ooxml</c> edge FS-13 §1.5 step 2 and §3 step 4 both call for already is. It cannot
 /// live here: this project declares no <c>ProjectReference</c>, and
@@ -400,10 +401,12 @@ internal sealed record SheetGeometryOutcome(SheetProbeGeometry? Geometry, string
 /// §13.1's <c>LayoutProbe.Pages</c>, static and obliging its caller to name no <c>Rendlio.Report</c>
 /// type — and RE-1077 wrote the implementation over it (<c>LayoutProbeGeometry</c>), which is exactly
 /// the "second implementation of this interface" this paragraph used to reserve. What a <c>score</c>
-/// run still cannot do is <em>compose the call</em>: two of that route's six arguments are FS-01
-/// reader outputs and reading them takes a <c>ReportBuilder</c> the tool may not bind, so the run
-/// wires the unhosted variant and the <c>HRN013</c> names FS-01's intake. The mapping below is
-/// unaffected either way — it is the harness's own arithmetic over whatever metrics it is given.</para>
+/// run could not then do was <em>compose the call</em>: two of that route's six arguments are FS-01
+/// reader outputs and reading them took a <c>ReportBuilder</c> the tool may not bind. RE-1086 closed
+/// that from FS-01's side — §3.1 publishes a report-free form of the intake — so a run now wires the
+/// real geometry and the <c>HRN013</c> for a workbook-backed run is gone. The mapping below was
+/// unaffected throughout: it is the harness's own arithmetic over whatever metrics it is
+/// given.</para>
 /// </remarks>
 internal interface ISheetProbeGeometry
 {

@@ -162,11 +162,10 @@ public sealed class WorkbookProbeReaderTests
     public void A_workbook_with_neither_records_no_hrn013_though_the_layout_half_is_unavailable()
     {
         // FS-13 §3 step 4, consequence (a): "A workbook holding neither a chart frame nor a CF range
-        // no longer records an HRN013 at all: the geometry half is asked once per sheet the probe set
-        // names, so it is never asked, and the run records a measured empty set." This is that
-        // sentence over the exact pair `ScoreRun` wires — the entry's own package through the real
-        // reader, and the unhosted layout half — because a half that is never asked cannot become a
-        // diagnostic, however unavailable it is.
+        // records no HRN013 at all: the geometry half is asked once per sheet the probe set names,
+        // so it is never asked, and the run records a measured empty set." A half that is never
+        // asked cannot become a diagnostic, however unavailable it is — so the layout half here is
+        // one that refuses every sheet, which is the only shape that can tell the two apart.
         //
         // The row above is NOT this row. It pairs the same workbook with an AVAILABLE stub, so it
         // passes whether the half was consulted or skipped; only an unavailable half can tell those
@@ -177,14 +176,14 @@ public sealed class WorkbookProbeReaderTests
             [
                 RegionSources.WorkbookProbes(
                     new WorkbookProbeReader(Absolute(PictureWorkbook)),
-                    LayoutProbeGeometry.Unhosted()),
+                    new RefusingGeometry()),
             ]);
 
         set.Regions.ShouldBeEmpty();
         set.Diagnostics.ShouldBeEmpty();
         set.Sources.ShouldBe([new RegionSourceRecord(RegionSources.WorkbookProbesName, true, null, 0)]);
 
-        // The control, same reader and same unhosted half over a workbook that DOES hold frames: it
+        // The control, same reader and same refusing half over a workbook that DOES hold frames: it
         // records the HRN013. Without it an empty `Diagnostics` above would also be what a broken
         // diagnostic route looks like, and the row would pass over the defect it exists to catch.
         RegionSet chartful = RegionSources.Collect(
@@ -192,7 +191,7 @@ public sealed class WorkbookProbeReaderTests
             [
                 RegionSources.WorkbookProbes(
                     new WorkbookProbeReader(Absolute(ChartWorkbook)),
-                    LayoutProbeGeometry.Unhosted()),
+                    new RefusingGeometry()),
             ]);
 
         chartful.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("HRN013");
@@ -283,13 +282,17 @@ public sealed class WorkbookProbeReaderTests
     [Fact]
     public void The_layout_half_is_unavailable_and_the_hrn013_says_what_the_workbook_half_read()
     {
-        // FS-13 §3 step 4's recorded-empty rule, as a real run stands today.
+        // FS-13 §3 step 4's recorded-empty rule. Since RE-1086 the geometry half of a real run
+        // answers, so what this row measures is the shape of the diagnostic for the refusals that
+        // remain — a package FS-01 §3.1's read will not open, an FS-12 §5 cap in either stage, a
+        // locale outside FS-02 §15.4's set. The refusal itself is a stub, because the assertion is
+        // about how the SOURCE composes one, not about which of the three produced it.
         RegionSet set = RegionSources.Collect(
             "PUB-0001",
             [
                 RegionSources.WorkbookProbes(
                     new WorkbookProbeReader(Absolute(ChartWorkbook)),
-                    LayoutProbeGeometry.Unhosted()),
+                    new RefusingGeometry()),
             ]);
 
         set.Regions.ShouldBeEmpty();
@@ -299,7 +302,7 @@ public sealed class WorkbookProbeReaderTests
         string line = set.Diagnostics.ShouldHaveSingleItem().Line;
 
         line.ShouldStartWith("HRN013: Region source workbook-probes unavailable for PUB-0001: ");
-        line.ShouldContain(LayoutProbeGeometry.UnhostedReason);
+        line.ShouldContain(RefusingGeometry.Reason);
         line.ShouldContain("8 chart frame(s) and 0 CF range(s)");
         set.Diagnostics[0].IsError.ShouldBeFalse("FS-13's Severity column reads 'warn' for HRN013");
 
@@ -1059,11 +1062,15 @@ public sealed class WorkbookProbeReaderTests
     }
 
     [Fact]
-    public void The_layout_half_reports_the_same_reason_for_every_sheet_and_observes_cancellation()
+    public void A_refused_layout_half_reports_the_same_reason_for_every_sheet_and_observes_cancellation()
     {
-        ISheetProbeGeometry geometry = LayoutProbeGeometry.Unhosted();
+        // LayoutProbeGeometry.Unavailable is what ScoreRun reaches for when it cannot compose the
+        // probe's arguments at all — today, a sidecar `locale` outside FS-02 §15.4's snapshot. Every
+        // sheet takes the same reason, because nothing about the workbook was read to distinguish
+        // them.
+        ISheetProbeGeometry geometry = LayoutProbeGeometry.Unavailable(RefusingGeometry.Reason);
 
-        geometry.For("Sales").UnavailableReason.ShouldBe(LayoutProbeGeometry.UnhostedReason);
+        geometry.For("Sales").UnavailableReason.ShouldBe(RefusingGeometry.Reason);
         geometry.For("Dups").Available.ShouldBeFalse();
         geometry.For("Dups").Geometry.ShouldBeNull();
 
@@ -1600,6 +1607,27 @@ public sealed class WorkbookProbeReaderTests
             ct.ThrowIfCancellationRequested();
 
             return SheetGeometryOutcome.Found(geometry);
+        }
+    }
+
+    /// <summary>A layout half that refuses every sheet, for the rows that need one to.</summary>
+    /// <remarks>
+    /// A stub rather than a real refusal, because these rows are about what the SOURCE does with an
+    /// unavailable half — whether it asks at all, and how it words the HRN013 — and pinning them to
+    /// whichever of FS-01 §3.1's, FS-12 §5's or FS-02 §15.4's refusals happens to be reachable would
+    /// make them re-fail every time that wording moved. The real refusals are measured in
+    /// <c>LayoutProbeGeometryTests</c>, on the type that produces them.
+    /// </remarks>
+    private sealed class RefusingGeometry : ISheetProbeGeometry
+    {
+        /// <summary>The reason it gives, in one clause and without a trailing stop.</summary>
+        internal const string Reason = "this layout half was composed to refuse";
+
+        public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            return SheetGeometryOutcome.Unavailable(Reason);
         }
     }
 }

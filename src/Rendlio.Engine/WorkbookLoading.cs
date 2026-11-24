@@ -54,14 +54,22 @@ public sealed record LoadedWorkbook(
 /// <para>
 /// <b>Why it is one call and not a sequence each pipeline writes.</b> The order below is the
 /// requirement, not an implementation detail: the detect-only, media and chart rows are facts about
-/// the package and are recorded before a part is read out of it; the theme is read before the
-/// styles because a style's <c>@theme</c> colour resolves against it; one
-/// <see cref="RichTextReader"/> serves the whole workbook because W2009 is once per workbook; the
-/// governor's MODEL checkpoint sits between the workbook-level parts and the per-sheet pass; and
-/// FS-11's two passes run over the finished model with the package still open. Each of those
-/// carries its own comment below. A second copy of the sequence would drift from this one — the
-/// chart-detection row and the <c>xl/media/*</c> row were each added to a single site once — and
-/// FS-00 §4 puts the composition here, in the only project that references everything.
+/// the package and are recorded before a part is read out of it; FS-01 §3.1's read then turns the
+/// parts into the model; and FS-11's two passes run over that model with the package still open.
+/// Each of those carries its own comment below. A second copy of the sequence would drift from this
+/// one — the chart-detection row and the <c>xl/media/*</c> row were each added to a single site
+/// once — and FS-00 §4 puts the composition here, in the only project that references everything.
+/// </para>
+/// <para>
+/// <b>The middle of it is not here, and that is FS-01 §3.1's decision rather than a factoring.</b>
+/// The part order that produces the model — workbook part, theme, styles, shared strings, the
+/// governor's MODEL checkpoint, then each worksheet — lives in
+/// <see cref="WorkbookIntakeReader"/>, because §3.1 publishes a <em>report-free</em> form of it for
+/// a caller that may name no <see cref="ReportBuilder"/> type (FS-13 §3 step 4's probe host). The
+/// two forms have to be one sequence or a probe would measure a different workbook from the one a
+/// conversion renders, so this composition <em>calls</em> that read rather than restating it. What
+/// stays here is everything around it: the three package-level report passes above, which put
+/// nothing on the model, and FS-11's two below, which need it finished.
 /// </para>
 /// <para>
 /// <b>The caller owns the package.</b> No FS section legislates the container's lifetime, so this
@@ -82,12 +90,6 @@ public sealed record LoadedWorkbook(
 /// </remarks>
 public static class WorkbookLoading
 {
-    /// <summary>
-    /// The location an entry takes when the graph reports no workbook part — unreachable on a
-    /// completed build (<see cref="OpcPartGraph.Workbook"/>), and a location may not be empty.
-    /// </summary>
-    private const string WorkbookPartFallback = "xl/workbook.xml";
-
     /// <summary>
     /// Runs FS-00 §3 stages 1–2 over an open container.
     /// </summary>
@@ -134,51 +136,19 @@ public static class WorkbookLoading
         // present" entry would leave every per-family tag failing.
         ChartParts.Report(package, graph, governor, report);
 
-        WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, report);
-        string workbookPart = graph.Workbook?.Part?.Name ?? WorkbookPartFallback;
-
-        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
-        StyleTable styles = StyleTableReader.Read(package, graph, governor, report, theme);
-
-        // One rich-text reader for the whole workbook: W2009 is once per workbook, and the
-        // shared-string pass and the inline-string cells have to share it or it fires twice.
-        var strings = new RichTextReader(report, theme, styles.Palette);
-        IReadOnlyList<RichText> shared = SharedStringReader.Read(package, graph, governor, report, strings);
-
-        governor.Checkpoint(PipelineStage.Model);
-
-        var budget = UsedRangeBudget.For(governor.Limits);
-        List<Sheet> sheets = new(read.Workbook.Sheets.Count);
-        foreach (Sheet sheet in read.Workbook.Sheets)
-        {
-            // The part comes from the sheet's own r:id rather than from a position among the
-            // worksheet relationships, which is the same binding a conversion will use.
-            sheets.Add(
-                sheet.Kind == SheetKind.Worksheet
-                    && read.SheetParts.TryGetValue(sheet.Index, out OpcPart? part)
-                    ? WorksheetReader.Read(
-                        package,
-                        graph,
-                        governor,
-                        report,
-                        budget,
-                        sheet,
-                        part,
-                        theme,
-                        styles.Palette,
-                        shared,
-                        strings,
-                        read.Workbook.DateSystem)
-                    : sheet);
-        }
-
-        WorkbookModel workbook = read.Workbook with { Sheets = sheets };
+        // FS-01 §3.1's read: the workbook part, the theme, the styles, the shared strings, the
+        // MODEL checkpoint and the per-sheet pass, in the order that section makes normative. It
+        // lives in Rendlio.Ooxml rather than here because that section also publishes a
+        // report-free form of it for FS-13 §3 step 4's probe host, and the two forms must be one
+        // sequence — the drift this comment used to warn about is now a property of the code.
+        WorkbookIntake intake = WorkbookIntakeReader.Read(package, graph, governor, report);
+        WorkbookModel workbook = intake.Workbook;
 
         // FS-11 §2.1–§2.2 then §2.3, over the finished model — the order CachedValues and
         // Staleness each document, and the second needs the package still open.
         FormulaReport formulas = CachedValues.ReportOffMode(workbook, report);
         Staleness.Detect(package, graph, governor, report, workbook);
 
-        return new LoadedWorkbook(workbook, styles, theme, formulas, workbookPart);
+        return new LoadedWorkbook(workbook, intake.Styles, intake.Theme, formulas, intake.WorkbookPart);
     }
 }

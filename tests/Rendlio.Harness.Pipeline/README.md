@@ -411,12 +411,13 @@ thinnest line and takes one raster pixel, so a hairline gets a mask rather than 
 ### 10.1 The workbook probe source — two halves, and the arithmetic between them
 
 FS-13 §3 step 4's third source is one composition of two seams, because the two have different
-dependencies and, today, different availability:
+dependencies — and, until RE-1086, different availability. Splitting them is still what lets an
+`HRN013` name the half that could not answer:
 
 | half | interface | implementation | where it lives, and why |
 |---|---|---|---|
 | the workbook | `IWorkbookProbeReader` | `WorkbookProbeReader` | `tests/Rendlio.Harness.Cli` — the `Rendlio.Ooxml` edge FS-13 §1.5 step 2 and §3 step 4 both call for is already there, and this project declares no `ProjectReference` (§4) |
-| grid metrics + pagination | `ISheetProbeGeometry` | `LayoutProbeGeometry` | the same project, over FS-03 §13.1's `LayoutProbe.Pages`. A `score` run wires `LayoutProbeGeometry.Unhosted()` instead — **not** because the surface is missing but because the tool cannot compose its FS-01 arguments; the reason is in the type's own remarks |
+| grid metrics + pagination | `ISheetProbeGeometry` | `LayoutProbeGeometry` | the same project, over FS-03 §13.1's `LayoutProbe.Pages`, whose model and style table come from FS-01 §3.1's report-free intake. A `score` run wires `LayoutProbeGeometry.Hosted(workbookPath, render)`, which reads the workbook on the first sheet it is asked about — §10.1 |
 
 **The reader.** Every part is opened with `GuardedPackage` under `ResourceLimits.Defaults` and driven
 through `GuardedXml.CreateReader`, and the relationship graph is walked with `OpcRelationships` +
@@ -565,32 +566,39 @@ over this pagination it is five regions: 2 + 1 + 2. The repeat is FS-13 **`OPEN-
 reading — each `conditionalFormatting` element states its own ranges, and collapsing them here would
 be a rule about CF the FS does not state.
 
-**The layout half — published since RE-1073, and hosted nowhere yet.** RE-637 measured
-`src/Rendlio.Layout` on 2026-11-21 and found nothing to call: `SheetGridBuilder` (FS-03 §2/§3),
-`SheetPaginator` (§6.3) and `PageGeometry` (§6.5) were all `internal`, as were `SheetPages`,
-`AreaPages` and `PagePlacement`, and the published entry point returned a `DocumentIr` whose
-`IrPage` is a width, a height and a display list. **That is no longer the state of the tree.**
-FS-03 §13.1 publishes `LayoutProbe.Pages(model, options, styles, fontOptions, limits,
+**The layout half — published by RE-1073, implemented by RE-1077, hosted by RE-1086.** RE-637
+measured `src/Rendlio.Layout` on 2026-11-21 and found nothing to call: `SheetGridBuilder`
+(FS-03 §2/§3), `SheetPaginator` (§6.3) and `PageGeometry` (§6.5) were all `internal`, as were
+`SheetPages`, `AreaPages` and `PagePlacement`, and the published entry point returned a
+`DocumentIr` whose `IrPage` is a width, a height and a display list. **That is no longer the state
+of the tree.** FS-03 §13.1 publishes `LayoutProbe.Pages(model, options, styles, fontOptions, limits,
 cfReferenceDate)` — static, returning one `ProbePage` per printed page, and obliging its caller to
 name no `Rendlio.Report` type — and `tests/Rendlio.Harness.Cli/LayoutProbeGeometry` is the
 `ISheetProbeGeometry` over it.
 
-What a `score` run still cannot do is **compose the call**. Two of the six arguments are FS-01
-reader outputs: `WorkbookReader.Read` for the model (and `WorksheetReader.Read` for its sheets,
-without which `Sheet.Print` is null and a probe measures nothing) and `StyleTableReader.Read` for
-the style table — every one of them takes a `ReportBuilder`, and `tests/Rendlio.Harness.Cli` may
-bind no `Rendlio.Report` type (`HrnTableTests.The_tool_cannot_reach_a_compat_report`, measured red
-on 2026-11-22 with one such binding). So `ScoreRun` wires `LayoutProbeGeometry.Unhosted()` and step
-4's own recorded-empty rule applies to the geometry half: an explicitly empty set, a
-`RegionSourceRecord` and an `HRN013` whose reason names **FS-01's intake** — not, as it used to,
-a missing FS-03 surface — and how many frames and ranges the workbook half read. That count is the
-point: an empty region list over a workbook holding eight charts and one over a workbook holding
-none are otherwise the same run. **No new HRN code is owed** — `HRN013`'s When column is already "a
-§3 step 4 region source cannot produce its set".
+Composing the call took one more change, and it was FS-01's. Two of the six arguments are that
+module's reader outputs — the model (whose sheets need `WorksheetReader`, without which
+`Sheet.Print` is null and a probe measures nothing) and the style table — and every reader that
+produces them takes a `ReportBuilder`, which `tests/Rendlio.Harness.Cli` may not bind
+(`HrnTableTests.The_tool_cannot_reach_a_compat_report`, measured red on 2026-11-22 with one such
+binding). FS-01 **§3.1** now publishes a report-free form of that intake: the same sequence over the
+same readers, with the accumulator composed behind its own signature and discarded. So `ScoreRun`
+wires `LayoutProbeGeometry.Hosted(workbookPath, render)` — the pins from the same
+`CandidateRenderOptions` the argument vector is built from, so the probe and the render cannot be
+given different fonts, a different culture or a different reference date — and a workbook-backed
+run contributes real per-page rectangles instead of an `HRN013`.
 
-A workbook that holds **neither** a chart frame nor a CF range gets no `HRN013` at all: `Collect`
-asks the geometry half once per sheet the probe set names, so it is never asked, and the run records
-a measured empty set.
+The recorded-empty rule has not gone anywhere; it applies to what the geometry can still refuse. A
+package FS-01 §3.1's read will not open, a workbook that trips an FS-12 §5 cap in either stage, and
+a sidecar `locale` outside FS-02 §15.4's set each make the source unavailable with an `HRN013` whose
+reason names the stage that refused and how many frames and ranges the workbook half had already
+read. That count is the point: an empty region list over a workbook holding eight charts and one
+over a workbook holding none are otherwise the same run. **No new HRN code is owed** — `HRN013`'s
+When column is already "a §3 step 4 region source cannot produce its set".
+
+A workbook that holds **neither** a chart frame nor a CF range gets no `HRN013` at all, and pays
+nothing for the geometry either: `Collect` asks the geometry half once per sheet the probe set
+names, so it is never asked, and `Hosted` defers FS-01 §3.1's read until it is.
 
 **The two grid shapes, and what goes in the gap.** `SheetProbeGrid` is one grid per *sheet*, dense
 from column 1 and row 1; `Rendlio.Layout.SheetGrid` is one per *print area* and need not begin at

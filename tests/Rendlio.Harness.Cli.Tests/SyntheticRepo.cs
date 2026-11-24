@@ -148,15 +148,39 @@ internal sealed class SyntheticRepo : IDisposable
     /// <c>spec/features.yaml</c>; the default is the one <c>TestCorpus</c> uses, whose milestone
     /// is M1.
     /// </param>
+    /// <param name="workbookFrom">
+    /// A committed workbook to copy in as the entry's <c>input.xlsx</c>, repo-relative, or null for
+    /// a byte string that is not a package.
+    /// </param>
+    /// <remarks>
+    /// <para><strong>Why the default is deliberately not a package.</strong> Nothing in the scoring
+    /// path reads the workbook except FS-13 §3 step 4's probe — the adapter here stands in for step
+    /// 1 and returns a committed PDF — so a byte string keeps the tree honest about what a synthetic
+    /// run measures, and it is the shortest route to step 4's refusal arm.</para>
+    /// <para><strong>And why a caller may ask for a real one.</strong> Since RE-1086 both halves of
+    /// step 4 run for real, and "a workbook-backed run records no <c>HRN013</c>" is a claim only a
+    /// readable package can carry. The sidecar hash and the oracle record are computed from whatever
+    /// bytes land, so either choice produces a tree that validates.</para>
+    /// <para><strong>Pass the tags by name.</strong> <paramref name="features"/> is <c>params</c> and
+    /// so must stay last, which puts <paramref name="workbookFrom"/> — also a string — in the slot
+    /// ahead of it: a tag handed over positionally would bind to the workbook path instead, and
+    /// compile. Every call site therefore writes <c>features: [...]</c>.</para>
+    /// </remarks>
     internal void WriteEntry(
         string id,
         string fixtureId,
         bool oracle = true,
+        string? workbookFrom = null,
         params string[] features)
     {
         Pair = fixtureId;
 
-        byte[] workbook = Encoding.UTF8.GetBytes("synthetic workbook for " + id);
+        byte[] workbook = workbookFrom is null
+            ? Encoding.UTF8.GetBytes("synthetic workbook for " + id)
+            : File.ReadAllBytes(
+                Path.Combine(
+                    TestCorpus.RepoRoot,
+                    workbookFrom.Replace('/', Path.DirectorySeparatorChar)));
         string entry = Path.Combine(CorpusRoot, "public", id);
         Directory.CreateDirectory(entry);
         File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);

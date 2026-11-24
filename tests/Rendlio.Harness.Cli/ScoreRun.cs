@@ -341,20 +341,22 @@ internal static class ScoreRun
         // workbook to probe", which its own remarks say "would be false" of a call site like this,
         // and every score run reaches here past a `workbook.Path is null` return.
         //
-        // The two halves are separately available and the diagnostic says which is missing. The
-        // workbook half reads the anchors and the @sqrefs; the layout half is unhosted, because the
-        // model and style table FS-03 §13.1's route takes are read by FS-01 readers that take a
-        // ReportBuilder this project may not bind (LayoutProbeGeometry.UnhostedReason). So a
-        // workbook holding neither a chart nor a CF range is a MEASURED empty set with no HRN013 —
-        // the geometry is never asked — and one that holds either records an HRN013 naming the
-        // intake gap and how much the workbook half had already read.
+        // Both halves are real. The workbook half reads the anchors and the @sqrefs; the layout half
+        // runs FS-01 §3.1's report-free intake and then FS-03 §13.1's probe, under the pins THIS
+        // run's candidate render was invoked with — the same `render` record the argument vector is
+        // built from, so the probe and the document it measures cannot be given different fonts, a
+        // different culture or a different reference date. The geometry defers its read to the first
+        // sheet it is asked about, so a workbook holding neither a chart nor a CF range still costs
+        // nothing and still records a MEASURED empty set with no HRN013 (FS-13 §3 step 4,
+        // consequence (a)); what it records instead of the old intake-gap HRN013 is per-page
+        // rectangles.
         state = RegionAnalysis.Run(
             state,
             [
                 new OracleRegionMasks(File.ReadAllBytes(oracle.Pdf)),
                 RegionSources.WorkbookProbes(
                     new WorkbookProbeReader(workbook.Path),
-                    LayoutProbeGeometry.Unhosted()),
+                    LayoutProbeGeometry.Hosted(workbook.Path, render)),
             ],
             ct);
 
