@@ -723,6 +723,35 @@ box of every page for the length of a run — a memory decision that belongs wit
 that first has a real caller. Both this paragraph and `PdfTextExtraction`'s class remark are written
 to the half that holds; when RE-1069 lands they both change.
 
+**One read at a time, because PdfPig carries state that outlives a document.** `Extract` takes
+`PdfTextExtraction.Gate` around the whole read. Measured on **RE-1096**: a cold process, N threads
+released together on a barrier, each with its **own** copy of the bytes and its **own**
+`PdfDocument` over `spec/fixtures/HARNESS/harness-identical-pair/oracle.pdf` — 965 bytes, one page,
+one Standard-14 `/Helvetica` — failed three times in about two hundred cold processes at 48–64
+threads on a 24-core box, and never below 32. Every failure was
+`InvalidOperationException: Could not find the font with name /F1 in the resource store. It has not
+been loaded yet.` Those threads shared no byte array and no document, so the state the failure names
+is PdfPig's own.
+
+**Which structure loses the race is not established**, and the type's remark records the three
+candidates that were measured and closed rather than leaving them to be redone:
+`Standard14.Standard14Cache` is not lazily grown (39 entries before a first read, 39 after),
+`CMapCache.Cache` is untouched by this document (0 and 0), and `OperatorToken.PooledNames` is grown
+by a read (22 → 27, adding `Tj Tm f rg trailer`) but faulted in none of 12 cold processes under
+32 threads interning 4 000 distinct keys each. The remedy for shared state a caller cannot reach is
+to stop being two callers, so the gate does not depend on the answer.
+
+Only the **first** reads of a process are exposed, which is the whole shape of the report: RE-1096
+never reproduced under `--filter` in three tries, and a solution-wide run — every assembly's cold
+start at once under heavy oversubscription — reddened `Rendlio.Harness.Cli.Tests` about one time in
+four, as an `HRN015` that `test-gate` reports as `TRN008` and CONTRIBUTING.md gives no sanctioned retry
+for. The concurrency is xUnit's; neither this pipeline nor `harness` reads two documents at once, so
+the gate costs a run nothing. `PdfTextExtractionGateTests` pins the exclusion rather than the
+symptom — a row that ran N extractions and asserted they all passed would pass with the gate
+removed, because a warm process has no window left to lose. What the gate does **not** reach is this
+suite's own three `PdfDocument.Open` helpers, which hold a document open across a whole test body;
+that is filed separately.
+
 The `PdfWordRun`s exist because RUBRIC §2 makes a token whitespace-delimited and PdfPig's word
 extractor does not: a no-break space inside `1 234,56` (the space is U+00A0) comes back as one word
 holding two tokens, and only the letters know where the second one starts. That split happens inside

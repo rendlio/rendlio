@@ -150,6 +150,59 @@ internal sealed record PdfTextResult(PdfTextDocument? Document, string? FailureR
 internal static class PdfTextExtraction
 {
     /// <summary>
+    /// The gate every read below takes, so that no two of them are inside PdfPig at once.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>PdfPig 0.1.15 carries state that outlives a document, and RE-1096 is what
+    /// that costs.</strong> Measured: a cold process, N threads released together on a barrier, each
+    /// holding its <em>own</em> copy of the bytes and opening its <em>own</em>
+    /// <see cref="PdfDocument"/> over <c>spec/fixtures/HARNESS/harness-identical-pair/oracle.pdf</c>
+    /// — 965 bytes, one page, one font, the Standard-14 <c>/Helvetica</c> — failed three times in
+    /// about two hundred cold processes at 48–64 threads on a 24-core box, and never once below 32.
+    /// Every failure was the line RE-1096 reports: <c>InvalidOperationException: Could not find the
+    /// font with name /F1 in the resource store. It has not been loaded yet.</c> Those threads
+    /// shared no byte array and no document, so what the failure names is neither this reader's
+    /// state nor the caller's. It is PdfPig's own, and two callers must not be inside it at once.
+    /// </para>
+    /// <para><strong>Which structure loses the race is NOT established, and the gate does not rest
+    /// on it.</strong> The three obvious candidates were measured and none of them explains it, so
+    /// they are recorded here as closed rather than left for the next reader to redo.
+    /// <c>Standard14.Standard14Cache</c> is not lazily grown at all — 39 entries before a first read
+    /// and 39 after. <c>CMapCache.Cache</c> is untouched by this document: 0 and 0.
+    /// <c>OperatorToken.PooledNames</c> <em>is</em> lazily grown — one read adds exactly the five
+    /// operators this fixture uses and the trailer's, <c>Tj Tm f rg trailer</c>, to a starting 22 —
+    /// but interning through its factory from 32 threads, 4 000 distinct keys each, faulted in none
+    /// of 12 cold processes. Whatever the losing write is, it is somewhere the same scan did not
+    /// classify, and finding it would change nothing here: the remedy for shared state a caller
+    /// cannot reach is to stop being two callers.</para>
+    /// <para><strong>Which is why it only ever showed under a whole-suite run.</strong> Only the
+    /// <em>first</em> reads of a process are exposed — afterwards whatever is lazily built is built,
+    /// and later readers only read it. A run under <c>--filter</c> is one assembly's cold start with
+    /// few threads live, and RE-1096 never reproduced there in three tries; a solution-wide run is
+    /// every assembly's cold start at once under heavy oversubscription, and it reddened about one
+    /// whole-suite run in four. The concurrency is xUnit's — it runs collections in parallel — and
+    /// nothing in this pipeline or in <c>harness</c> reads two documents at once.</para>
+    /// <para><strong>A gate rather than a prime.</strong> Priming whatever is lazily built, once,
+    /// before any concurrency, would close the same window — but only for what the priming document
+    /// happens to touch, and the paragraph above is the measurement of how little that is known to
+    /// be. It would also have to be guaranteed to run before every reader. A gate is indifferent to
+    /// what PdfPig builds next, and it costs this repository nothing it spends: an extraction is
+    /// milliseconds, <c>harness</c> reads one document at a time, and the readers that contend are
+    /// independent tests rather than one run's own work.</para>
+    /// <para><strong>What it does not cover, and why that is still the whole of RE-1096.</strong>
+    /// Every PdfPig read reachable from <c>Rendlio.Harness.Cli.Tests</c> — the assembly RE-1096
+    /// reddened — is <see cref="Extract"/>, and <c>PdfReaderReachabilityTests</c> pins that. What
+    /// stays open is in <c>tests/Rendlio.Harness</c>, where three private helpers read committed
+    /// fixture bytes through a <c>PdfDocument</c> of their own. Those are assertions about what a
+    /// fixture contains rather than a second reader of a pipeline document — the first paragraph of
+    /// this type's own remark is untouched by them — but they are the same lazily-populated caches
+    /// reached around this gate, and each holds its document open across a whole test body, so
+    /// taking the gate is not the edit they need. Filed as its own item, with the three helpers,
+    /// their call-site counts and the shapes worth measuring.</para>
+    /// </remarks>
+    internal static Lock Gate { get; } = new();
+
+    /// <summary>
     /// Reads a PDF's text layer and its stroked path segments.
     /// </summary>
     /// <param name="pdf">The document's bytes.</param>
@@ -162,6 +215,21 @@ internal static class PdfTextExtraction
         ArgumentNullException.ThrowIfNull(pdf);
         ct.ThrowIfCancellationRequested();
 
+        // Both checks above are outside the gate deliberately: neither looks at the document, and a
+        // refusal that had to queue behind somebody else's parse would make the cost of being told
+        // "null" a property of what another thread was doing.
+        lock (Gate)
+        {
+            return Read(pdf, ct);
+        }
+    }
+
+    /// <summary>One read, with <see cref="Gate"/> already held.</summary>
+    /// <param name="pdf">The document's bytes.</param>
+    /// <param name="ct">Cancellation, observed once per page.</param>
+    /// <returns>The document, or the reason PdfPig would not read it.</returns>
+    private static PdfTextResult Read(byte[] pdf, CancellationToken ct)
+    {
         try
         {
             using var document = PdfDocument.Open(pdf);
