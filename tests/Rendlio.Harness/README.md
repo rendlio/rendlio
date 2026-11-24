@@ -94,11 +94,19 @@ pipeline marks its own PdfPig reference `PrivateAssets="all"` — that is what k
 `tests/Rendlio.Harness*` containment true now that `tests/Rendlio.Render.Png.Tests` references the
 pipeline for the rasteriser — and `PrivateAssets="all"` withholds the runtime asset along with the
 compile one. Measured: `Rendlio.Harness.deps.json` lists the pipeline's dependencies as
-`['PDFtoImage']` alone. So do not drop this reference as redundant: the build stays clean at 0
-warnings and `HarnessFixtureManifestTests`, `MinimalPdfTests` and `MinTextExtractionTests` throw
-`FileNotFoundException` instead. The rule the whole arrangement runs on is that **the project that
-loads the reader is the project that names it** — `tests/Rendlio.Harness.Cli` does the same thing
-for `harness`, and its csproj says so.
+`['PDFtoImage']` alone. So do not drop this reference as redundant — though if you do, the failure
+*here* is **loud**: the three rows above bind the reader through `using UglyToad.PdfPig`, so the
+build fails with `CS0246` at every one of those sites and no run is ever reached. Measured by
+removing the line: `Build FAILED`.
+
+Keep that asymmetry straight, because the **quiet** version of the same failure is real and belongs
+next door. No file in `tests/Rendlio.Harness.Cli` names an `UglyToad` type — it only *loads* the
+reader, when FS-13 §7's `score` verb runs steps 4–5 in its own process — so a declaration going
+missing there leaves a build clean at 0 warnings, and the only thing that says so is
+`Rendlio.Harness.Cli.Tests/PdfReaderReachabilityTests.The_reader_resolves_at_run_time_in_this_binarys_graph`.
+The rule the whole arrangement runs on is that **the project that uses the reader is the project
+that names it**; this one compiles against it and that one loads it, which is why both declare it
+and why only one of them needs a test to prove the declaration is there.
 
 ## 3. What must never happen here
 
