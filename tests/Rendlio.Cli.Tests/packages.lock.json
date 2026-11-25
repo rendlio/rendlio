@@ -184,7 +184,7 @@
       "cli-spec": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Cli": "[1.0.0, )"
+          "Rendlio.Sheets.Tool": "[1.0.0, )"
         }
       },
       "rendlio.charts": {
@@ -192,14 +192,6 @@
         "dependencies": {
           "Rendlio.Ooxml": "[1.0.0, )",
           "Rendlio.Report": "[1.0.0, )"
-        }
-      },
-      "rendlio.cli": {
-        "type": "Project",
-        "dependencies": {
-          "HarfBuzzSharp.NativeAssets.Linux": "[8.3.1.1, )",
-          "Rendlio.Engine": "[1.0.0, )",
-          "SkiaSharp.NativeAssets.Linux.NoDependencies": "[3.119.0, )"
         }
       },
       "rendlio.engine": {
@@ -279,6 +271,14 @@
       },
       "rendlio.report": {
         "type": "Project"
+      },
+      "Rendlio.Sheets.Tool": {
+        "type": "Project",
+        "dependencies": {
+          "HarfBuzzSharp.NativeAssets.Linux": "[8.3.1.1, )",
+          "Rendlio.Engine": "[1.0.0, )",
+          "SkiaSharp.NativeAssets.Linux.NoDependencies": "[3.119.0, )"
+        }
       },
       "rendlio.text": {
         "type": "Project",

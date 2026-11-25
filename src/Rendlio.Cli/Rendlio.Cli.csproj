@@ -58,8 +58,9 @@
   </PropertyGroup>
 
   <!-- ================= Rendlio.Sheets.Tool — the M2 dotnet global tool ================= -->
-  <!-- FS-00 §2 fixes the id (`Rendlio.Sheets.Tool`; the bare `Rendlio.Tool` is dead, A2.3) and
-       FS-14 §9 item 4 the shape: PackAsTool, ToolCommandName `rendlio` — the tool command stays the
+  <!-- FS-00 §2 fixes the id (`Rendlio.Sheets.Tool`; the pre-A2.3 bare tool id is dead and
+       Fs00PackagingIdentityTests sweeps for it) and FS-14 §9 item 4 the shape: PackAsTool,
+       ToolCommandName `rendlio` — the tool command stays the
        bare binary name, the product segment lives in the grammar (`rendlio sheets <verb>`, FS-10
        §1). Everything identity-shaped (Authors, Company, Product, Copyright, RepositoryUrl,
        SourceLink, snupkg) comes from the root Directory.Build.props and is deliberately not
@@ -95,18 +96,11 @@
        PackageLicenseFile=LICENSE.txt (the Purpose Source License 1.0, whose identifier
        LicenseRef-PurposeSource-1.0 is not an expression nuget.org accepts; FS-14 §9 item 3), and
        the root Directory.Build.targets packs the file into every packable project. -->
-  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)../../LICENSE.txt')">
-    <PackageLicenseFile></PackageLicenseFile>
-    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
-  </PropertyGroup>
-
   <ItemGroup>
     <!-- The package README: tool-scoped (install, the four commands, exit codes, the licence
          summary) and free of the repo README's pre-publication banner, which is the M2 publication
          PR's to remove and must not ride inside a package meanwhile. -->
     <None Include="README.md" Pack="true" PackagePath="/" />
-    <None Include="../../LICENSE.txt" Pack="true" PackagePath="/"
-          Condition="Exists('$(MSBuildThisFileDirectory)../../LICENSE.txt')" />
   </ItemGroup>
 
 </Project>
