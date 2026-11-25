@@ -49,7 +49,7 @@ internal static class SyntheticScores
     /// <param name="rubricVersion">The rubric version to record.</param>
     /// <param name="engine">
     /// The engine the document says produced the candidate, or null for the pair adapter's. Named so
-    /// a row can build the tree FS-13 <c>OPEN-31</c> refuses — two engine versions in one run tree —
+    /// a row can build the tree FS-13 <c>OPEN-32</c> refuses — two engine versions in one run tree —
     /// and the one §5.2 has no second row for.
     /// </param>
     /// <param name="oracle">

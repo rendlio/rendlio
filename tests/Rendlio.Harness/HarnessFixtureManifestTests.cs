@@ -507,7 +507,7 @@ public sealed class HarnessFixtureManifestTests
     }
 
     [Fact]
-    public void The_worked_example_readme_records_the_intent_and_provenance_of_row_seventeen()
+    public void The_worked_example_readme_records_the_intent_and_provenance_of_row_eighteen()
     {
         // The pairs' README theory cannot reach this row either — the reason row 12's copy gives.
         List<FsRow> rows = FixturesTable();

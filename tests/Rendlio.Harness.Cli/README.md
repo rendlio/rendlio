@@ -828,7 +828,7 @@ the export writes *no* aggregate and exits 1. A percentage is a statement about 
 silently short by a file is worse than none — so the diagnostics are collected over the whole tree,
 every one of them, and the write happens only if none is error severity.
 
-**A tree holding two engine versions is refused, and that is `OPEN-31`.** §1.2 keys `runs/` on the
+**A tree holding two engine versions is refused, and that is `OPEN-32`.** §1.2 keys `runs/` on the
 engine version, so two runs coexist there by design, while §5.2 gives the aggregate one
 `engine{version}`. Every way of choosing is wrong in a way nobody would notice — newest publishes a
 partial run, union attributes one build's bands to another — so the verb names both and exits 2. Two
@@ -881,7 +881,7 @@ reader, the registry loader and the evaluator at once. Each holds a prepared `me
 prepared `report.json` and no pair: §8 measures a report against a file's tags and never looks at a
 render. `spec/fixtures/HARNESS/README.md` §5 is their contract.
 
-`harness-worked-example` (§Fixtures row 17) is RUBRIC §10's, and it is asserted here for the same
+`harness-worked-example` (§Fixtures row 18) is RUBRIC §10's, and it is asserted here for the same
 reason — `Rubric10WorkedExampleTests` drives the real `export-benchmarks` over it. It holds three
 prepared `score.json` documents for one sidecar, because §10 grades one file in three worlds, and an
 `expected.benchmarks.json` rather than an `expected.score.json`: what it expects is an aggregate.

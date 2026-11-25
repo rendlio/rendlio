@@ -29,7 +29,7 @@ namespace Rendlio.Harness.Cli.Tests;
 /// </remarks>
 public sealed class Rubric10WorkedExampleTests
 {
-    /// <summary>FS-13 §Fixtures row 17. Spelled here rather than reached across a project
+    /// <summary>FS-13 §Fixtures row 18. Spelled here rather than reached across a project
     /// reference: this suite deliberately does not reference tests/Rendlio.Harness (its csproj says
     /// why), so it names the tree the way HonestFlaggingFixtureTests names its four rows — and
     /// HarnessFixtureManifestTests is what holds the directory to FS-13 §Fixtures' table.</summary>
@@ -405,7 +405,7 @@ public sealed class Rubric10WorkedExampleTests
         return document.RootElement.GetProperty("profiles").Clone();
     }
 
-    /// <summary>One committed document of FS-13 §Fixtures row 17.</summary>
+    /// <summary>One committed document of FS-13 §Fixtures row 18.</summary>
     private static string Committed(string fileName) =>
         File.ReadAllText(Path.Combine(Directory, fileName));
 

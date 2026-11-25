@@ -10,7 +10,7 @@ list, in the order the document writes them.
 |---|---|---|
 | `schemaVersion` | int | `1`. |
 | `generatedAtUtc` | string | When the export ran, `yyyy-MM-ddTHH:mm:ssZ`. The **only** field that is not a function of the run tree. |
-| `engine` | `{version}` | The engine under test, at the one version the run tree holds. A tree holding two is refused (FS-13 `OPEN-31`). |
+| `engine` | `{version}` | The engine under test, at the one version the run tree holds. A tree holding two is refused (FS-13 `OPEN-32`). |
 | `oracle` | `{excelBuild, channel}` | The Excel build and channel every aggregated score was measured against — FS-13 §2.3's pin, and §2.4 step 5's requirement that the scoreboard record it. |
 | `rubricVersion` | string | The version `docs/RUBRIC.md` states, which is the version every aggregated score was computed under. |
 | `run` | `{date, previous}` | Lineage — see below. |

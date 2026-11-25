@@ -225,7 +225,7 @@ internal static class ExportBenchmarksRun
     /// <c>rubricVersion</c>, and a document is not entitled to pick one of two: an aggregate that
     /// attributed one engine version's bands to another would be a benchmark figure nobody can
     /// reproduce, which is the one property RUBRIC §1.3 asks a published result to have. So a tree
-    /// holding two of any of them is refused, naming both — FS-13 <c>OPEN-31</c>'s documented
+    /// holding two of any of them is refused, naming both — FS-13 <c>OPEN-32</c>'s documented
     /// fallback for the engine version, and the same reading applied to the other two.</para>
     /// <para>Refused rather than failed: nothing about the corpus is wrong, the run tree simply
     /// holds more than one run. FS-13 §4.2's exit 2 is what says nothing was judged.</para>
@@ -256,7 +256,7 @@ internal static class ExportBenchmarksRun
                 "harness export-benchmarks: the run tree holds " + RendlioSheetsCliAdapter.ProductName
                     + " scores under " + string.Join(" and ", versions)
                     + ". FS-13 §5.2 gives the aggregate one engine.version and one document cannot"
-                    + " carry two runs (FS-13 OPEN-31): aggregate a tree holding one run, or point"
+                    + " carry two runs (FS-13 OPEN-32): aggregate a tree holding one run, or point"
                     + " paths.runs at one version's subtree.");
             return null;
         }
