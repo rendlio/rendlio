@@ -52,6 +52,11 @@ updates:
     labels:
       - "dependencies"
     groups:
+      # One weekly PR for every action. Dependabot rewrites `uses:` lines and nothing else,
+      # so a version named anywhere ELSE — a header comment, a README, a test's expected
+      # string — is left behind by the bump, and the file's own explanation of itself goes
+      # false. Prose in this repo therefore names an action WITHOUT its version; a `uses:`
+      # line is the only place a version belongs.
       actions-all:
         patterns:
           - "*"

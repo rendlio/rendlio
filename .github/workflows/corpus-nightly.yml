@@ -14,7 +14,7 @@
 # GitHub.
 #
 # HOW AUTHENTICATION WORKS (no secrets, by design)
-# The Entra app rendlio-github-oidc has NO client secret. azure/login@v2 exchanges this
+# The Entra app rendlio-github-oidc has NO client secret. azure/login exchanges this
 # job's GitHub OIDC token for an Azure token via the federated credential
 # gh-engine-main (subject repo:Rendlio/rendlio:ref:refs/heads/main), which ALREADY
 # EXISTS — the engine repo is pre-wired. Scheduled runs always execute on the default
