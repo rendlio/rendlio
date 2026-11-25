@@ -46,6 +46,20 @@
     <ProjectReference Include="..\..\src\Rendlio.Ir\Rendlio.Ir.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Render.Png\Rendlio.Render.Png.csproj" />
 
+    <!-- The VECTOR back-end, and it is here for the row the comment below describes: FS-07's
+         `PNG/pdf-raster-agreement` diff rasterises the document PdfSharpEmitter writes, not a
+         content stream and not a committed golden, so both sides of the comparison come from the
+         shipped emitters. Fs07RasterAgreementDiffTests plays the fixture's own display list
+         through IrPlayback into a PdfSharpEmitter and hands the bytes to the rasteriser.
+
+         ADR-001 confines PDFsharp *types* to src/Rendlio.Render.Pdf and that is unaffected —
+         nothing here names one. What this project reaches is IrPlayback, PdfSharpEmitter and the
+         FS-06 §11.6 payload record. The edge does put PDFsharp's own dependency family
+         (Microsoft.Extensions.*) in this project's graph, which is why those rows in
+         spec/dependency-policy.json name this directory: the same fact they already record for
+         tests/Rendlio.Render.Pdf.Tests, for the same reason. -->
+    <ProjectReference Include="..\..\src\Rendlio.Render.Pdf\Rendlio.Render.Pdf.csproj" />
+
     <!--
       FS-07's `PNG/pdf-raster-agreement` row compares a PNG against a RASTERISED PDF page, so one
       process has to hold both back-ends and the FS-13 §3 step 2 rasteriser. Both emitters are under
