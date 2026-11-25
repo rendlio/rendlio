@@ -71,6 +71,7 @@ These protect the provenance of the code (URS SEC-06, GOV-*):
 - When touching layout math, always add a `--deterministic` double-run diff test.
 - Big files: the corpus is not in this repo (separate storage, FS-13); unit fixtures stay small (<200 KB each).
 - If two modules disagree, FS-00 governs; file the reconciliation issue rather than silently picking one. Two **peer** modules are settled by FS-00 §15's three rules — scope first, then fidelity — and the outcome has to land in every module a reader arrives from, in the same change.
+- **An action's version belongs on its `uses:` line and nowhere else.** Dependabot's `actions-all` group (`.github/dependabot.yml`) rewrites `uses:` lines and nothing else, so the same version repeated in a workflow's header comment, a README or a test's expected string survives the weekly bump — and the prose around it then describes a version the file no longer uses. Name the action `owner/name` in prose and let the one `uses:` line carry the rest. `git grep -n -E '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@v[0-9]+' -- . ':!*.lock.json'` lists every candidate; the `uses:` lines among the hits are the ones to leave alone.
 
 ### Platform-sensitivity gate — Windows development, Linux CI
 
