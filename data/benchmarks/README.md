@@ -28,10 +28,11 @@ which aggregates the `runs/<engineVersion>/<profile>/<id>/score.json` documents 
 (FS-13 §1.2, §5.1). A developer can run it over a local run tree, and should not commit the result.
 
 The nightly is where it belongs and `.github/workflows/corpus-nightly.yml` does not run it yet: the
-step ahead of it is `harness run --nightly`, which is the one FS-13 §7 verb no build carries out, and
-a workflow step after a step that exits 2 is a step nobody sees. It lands in the change that
-implements that verb — by which time this directory's own precondition (below) also has to have been
-met.
+step ahead of it is `harness run --nightly`, which refuses over any corpus with exit 2 while
+`docs/RUBRIC.md` §12 carries three blank signature rows, and a workflow step after a step that exits
+2 is a step nobody sees. So the wiring waits on the signature rather than on an implementation —
+every verb of FS-13 §7 is implemented — and it waits on exactly the precondition below that the
+first dated file in here waits on, so one act clears both.
 
 ## Nothing is in here yet, and that is a rule rather than a gap
 

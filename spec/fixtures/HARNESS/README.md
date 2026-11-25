@@ -1,6 +1,6 @@
 # `spec/fixtures/HARNESS/` — the differential harness's self-test fixtures
 
-The seventeen rows of the **Fixtures** table in
+The eighteen rows of the **Fixtures** table in
 [`docs/FS/FS-13-corpus-oracle-harness.md`](../../../docs/FS/FS-13-corpus-oracle-harness.md), one
 directory each. That table is the set: a directory here that the table does not name, or a row the
 tree does not have, reds `HarnessFixtureManifestTests` in `tests/Rendlio.Harness`.
@@ -56,7 +56,7 @@ harness-<row>/
   regions.json          probe regions, on the one row whose metric needs them
 ```
 
-**Seven rows are not pairs**, and each says why in its own README:
+**Eight rows are not pairs**, and each says why in its own README:
 
 - `harness-meta-invalid` exercises `harness validate`, so it holds a **corpus tree** —
   `public/<id>/meta.yaml` — and no PDF at all.
@@ -71,7 +71,7 @@ harness-<row>/
   step 6 wrote, so it holds **three prepared `score.json` documents** and a sidecar, with an
   `expected.benchmarks.json` (§6).
 
-All seven are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each
+All eight are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each
 has a shape assertion of its own there stating what it is **not** — so nobody "completes" one with a
 pair that would never be read.
 
