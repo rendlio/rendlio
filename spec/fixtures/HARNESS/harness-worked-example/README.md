@@ -1,6 +1,6 @@
 # HARNESS/harness-worked-example
 
-**Exercises:** RUBRIC §10's worked example end to end — FS-13 §Fixtures row 17.
+**Exercises:** RUBRIC §10's worked example end to end — FS-13 §Fixtures row 18.
 **Owning FS section:** RUBRIC §10 (the example), §5–§7 (the rules it applies), FS-13 §5.1–§5.3 (the
 export that aggregates it).
 **Feature:** none. FS-13 contributes no `F-*` ids (FS-13 §Feature registry entries); the harness

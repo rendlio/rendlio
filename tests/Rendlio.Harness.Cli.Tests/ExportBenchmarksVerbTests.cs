@@ -299,7 +299,7 @@ public sealed class ExportBenchmarksVerbTests
     [Fact]
     public void A_run_tree_holding_two_engine_versions_is_refused()
     {
-        // FS-13 OPEN-31's documented fallback. §5.2 gives the aggregate one engine.version, and the
+        // FS-13 OPEN-32's documented fallback. §5.2 gives the aggregate one engine.version, and the
         // fail-closed direction is the one that cannot publish a figure nobody can reproduce.
         using SyntheticRepo repo = Repo();
         Score(repo, "PUB-0001");
@@ -318,7 +318,7 @@ public sealed class ExportBenchmarksVerbTests
 
         exit.ShouldBe(Program.ExitInfrastructure);
         stdout.ShouldBeEmpty();
-        stderr.ShouldContain("OPEN-31");
+        stderr.ShouldContain("OPEN-32");
         stderr.ShouldContain(SyntheticRepo.EngineVersion);
         stderr.ShouldContain("0.0.1-other");
     }
