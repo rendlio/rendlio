@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-worked-example",
+  "exercises": "RUBRIC §10's worked example end to end",
+  "corpusId": "PUB-0113",
+  "fontProfile": "ms-fonts",
+  "areas": ["NUM", "LAY", "CF"],
+  "inG1Denominator": true,
+  "worlds": [
+    {
+      "score": "base.score.json",
+      "rubric": "§10's verdict row",
+      "band": "B",
+      "acceptable": true,
+      "criticals": 0,
+      "majors": 2,
+      "minors": 1
+    },
+    {
+      "score": "counterfactual-1.score.json",
+      "rubric": "§10 counterfactual 1",
+      "band": "D",
+      "acceptable": false,
+      "criticals": 1,
+      "majors": 2,
+      "minors": 1
+    },
+    {
+      "score": "counterfactual-2.score.json",
+      "rubric": "§10 counterfactual 2",
+      "band": "C",
+      "acceptable": false,
+      "criticals": 0,
+      "majors": 3,
+      "minors": 0
+    }
+  ],
+  "g1": {
+    "rubric": "§10's G1 arithmetic example",
+    "corpusFiles": 120,
+    "denominator": 97,
+    "acceptable": 89,
+    "pct": 91.8,
+    "otherFiles": 23
+  }
+}

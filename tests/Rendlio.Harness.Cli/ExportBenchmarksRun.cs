@@ -1,0 +1,654 @@
+using System.Globalization;
+using Rendlio.Harness.Pipeline;
+
+namespace Rendlio.Harness.Cli;
+
+/// <summary>
+/// FS-13 §7's <c>harness export-benchmarks</c>: §5.1's aggregation of a run tree into
+/// <c>data/benchmarks/&lt;yyyy-MM-dd&gt;.json</c> and <c>latest.json</c>.
+/// </summary>
+/// <remarks>
+/// <para><strong>The gate comes first, for <c>score</c>'s reason and one of its own.</strong> An
+/// aggregate over corpus files is a fidelity result about the engine — it is the document the public
+/// scoreboard is built from — so <see cref="RubricSignatureGate"/> runs before the corpus root is
+/// resolved, before the registry is read and before a single <c>score.json</c> is opened. RUBRIC
+/// v1.0.0 §12 carries three blank signature rows, so on this repository the verb's whole answer is
+/// that refusal, and no dated aggregate can be produced to be committed or circulated.</para>
+/// <para><strong>It aggregates; it never re-judges.</strong> Every band and every acceptance comes
+/// out of a <c>score.json</c> that <see cref="ScoreSchema"/> has just held to RUBRIC §6 and §5 over
+/// its own findings, and RUBRIC §8's verdicts come from the pipeline's own evaluator over the same
+/// three inputs the scoring verb hands it. What this file adds is arithmetic.</para>
+/// <para><strong>Nothing is written until everything reads.</strong> A run whose tree holds one
+/// unreadable <c>score.json</c>, one missing sidecar or one unregistered tag writes no aggregate at
+/// all: a percentage is a statement about a population, and one silently short by a file is worse
+/// than none. So the diagnostics are collected over the whole tree — every one of them, so a fix
+/// list is complete after one run — and the write happens only if none is error severity.</para>
+/// <para><strong>The one clock in this tool.</strong> FS-13 §5.2's <c>generatedAtUtc</c> and §5.1's
+/// dated file name are both facts about when a nightly ran, and no input carries one. It is reached
+/// through <see cref="TimeProvider"/>, given at the composition root, so the impurity is a single
+/// named argument rather than a call in the middle of the arithmetic: every other value in the
+/// document is a pure function of the run tree, and a test drives the verb on a fixed instant.</para>
+/// </remarks>
+internal static class ExportBenchmarksRun
+{
+    /// <summary>FS-13 §1.2's committed scoreboard tree, relative to the repo root.</summary>
+    internal const string DirectoryRelativePath = "data/benchmarks";
+
+    /// <summary>The pointer FS-13 §5.1 updates beside the dated file.</summary>
+    internal const string LatestFileName = "latest.json";
+
+    /// <summary>FS-13 §5.1's <c>&lt;yyyy-MM-dd&gt;</c> — the dated aggregate's stem.</summary>
+    internal const string DateFormat = "yyyy-MM-dd";
+
+    /// <summary>The extension both artefacts carry.</summary>
+    internal const string Extension = ".json";
+
+    /// <summary>How long a <see cref="DateFormat"/> stem is.</summary>
+    private const int DateStemLength = 10;
+
+    /// <summary>One <c>score.json</c> the run tree holds.</summary>
+    /// <param name="Path">Its absolute path.</param>
+    /// <param name="Version">The <c>runs/&lt;engineVersion&gt;/</c> segment it is filed under.</param>
+    /// <param name="Profile">The <c>&lt;profile&gt;/</c> segment.</param>
+    /// <param name="Id">The <c>&lt;id&gt;/</c> segment — the corpus id, per FS-13 §1.2.</param>
+    private sealed record RunDocument(string Path, string Version, string Profile, string Id);
+
+    /// <summary>The three run-wide values FS-13 §5.2 gives the aggregate one of each.</summary>
+    /// <param name="EngineVersion">The engine under test, at the one version the tree holds.</param>
+    /// <param name="Oracle">The Excel build and channel every score was measured against.</param>
+    /// <param name="RubricVersion">The rubric version every score was computed under.</param>
+    private sealed record RunPins(string EngineVersion, OracleInfo Oracle, string RubricVersion);
+
+    /// <summary>One corpus entry as the export reads it.</summary>
+    /// <param name="Meta">Its sidecar — the <c>features</c> list is <em>T(f)</em>.</param>
+    /// <param name="Confidential">Whether it is in the confidential tier (FS-13 §1.6).</param>
+    private sealed record CorpusSidecar(CorpusMeta Meta, bool Confidential);
+
+    /// <summary>
+    /// Runs the verb.
+    /// </summary>
+    /// <param name="repoRoot">Absolute repo root.</param>
+    /// <param name="config">The harness configuration.</param>
+    /// <param name="corpus">
+    /// How to resolve the corpus root, deferred so the rubric gate is answered first — the
+    /// arrangement <c>harness competitors</c> uses, for the same reason.
+    /// </param>
+    /// <param name="clock">Where <c>generatedAtUtc</c> and the dated file's name come from.</param>
+    /// <param name="stdout">Where the verdict goes.</param>
+    /// <param name="stderr">Where diagnostics go.</param>
+    /// <returns>The FS-13 §4.2 exit code.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ConfidentialIsolationException">
+    /// A confidential reference reached the verdict or the aggregate (FS-13 §1.6, HRN008).
+    /// </exception>
+    internal static int Execute(
+        string repoRoot,
+        HarnessConfig config,
+        Func<(string Root, string Name)?> corpus,
+        TimeProvider clock,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        ArgumentNullException.ThrowIfNull(repoRoot);
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(corpus);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+
+        string runsRoot = RepoLocator.Absolute(repoRoot, config.Paths.Runs);
+        string runsName = RepoLocator.Display(repoRoot, runsRoot);
+
+        List<RunDocument> documents = Documents(runsRoot);
+        if (documents.Count == 0)
+        {
+            // The rule every other verb applies to an empty corpus: a run that aggregated nothing
+            // must never report that nothing is wrong. FS-13 §5.1 aggregates the documents `score`
+            // wrote, so an empty tree is a scoring run that has not happened rather than a clean
+            // scoreboard.
+            stderr.WriteLine(
+                "harness export-benchmarks: '" + runsName + "' holds no <engineVersion>/<profile>/"
+                    + "<id>/" + ScoreDocument.FileName + ", so there is nothing to aggregate. FS-13"
+                    + " §5.1 aggregates the documents `harness score` writes.");
+            return Program.ExitInfrastructure;
+        }
+
+        // THE GATE, AND IT IS FIRST — ahead of the corpus, the registry and the documents themselves.
+        // An aggregate is the scoreboard's own input, so producing one is exactly what RUBRIC §12's
+        // blank signatures forbid; a refusal issued after the file had been written would be a
+        // refusal to publish.
+        if (Authorise(repoRoot, config, documents, stderr) is not { } authority)
+        {
+            return Program.ExitInfrastructure;
+        }
+
+        if (corpus() is not { } tree)
+        {
+            return Program.ExitInfrastructure;
+        }
+
+        HonestFlaggingPolicy.Result loaded = HonestFlaggingPolicy.Load(repoRoot, config.Release);
+        if (loaded.Policy is not { } policy)
+        {
+            stderr.WriteLine(
+                "harness export-benchmarks: " + RepoLocator.RegistryRelativePath + " does not read,"
+                    + " so no file's milestones are known and neither RUBRIC §7's denominator nor"
+                    + " §8's obligations can be computed. Run gen-features validate.");
+            foreach (string finding in loaded.Findings)
+            {
+                stderr.WriteLine("  " + finding);
+            }
+
+            return Program.ExitInfrastructure;
+        }
+
+        var sidecars = new SidecarReader(CorpusScanner.Scan(tree.Root).Entries, tree.Name);
+        List<ScoredFile> scored = [];
+        bool failed = false;
+
+        foreach (RunDocument document in documents)
+        {
+            (ScoredFile? file, bool errored) = Read(document, config, policy, sidecars, stderr);
+            failed |= errored;
+            if (file is not null)
+            {
+                scored.Add(file);
+            }
+        }
+
+        if (failed)
+        {
+            stderr.WriteLine(
+                "harness export-benchmarks: no aggregate was written. A percentage over a population"
+                    + " one file short of the run is a number nobody can attribute, so FS-13 §5's"
+                    + " export produces a document only when every score in the tree reads.");
+            return Program.ExitGateFailure;
+        }
+
+        if (Pins(scored, authority, stderr) is not { } pins)
+        {
+            return Program.ExitInfrastructure;
+        }
+
+        return Write(repoRoot, clock, pins, scored, policy, tree.Name, stdout);
+    }
+
+    /// <summary>
+    /// The newest dated aggregate already in the tree, or null — read before this run writes.
+    /// </summary>
+    /// <param name="directory">The <c>data/benchmarks/</c> directory, which need not exist.</param>
+    /// <param name="date">Today's stem, excluded so a re-run does not become its own predecessor.</param>
+    /// <returns>The predecessor's stem, or null.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <remarks>
+    /// Ordinal maximum over the <c>yyyy-MM-dd</c> stems, which for that format is the chronological
+    /// one — one of the reasons FS-13 §5.1 names the file by date rather than by a counter. Anything
+    /// else in the directory is ignored: <c>latest.json</c> is a pointer, and the README and the
+    /// schema note are prose; none of the three is a run.
+    /// </remarks>
+    internal static string? Previous(string directory, string date)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(date);
+
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        return Directory
+            .EnumerateFiles(directory, "*" + Extension)
+            .Select(Path.GetFileNameWithoutExtension)
+            .OfType<string>()
+            .Where(IsDateStem)
+            .Where(stem => string.CompareOrdinal(stem, date) < 0)
+            .Order(StringComparer.Ordinal)
+            .LastOrDefault();
+    }
+
+    /// <summary>
+    /// Composes the run-wide pins, refusing a tree whose documents do not agree on one of them.
+    /// </summary>
+    /// <returns>The pins, or null when the tree names more than one of anything.</returns>
+    /// <remarks>
+    /// <para>FS-13 §5.2 gives the aggregate one <c>engine{version}</c>, one <c>oracle</c> and one
+    /// <c>rubricVersion</c>, and a document is not entitled to pick one of two: an aggregate that
+    /// attributed one engine version's bands to another would be a benchmark figure nobody can
+    /// reproduce, which is the one property RUBRIC §1.3 asks a published result to have. So a tree
+    /// holding two of any of them is refused, naming both — FS-13 <c>OPEN-31</c>'s documented
+    /// fallback for the engine version, and the same reading applied to the other two.</para>
+    /// <para>Refused rather than failed: nothing about the corpus is wrong, the run tree simply
+    /// holds more than one run. FS-13 §4.2's exit 2 is what says nothing was judged.</para>
+    /// <para>A competitor's version is not checked here and cannot disagree: FS-13 §6 rule 3 makes
+    /// it the <em>pin</em>, so every row of one competitor's benchmark carries the manifest's value,
+    /// and a drift from what the build reported is <c>HRN009</c> in the run's own log.</para>
+    /// </remarks>
+    private static RunPins? Pins(
+        IReadOnlyList<ScoredFile> scored,
+        ScoringAuthority authority,
+        TextWriter stderr)
+    {
+        string[] versions = Distinct(
+            scored.Where(Product).Select(file => file.EngineVersion));
+
+        if (versions.Length == 0)
+        {
+            stderr.WriteLine(
+                "harness export-benchmarks: the run tree holds no " + RendlioSheetsCliAdapter.ProductName
+                    + " score, so FS-13 §5.2's engine.version has nothing to name and every profile"
+                    + " would be empty beside a competitor's numbers.");
+            return null;
+        }
+
+        if (versions.Length > 1)
+        {
+            stderr.WriteLine(
+                "harness export-benchmarks: the run tree holds " + RendlioSheetsCliAdapter.ProductName
+                    + " scores under " + string.Join(" and ", versions)
+                    + ". FS-13 §5.2 gives the aggregate one engine.version and one document cannot"
+                    + " carry two runs (FS-13 OPEN-31): aggregate a tree holding one run, or point"
+                    + " paths.runs at one version's subtree.");
+            return null;
+        }
+
+        string[] oracles = Distinct(
+            scored.Select(file => file.Oracle.ExcelBuild + "-" + file.Oracle.Channel));
+
+        if (oracles.Length > 1)
+        {
+            stderr.WriteLine(
+                "harness export-benchmarks: the run tree was measured against " + Joined(oracles)
+                    + ". FS-13 §2.4 step 5 has the scoreboard record which build a published score"
+                    + " used, and one field cannot record two.");
+            return null;
+        }
+
+        string[] rubrics = Distinct(scored.Select(file => file.RubricVersion));
+        if (rubrics.Length > 1 || !string.Equals(rubrics[0], authority.RubricVersion, StringComparison.Ordinal))
+        {
+            stderr.WriteLine(
+                "harness export-benchmarks: the run tree carries scores computed under rubric"
+                    + " version " + Joined(rubrics) + " and " + RubricDocument.RelativePath
+                    + " states " + authority.RubricVersion + ". A score is valid under the document"
+                    + " it names (FS-13 §3.1), so re-score before publishing one under another.");
+            return null;
+        }
+
+        ScoredFile first = scored.First(Product);
+        return new RunPins(versions[0], first.Oracle, authority.RubricVersion);
+    }
+
+    /// <summary>Whether a row is the engine under test's rather than a competitor's.</summary>
+    private static bool Product(ScoredFile file) =>
+        string.Equals(file.EngineName, RendlioSheetsCliAdapter.ProductName, StringComparison.Ordinal);
+
+    private static string[] Distinct(IEnumerable<string> values) =>
+        [.. values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    private static string Joined(string[] values) => string.Join(" and ", values);
+
+    /// <summary>Reads one <c>score.json</c> and everything RUBRIC §7 and §8 need beside it.</summary>
+    /// <returns>The file, and whether an error-severity diagnostic was recorded.</returns>
+    private static (ScoredFile? File, bool Errored) Read(
+        RunDocument document,
+        HarnessConfig config,
+        HonestFlaggingPolicy policy,
+        SidecarReader sidecars,
+        TextWriter stderr)
+    {
+        string json = File.ReadAllText(document.Path);
+
+        // HRN010, over the bytes rather than over a record: the document is what a scoreboard reads,
+        // and a score whose verdict does not follow from its own findings must not become a
+        // percentage. The same check `score` makes on each document after it writes it.
+        if (ScoreSchema.Validate(json, document.Id) is { } invalid)
+        {
+            stderr.WriteLine(invalid.Line);
+            return (null, true);
+        }
+
+        if (!ScoreSummary.TryRead(json, out ScoreSummary? summary, out string? unreadable))
+        {
+            // Unreachable past the check above, which proves every field present and typed. Recorded
+            // rather than asserted: a reader that threw here would turn a bad document into a stack
+            // trace in the middle of a tree walk.
+            return (null, Invalid(document.Id, unreadable!, stderr));
+        }
+
+        if (!string.Equals(summary!.CorpusId, document.Id, StringComparison.Ordinal))
+        {
+            return (null, Invalid(
+                document.Id,
+                "it is filed under " + document.Id + " and records corpusId " + summary.CorpusId
+                    + ", so FS-13 §1.2's directory and §3.1's field name two different files",
+                stderr));
+        }
+
+        if (!string.Equals(summary.FontProfile, document.Profile, StringComparison.Ordinal))
+        {
+            return (null, Invalid(
+                document.Id,
+                "it is filed under profile " + document.Profile + " and records "
+                    + summary.FontProfile,
+                stderr));
+        }
+
+        // §2.3: exactly one build is current, and §2.4 step 5 has the scoreboard record which build a
+        // published score used. A document measured against another build cannot be published under
+        // this one's name, so HRN003 — the code for a build that is not the pinned one — fails it.
+        if (config.Oracle.Baseline is { } baseline
+            && new OracleBaseline(summary.Oracle.ExcelBuild, summary.Oracle.Channel) != baseline)
+        {
+            stderr.WriteLine(
+                Hrn.BuildNotPinned(
+                    summary.Oracle.ExcelBuild + "-" + summary.Oracle.Channel,
+                    baseline.Directory).Line);
+            stderr.WriteLine("  " + document.Id + " under " + document.Profile);
+            return (null, true);
+        }
+
+        if (sidecars.Read(document.Id, stderr) is not { } entry)
+        {
+            return (null, true);
+        }
+
+        (IReadOnlyList<string> obligations, IReadOnlyList<string> unknown) =
+            policy.Select(entry.Meta.Features);
+
+        bool errored = false;
+        foreach (string tag in unknown)
+        {
+            HarnessDiagnostic diagnostic = Hrn.UnknownTag(tag, document.Id);
+            stderr.WriteLine(diagnostic.Line);
+            stderr.WriteLine(
+                "  RUBRIC §7's denominator turns on its milestone, and §8 on whether this file's"
+                    + " report had to flag it.");
+            errored |= diagnostic.IsError;
+        }
+
+        if (errored)
+        {
+            return (null, true);
+        }
+
+        string report = Path.Combine(
+            Path.GetDirectoryName(document.Path)!,
+            ICandidateAdapter.ReportFileName);
+
+        return (
+            new ScoredFile(
+                document.Id,
+                entry.Confidential,
+                document.Profile,
+                summary.Engine.Name,
+                summary.Engine.Version,
+                summary.Oracle,
+                summary.RubricVersion,
+                summary.Verdict,
+                entry.Meta.Features,
+
+                // RUBRIC §8 consumed, not recomputed: the pipeline's evaluator over the same three
+                // inputs `score` hands it — the sidecar's tags, the report the run captured, and the
+                // profile. A second implementation of §8's population here would be a second answer
+                // to a question §8 admits only one of.
+                HonestFlagging.Evaluate(
+                    document.Id,
+                    obligations,
+                    File.Exists(report) ? CompatReportFacts.Read(File.ReadAllText(report)) : null,
+                    document.Profile)),
+            false);
+    }
+
+    /// <summary>Writes an HRN010 for a document that cannot become a row of the aggregate.</summary>
+    /// <returns><see langword="true"/>, so a caller reads as "errored".</returns>
+    private static bool Invalid(string id, string reason, TextWriter stderr)
+    {
+        stderr.WriteLine(
+            new HarnessDiagnostic(
+                Hrn.ScoreSchemaInvalid,
+                Hrn.ScoreSchemaInvalid.Format(id, reason)).Line);
+        return true;
+    }
+
+    /// <summary>Composes the document, writes both artefacts and prints the verdict.</summary>
+    private static int Write(
+        string repoRoot,
+        TimeProvider clock,
+        RunPins pins,
+        IReadOnlyList<ScoredFile> scored,
+        HonestFlaggingPolicy policy,
+        string corpusName,
+        TextWriter stdout)
+    {
+        DateTimeOffset now = clock.GetUtcNow().ToUniversalTime();
+        string date = now.ToString(DateFormat, CultureInfo.InvariantCulture);
+        string directory = RepoLocator.Absolute(repoRoot, DirectoryRelativePath);
+
+        BenchmarkAggregate aggregate = BenchmarkAggregation.Compose(
+            OracleRecord.Timestamp(now),
+            new BenchmarkRun(date, Previous(directory, date)),
+            pins.EngineVersion,
+            pins.Oracle,
+            pins.RubricVersion,
+            scored,
+            RendlioSheetsCliAdapter.ProductName,
+            policy.MilestoneOf);
+
+        string json = BenchmarkAggregation.Render(aggregate);
+        string dated = Path.Combine(directory, date + Extension);
+        string latest = Path.Combine(directory, LatestFileName);
+
+        // Through HarnessReports, so FS-13 §1.6's guard sees the whole document before a byte of it
+        // reaches the disk: a confidential id in any row aborts the run under HRN008 rather than
+        // producing a file somebody then has to un-publish. The dated file first — it is the record,
+        // and `latest.json` is a pointer at it.
+        HarnessReports.Write(dated, json);
+        HarnessReports.Write(latest, json);
+
+        ConfidentialIsolation.WriteLines(
+            stdout,
+            [.. Lines(aggregate, scored, corpusName, RepoLocator.Display(repoRoot, dated))]);
+
+        return Program.ExitPass;
+    }
+
+    /// <summary>The verdict a run writes to stdout.</summary>
+    private static List<string> Lines(
+        BenchmarkAggregate aggregate,
+        IReadOnlyList<ScoredFile> scored,
+        string corpusName,
+        string dated)
+    {
+        List<string> lines =
+        [
+            corpusName + ": " + Count(scored.Count) + " aggregated into " + dated + " and "
+                + LatestFileName + " (FS-13 §5.1).",
+        ];
+
+        foreach ((string profile, ProfileAggregate results) in aggregate.Profiles)
+        {
+            lines.Add(
+                "  " + profile + ": " + Count(results.Files) + ", bands A/B/C/D "
+                    + Counts(results.Bands) + ", G1 " + Of(results.G1.Acceptable, results.G1.Denominator)
+                    + " " + Pct(results.G1.Pct) + ", honest flagging "
+                    + Of(results.HonestFlagging.Pass, results.HonestFlagging.Files) + " "
+                    + Pct(results.HonestFlagging.Pct));
+        }
+
+        lines.Add(
+            aggregate.Run.Previous is { } previous
+                ? "prior run: " + previous + " — the two consecutive nightlies an evidence pack asks"
+                    + " for are walkable from these two files."
+                : "prior run: none — this is the first aggregate in " + DirectoryRelativePath + "/.");
+
+        return lines;
+    }
+
+    /// <summary>Whether a file stem is a <see cref="DateFormat"/> date.</summary>
+    private static bool IsDateStem(string stem) =>
+        stem.Length == DateStemLength
+        && DateOnly.TryParseExact(
+            stem,
+            DateFormat,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out _);
+
+    /// <summary>Every <c>score.json</c> under a run tree, in a deterministic order.</summary>
+    /// <remarks>
+    /// <para>The shape is FS-13 §1.2's:
+    /// <c>runs/&lt;engineVersion&gt;/&lt;profile&gt;/&lt;id&gt;/</c>. The middle segment is matched
+    /// against the §2.5 profile names, which is also what keeps the two other things §1.2 puts under
+    /// <c>runs/</c> out — <c>rebaseline/&lt;old&gt;__&lt;new&gt;/</c> has a pair directory where a
+    /// profile would be, and the text-extraction store has a corpus id. A walk that took every
+    /// third-level directory would aggregate a re-baseline review as a score.</para>
+    /// <para>Ordinal at every level, with the profiles in the configuration reader's order, so two
+    /// runs over one tree read the documents in one order and write one document.</para>
+    /// </remarks>
+    private static List<RunDocument> Documents(string runsRoot)
+    {
+        List<RunDocument> documents = [];
+        if (!Directory.Exists(runsRoot))
+        {
+            return documents;
+        }
+
+        foreach (string version in Ordered(runsRoot))
+        {
+            foreach (string profile in HarnessConfigReader.KnownFontProfiles)
+            {
+                string directory = Path.Combine(version, profile);
+                if (!Directory.Exists(directory))
+                {
+                    continue;
+                }
+
+                foreach (string entry in Ordered(directory))
+                {
+                    string path = Path.Combine(entry, ScoreDocument.FileName);
+                    if (File.Exists(path))
+                    {
+                        documents.Add(new RunDocument(
+                            path,
+                            Path.GetFileName(version),
+                            profile,
+                            Path.GetFileName(entry)));
+                    }
+                }
+            }
+        }
+
+        return documents;
+    }
+
+    private static IEnumerable<string> Ordered(string directory) =>
+        Directory.EnumerateDirectories(directory).Order(StringComparer.Ordinal);
+
+    /// <summary>The rubric-signature gate over every document this run would aggregate.</summary>
+    /// <returns>The authority, or null when the run may not produce an aggregate.</returns>
+    private static ScoringAuthority? Authorise(
+        string repoRoot,
+        HarnessConfig config,
+        IReadOnlyList<RunDocument> documents,
+        TextWriter stderr)
+    {
+        RubricDocument.Result rubric = RubricDocument.Version(repoRoot);
+        if (rubric.Version is not { } documentVersion)
+        {
+            stderr.WriteLine("harness export-benchmarks: " + rubric.Failure);
+            return null;
+        }
+
+        RubricSignatureGate.Result gate = RubricSignatureGate.Check(
+            repoRoot,
+            config.Rubric.Version,
+            config.Rubric.SignedDate,
+            documentVersion,
+            [.. documents.Select(document => document.Path)]);
+
+        if (gate.Authority is { } authority)
+        {
+            return authority;
+        }
+
+        stderr.WriteLine(gate.Refusal);
+        return null;
+    }
+
+    private static string Count(int files) =>
+        files == 1 ? "1 file" : files.ToString(CultureInfo.InvariantCulture) + " files";
+
+    private static string Of(int part, int whole) =>
+        part.ToString(CultureInfo.InvariantCulture) + " of "
+            + whole.ToString(CultureInfo.InvariantCulture);
+
+    private static string Counts(BandCounts bands) => string.Join(
+        "/",
+        new[] { bands.A, bands.B, bands.C, bands.D }
+            .Select(count => count.ToString(CultureInfo.InvariantCulture)));
+
+    private static string Pct(double? value) => value is { } pct
+        ? "(" + pct.ToString("0.0", CultureInfo.InvariantCulture) + " %)"
+        : "(no population)";
+
+    /// <summary>
+    /// Resolves a corpus id to its sidecar, reading each one once.
+    /// </summary>
+    /// <remarks>
+    /// Cached because a corpus is scored once per profile: FS-13 §4.2 runs both, so every sidecar
+    /// would otherwise be parsed twice and a file whose sidecar is broken would produce two copies of
+    /// one HRN005.
+    /// </remarks>
+    private sealed class SidecarReader(IReadOnlyList<CorpusEntry> entries, string corpusName)
+    {
+        private readonly Dictionary<string, CorpusSidecar?> read = new(StringComparer.Ordinal);
+
+        internal CorpusSidecar? Read(string id, TextWriter stderr)
+        {
+            if (read.TryGetValue(id, out CorpusSidecar? cached))
+            {
+                return cached;
+            }
+
+            CorpusSidecar? sidecar = Load(id, stderr);
+            read[id] = sidecar;
+            return sidecar;
+        }
+
+        private CorpusSidecar? Load(string id, TextWriter stderr)
+        {
+            CorpusEntry? entry = entries.FirstOrDefault(candidate =>
+                string.Equals(candidate.DirectoryName, id, StringComparison.Ordinal));
+
+            if (entry is null)
+            {
+                // RUBRIC §7's denominator and §8's obligations are both read off the sidecar, so a
+                // scored id the corpus does not hold cannot be aggregated at all — and dropping it
+                // would shorten every percentage by one without saying so.
+                stderr.WriteLine(
+                    Hrn.Sidecar(
+                        id,
+                        "the run tree scores it and '" + corpusName + "' holds no entry of that"
+                            + " name, so its feature tags cannot be read").Line);
+                return null;
+            }
+
+            if (!File.Exists(entry.SidecarPath))
+            {
+                stderr.WriteLine(
+                    Hrn.Sidecar(entry.RelativePath, "no " + CorpusScanner.SidecarFileName).Line);
+                return null;
+            }
+
+            CorpusMetaReader.Result meta = CorpusMetaReader.Read(File.ReadAllText(entry.SidecarPath));
+            if (meta.Meta is not { } sidecar)
+            {
+                stderr.WriteLine(
+                    Hrn.Sidecar(entry.SidecarRelativePath, string.Join("; ", meta.Reasons)).Line);
+                return null;
+            }
+
+            return new CorpusSidecar(sidecar, entry.Tier == CorpusTier.Confidential);
+        }
+    }
+}

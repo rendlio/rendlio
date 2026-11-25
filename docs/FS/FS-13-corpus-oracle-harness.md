@@ -772,6 +772,60 @@ empty baseline the honest starting state rather than a stub.
 3. Per-file rows are published for public-tier files only; confidential files appear solely inside aggregate counts (§1.6).
 4. The marketing-site build (M2) reads `data/benchmarks/` at build time and renders the public fidelity scoreboard, always showing BOTH font profiles side by side (URS ENG-22) plus the Excel build the oracle used.
 
+**Amended 2026-11-22 (RE-655): `export-benchmarks` is the eighth implemented verb, and what the
+sketch of rule 2 becomes when something has to write it.** Four things follow, and the first two are
+fields rule 2 does not name.
+
+*Rule 3's per-file rows are `perFile`, and they are the last member of `ProfileAgg`.* Rule 2's sketch
+has no list of files and rule 3 legislates one, so the field is added where the sketch left the gap
+rather than left to a site build to invent: one row per PUBLIC-tier file — `{id, band, acceptable,
+criticals, majors, minors, g1, honestFlagging}` — ordinal by id, and a confidential file is counted by
+every number above it and named by nothing in it. Appended after `perArea` so rule 2's own order is
+the order it wrote. The rule is enforced twice over: the composer filters the tier, and §1.6's
+isolation guard reads the whole rendered document before a byte of it reaches the disk, so a `CNF-`
+id in any row is `HRN008` and the run stops rather than producing a file somebody has to un-publish.
+
+*The aggregate records its own lineage, in a `run{date, previous}` block after `rubricVersion`.* The
+evidence pack asks for two consecutive clean nightly runs, and consecutiveness is not otherwise a
+property of these files: `date` is the dated file's own stem and `previous` is the stem of the newest
+dated aggregate that was already in `data/benchmarks/` when the run started, so the chain is walkable
+from the tree with no build log. What the block deliberately does **not** carry is a boolean saying
+the run was clean — the predicate that decides that is §4.2's band-regression gate over
+`spec/corpus-baseline.json`, which belongs to `run --nightly`; a field filled from a gate that has not
+run would be an assertion this verb cannot make, and every number a reader judges cleanliness by is in
+the same document anyway.
+
+*`CompetitorAgg` nests its `ProfileAgg` rather than flattening one.* Rule 2 writes that it "adds
+`{name, version}`", which a flattened record satisfies by carrying a second copy of all seven
+`ProfileAgg` members — two declarations of one shape, and a scoreboard that has to read a set of
+measurements twice. The emitted shape is `{name, version, results: ProfileAgg}`: the two added fields
+where rule 2 puts them, over one declaration of the thing they are added to. The array is empty on
+this repository and by construction, per §6's amendment of the same date.
+
+*The canonical form, and the one value that is not a function of the inputs.* Key order is rule 2's
+own, camelCase, both objects keyed in a declared order — `profiles` in the two §2.5 names' order,
+`perArea` in FS-00 §7's thirteen areas, each present even where the run tagged no file in it, because
+a fixed key set is what lets a scoreboard read one shape and an area with no file says so with a null
+percentage rather than by being absent. Percentages are rounded once, in the document, to one
+decimal, away from zero — RUBRIC §10 publishes its own that way (89/97 = 91.8 %) and the evidence pack
+copies these fields rather than recomputing them, so a number rounded twice by two readers would be
+two numbers. A percentage over an empty population is `null` and never 100, the rule the
+`honestFlagging` paragraph above already states, applied to `acceptablePct` and `g1.pct` too. LF, no
+BOM, one trailing newline. Everything else is a pure function of the run tree: `generatedAtUtc` is the
+only reading of a clock anywhere in `tests/Rendlio.Harness.Cli`, it is supplied at the entry point,
+and two exports of one tree differ in that field and nowhere else.
+
+*What it refuses, and why an aggregate is never partial.* Its refusals are `score`'s: §3.1's
+rubric-signature gate is checked before the corpus root is resolved, before the registry is read and
+before a single `score.json` is opened — an aggregate is the scoreboard's own input, so producing one
+is precisely what RUBRIC §12's blank signatures forbid, and a refusal issued after the file had been
+written would be a refusal to *publish*. Past the gate, a run whose tree holds one document that fails
+its own schema check (`HRN010`), one scored id the corpus has no sidecar for (`HRN005`), one tag no
+registry entry declares (`HRN006`) or one score measured against a build that is not the pinned one
+(`HRN003`) writes **no** aggregate at all and exits 1: a percentage is a statement about a population,
+and one silently short by a file is worse than none. A run tree holding no `score.json` is exit 2 —
+nothing was aggregated, and a run that judged nothing never exits 0.
+
 ---
 
 ## 6. Competitor benchmark runs
@@ -956,6 +1010,21 @@ this verb ever said — hiding the refusal that is the point. That refusal is it
 because the manifest pins nothing (`OPEN-6`) and no competitor adapter is implemented; both halves
 are §6's amendment of the same date.
 
+**Amended 2026-11-22 (RE-655): `export-benchmarks` is the eighth implemented verb, and it is the one
+that reads a run rather than making one.** It walks `runs/<engineVersion>/<profile>/<id>/` for the
+`score.json` and `report.json` §1.2 names there, reads each entry's `meta.yaml` for the feature tags
+RUBRIC §7's denominator and §8's obligations are computed from, and writes §5.1's two artefacts. It
+renders nothing, scores nothing and re-judges nothing: every band is read off a document the same
+`HRN010` self-check `score` applies has just accepted, and every honest-flagging verdict comes from
+the pipeline's own evaluator over the same three inputs `score` hands it, so §5's aggregate and
+`score`'s own verdict cannot disagree. Its options are §7's row and nothing more — the two global ones
+resolve the corpus and the repo, and the run tree comes from `paths.runs` — and **its refusals are
+`score`'s**: §3.1's rubric-signature gate is checked first, before the corpus and before a document is
+opened, so on this repository the verb's whole answer is that refusal. The one thing it does that no
+other verb in this table does is read a clock: §5.1 names the file by date and §5.2 gives it a
+`generatedAtUtc`, and neither is carried by any input. It is taken at the entry point and nowhere
+else, and §5's amendment of the same date states the rest of the canonical form.
+
 ---
 
 ## Feature registry entries
@@ -1005,9 +1074,11 @@ Harness diagnostics use the `HRN` namespace, deliberately outside the engine `W1
 
 ## Fixtures
 
-Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Seven rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair, `harness-baseline-gate` is a prepared baseline, waiver list and score set for §4.2's comparison, and the four `harness-honesty-*` rows are the amendment below's.
+Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Eight rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair, `harness-baseline-gate` is a prepared baseline, waiver list and score set for §4.2's comparison, the four `harness-honesty-*` rows are the amendment below's, and `harness-worked-example` is the second amendment's.
 
 **Amended 2026-11-22 (RE-640): the inputs are prepared *documents*, and four rows read documents that are not PDFs.** The sentence above is written against §3's diff pipeline, whose two inputs are two PDFs. RUBRIC §8's honest-flagging test — which `score` runs beside step 6, per §3.1's amendment of the same date — reads a corpus file's `meta.yaml` and the compat report its run produced, and neither is a PDF; so the four `harness-honesty-*` rows hold a prepared `meta.yaml`, a prepared `report.json` and an `expected.honesty.json` fragment, with no pair and no `score.json` fragment. `harness-meta-invalid` and `harness-rebaseline-drift` were already rows of that kind, holding a corpus tree and two oracle trees. What is unchanged is the rule the parenthesis exists for and which every row obeys: **the inputs are prepared artefacts and never workbooks** — a workbook here would have to be rendered to become an input, which is the engine, not the harness.
+
+**Amended 2026-11-22 (RE-655): one row's inputs are `score.json` documents.** §5's export measures nothing: its input is what step 6 already wrote, so the prepared artefact for a row about it is a `score.json` — three of them, for one sidecar, because RUBRIC §10 grades one file in three worlds. That the *expectation* of such a row is an aggregate rather than a score is why its fragment is named `expected.benchmarks.json`: a fragment named after the wrong document would be read by the wrong suite, which is the rule `harness-rebaseline-drift`'s `expected.review.json` already states.
 
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
@@ -1028,6 +1099,7 @@ Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserv
 | harness-honesty-rendered | RUBRIC §8's excluded status | The entry is present with `status: rendered` → HRN012; naming the id is not flagging it |
 | harness-honesty-substitution | RUBRIC §8's `ofl-only` clause | A family in `fonts.missing` with no `fonts.substitutions` row → HRN012, on a file whose tag arm passes |
 | harness-baseline-gate | §4.2's gate arithmetic over a prepared baseline, waiver list and score set | Six measured rows: a multi-letter worsening and a new CRITICAL at band D are regressions, one of them waived and one released by an expired waiver (HRN019); a rubric bump reads as no baseline; the improvement is written through and the regressions are not |
+| harness-worked-example | RUBRIC §10's worked example end to end | Three prepared `score.json` documents for one sidecar — §10's verdict row → band B and acceptable at the ≤ 2 MAJOR limit, counterfactual 1's numeric token → band D, counterfactual 2's third MAJOR → band C — each aggregated by §5's export; and §10's own G1 cardinals (120 files, denominator 97, 89 acceptable, 91.8 %, the other 23 all passing §8) |
 
 ## Traceability
 
@@ -1074,3 +1146,4 @@ Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserv
 | OPEN-29 | **What "the scope of the release under test" is, for any release other than M1.** RUBRIC §8 selects *O(f)* by "the tags in *T(f)* whose milestone is beyond the scope of the release under test, or OUT", and the rubric defines that scope exactly once: §7.1's "committed M1 scope (every tag's milestone in `spec/features.yaml` is M1)". So at M1 the set is decided and at every later release it is not — and the value is a pin (`release` in `spec/harness-config.yaml`, §1.2), so the day it moves the whole corpus's obligations move with it. **Documented fallback, implemented:** FS-00 §7's token order (`M1 | M1S | M2 | M4 | M5 | M6 | OUT`) is read as the progression it is written as — a release's scope is every milestone at or before it, and `OUT` is in no release's scope ever. That reproduces §7.1 word for word at M1 (scope = {M1}, so *O(f)* = M1S, M2, M4, M5, M6, OUT) and is corroborated at M4 by §1.7's own row, which extends the coverage rule "to all M1S + M4 feature IDs" — ids a milestone can only be asked to cover once it commits to them. `release: OUT` is refused by the config reader rather than interpreted: OUT names content that is out of scope forever, and RUBRIC §8 puts it beyond every release, which a release equal to it could not be. | Decide with the rubric's signatories, at the revision §11.3 already schedules, or at the first gate that is not G1 — whichever comes first, and the second is the one with a deadline: the pin cannot move to M4 on this front's reading of a sentence RUBRIC did not write. Two questions in one row. Whether a release's scope really is every earlier milestone — M2 is the awkward one, because §1.7's M4 row names M1S and M4 and not M2, and M2's ids are launch-surface features (FS-00 §7) rather than rendering ones, so a corpus file tagged only M2 is a case nobody has met yet. And whether "beyond" should be read off an order at all, rather than off an explicit per-release scope list the rubric states — which is the shape that cannot go wrong by re-ordering a vocabulary, at the cost of a rubric edit per release. Evidence to bring: the tag histogram of the corpus at the time (`harness coverage --report`), which says how many files each reading would move. |
 | OPEN-30 | **How a reader of a compat report establishes that a font was substituted** — RUBRIC §8's `ofl-only` clause, and the slot FS-13's `HRN012` gives it. §8 says "every substituted font must additionally appear in `fonts.substitutions`" and §2.5 says "absence is an honest-flagging failure"; neither says what the *presence* is measured against, and the harness has no independent list of the families a workbook requested. Nor does the Warning-codes table have a place to put the answer: `HRN012`'s template is "Honest-flagging failure: {featureId} not reported in compat report of {id}", and an undeclared substitution has no feature id. **Documented fallback, implemented:** every family in `fonts.missing` must appear as a `requested` in `fonts.substitutions`, compared ordinally, and a family on one list and not the other takes `HRN012` with the slot carrying `fonts.substitutions[requested=<family>]` — the record that is absent, named rather than paraphrased. The basis is FS-06 §1's own reporting contract: a family reaches `fonts.missing` only when the conversion "resolved it only by step 5/6", which is a resolution whose `UsedFamily != Requested.Family`, and that same sentence requires such a resolution to append a `fonts.substitutions` row. Ordinal rather than FS-06 §3's case-insensitive family match, because both lists come out of one engine's one resolution record: a case difference between them is the engine disagreeing with itself, not a lookup this side may smooth over. **What the fallback cannot see is the point of the row:** a substitution that left no trace in the report at all is invisible to every reader of that report, so the clause is enforced against what the report admits and not against what the workbook asked for. | Decide with the rubric's signatories and the FS-06 front together, at the first `ofl-only` corpus run that produces a substitution — which needs the rig, the profile materialised against its lock (§2.5) and at least one corpus file requesting a Microsoft family. Two shapes to weigh. Give the harness the requested-family list independently, by loading the workbook through `Rendlio.Ooxml` in the probe mode §3 step 4 already uses, and compare that against `fonts.substitutions` — which makes the clause enforceable against the file rather than against the report, at the cost of a second font-resolution rule living in the harness. Or state in RUBRIC §8 that the clause is a consistency check on the report, which is what the fallback implements, and say so plainly. Whichever is chosen, this table needs a template `HRN012` can carry an undeclared substitution in, or a code of its own — the current slot is named `{featureId}` and is being handed a record path. |
 | OPEN-31 | **Whether §4.2 rule 3's "or any new CRITICAL" is an independent disjunct or an example of a band letter worsening.** The two readings differ for exactly one shape: a file already at band D whose CRITICAL count rises while its letter does not. For every other file a first CRITICAL *is* a move to D, so RUBRIC §6's letter rule already catches it and the clause adds nothing. The documents do not agree on their face. RUBRIC §6's own regression sentence is about letters and letters only — "any file whose band letter worsens (A→B, B→C, C→D, or any step spanning more than one letter)" — while §4.2 rule 3 quotes that sentence and substitutes four words for the last clause, which under the letters-only reading are inert. RUBRIC fixes the bands and §4.2 fixes the gating procedure (§6 says so), so the four words are procedure and ought not to be inert. **Documented fallback, implemented:** the independent-disjunct reading — a rise in the CRITICAL count is a regression at equal band — which is why `spec/corpus-baseline.json` records `criticals` beside `band` and why `HRN017` prints both on both sides. **Rule 4's ratchet is read symmetrically with it**, which §4.2 does not state either and which this row therefore also carries: a CRITICAL count that *falls* at an equal letter is an improvement and is written through. It has to be, or the fall is never recorded and a later rise back to the old count is invisible — the strict reading would fire once and never again. The two halves stand or fall together, so a ruling that drops the disjunct drops this clause with it. Chosen in that direction because the failure modes are not symmetric: a gate that reports a regression nobody meant costs a conversation, and one that misses a second CRITICAL on a file already known to be broken hides a real fidelity loss behind a letter that could not get worse. Pinned by `NightlyGateTests` and by §Fixtures' `harness-baseline-gate`, so a ruling the other way is one assertion and one fixture row rather than an excavation. | Put it to the rubric's signatories with §4.2, at or before the first signed nightly — it needs no rig, no corpus and no measurement, only a ruling, and until a band-D file exists the two readings agree on every row a run can produce. Two settlements are available and each is one edit. Amend RUBRIC §6's regression sentence to name the CRITICAL count, which makes the disjunct the rubric's and this row's fallback its implementation; or amend §4.2 rule 3 to drop the four words, which makes the letters the whole test and takes `criticals` out of the baseline schema. Whichever is chosen, the other document moves in the same change. |
+| OPEN-32 | **Which engine version's runs §5 aggregates, when the run tree holds more than one.** §1.2 keys `runs/` on `<engineVersion>/<profile>/<id>/`, so two runs of two builds coexist in one tree by design — a developer re-scoring after a change has exactly that tree — while §5.2 gives the aggregate one `engine{version}` and §5.1 says only "all `score.json` files". Nothing in §5 chooses, and every candidate choice is wrong in a way somebody would not notice: taking the newest publishes a partial run whenever the newer build scored fewer files than the older, taking the union attributes one build's bands to another under a single version string, and taking the one with the most files makes the published figure depend on which run happened to finish. **Documented fallback, implemented (RE-655):** a tree holding two versions of the engine under test is refused with §4.2's exit 2, naming both, and the operator aggregates a tree holding one run — the fail-closed direction, since the failure the other three share is a published benchmark figure that cannot be reproduced from any single run, which is the one property RUBRIC §1.3 asks of a cited result. A tree holding **no** score for the engine under test is refused the same way: §5.2's `engine.version` would have nothing to name. Competitor rows are exempt from the count by construction — §6 rule 3 makes a competitor's version its *pin*, so every row of one benchmark carries one value and a drift from the build that answered is `HRN009`. | Decide with the nightly front, when `run --nightly` lands: that job produces exactly one tree per run, so the shape of the answer is probably a workflow rule ("aggregate the tree this run wrote") rather than a selection rule inside the verb — in which case this row closes by stating that in §5.1 and the refusal becomes the guard for a tree assembled by hand. If instead the verb is expected to choose, the choice needs a `--version` on §7's row for `export-benchmarks`, which is an edit to that table, and §5.2 needs a sentence about what a partial run publishes. Evidence: `ExportBenchmarksRun.Pins` and `ExportBenchmarksVerbTests.A_run_tree_holding_two_engine_versions_is_refused`. |

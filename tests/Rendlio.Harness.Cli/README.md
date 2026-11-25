@@ -9,6 +9,7 @@ dotnet run --project tests/Rendlio.Harness.Cli -- intake --report intake.json
 dotnet run --project tests/Rendlio.Harness.Cli -- coverage --report coverage.json
 dotnet run --project tests/Rendlio.Harness.Cli -- oracle-export
 dotnet run --project tests/Rendlio.Harness.Cli -- rebaseline --old 16.0.19029.20144-MEC --new 16.0.20228.20190-MEC
+dotnet run --project tests/Rendlio.Harness.Cli -- export-benchmarks
 dotnet run --project tests/Rendlio.Harness.Cli -- --help
 ```
 
@@ -110,9 +111,10 @@ one definition of where a baseline lives.
 ### Determinism
 
 Not under `src/`, so the `RENDLIO001`–`005` analyzers do not see this project. It behaves as if they
-did: no network, no `Process.Start`, no randomness, and — outside the one carve-out FS-13 §4 forces
-and §14 states — no clock. **The `Process.Start` half is still literally true of this
-assembly's own source after RE-1047**, and it is the reason the FS-13 §3 pipeline is a library
+did: no network, no `Process.Start`, no randomness, and — outside the carve-outs FS-13 §4 forces and
+§14 states, and the one reading §5's export needs — no clock. **The `Process.Start` half is still
+literally true of this assembly's own source after RE-1047**, and it is the reason the FS-13 §3
+pipeline is a library
 rather than part of this project: §3 step 1 calls the Rendlio Sheets CLI "the surface under test",
 which is a process by construction, and the seam that crosses this line is §6.2's
 `ICandidateAdapter`. A verb gets a candidate render by handing an adapter to `DiffPipeline`. **Never
@@ -124,18 +126,29 @@ The one quantity a *scoring* run needs a date for is `referenceDate` in `spec/ha
 which is data; no report this tool writes carries a timestamp, so yesterday's can be diffed against
 today's.
 
-**Two clocks, and both are named.** The first is inside the guarded parse: `ResourceGovernor`
+**Three clocks, and all three are named.** The first is inside the guarded parse: `ResourceGovernor`
 measures FS-12 §8's wall-clock deadline, which is one of the default limits `intake`'s screen runs
 under. It is the engine's clock, it can produce a verdict, and when it does the verdict is recorded
 like any other — a `W8109` limit trip — rather than silently. The second is `harness run`'s, added
 by RE-650, and it is this project's own: FS-13 §4.1 budgets the smoke set in wall-clock minutes and
 §4.2 gives a waiver an expiry date, and neither can be data. §14 states the carve-out, what it costs
-and what it does not touch; every other verb remains a pure function of committed inputs.
+and what it does not touch. The third is `harness export-benchmarks`'s, which the paragraph below
+fences; every other verb remains a pure function of committed inputs.
+
+**The export's clock is `Program.ExportBenchmarks`, and it is one line.** FS-13 §5.1
+names the aggregate by date and §5.2 gives it a `generatedAtUtc`; no input to a run carries either,
+so there is nothing to derive them from and the choice is between reading a clock and not writing
+the fields the FS asks for. `TimeProvider.System` is handed to `ExportBenchmarksRun.Execute` at that
+one call site — every other value in the document is a pure function of the run tree, a suite drives
+the whole verb on a fixed instant, and two exports of one tree differ in that field and nowhere else
+(`ExportBenchmarksVerbTests.Only_the_timestamp_differs_between_two_instants`). Keep it there: a
+`DateTimeOffset.UtcNow` reached for inside the arithmetic would make the aggregate untestable byte
+for byte, which is the property this fence exists to keep.
+
 
 ## 2. Verbs
 
-All nine verbs of FS-13 §7 parse and route. Eight are implemented; the other one exits `2` naming
-itself and its FS section.
+All nine verbs of FS-13 §7 parse, route and are implemented.
 
 | Verb | Status |
 |---|---|
@@ -147,18 +160,20 @@ itself and its FS section.
 | `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
 | `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§14 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
-| `harness export-benchmarks` | routes, exit 2 |
+| `harness export-benchmarks` | implemented — and refuses a run tree while RUBRIC §12 is unsigned (§12 below) |
 
-Four of the eight answer a refusal today and that is not the same as being unimplemented: they
+Five of the nine answer a refusal today and that is not the same as being unimplemented: they
 parse, route and carry their FS section out to the end, and what stops them is a rule rather than a
-gap — RUBRIC §12's blank signatures for `rebaseline`, `score` and both modes of `run`, FS-13
-`OPEN-6`'s undecided competitor list for `competitors`. The verb in the bottom row has no
-implementation at all.
+gap — RUBRIC §12's blank signatures for `rebaseline`, `score`, both modes of `run` and
+`export-benchmarks`, FS-13 `OPEN-6`'s undecided competitor list for `competitors`.
 
-**Why the unimplemented one routes rather than not existing.** The grammar is the contract a
-workflow and an operator's muscle memory are written against, and it is settled in FS-13 §7. A
-dispatcher grown a verb at a time spends the whole of M1 answering `harness rebaseline` with
-"unknown verb", which reads exactly like a typo and sends the reader looking for one.
+**Why a verb routed before it was implemented.** The grammar is the contract a workflow and an
+operator's muscle memory are written against, and FS-13 §7 settled it ahead of the implementations
+it describes — so a verb whose work had not landed still parsed, routed and exited `2` naming itself
+and its FS section, rather than answering "unknown verb", which reads exactly like a typo and sends
+the reader looking for one. Every verb in the table above is implemented as of this change, and §7
+admits a tenth "only by an edit to this table in the change that implements it", so the case does
+not recur — but the `Status` column is read against a per-verb flag that still carries it.
 
 **`run` is the only verb with two mutually exclusive modes**, and the parser enforces the count from
 the grammar table rather than from a branch of its own (`Verb.ExactlyOneOf`). A line giving neither
@@ -776,7 +791,54 @@ take:
 7. **Publication stays fenced until 1 is done.** The aggregate's competitor block is empty in
    anything committed or published while `OPEN-6` is open.
 
-## 12. `spec/harness-config.yaml`
+## 12. `harness export-benchmarks` — FS-13 §5, §7
+
+Walks `paths.runs` for the `runs/<engineVersion>/<profile>/<id>/score.json` documents `score` wrote,
+reads the `report.json` §1.2 puts beside each and the `meta.yaml` of each entry, and writes §5.1's
+two artefacts into `data/benchmarks/`: `<yyyy-MM-dd>.json` and a byte-identical `latest.json`.
+`data/benchmarks/schema.md` is the document's field list; this section is the choices FS-13 delegates.
+
+**It measures nothing, and it re-judges nothing.** Every band and every acceptance is read off a
+document `ScoreSchema` has just held to RUBRIC §6 and §5 over its own findings — the same `HRN010`
+self-check `score` applies after it writes one — and every RUBRIC §8 verdict comes from
+`HonestFlagging` in `tests/Rendlio.Harness.Pipeline`, over the same three inputs `score` hands it.
+That is why §5's aggregate and `score`'s own stdout cannot disagree: there is one evaluator, and this
+verb consumes it. What this file adds is arithmetic, and there is not one threshold in it.
+
+**Its refusals are `score`'s, plus one of its own.** The rubric-signature gate runs before the corpus
+root is resolved, before the registry is read and before a document is opened — an aggregate is the
+public scoreboard's own input, so producing one is exactly what RUBRIC §12's blank signatures forbid,
+and a refusal issued after the file had been written would be a refusal to *publish*. So on this
+repository the verb's whole answer is that refusal, which is what its tests assert. The one thing
+ahead of the gate is the tree walk, because the gate's own question is which documents the run would
+read — and an empty run tree has a better answer of its own (exit 2, naming `paths.runs`).
+
+**Nothing is written unless everything reads.** One `score.json` that fails its own schema check
+(`HRN010`), one scored id the corpus has no sidecar for (`HRN005`), one tag no registry entry
+declares (`HRN006`) or one score measured against a build that is not the pinned one (`HRN003`) and
+the export writes *no* aggregate and exits 1. A percentage is a statement about a population, and one
+silently short by a file is worse than none — so the diagnostics are collected over the whole tree,
+every one of them, and the write happens only if none is error severity.
+
+**A tree holding two engine versions is refused, and that is `OPEN-31`.** §1.2 keys `runs/` on the
+engine version, so two runs coexist there by design, while §5.2 gives the aggregate one
+`engine{version}`. Every way of choosing is wrong in a way nobody would notice — newest publishes a
+partial run, union attributes one build's bands to another — so the verb names both and exits 2. Two
+things are exempt from that count for reasons of their own: a competitor's rows carry its *pin*
+(§6 rule 3), and the tree's other two tenants are skipped by shape — `runs/rebaseline/…` and the
+text-extraction store have no §2.5 profile where a profile goes, and a walk that took every
+third-level directory would aggregate a review report as a score.
+
+**FS-13 §1.6, twice over.** `perFile` is public-tier only, and every rendered document goes through
+`HarnessReports.Write`, so a `CNF-` id anywhere in the bytes aborts the run under `HRN008` before a
+byte reaches the disk. The composer's filter is the rule; the guard is what makes it not depend on
+the composer being right.
+
+**The date.** See "Determinism" in §1: `generatedAtUtc` and the dated file's stem are the one clock in
+this assembly, taken at the entry point, and everything else in the document is a pure function of
+the run tree.
+
+## 13. `spec/harness-config.yaml`
 
 The pins a run may not choose for itself: the §2.3 oracle build and channel, the §2.5 font profiles,
 the §1.2 paths, the `--reference-date` candidate renders are anchored to, the `release` RUBRIC §8's
@@ -799,7 +861,7 @@ signature rows and no scoring output may exist before the signatures.
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
 The corpus containers are reached with the nightly workflow's federated OIDC identity.
 
-## 13. Fixtures
+## 14. Fixtures
 
 `spec/fixtures/HARNESS/harness-meta-invalid` is FS-13's §Fixtures row 11: a broken sidecar, `HRN005`,
 run fails. The fixture directory *is* a corpus root, so the whole fixture is one invocation. Its
@@ -811,12 +873,21 @@ reader, the registry loader and the evaluator at once. Each holds a prepared `me
 prepared `report.json` and no pair: §8 measures a report against a file's tags and never looks at a
 render. `spec/fixtures/HARNESS/README.md` §5 is their contract.
 
+`harness-worked-example` (§Fixtures row 17) is RUBRIC §10's, and it is asserted here for the same
+reason — `Rubric10WorkedExampleTests` drives the real `export-benchmarks` over it. It holds three
+prepared `score.json` documents for one sidecar, because §10 grades one file in three worlds, and an
+`expected.benchmarks.json` rather than an `expected.score.json`: what it expects is an aggregate.
+`spec/fixtures/HARNESS/README.md` §6 is its contract. The fixture ids are spelled in that suite
+rather than reached for across a project reference, the way the honesty rows' are — this project does
+not reference `tests/Rendlio.Harness`, and `HarnessFixtureManifestTests` is what holds the tree to
+FS-13 §Fixtures' table.
+
 `spec/fixtures/HARNESS/` is exempt from `tools/gen-features`' fixture checks by design
 (`tools/gen-features/README.md` §"HARNESS"): its inputs are prepared artefacts rather than workbooks.
 Do not add a required-files rule for the tree — `gen-features` has a test asserting an empty
 directory under it validates clean.
 
-## 14. `harness run` — FS-13 §4.1, §4.2, §7
+## 15. `harness run` — FS-13 §4.1, §4.2, §7
 
 FS-13 §4's two CI gates, as one verb with two mutually exclusive modes.
 
@@ -940,7 +1011,7 @@ baseline nor the marker, and says so in one line. That is the intended answer. `
 additionally refuses a corpus in which no entry carries `smoke: true`: a gate that measured nothing
 must never come back green.
 
-## 15. Definition of done for a change here
+## 16. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

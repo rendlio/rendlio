@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the two
-/// that are not implemented say so under exit 2, and no invocation that judged nothing exits 0.
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse, route and are
+/// implemented, and no invocation that judged nothing exits 0.
 /// </summary>
 public sealed class UsageTests
 {
@@ -41,13 +41,6 @@ public sealed class UsageTests
             return data;
         }
     }
-
-    /// <summary>The §7 verbs no build carries out yet, with a satisfying command line each.</summary>
-    public static TheoryData<string, string[]> UnimplementedVerbs =>
-        new()
-        {
-            { "export-benchmarks", ["export-benchmarks"] },
-        };
 
     [Fact]
     public void The_verb_table_is_exactly_the_nine_verbs_fs13_names()
@@ -97,35 +90,40 @@ public sealed class UsageTests
                 + "verb', which reads exactly like a typo and sends the reader looking for one.");
     }
 
-    [Theory]
-    [MemberData(nameof(UnimplementedVerbs))]
-    public void An_unimplemented_verb_parses_routes_and_exits_two(string verb, string[] args)
-    {
-        ToolRun run = TestCorpus.Run([.. args, "--repo-root", TestCorpus.RepoRoot]);
-
-        // 2, not 1: FS-13 §4.2's gate failure means the corpus said no, and nothing here asked it.
-        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
-        run.Stderr.ShouldContain("harness " + verb + ": not implemented in this build");
-        run.Stdout.ShouldBeEmpty("a verb that did nothing must not write a verdict");
-    }
-
     [Fact]
-    public void Eight_verbs_are_implemented_in_this_build()
+    public void Nine_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which eight is the fact a reader wants, and a count would stay
+        // Named rather than counted: which nine is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
         // that flipping `Implemented` is a diff a reviewer sees.
         //
-        // `competitors` is implemented in the sense the other seven are — it parses, routes, and
+        // `competitors` is implemented in the sense the other eight are — it parses, routes, and
         // carries FS-13 §6 out to the end. What it will not do while tools/competitors.lock.json
         // pins nothing is run a competitor, and that refusal is the verb working (FS-13 OPEN-6);
         // CompetitorVerbTests holds both halves. `run` is the same shape against RUBRIC §12's blank
-        // signatures, through the scoring legs it is made of — RunVerbTests holds both of its.
+        // signatures, through the scoring legs it is made of — RunVerbTests holds both of its — and
+        // `export-benchmarks` is that shape one section over: it carries FS-13 §5 out to the end and
+        // refuses a run tree while §12 is unsigned, which ExportBenchmarksVerbTests holds both
+        // halves of.
+        //
+        // Every row of the table is `Implemented` as of this change, and this row is what says so.
+        // There is no companion list of unimplemented verbs to cross-check it against any more, and
+        // none is needed: FS-13 §7 settles the grammar and lets a verb enter its table "only by an
+        // edit to this table in the change that implements it", so a tenth verb arrives already
+        // implemented and `Implemented: false` cannot recur without that FS edit. The table itself
+        // is pinned by The_verb_table_is_exactly_the_nine_verbs_fs13_names above.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
             .ShouldBe(
                 [
-                    "validate", "intake", "coverage", "oracle-export", "rebaseline", "score", "run",
+                    "validate",
+                    "intake",
+                    "coverage",
+                    "oracle-export",
+                    "rebaseline",
+                    "score",
+                    "run",
                     "competitors",
+                    "export-benchmarks",
                 ],
                 ignoreOrder: false);
     }
@@ -139,8 +137,12 @@ public sealed class UsageTests
         // document saying it exits 2, which is worse than silence: it reads as a decision.
         //
         // Both halves are read back. The rows, because a verb missing from the table is a verb an
-        // operator does not know exists; and the two cardinals of the sentence above it, because a
-        // number in prose has nothing behind it unless something counts the thing it claims.
+        // operator does not know exists; and the cardinal of the sentence above it, because a number
+        // in prose has nothing behind it unless something counts the thing it claims. One cardinal
+        // rather than the three that sentence carried while a verb was still unimplemented: it now
+        // states a single count and claims implementation of all of them, so what is left to check
+        // is that the count is the table's length and that every row agrees — which the loop above
+        // does, row by row, against `Verbs.All`.
         // §2 alone: §11's runbook has a table of `harness competitors` invocations whose rows begin
         // the same way, and a sweep of the whole file reads three of them as verbs.
         string readme = Section(
@@ -175,16 +177,15 @@ public sealed class UsageTests
 
         int implemented = rows.Count(row => row.Status.StartsWith("implemented", StringComparison.Ordinal));
         Match stated = new Regex(
-            @"All (?<all>[A-Za-z]+) verbs of FS-13 §7 parse and route\. (?<done>[A-Za-z]+) are"
-                + @" implemented; the other (?<routed>[A-Za-z]+) exits? `2`",
+            @"All (?<all>[A-Za-z]+) verbs of FS-13 §7 parse, route and are implemented",
             RegexOptions.None)
             .Match(readme);
 
         stated.Success.ShouldBeTrue(
             "README §2 no longer states its counts in the form this row reads them back");
 
-        // Case-insensitively, because one of the three words starts a sentence and the other two do
-        // not; which of them is capitalised is the prose's business and not this row's.
+        // Case-insensitively: whether the cardinal is capitalised is the prose's business and not
+        // this row's.
         static void Same(Match match, string group, string expected) =>
             string.Equals(match.Groups[group].Value, expected, StringComparison.OrdinalIgnoreCase)
                 .ShouldBeTrue(
@@ -192,8 +193,9 @@ public sealed class UsageTests
                         + " has '" + expected + "'");
 
         Same(stated, "all", Cardinals[rows.Length]);
-        Same(stated, "done", Cardinals[implemented]);
-        Same(stated, "routed", Cardinals[rows.Length - implemented]);
+        implemented.ShouldBe(
+            rows.Length,
+            "README §2's sentence says every verb of FS-13 §7 is implemented; its own table does not");
     }
 
     /// <summary>One markdown section of a document: its heading, down to the next one of any level.</summary>
@@ -209,21 +211,6 @@ public sealed class UsageTests
         int end = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
 
         return end < 0 ? document[start..] : document[start..end];
-    }
-
-    [Fact]
-    public void Every_verb_is_either_implemented_or_routed_and_never_both_lists()
-    {
-        // Self-check for the pair above: UnimplementedVerbs is hand-written theory data, so a verb
-        // that gained an implementation without leaving that list would be asserted to exit 2 while
-        // doing its job — and one dropped from both lists would be asserted nowhere at all.
-        string[] routed = [.. UnimplementedVerbs.Select(row => (string)row[0]).Distinct(StringComparer.Ordinal)];
-        string[] implemented = [.. Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)];
-
-        routed.Intersect(implemented, StringComparer.Ordinal).ShouldBeEmpty();
-        routed.Concat(implemented).Order(StringComparer.Ordinal).ShouldBe(
-            [.. Fs13VerbOrder.Order(StringComparer.Ordinal)],
-            ignoreOrder: false);
     }
 
     [Fact]

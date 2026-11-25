@@ -107,6 +107,17 @@ internal static class HarnessPairs
     /// </remarks>
     internal const string BaselineGate = "harness-baseline-gate";
 
+    /// <summary>FS-13 §Fixtures row 18 — RUBRIC §10's worked example, end to end.</summary>
+    /// <remarks>
+    /// The eighth row that is not a pair, and the first whose prepared inputs are <c>score.json</c>
+    /// documents: FS-13 §5's export measures nothing, so what stands in for a render here is what
+    /// step 6 already wrote. Three of them, for one sidecar, because RUBRIC §10 grades one file in
+    /// three worlds. Asserted in <c>tests/Rendlio.Harness.Cli.Tests/Rubric10WorkedExampleTests.cs</c>,
+    /// which is the assembly that can drive the verb; named here for <see cref="MetaInvalid"/>'s
+    /// reason, so the table's rows are pinned from one list.
+    /// </remarks>
+    internal const string WorkedExample = "harness-worked-example";
+
     /// <summary>The fixture area these all live under.</summary>
     internal const string Area = "HARNESS";
 
@@ -134,6 +145,25 @@ internal static class HarnessPairs
 
     /// <summary>The expected RUBRIC §8 outcome beside a honesty row's two documents.</summary>
     internal const string HonestyFragmentFileName = "expected.honesty.json";
+
+    /// <summary>
+    /// The expected fragment beside FS-13 §Fixtures row 18's three score documents. Not
+    /// <see cref="FragmentFileName"/>: what that row expects is an <em>aggregate</em>, and a
+    /// fragment named after the wrong document would be read by the wrong suite — the rule
+    /// <see cref="RebaselineFragmentFileName"/> already states.
+    /// </summary>
+    internal const string BenchmarksFragmentFileName = "expected.benchmarks.json";
+
+    /// <summary>
+    /// The three prepared <c>score.json</c> documents of FS-13 §Fixtures row 18, in RUBRIC §10's
+    /// order: its verdict row, then its two counterfactuals.
+    /// </summary>
+    internal static IReadOnlyList<string> WorkedExampleScores { get; } =
+    [
+        "base.score.json",
+        "counterfactual-1.score.json",
+        "counterfactual-2.score.json",
+    ];
 
     /// <summary>Media-box width, points.</summary>
     internal const double PageWidthPt = 612.0;
@@ -229,11 +259,11 @@ internal static class HarnessPairs
     ];
 
     /// <summary>
-    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the seven rows
+    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the eight rows
     /// that are not pairs.
     /// </summary>
     internal static IReadOnlyList<string> AllRows { get; } =
-        [.. All, MetaInvalid, RebaselineDrift, .. Honesty, BaselineGate];
+        [.. All, MetaInvalid, RebaselineDrift, .. Honesty, BaselineGate, WorkedExample];
 
     /// <summary>The mean of the stripe field: 50 % coverage of black on white.</summary>
     internal static MinimalPdfColour StripeFieldMean { get; } = new(128, 128, 128);

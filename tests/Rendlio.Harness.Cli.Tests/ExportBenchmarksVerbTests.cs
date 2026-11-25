@@ -1,0 +1,641 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// FS-13 §7's <c>harness export-benchmarks</c>: the rubric-signature gate in front of it, §5.2's
+/// document behind it, and the §1.6 rule about whose ids may appear in one.
+/// </summary>
+/// <remarks>
+/// <para><strong>Nothing here produces an aggregate over a corpus file.</strong> The refusal rows run
+/// against the committed configuration, whose <c>rubric.signedDate</c> is null, and prove that the
+/// refusal is what a real invocation gets. Every other row runs against a synthetic repository whose
+/// attestation is true of its own temp directory and of nothing else — the arrangement
+/// <c>ScoreVerbTests</c> uses, and for the same reason: it is the only view of the export that exists
+/// while RUBRIC §12 carries three blank signature rows.</para>
+/// <para>RUBRIC §10's own worked example is <see cref="Rubric10WorkedExampleTests"/>. This suite is
+/// the verb's mechanics: what it writes, what it refuses, and what it may not name.</para>
+/// </remarks>
+public sealed class ExportBenchmarksVerbTests
+{
+    private const string Profile = SyntheticRepo.DefaultProfile;
+    private const string Tag = "F-NUM-locale";
+
+    /// <summary>The instant most rows are told the export ran at.</summary>
+    private static readonly DateTimeOffset Now = new(2026, 9, 9, 2, 45, 0, TimeSpan.Zero);
+
+    /// <summary><see cref="Now"/>'s date, which names the dated artefact.</summary>
+    private const string Today = "2026-09-09";
+
+    [Fact]
+    public void The_verb_refuses_a_run_tree_while_the_rubric_is_unsigned()
+    {
+        // The committed spec/harness-config.yaml records signedDate: null, so this is the answer a
+        // real invocation gets — and it is checked before the corpus root, before the registry and
+        // before a document is opened, which is why a machine with no corpus checkout still sees it.
+        // The one thing ahead of it is the tree walk, whose own question is which documents the run
+        // would read; the gate needs that list, and an empty tree has a better answer of its own.
+        using SyntheticRepo repo = Repo(signed: false);
+        Score(repo, "PUB-0001");
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("rubric.signedDate in spec/harness-config.yaml");
+        stderr.ShouldContain("RUBRIC §12");
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_empty_run_tree_is_an_infrastructure_error_and_never_a_clean_scoreboard()
+    {
+        using SyntheticRepo repo = Repo();
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("there is nothing to aggregate");
+    }
+
+    [Fact]
+    public void Both_artefacts_are_written_and_hold_the_same_bytes()
+    {
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain(Today + ".json");
+
+        // latest.json is a copy and not a summary: two documents that could say different things
+        // about one run are two runs as far as any reader is concerned.
+        repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName)
+            .ShouldBe(repo.ReadBenchmark(Today + ExportBenchmarksRun.Extension));
+    }
+
+    [Fact]
+    public void A_later_run_names_the_prior_one_and_leaves_its_file_alone()
+    {
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+        string first = repo.ReadBenchmark(Today + ExportBenchmarksRun.Extension);
+
+        var tomorrow = new DateTimeOffset(2026, 9, 10, 2, 45, 0, TimeSpan.Zero);
+        repo.Export(tomorrow).Exit.ShouldBe(Program.ExitPass);
+
+        // The evidence pack's two consecutive runs are walkable from the files: the newer names the
+        // older, and the older is byte-for-byte what it was.
+        Run(repo, "2026-09-10").GetProperty("previous").GetString().ShouldBe(Today);
+        repo.ReadBenchmark(Today + ExportBenchmarksRun.Extension).ShouldBe(first);
+        repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName)
+            .ShouldBe(repo.ReadBenchmark("2026-09-10" + ExportBenchmarksRun.Extension));
+    }
+
+    [Fact]
+    public void The_first_run_in_a_tree_names_no_prior_one()
+    {
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        JsonElement run = Run(repo, Today);
+        run.GetProperty("date").GetString().ShouldBe(Today);
+
+        // Null rather than its own date: a run that named itself as its predecessor would make a
+        // chain of one look like a chain of two.
+        run.GetProperty("previous").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void A_re_run_of_one_date_does_not_become_its_own_predecessor()
+    {
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        Run(repo, Today).GetProperty("previous").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void The_document_carries_section_5_2s_fields_in_section_5_2s_order()
+    {
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        using var document = JsonDocument.Parse(
+            repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName));
+
+        document.RootElement.EnumerateObject().Select(property => property.Name).ShouldBe(
+            [
+                "schemaVersion",
+                "generatedAtUtc",
+                "engine",
+                "oracle",
+                "rubricVersion",
+                "run",
+                "profiles",
+                "competitors",
+            ],
+            ignoreOrder: false);
+
+        document.RootElement.GetProperty("schemaVersion").GetInt32()
+            .ShouldBe(BenchmarkAggregation.SchemaVersion);
+        document.RootElement.GetProperty("generatedAtUtc").GetString().ShouldBe("2026-09-09T02:45:00Z");
+        document.RootElement.GetProperty("engine").GetProperty("version").GetString()
+            .ShouldBe(SyntheticRepo.EngineVersion);
+        document.RootElement.GetProperty("oracle").GetProperty("excelBuild").GetString()
+            .ShouldBe(SyntheticRepo.Build);
+        document.RootElement.GetProperty("oracle").GetProperty("channel").GetString()
+            .ShouldBe(SyntheticRepo.Channel);
+        document.RootElement.GetProperty("rubricVersion").GetString().ShouldBe(repo.RubricVersion);
+
+        // FS-13 §6's block is present and empty, which is a consequence rather than a placeholder:
+        // tools/competitors.lock.json pins nothing (OPEN-6) and no adapter exists.
+        document.RootElement.GetProperty("competitors").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public void Both_font_profiles_are_present_even_when_only_one_ran()
+    {
+        // URS ENG-22: the scoreboard shows both side by side. A profile that scored nothing says so
+        // with zero files rather than by being absent, which is what stops a reader from mistaking
+        // "not run" for "not published".
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        JsonElement profiles = Profiles(repo);
+
+        profiles.EnumerateObject().Select(property => property.Name).ShouldBe(
+            HarnessConfigReader.KnownFontProfiles,
+            ignoreOrder: false);
+
+        JsonElement absent = profiles.GetProperty(
+            HarnessConfigReader.KnownFontProfiles.Single(name =>
+                !string.Equals(name, Profile, StringComparison.Ordinal)));
+
+        absent.GetProperty("files").GetInt32().ShouldBe(0);
+        absent.GetProperty("acceptablePct").ValueKind.ShouldBe(JsonValueKind.Null);
+        absent.GetProperty("g1").GetProperty("pct").ValueKind.ShouldBe(JsonValueKind.Null);
+        absent.GetProperty("honestFlagging").GetProperty("pct").ValueKind.ShouldBe(JsonValueKind.Null);
+        absent.GetProperty("perFile").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public void Per_area_carries_the_thirteen_registry_areas_in_the_fs00_order()
+    {
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        JsonElement perArea = Profiles(repo).GetProperty(Profile).GetProperty("perArea");
+
+        // A fixed key set, in FS-00 §7's order, held against the registry's own declaration of that
+        // vocabulary rather than against a list restated here: an area is added to this document by
+        // the FS-00 change that adds it there, and by nothing else.
+        perArea.EnumerateObject().Select(property => property.Name).ShouldBe(
+            DeclaredAreas(),
+            ignoreOrder: false);
+
+        // The one area the file is tagged in, and one it is not: an area with no tagged file has no
+        // percentage rather than 0 %, the rule honestFlagging.pct already states one level down.
+        perArea.GetProperty("NUM").GetProperty("files").GetInt32().ShouldBe(1);
+        perArea.GetProperty("NUM").GetProperty("acceptablePct").GetDouble().ShouldBe(100.0);
+        perArea.GetProperty("CHT").GetProperty("files").GetInt32().ShouldBe(0);
+        perArea.GetProperty("CHT").GetProperty("acceptablePct").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void A_confidential_file_is_counted_and_never_named()
+    {
+        // FS-13 §1.6 and §5.3: aggregates may include confidential files "only as counts inside
+        // aggregate percentages, never per-file rows".
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        Score(repo, "CNF-0001", CorpusScanner.ConfidentialTierDirectory);
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        JsonElement profile = Profiles(repo).GetProperty(Profile);
+        profile.GetProperty("files").GetInt32().ShouldBe(2);
+        profile.GetProperty("bands").GetProperty("A").GetInt32().ShouldBe(2);
+        profile.GetProperty("g1").GetProperty("denominator").GetInt32().ShouldBe(2);
+
+        profile.GetProperty("perFile").EnumerateArray()
+            .Select(row => row.GetProperty("id").GetString())
+            .ShouldBe(["PUB-0001"], ignoreOrder: false);
+
+        // And the guard's own reading of the same rule, over the bytes and over the verdict.
+        repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName)
+            .ShouldNotContain(ConfidentialIsolation.IdPrefix, Case.Sensitive);
+        stdout.ShouldNotContain(ConfidentialIsolation.IdPrefix, Case.Sensitive);
+    }
+
+    [Fact]
+    public void A_confidential_id_that_reached_a_per_file_row_aborts_the_run()
+    {
+        // The synthetic breach: a CNF- id in the PUBLIC tier, which is the one arrangement that
+        // gets a confidential id past the tier filter and into a per-file row. FS-13 §1.6 makes that
+        // an isolation breach whatever produced it, and the guard is on the way out — over the bytes
+        // about to be written — precisely so that it does not depend on the composer being right.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "CNF-0001", CorpusScanner.PublicTierDirectory);
+
+        ConfidentialIsolationException breach =
+            Should.Throw<ConfidentialIsolationException>(() => repo.Export(Now));
+
+        breach.Reference.ShouldBe("CNF-0001");
+        breach.Destination.ShouldContain(ExportBenchmarksRun.DirectoryRelativePath);
+
+        // And nothing reached the disk: the guard runs before the write, not after it.
+        Directory.Exists(Path.GetDirectoryName(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName))!)
+            .ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_run_tree_holding_two_engine_versions_is_refused()
+    {
+        // FS-13 OPEN-31's documented fallback. §5.2 gives the aggregate one engine.version, and the
+        // fail-closed direction is the one that cannot publish a figure nobody can reproduce.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        repo.WriteEntry("PUB-0002", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
+        repo.WriteScore(
+            "PUB-0002",
+            SyntheticScores.Render(
+                "PUB-0002",
+                Profile,
+                repo.RubricVersion,
+                new EngineInfo(SyntheticRepo.EngineName, "0.0.1-other")),
+            version: "0.0.1-other");
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("OPEN-31");
+        stderr.ShouldContain(SyntheticRepo.EngineVersion);
+        stderr.ShouldContain("0.0.1-other");
+    }
+
+    [Fact]
+    public void A_score_that_fails_its_own_schema_check_writes_no_aggregate()
+    {
+        // HRN010 over the bytes. A percentage over a population one file short of the run is a
+        // number nobody can attribute, so the whole export is withheld rather than the file dropped.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        repo.WriteEntry("PUB-0002", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
+        repo.WriteScore(
+            "PUB-0002",
+            SyntheticScores.BandA("PUB-0002", Profile, repo.RubricVersion)
+                .Replace("\"band\": \"A\"", "\"band\": \"C\"", StringComparison.Ordinal));
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("HRN010");
+        stderr.ShouldContain("no aggregate was written");
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_scored_id_the_corpus_does_not_hold_writes_no_aggregate()
+    {
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        repo.WriteScore("PUB-0002", SyntheticScores.BandA("PUB-0002", Profile, repo.RubricVersion));
+
+        (int exit, _, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stderr.ShouldContain("HRN005");
+        stderr.ShouldContain("PUB-0002");
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_tag_no_registry_entry_declares_writes_no_aggregate()
+    {
+        // FS-13 §1.3 rule 3's own code. Its milestone is unknown, so the file is neither inside
+        // RUBRIC §7.1's denominator nor outside it, and one typo would otherwise move it.
+        //
+        // The tag carries an area token FS-00 §7 does not declare, which is ConfidentialIsolationTests'
+        // spelling for the same case: gen-features' REG001 scans this tree for id-shaped references,
+        // and a well-formed-but-absent id in a test would fail that gate rather than this one.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(
+            "PUB-0001",
+            SyntheticRepo.IdenticalPair,
+            oracle: false,
+            features: ["F-BOGUS-nope"]);
+        repo.WriteScore("PUB-0001", SyntheticScores.BandA("PUB-0001", Profile, repo.RubricVersion));
+
+        (int exit, _, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stderr.ShouldContain("HRN006");
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_score_measured_against_another_build_writes_no_aggregate()
+    {
+        // FS-13 §2.4 step 5 has the scoreboard record which build a published score used; HRN003 is
+        // the code for a build that is not the pinned one.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
+        repo.WriteScore(
+            "PUB-0001",
+            SyntheticScores.Render(
+                "PUB-0001",
+                Profile,
+                repo.RubricVersion,
+                engine: null,
+                oracle: new OracleInfo("16.0.20228.20190", "CC")));
+
+        (int exit, _, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stderr.ShouldContain("HRN003");
+        stderr.ShouldContain("16.0.20228.20190-CC");
+    }
+
+    [Fact]
+    public void A_score_computed_under_another_rubric_version_is_refused()
+    {
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
+        repo.WriteScore("PUB-0001", SyntheticScores.BandA("PUB-0001", Profile, "9.9.9"));
+
+        (int exit, _, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("9.9.9");
+        stderr.ShouldContain(RubricDocument.RelativePath);
+    }
+
+    [Fact]
+    public void The_walk_reads_only_the_score_documents_of_a_profile_directory()
+    {
+        // FS-13 §1.2 puts two other things under runs/: the re-baseline review of §2.4 step 3 and
+        // the text-extraction store. Neither has a §2.5 profile where a profile goes, and a walk
+        // that took every third-level directory would aggregate a review report as a score.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        repo.WriteScore("PUB-0001", "not a score document", profile: "rebaseline-pair", version: "rebaseline");
+        repo.WriteScore(
+            "PUB-0001",
+            "not a score document either",
+            profile: "PUB-0001",
+            version: TextExtractionStore.DirectoryName);
+
+        (int exit, _, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        Profiles(repo).GetProperty(Profile).GetProperty("files").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_per_file_row_carries_the_honest_flagging_reading_the_scoring_verb_prints()
+    {
+        using SyntheticRepo repo = Repo();
+
+        // Three files: one with no obligation, one that meets its obligation, one that does not.
+        Score(repo, "PUB-0001");
+        Obliged(repo, "PUB-0002", "unsupported");
+        Obliged(repo, "PUB-0003", "rendered");
+
+        (int exit, _, string stderr) = repo.Export(Now);
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        JsonElement profile = Profiles(repo).GetProperty(Profile);
+        var rows = profile.GetProperty("perFile").EnumerateArray()
+            .ToDictionary(row => row.GetProperty("id").GetString()!, row => row, StringComparer.Ordinal);
+
+        rows["PUB-0001"].GetProperty("honestFlagging").ValueKind.ShouldBe(JsonValueKind.Null);
+        rows["PUB-0002"].GetProperty("honestFlagging").GetString()
+            .ShouldBe(BenchmarkAggregation.HonestyPass);
+        rows["PUB-0003"].GetProperty("honestFlagging").GetString()
+            .ShouldBe(BenchmarkAggregation.HonestyFail);
+
+        // The aggregate counts RUBRIC §8's own population — files with a non-empty O(f) — and not
+        // the corpus: PUB-0001 has no obligation and is outside it.
+        JsonElement honesty = profile.GetProperty("honestFlagging");
+        honesty.GetProperty("files").GetInt32().ShouldBe(2);
+        honesty.GetProperty("pass").GetInt32().ShouldBe(1);
+        honesty.GetProperty("pct").GetDouble().ShouldBe(50.0);
+
+        // And the file outside the denominator is out of G1, which is §7.3 as §7.1's consequence.
+        rows["PUB-0001"].GetProperty("g1").GetBoolean().ShouldBeTrue();
+        rows["PUB-0002"].GetProperty("g1").GetBoolean().ShouldBeFalse();
+        profile.GetProperty("g1").GetProperty("denominator").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_file_with_obligations_and_no_report_is_recorded_and_not_judged()
+    {
+        // RUBRIC §8's subject is "the compat report produced for f"; there is none, so there is
+        // nothing to test and nothing to count — the rule FS-13 §3.1's amendment states for the
+        // scoring verb, one level up.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(
+            "PUB-0001",
+            SyntheticRepo.IdenticalPair,
+            oracle: false,
+            features: [Tag, "F-STY-fills-gradient"]);
+        repo.WriteScore("PUB-0001", SyntheticScores.BandA("PUB-0001", Profile, repo.RubricVersion));
+
+        (int exit, _, string stderr) = repo.Export(Now);
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        JsonElement profile = Profiles(repo).GetProperty(Profile);
+
+        profile.GetProperty("perFile").EnumerateArray().Single()
+            .GetProperty("honestFlagging").GetString()
+            .ShouldBe(BenchmarkAggregation.HonestyNotTested);
+
+        // A population that was measured and one that was never read give the same percentage and
+        // mean opposite things, so the unread file is out of the denominator and the percentage is
+        // absent rather than 0.
+        profile.GetProperty("honestFlagging").GetProperty("files").GetInt32().ShouldBe(0);
+        profile.GetProperty("honestFlagging").GetProperty("pct").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void Two_exports_of_one_run_tree_write_identical_bytes()
+    {
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        Score(repo, "PUB-0002");
+
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+        string first = repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName);
+
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        first.ShouldBe(repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName));
+    }
+
+    [Fact]
+    public void Only_the_timestamp_differs_between_two_instants()
+    {
+        // FS-13 §5's canonical form: everything but generatedAtUtc is a pure function of the run
+        // tree. Asserted by substituting one for the other, which no shape check would catch.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+        string morning = repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName);
+
+        var evening = new DateTimeOffset(2026, 9, 9, 21, 15, 0, TimeSpan.Zero);
+        repo.Export(evening).Exit.ShouldBe(Program.ExitPass);
+
+        repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName)
+            .Replace("2026-09-09T21:15:00Z", "2026-09-09T02:45:00Z", StringComparison.Ordinal)
+            .ShouldBe(morning);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void An_export_is_the_same_under_any_culture(string culture)
+    {
+        // de-DE swaps the decimal separator, which is what an unrounded or non-invariantly formatted
+        // percentage would show; tr-TR maps `i` to `İ`, which is what a non-ordinal comparison of a
+        // profile name or a feature id would show.
+        string invariant = Exported(CultureInfo.InvariantCulture);
+        string localised = Exported(CultureInfo.GetCultureInfo(culture));
+
+        localised.ShouldBe(invariant);
+
+        static string Exported(CultureInfo culture)
+        {
+            CultureInfo previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = culture;
+
+                using SyntheticRepo repo = Repo();
+                Score(repo, "PUB-0001");
+                Score(repo, "PUB-0002");
+                repo.WriteScore("PUB-0002", SyntheticScores.BandD("PUB-0002", Profile, repo.RubricVersion));
+
+                (int exit, string stdout, _) = repo.Export(Now);
+                exit.ShouldBe(Program.ExitPass);
+
+                return stdout + repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+            }
+        }
+    }
+
+    [Fact]
+    public void A_percentage_is_rounded_once_to_one_decimal()
+    {
+        // RUBRIC §10 publishes 89/97 as 91.8 %, and the evidence pack copies this field. Two files of
+        // three is 66.666…, which is the shortest run that shows the rounding at all.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        Score(repo, "PUB-0002");
+        Score(repo, "PUB-0003");
+        repo.WriteScore("PUB-0003", SyntheticScores.BandD("PUB-0003", Profile, repo.RubricVersion));
+
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        Profiles(repo).GetProperty(Profile).GetProperty("acceptablePct").GetDouble().ShouldBe(66.7);
+        repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName).ShouldContain("66.7");
+    }
+
+    /// <summary>
+    /// The FS-00 §7 feature areas, in that section's order, as <c>spec/features.yaml</c>'s own header
+    /// declares them.
+    /// </summary>
+    /// <returns>The thirteen area tokens.</returns>
+    /// <remarks>
+    /// Read from the registry rather than reached for across a project reference: the area list is
+    /// <c>tools/gen-features</c>'s <c>RegistryAreas.All</c>, which only the <c>harness</c> assembly
+    /// may see, and a list restated here would be a third copy of a vocabulary FS-00 §7 fixes. The
+    /// registry's header line is where that vocabulary is written down in the file the harness reads.
+    /// </remarks>
+    private static string[] DeclaredAreas()
+    {
+        const string Marker = "AREA ∈ ";
+
+        string header = File
+            .ReadAllLines(Path.Combine(TestCorpus.RepoRoot, RepoLocator.RegistryRelativePath))
+            .FirstOrDefault(line => line.Contains(Marker, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException(
+                RepoLocator.RegistryRelativePath + " no longer declares its area vocabulary.");
+
+        string[] areas =
+        [
+            .. header[(header.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length)..]
+                .Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
+        ];
+
+        // Self-check: a reworded header would otherwise leave the assertion above comparing the
+        // document's keys with something shorter and passing over the difference.
+        areas.Length.ShouldBe(13, "FS-00 §7 fixes thirteen feature areas: " + header);
+        return areas;
+    }
+
+    /// <summary>A synthetic repository with the export's pins and nothing scored yet.</summary>
+    private static SyntheticRepo Repo(bool signed = true) =>
+        new(signed, profile: Profile);
+
+    /// <summary>Writes one corpus entry and a band-A score for it.</summary>
+    private static void Score(SyntheticRepo repo, string id, string tier = CorpusScanner.PublicTierDirectory)
+    {
+        repo.WriteEntry(id, SyntheticRepo.IdenticalPair, tier, oracle: false, features: [Tag]);
+        repo.WriteScore(id, SyntheticScores.BandA(id, Profile, repo.RubricVersion));
+    }
+
+    /// <summary>Writes an entry carrying a tag beyond the release, with a report that answers it.</summary>
+    private static void Obliged(SyntheticRepo repo, string id, string status)
+    {
+        repo.WriteEntry(
+            id,
+            SyntheticRepo.IdenticalPair,
+            oracle: false,
+            features: [Tag, "F-STY-fills-gradient"]);
+        repo.WriteScore(id, SyntheticScores.BandA(id, Profile, repo.RubricVersion));
+        repo.WriteReport(id, SyntheticScores.Report("F-STY-fills-gradient", status));
+    }
+
+    /// <summary>The two profiles of one written aggregate.</summary>
+    private static JsonElement Profiles(SyntheticRepo repo)
+    {
+        using var document = JsonDocument.Parse(
+            repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName));
+
+        return document.RootElement.GetProperty("profiles").Clone();
+    }
+
+    /// <summary>The lineage block of one dated aggregate.</summary>
+    private static JsonElement Run(SyntheticRepo repo, string date)
+    {
+        using var document = JsonDocument.Parse(
+            repo.ReadBenchmark(date + ExportBenchmarksRun.Extension));
+
+        return document.RootElement.GetProperty("run").Clone();
+    }
+}

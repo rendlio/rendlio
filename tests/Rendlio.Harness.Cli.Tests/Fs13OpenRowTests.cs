@@ -53,6 +53,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-29", "scope of the release under test", "README.md"),
         ("OPEN-30", "establishes that a font was substituted", "README.md"),
         ("OPEN-31", "is an independent disjunct or an example of a band letter worsening", "NightlyGate.cs"),
+        ("OPEN-32", "Which engine version's runs §5 aggregates", "ExportBenchmarksRun.cs"),
     ];
 
     /// <summary>
