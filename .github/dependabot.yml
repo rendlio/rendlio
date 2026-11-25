@@ -56,7 +56,10 @@ updates:
       # so a version named anywhere ELSE — a header comment, a README, a test's expected
       # string — is left behind by the bump, and the file's own explanation of itself goes
       # false. Prose in this repo therefore names an action WITHOUT its version; a `uses:`
-      # line is the only place a version belongs.
+      # line is the only place a version belongs. That convention's home is
+      # docs/DEVELOPMENT.md §6, which also carries the grep that lists the candidates.
+      # Nothing gates it for YAML or markdown, so whoever reviews one of these PRs is the
+      # check.
       actions-all:
         patterns:
           - "*"
