@@ -57,4 +57,56 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- ================= Rendlio.Sheets.Tool — the M2 dotnet global tool ================= -->
+  <!-- FS-00 §2 fixes the id (`Rendlio.Sheets.Tool`; the bare `Rendlio.Tool` is dead, A2.3) and
+       FS-14 §9 item 4 the shape: PackAsTool, ToolCommandName `rendlio` — the tool command stays the
+       bare binary name, the product segment lives in the grammar (`rendlio sheets <verb>`, FS-10
+       §1). Everything identity-shaped (Authors, Company, Product, Copyright, RepositoryUrl,
+       SourceLink, snupkg) comes from the root Directory.Build.props and is deliberately not
+       repeated here. The `Rendlio.*` nuget.org prefix is RESERVED (granted 2026-10-07, ops
+       SETUP-STATUS) and release.yml publishes through Trusted Publishing — no API key exists.
+
+       Packing is unconditional from this commit on; PUBLISHING is not. .github/workflows/release.yml
+       packs on every tag so the artifact is proven, and pushes only behind RELEASE_PACK_ENABLED —
+       the launch-day switch — and only when the package carries LICENSE.txt (see below). -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>rendlio</ToolCommandName>
+    <PackageId>Rendlio.Sheets.Tool</PackageId>
+    <Title>Rendlio Sheets CLI</Title>
+    <Description>Rendlio Sheets: native .xlsx/.xlsm to PDF, PDF/A-2b and PNG conversion on your own machines — no Office, no LibreOffice — with a machine-readable compatibility report on every run. Installs the `rendlio` command (`rendlio sheets convert in.xlsx -o out.pdf`).</Description>
+    <PackageTags>xlsx;xlsm;excel;pdf;pdfa;png;convert;render;spreadsheet;dotnet-tool</PackageTags>
+    <PackageProjectUrl>https://rendlio.com</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Global tools roll forward across major runtimes by convention: a user on a newer .NET
+         than the tool was built for should still be able to run it (the engine's own behaviour is
+         pinned by its tests, not by the runtime patch level). -->
+    <RollForward>Major</RollForward>
+    <!-- TODO(M2-launch, operator): PackageIcon. No icon lives in this repository yet — the v2
+         folded-page mark is in Rendlio/ops branding/. Export a 128x128 PNG to
+         src/Rendlio.Cli/icon.png, then add
+           <PackageIcon>icon.png</PackageIcon>
+         here and <None Include="icon.png" Pack="true" PackagePath="/" /> below. Optional: nuget.org
+         accepts a package without an icon; it shows the default one. -->
+  </PropertyGroup>
+
+  <!-- THE LICENCE FILE is not this project's to name. The root Directory.Build.props sets
+       PackageLicenseFile=LICENSE.txt (the Purpose Source License 1.0, whose identifier
+       LicenseRef-PurposeSource-1.0 is not an expression nuget.org accepts; FS-14 §9 item 3), and
+       the root Directory.Build.targets packs the file into every packable project. -->
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)../../LICENSE.txt')">
+    <PackageLicenseFile></PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The package README: tool-scoped (install, the four commands, exit codes, the licence
+         summary) and free of the repo README's pre-publication banner, which is the M2 publication
+         PR's to remove and must not ride inside a package meanwhile. -->
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE.txt" Pack="true" PackagePath="/"
+          Condition="Exists('$(MSBuildThisFileDirectory)../../LICENSE.txt')" />
+  </ItemGroup>
+
 </Project>
