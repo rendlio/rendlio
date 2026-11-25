@@ -649,7 +649,7 @@ would cancel the job instead, which produces no verdict, no artefact and no sent
 budget was. It is one of exactly two things the `harness` tool's own code reads a clock for; the
 other is the waiver expiry of §4.2. (`intake`'s guarded parse meets a third — FS-12 §8's wall-clock
 deadline — but that is the *engine's* clock, inside a limit set the screen runs under.)
-`tests/Rendlio.Harness.Cli/README.md` §14 carries the whole of the carve-out and its cost.
+`tests/Rendlio.Harness.Cli/README.md` §15 carries the whole of the carve-out and its cost.
 
 **Armed only where the corpus is, and visibly skipped where it is not.** The corpus lives in a
 private Azure Blob container and PR runners have no access to it by design (§1.1), so
@@ -992,7 +992,7 @@ differ in which files run, in whether §4.1's budget applies, and in whether the
 only `--nightly` touches `spec/corpus-baseline.json` and `spec/merge-freeze.json`. The clock is
 §4.1's budget and §4.2's waiver expiry, both of which the FS states as functions of wall-clock time;
 everything else in the tool remains a pure function of committed inputs, and
-`tests/Rendlio.Harness.Cli/README.md` §14 records the carve-out and its cost. What it answers over a
+`tests/Rendlio.Harness.Cli/README.md` §15 records the carve-out and its cost. What it answers over a
 corpus today is `score`'s refusal — the rubric-signature gate of §3.1 — with one line naming it,
 because a gate producing bands under an unsigned rubric would be producing exactly the results the
 signature exists to precede.

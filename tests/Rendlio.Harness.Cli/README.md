@@ -112,14 +112,13 @@ one definition of where a baseline lives.
 
 Not under `src/`, so the `RENDLIO001`–`005` analyzers do not see this project. It behaves as if they
 did: no network, no `Process.Start`, no randomness, and — outside the carve-outs FS-13 §4 forces and
-§14 states, and the one reading §5's export needs — no clock. **The `Process.Start` half is still
+§15 states, and the one reading §5's export needs — no clock. **The `Process.Start` half is still
 literally true of this assembly's own source after RE-1047**, and it is the reason the FS-13 §3
-pipeline is a library
-rather than part of this project: §3 step 1 calls the Rendlio Sheets CLI "the surface under test",
-which is a process by construction, and the seam that crosses this line is §6.2's
-`ICandidateAdapter`. A verb gets a candidate render by handing an adapter to `DiffPipeline`. **Never
-add `Process.Start` here** — that would make this sentence a carve-out, and FS-13 §7 states it
-normatively, not as a local preference. Directory enumeration is ordinal-sorted
+pipeline is a library rather than part of this project: §3 step 1 calls the Rendlio Sheets CLI "the
+surface under test", which is a process by construction, and the seam that crosses this line is
+§6.2's `ICandidateAdapter`. A verb gets a candidate render by handing an adapter to `DiffPipeline`.
+**Never add `Process.Start` here** — that would make this sentence a carve-out, and FS-13 §7 states
+it normatively, not as a local preference. Directory enumeration is ordinal-sorted
 and diagnostics are emitted in entry order then rule order, so two runs over one corpus produce
 identical bytes — which is what makes a CI log diffable and a diagnostic reproducible on another box.
 The one quantity a *scoring* run needs a date for is `referenceDate` in `spec/harness-config.yaml`,
@@ -131,7 +130,7 @@ measures FS-12 §8's wall-clock deadline, which is one of the default limits `in
 under. It is the engine's clock, it can produce a verdict, and when it does the verdict is recorded
 like any other — a `W8109` limit trip — rather than silently. The second is `harness run`'s, added
 by RE-650, and it is this project's own: FS-13 §4.1 budgets the smoke set in wall-clock minutes and
-§4.2 gives a waiver an expiry date, and neither can be data. §14 states the carve-out, what it costs
+§4.2 gives a waiver an expiry date, and neither can be data. §15 states the carve-out, what it costs
 and what it does not touch. The third is `harness export-benchmarks`'s, which the paragraph below
 fences; every other verb remains a pure function of committed inputs.
 
@@ -145,7 +144,6 @@ the whole verb on a fixed instant, and two exports of one tree differ in that fi
 `DateTimeOffset.UtcNow` reached for inside the arithmetic would make the aggregate untestable byte
 for byte, which is the property this fence exists to keep.
 
-
 ## 2. Verbs
 
 All nine verbs of FS-13 §7 parse, route and are implemented.
@@ -158,7 +156,7 @@ All nine verbs of FS-13 §7 parse, route and are implemented.
 | `harness oracle-export [--build <b>]` | implemented |
 | `harness rebaseline --old <b1> --new <b2>` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9 below) |
 | `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
-| `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§14 below) |
+| `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§15 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
 | `harness export-benchmarks` | implemented — and refuses a run tree while RUBRIC §12 is unsigned (§12 below) |
 

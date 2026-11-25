@@ -56,7 +56,7 @@
 # ruleset that admits the GitHub Actions app. If the push is refused the step fails
 # LOUDLY and the issue step still runs, so a freeze that could not be recorded is still
 # signalled. Nothing here can block a local fast-forward push — this repo's merges are
-# exactly that today, and FS-13 §4.2 and the harness README §14 both say so rather than
+# exactly that today, and FS-13 §4.2 and the harness README §15 both say so rather than
 # claiming an enforcement that is not real. What DOES enforce the marker is build.yml,
 # which reads it on every pull request and every push to main and fails while it is on.
 #

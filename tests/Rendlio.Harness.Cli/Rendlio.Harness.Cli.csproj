@@ -37,7 +37,7 @@
     (SystemRunClock) is the only place DateTime.UtcNow or a Stopwatch appears here. What it costs is
     bounded and stated: two runs over one corpus ON ONE UTC DAY still write identical bytes, because
     the day is recorded as a date rather than an instant and no artefact carries an elapsed time
-    unless the budget was exceeded. README.md §14 has the rest. Nothing else may acquire a clock
+    unless the budget was exceeded. README.md §15 has the rest. Nothing else may acquire a clock
     without an FS row asking for one.
   -->
   <PropertyGroup>
