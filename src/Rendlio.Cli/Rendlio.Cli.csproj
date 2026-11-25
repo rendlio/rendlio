@@ -84,6 +84,30 @@
          than the tool was built for should still be able to run it (the engine's own behaviour is
          pinned by its tests, not by the runtime patch level). -->
     <RollForward>Major</RollForward>
+    <!-- No XML documentation in the shipped artefacts. `GenerateDocumentationFile` stays on
+         repo-wide — the root Directory.Build.props says why (IDE0005 only fires in build when it
+         is, and CS1591 becomes the M4 facade's gate) — so every referenced assembly has an .xml
+         beside it, and the SDK's `PublishDocumentationFiles` default copies all of them into the
+         publish output that PackAsTool packs. That put 14 files and 4.6 MB under
+         `tools/net10.0/any/`, and the four self-contained archives release.yml publishes carry the
+         same copies; both are settled here, because both come from this project's publish.
+
+         Nobody can read them. A tool's assemblies are never a compile-time reference, so no
+         consumer's IntelliSense ever opens one — and the same is true of a self-contained CLI's.
+         What they SAY is why this is more than weight: they are the engine's `<remarks>` prose,
+         written for the private tree, and they carry its evidence paths and its tracker-process
+         vocabulary verbatim into a file that will sit on nuget.org. Nothing was looking: the
+         release.yml guards beside the push read the package for LICENSE.txt and README.md and
+         nothing else. Pinned by tests/Rendlio.Cli.Tests/ToolPackageContentTests.cs, which packs
+         this project into a scratch directory and reads the entries back.
+
+         The .pdb files stay, deliberately — they are the other half of the same default and they
+         are the half that gets read. Portable PDBs are what turn an FS-10 §4 exit 5, the path for
+         a bug that escaped every handler, into a stack trace carrying file and line: the
+         difference between a user report somebody can act on and "it crashed". The .snupkg the
+         root Directory.Build.props produces is not a substitute — that serves a symbol server,
+         not the machine the tool actually failed on. Both are wanted; 557 KB is what they cost. -->
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
     <!-- TODO(M2-launch, operator): PackageIcon. No icon lives in this repository yet — the v2
          folded-page mark is in Rendlio/ops branding/. Export a 128x128 PNG to
          src/Rendlio.Cli/icon.png, then add
