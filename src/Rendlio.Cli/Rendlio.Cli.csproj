@@ -92,10 +92,13 @@
          accepts a package without an icon; it shows the default one. -->
   </PropertyGroup>
 
-  <!-- THE LICENCE FILE is not this project's to name. The root Directory.Build.props sets
-       PackageLicenseFile=LICENSE.txt (the Purpose Source License 1.0, whose identifier
-       LicenseRef-PurposeSource-1.0 is not an expression nuget.org accepts; FS-14 §9 item 3), and
-       the root Directory.Build.targets packs the file into every packable project. -->
+  <!-- THE LICENCE is not this project's to name. The root Directory.Build.props declares
+       PackageLicenseFile=LICENSE.txt, and the root Directory.Build.targets packs LICENSE.txt
+       into every packable project, guarded on the file existing. So this package carries an
+       file-typed licence element in the nuspec and the full text at the package root.
+       release.yml's step that refuses to push a package carrying no licence greps for that entry
+       and finds it. Rendlio.Cli.Tests' LicencePackagingWiringTests holds this wiring end to end,
+       and its LicenceAndNoticeTests holds the licence file's own contract. -->
   <ItemGroup>
     <!-- The package README: tool-scoped (install, the four commands, exit codes, the licence
          summary) and free of the repo README's pre-publication banner, which is the M2 publication
