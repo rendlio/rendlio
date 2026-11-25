@@ -581,11 +581,13 @@ public sealed class RealRepositoryTests
     /// <summary>
     /// The engine project directories that resolve PdfSharp's forced transitives the moment
     /// <c>src/Rendlio.Render.Pdf</c> takes the reference — ADR-001 §A.7's re-measurement found
-    /// DEP008 on exactly these six. §A.7 landed the pins and the rows ahead of the reference on
-    /// purpose; the reference landed with RE-689, so committed lock files name them now and this
-    /// list is the lower bound the rows are held to. <c>tools/cli-spec</c>, the seventh project to
-    /// reach the closure (2026-11-12), is named in the rows and not here: it is a build tool, not an
-    /// engine directory, and §A.7's closing note records its admission.
+    /// DEP008 on six of these, and RE-976 added <c>tests/Rendlio.Render.Png.Tests</c> as the
+    /// seventh on 2026-11-23, when FS-07's <c>PNG/pdf-raster-agreement</c> diff took a reference
+    /// on the emitter to rasterise what it writes. §A.7 landed the pins and the rows ahead of the
+    /// reference on purpose; the reference landed with RE-689, so committed lock files name them
+    /// now and this list is the lower bound the rows are held to. <c>tools/cli-spec</c> reaches the
+    /// closure as well (2026-11-12) and is named in the rows and not here: it is a build tool, not
+    /// an engine directory, and §A.7's closing note records both admissions.
     /// </summary>
     private static readonly string[] EngineDirectoriesForcedOntoPdfSharp =
     [
@@ -595,6 +597,7 @@ public sealed class RealRepositoryTests
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
         "tests/Rendlio.Render.Pdf.Tests",
+        "tests/Rendlio.Render.Png.Tests",
     ];
 
     [Fact]
@@ -648,9 +651,9 @@ public sealed class RealRepositoryTests
         // Two sources, both real: the lane half is every directory under the former group's roots
         // that has a lock file — the same derivation and the same strings DEP008 compares, so a new
         // project scaffolded under apps/converter-worker reds this until the rows widen — and the
-        // engine half is §A.7's own measured six. The check is a lower bound, exactly as its
-        // apps/-group sibling is: extra directories are fine, and four of these rows carry an
-        // apps/playground-email one that no group label ever named.
+        // engine half is §A.7's admitted set of engine directories. The check is a lower bound,
+        // exactly as its apps/-group sibling is: extra directories are fine, and four of these
+        // rows carry an apps/playground-email one that no group label ever named.
         DependencyPolicy policy = LoadPolicy();
 
         string[] projectDirectories =
@@ -695,8 +698,9 @@ public sealed class RealRepositoryTests
 
         unnamed.Order(StringComparer.Ordinal).ShouldBeEmpty(
             "these spec/dependency-policy.json rows stopped naming a project directory that resolves "
-            + "PdfSharp's forced transitives — the six engine directories ADR-001 §A.7 measured, or a "
-            + "project directory of the lane whose Directory.Packages.props group used to pin the id");
+            + "PdfSharp's forced transitives — one of the engine directories ADR-001 §A.7 admits, "
+            + "or a project directory of the lane whose Directory.Packages.props group used to pin "
+            + "the id");
     }
 
     [Fact]
@@ -785,7 +789,8 @@ public sealed class RealRepositoryTests
         // pin is what makes the row obligatory, and the row is what makes the reference landable.
         // Neither the restriction nor the `projects` list is pinned here — `none` matching PDFsharp,
         // SkiaSharp and HarfBuzzSharp is deliberate (§A.7 closing note item 3), and a later
-        // tightening to projects-only naming the engine six would be a legitimate one to allow.
+        // tightening to projects-only naming those engine directories would be a legitimate one to
+        // allow.
         DependencyPolicy policy = LoadPolicy();
 
         ForcedPdfSharpSystemTransitives.ShouldNotBeEmpty();

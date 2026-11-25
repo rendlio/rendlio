@@ -574,10 +574,32 @@ change. The shipped closure in the paragraph below is unchanged: `tools/cli-spec
 not a shipped project, but its graph is a seventh that resolves the seven ids, and the M4 review
 should hear it as one more consumer of the engine's CLI rather than as a new dependency.
 
+**The eighth arrived — 2026-11-23, RE-976.** Item 2's rule held again, and this time on a
+project of the engine's own tree. RE-976 (FS-07 `PNG/pdf-raster-agreement`) gave
+`tests/Rendlio.Render.Png.Tests` a `ProjectReference` on `src/Rendlio.Render.Pdf` so the pixel
+diff rasterises the document `PdfSharpEmitter` actually writes rather than a re-drawn stand-in,
+and PDFsharp's non-declinable stack followed the reference into that project's lock file — 72
+lines of it: `Microsoft.Extensions.DependencyInjection` and `.Abstractions`, `Logging` and
+`.Abstractions`, `Options`, `Primitives`. Admitted on the same terms as the seventh: the six rows
+name `tests/Rendlio.Render.Png.Tests` beside the engine six and `tools/cli-spec`, they stay
+`projects-only`, and a ninth project that reaches PdfSharp is still `DEP008`. One count moves
+with it that the seventh's did not: unlike `tools/cli-spec` this is an engine directory rather
+than a build tool, so the paragraph below counts seven graphs now. ADR-009 §Containment's
+sharing table and ADR-010 §Containment's widening table carry the directory too, as they did
+for the seventh, though a landing late: the policy rows widened without them, and
+`Adr009CensusTests.Containment_counts_the_rows_that_reach_past_this_lane` was red on
+`main` until they moved (RE-1119). That census runs in the licence lane's own suite, which is
+outside `rendlio.sln` and runs only in `apps-ci`, so the gates that cleared the widening never
+executed it — which is the case for admitting each arrival by name rather than by inspection.
+What did not move is `src/Rendlio.Render.Png` itself: the PNG front's own project takes no
+reference on the emitter and is named in none of these rows.
+
 **The cost belongs in front of the M4 swap review, and this is the record of it** (option 3's
 point, which composes with option 1 rather than competing with it). A PDF library that cannot be
-taken without a DI-and-logging stack and a PKCS#7 implementation puts **seven ids and six graphs**
-into the engine's shipped dependency closure for one emitter. That is not one of FS-07 §2's five
+taken without a DI-and-logging stack and a PKCS#7 implementation puts **seven ids and seven engine
+graphs** into the engine's shipped dependency closure for one emitter (`tools/cli-spec`
+resolves them as well and is not one of the seven: it is a build tool rather than an engine
+directory). That is not one of FS-07 §2's five
 criteria — none of them is about the dependency graph — and it is not an argument on its own; it is
 a number the review should hear alongside them, and the review is the place to decide whether an
 in-house emitter that needs none of it is worth its build cost.
