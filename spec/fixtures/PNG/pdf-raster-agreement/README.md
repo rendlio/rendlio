@@ -147,7 +147,7 @@ everything else is synthetic and chosen for the arithmetic above.
 ## The pinned page — 600 dpi, one table, both platforms
 
 FS-07's Fixtures row takes this page at **600 dpi**, which is the top of §10.1's range and the page
-the gated half below will diff. `tests/Rendlio.Render.Png.Tests/Fs07RasterAgreementFixtureTests.cs`
+the diff below is taken at. `tests/Rendlio.Render.Png.Tests/Fs07RasterAgreementFixtureTests.cs`
 holds the constants; the win-x64 run and the linux-x64 run each assert against **these** values,
 never against each other, for the reason `TXT/subset-determinism`'s README gives.
 
@@ -178,36 +178,81 @@ from `EmitterStrokeState.MiterLimit`; and the six **`cap`/`join` values** are co
 1.118 with a 4 pt half-width the miter tip stands 4.472 pt off the vertex against the bevel chord's
 4 pt, a sliver about 3.9 px deep at 600 dpi, which the digest does see.
 
-## Live and Gated — what this directory asserts today
+## What this directory asserts
 
 FS-07's Fixtures row for `PNG/pdf-raster-agreement` reads: "PNG at 600 dpi vs rasterised PDF page:
 pixel diff below harness threshold, over a display list carrying all three `cap` and all three
-`join` values". **The rasterised-PDF side of that comparison is not written yet.** FS-13 §3 step 2
-pins the renderer — pdfium through the `PDFtoImage` package, at 5.1.1, with its licence chain in
-`docs/adr/012-pdfium-rasteriser-licence-chain.md`.
+`join` values". **Both sides of that comparison now exist**, and the diff is
+`tests/Rendlio.Render.Png.Tests/Fs07RasterAgreementDiffTests.cs`. RE-692 landed the fixture and the
+rows that needed no rasteriser; RE-1099 made FS-13 §3 step 2's renderer — pdfium through the
+`PDFtoImage` package, at 5.1.1, with its licence chain in
+`docs/adr/012-pdfium-rasteriser-licence-chain.md` — reachable from this row's own suite, and settled
+the licence question that edge raises (pdfium follows it; `PdfPig` does not, so FS-12 §15.6's
+containment of the PDF *reader* survives). RE-976 landed the comparison.
 
-**What is missing is neither the rasteriser nor the number: it is the comparison.** The renderer is
-reachable from the suite that owns this row — `tests/Rendlio.Harness.Pipeline` has held the
-`PackageReference` since RE-1047, and RE-1099 gave `tests/Rendlio.Render.Png.Tests` a
-`ProjectReference` to it, which is also what settled the licence question that edge raises (pdfium
-follows it; `PdfPig` does not, so FS-12 §15.6's containment of the PDF *reader* survives). And
-FS-13 §3 step 4 already states the harness threshold FS-07's row defers to — global SSIM below
+**The threshold is consumed, not restated.** FS-13 §3 step 4 states it — global SSIM below
 **0.9700** raises `M-SSIM-FLOOR`, over an 11×11 Gaussian window with σ = 1.5, K1 = 0.01, K2 = 0.03,
 L = 255, stride 1, no downsampling, on the `Y = round(0.299R + 0.587G + 0.114B)` grayscale
-derivation step 2 defines. So the gated half has a number to consume and a renderer to consume it
-with, and what it still owes is the diff itself — which is a different sentence from "there is no
-threshold" and is why nothing here invents one.
+derivation step 2 defines — and the diff reaches every one of those through the harness front's own
+code rather than a constant copied next to a fixture: `RubricThresholds.SsimFloor`,
+`SsimParameters`, `Ssim.Compute`, `PdfRaster.Luma` and `RasterPairing.Pair`. **No tolerance of any
+kind is written into this directory or into that file.** A number invented to stand in for a
+threshold, or a threshold copied out of the harness and then adjusted until a page passed, would
+each be the silent approximation FS-00 §10 forbids, in the one place the whole fixture exists to
+make loud.
 
-**And it has one reconciliation to make first, which is stated here rather than left to be
-discovered: step 2 rasterises at 150 dpi, while FS-07's row and this fixture are at 600.** That is
-not a contradiction — step 2 is the corpus pipeline's resolution and FS-07's row is this fixture's —
-but the gated half has to say which parameters it takes from where, and it is the first decision it
-owes.
+**The reconciliation this half owed, decided: the resolution is FS-07's, everything else is
+FS-13's.** Step 2 rasterises the corpus at 150 dpi while FS-07's row and this fixture are at 600,
+which was never a contradiction — one is the corpus pipeline's resolution and the other is this
+fixture's — but the diff had to say which parameter it took from where. It takes **600 dpi** from
+FS-07's row, for *both* sides, and inherits every other step-2 choice by asking the renderer with
+step 2's own options and one property replaced. Reading the row as "PNG at 600, PDF at step 2's 150"
+cannot be executed at all: SSIM needs two planes of one extent, and step 2's rule *pads* rather than
+resamples, so a 600 × 450 raster white-padded into 2400 × 1800 would be compared against a page it
+does not overlap. Asserted rather than described — the diff's own
+`The_resolution_is_FS_07s_and_every_other_parameter_is_the_harness_fronts` holds 600 against
+`RasterConstants.Dpi`'s 150 and this README's quoted `0.9700` against `RubricThresholds.SsimFloor`,
+so the two records cannot drift.
 
-So this directory ships the half that needs no rasteriser, and says which half that is. RE-692
-landed the fixture and the Live rows; the pixel-diff half is filed as a gated follow-up, **RE-976**,
-which waited on the FS-13 front for the packaging and no longer does — RE-1099 cleared it — and
-which, when it lands, flips the Gated rows and deletes this paragraph.
+**The white pad is the harness's, and the media boxes agree.** pdfium reports the emitted page as
+288 × 216 pt — the same paper the display list declares, so `MediaBoxDelta` is zero — and still
+hands back 2400 × **1799** px where 216 pt at 600 dpi is 1800 exactly. That one row is the
+renderer's pixel count and **not** a wrong `/MediaBox`, which is what says no emitter needs changing
+for the two to agree; FS-13 §3 step 2's rule pads the shorter raster bottom/right with white, and
+that is what `RasterPairing.Pair` does. The diff asserts the delta is zero and the pad is at most
+one row and one column, because a pad that grew would move white over ink and *lift* the SSIM
+instead of lowering it.
+
+### Measured
+
+Both back-ends over this display list at 600 dpi, on win-x64:
+
+| page | SSIM | windows |
+|---|---|---|
+| the committed page, whole — FS-07's row | **0.990447** | 4 278 100 |
+| the same page with the `text` op dropped | **0.999275** | 4 278 100 |
+| the run's own band, (12, 170) 132 × 40 pt | 0.893959 | 352 070 |
+
+Those numbers are **not pinned anywhere**, and deliberately: two independent rasterisers antialias
+differently, so the mean is a fact about this pdfium build against this Skia build and nothing
+outside this repository specifies it. What FS-07's row states is a floor, so a floor is what is
+asserted — the byte-level change detection this page needs is the pinned digest table above, one
+platform at a time.
+
+**And one thing a green diff does not mean, which is why the second row is measured at all: the
+run's glyph shapes are not compared.** This fixture carries no FS-06 §11.6 handoff — `PDF/min-text`
+and `PDF/a2b-notdef-tofu` are the two that do — so the vector side embeds the synthesised stand-in
+its own suite plays, whose font program is four bytes and describes no outline. pdfium draws the run
+from a substitute face while the raster side draws Carlito, and that is the whole of the gap between
+0.990447 and 0.999275. The page clears the floor either way, which is what makes the row's claim
+assertable today, but **the margin is the strokes' and not the glyphs'** — so
+`The_strokes_clips_and_fills_agree_with_the_text_run_taken_out` is the row that covers FS-07's
+stated subject (the six `cap`/`join` values, the dashes, the `line` op, the even-odd core, the
+nested clip and the alpha composite) without the confound. Closing the glyph half needs a real
+subset committed beside this fixture, the way `tests/Rendlio.Text.Tests/MinTextRecipe.cs` produces
+`PDF/min-text`'s; it is an FS-06 change and is filed as a follow-up to RE-976. The *placement* of
+those same glyphs is already covered on both sides against the transcribed table above — which is
+the claim this fixture was built for, and it is unaffected.
 
 | state | assertion | where |
 |---|---|---|
@@ -219,12 +264,16 @@ which, when it lands, flips the Gated rows and deletes this paragraph.
 | **Live** | the three caps are three different pictures in the raster, separated by pixel probes behind the strokes' shared start point | `…/Fs07RasterAgreementFixtureTests.cs` |
 | **Live** | the nested clip intersects and is given back; the even-odd core is unpainted; the translucent band composites over the glyphs it covers | `…/Fs07RasterAgreementFixtureTests.cs` |
 | **Live** | the page at 600 dpi hashes to the table above on both platforms | `…/Fs07RasterAgreementFixtureTests.cs` |
-| **Gated** | the emitted PDF's page rasterised at 600 dpi through FS-13 §3 step 2's `PDFtoImage` renderer — whose own step rasterises at 150, so which resolution and which parameters this fixture takes is RE-976's first decision | RE-976, waiting on the FS-13 front |
-| **Gated** | the pixel diff of that raster against the PNG above, **below the harness threshold** — FS-13 §3 step 4's SSIM floor of 0.9700 under its own window, σ, K1, K2, L and stride, taken from the harness front and not invented here | RE-976, waiting on the FS-13 front |
+| **Live** | the emitted PDF's page rasterised at 600 dpi through FS-13 §3 step 2's `PDFtoImage` renderer — the resolution from FS-07's row, every other parameter inherited from step 2's own options | `tests/Rendlio.Render.Png.Tests/Fs07RasterAgreementDiffTests.cs` |
+| **Live** | the pixel diff of that raster against the PNG above, **below the harness threshold** — FS-13 §3 step 4's SSIM floor under its own window, σ, K1, K2, L and stride, every one reached through the harness front's own code and none of them restated here | `…/Fs07RasterAgreementDiffTests.cs` |
+| **Live** | the same diff over the page with the `text` op dropped — FS-07's stated subject, the six `cap`/`join` values and the clips and fills, with the one op whose vector side is a stand-in font removed | `…/Fs07RasterAgreementDiffTests.cs` |
+| **Live** | the pair is one page of the same paper: `MediaBoxDelta` zero, and the white pad FS-13 §3 step 2 applies is at most one row and one column | `…/Fs07RasterAgreementDiffTests.cs` |
+| **Not covered** | the run's glyph **shapes** in the diff — the vector side has no committed FS-06 §11.6 subset, so pdfium draws a substitute face. Measured above (0.990447 whole page against 0.999275 without the run), and filed as a follow-up to RE-976 | — |
+| **Not covered** | the raster side's miter **limit** — no join on this page has a ratio above 1.118. Measured above, and filed as **RE-982** | — |
 
-Nothing in this directory stubs the diff, and the 0.9700 above is **quoted from FS-13 §3 step 4, not
-chosen here** — no assertion in this directory reads it, and no tolerance of any kind is written into
-one. A number invented to stand in for a threshold, or a threshold copied out of the harness and
+The 0.9700 above is **quoted from FS-13 §3 step 4, not chosen here** — the diff reads it from
+`RubricThresholds.SsimFloor` rather than from this file, and no tolerance of any kind is written into
+either. A number invented to stand in for a threshold, or a threshold copied out of the harness and
 then adjusted until a page passed, would each be the silent approximation FS-00 §10 forbids, in the
 one place the whole fixture exists to make loud.
 

@@ -381,26 +381,31 @@ public sealed class PdfRasterAgreementFixtureTests
     }
 
     [Fact]
-    public void The_README_says_which_half_of_the_row_is_live_and_which_waits_on_FS_13()
+    public void The_README_says_which_of_the_rows_assertions_are_live_and_which_are_not_covered()
     {
-        // FS-07's Fixtures row for this directory asks for a pixel diff "below harness threshold".
-        // What is missing is the comparison — neither the rasteriser FS-13 §3 step 2 pins, which
-        // tests/Rendlio.Harness.Pipeline has referenced since RE-1047 and which RE-1099 made
-        // reachable from the raster suite, nor the threshold, which FS-13 §3 step 4 already
-        // states. A reader who met a half-wired fixture without being told
-        // would read the green here as the acceptance the row states, so the README has to say
-        // otherwise, name the item that closes it, and not overstate the gap while doing so. This
-        // is what keeps it saying all three.
+        // FS-07's Fixtures row for this directory asks for a pixel diff "below harness threshold",
+        // and since RE-976 that diff exists: the rasteriser FS-13 §3 step 2 pins reaches the raster
+        // suite (RE-1047 put the PackageReference in tests/Rendlio.Harness.Pipeline, RE-1099 made
+        // it reachable), FS-13 §3 step 4 states the threshold, and
+        // Fs07RasterAgreementDiffTests consumes both. What a reader still cannot infer from a green
+        // suite is what the diff does NOT compare, so the README has to say which of the row's
+        // assertions are real, name the items that own the rest, and not overstate either. This is
+        // what keeps it saying all three.
+        //
+        // RE-976 replaced this row's earlier form, which pinned the "waits on FS-13" wording and
+        // the count of `Gated` table rows. That wording is now false and the flip is what this row
+        // checks instead — deliberately, because deleting the paragraph that admitted the gap would
+        // otherwise have been indistinguishable from closing it.
         string readme = Readme();
 
         Assert.Contains("FS-13 §3 step 2", readme, StringComparison.Ordinal);
         Assert.Contains("PDFtoImage", readme, StringComparison.Ordinal);
         Assert.Contains("RE-692", readme, StringComparison.Ordinal);
-        Assert.Contains("Gated", readme, StringComparison.Ordinal);
         Assert.Contains("Live", readme, StringComparison.Ordinal);
+        Assert.Contains("Not covered", readme, StringComparison.Ordinal);
 
-        // The gated half is navigable: the item that closes it is named, in a fixture README where
-        // an RE-key is the established citation and the only public-safe spelling of it.
+        // The two admissions are navigable: the items that own them are named, in a fixture README
+        // where an RE-key is the established citation and the only public-safe spelling of it.
         Assert.Contains("RE-976", readme, StringComparison.Ordinal);
 
         // And the gap is stated at its real size. FS-13 §3 step 4 has the floor and the parameters;
@@ -415,17 +420,25 @@ public sealed class PdfRasterAgreementFixtureTests
         Assert.Contains("0.9700", readme, StringComparison.Ordinal);
         Assert.Contains("150 dpi", readme, StringComparison.Ordinal);
 
-        // The Live/Gated TABLE, and not only the prose around it. Every needle above also occurs in
-        // the paragraphs, so all eleven of the table's lines could be deleted with this test — and
-        // the raster suite — still green; measured, by deleting them. That table is the artefact a
-        // reader consults to learn which of the row's assertions are real, so its rows are counted
-        // rather than assumed. The Gated count is the load-bearing one: it is exactly what RE-976
-        // owes, so the day RE-976 lands and flips those two rows to Live, this reddens and the flip
-        // has to be made deliberately rather than by deleting the paragraph that admits the gap.
+        // The state TABLE, and not only the prose around it. Every needle above also occurs in the
+        // paragraphs, so all of the table's lines could be deleted with this test — and the raster
+        // suite — still green; measured, by deleting them. That table is the artefact a reader
+        // consults to learn which of the row's assertions are real, so its rows are counted rather
+        // than assumed.
+        //
+        // The `Not covered` count is the load-bearing one now, and it is exactly two: the run's
+        // glyph SHAPES, which the diff cannot compare while this fixture's handoff is a four-byte
+        // stand-in, and the miter LIMIT, which no join on this page is sharp enough to show. Both
+        // are measured, both are filed, and both would otherwise be the kind of admission that
+        // quietly disappears in a reflow. `Gated` must be gone outright — RE-976 flipped those two
+        // rows Live, and a `Gated` row reappearing would mean the row's acceptance had regressed
+        // without this file's prose saying so. The Live count is deliberately NOT pinned: a new
+        // Live row is an assertion added, which is never the regression this row is for.
         string[] rows = readme.Split('\n');
 
         Assert.Contains(rows, row => row.StartsWith("| **Live** |", StringComparison.Ordinal));
-        Assert.Equal(2, rows.Count(row => row.StartsWith("| **Gated** |", StringComparison.Ordinal)));
+        Assert.DoesNotContain(rows, row => row.StartsWith("| **Gated** |", StringComparison.Ordinal));
+        Assert.Equal(2, rows.Count(row => row.StartsWith("| **Not covered** |", StringComparison.Ordinal)));
 
         // And the one shared constant this page canNOT show. The pinned digest's own paragraph used
         // to list the miter limit among what it covers, and that was false: no join here has a miter
