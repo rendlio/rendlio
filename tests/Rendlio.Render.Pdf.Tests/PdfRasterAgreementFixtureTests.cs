@@ -426,19 +426,21 @@ public sealed class PdfRasterAgreementFixtureTests
         // consults to learn which of the row's assertions are real, so its rows are counted rather
         // than assumed.
         //
-        // The `Not covered` count is the load-bearing one now, and it is exactly two: the run's
+        // The `Not covered` count is the load-bearing one now, and it is exactly three: the run's
         // glyph SHAPES, which the diff cannot compare while this fixture's handoff is a four-byte
-        // stand-in, and the miter LIMIT, which no join on this page is sharp enough to show. Both
-        // are measured, both are filed, and both would otherwise be the kind of admission that
-        // quietly disappears in a reflow. `Gated` must be gone outright — RE-976 flipped those two
-        // rows Live, and a `Gated` row reappearing would mean the row's acceptance had regressed
-        // without this file's prose saying so. The Live count is deliberately NOT pinned: a new
-        // Live row is an assertion added, which is never the regression this row is for.
+        // stand-in; the miter LIMIT, which no join on this page is sharp enough to show; and an
+        // individual cap or join VALUE in the diff, which an SSIM mean over 4 278 100 windows
+        // averages away. All three are measured, all three are filed, and each would otherwise be
+        // the kind of admission that quietly disappears in a reflow. `Gated` must be gone outright
+        // — RE-976 flipped those two rows Live, and a `Gated` row reappearing would mean the row's
+        // acceptance had regressed without this file's prose saying so. The Live count is
+        // deliberately NOT pinned: a new Live row is an assertion added, which is never the
+        // regression this row is for.
         string[] rows = readme.Split('\n');
 
         Assert.Contains(rows, row => row.StartsWith("| **Live** |", StringComparison.Ordinal));
         Assert.DoesNotContain(rows, row => row.StartsWith("| **Gated** |", StringComparison.Ordinal));
-        Assert.Equal(2, rows.Count(row => row.StartsWith("| **Not covered** |", StringComparison.Ordinal)));
+        Assert.Equal(3, rows.Count(row => row.StartsWith("| **Not covered** |", StringComparison.Ordinal)));
 
         // And the one shared constant this page canNOT show. The pinned digest's own paragraph used
         // to list the miter limit among what it covers, and that was false: no join here has a miter
@@ -451,6 +453,18 @@ public sealed class PdfRasterAgreementFixtureTests
         // hex, so no dotted decimal can be satisfied by one, which is the trap `"150"` fell into.
         Assert.Contains("1.118", readme, StringComparison.Ordinal);
         Assert.Contains("RE-982", readme, StringComparison.Ordinal);
+
+        // And the third admission, which arrived the same way the miter limit's did: the state
+        // table claimed the diff covered "the six `cap`/`join` values", and it was measured false
+        // — the SSIM mean moves 6e-8 when a bevel is drawn as a miter, against 0.029869 of
+        // headroom. The claim is true of the byte-exact digest and not of the diff, so the row was
+        // narrowed and the gap filed. Pinned for the same reason as RE-982's: a corrected sentence
+        // with nothing holding it drifts back the way the wrong one arrived.
+        //
+        // Both needles occur only in the corrected prose, and neither can be satisfied by the hex
+        // digests above — which is the trap `"150"` fell into two blocks up.
+        Assert.Contains("RE-1113", readme, StringComparison.Ordinal);
+        Assert.Contains("an individual `cap` or `join` value", readme, StringComparison.Ordinal);
 
         // The corrected LIST, as a phrase, rather than a negative assertion about the wrong one.
         // Re-inserting "the miter limit," into what the digest covers breaks this match, which is
