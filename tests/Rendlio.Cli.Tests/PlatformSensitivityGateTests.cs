@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Rendlio.Cli.Tests;
 
@@ -463,6 +464,96 @@ public sealed class PlatformSensitivityGateTests
                     + $"at line {marker}. The marker check has to come first, or the failure the "
                     + "reader sees is a missing solution rather than a missing mount.");
         }
+    }
+
+    /// <summary>
+    /// <c>CONTRIBUTING.md</c>'s two-command rule, on the leg that is furthest from anyone able to re-run
+    /// it by hand. The rule is explicit that the classifier runs <em>even when</em>
+    /// <c>dotnet test</c> exited non-zero — "that is when it has the most to say, because it names
+    /// the assembly that aborted or went missing" — and a <c>set -e</c> script that leaves the
+    /// test run unguarded honours it only on the path where it is redundant.
+    /// <para>
+    /// RE-1104: two engine-scope runs in one turn hit the VSTest host stop
+    /// (<c>tools/test-gate/README.md</c> §"Why a host stops"), and both ended
+    /// <c>linux-gate: FAIL (1)</c> under the divergence banner with no <c>test-gate</c> line
+    /// anywhere in the log. <c>TRN003</c> — re-run once, whole — and a genuine Linux-only red are
+    /// then the same two console lines, which is exactly the judgement this directory exists to
+    /// let a contributor make.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void The_container_half_gates_the_run_even_when_the_tests_went_red()
+    {
+        string root = RepoRoot();
+
+        // Comments stripped for the reason the mount fact gives: this script explains the rule it
+        // implements at length, so an assertion over the raw text is satisfied by the paragraph
+        // ABOUT the sequencing and stays green when the sequencing itself is gone.
+        string code = CodeOnly(File.ReadAllText(
+            Path.Combine(root, ContainerScript.Replace('/', Path.DirectorySeparatorChar))));
+        string[] lines = code.Split('\n');
+
+        // Self-check, in this file's idiom: a stripper that stopped stripping would put every
+        // assertion below back to being satisfiable by prose. Both of these live only in comments.
+        Assert.DoesNotContain("Why a host stops", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("CONTRIBUTING.md", code, StringComparison.Ordinal);
+
+        // The premise. Without `set -e` an unguarded `dotnet test` would fall through on its own
+        // and everything below is a rule about a hazard that is not there — so if this ever goes,
+        // it is this test that needs re-reading rather than the script that needs a guard.
+        Assert.Contains("set -e", code, StringComparison.Ordinal);
+
+        int tested = LineIndexOf(lines, "dotnet test ");
+        int gated = LineIndexOf(lines, "tools/test-gate");
+
+        Assert.True(
+            tested >= 0 && gated >= 0,
+            $"{ContainerScript} no longer runs both halves of the two-command rule: `dotnet test` "
+                + $"at line {tested}, `tools/test-gate` at line {gated} (-1 is absent). The engine "
+                + "scope's whole claim is that the rule holds inside the container as much as "
+                + "outside it.");
+
+        Assert.True(
+            gated > tested,
+            $"{ContainerScript} reaches `tools/test-gate` at line {gated}, before `dotnet test` at "
+                + $"line {tested}. The classifier reads the TRX set the test run writes; ahead of "
+                + "it there is nothing to read and every declared assembly is missing.");
+
+        // The guard itself. `dotnet test` may not be a bare simple command: under `set -e` that is
+        // an abort, and the abort lands on precisely the run whose verdict nobody can otherwise
+        // read. `build.yml` spells the same thing `continue-on-error` + `if: always()`.
+        Match capture = Regex.Match(
+            lines[tested],
+            @"\|\|\s*(?<variable>[A-Za-z_][A-Za-z0-9_]*)=\$\?");
+
+        Assert.True(
+            capture.Success,
+            $"{ContainerScript} line {tested} runs `dotnet test` without capturing its exit code: "
+                + $"'{lines[tested].Trim()}'. Under `set -e` a failing test run aborts the script "
+                + "there and the `tools/test-gate` check below never runs — which is backwards, "
+                + "because a red run is when the classifier has the most to say. If the capture "
+                + "moved to another shape (an `if !`, a trap), re-read this assertion against it "
+                + "rather than deleting it. RE-1104.");
+
+        // …and the captured code is still what the script exits with, after the gate. A guard that
+        // swallowed the failure would satisfy the assertion above and turn every red engine leg
+        // green, which is worse than the abort it replaced.
+        string variable = capture.Groups["variable"].Value;
+        int exited = LineIndexOf(lines, $"exit \"${variable}\"");
+
+        Assert.True(
+            exited > gated,
+            $"{ContainerScript} captures `dotnet test`'s exit code into ${variable} and then does "
+                + $"not `exit \"${variable}\"` after the gate (found at line {exited}, gate at "
+                + $"{gated}). Holding the code is only half of it: unexited, the guard swallows "
+                + "every red test run and the container leg reports a pass for it.");
+
+        // The gate's own failure still fails the run, so a clean `dotnet test` cannot carry a
+        // TRN003 out of the container as a pass.
+        Assert.Contains(
+            "|| exit",
+            lines[gated],
+            StringComparison.Ordinal);
     }
 
     [Fact]
