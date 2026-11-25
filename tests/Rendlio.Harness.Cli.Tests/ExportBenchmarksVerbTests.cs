@@ -61,6 +61,25 @@ public sealed class ExportBenchmarksVerbTests
     }
 
     [Fact]
+    public void An_empty_run_tree_answers_before_the_gate_does_and_the_docs_say_so()
+    {
+        // The ordering both refusals' prose turns on, asserted rather than described. The tree walk
+        // precedes the gate and has to — the gate is handed the list of documents the run would read,
+        // and the walk is what produces it — so a repository with no runs/ tree answers with the
+        // empty-tree refusal even while RUBRIC §12 is unsigned. That is the answer a developer gets
+        // typing the verb in a checkout, because §1.2 git-ignores runs/; the row above is the same
+        // fact on a signed repository, and neither alone shows which refusal wins when both apply.
+        using SyntheticRepo repo = Repo(signed: false);
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("there is nothing to aggregate");
+        stderr.ShouldNotContain("rubric.signedDate", Case.Sensitive);
+    }
+
+    [Fact]
     public void Both_artefacts_are_written_and_hold_the_same_bytes()
     {
         using SyntheticRepo repo = Repo();
@@ -605,7 +624,7 @@ public sealed class ExportBenchmarksVerbTests
     /// <summary>Writes one corpus entry and a band-A score for it.</summary>
     private static void Score(SyntheticRepo repo, string id, string tier = CorpusScanner.PublicTierDirectory)
     {
-        repo.WriteEntry(id, SyntheticRepo.IdenticalPair, tier, oracle: false, features: [Tag]);
+        repo.WriteEntryIn(tier, id, SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
         repo.WriteScore(id, SyntheticScores.BandA(id, Profile, repo.RubricVersion));
     }
 

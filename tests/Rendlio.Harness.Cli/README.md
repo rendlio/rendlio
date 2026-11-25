@@ -808,10 +808,18 @@ verb consumes it. What this file adds is arithmetic, and there is not one thresh
 **Its refusals are `score`'s, plus one of its own.** The rubric-signature gate runs before the corpus
 root is resolved, before the registry is read and before a document is opened — an aggregate is the
 public scoreboard's own input, so producing one is exactly what RUBRIC §12's blank signatures forbid,
-and a refusal issued after the file had been written would be a refusal to *publish*. So on this
-repository the verb's whole answer is that refusal, which is what its tests assert. The one thing
-ahead of the gate is the tree walk, because the gate's own question is which documents the run would
-read — and an empty run tree has a better answer of its own (exit 2, naming `paths.runs`).
+and a refusal issued after the file had been written would be a refusal to *publish*. So the verb's
+whole answer **to a run tree that holds a score** is that refusal, which is what
+`ExportBenchmarksVerbTests.The_verb_refuses_a_run_tree_while_the_rubric_is_unsigned` asserts — over a
+synthetic tree with one score in it, because that is the arrangement the sentence is about.
+
+**What you will actually see typing it here is the other exit 2.** The one thing ahead of the gate is
+the tree walk, and it has to be: the gate's own question is which documents the run would read, and
+the walk is what answers it. `runs/` is git-ignored (§1.2) and absent from a checkout, so
+`export-benchmarks` on this repository returns at the empty-tree branch before the gate is reached —
+`'runs' holds no <engineVersion>/<profile>/<id>/score.json`, exit 2. Both refusals write nothing and
+both are FS-13 §4.2's infrastructure error; they differ only in which fact they name, and a reader
+who was told the gate is "first" would go looking for a bug when the corpus one answered.
 
 **Nothing is written unless everything reads.** One `score.json` that fails its own schema check
 (`HRN010`), one scored id the corpus has no sidecar for (`HRN005`), one tag no registry entry

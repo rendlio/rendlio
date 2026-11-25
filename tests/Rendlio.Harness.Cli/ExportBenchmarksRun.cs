@@ -8,12 +8,21 @@ namespace Rendlio.Harness.Cli;
 /// <c>data/benchmarks/&lt;yyyy-MM-dd&gt;.json</c> and <c>latest.json</c>.
 /// </summary>
 /// <remarks>
-/// <para><strong>The gate comes first, for <c>score</c>'s reason and one of its own.</strong> An
-/// aggregate over corpus files is a fidelity result about the engine — it is the document the public
-/// scoreboard is built from — so <see cref="RubricSignatureGate"/> runs before the corpus root is
-/// resolved, before the registry is read and before a single <c>score.json</c> is opened. RUBRIC
-/// v1.0.0 §12 carries three blank signature rows, so on this repository the verb's whole answer is
-/// that refusal, and no dated aggregate can be produced to be committed or circulated.</para>
+/// <para><strong>The gate is ahead of every reason but one, for <c>score</c>'s reason and one of its
+/// own.</strong> An aggregate over corpus files is a fidelity result about the engine — it is the
+/// document the public scoreboard is built from — so <see cref="RubricSignatureGate"/> runs before
+/// the corpus root is resolved, before the registry is read and before a single <c>score.json</c>
+/// is opened. RUBRIC v1.0.0 §12 carries three blank signature rows, so the verb's whole answer to a
+/// run tree that holds a score is that refusal, and no dated aggregate can be produced to be
+/// committed or circulated.</para>
+/// <para><strong>The one thing ahead of it is the tree walk, and that ordering is structural.</strong>
+/// <see cref="RubricSignatureGate.Check"/> is given the list of documents the run would read, and
+/// that list is what <see cref="Documents"/> produces — so the gate cannot precede it. The
+/// consequence is worth stating rather than discovering: <c>runs/</c> is git-ignored and absent from
+/// a checkout, so what a developer running this verb here actually sees is the empty-tree refusal and
+/// not the gate's. Both are FS-13 §4.2's exit 2 and neither writes anything; a later front adding a
+/// refusal near the front of this method should put it after the gate unless the gate needs its
+/// output too.</para>
 /// <para><strong>It aggregates; it never re-judges.</strong> Every band and every acceptance comes
 /// out of a <c>score.json</c> that <see cref="ScoreSchema"/> has just held to RUBRIC §6 and §5 over
 /// its own findings, and RUBRIC §8's verdicts come from the pipeline's own evaluator over the same
@@ -113,10 +122,11 @@ internal static class ExportBenchmarksRun
             return Program.ExitInfrastructure;
         }
 
-        // THE GATE, AND IT IS FIRST — ahead of the corpus, the registry and the documents themselves.
-        // An aggregate is the scoreboard's own input, so producing one is exactly what RUBRIC §12's
-        // blank signatures forbid; a refusal issued after the file had been written would be a
-        // refusal to publish.
+        // THE GATE — ahead of the corpus, the registry, and any document being opened. An aggregate
+        // is the scoreboard's own input, so producing one is exactly what RUBRIC §12's blank
+        // signatures forbid; a refusal issued after the file had been written would be a refusal to
+        // publish. It is not ahead of the walk above and cannot be: the list it is given is what the
+        // walk produced.
         if (Authorise(repoRoot, config, documents, stderr) is not { } authority)
         {
             return Program.ExitInfrastructure;
