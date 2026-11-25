@@ -62,8 +62,12 @@ does here.
    appends the host roots to the image's CA bundle, then `dotnet restore`,
    `dotnet build -warnaserror`, `dotnet test --logger trx`.
 4. For the `engine` scope only: `build.yml`'s two companion restores before the tests, and
-   `tools/test-gate check` over the TRX set afterwards — CONTRIBUTING.md's two-command rule holds inside
-   the container as much as outside it.
+   `tools/test-gate check` over the TRX set afterwards — **whether or not `dotnet test` exited 0**.
+   CONTRIBUTING.md's two-command rule holds inside the container as much as outside it, and its second
+   half is the part that is easy to sequence away: "run the second even when the first exits
+   non-zero — that is when it has the most to say". `dotnet test`'s exit code is held and re-raised
+   after the check, so a red run is classified before the verdict is printed and a red check fails
+   the leg in its own right (§5, last bullet — RE-1104).
 
 The container's exit code is the script's exit code, and the run ends with one of three verdicts,
 each naming the scope: `PASS`, `FAIL`, or `DID NOT RUN`.
@@ -228,6 +232,27 @@ It is not CI, and reading it as CI is the way to be wrong with it:
   is set, so the coverage this leg declines is coverage CI insists on.
 - **The image is the SDK image**, not the runner's. Same distribution family as `ubuntu-latest`
   today (Ubuntu 24.04), not the same machine.
+- **A `FAIL` on the `engine` scope is not always a divergence, and the line under it does not
+  know.** The banner reads "a failure here that Windows does not reproduce is the divergence this
+  gate exists to find", and one red it is printed for is neither a divergence nor a failing test:
+  the VSTest host stop, a `NullReferenceException` in the test platform's own PDB reader thrown out
+  of the xunit adapter's end-of-run teardown. `tools/test-gate/README.md` §"Why a host stops" has
+  the measured trace and the seventeen-run reproduction; it is load-sensitive, and the container is
+  a loaded box by construction — measured 2026-11-23, **two of two** engine runs on a tree whose
+  Windows suite was clean under `test-gate`.
+
+  **What tells the two apart is the `test-gate` line, which is why the check now runs on the red
+  path too** (§2 step 4; before RE-1104 `set -e` aborted the script at the failing `dotnet test`
+  and both of those runs printed the banner with no finding code anywhere in the log). Read it:
+
+  | `test-gate` says | Then |
+  |---|---|
+  | `TRN003` / `TRN004` / `TRN005`, and nothing else | a host stopped; the run has no verdict. **Re-run the whole scope once** — `pwsh -File tools/linux-gate/linux-gate.ps1 engine` again, which gets a fresh container, a fresh `/work` and a fresh results directory by construction, so CONTRIBUTING.md's "somewhere new" is free here |
+  | anything else as well — above all `TRN008` | not the flake. A short count or a failing test is a fact about the tree, and a run that crashed *and* failed a test is still a run that failed a test |
+  | nothing wrong | the tests are the finding, and the banner means what it says |
+
+  Once, whole, and never just the assembly that died: re-running one project leaves every other
+  assembly in the scope unaccounted for. If the second run reddens the same way it is not the flake.
 
 It says one thing, and it is the thing no Windows gate can: this scope builds, and its tests pass,
 on Linux.

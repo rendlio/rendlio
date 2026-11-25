@@ -161,12 +161,31 @@ arguments=("$target" -c "$configuration" --no-build --logger trx --results-direc
 if [ -n "$filter" ]; then
     arguments+=(--filter "$filter")
 fi
-dotnet test "${arguments[@]}"
 
-# CONTRIBUTING.md's two-command rule, kept inside the container: a crashed test host prints
-# `Passed!  - Failed: 0` for the batches that reported before it died. Only the engine solution
-# gets this - spec/test-assemblies.json declares the engine's assemblies, so any other scope is
-# TRN007 ("results for an assembly the manifest does not declare") by construction.
+# The tests' exit code is HELD here rather than acted on, and `set -e` at the top of this file is
+# what makes that necessary: an unguarded `dotnet test` that fails aborts the script on this line,
+# and the test-gate check below never runs - on exactly the run that needed it. CONTRIBUTING.md says the
+# opposite in as many words: "Run the second EVEN WHEN THE FIRST EXITS NON-ZERO - that is when it
+# has the most to say, because it names the assembly that aborted or went missing." `build.yml`
+# has always honoured that (`continue-on-error` on its Test step, `if: always()` on its gate step);
+# the container leg was the one place the rule was written down and then sequenced away. RE-1104.
+#
+# Measured before the fix: two engine-scope runs in one turn hit the VSTest host stop
+# (`PortableSymbolReader.Dispose()`, tools/test-gate/README.md §"Why a host stops"), both ended
+# `linux-gate: FAIL (1)` under the divergence banner with all 30 assemblies reporting
+# `Passed!  - Failed: 0`, and neither log carried a test-gate line anywhere. TRN003 - "re-run once,
+# whole" - and a real Linux-only red are then the same two lines on the console, which is the one
+# judgement this whole gate exists to let a contributor make.
+tests=0
+dotnet test "${arguments[@]}" || tests=$?
+
+# Only the engine solution gets this - spec/test-assemblies.json declares the engine's assemblies,
+# so any other scope is TRN007 ("results for an assembly the manifest does not declare") by
+# construction. A red gate fails the run in its own right; a green one does not rescue a red
+# `dotnet test`, which is what the final `exit` is for. A run with no TRX at all reaches the gate
+# too and is told so by name - no results directory means every declared assembly is missing.
 if [ "$engine" = '1' ]; then
-    dotnet run --project tools/test-gate -- check --results "$results"
+    dotnet run --project tools/test-gate -- check --results "$results" || exit $?
 fi
+
+exit "$tests"
