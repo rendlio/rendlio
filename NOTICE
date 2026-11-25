@@ -1,0 +1,233 @@
+Rendlio Sheets
+Copyright 2026 Dimitrie Vatra and contributors
+
+Rendlio Sheets is licensed under the Purpose Source License 1.0
+(SPDX: LicenseRef-PurposeSource-1.0); LICENSE.txt is the full text, unchanged
+from https://purposesource.org/license/PurposeSource-1.0.txt. The rest of this
+file is the third-party notices: it covers everything else that travels with
+Rendlio Sheets, and nothing about Rendlio Sheets itself.
+
+Two rules decide what is in here.
+
+  Attribution is a duty of redistribution. A component that reaches a
+  developer's machine or a CI runner and stops there is used, not
+  redistributed, and owes nothing; a component inside a published artefact
+  does. docs/adr/012-pdfium-rasteriser-licence-chain.md states the rule and
+  works it through for the one large chain this repository builds with and
+  does not ship. Sections 1 to 4 below are what ships. Sections 5 and 6 are
+  what does not, listed with the reason, because a notice file that
+  enumerated some of what a reader can see in the tree and not the rest is
+  worse than one that draws its own boundary.
+
+  No version numbers. Every version repeated here is a second place a
+  dependency bump has to reach, and the copy that gets missed is the one that
+  lies -- the trap docs/DEVELOPMENT.md states for action pins, which is the
+  same trap. Versions ship with each release in the CycloneDX SBOM, generated
+  from the resolved dependency graph and the vendored-asset manifests
+  (docs/adr/006-cyclonedx-sbom.md), never written by hand.
+
+--------------------------------------------------------------------------------
+1. Vendored into the engine
+--------------------------------------------------------------------------------
+
+Files taken from upstream projects and committed into this repository, embedded
+in the assemblies that use them. Provenance -- upstream URL, pinned commit,
+upstream blob SHA-1 and SHA-256 -- is recorded per file in the manifest beside
+each set, and re-derivable from it.
+
+1.1 Carlito (font family, four faces)
+
+    SIL Open Font License 1.1 (OFL-1.1)
+    Copyright 2013 The Carlito Project Authors
+    (https://github.com/googlefonts/carlito), with Reserved Font Name "Carlito"
+
+    Originator: Łukasz Dziedzic. Supplied by Google Fonts.
+    Record: docs/adr/011-bundled-fonts-carlito-caladea.md,
+            src/Rendlio.Text/Assets/manifest.json
+    Full licence text: src/Rendlio.Text/Assets/Licenses/Carlito-OFL.txt
+                       licenses/Carlito-OFL.txt beside a built binary
+                       embedded as Rendlio.Text.Assets.Licenses.Carlito-OFL.txt
+
+1.2 Caladea (font family, four faces)
+
+    SIL Open Font License 1.1 (OFL-1.1)
+    Copyright 2012 The Caladea Project Authors
+    (https://github.com/huertatipografica/Caladea)
+
+    Originator: HT Fonts, Carolina Giovagnoli, Andrés Torresi. Supplied by
+    Google Fonts.
+    Record: docs/adr/011-bundled-fonts-carlito-caladea.md,
+            src/Rendlio.Text/Assets/manifest.json
+    Full licence text: src/Rendlio.Text/Assets/Licenses/Caladea-OFL.txt
+                       licenses/Caladea-OFL.txt beside a built binary
+                       embedded as Rendlio.Text.Assets.Licenses.Caladea-OFL.txt
+
+    The OFL requires the licence and copyright notice to travel with the font
+    software. Both texts are embedded in Rendlio.Text and are additionally
+    written to licenses/ beside every built binary, so they travel with the
+    fonts in source and in binary form alike. Neither family is renamed by this
+    engine, so Carlito's Reserved Font Name is never used on a modified face.
+
+1.3 Compact ICC Profiles -- sRGB v2 "magic" profile
+
+    CC0 1.0 Universal public-domain dedication (CC0-1.0)
+    Dedicated to the public domain by Clinton Ingram; the profile's own cprt
+    tag reads "CC0".
+
+    Record: docs/adr/016-bundled-srgb-icc-profile.md,
+            src/Rendlio.Render.Pdf/Assets/manifest.json
+    Full licence text:
+            src/Rendlio.Render.Pdf/Assets/Licenses/CompactIccProfiles-CC0.txt
+            licenses/CompactIccProfiles-CC0.txt beside a built binary
+            embedded as
+            Rendlio.Render.Pdf.Assets.Licenses.CompactIccProfiles-CC0.txt
+
+--------------------------------------------------------------------------------
+2. Packages redistributed with the engine
+--------------------------------------------------------------------------------
+
+The dependency closure of the `rendlio` command line, as resolved by
+src/Rendlio.Cli/packages.lock.json. These are the managed packages inside a
+release archive, and the dependencies a consumer of the library package
+acquires. Every one is MIT; the licence of each was read from its own nuspec
+and is recorded, with that evidence, in spec/dependency-policy.json.
+
+    HarfBuzzSharp                                    (c) Microsoft Corporation
+    HarfBuzzSharp.NativeAssets.Linux                 (c) Microsoft Corporation
+    HarfBuzzSharp.NativeAssets.Win32                 (c) Microsoft Corporation
+    HarfBuzzSharp.NativeAssets.macOS                 (c) Microsoft Corporation
+    SkiaSharp                                        (c) Microsoft Corporation
+    SkiaSharp.NativeAssets.Linux.NoDependencies      (c) Microsoft Corporation
+    SkiaSharp.NativeAssets.Win32                     (c) Microsoft Corporation
+    SkiaSharp.NativeAssets.macOS                     (c) Microsoft Corporation
+    Microsoft.Extensions.DependencyInjection         (c) Microsoft Corporation
+    Microsoft.Extensions.DependencyInjection.Abstractions
+                                                     (c) Microsoft Corporation
+    Microsoft.Extensions.Logging                     (c) Microsoft Corporation
+    Microsoft.Extensions.Logging.Abstractions        (c) Microsoft Corporation
+    Microsoft.Extensions.Options                     (c) Microsoft Corporation
+    Microsoft.Extensions.Primitives                  (c) Microsoft Corporation
+    System.Security.Cryptography.Pkcs                (c) Microsoft Corporation
+    PDFsharp                                         (c) 2025 empira
+
+The SkiaSharp and HarfBuzzSharp packages carry a second copyright line of their
+own, from the licence file inside each package:
+
+    Copyright (c) 2015-2016 Xamarin, Inc.
+    Copyright (c) 2017-2018 Microsoft Corporation.
+
+The MIT licence text, which applies to every package listed above:
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the "Software"),
+    to deal in the Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, sublicense,
+    and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+3. Native libraries inside the two native-asset families
+--------------------------------------------------------------------------------
+
+A release archive carries two prebuilt native libraries beside the executable:
+libSkiaSharp and libHarfBuzzSharp, from the NativeAssets packages above. They
+are compiled from upstream C and C++ projects, so the MIT grant on the package
+is not by itself the whole of their attribution.
+
+Each NativeAssets package ships its own THIRD-PARTY-NOTICES.txt naming the
+projects incorporated into those binaries -- among them Skia, HarfBuzz, ANGLE,
+FreeType, ICU, libjpeg-turbo, libpng, libwebp, expat, zlib and others, each
+with its own copyright notice and licence text. That file, inside the package,
+is the authoritative list; it is not reproduced here, and it is not yet copied
+into the release artefacts. Which of those projects is actually linked into
+the shipped binaries -- as opposed to reachable by some configuration of the
+upstream build -- has not been measured, so no narrower claim is made here.
+
+--------------------------------------------------------------------------------
+4. The .NET runtime
+--------------------------------------------------------------------------------
+
+The per-platform archives are self-contained single-file publishes, so each
+carries the .NET runtime and base class libraries (c) Microsoft Corporation
+inside the executable. Their licence and third-party notices are the ones
+published with .NET itself.
+
+--------------------------------------------------------------------------------
+5. In this repository, not in the engine distribution
+--------------------------------------------------------------------------------
+
+Third-party files a reader will find in a checkout of this repository. They are
+listed because a source distribution carries them; none is part of a Rendlio
+Sheets release artefact.
+
+5.1 Font licence texts for the reproducible font profile
+
+    SIL Open Font License 1.1 (OFL-1.1), one text per family:
+
+        Liberation
+        Noto
+        Noto Sans Arabic
+        Noto Sans CJK
+
+    The profile pins fonts the corpus harness fetches; the licence texts are
+    committed, the fonts are not.
+    Texts: spec/font-profiles/ofl-only/licenses/
+    Record: docs/adr/014-ofl-only-font-profile-locked-fetch.md
+
+5.2 Unicode Character Database test data
+
+    Unicode-3.0. The UAX #14 line-breaking conformance file, used as a test
+    fixture.
+    Text: spec/fixtures/TXT/linebreak-uax14/LineBreakTest.LICENSE.txt
+    Record: docs/adr/017-unicode-character-database-licence.md
+
+--------------------------------------------------------------------------------
+6. Built with, never shipped
+--------------------------------------------------------------------------------
+
+Packages and tools that reach a build or a test run and no artefact. Named here
+so their absence from the sections above reads as a decision rather than an
+omission.
+
+    The pdfium rasteriser chain and the PdfPig reader, used by the corpus and
+    oracle harness. Their reference closure is measured and held to test-only
+    projects, none of which is packable. The audit is
+    docs/adr/012-pdfium-rasteriser-licence-chain.md, and it says what would
+    become owed on the day one of them entered a shipped artefact.
+
+    veraPDF (PDF/A conformance) and AFL++ (fuzzing), invoked by CI as external
+    tools and never referenced by any project. Both are recorded as CI-only in
+    spec/dependency-policy.json, which is what keeps them out of a project
+    graph.
+
+    The CycloneDX SBOM generator and SharpFuzz command-line tool, installed as
+    .NET tools by workflows.
+
+    Analyzer and test-only packages, which are development dependencies and are
+    excluded from the release SBOM for the same reason they are excluded here.
+
+--------------------------------------------------------------------------------
+7. How this file is kept true
+--------------------------------------------------------------------------------
+
+Nothing here is written from memory. Every licence in sections 1 and 5 is
+recorded, with the evidence it was read from, in spec/dependency-policy.json;
+tools/licence-gate holds that file against the allow-list and against the
+per-file manifests in both directions, and fails the build on a vendored asset
+no entry declares. Section 2 is the resolved lock file. The build's SBOM is
+generated from the same two sources.
+
+The list of font families in section 1 is held against the fonts actually
+present in the tree by a test, so a family vendored without a notice here is a
+red build rather than a quiet omission.

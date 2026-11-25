@@ -74,6 +74,10 @@ Rendlio Sheets is licensed under the Purpose Source License 1.0
 (`LicenseRef-PurposeSource-1.0`). The full text is in `LICENSE.txt`, unchanged from
 <https://purposesource.org/license>. The summary is not the licence: `LICENSE.txt` governs.
 
+Third-party attributions for everything Rendlio Sheets bundles or redistributes,
+including the SIL Open Font License texts for the bundled Carlito and Caladea
+fonts, are in `NOTICE`.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md). Report vulnerabilities to **security@rendlio.com**.
