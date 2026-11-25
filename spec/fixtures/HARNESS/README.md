@@ -1,13 +1,14 @@
 # `spec/fixtures/HARNESS/` — the differential harness's self-test fixtures
 
-The sixteen rows of the **Fixtures** table in
+The seventeen rows of the **Fixtures** table in
 [`docs/FS/FS-13-corpus-oracle-harness.md`](../../../docs/FS/FS-13-corpus-oracle-harness.md), one
 directory each. That table is the set: a directory here that the table does not name, or a row the
 tree does not have, reds `HarnessFixtureManifestTests` in `tests/Rendlio.Harness`.
 
-Three kinds of row live here, and each says which it is in its own README: **ten pairs** (§2), the
-one **corpus tree** `harness-meta-invalid`, and **four honesty rows** (§5) whose inputs are a
-prepared `meta.yaml` and a prepared `report.json`.
+Four kinds of row live here, and each says which it is in its own README: **ten pairs** (§2), the
+one **corpus tree** `harness-meta-invalid`, **four honesty rows** (§5) whose inputs are a prepared
+`meta.yaml` and a prepared `report.json`, and the one **worked example** (§6) whose inputs are three
+prepared `score.json` documents.
 
 ---
 
@@ -20,11 +21,13 @@ and it follows from what is under test — the differential pipeline of FS-13 §
 and produces a `score.json`. Feeding it a workbook would mean rendering one first, which is the
 engine, not the harness.
 
-FS-13 §Fixtures' amendment of 2026-11-22 widens the *artefact* and not the rule: RUBRIC §8's
+FS-13 §Fixtures' two amendments of 2026-11-22 widen the *artefact* and not the rule. RUBRIC §8's
 honest-flagging test reads a corpus file's `meta.yaml` and the compat report its run produced, and
 neither is a PDF, so the four `harness-honesty-*` rows carry those two documents instead of a pair
-(§5). What every row here still obeys is the parenthesis's own point — **the inputs are prepared
-artefacts and never workbooks**.
+(§5). FS-13 §5's export measures nothing at all — its input is what step 6 already wrote — so
+`harness-worked-example` carries three prepared `score.json` documents and a sidecar (§6). What every
+row here still obeys is the parenthesis's own point — **the inputs are prepared artefacts and never
+workbooks**.
 
 Three consequences worth stating so nobody has to rediscover them:
 
@@ -36,10 +39,11 @@ Three consequences worth stating so nobody has to rediscover them:
 - **`gen-features validate` does not check this tree.** `RegistryValidator` skips the `HARNESS`
   directory before the REG013 area check, and `tools/gen-features/README.md` §7 states it is
   "exempt from fixture checks". Do not add a required-files rule for it: the tool's own
-  `AT14_the_harness_tree_is_exempt` pins an *empty* HARNESS fixture directory as valid, and the
-  fifteen rows are pinned by the manifest test instead. The exemption is also what lets three
-  different directory shapes live here at once — a required-files rule would have to be right about
-  all three, and would red the two that are not pairs.
+  `AT14_the_harness_tree_is_exempt` pins an *empty* HARNESS fixture directory as valid, and FS-13
+  §Fixtures' rows are pinned by the manifest test instead — one place, so the count never has to be
+  restated here. The exemption is also what lets four different directory shapes live here at once —
+  a required-files rule would have to be right about all four, and would red the three that are not
+  pairs.
 
 ## 2. What a pair directory holds
 
@@ -52,7 +56,7 @@ harness-<row>/
   regions.json          probe regions, on the one row whose metric needs them
 ```
 
-**Six rows are not pairs**, and each says why in its own README:
+**Seven rows are not pairs**, and each says why in its own README:
 
 - `harness-meta-invalid` exercises `harness validate`, so it holds a **corpus tree** —
   `public/<id>/meta.yaml` — and no PDF at all.
@@ -63,9 +67,12 @@ harness-<row>/
 - The four `harness-honesty-*` rows exercise RUBRIC §8, which never looks at a render, so each holds
   **two prepared documents** — a `meta.yaml` and a `report.json` — and an `expected.honesty.json`
   rather than an `expected.score.json` (§5).
+- `harness-worked-example` exercises FS-13 §5's export, which measures nothing and aggregates what
+  step 6 wrote, so it holds **three prepared `score.json` documents** and a sidecar, with an
+  `expected.benchmarks.json` (§6).
 
-All six are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each has
-a shape assertion of its own there stating what it is **not** — so nobody "completes" one with a
+All seven are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each
+has a shape assertion of its own there stating what it is **not** — so nobody "completes" one with a
 pair that would never be read.
 
 **The pairs are generated, not hand-drawn.** `tests/Rendlio.Harness/HarnessPairs.cs` states every
@@ -254,3 +261,54 @@ Fragments are written **from RUBRIC §8, FS-13 and FS-09**, never from an implem
 and the reports are hand-written rather than captured: the engine does not implement the M4 feature
 these rows tag, so a captured document would be a snapshot of today's engine rather than an oracle
 for the rule.
+
+## 6. The worked-example row — `meta.yaml`, three `score.json`, `expected.benchmarks.json`
+
+RUBRIC §10 grades one file four times: once on the measurements it lists, twice more on
+counterfactuals, and once over a corpus of 120 files. FS-13 §5's export is the code that has to
+reproduce the first three, because it is the thing that turns per-file verdicts into published
+numbers — and it measures nothing, so its prepared input is what step 6 already wrote:
+
+```
+harness-worked-example/
+  meta.yaml                    PUB-0113's sidecar — §10's own tags, all three at milestone M1
+  base.score.json              §10's verdict row
+  counterfactual-1.score.json  §10 counterfactual 1
+  counterfactual-2.score.json  §10 counterfactual 2
+  expected.benchmarks.json     the aggregate each must produce, and §10's G1 cardinals
+  README.md                    intent and provenance: why each verdict is §6's answer
+```
+
+**The three score documents are full FS-13 §3.1 documents, not fragments**, and that is what makes
+the row an assertion rather than a restatement: `ScoreSchema` — the post-emit self-check every
+`score.json` is held to — recomputes the band and the acceptance from the findings each document
+lists, and the export refuses a document whose verdict does not follow from them. So the fixture
+states RUBRIC §10's *measurements*, and the code decides what they mean.
+
+The fragment is `expected.benchmarks.json` rather than `expected.score.json` because what this row
+expects is an **aggregate**: a fragment named after the wrong document would be read by the wrong
+suite, which is the rule `harness-rebaseline-drift`'s `expected.review.json` already states.
+
+| key | meaning |
+|---|---|
+| `schemaVersion` | `1`. |
+| `fixtureId` | Must equal the directory name and an FS-13 §Fixtures row. |
+| `exercises` | The FS table's **Exercises** cell for that row, verbatim. |
+| `corpusId` | The id the sidecar and all three documents carry — RUBRIC §10's own `PUB-0113`. |
+| `fontProfile` | §10's profile: `ms-fonts`. |
+| `areas` | The FS-00 §7 areas the sidecar's tags belong to — FS-13 §5.2's `perArea` keys this row lands in. |
+| `inG1Denominator` | Whether every tag is at milestone M1 (RUBRIC §7.1). Re-derived from the committed registry. |
+| `worlds[]` | One per score document: the file it names, the §10 sentence it is, and the verdict — `band`, `acceptable` and the three counts. |
+| `g1` | §10's last paragraph as five numbers: `corpusFiles`, `denominator`, `acceptable`, `pct`, `otherFiles`. |
+
+Three rules:
+
+1. **The numbers are RUBRIC's, and are read back out of it.** `Rubric10WorkedExampleTests` parses
+   §10's own G1 sentence and holds `g1` to it, so a rubric edit and a fixture edit have to happen in
+   the same change — and neither side can be "corrected" alone.
+2. **`worlds` is exhaustive.** Three documents, three §10 verdicts; a fragment listing two would be
+   satisfiable by an export that lost a counterfactual.
+3. **Nothing here is captured.** §10 is a worked example of the *rules*, so its numbers are the
+   rubric's and their source is the document. The two things §10 does not state — which page two of
+   the findings sit on, and each finding's free-text `detail` — are the fixture's, and its README
+   records both.

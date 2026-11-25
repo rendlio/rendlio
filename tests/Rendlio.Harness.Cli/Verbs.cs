@@ -165,6 +165,9 @@ internal static class Verbs
     /// <summary>The pinned competitor a benchmark run is narrowed to.</summary>
     internal const string NameOption = "--name";
 
+    /// <summary>FS-13 §5's aggregation of a run tree into <c>data/benchmarks/</c>.</summary>
+    internal const string ExportBenchmarksVerb = "export-benchmarks";
+
     /// <summary>Every verb of FS-13 §7, in the FS's order.</summary>
     internal static readonly IReadOnlyList<Verb> All =
     [
@@ -225,10 +228,10 @@ internal static class Verbs
             "Competitor runs (FS-13 §6).",
             Implemented: true),
         new(
-            "export-benchmarks",
+            ExportBenchmarksVerb,
             [],
             "Aggregate to data/benchmarks/ (FS-13 §5).",
-            Implemented: false),
+            Implemented: true),
     ];
 
     /// <summary>The verb of that name, or null.</summary>

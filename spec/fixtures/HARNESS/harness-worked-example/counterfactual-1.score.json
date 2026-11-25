@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "corpusId": "PUB-0113",
+  "engine": {
+    "name": "Rendlio Sheets",
+    "version": "0.0.0-fixture"
+  },
+  "oracle": {
+    "excelBuild": "16.0.19029.20144",
+    "channel": "MEC"
+  },
+  "fontProfile": "ms-fonts",
+  "rubricVersion": "1.0.0",
+  "pages": {
+    "oracle": 3,
+    "candidate": 3
+  },
+  "ssimPerPage": [0.993, 0.988, 0.961],
+  "textDiffs": [
+    {
+      "page": 2,
+      "kind": "NumericMismatch",
+      "oracleText": "12 345,00",
+      "candidateText": "12345.00",
+      "oracleBox": null
+    }
+  ],
+  "findings": [
+    {
+      "severity": "Critical",
+      "code": "C-TEXT-NUM",
+      "page": 2,
+      "detail": "oracle '12 345,00' vs candidate '12345.00' — the token contains digits, so RUBRIC §3.1 C2",
+      "region": null
+    },
+    {
+      "severity": "Major",
+      "code": "M-EDGE-DRIFT",
+      "page": 1,
+      "detail": "column edge at x = 312.4 pt: median dx = 4.6 pt, past RUBRIC §3.2 M1's 4.0 pt",
+      "region": null
+    },
+    {
+      "severity": "Major",
+      "code": "M-SSIM-FLOOR",
+      "page": 3,
+      "detail": "page SSIM 0.961, below RUBRIC §4's 0.9700 floor",
+      "region": null
+    },
+    {
+      "severity": "Minor",
+      "code": "N-COLOUR",
+      "page": 2,
+      "detail": "CF region (data bars, col G): colour error 3.1, region SSIM 0.94 — RUBRIC §3.3 N3",
+      "region": {
+        "leftPt": 396.0,
+        "topPt": 240.0,
+        "widthPt": 48.0,
+        "heightPt": 96.0
+      }
+    }
+  ],
+  "verdict": {
+    "band": "D",
+    "criticals": 1,
+    "majors": 2,
+    "minors": 1,
+    "acceptable": false
+  },
+  "worstFindings": [
+    {
+      "severity": "Critical",
+      "code": "C-TEXT-NUM",
+      "page": 2,
+      "detail": "oracle '12 345,00' vs candidate '12345.00' — the token contains digits, so RUBRIC §3.1 C2",
+      "region": null
+    },
+    {
+      "severity": "Major",
+      "code": "M-EDGE-DRIFT",
+      "page": 1,
+      "detail": "column edge at x = 312.4 pt: median dx = 4.6 pt, past RUBRIC §3.2 M1's 4.0 pt",
+      "region": null
+    },
+    {
+      "severity": "Major",
+      "code": "M-SSIM-FLOOR",
+      "page": 3,
+      "detail": "page SSIM 0.961, below RUBRIC §4's 0.9700 floor",
+      "region": null
+    },
+    {
+      "severity": "Minor",
+      "code": "N-COLOUR",
+      "page": 2,
+      "detail": "CF region (data bars, col G): colour error 3.1, region SSIM 0.94 — RUBRIC §3.3 N3",
+      "region": {
+        "leftPt": 396.0,
+        "topPt": 240.0,
+        "widthPt": 48.0,
+        "heightPt": 96.0
+      }
+    }
+  ]
+}

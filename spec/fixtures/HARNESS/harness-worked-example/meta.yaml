@@ -1,0 +1,18 @@
+id: PUB-0113
+title: quarterly-invoice-fr
+source:
+  kind: synthetic
+  origin: "authored for this fixture; there is no workbook — see README.md"
+  url: null
+  licence: null
+  permissionRef: null
+sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+sizeClass: S
+locale: fr-FR
+features:
+  - F-NUM-locale
+  - F-LAY-titles
+  - F-CF-data-bar
+smoke: false
+addedDate: 2026-03-14
+notes: "RUBRIC §10's own file: three M1 tags, so it is in §7.1's G1 denominator"

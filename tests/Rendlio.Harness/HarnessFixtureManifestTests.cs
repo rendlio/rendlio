@@ -101,9 +101,9 @@ public sealed class HarnessFixtureManifestTests
 
     /// <summary>
     /// How many rows FS-13 §Fixtures declares — ten pairs, one corpus tree, one pair of oracle
-    /// trees, four honesty rows, one gate-arithmetic row.
+    /// trees, four honesty rows, one gate-arithmetic row, one worked example.
     /// </summary>
-    private const int FsRowCount = 17;
+    private const int FsRowCount = 18;
 
     [Fact]
     public void The_fs_table_is_the_rows_this_tree_has()
@@ -480,6 +480,86 @@ public sealed class HarnessFixtureManifestTests
 
         int provenance = Array.IndexOf(lines, "## Provenance");
         lines.Skip(provenance + 1).Any(line => line.Trim().Length > 0).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_worked_example_row_holds_three_score_documents_and_no_pair()
+    {
+        // Row 17 is the seventh non-pair row and the first whose prepared inputs are score.json
+        // documents: FS-13 §5's export measures nothing, so what stands in for a render is what step
+        // 6 already wrote. Stated here for row 11's reason — so nobody "completes" it with a pair
+        // that would never be scored, and so a dropped counterfactual reddens rather than quietly
+        // removing one third of RUBRIC §10 from the battery.
+        string directory = HarnessFixturePaths.Fixture(HarnessPairs.WorkedExample);
+
+        File.Exists(Path.Combine(directory, "README.md")).ShouldBeTrue();
+        File.Exists(Path.Combine(directory, "meta.yaml")).ShouldBeTrue();
+        File.Exists(Path.Combine(directory, HarnessPairs.BenchmarksFragmentFileName)).ShouldBeTrue();
+
+        foreach (string score in HarnessPairs.WorkedExampleScores)
+        {
+            File.Exists(Path.Combine(directory, score)).ShouldBeTrue($"{HarnessPairs.WorkedExample}/{score}");
+        }
+
+        Directory.EnumerateFiles(directory, "*.pdf", SearchOption.AllDirectories).ShouldBeEmpty(
+            $"{HarnessPairs.WorkedExample} aggregates score documents; it never reads a render.");
+        File.Exists(Path.Combine(directory, HarnessPairs.FragmentFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_worked_example_readme_records_the_intent_and_provenance_of_row_seventeen()
+    {
+        // The pairs' README theory cannot reach this row either — the reason row 12's copy gives.
+        List<FsRow> rows = FixturesTable();
+        int index = rows.FindIndex(row =>
+            string.Equals(row.Id, HarnessPairs.WorkedExample, StringComparison.Ordinal));
+        index.ShouldBeGreaterThanOrEqualTo(0);
+
+        string[] lines = File.ReadAllLines(
+            HarnessFixturePaths.FixtureFile(HarnessPairs.WorkedExample, "README.md"));
+
+        lines[0].ShouldBe("# HARNESS/" + HarnessPairs.WorkedExample);
+
+        string exercises = lines.First(line => line.StartsWith(ExercisesPrefix, StringComparison.Ordinal));
+        exercises.ShouldContain(rows[index].Exercises, Case.Sensitive);
+        exercises.ShouldEndWith(
+            "FS-13 §Fixtures row " + (index + 1).ToString(CultureInfo.InvariantCulture) + ".");
+
+        // "The files" rather than "The pair" or "The trees": three score documents and a sidecar are
+        // neither, and a heading promising a pair is the first thing a reader would look for.
+        foreach (string heading in (string[])
+            ["## Intent", "## The files", "## Why the expected values hold", "## Provenance"])
+        {
+            lines.ShouldContain(heading);
+        }
+
+        int provenance = Array.IndexOf(lines, "## Provenance");
+        lines.Skip(provenance + 1).Any(line => line.Trim().Length > 0).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_worked_example_fragment_identifies_itself_and_quotes_its_fs_rows_exercises_cell()
+    {
+        // The honesty rows' rule, one fragment shape over: two statements of what a fixture is for
+        // drift apart unless one is checked against the other. The rest of this fragment — the three
+        // verdicts and RUBRIC §10's G1 cardinals — is asserted against the real export in
+        // tests/Rendlio.Harness.Cli.Tests/Rubric10WorkedExampleTests.cs.
+        using var json = JsonDocument.Parse(
+            File.ReadAllText(
+                HarnessFixturePaths.FixtureFile(
+                    HarnessPairs.WorkedExample,
+                    HarnessPairs.BenchmarksFragmentFileName)));
+
+        JsonElement root = json.RootElement;
+        FsRow row = FixturesTable().Single(candidate =>
+            string.Equals(candidate.Id, HarnessPairs.WorkedExample, StringComparison.Ordinal));
+
+        root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
+        root.GetProperty("fixtureId").GetString().ShouldBe(HarnessPairs.WorkedExample);
+        root.GetProperty("exercises").GetString().ShouldBe(
+            row.Exercises,
+            $"{HarnessPairs.WorkedExample}: the fragment's `exercises` is FS-13 §Fixtures' Exercises "
+                + "cell, verbatim.");
     }
 
     [Fact]

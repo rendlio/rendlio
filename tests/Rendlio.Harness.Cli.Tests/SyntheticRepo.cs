@@ -186,6 +186,28 @@ internal sealed class SyntheticRepo : IDisposable
         string fixtureId,
         bool oracle = true,
         string? workbookFrom = null,
+        params string[] features) =>
+        WriteEntry(id, fixtureId, CorpusScanner.PublicTierDirectory, oracle, workbookFrom, features);
+
+    /// <summary>Writes one corpus entry into a named tier.</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fixtureId">The committed pair whose two PDFs stand in for oracle and candidate.</param>
+    /// <param name="tier">
+    /// <c>public</c> or <c>confidential</c> (FS-13 §1.2). The confidential tier is what the export's
+    /// §1.6 rows need: a file counted by every aggregate number and named by no per-file row.
+    /// </param>
+    /// <param name="oracle">Whether to write the oracle PDF and its sidecar.</param>
+    /// <param name="workbookFrom">
+    /// A committed workbook to copy in as the entry's <c>input.xlsx</c>, repo-relative, or null for
+    /// a byte string that is not a package.
+    /// </param>
+    /// <param name="features">The sidecar's feature tags — <em>T(f)</em>.</param>
+    internal void WriteEntry(
+        string id,
+        string fixtureId,
+        string tier,
+        bool oracle = true,
+        string? workbookFrom = null,
         params string[] features)
     {
         Pair = fixtureId;
@@ -196,7 +218,7 @@ internal sealed class SyntheticRepo : IDisposable
                 Path.Combine(
                     TestCorpus.RepoRoot,
                     workbookFrom.Replace('/', Path.DirectorySeparatorChar)));
-        string entry = Path.Combine(CorpusRoot, "public", id);
+        string entry = Path.Combine(CorpusRoot, tier, id);
         Directory.CreateDirectory(entry);
         File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);
         Write(
@@ -367,6 +389,75 @@ internal sealed class SyntheticRepo : IDisposable
             MergeFreeze.Render(MergeFreeze.Clear));
     }
 
+    /// <summary>
+    /// Runs <c>harness export-benchmarks</c> over this repository (FS-13 §5).
+    /// </summary>
+    /// <param name="now">
+    /// The instant the export is told it ran at — <c>generatedAtUtc</c> and the dated file's stem.
+    /// Given rather than read, because the verb's one clock is an argument at the entry point.
+    /// </param>
+    /// <returns>The exit code and both streams, LF-normalised.</returns>
+    internal (int Exit, string Stdout, string Stderr) Export(DateTimeOffset now)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = ExportBenchmarksRun.Execute(
+            Root,
+            Config(),
+            () => (CorpusRoot, "corpus"),
+            new FixedClock(now),
+            stdout,
+            stderr);
+
+        return (exit, Normalise(stdout), Normalise(stderr));
+    }
+
+    /// <summary>Writes one prepared <c>score.json</c> into this repository's run tree.</summary>
+    /// <param name="id">The corpus id — FS-13 §1.2's third path segment.</param>
+    /// <param name="json">The document's text.</param>
+    /// <param name="profile">The profile segment, or null for this repository's own.</param>
+    /// <param name="version">The engine-version segment, or null for the pair adapter's.</param>
+    internal void WriteScore(string id, string json, string? profile = null, string? version = null) =>
+        Write(
+            Path.Combine(
+                Root,
+                "runs",
+                version ?? EngineVersion,
+                profile ?? Profile,
+                id,
+                ScoreDocument.FileName),
+            json);
+
+    /// <summary>Writes one prepared compat report beside a score document (FS-13 §1.2).</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="json">The report's text, in FS-09 §2's shape.</param>
+    /// <param name="profile">The profile segment, or null for this repository's own.</param>
+    internal void WriteReport(string id, string json, string? profile = null) =>
+        Write(
+            Path.Combine(
+                Root,
+                "runs",
+                EngineVersion,
+                profile ?? Profile,
+                id,
+                ICandidateAdapter.ReportFileName),
+            json);
+
+    /// <summary>One artefact of the committed scoreboard tree, in this repository.</summary>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>The absolute path.</returns>
+    internal string BenchmarkFile(string fileName) => Path.Combine(
+        Root,
+        ExportBenchmarksRun.DirectoryRelativePath.Replace('/', Path.DirectorySeparatorChar),
+        fileName);
+
+    /// <summary>One benchmark artefact's text, LF-normalised.</summary>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>Its text.</returns>
+    internal string ReadBenchmark(string fileName) =>
+        File.ReadAllText(BenchmarkFile(fileName)).Replace("\r\n", "\n", StringComparison.Ordinal);
+
     /// <summary>A file inside one entry's run directory, under the pair adapter's version.</summary>
     /// <param name="id">The corpus id.</param>
     /// <param name="fileName">The file's name.</param>
@@ -439,6 +530,20 @@ internal sealed class SyntheticRepo : IDisposable
     }
 
     private ICandidateAdapter Adapter(CandidateRenderOptions options) => new PairAdapter(this, options);
+
+    /// <summary>
+    /// The instant an export is told it ran at.
+    /// </summary>
+    /// <remarks>
+    /// FS-13 §5.1's dated file and §5.2's <c>generatedAtUtc</c> are the one thing in this tool that
+    /// no input carries, and the verb takes them as a <see cref="TimeProvider"/> rather than reading
+    /// a clock in the middle of the arithmetic — so a suite can assert the bytes of an aggregate and
+    /// not merely their shape.
+    /// </remarks>
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 
     private void WriteRubric() => Write(
         Path.Combine(Root, "docs", "RUBRIC.md"),

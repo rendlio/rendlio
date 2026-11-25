@@ -167,6 +167,8 @@ internal static class Program
             Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.RunVerb => Run(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.CompetitorsVerb => Competitors(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.ExportBenchmarksVerb =>
+                ExportBenchmarks(invocation, repoRoot, config.Config, stdout, stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
             // rather than defaulted to one of the three, because a verb that quietly ran a different
@@ -558,6 +560,33 @@ internal static class Program
                 stderr)
             .GetAwaiter()
             .GetResult();
+
+    /// <summary>FS-13 §7's <c>harness export-benchmarks</c> — §5's scoreboard aggregation.</summary>
+    /// <remarks>
+    /// <para><strong>The one clock in this tool, and it is given here.</strong> FS-13 §5.1 names the
+    /// aggregate by date and §5.2 gives it a <c>generatedAtUtc</c>; no input to the run carries
+    /// either. Every other quantity this project produces is a pure function of committed files, and
+    /// stays so — the impurity is a single argument, supplied at this composition root the way
+    /// <see cref="Score"/> supplies a process through <c>ICandidateAdapter</c>, so a suite drives the
+    /// whole verb on a fixed instant and two exports of one run tree differ in that field alone.</para>
+    /// <para><strong>The corpus is passed as a resolver</strong>, for <see cref="Competitors"/>'
+    /// reason: the rubric-signature gate is this verb's first question, and a corpus root is a local
+    /// checkout, so resolving one first would answer "no corpus" on every machine that has none and
+    /// hide the refusal that is the point.</para>
+    /// </remarks>
+    private static int ExportBenchmarks(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr) =>
+        ExportBenchmarksRun.Execute(
+            repoRoot,
+            config,
+            () => Corpus(invocation, repoRoot, config, stderr),
+            TimeProvider.System,
+            stdout,
+            stderr);
 
     private static int Coverage(
         Invocation invocation,
