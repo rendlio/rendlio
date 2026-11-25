@@ -103,7 +103,7 @@ jobs:
       # substitution is an argument to `[` rather than the command `set -e` inspects, so a missing or
       # malformed marker printed "off" and exited 0 — measured both ways. This step is the only
       # enforcement in the whole design (FS-13 §4.2's amendment, tests/Rendlio.Harness.Cli/README.md
-      # §14), and its own message below invites the hand-edit most likely to produce a malformed
+      # §15), and its own message below invites the hand-edit most likely to produce a malformed
       # marker. So the value is read by a command whose failure this step can see, and a state nobody
       # can parse fails the build rather than passing it.
       #
