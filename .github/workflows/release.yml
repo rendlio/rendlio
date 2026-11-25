@@ -381,10 +381,11 @@ jobs:
       # every artefact, and the image is still built and proven. What is off is publication.
 
       # A package that reaches nuget.org carries the full licence text its PackageLicenseFile
-      # names (FS-14 §9 item 3). LICENSE.txt is at the repo root and src/Rendlio.Cli packs it, so
-      # what this refusal reports on today is a package that carries it, not one that lacks it.
-      # What it reads is the entry NAME.
-      - name: Refuse to publish a package that carries no LICENSE.txt
+      # names (FS-14 §9 item 3), and the NOTICE file whose notices the licence's §11 keeps with it.
+      # Both are at the repo root and src/Rendlio.Cli packs them, so what this refusal reports on
+      # today is a package that carries them, not one that lacks them. What it reads is the entry
+      # NAME.
+      - name: Refuse to publish a package that carries no LICENSE.txt or NOTICE
         if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
         run: |
           nupkg="artifacts/dist/$TOOL_ID.$VERSION.nupkg"
