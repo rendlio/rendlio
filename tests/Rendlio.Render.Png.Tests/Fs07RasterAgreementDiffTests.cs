@@ -59,8 +59,16 @@ namespace Rendlio.Render.Png.Tests;
 /// way <c>tests/Rendlio.Text.Tests/MinTextRecipe.cs</c> produces <c>PDF/min-text</c>'s, which is an
 /// FS-06 change and is filed as a follow-up to RE-976;
 /// <see cref="The_strokes_clips_and_fills_agree_with_the_text_run_taken_out"/> is the assertion that
-/// covers the row's stated subject — the six <c>cap</c>/<c>join</c> values, the dashes, the nested
-/// clip and the alpha composite — without the confound.
+/// measures the row's stated subject — the strokes, the dashes, the nested clip and the alpha
+/// composite — without the confound.
+/// </para>
+/// <para>
+/// <b>And what a green does not cover on the stroke side: an individual <c>cap</c> or <c>join</c>
+/// value.</b> A mean over 4 278 100 windows cannot see a difference of a few dozen antialiased
+/// pixels — a <c>bevel</c> drawn as a <c>miter</c> moves it 6 × 10⁻⁸ — so the six values are
+/// covered by <see cref="Fs07RasterAgreementFixtureTests"/>'s byte-exact digest and its cap probes,
+/// not by this file. <see cref="The_diff_cannot_resolve_a_join_and_the_page_geometry_is_why"/>
+/// measures the admission and pins the geometry behind it.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
@@ -115,10 +123,26 @@ public sealed class Fs07RasterAgreementDiffTests
     /// clip and the translucent band — with the one op whose vector side is a stand-in font removed.
     /// </summary>
     /// <remarks>
-    /// This is the row's claim measured where it is unambiguous. Everything FS-07's Fixtures row
+    /// <para>
+    /// This is the row's claim measured where it is unambiguous: everything FS-07's Fixtures row
     /// names by name is on this page, and nothing on it depends on a subset that was never
-    /// produced, so a back-end that started drawing a bevel as a miter or lost the inner clip moves
-    /// this number with no glyph in the way of it.
+    /// produced, so the two back-ends are compared with no glyph in the way of them.
+    /// </para>
+    /// <para>
+    /// <b>What it does not do is resolve an individual <c>cap</c> or <c>join</c> value, and the
+    /// digest and not this row is what covers those.</b> This is a mean over 4 278 100 windows, so
+    /// a difference confined to a few dozen pixels is averaged away long before it reaches the
+    /// floor: measured on win-x64, swapping stroke 3's <c>bevel</c> for a <c>miter</c> moves this
+    /// number by <b>6 × 10⁻⁸</b>, and the largest single-value regression of any kind on this page
+    /// — dropping stroke 1's dash — moves it 0.006160 against the 0.029869 of headroom the floor
+    /// leaves. Only erasing every stroke on the page (0.969406) crosses it. So this row is a
+    /// whole-page agreement check between two independent rasterisers, which is what FS-07's row
+    /// asks of it; the per-value change detection is
+    /// <see cref="Fs07RasterAgreementFixtureTests"/>'s byte-exact digest, which is sensitive to a
+    /// single antialiased pixel and was measured red on exactly this mutation.
+    /// <see cref="The_diff_cannot_resolve_a_join_and_the_page_geometry_is_why"/> pins the
+    /// admission rather than leaving it to this comment.
+    /// </para>
     /// </remarks>
     [Fact]
     public void The_strokes_clips_and_fills_agree_with_the_text_run_taken_out()
@@ -134,6 +158,75 @@ public sealed class Fs07RasterAgreementDiffTests
         // against a blank page, which clears any floor.
         Assert.Empty(TextFree().Ops.OfType<IrTextOp>());
         Assert.Equal(Page().Ops.Count - 1, TextFree().Ops.Count);
+    }
+
+    /// <summary>
+    /// The admission the row above makes: this diff cannot resolve a <c>join</c>, and the page's
+    /// own geometry is the reason. Measured, not reasoned.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Pinned for the same reason the miter <em>limit</em>'s admission is pinned in the fixture's
+    /// README: a corrected sentence with nothing holding it drifts back the way the wrong one
+    /// arrived. The claim that this row covers "the six <c>cap</c>/<c>join</c> values" was in both
+    /// this file's remarks and the README's state table, and it was false of the diff — true only
+    /// of the digest, which is byte-exact.
+    /// </para>
+    /// <para>
+    /// <b>Why the page cannot show it.</b> Both dashed strokes put their sharp vertex inside a
+    /// dash gap, so the join there is never drawn at all; the only vertex that <em>is</em> drawn on
+    /// them is the <c>L</c>→<c>C</c> one, which turns under 4°, and at a 4 pt half-width a miter
+    /// tip there stands about 0.002 pt clear of the bevel chord — a fortieth of a pixel at 600 dpi.
+    /// The solid stroke draws both of its vertices and moves the mean 0.000041, which is three
+    /// orders below the floor's headroom. So a rasteriser that swapped every join on this page
+    /// would still clear FS-13 §3 step 4's floor, and it is the digest that reds.
+    /// </para>
+    /// <para>
+    /// If a later change gives this page a join the diff <em>can</em> see, this row fails and the
+    /// README's third <c>Not covered</c> row has become stale — that is the intended signal, not a
+    /// regression.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_diff_cannot_resolve_a_join_and_the_page_geometry_is_why()
+    {
+        IrPage free = TextFree();
+        IrStrokePathOp dashed = free.Ops.OfType<IrStrokePathOp>().Last();
+
+        Assert.Equal(IrLineJoin.Bevel, dashed.Join);
+        Assert.NotNull(dashed.Dash);
+
+        // The measurement. The vector side draws the same page with the one join value replaced;
+        // the raster side is untouched, so this is exactly "one back-end started drawing a bevel as
+        // a miter". The emitted documents differ — the operand is written, and the vector suite
+        // asserts that separately — and the mean does not move at all.
+        IrPage swapped = new(
+            free.WidthPt,
+            free.HeightPt,
+            [.. free.Ops.Select(op => ReferenceEquals(op, dashed) ? dashed with { Join = IrLineJoin.Miter } : op)]);
+
+        Assert.NotEqual(Pdf(free), Pdf(swapped));
+
+        double? control = Measure(free, free).Ssim.Mean;
+        double? regressed = Measure(swapped, free).Ssim.Mean;
+
+        // Not bit-identical — a handful of antialiased pixels do move — but smaller than the sixth
+        // decimal, where the floor's headroom is 0.029869. A threshold cannot be set to see this
+        // without being set below the noise between two independent rasterisers.
+        Assert.NotNull(control);
+        Assert.NotNull(regressed);
+        Assert.InRange(Math.Abs(control!.Value - regressed!.Value), 0.0, 1e-6);
+
+        // And the geometry that makes it so: the sharp vertex falls in an off-span of the dash, and
+        // the vertex that is drawn is flat enough that all three joins are the same picture.
+        double on = dashed.Dash![0];
+        double cycle = on + dashed.Dash[1];
+        double[] vertices = [.. Vertices(dashed.Path)];
+
+        Assert.Equal(2, vertices.Length);
+        Assert.True(vertices[0] % cycle >= on, "the sharp vertex is drawn, so this page can show a join after all.");
+        Assert.True(vertices[1] % cycle < on, "neither vertex is drawn, so the reason recorded here is the wrong one.");
+        Assert.InRange(TurnDegrees(dashed.Path), 0.0, 4.0);
     }
 
     /// <summary>
@@ -204,13 +297,62 @@ public sealed class Fs07RasterAgreementDiffTests
         Assert.Contains("150 dpi", Readme(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The distance along a polyline-and-curve path at which each interior vertex sits, in points.
+    /// </summary>
+    /// <param name="path">The path, in the FS-08 §3.1 subset this fixture uses.</param>
+    /// <returns>One arc length per vertex after the first, in order.</returns>
+    /// <remarks>
+    /// The two segment lengths this page needs are straight, so the walk is exact rather than
+    /// flattened: every vertex before the one cubic is reached over <c>L</c> segments only.
+    /// </remarks>
+    private static IEnumerable<double> Vertices(IReadOnlyList<IrPathSeg> path)
+    {
+        double x = path[0].Args[0];
+        double y = path[0].Args[1];
+        double walked = 0.0;
+
+        foreach (IrPathSeg seg in path.Skip(1).Where(static seg => seg.Cmd == 'L'))
+        {
+            walked += Math.Sqrt(((seg.Args[0] - x) * (seg.Args[0] - x)) + ((seg.Args[1] - y) * (seg.Args[1] - y)));
+            x = seg.Args[0];
+            y = seg.Args[1];
+
+            yield return walked;
+        }
+    }
+
+    /// <summary>The turn, in degrees, at the join between the last <c>L</c> and the cubic.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The angle between the incoming direction and the outgoing tangent.</returns>
+    private static double TurnDegrees(IReadOnlyList<IrPathSeg> path)
+    {
+        IrPathSeg curve = path.Last(static seg => seg.Cmd == 'C');
+        IrPathSeg vertex = path.Last(static seg => seg.Cmd == 'L');
+        IrPathSeg before = path[path.ToList().IndexOf(vertex) - 1];
+
+        double incoming = Math.Atan2(vertex.Args[1] - before.Args[1], vertex.Args[0] - before.Args[0]);
+        double outgoing = Math.Atan2(curve.Args[1] - vertex.Args[1], curve.Args[0] - vertex.Args[0]);
+
+        return Math.Abs((outgoing - incoming) * 180.0 / Math.PI);
+    }
+
     /// <summary>Both back-ends over one page, paired and padded by the harness, then measured.</summary>
     /// <param name="page">The display list.</param>
     /// <returns>The pair and its SSIM.</returns>
-    private static Measured Measure(IrPage page)
+    private static Measured Measure(IrPage page) => Measure(page, page);
+
+    /// <summary>
+    /// The two back-ends over two display lists, so that one side can be given a deliberately
+    /// regressed page and the diff's sensitivity to that regression measured.
+    /// </summary>
+    /// <param name="vectorPage">The page the PDF emitter plays.</param>
+    /// <param name="rasterPage">The page FS-07 §10's rasteriser draws.</param>
+    /// <returns>The pair and its SSIM.</returns>
+    private static Measured Measure(IrPage vectorPage, IrPage rasterPage)
     {
-        RasterPage vector = Rasterise(Pdf(page));
-        RasterPage raster = Draw(page);
+        RasterPage vector = Rasterise(Pdf(vectorPage));
+        RasterPage raster = Draw(rasterPage);
 
         RasterPagePair pair = Assert.Single(RasterPairing.Pair(
             new RasterDocument([vector]),
