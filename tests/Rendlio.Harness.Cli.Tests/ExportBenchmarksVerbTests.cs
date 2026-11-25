@@ -22,6 +22,19 @@ public sealed class ExportBenchmarksVerbTests
     private const string Profile = SyntheticRepo.DefaultProfile;
     private const string Tag = "F-NUM-locale";
 
+    /// <summary>
+    /// The engine a competitor row is built from.
+    /// </summary>
+    /// <remarks>
+    /// <c>tools/competitors.lock.json</c>'s own worked row, which that file says is never a pin:
+    /// FS-13 <c>OPEN-6</c>'s legal review has cleared no product, and a real name here would be a
+    /// benchmark of it by another route.
+    /// </remarks>
+    private const string Competitor = "example-suite";
+
+    /// <summary>Its version — FS-13 §6 rule 3's pin, as a competitor's score records it.</summary>
+    private const string CompetitorVersion = "0.0.0";
+
     /// <summary>The instant most rows are told the export ran at.</summary>
     private static readonly DateTimeOffset Now = new(2026, 9, 9, 2, 45, 0, TimeSpan.Zero);
 
@@ -584,6 +597,246 @@ public sealed class ExportBenchmarksVerbTests
         repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName).ShouldContain("66.7");
     }
 
+    [Fact]
+    public void Every_nested_block_carries_its_keys_in_the_declared_order()
+    {
+        // The root's eight keys are pinned above; §5.2 sketches the blocks under them too, and a
+        // rename one level down breaks a scoreboard reading `profiles.<p>.g1.pct` exactly as hard —
+        // that field and `honestFlagging.pct` are the two the M1 evidence pack copies. Ordered and
+        // not a set: the canonical form data/benchmarks/schema.md documents is the declaration
+        // order, so a reorder is a byte change in a document whose determinism is the point.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        using var document = JsonDocument.Parse(
+            repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName));
+
+        JsonElement root = document.RootElement;
+
+        Keys(root.GetProperty("engine")).ShouldBe(["version"], ignoreOrder: false);
+        Keys(root.GetProperty("oracle")).ShouldBe(["excelBuild", "channel"], ignoreOrder: false);
+        Keys(root.GetProperty("run")).ShouldBe(["date", "previous"], ignoreOrder: false);
+
+        JsonElement profile = root.GetProperty("profiles").GetProperty(Profile);
+
+        Keys(profile).ShouldBe(
+            ["files", "bands", "acceptablePct", "g1", "honestFlagging", "perArea", "perFile"],
+            ignoreOrder: false);
+        Keys(profile.GetProperty("bands")).ShouldBe(["A", "B", "C", "D"], ignoreOrder: false);
+        Keys(profile.GetProperty("g1")).ShouldBe(
+            ["denominator", "acceptable", "pct"],
+            ignoreOrder: false);
+        Keys(profile.GetProperty("honestFlagging")).ShouldBe(
+            ["files", "pass", "pct"],
+            ignoreOrder: false);
+        Keys(profile.GetProperty("perArea").GetProperty("NUM")).ShouldBe(
+            ["files", "acceptablePct"],
+            ignoreOrder: false);
+        Keys(profile.GetProperty("perFile").EnumerateArray().Single()).ShouldBe(
+            ["id", "band", "acceptable", "criticals", "majors", "minors", "g1", "honestFlagging"],
+            ignoreOrder: false);
+    }
+
+    [Fact]
+    public void A_competitors_scores_make_a_competitor_row_and_never_a_profile_one()
+    {
+        // FS-13 §5.2's `competitors: [CompetitorAgg]`, which every other row here sees empty. The
+        // split is the engine name each score.json records (§3.1): the engine under test makes
+        // `profiles`, every other name makes a row carrying {name, version} over the same shape.
+        // Asserted in both directions and with a different band on each side, because a filter that
+        // leaked either way would move another product's verdicts into the one number FS-13 §5
+        // exists to publish — and a row asserting only that a competitor block exists would not see
+        // it.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        // The same corpus file, benchmarked by another engine. FS-13 §6 rule 1 runs a competitor
+        // over the same tree and §1.2 keys runs/ on the engine version, so the second document is
+        // filed under its own segment; the pin still comes off the product's scores alone.
+        repo.WriteScore(
+            "PUB-0001",
+            SyntheticScores.Render(
+                "PUB-0001",
+                Profile,
+                repo.RubricVersion,
+                new EngineInfo(Competitor, CompetitorVersion),
+                oracle: null,
+                new PipelineFinding(FindingCodes.TextNum, 1, "synthetic competitor finding")),
+            version: CompetitorVersion);
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        using var document = JsonDocument.Parse(
+            repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName));
+
+        JsonElement root = document.RootElement;
+
+        // §5.2's one engine{version} is the engine under test's, not whichever segment sorted first.
+        root.GetProperty("engine").GetProperty("version").GetString()
+            .ShouldBe(SyntheticRepo.EngineVersion);
+
+        JsonElement profile = root.GetProperty("profiles").GetProperty(Profile);
+        profile.GetProperty("files").GetInt32().ShouldBe(1);
+        profile.GetProperty("bands").GetProperty("A").GetInt32().ShouldBe(1);
+        profile.GetProperty("bands").GetProperty("D").GetInt32().ShouldBe(0);
+        profile.GetProperty("acceptablePct").GetDouble().ShouldBe(100.0);
+        profile.GetProperty("perFile").GetArrayLength().ShouldBe(1);
+
+        JsonElement competitor = root.GetProperty("competitors").EnumerateArray().Single();
+
+        Keys(competitor).ShouldBe(["name", "version", "results"], ignoreOrder: false);
+        competitor.GetProperty("name").GetString().ShouldBe(Competitor);
+        competitor.GetProperty("version").GetString().ShouldBe(CompetitorVersion);
+
+        // The nested block is a ProfileAgg and not a second flattened copy — FS-13 §5's amendment
+        // of 2026-11-22 — so a scoreboard reads one shape for a set of measurements.
+        JsonElement results = competitor.GetProperty("results");
+
+        Keys(results).ShouldBe(
+            ["files", "bands", "acceptablePct", "g1", "honestFlagging", "perArea", "perFile"],
+            ignoreOrder: false);
+        results.GetProperty("files").GetInt32().ShouldBe(1);
+        results.GetProperty("bands").GetProperty("D").GetInt32().ShouldBe(1);
+        results.GetProperty("acceptablePct").GetDouble().ShouldBe(0.0);
+        results.GetProperty("g1").GetProperty("denominator").GetInt32().ShouldBe(1);
+        results.GetProperty("g1").GetProperty("acceptable").GetInt32().ShouldBe(0);
+        results.GetProperty("perFile").EnumerateArray().Single()
+            .GetProperty("id").GetString().ShouldBe("PUB-0001");
+    }
+
+    [Fact]
+    public void A_run_tree_holding_only_a_competitors_scores_is_refused()
+    {
+        // FS-13 §5.2 gives the aggregate one engine{version} and a tree with no Rendlio Sheets score
+        // has nothing to put in it. Refused rather than published: two empty profiles printed beside
+        // a competitor's numbers read as a fidelity result of zero, which is the opposite of "the
+        // engine under test did not run".
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, Tag);
+        repo.WriteScore(
+            "PUB-0001",
+            SyntheticScores.Render(
+                "PUB-0001",
+                Profile,
+                repo.RubricVersion,
+                new EngineInfo(Competitor, CompetitorVersion)),
+            version: CompetitorVersion);
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("engine.version has nothing to name");
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_run_tree_measured_against_two_oracle_builds_is_refused()
+    {
+        // FS-13 §2.4 step 5 has the scoreboard record which build a published score used, and §5.2
+        // gives it one field. HRN003 catches this first when spec/harness-config.yaml pins a
+        // baseline — and the committed configuration pins none, because the rig is not registered
+        // (ConfigTests). So on today's repository this refusal is the only thing standing between
+        // two Excel builds and one published number, and the row that exercises HRN003 above cannot
+        // reach it.
+        using var repo = new SyntheticRepo(signed: true, pinned: false, profile: Profile);
+        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, Tag);
+        repo.WriteScore("PUB-0001", SyntheticScores.BandA("PUB-0001", Profile, repo.RubricVersion));
+
+        repo.WriteEntry("PUB-0002", SyntheticRepo.IdenticalPair, oracle: false, Tag);
+        repo.WriteScore(
+            "PUB-0002",
+            SyntheticScores.Render(
+                "PUB-0002",
+                Profile,
+                repo.RubricVersion,
+                engine: null,
+                oracle: new OracleInfo("16.0.20228.20190", "CC")));
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain(SyntheticRepo.Build + "-" + SyntheticRepo.Channel);
+        stderr.ShouldContain("16.0.20228.20190-CC");
+        stderr.ShouldContain("one field cannot record two");
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_predecessor_is_the_newest_dated_stem_and_never_another_document()
+    {
+        // latest.json sits in this directory beside the dated files and is not a run; nor is
+        // anything else a later change puts here. The lineage §5's amendment records is a chain of
+        // nightlies, so a pointer or a note picked up as `previous` would make a chain of one read
+        // as a chain of two — the failure the self-predecessor rule closes from the other side, and
+        // one the two-export rows cannot see: "latest" sorts above every date, so those rows drop it
+        // by the date filter and never reach the stem check.
+        using var directory = new TempDirectory();
+
+        foreach (string name in (string[])
+            [
+                ExportBenchmarksRun.LatestFileName,
+                "2026-08-31.json",
+                "2026-09-01.json",
+                "2025-99-99.json",
+                "2026-09-01-rerun.json",
+                "0000-notes.json",
+            ])
+        {
+            File.WriteAllText(Path.Combine(directory.Path, name), "{}\n");
+        }
+
+        ExportBenchmarksRun.Previous(directory.Path, "2026-09-09").ShouldBe("2026-09-01");
+
+        // And a directory the first run has not created yet is a first run, not a failure.
+        ExportBenchmarksRun.Previous(Path.Combine(directory.Path, "absent"), "2026-09-09")
+            .ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_committed_scoreboard_tree_holds_no_aggregate_while_the_rubric_is_unsigned()
+    {
+        // The rule data/benchmarks/README.md states has two halves: no aggregate over corpus files
+        // may be PRODUCED or CIRCULATED while RUBRIC §12's three signature rows are blank. Every
+        // other row in this suite exercises the first half — the verb's own gate. The second half is
+        // a property of the repository and not of a run: a file written by hand, or committed out of
+        // a developer's local run tree, is circulated in exactly the same way and meets no gate at
+        // all. rubric.signedDate is the recorded state of §12 and ConfigTests holds the two
+        // together, so this reads the same rule off the committed tree.
+        string directory = Path.Combine(TestCorpus.RepoRoot, "data", "benchmarks");
+
+        Directory.Exists(directory).ShouldBeTrue(
+            "FS-13 §1.2 commits " + ExportBenchmarksRun.DirectoryRelativePath + "/.");
+        File.Exists(Path.Combine(directory, "README.md")).ShouldBeTrue();
+        File.Exists(Path.Combine(directory, "schema.md")).ShouldBeTrue();
+
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(TestCorpus.RepoRoot);
+        loaded.Findings.ShouldBeEmpty();
+
+        bool signed = loaded.Config.ShouldNotBeNull().Rubric.IsSigned;
+
+        string[] committed =
+        [
+            .. Directory.EnumerateFiles(directory, "*" + ExportBenchmarksRun.Extension)
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .Order(StringComparer.Ordinal),
+        ];
+
+        // The implication rather than an unconditional emptiness: once the steering group signs §12
+        // the first dated file is an operator act and this row must not stand in its way. Until then
+        // it is non-vacuous, because `signed` is false on this repository — the state ConfigTests
+        // asserts and this row consumes.
+        (!signed && committed.Length > 0).ShouldBeFalse(
+            "RUBRIC §12 is unsigned, so no aggregate may be circulated (FS-13 §5.1, "
+                + ExportBenchmarksRun.DirectoryRelativePath + "/README.md), but the tree holds "
+                + string.Join(", ", committed) + ".");
+    }
+
     /// <summary>
     /// The FS-00 §7 feature areas, in that section's order, as <c>spec/features.yaml</c>'s own header
     /// declares them.
@@ -616,6 +869,10 @@ public sealed class ExportBenchmarksVerbTests
         areas.Length.ShouldBe(13, "FS-00 §7 fixes thirteen feature areas: " + header);
         return areas;
     }
+
+    /// <summary>The keys of one JSON object, in the order it carries them.</summary>
+    private static string[] Keys(JsonElement element) =>
+        [.. element.EnumerateObject().Select(property => property.Name)];
 
     /// <summary>A synthetic repository with the export's pins and nothing scored yet.</summary>
     private static SyntheticRepo Repo(bool signed = true) =>
