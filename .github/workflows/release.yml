@@ -1,60 +1,104 @@
 # release.yml — tag-triggered release build for Rendlio Sheets (Rendlio/rendlio)
 #
-# Trigger: push a tag vMAJOR.MINOR.PATCH (optionally -prerelease), e.g. v0.2.0.
-# Produces: NuGet packages (Rendlio.Sheets.Tool from the M2-prep PR onward; the Rendlio.Sheets
-# library facade at M4 — pack/push are gated on the RELEASE_PACK_ENABLED variable,
-# flipped at M2), self-contained CLI archives for win-x64 / linux-x64 / linux-arm64 /
-# osx-arm64, a CycloneDX SBOM, SHA-256 checksums, cosign signatures for everything,
-# and a DRAFT GitHub Release carrying all of it.
-# The operator reviews the draft and publishes it manually.
+# THE FILE NAME IS PART OF THE CREDENTIAL. nuget.org authenticates this workflow with a Trusted
+# Publishing policy that pins the repository *and the workflow file name*, so renaming or moving
+# this file does not break a setting somewhere — it revokes the only way this repository can
+# publish a package. Add steps here; do not rename the file. (Same rule, same reason, as
+# rendlio/analyzers' release.yml, which has published this way since 2026-10-18.)
+#
+# Trigger: push a tag vMAJOR.MINOR.PATCH (optionally -prerelease), e.g. v1.0.0 or v1.0.0-rc.1.
+# Produces, on EVERY tag: the Rendlio.Sheets.Tool NuGet package (the `Rendlio.Sheets` library
+# facade is M4 work, FS-14 §1, and is deliberately not packed here yet), self-contained CLI
+# archives for win-x64 / linux-x64 / linux-arm64 / osx-arm64, the ghcr.io/rendlio/sheets container
+# image, a CycloneDX SBOM, SHA-256 checksums, cosign signatures for everything, and a DRAFT GitHub
+# Release carrying all of it. The operator reviews the draft and publishes it by hand.
+#
+# ONE TAG PUBLISHES EVERYTHING — AND ONE VARIABLE DECIDES WHETHER ANYTHING LEAVES THIS REPOSITORY.
+# Every artefact is built and PROVEN on every tag: the package is installed as a tool and asked
+# for its version, the image is run and asked the same, the PDF/A set is validated, and the
+# bytes the user would pull are hashed against the bytes the playground runs. The two pushes
+# that reach a public registry — nuget.org and GHCR — run only when the repository variable
+# RELEASE_PACK_ENABLED is 'true'. That variable is the launch-day switch (operator instrument of
+# 2026-11-23: nothing goes live before the legal entity exists, and on the day it does, the
+# release is a variable flip plus a tag, with no workflow edit and no technical to-do pending).
+# Until then a tag yields a draft release with the same artefacts attached and nothing published.
 #
 # CREDENTIAL MAP — read before running:
 #   * cosign signing: NO secret. Keyless via this job's GitHub OIDC token
 #     (permissions: id-token: write). Nothing to provision.
-#   * GitHub Release: uses the built-in GITHUB_TOKEN (permissions: contents: write).
-#   * NuGet push: NEEDS THE SECRET `NUGET_API_KEY`, WHICH DOES NOT EXIST YET.
-#     The NuGet IDs Rendlio.Sheets and Rendlio.Sheets.Tool are available but NOT reserved. Before the
-#     first public release the operator (1) reserves both IDs on nuget.org under Rendlio's account, (2) creates a push-scoped API key restricted to exactly
-#     those two IDs, (3) stores it as the repository secret NUGET_API_KEY (ops
-#     docs/MANAGER-TODO.md). Until then the push step is skipped automatically and the
-#     release is GitHub-only.
+#   * GitHub Release: the built-in GITHUB_TOKEN (permissions: contents: write).
+#   * NuGet push: NO API KEY, EVER. Trusted Publishing: `NuGet/login` exchanges this job's OIDC
+#     token for a nuget.org key that expires in an hour, and `dotnet nuget push` uses that.
+#     Nothing to store, rotate or leak — so `secrets.` must never appear in this file, and a step
+#     that would print the temporary key is a defect. The `Rendlio.*` package-id prefix IS
+#     RESERVED on nuget.org (granted 2026-10-07; ops SETUP-STATUS — held by the operator's
+#     personal account, the `Rendlio` org being added to the reservation, MANAGER-TODO-FRONT
+#     item 14). Before the first push the operator:
+#       (1) creates a Trusted Publishing policy on the nuget.org `Rendlio` organisation:
+#           publisher GitHub Actions, repository `Rendlio/rendlio`, workflow file `release.yml`,
+#           scope "push new packages and versions", package glob `Rendlio.Sheets.Tool` (widened to
+#           `Rendlio.Sheets*` when the M4 library ships) — the same shape as
+#           `rendlio-analyzers-release-org`;
+#       (2) sets the repository VARIABLE `NUGET_USER` to the policy owner (`Rendlio`);
+#       (3) deletes the self-signed certificate registration from the org (MANAGER-TODO-FRONT
+#           item 14a — while it is registered nuget.org rejects every unsigned push);
+#       (4) flips `RELEASE_PACK_ENABLED` to 'true'.
+#     LICENSE.txt (the Purpose Source License 1.0) is already at the repo root; "Refuse to publish a
+#     package that carries no LICENSE.txt" below checks that the package carries it.
+#     The pre-2026-11-23 design — a `NUGET_API_KEY` repository secret — is dead. Never create it.
 #   * Container image: NO secret to provision, and none is coming. GHCR
-#     (`ghcr.io/rendlio/sheets`) is the registry of record (FS-00 §2); this workflow
-#     builds no image today, and when the M2 image step lands (PKG-02) it pushes with the
-#     built-in GITHUB_TOKEN — needing only `packages: write` added to the permissions
-#     block below. Docker Hub publication is DEFERRED until an explicit signal: the
-#     account `rendlio` is merely held by a free name-hold account, so `DOCKERHUB_TOKEN`
-#     is deliberately NOT created. Any future Docker Hub push step must sit behind
-#     RELEASE_PACK_ENABLED-style gating exactly like the Pack/Push steps below (ops
-#     DOCKER-REGISTRY-DECISION.md §5).
+#     (`ghcr.io/rendlio/sheets`) is the registry of record (FS-00 §2); the push authenticates
+#     with the built-in GITHUB_TOKEN and `packages: write`, and — like the NuGet push — runs only
+#     behind RELEASE_PACK_ENABLED. Docker Hub publication is DEFERRED until an explicit signal:
+#     the account `rendlio` is merely held by a free name-hold account, so `DOCKERHUB_TOKEN` is
+#     deliberately NOT created. Any future Docker Hub push step must sit behind the same gate as
+#     the two pushes below (ops DOCKER-REGISTRY-DECISION.md §5).
+#
+# RELEASE DATE: the root Directory.Build.props stamps $(RendlioReleaseDate) from
+# SOURCE_DATE_EPOCH and falls back to 1970-01-01, the development value. A release build that
+# forgot to export it would ship that fallback in its banner and its reports, so this workflow
+# exports the tag commit's committer time, passes it into the image build, and refuses a banner
+# or a report that still says 1970-01-01.
 #
 # DETERMINISM: builds run with -p:ContinuousIntegrationBuild=true (normalised paths and
 # reproducible assemblies). The CLI's own --deterministic flag (PDF dates fixed to
-# 2000-01-01T00:00:00Z, doc ID from SHA-256 of input bytes + canonical options) is a
-# runtime behaviour verified by the double-run check in the PR template, not here.
+# 2000-01-01T00:00:00Z, doc ID from SHA-256 of input bytes + canonical options) is a runtime
+# behaviour verified by the double-run check in the PR template, not here.
+#
+# PINS. `NuGet/login` is pinned to a commit SHA, with the tag it resolved to beside it: it is the
+# step the short-lived publishing key is handed to, and a moving tag would let that code change
+# with no diff here. checkout, setup-dotnet and upload-artifact carry the same pins the analyzers
+# release uses. cosign-installer stays on its major tag until someone with a network resolves
+# and reviews a SHA for it — a keyless signature is verifiable after the fact, a publish is not.
 
 name: release
 
 on:
   push:
-    tags: ['v*']
+    # A digit after the v, so a stray `vnext` tag does not start a run that exists only to fail
+    # the shape check below.
+    tags: ['v[0-9]*']
 
 permissions:
   contents: write   # create the draft GitHub Release and attach assets
-  id-token: write   # cosign keyless signing against the GitHub OIDC issuer
+  id-token: write   # cosign keyless signing, and the OIDC token NuGet/login exchanges
+  packages: write   # the GHCR push, with the built-in GITHUB_TOKEN
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  SHEETS_IMAGE: ghcr.io/rendlio/sheets
+  # The worker image built on the real CLI, from which the product image lifts /opt/rendlio.
+  # A local tag; nothing is pushed under it.
+  WORKER_TAG: rendlio-converter-worker:release
+  TOOL_ID: Rendlio.Sheets.Tool
+
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      # Referenced by the guarded NuGet push step below. Empty until the operator
-      # creates the secret — see the credential map in the header.
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+    timeout-minutes: 120
     steps:
       - name: Validate tag format
         run: |
@@ -62,11 +106,31 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH[-prerelease]"
             exit 1
           fi
-          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          version="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          case "$version" in
+            *-*) echo "PRERELEASE=true"  >> "$GITHUB_ENV" ;;
+            *)   echo "PRERELEASE=false" >> "$GITHUB_ENV" ;;
+          esac
+          echo "Releasing $version"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-dotnet@v4
+      # FS-15 §7: the release date is the tag commit's committer time, exported once here and read
+      # by every build below (Directory.Build.props) and by the image build (a --build-arg, since
+      # the environment does not cross into a build stage).
+      - name: Export the release date (SOURCE_DATE_EPOCH)
+        run: |
+          epoch=$(git log -1 --format=%ct)
+          if [[ ! "$epoch" =~ ^[0-9]+$ ]] || [ "$epoch" -le 0 ]; then
+            echo "::error::could not read the tag commit's committer time"
+            exit 1
+          fi
+          echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
+          echo "RELEASE_DATE=$(date -u -d "@$epoch" +%Y-%m-%d)" >> "$GITHUB_ENV"
+          echo "release date: $(date -u -d "@$epoch" +%Y-%m-%d) (epoch $epoch)"
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
@@ -81,20 +145,43 @@ jobs:
       - name: Test
         run: dotnet test rendlio.sln -c Release --no-build
 
-      # WHO ADDS WHAT, AND WHEN. The root Directory.Build.props sets IsPackable=false
-      # by default; projects opt in individually. src/Rendlio.Cli gets <PackAsTool>
-      # plus PackageId `Rendlio.Sheets.Tool` in the M2-prep PR; the `Rendlio.Sheets` library facade
-      # package (src/Rendlio.Engine) is M4 work. Until those PRs land there is nothing
-      # to pack, so pack + push are gated behind the repository variable
-      # RELEASE_PACK_ENABLED, which the operator flips to 'true' at M2.
-      - name: Pack Rendlio.Sheets + Rendlio.Sheets.Tool
-        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
+      # src/Rendlio.Cli is the one packable project today: PackAsTool, ToolCommandName `rendlio`,
+      # PackageId Rendlio.Sheets.Tool (FS-00 §2, FS-14 §9 item 4). The `Rendlio.Sheets` library
+      # facade (src/Rendlio.Engine) is M4 work and opts in with its own <IsPackable> then; add its
+      # pack line here in that PR. Packing is NOT gated: the artefact is proven on every tag and
+      # attached to the draft; only the push below waits for the switch.
+      - name: Pack Rendlio.Sheets.Tool
         run: |
           mkdir -p artifacts/dist
-          dotnet pack src/Rendlio.Engine -c Release --no-build \
-            -p:ContinuousIntegrationBuild=true -p:Version="$VERSION" -o artifacts/dist
           dotnet pack src/Rendlio.Cli -c Release --no-build \
             -p:ContinuousIntegrationBuild=true -p:Version="$VERSION" -o artifacts/dist
+          # By exact name, not a glob: this is also the check that the version landed on the
+          # artefact rather than on a command line nobody read the effect of.
+          test -f "artifacts/dist/$TOOL_ID.$VERSION.nupkg" || {
+            echo "::error::expected artifacts/dist/$TOOL_ID.$VERSION.nupkg; pack produced $(ls artifacts/dist)"
+            exit 1
+          }
+
+      # The package, installed the way a user installs it, and asked what it is. Both banner
+      # shapes FS-10 §3 prints, to stderr (FS-10 §1). Three claims: the tool resolves and runs,
+      # its version is the tag's, and its release date is the tag's and not the development
+      # fallback. --tool-path keeps the runner's global tool store out of it.
+      - name: Prove the tool installs and answers `rendlio --version`
+        run: |
+          dotnet tool install "$TOOL_ID" --version "$VERSION" \
+            --tool-path artifacts/toolcheck --add-source artifacts/dist
+          banner=$(artifacts/toolcheck/rendlio --version 2>&1) \
+            || { echo "::error::\`rendlio --version\` failed from the installed tool: $banner"; exit 1; }
+          echo "banner: $banner"
+          case "$banner" in
+            "Rendlio Sheets $VERSION ($RELEASE_DATE, "*) ;;
+            *) echo "::error::expected the FS-10 §3 banner 'Rendlio Sheets $VERSION ($RELEASE_DATE, <commit>)', got '$banner'"; exit 1 ;;
+          esac
+          full=$(artifacts/toolcheck/rendlio sheets version 2>&1) \
+            || { echo "::error::\`rendlio sheets version\` failed from the installed tool: $full"; exit 1; }
+          printf '%s' "$full" | grep -Eq 'reportSchemaVersion[[:space:]]*:?[[:space:]]*1\.' \
+            || { echo "::error::\`rendlio sheets version\` did not announce reportSchemaVersion 1.x: $full"; exit 1; }
+          rm -rf artifacts/toolcheck
 
       # Self-contained CLI per RID (FS-00). Windows archives are .zip, everything else
       # .tar.gz. Cross-publishing all four RIDs from Linux is fine: nothing here needs
@@ -159,6 +246,109 @@ jobs:
           grep -Eq '^PASS ' verapdf-report.txt   # at least one file was actually validated
           ! grep -Eq '^FAIL' verapdf-report.txt  # zero non-conformant files
 
+      # ---- The container image: ghcr.io/rendlio/sheets --------------------------------------
+      # Two builds. The worker Dockerfile is the one recipe that publishes src/Rendlio.Cli inside
+      # a container (digest-pinned SDK, locked restore, the `rendlio` file name settled), and
+      # CLI_SOURCE=real puts that publish at /opt/rendlio (B2-20 prepared, apps/README.md);
+      # Dockerfile.sheets then lifts that directory out verbatim under the product name with the
+      # bare binary as ENTRYPOINT (ops DOCKER-REGISTRY-DECISION §6.4, Option A). Building the
+      # worker on the real CLI here also proves, on every tag, that swap day's one-line change
+      # in apps-publish.yml builds — long before that line is flipped.
+      - name: Build the worker image on the real CLI
+        run: >
+          docker build -f apps/converter-worker/Dockerfile
+          --build-arg CLI_SOURCE=real
+          --build-arg RENDLIO_VERSION="$VERSION"
+          --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH"
+          -t "$WORKER_TAG" .
+
+      - name: Refuse a worker image that does not carry the real CLI
+        run: |
+          source_label=$(docker inspect --format '{{index .Config.Labels "io.rendlio.cli-source"}}' "$WORKER_TAG") \
+            || { echo "::error::the worker image has no inspectable config"; exit 1; }
+          if [ "$source_label" != "real" ]; then
+            echo "::error::the worker image's io.rendlio.cli-source label reads '$source_label', not 'real' — the product image would ship the stub"
+            exit 1
+          fi
+
+      - name: Build ghcr.io/rendlio/sheets from it
+        run: >
+          docker build -f apps/converter-worker/Dockerfile.sheets
+          --build-arg WORKER_IMAGE="$WORKER_TAG"
+          -t "$SHEETS_IMAGE:$VERSION" .
+
+      # Every capture is `x=$(…) || { echo "::error::…"; exit 1; }`, never a bare `x=$(…)`: the
+      # default shell is `bash -e`, under which a failing substitution aborts the step before the
+      # line meant to explain it (apps-publish.yml states the same rule).
+      - name: Smoke the product image — uid, the banner, the schema version, a real conversion
+        run: |
+          uid=$(docker run --rm --entrypoint sh "$SHEETS_IMAGE:$VERSION" -c 'id -u') \
+            || { echo "::error::the product image could not be run at all"; exit 1; }
+          if [ "$uid" != "10001" ]; then
+            echo "::error::the product image runs as uid $uid, not 10001"
+            exit 1
+          fi
+
+          # The ENTRYPOINT is the bare binary, so `--version` is the whole command line — and the
+          # banner must be the tag's version and the tag's date, never the stub and never 1970.
+          banner=$(docker run --rm "$SHEETS_IMAGE:$VERSION" --version 2>&1) \
+            || { echo "::error::\`--version\` exited non-zero in the product image: $banner"; exit 1; }
+          echo "banner: $banner"
+          case "$banner" in
+            "Rendlio Sheets $VERSION ($RELEASE_DATE, "*) ;;
+            *) echo "::error::expected 'Rendlio Sheets $VERSION ($RELEASE_DATE, <commit>)' from the product image, got '$banner'"; exit 1 ;;
+          esac
+          case "$banner" in
+            *stub*) echo "::error::the product image answers with the stub CLI"; exit 1 ;;
+          esac
+
+          full=$(docker run --rm "$SHEETS_IMAGE:$VERSION" sheets version 2>&1) \
+            || { echo "::error::\`sheets version\` exited non-zero in the product image: $full"; exit 1; }
+          printf '%s' "$full" | grep -Eq 'reportSchemaVersion[[:space:]]*:?[[:space:]]*1\.' \
+            || { echo "::error::the product image did not announce reportSchemaVersion 1.x (FS-10 §3): $full"; exit 1; }
+
+          # Same bytes as the playground's: the worker image release built above and the
+          # product image both carry /opt/rendlio/rendlio, and the two hashes must agree. Both
+          # are checked for shape before the comparison — two empty strings are equal.
+          shipped=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'sha256sum /opt/rendlio/rendlio') \
+            || { echo "::error::could not hash /opt/rendlio/rendlio in the worker image"; exit 1; }
+          product=$(docker run --rm --entrypoint sh "$SHEETS_IMAGE:$VERSION" -c 'sha256sum /opt/rendlio/rendlio') \
+            || { echo "::error::could not hash /opt/rendlio/rendlio in the product image"; exit 1; }
+          shipped=${shipped%% *}; product=${product%% *}
+          if [ "${#shipped}" -ne 64 ] || [ "${#product}" -ne 64 ]; then
+            echo "::error::a sha256 did not parse: worker='$shipped' product='$product'"
+            exit 1
+          fi
+          if [ "$shipped" != "$product" ]; then
+            echo "::error::the product image's CLI ($product) is not the worker image's ($shipped)"
+            exit 1
+          fi
+          echo "/opt/rendlio/rendlio sha256=$product in both images"
+
+          # A real conversion through the documented invocation shape (relative paths under the
+          # /data mount): a document is written, and the report carries the tag's release date.
+          work=$(mktemp -d)
+          cp spec/fixtures/PARSE/cell-types-all/input.xlsx "$work/input.xlsx"
+          chmod 777 "$work"
+          set +e
+          docker run --rm -v "$work:/data" "$SHEETS_IMAGE:$VERSION" \
+            sheets convert input.xlsx -o out.pdf --deterministic --report report.json
+          code=$?
+          set -e
+          echo "convert exit: $code"
+          if [ "$code" -lt 1 ] || [ "$code" -gt 2 ]; then
+            echo "::error::expected exit 0, 1 (warnings) or 2 from the product image, got $code"
+            exit 1
+          fi
+          test -s "$work/out.pdf" || { echo "::error::no out.pdf written by the product image"; exit 1; }
+          reported=$(jq -r '.engine.releaseDate' "$work/report.json")
+          if [ "$reported" != "$RELEASE_DATE" ]; then
+            echo "::error::the report says releaseDate '$reported', expected '$RELEASE_DATE' (FS-15 §7 — SOURCE_DATE_EPOCH did not reach the image build)"
+            exit 1
+          fi
+
+          rm -rf "$work"
+
       - name: Checksums
         run: (cd artifacts/dist && sha256sum * > SHA256SUMS.txt)
 
@@ -177,14 +367,95 @@ jobs:
             cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
           done
 
-      # SECRET REQUIRED — NUGET_API_KEY does not exist yet; see the header credential
-      # map. Skipped automatically while the secret is absent, and gated (like Pack
-      # above) on RELEASE_PACK_ENABLED, which flips at M2.
-      - name: Push packages to nuget.org
-        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' && env.NUGET_API_KEY != '' }}
-        run: >
-          dotnet nuget push "artifacts/dist/*.nupkg" --api-key "$NUGET_API_KEY"
-          --source https://api.nuget.org/v3/index.json --skip-duplicate
+      # Uploaded before any push, so a run that stops at a gate below still leaves the exact
+      # artefacts a release would have published, for inspection.
+      - name: Upload the release artefacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-dist
+          path: artifacts/dist
+          if-no-files-found: error
+
+      # ---- Everything below runs only behind the launch-day switch. ---------------------------
+      # Nothing above is lost when the switch is off: the draft release at the end still carries
+      # every artefact, and the image is still built and proven. What is off is publication.
+
+      # A package that reaches nuget.org carries the full licence text its PackageLicenseFile
+      # names (FS-14 §9 item 3). LICENSE.txt is at the repo root and src/Rendlio.Cli packs it, so
+      # what this refusal reports on today is a package that carries it, not one that lacks it.
+      # What it reads is the entry NAME.
+      - name: Refuse to publish a package that carries no LICENSE.txt
+        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
+        run: |
+          nupkg="artifacts/dist/$TOOL_ID.$VERSION.nupkg"
+          if ! unzip -Z1 "$nupkg" | grep -qx 'LICENSE.txt'; then
+            echo "::error::$nupkg carries no LICENSE.txt. Put the Purpose Source License 1.0 text back at the repo root and re-tag; nothing is published until it is there."
+            exit 1
+          fi
+          if ! unzip -Z1 "$nupkg" | grep -qx 'README.md'; then
+            echo "::error::$nupkg carries no README.md"
+            exit 1
+          fi
+
+      - name: Confirm the nuget.org publishing identity is configured
+        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: |
+          # A repository VARIABLE, not a secret — a nuget.org profile name is public — checked
+          # here so an unset variable fails with this sentence instead of as an opaque
+          # authentication error one step later.
+          if [ -z "${NUGET_USER:-}" ]; then
+            echo "::error::Repository variable NUGET_USER is not set. Set it under Settings > Secrets and variables > Actions > Variables to the nuget.org organisation that owns the Trusted Publishing policy (Rendlio)."
+            exit 1
+          fi
+
+      - name: Exchange the OIDC token for a short-lived nuget.org key
+        id: login
+        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Publish Rendlio.Sheets.Tool to nuget.org
+        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
+        env:
+          # Through the environment, never interpolated into the script: a `${{ }}` inside a
+          # `run:` block is pasted into the shell before it runs. `NuGet/login` registers the key
+          # for masking so it does not reach the log either way.
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          # The .snupkg beside it is pushed automatically. --skip-duplicate makes a re-run of a
+          # tag whose package already landed idempotent rather than red.
+          dotnet nuget push "artifacts/dist/$TOOL_ID.$VERSION.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+
+      # Only with the built-in token. `--password-stdin` so it never appears in a process listing.
+      - name: Log in to GHCR
+        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # The version is the tag; `sha-<commit>` is the immutable handle; `latest` moves only for a
+      # release that is not a prerelease. Per-product image, never a cross-product tag
+      # (DOCKER-REGISTRY-DECISION §6.2).
+      - name: Push ghcr.io/rendlio/sheets
+        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
+        run: |
+          docker tag "$SHEETS_IMAGE:$VERSION" "$SHEETS_IMAGE:sha-$GITHUB_SHA"
+          docker push "$SHEETS_IMAGE:$VERSION"
+          docker push "$SHEETS_IMAGE:sha-$GITHUB_SHA"
+          if [ "$PRERELEASE" = "false" ]; then
+            docker tag "$SHEETS_IMAGE:$VERSION" "$SHEETS_IMAGE:latest"
+            docker push "$SHEETS_IMAGE:latest"
+          else
+            echo "prerelease — :latest left where it is"
+          fi
+
+      - name: Log out of GHCR
+        if: ${{ always() && vars.RELEASE_PACK_ENABLED == 'true' }}
+        run: docker logout ghcr.io
 
       # Draft on purpose: the operator inspects assets, signatures and the veraPDF result,
       # then publishes the release by hand (and only after the ops
@@ -193,7 +464,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          flags=(--draft --verify-tag --generate-notes)
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
           gh release create "$GITHUB_REF_NAME" \
             --title "Rendlio Sheets $GITHUB_REF_NAME" \
-            --draft --verify-tag --generate-notes \
+            "${flags[@]}" \
             artifacts/dist/*

@@ -31,7 +31,8 @@ public sealed class BuildOutputPathTests
     /// <list type="bullet">
     /// <item>build.yml "CLI spec snapshot check" — <c>dotnet test tests/Rendlio.Cli.Tests --no-build</c>.</item>
     /// <item>release.yml — <c>dotnet pack src/Rendlio.Cli --no-build</c> plus the per-RID publishes.</item>
-    /// <item>release.yml — <c>dotnet pack src/Rendlio.Engine --no-build</c>.</item>
+    /// <item>release.yml — <c>dotnet pack src/Rendlio.Engine --no-build</c>, the M4 library pack;
+    /// the row is kept pinned ahead of the line that will run it (FS-14 §1).</item>
     /// <item>release.yml — <c>dotnet run --project tests/Rendlio.Harness --no-build</c> for the
     /// PDF/A conformance set. (corpus-nightly.yml also runs a harness project <c>--no-build</c> —
     /// <c>tests/Rendlio.Harness.Cli</c>, the FS-13 §7 CLI — but builds that one project-level in the
