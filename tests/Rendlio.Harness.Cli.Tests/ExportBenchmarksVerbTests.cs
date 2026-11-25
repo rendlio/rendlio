@@ -837,6 +837,87 @@ public sealed class ExportBenchmarksVerbTests
                 + string.Join(", ", committed) + ".");
     }
 
+    [Fact]
+    public void The_schema_note_lists_every_field_this_document_writes_in_its_order()
+    {
+        // The rows above pin the document's keys against lists restated in this file, which leaves
+        // the one list a CONSUMER reads unpinned: data/benchmarks/schema.md is the field list, and
+        // FS-13 §5's scoreboard is rendered from another repository that has nothing else to read.
+        // A field renamed in BenchmarkAggregate.cs and in the two rows above is a green suite and a
+        // published note that is false — so the note is read back against the bytes, block by block
+        // and in order, since the note states the order and the determinism is the point.
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        // With a competitor, so `CompetitorAgg`'s three fields are read off a row rather than
+        // skipped over an empty array — the block the note documents and no other row here fills.
+        repo.WriteScore(
+            "PUB-0001",
+            SyntheticScores.Render(
+                "PUB-0001",
+                Profile,
+                repo.RubricVersion,
+                new EngineInfo(Competitor, CompetitorVersion),
+                oracle: null),
+            version: CompetitorVersion);
+
+        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
+
+        using var document = JsonDocument.Parse(
+            repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName));
+
+        JsonElement root = document.RootElement;
+        JsonElement profile = root.GetProperty("profiles").GetProperty(Profile);
+        Dictionary<string, string[]> note = SchemaNote();
+
+        Keys(root).ShouldBe(Fields(note, "Top level"), ignoreOrder: false);
+        Keys(root.GetProperty("run")).ShouldBe(Fields(note, "run"), ignoreOrder: false);
+        Keys(profile).ShouldBe(Fields(note, "ProfileAgg"), ignoreOrder: false);
+        Keys(profile.GetProperty("g1")).ShouldBe(Fields(note, "g1"), ignoreOrder: false);
+        Keys(profile.GetProperty("honestFlagging")).ShouldBe(
+            Fields(note, "honestFlagging"),
+            ignoreOrder: false);
+        Keys(profile.GetProperty("perFile").EnumerateArray().Single()).ShouldBe(
+            Fields(note, "FileRow"),
+            ignoreOrder: false);
+        Keys(root.GetProperty("competitors").EnumerateArray().Single()).ShouldBe(
+            Fields(note, "CompetitorAgg"),
+            ignoreOrder: false);
+
+        // `bands` and `perArea` have no block of their own — the note gives them inside a cell, and
+        // the row above holds their keys — so their absence here is the note's shape, not a gap.
+        note.Keys.ShouldNotContain("bands");
+    }
+
+    [Fact]
+    public void The_schema_note_names_the_two_profiles_and_the_thirteen_areas_the_document_carries()
+    {
+        // Two of the note's cells enumerate rather than describe, and an enumeration in prose is the
+        // thing that rots: `profiles` names its two keys and `perArea` names all thirteen areas in
+        // FS-00 §7's order. Both lists belong to code this suite can reach, so both are read back
+        // rather than proof-read — the discipline Per_area_carries_the_thirteen_registry_areas…
+        // applies to the document, applied to the note that publishes it.
+        string schema = File.ReadAllText(Path.Combine(
+            TestCorpus.RepoRoot,
+            ExportBenchmarksRun.DirectoryRelativePath.Replace('/', Path.DirectorySeparatorChar),
+            "schema.md"));
+
+        foreach (string name in HarnessConfigReader.KnownFontProfiles)
+        {
+            schema.ShouldContain(
+                "\"" + name + "\": ProfileAgg",
+                Case.Sensitive,
+                "schema.md's `profiles` row no longer names the profile " + name + ".");
+        }
+
+        string[] declared = DeclaredAreas();
+
+        schema.ShouldContain(
+            string.Join(", ", declared),
+            Case.Sensitive,
+            "schema.md's `perArea` row no longer lists FS-00 §7's areas in order.");
+    }
+
     /// <summary>
     /// The FS-00 §7 feature areas, in that section's order, as <c>spec/features.yaml</c>'s own header
     /// declares them.
@@ -873,6 +954,67 @@ public sealed class ExportBenchmarksVerbTests
     /// <summary>The keys of one JSON object, in the order it carries them.</summary>
     private static string[] Keys(JsonElement element) =>
         [.. element.EnumerateObject().Select(property => property.Name)];
+
+    /// <summary>
+    /// <c>data/benchmarks/schema.md</c>'s field tables, by the block each documents.
+    /// </summary>
+    /// <remarks>
+    /// Keyed on the heading with its markers, backticks and trailing " — RUBRIC §n" gloss removed,
+    /// so a copy-edit to a heading's prose passes and a renamed block does not.
+    /// </remarks>
+    private static Dictionary<string, string[]> SchemaNote()
+    {
+        var blocks = new Dictionary<string, List<string[]>>(StringComparer.Ordinal);
+        string heading = string.Empty;
+
+        foreach (string line in File.ReadAllLines(Path.Combine(
+            TestCorpus.RepoRoot,
+            ExportBenchmarksRun.DirectoryRelativePath.Replace('/', Path.DirectorySeparatorChar),
+            "schema.md")))
+        {
+            if (line.StartsWith('#'))
+            {
+                heading = line.TrimStart('#').Replace("`", string.Empty, StringComparison.Ordinal)
+                    .Split('—', StringSplitOptions.TrimEntries)[0];
+                continue;
+            }
+
+            if (!line.StartsWith("| ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string[] cells = MarkdownTables.Cells(line);
+            if (!MarkdownTables.IsRule(cells))
+            {
+                blocks.TryAdd(heading, []);
+                blocks[heading].Add(cells);
+            }
+        }
+
+        // The `field | type | meaning` header of each table is dropped here rather than in the
+        // caller: it is the only row whose first cell is not a backticked field name.
+        return blocks.ToDictionary(
+            block => block.Key,
+            block => (string[])
+            [
+                .. block.Value
+                    .Select(cells => MarkdownTables.Quoted(cells[0]))
+                    .Where(quoted => quoted.Length == 1)
+                    .Select(quoted => quoted[0]),
+            ],
+            StringComparer.Ordinal);
+    }
+
+    /// <summary>One block of that note, self-checking on the heading.</summary>
+    private static string[] Fields(Dictionary<string, string[]> note, string block)
+    {
+        note.TryGetValue(block, out string[]? fields).ShouldBeTrue(
+            ExportBenchmarksRun.DirectoryRelativePath + "/schema.md no longer documents `" + block
+                + "`. Blocks: " + string.Join(", ", note.Keys) + ".");
+
+        return fields!;
+    }
 
     /// <summary>A synthetic repository with the export's pins and nothing scored yet.</summary>
     private static SyntheticRepo Repo(bool signed = true) =>
