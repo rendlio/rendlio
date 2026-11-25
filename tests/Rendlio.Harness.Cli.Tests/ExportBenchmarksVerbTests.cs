@@ -715,7 +715,7 @@ public sealed class ExportBenchmarksVerbTests
         // a competitor's numbers read as a fidelity result of zero, which is the opposite of "the
         // engine under test did not run".
         using SyntheticRepo repo = Repo();
-        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, Tag);
+        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
         repo.WriteScore(
             "PUB-0001",
             SyntheticScores.Render(
@@ -743,10 +743,10 @@ public sealed class ExportBenchmarksVerbTests
         // two Excel builds and one published number, and the row that exercises HRN003 above cannot
         // reach it.
         using var repo = new SyntheticRepo(signed: true, pinned: false, profile: Profile);
-        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, Tag);
+        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
         repo.WriteScore("PUB-0001", SyntheticScores.BandA("PUB-0001", Profile, repo.RubricVersion));
 
-        repo.WriteEntry("PUB-0002", SyntheticRepo.IdenticalPair, oracle: false, Tag);
+        repo.WriteEntry("PUB-0002", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
         repo.WriteScore(
             "PUB-0002",
             SyntheticScores.Render(
