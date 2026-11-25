@@ -134,7 +134,7 @@ public sealed class Fs07RasterAgreementDiffTests
     /// a difference confined to a few dozen pixels is averaged away long before it reaches the
     /// floor: measured on win-x64, swapping stroke 3's <c>bevel</c> for a <c>miter</c> moves this
     /// number by <b>6 × 10⁻⁸</b>, and the largest single-value regression of any kind on this page
-    /// — dropping stroke 1's dash — moves it 0.006160 against the 0.029869 of headroom the floor
+    /// — dropping stroke 1's dash — moves it 0.006160 against the 0.029275 of headroom the floor
     /// leaves. Only erasing every stroke on the page (0.969406) crosses it. So this row is a
     /// whole-page agreement check between two independent rasterisers, which is what FS-07's row
     /// asks of it; the per-value change detection is
@@ -207,11 +207,15 @@ public sealed class Fs07RasterAgreementDiffTests
 
         Assert.NotEqual(Pdf(free), Pdf(swapped));
 
-        double? control = Measure(free, free).Ssim.Mean;
+        // The control is the unregressed pair, which is exactly what WithoutText already holds:
+        // Measure(page) IS Measure(page, page), and two emissions of one display list are
+        // byte-identical under FS-07 §8. Reading the cache rather than re-measuring saves this row
+        // a second 2400 x 1800 emit-and-rasterise round trip.
+        double? control = WithoutText.Value.Ssim.Mean;
         double? regressed = Measure(swapped, free).Ssim.Mean;
 
         // Not bit-identical — a handful of antialiased pixels do move — but smaller than the sixth
-        // decimal, where the floor's headroom is 0.029869. A threshold cannot be set to see this
+        // decimal, where the floor's headroom is 0.029275. A threshold cannot be set to see this
         // without being set below the noise between two independent rasterisers.
         Assert.NotNull(control);
         Assert.NotNull(regressed);

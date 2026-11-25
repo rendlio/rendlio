@@ -246,11 +246,14 @@ its own suite plays, whose font program is four bytes and describes no outline. 
 from a substitute face while the raster side draws Carlito, and that is the whole of the gap between
 0.990447 and 0.999275. The page clears the floor either way, which is what makes the row's claim
 assertable today, but **the margin is the strokes' and not the glyphs'** — so
-`The_strokes_clips_and_fills_agree_with_the_text_run_taken_out` is the row that covers FS-07's
-stated subject (the six `cap`/`join` values, the dashes, the `line` op, the even-odd core, the
-nested clip and the alpha composite) without the confound. Closing the glyph half needs a real
+`The_strokes_clips_and_fills_agree_with_the_text_run_taken_out` is the row that measures FS-07's
+stated subject — the strokes, the dashes, the `line` op, the even-odd core, the nested clip and the
+alpha composite — without the confound. What that row does **not** resolve is an individual
+`cap` or `join` value: an SSIM mean cannot see a few dozen antialiased pixels, so those six are the
+byte-exact digest's and the cap probes', for the reason the third `Not covered` row below gives.
+Closing the glyph half needs a real
 subset committed beside this fixture, the way `tests/Rendlio.Text.Tests/MinTextRecipe.cs` produces
-`PDF/min-text`'s; it is an FS-06 change and is filed as a follow-up to RE-976. The *placement* of
+`PDF/min-text`'s; it is an FS-06 change and is filed as **RE-1095**. The *placement* of
 those same glyphs is already covered on both sides against the transcribed table above — which is
 the claim this fixture was built for, and it is unaffected.
 
@@ -268,7 +271,7 @@ the claim this fixture was built for, and it is unaffected.
 | **Live** | the pixel diff of that raster against the PNG above, **below the harness threshold** — FS-13 §3 step 4's SSIM floor under its own window, σ, K1, K2, L and stride, every one reached through the harness front's own code and none of them restated here | `…/Fs07RasterAgreementDiffTests.cs` |
 | **Live** | the same diff over the page with the `text` op dropped — FS-07's stated subject, the strokes and the clips and fills, with the one op whose vector side is a stand-in font removed | `…/Fs07RasterAgreementDiffTests.cs` |
 | **Live** | the pair is one page of the same paper: `MediaBoxDelta` zero, and the white pad FS-13 §3 step 2 applies is at most one row and one column | `…/Fs07RasterAgreementDiffTests.cs` |
-| **Not covered** | the run's glyph **shapes** in the diff — the vector side has no committed FS-06 §11.6 subset, so pdfium draws a substitute face. Measured above (0.990447 whole page against 0.999275 without the run), and filed as a follow-up to RE-976 | — |
+| **Not covered** | the run's glyph **shapes** in the diff — the vector side has no committed FS-06 §11.6 subset, so pdfium draws a substitute face. Measured above (0.990447 whole page against 0.999275 without the run), and filed as **RE-1095** | — |
 | **Not covered** | the raster side's miter **limit** — no join on this page has a ratio above 1.118. Measured above, and filed as **RE-982** | — |
 | **Not covered** | an individual `cap` or `join` value **in the diff** — an SSIM mean over 4 278 100 windows cannot see a few dozen antialiased pixels. Measured below (a `bevel` drawn as a `miter` moves it 6 × 10⁻⁸), and filed as **RE-1113**. The six values are covered by the digest and the cap probes two rows up, which are byte-exact | — |
 
@@ -304,7 +307,7 @@ comparison is an SSIM mean over 4 278 100 windows, so a difference of a few doze
 is averaged away — measured, by giving the vector side a regressed display list and leaving the
 raster side alone: a `bevel` drawn as a `miter` moves the mean **6 × 10⁻⁸**, the largest
 single-value regression of any kind on this page (dropping a dash) moves it 0.006160, and the floor
-leaves 0.029869 of headroom, so only erasing every stroke crosses it. Both dashed strokes put their
+leaves 0.029275 of headroom, so only erasing every stroke crosses it. Both dashed strokes put their
 sharp vertex inside a dash gap — at phase 14.249 of a 26 pt cycle, where the on-span is 12 — so the
 only join they draw is the `L`→`C` one, and it turns 3.945°. The six values are covered, but by the
 byte-exact digest and the cap probes, one platform at a time; the cross-back-end comparison of them

@@ -456,7 +456,7 @@ public sealed class PdfRasterAgreementFixtureTests
 
         // And the third admission, which arrived the same way the miter limit's did: the state
         // table claimed the diff covered "the six `cap`/`join` values", and it was measured false
-        // — the SSIM mean moves 6e-8 when a bevel is drawn as a miter, against 0.029869 of
+        // — the SSIM mean moves 6e-8 when a bevel is drawn as a miter, against 0.029275 of
         // headroom. The claim is true of the byte-exact digest and not of the diff, so the row was
         // narrowed and the gap filed. Pinned for the same reason as RE-982's: a corrected sentence
         // with nothing holding it drifts back the way the wrong one arrived.
