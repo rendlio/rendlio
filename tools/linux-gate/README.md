@@ -245,12 +245,29 @@ It is not CI, and reading it as CI is the way to be wrong with it:
   path too** (§2 step 4; before RE-1104 `set -e` aborted the script at the failing `dotnet test`
   and both of those runs printed the banner with no finding code anywhere in the log). Read it:
 
-  | `test-gate` says | Then |
-  |---|---|
-  | `TRN003` / `TRN004` / `TRN005`, and nothing else | a host stopped; the run has no verdict. **Re-run the whole scope once** — `pwsh -File tools/linux-gate/linux-gate.ps1 engine` again, which gets a fresh container, a fresh `/work` and a fresh results directory by construction, so CONTRIBUTING.md's "somewhere new" is free here |
-  | anything else as well — above all `TRN008` | not the flake. A short count or a failing test is a fact about the tree, and a run that crashed *and* failed a test is still a run that failed a test |
-  | nothing wrong | the tests are the finding, and the banner means what it says |
+  Which runs qualify is **two** conditions, not one, and this is
+  `tools/test-gate/README.md` §"So what do I do when the gate reddens?" read from inside the
+  container — same three rows, because it is the same classification and there must not be a
+  second one:
 
+  | | |
+  |---|---|
+  | **Re-run the scope** | `TRN003`, `TRN004`, `TRN005` — at least one has to be there. A host stopped, so the run has no verdict to give |
+  | **May ride along** | `TRN006`. A crash *plus* a short count is the crash-that-**loses**-tests signature and the case most worth re-running; a short count with no crash to explain it never triggers one |
+  | **Not the flake** | `TRN001`, `TRN002`, `TRN007`, `TRN008`, `TRN009`, `TRN010`, `TRN011` — present, and there is no re-run, whatever else is in the log. A run that crashed *and* failed a test is still a run that failed a test |
+
+  The second row is the one that is easy to leave out, and leaving it out gets the *likely* form of
+  this crash wrong rather than an exotic one. The third is the one "contains `TRN003`" alone would
+  get wrong in the other direction. `tools/test-gate.Tests/CiRetryTests.cs` pins both — `(true,
+  TRN003, TRN006)` against `(false, TRN003, TRN008)` and `(false, TRN006)` — so if this table and
+  that theory ever disagree, the theory is right and this text is the defect.
+
+  A clean `test-gate` line under a `FAIL` means the opposite of all three: the tests are the
+  finding and the banner means what it says.
+
+  The re-run is `pwsh -File tools/linux-gate/linux-gate.ps1 engine` again, which gets a fresh
+  container, a fresh `/work` and a fresh results directory by construction — so CONTRIBUTING.md's
+  "somewhere new" costs nothing here, and `TRN009` (two runs in one directory) is unreachable.
   Once, whole, and never just the assembly that died: re-running one project leaves every other
   assembly in the scope unaccounted for. If the second run reddens the same way it is not the flake.
 
