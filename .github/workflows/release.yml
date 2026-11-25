@@ -186,17 +186,79 @@ jobs:
       # Self-contained CLI per RID (FS-00). Windows archives are .zip, everything else
       # .tar.gz. Cross-publishing all four RIDs from Linux is fine: nothing here needs
       # platform-native code signing (macOS notarisation is a later, separate concern).
+      #
+      # LICENCE TEXTS IN THE ARCHIVE. `src/Rendlio.Cli` already puts every third-party text the
+      # publish output owes into `licenses/` — FS-06 §2's two OFL fonts, ADR-016's CC0 ICC
+      # profile, and the MIT pair covering the `libSkiaSharp`/`libHarfBuzzSharp` natives, which
+      # are the only third-party binaries here that are not the .NET runtime. What no build of
+      # that project can carry is Rendlio Sheets' OWN licence: §11 of the Purpose Source License
+      # 1.0 asks that every distributed copy keep the licence and the notices that came with it,
+      # a release archive is a copy of it. So the two repository-root files are copied in beside
+      # the binary, per RID, before the archive is made.
+      #
+      # Unconditionally, and that is the point: `cp` fails the step if either file is absent, so
+      # a tag cannot produce an archive that ships without them. Nothing else in this repo can
+      # enforce that — `Directory.Build.props` names LICENSE.txt as `PackageLicenseFile`, which
+      # reaches the NuGet package only, and only once a packable project adds the matching
+      # `<None Pack="true" PackagePath="">` item (M2, PKG-02/PKG-07 — see the Pack step's own
+      # note). Same two files, three artefacts; this is the archive one.
       - name: Publish self-contained CLI archives
         run: |
           for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do
             dotnet publish src/Rendlio.Cli -c Release -r "$rid" --self-contained true \
               -p:PublishSingleFile=true -p:ContinuousIntegrationBuild=true -p:Version="$VERSION" \
               -o "artifacts/cli/$rid"
+            cp LICENSE.txt NOTICE "artifacts/cli/$rid/"
             case "$rid" in
               win-*) (cd "artifacts/cli/$rid" && zip -qr "$GITHUB_WORKSPACE/artifacts/dist/rendlio-$VERSION-$rid.zip" .) ;;
               *)     tar -C "artifacts/cli/$rid" -czf "artifacts/dist/rendlio-$VERSION-$rid.tar.gz" . ;;
             esac
           done
+
+      # Read from the ARCHIVE rather than from the directory it was made from, which is the only
+      # reading that answers the question a consumer asks. The step above could copy all six
+      # texts correctly and still ship them nowhere — a `zip`/`tar` invocation that lost a
+      # subdirectory, or a `--self-contained` publish that stopped emitting `licenses/` because a
+      # `CopyToOutputDirectory` item was dropped from a csproj, both leave `artifacts/cli/` right
+      # and the attached asset wrong. Every path below is an obligation with a named source, so
+      # the failure message can say which one went missing rather than that a count changed.
+      # The RID list is repeated rather than shared, so this step reads four archives and says so
+      # if one of them is not there — a publish loop that silently skipped a RID is the other way
+      # an asset goes missing, and a glob over artifacts/dist would simply not look for it.
+      #
+      # The `sed` is load-bearing on exactly one of the two arms, measured on ubuntu:24.04 with
+      # the archives the step above writes: `tar -C dir -czf … .` records every entry with a
+      # leading `./` and `tar -tzf` lists it that way, while `zip -qr … .` normalises the prefix
+      # away and `unzip -Z1` lists bare names. The match below is anchored (`grep -Fqx`) because
+      # an unanchored one would accept `docs/LICENSE.txt.bak`, so the two listings have to be
+      # brought to one spelling first.
+      - name: Verify every archive carries its licence texts
+        run: |
+          required="LICENSE.txt NOTICE"
+          for text in Caladea-OFL Carlito-OFL CompactIccProfiles-CC0 \
+                      SkiaSharp-HarfBuzzSharp-LICENSE SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES; do
+            required="$required licenses/$text.txt"
+          done
+          status=0
+          for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do
+            case "$rid" in
+              win-*) archive="artifacts/dist/rendlio-$VERSION-$rid.zip"; lister="unzip -Z1" ;;
+              *)     archive="artifacts/dist/rendlio-$VERSION-$rid.tar.gz"; lister="tar -tzf" ;;
+            esac
+            if [[ ! -f "$archive" ]]; then
+              echo "::error::$archive was not produced"
+              status=1
+              continue
+            fi
+            entries=$($lister "$archive" | sed 's|^\./||')
+            for want in $required; do
+              if ! printf '%s\n' "$entries" | grep -Fqx "$want"; then
+                echo "::error::$archive does not contain '$want'"
+                status=1
+              fi
+            done
+          done
+          exit "$status"
 
       # ADR-006 records the tool and its licence (Apache-2.0). The version is pinned for the
       # same reason every package is: an unpinned install in a release path is unreviewed code.

@@ -19,8 +19,30 @@
          nearly every row here. The same line, for the same
          reason, is in tests/Rendlio.Engine.Tests, tests/Rendlio.Layout.Tests and
          tests/Rendlio.Text.Tests; that project's own comment carries the siting argument. -->
-    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" GeneratePathProperty="true" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Test data, not a shipped asset: the HarfBuzzSharp package's OWN copies of the two texts
+         `src/Rendlio.Cli` ships one pair of, under a name that cannot be confused with the
+         `licenses/` directory the build output already carries.
+
+         `DependencyNoticeShippingTests` needs them because the pair is copied out of the
+         *SkiaSharp* native package, on the measured ground that one repository publishes both
+         wrappers and both packages carry the same bytes. That is what earns the shipped file its
+         combined `SkiaSharp-HarfBuzzSharp-` name, and it is a fact about upstream rather than a
+         fact about this repo — so it is asserted here rather than assumed in a comment. If a
+         later HarfBuzzSharp release forks its notices from SkiaSharp's, the pinned SkiaSharp hash
+         would not move and nothing else in the tree would notice. -->
+    <None Include="$(PkgHarfBuzzSharp_NativeAssets_Linux)/LICENSE.txt"
+          Link="harfbuzzsharp-package-texts/LICENSE.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+    <None Include="$(PkgHarfBuzzSharp_NativeAssets_Linux)/THIRD-PARTY-NOTICES.txt"
+          Link="harfbuzzsharp-package-texts/THIRD-PARTY-NOTICES.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

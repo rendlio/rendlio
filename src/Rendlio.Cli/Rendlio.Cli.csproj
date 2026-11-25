@@ -27,8 +27,58 @@
          under `runtimes/<rid>/native/` and the host resolves it through the deps file at run time,
          so a Windows build is unchanged and a Linux one works. Both are already pinned in
          `Directory.Packages.props`, so neither is a dependency decision. -->
-    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" GeneratePathProperty="true" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The notice-retention half of the two libraries above, in the same `licenses/` directory
+         FS-06 §2 puts there for the OFL font texts — and for the reason
+         `Rendlio.Render.Pdf.Tests.BundledIccProfileTests` already states from the CC0 side: a
+         distribution whose `licenses/` enumerates some of its third-party components and not
+         others is worse than one that enumerates all of them.
+
+         `libSkiaSharp` and `libHarfBuzzSharp` are the only third-party BINARIES in a
+         self-contained publish of this project that are not the .NET runtime, and both are MIT —
+         a licence whose one condition is that "the above copyright notice and this permission
+         notice shall be included in all copies". Their packages carry the two texts that
+         discharge it at the package root, which is in no `lib/`, `runtimes/` or `contentFiles/`
+         folder, so nothing in the SDK's asset resolution copies them anywhere: before this item
+         group the archives shipped both binaries and neither text. `GeneratePathProperty` above
+         is what makes the package root addressable.
+
+         Copied from the restored package rather than vendored into this tree deliberately. These
+         are packages, already in `spec/dependency-policy.json` and already in the CycloneDX
+         SBOM `release.yml` generates — unlike FS-06 §2's fonts and ADR-016's ICC profile, which
+         are vendored precisely because no package graph can see them (FS-00 §5). A committed copy
+         would be a second record of a component the SBOM already has, and one that goes stale the
+         first time `Directory.Packages.props` moves the pin.
+
+         ONE pair for BOTH packages, and the combined name is the accurate one rather than a
+         convenience. Measured at the pinned versions (SkiaSharp 3.119.0 / HarfBuzzSharp 8.3.1.1),
+         across all six of the managed and Win32/Linux/macOS native packages: every `LICENSE.txt`
+         is SHA-256 89101e35a8c66fd4d6dffc1763259161d35cb564c169714ec227a768c89f2938 and every
+         `THIRD-PARTY-NOTICES.txt` is
+         21504c46c4c58aa64c1055bd2dcbc5f9a136b4b8c412ed3cc6740e22c5b127f5 — one text each, because
+         one repository (mono/SkiaSharp) publishes both wrappers. The notices file says so in its
+         own opening paragraph: "SkiaSharp and HarfBuzzSharp incorporate third party material from
+         the projects listed below". A file named `SkiaSharp-THIRD-PARTY-NOTICES.txt` would be
+         wrong about its own scope, and a HarfBuzzSharp-named duplicate of the same 2,716 lines
+         would imply a second text that does not exist.
+
+         `Rendlio.Cli.Tests.DependencyNoticeShippingTests` holds all of this: that the pair lands
+         in the build output, that it is byte-identical to what the HarfBuzzSharp package carries
+         (so the combined name is earned, not assumed), and that its SHA-256 is still the hash the
+         notices above were read at — which is the freshness gate. A pin bump that changes what
+         the natives incorporate reddens there, and the new text ships with it. -->
+    <None Include="$(PkgSkiaSharp_NativeAssets_Linux_NoDependencies)/LICENSE.txt"
+          Link="licenses/SkiaSharp-HarfBuzzSharp-LICENSE.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+    <None Include="$(PkgSkiaSharp_NativeAssets_Linux_NoDependencies)/THIRD-PARTY-NOTICES.txt"
+          Link="licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
