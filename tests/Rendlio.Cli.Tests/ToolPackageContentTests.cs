@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Cli.Tests;
@@ -26,6 +27,13 @@ namespace Rendlio.Cli.Tests;
 /// <c>src/Rendlio.Cli</c> now turns those copies off; these rows are what stops them growing back,
 /// and they hold the artefact rather than the property, because the property is an SDK spelling
 /// that a later SDK is free to change while the package quietly regrows.
+/// </para>
+/// <para>
+/// One row is the exception and says so where it stands:
+/// <see cref="The_self_contained_archives_publish_no_documentation_either"/> holds the property,
+/// because the second artefact this project's publish becomes — the four self-contained archives
+/// release.yml attaches to the release — is 91 MB apiece and cannot be built to be read. It was
+/// carrying the same 14 files for the same reason, and the same one property settles both.
 /// </para>
 /// <para>
 /// The detectors below necessarily spell the text they look for. Nothing here can match itself:
@@ -105,6 +113,34 @@ public sealed class ToolPackageContentTests(PackedTool package) : IClassFixture<
         { "(?i)work item", "an FS-12 edit and a Feature work item, never a silent addition" },
         { "wi-[0-9a-f]{8}", "a synthetic id of the banned shape: wi-0123abcd" },
     };
+
+    /// <summary>
+    /// The runtime identifiers release.yml publishes a self-contained CLI archive for, in its
+    /// order. One row each rather than one representative: the claim being held is about four
+    /// artefacts, and "the other three follow by the same mechanism" is the kind of inference this
+    /// repository does not accept in place of a measurement.
+    /// </summary>
+    public static TheoryData<string> ArchiveRuntimeIdentifiers { get; } = new()
+    {
+        "win-x64",
+        "linux-x64",
+        "linux-arm64",
+        "osx-arm64",
+    };
+
+    /// <summary>
+    /// The two properties the SDK derives from <c>PublishDocumentationFiles</c>, which are what the
+    /// publish itself reads. Named rather than globbed so a failure says which half regrew.
+    /// </summary>
+    private static readonly string[] DerivedDocumentationProperties =
+        ["PublishDocumentationFile", "PublishReferencesDocumentationFiles"];
+
+    /// <summary>
+    /// How long one evaluation may take before it is a hang rather than a slow box. Far short of
+    /// <c>PackedTool</c>'s bound, because this child runs no target at all: it evaluates the
+    /// project and prints two values, which is well under a second on this repository.
+    /// </summary>
+    private const int EvaluationPatienceMilliseconds = 120_000;
 
     [Fact]
     public void The_package_carries_no_assembly_documentation_file()
@@ -227,6 +263,125 @@ public sealed class ToolPackageContentTests(PackedTool package) : IClassFixture<
         File.Exists(package.SymbolPackagePath).ShouldBeTrue(
             $"'{package.SymbolPackagePath}' was not produced beside the package.");
     }
+
+    [Theory]
+    [MemberData(nameof(ArchiveRuntimeIdentifiers))]
+    public void The_self_contained_archives_publish_no_documentation_either(string runtimeIdentifier)
+    {
+        // The package is not the only artefact this project's publish becomes. release.yml also
+        // publishes a self-contained single-file CLI per RID and attaches the four archives to the
+        // release, and before src/Rendlio.Cli turned the property off they carried the same 14 XML
+        // files: measured on win-x64, 4 630 618 bytes, and 20 hits for the detectors above across
+        // Layout, Model, NumberFormats, Ooxml and Text — the same five files, because it is the
+        // same publish. The csproj says both channels are settled; this is the half of that
+        // sentence the rows above cannot see.
+        //
+        // Evaluated rather than published. Holding the artefact is what every other row here does
+        // and is the better test, but one self-contained archive is 91 MB and there are four of
+        // them, which is not a thing to build twice per CI run. So this row reads the two
+        // properties the publish itself reads, under the RID and the SelfContained the archive is
+        // built with — the shape of a regression it would miss (the SDK renaming the properties)
+        // is one the package rows above would catch on the next run, since both channels are the
+        // one publish.
+        Dictionary<string, string> resolved =
+            Evaluate(runtimeIdentifier, DerivedDocumentationProperties);
+
+        // Both are conventionally empty here rather than "false": the SDK derives them only when
+        // the parent is 'true', and every condition that consumes them tests for 'true'. So the
+        // assertion is "not enabled", which is what the publish actually branches on.
+        string[] enabled =
+            [.. resolved
+                .Where(static property =>
+                    string.Equals(property.Value, "true", StringComparison.OrdinalIgnoreCase))
+                .Select(static property => property.Key)
+                .Order(StringComparer.Ordinal)];
+
+        enabled.ShouldBeEmpty(
+            $"A {runtimeIdentifier} archive publish of src/Rendlio.Cli would copy assembly XML "
+            + "documentation into the archive release.yml attaches to the release, for the same "
+            + "reason the package used to carry it. If <PublishDocumentationFiles>false</…> was "
+            + "removed, the package rows above say so too; if it is still there and this row is "
+            + "alone in failing, it has been given a condition that a RID or SelfContained does "
+            + "not satisfy, and the csproj comment claiming both channels are settled is now "
+            + "false.");
+    }
+
+    /// <summary>
+    /// Asks MSBuild what <paramref name="properties"/> evaluate to for <c>src/Rendlio.Cli</c> under
+    /// the archive's own switches, and returns them by name.
+    /// </summary>
+    /// <remarks>
+    /// Evaluation only — no target runs, so no restore is needed and none happens: this resolves
+    /// for a RID the repository has never restored, and writes nothing, which matters because a
+    /// RID restore rewrites fifteen <c>packages.lock.json</c> files. <c>Configuration=Release</c>
+    /// is passed because that is what release.yml publishes; the properties do not depend on it,
+    /// and pinning it keeps the row measuring the archive rather than however the suite was built.
+    /// </remarks>
+    private static Dictionary<string, string> Evaluate(
+        string runtimeIdentifier,
+        params string[] properties)
+    {
+        var startInfo = new ProcessStartInfo(PackedTool.DotnetHost)
+        {
+            WorkingDirectory = CliTestPaths.Root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add("msbuild");
+        startInfo.ArgumentList.Add("src/Rendlio.Cli/Rendlio.Cli.csproj");
+
+        foreach (string property in properties)
+        {
+            startInfo.ArgumentList.Add($"-getProperty:{property}");
+        }
+
+        startInfo.ArgumentList.Add("-p:Configuration=Release");
+        startInfo.ArgumentList.Add($"-p:RuntimeIdentifier={runtimeIdentifier}");
+        startInfo.ArgumentList.Add("-p:SelfContained=true");
+        startInfo.ArgumentList.Add("-p:PublishSingleFile=true");
+        startInfo.Environment["DOTNET_NOLOGO"] = "1";
+        startInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+
+        foreach (string leaked in PackedTool.LeakedMsbuildVariables)
+        {
+            startInfo.Environment.Remove(leaked);
+        }
+
+        using Process process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Could not start '{PackedTool.DotnetHost} msbuild'.");
+
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+
+        if (!process.WaitForExit(EvaluationPatienceMilliseconds))
+        {
+            process.Kill(entireProcessTree: true);
+
+            throw new InvalidOperationException(
+                $"`dotnet msbuild -getProperty` for {runtimeIdentifier} did not finish within "
+                + $"{EvaluationPatienceMilliseconds} ms.");
+        }
+
+        string evaluated = stdout.GetAwaiter().GetResult();
+
+        // An empty property prints as an empty value, so a failed evaluation would otherwise read
+        // as "not enabled" and this row would pass on no information at all.
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                $"`dotnet msbuild -getProperty` for {runtimeIdentifier} failed with exit code "
+                + $"{process.ExitCode}.\nstdout: {evaluated}"
+                + $"\nstderr: {stderr.GetAwaiter().GetResult()}");
+        }
+
+        using var document = JsonDocument.Parse(evaluated);
+
+        return document.RootElement.GetProperty("Properties").EnumerateObject().ToDictionary(
+            static property => property.Name,
+            static property => property.Value.GetString() ?? string.Empty,
+            StringComparer.Ordinal);
+    }
 }
 
 /// <summary>
@@ -293,7 +448,12 @@ public sealed class PackedTool : IDisposable
     /// The muxer that launched this test host, so the pack resolves the same <c>global.json</c>
     /// SDK. Same resolution as <c>CliBinary</c> and <see cref="BuildOutputPathTests"/>.
     /// </summary>
-    private static string DotnetHost { get; } =
+    /// <remarks>
+    /// Visible to <see cref="ToolPackageContentTests"/> because the archive row spawns the SDK too
+    /// and must resolve the same one; a second copy of this line would be a second answer to a
+    /// question that has one.
+    /// </remarks>
+    internal static string DotnetHost { get; } =
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet";
 
     /// <summary>
@@ -304,7 +464,12 @@ public sealed class PackedTool : IDisposable
     /// evaluates a project (<c>-getProperty</c>, no targets) where this one spawns an MSBuild that
     /// builds and writes a package.
     /// </summary>
-    private static readonly string[] LeakedMsbuildVariables =
+    /// <remarks>
+    /// Visible to <see cref="ToolPackageContentTests"/> for the reason <see cref="DotnetHost"/> is:
+    /// the archive row spawns an MSBuild of its own, and a list that has to be kept in step with
+    /// the SDK is worth having once per file rather than once per spawner.
+    /// </remarks>
+    internal static readonly string[] LeakedMsbuildVariables =
     [
         "MSBUILD_EXE_PATH",
         "MSBuildExtensionsPath",
