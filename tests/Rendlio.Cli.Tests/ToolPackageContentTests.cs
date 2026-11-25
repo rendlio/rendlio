@@ -181,16 +181,40 @@ public sealed class ToolPackageContentTests(PackedTool package) : IClassFixture<
     }
 
     [Fact]
-    public void The_package_keeps_the_portable_pdbs()
+    public void Every_engine_assembly_in_the_package_has_its_portable_pdb_beside_it()
     {
         // The deliberate half of the same publish default. FS-10 §4's exit 5 is the path for a bug
         // that escaped every handler, and a portable PDB beside the assembly is what gives its
         // stack trace a file and a line — on the machine that failed, which is the one place the
-        // .snupkg cannot help. Pinned so that dropping them stays a decision rather than a side
-        // effect of the next property somebody turns off in that csproj.
-        package.EntryNames
-            .Count(static name => name.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase))
-            .ShouldBeGreaterThan(0, $"{package.Description} no longer carries a single PDB.");
+        // .snupkg cannot help. That trace runs through the ENGINE, so what has to hold is the
+        // pairing, not a count: `-p:AllowedReferenceRelatedFileExtensions=none` is the sibling knob
+        // for this same PropertyGroup and the likeliest next edit in it, and it drops all thirteen
+        // reference PDBs while keeping Rendlio.Cli.pdb — a state a non-zero count cannot tell from
+        // the one this row exists to forbid. Pairing also survives an engine assembly being added,
+        // which a hard count would not.
+        string[] engineAssemblies =
+            [.. package.EntryNames
+                .Where(static name => name.StartsWith(ToolFolder, StringComparison.Ordinal))
+                .Where(static name => name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                .Where(static name =>
+                    Path.GetFileName(name).StartsWith("Rendlio.", StringComparison.Ordinal))];
+
+        // Self-check: the pairing below holds vacuously over an empty set, which is the same shape
+        // of green this row was rewritten to close.
+        engineAssemblies.ShouldNotBeEmpty(
+            $"{package.Description} carries no engine assembly at all, so the pairing below would "
+            + "pass over nothing.");
+
+        string[] unsymbolised =
+            [.. engineAssemblies.Where(name => !package.EntryNames.Contains(
+                Path.ChangeExtension(name, ".pdb"), StringComparer.Ordinal))];
+
+        unsymbolised.ShouldBeEmpty(
+            $"{package.Description} ships these engine assemblies with no portable PDB beside "
+            + "them, so an FS-10 §4 exit 5 raised through any of them reports a stack trace with "
+            + "no file and no line on the machine that failed. Dropping them is a decision to take "
+            + "deliberately in src/Rendlio.Cli — not a side effect of a property turned off for "
+            + "the XML docs.");
     }
 
     [Fact]
@@ -272,6 +296,24 @@ public sealed class PackedTool : IDisposable
     private static string DotnetHost { get; } =
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet";
 
+    /// <summary>
+    /// Variables MSBuild exports to its children, removed for the reason
+    /// <see cref="BuildOutputPathTests"/> removes them: the test host is itself a descendant of an
+    /// MSBuild invocation, so leaving them in place could point the nested one at a different SDK
+    /// than <c>global.json</c> pins. The case is stronger here than there — that neighbour only
+    /// evaluates a project (<c>-getProperty</c>, no targets) where this one spawns an MSBuild that
+    /// builds and writes a package.
+    /// </summary>
+    private static readonly string[] LeakedMsbuildVariables =
+    [
+        "MSBUILD_EXE_PATH",
+        "MSBuildExtensionsPath",
+        "MSBuildExtensionsPath32",
+        "MSBuildExtensionsPath64",
+        "MSBuildLoadMicrosoftTargetsReadOnly",
+        "MSBuildSDKsPath",
+    ];
+
     private readonly string _directory = Directory.CreateTempSubdirectory("rendlio-tool-pack").FullName;
 
     /// <summary>Packs once, and reads the package back.</summary>
@@ -299,8 +341,21 @@ public sealed class PackedTool : IDisposable
         catch
         {
             // xUnit does not dispose a fixture whose constructor threw, and what is already on disk
-            // here is most of 80 MB.
-            Directory.Delete(_directory, recursive: true);
+            // here is most of 80 MB. The cleanup is swallowed on purpose, the way TestRig does it:
+            // an 80 MB package just written and a scanner still holding it is the realistic way for
+            // the delete to throw, and letting that IOException out would replace the pack failure
+            // that is the actual news with a message about a temp directory.
+            try
+            {
+                Directory.Delete(_directory, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+
             throw;
         }
     }
@@ -351,6 +406,11 @@ public sealed class PackedTool : IDisposable
         startInfo.ArgumentList.Add(_directory);
         startInfo.Environment["DOTNET_NOLOGO"] = "1";
         startInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+
+        foreach (string leaked in LeakedMsbuildVariables)
+        {
+            startInfo.Environment.Remove(leaked);
+        }
 
         using Process process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start '{DotnetHost} pack'.");
