@@ -187,25 +187,34 @@ internal sealed class SyntheticRepo : IDisposable
         bool oracle = true,
         string? workbookFrom = null,
         params string[] features) =>
-        WriteEntry(id, fixtureId, CorpusScanner.PublicTierDirectory, oracle, workbookFrom, features);
+        WriteEntryIn(CorpusScanner.PublicTierDirectory, id, fixtureId, oracle, workbookFrom, features);
 
     /// <summary>Writes one corpus entry into a named tier.</summary>
-    /// <param name="id">The corpus id.</param>
-    /// <param name="fixtureId">The committed pair whose two PDFs stand in for oracle and candidate.</param>
     /// <param name="tier">
     /// <c>public</c> or <c>confidential</c> (FS-13 §1.2). The confidential tier is what the export's
     /// §1.6 rows need: a file counted by every aggregate number and named by no per-file row.
     /// </param>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fixtureId">The committed pair whose two PDFs stand in for oracle and candidate.</param>
     /// <param name="oracle">Whether to write the oracle PDF and its sidecar.</param>
     /// <param name="workbookFrom">
     /// A committed workbook to copy in as the entry's <c>input.xlsx</c>, repo-relative, or null for
     /// a byte string that is not a package.
     /// </param>
     /// <param name="features">The sidecar's feature tags — <em>T(f)</em>.</param>
-    internal void WriteEntry(
+    /// <remarks>
+    /// <strong>A name of its own rather than a fourth overload of <see cref="WriteEntry"/>, and the
+    /// tier first.</strong> Both take a <c>string</c> id and a <c>string</c> fixture id and end in a
+    /// <c>params string[]</c> of feature tags, so an overload taking the tier third would make
+    /// <c>WriteEntry(id, pair, "F-NUM-locale")</c> compile — binding a feature tag to the tier and
+    /// writing the entry into a directory named after it. Nothing would fail; the run would just
+    /// score a tier no scanner enumerates. The distinct name and the moved parameter close that by
+    /// construction rather than by every caller remembering to write <c>oracle:</c>.
+    /// </remarks>
+    internal void WriteEntryIn(
+        string tier,
         string id,
         string fixtureId,
-        string tier,
         bool oracle = true,
         string? workbookFrom = null,
         params string[] features)

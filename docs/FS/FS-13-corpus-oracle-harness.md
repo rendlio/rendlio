@@ -1019,8 +1019,13 @@ renders nothing, scores nothing and re-judges nothing: every band is read off a 
 the pipeline's own evaluator over the same three inputs `score` hands it, so §5's aggregate and
 `score`'s own verdict cannot disagree. Its options are §7's row and nothing more — the two global ones
 resolve the corpus and the repo, and the run tree comes from `paths.runs` — and **its refusals are
-`score`'s**: §3.1's rubric-signature gate is checked first, before the corpus and before a document is
-opened, so on this repository the verb's whole answer is that refusal. The one thing it does that no
+`score`'s**: §3.1's rubric-signature gate is checked before the corpus root is resolved, before the
+registry is read and before a single `score.json` is opened, so the verb's whole answer **to a run
+tree that holds a score** is that refusal. What precedes the gate is the tree walk alone, and it has
+to: the gate is given the list of documents the run would read, and that list is what the walk
+produces. So a checkout, where `runs/` is git-ignored and absent, answers with the empty-tree refusal
+rather than with the gate's — both are §4.2's exit 2, and the one an operator actually sees on this
+repository is the first. The one thing it does that no
 other verb in this table does is read a clock: §5.1 names the file by date and §5.2 gives it a
 `generatedAtUtc`, and neither is carried by any input. It is taken at the entry point and nowhere
 else, and §5's amendment of the same date states the rest of the canonical form.
