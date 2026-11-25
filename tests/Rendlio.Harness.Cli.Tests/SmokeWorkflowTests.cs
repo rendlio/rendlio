@@ -160,7 +160,18 @@ public sealed class SmokeWorkflowTests
 
         yaml.ShouldContain("vars.SMOKE_ENABLED");
         yaml.ShouldContain("runs-on: [self-hosted, corpus]");
-        yaml.ShouldContain("azure/login@v2");
+
+        // The login step is pinned on its PRESENCE, and its version is deliberately not pinned at
+        // all: dependabot.yml's `actions-all` group rewrites every `uses:` in this file and cannot
+        // edit this test in the same pull request, so a version literal here reds the merge-blocking
+        // build on every weekly bump — which is what RE-1107 measured. FS-13 §4.1 asks for no
+        // version either; it asks for federated OIDC. `uses:` is what anchors it to a step rather
+        // than to this file's prose, which names the action twice. Same shape as
+        // SupplyChainWiringTests' `uses: actions/upload-artifact@`; ActionVersionPinTests keeps it.
+        yaml.ShouldContain(
+            "uses: azure/login@",
+            customMessage: "the gate has to federate an Azure identity to reach the private corpus "
+                + "container — a GitHub-hosted runner holds no credential for it.");
     }
 
     [Fact]
