@@ -549,11 +549,43 @@ public sealed class PlatformSensitivityGateTests
                 + "every red test run and the container leg reports a pass for it.");
 
         // The gate's own failure still fails the run, so a clean `dotnet test` cannot carry a
-        // TRN003 out of the container as a pass.
+        // TRN003 out of the container as a pass. `|| exit $?` and not `|| exit`, which `|| exit 0`
+        // satisfies while swallowing the finding — the same failure mode the assertion above
+        // reasons about for the other half.
         Assert.Contains(
-            "|| exit",
+            "|| exit $?",
             lines[gated],
             StringComparison.Ordinal);
+
+        // And the gate's own CONDITION is the scope, and only the scope. Everything above pins the
+        // mechanism the original defect used — `set -e` plus an unguarded simple command — and the
+        // whole of it can be satisfied while the gate is skipped on red anyway, by widening this
+        // `if` to `[ "$engine" = '1' ] && [ "$tests" -eq 0 ]`. That is not a hypothetical shape: it
+        // is "don't bother gating a run that already failed", which is the exact instinct RE-1104
+        // exists to correct, and it reintroduces the defect in full.
+        int guarded = Array.FindLastIndex(
+            lines,
+            gated,
+            line => line.TrimStart().StartsWith("if ", StringComparison.Ordinal));
+
+        Assert.True(
+            guarded >= 0,
+            $"{ContainerScript} reaches `tools/test-gate` at line {gated} with no `if` above it, so "
+                + "the scope guard this test reads is not there to read. The check is the engine "
+                + "scope's alone — spec/test-assemblies.json declares the engine's assemblies, so "
+                + "every other scope is TRN007 by construction. Re-read this against whatever "
+                + "replaced the guard rather than deleting it.");
+
+        string guard = lines[guarded].Trim();
+
+        Assert.True(
+            guard.Contains("$engine", StringComparison.Ordinal)
+                && !guard.Contains(variable, StringComparison.Ordinal),
+            $"{ContainerScript} line {guarded} guards the `tools/test-gate` check with '{guard}'. "
+                + $"That condition has to be the scope and only the scope: naming ${variable} in it "
+                + "skips the classifier on exactly the run it is there for, which is RE-1104 with "
+                + "the sequencing above it still correct. If the scope test moved to another name, "
+                + "re-read this assertion against it.");
     }
 
     [Fact]

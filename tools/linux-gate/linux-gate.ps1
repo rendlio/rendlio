@@ -349,8 +349,11 @@ $what = if ($Probe) { 'the probe' } else { "$Target ($Configuration) on Linux" }
 # that started and found no `/src/tools/linux-gate/run-inside.sh` to open, which is what an `/src`
 # that mounted EMPTY looks like: a bind mount some daemons accept and populate with nothing. 126 is
 # the narrower found-but-not-invocable. Under `-Probe` both mean the probe's own command is not in
-# the image. Nothing in `run-inside.sh` reaches these three: its failures are `dotnet`'s exit 1 and
-# its own `exit 1` on a copy that did not work.
+# the image. Nothing in `run-inside.sh` reaches these three: its failures are `dotnet`'s exit 1, its
+# own `exit 1` on a copy that did not work, and — since RE-1104 re-raised it rather than letting
+# `set -e` eat it — `tools/test-gate`'s own 1 to 4 (`tools/test-gate/Program.cs`). None of those
+# collides with 125/126/127, so a gate that could not read a TRX still lands in the `else` and reads
+# as the FAIL it is, rather than as a run that never started.
 #
 # Keeping them out of the `else` below is the whole point of this branch. RE-569 was every scope of
 # this gate exiting 125 on `invalid volume specification` with the divergence banner printed
