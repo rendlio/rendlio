@@ -772,7 +772,7 @@ empty baseline the honest starting state rather than a stub.
 3. Per-file rows are published for public-tier files only; confidential files appear solely inside aggregate counts (§1.6).
 4. The marketing-site build (M2) reads `data/benchmarks/` at build time and renders the public fidelity scoreboard, always showing BOTH font profiles side by side (URS ENG-22) plus the Excel build the oracle used.
 
-**Amended 2026-11-22 (RE-655): `export-benchmarks` is the eighth implemented verb, and what the
+**Amended 2026-11-22 (RE-655): `export-benchmarks` is the ninth implemented verb, and what the
 sketch of rule 2 becomes when something has to write it.** Four things follow, and the first two are
 fields rule 2 does not name.
 
@@ -1010,7 +1010,7 @@ this verb ever said — hiding the refusal that is the point. That refusal is it
 because the manifest pins nothing (`OPEN-6`) and no competitor adapter is implemented; both halves
 are §6's amendment of the same date.
 
-**Amended 2026-11-22 (RE-655): `export-benchmarks` is the eighth implemented verb, and it is the one
+**Amended 2026-11-22 (RE-655): `export-benchmarks` is the ninth implemented verb, and it is the one
 that reads a run rather than making one.** It walks `runs/<engineVersion>/<profile>/<id>/` for the
 `score.json` and `report.json` §1.2 names there, reads each entry's `meta.yaml` for the feature tags
 RUBRIC §7's denominator and §8's obligations are computed from, and writes §5.1's two artefacts. It

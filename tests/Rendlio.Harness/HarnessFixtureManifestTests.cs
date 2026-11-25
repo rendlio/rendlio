@@ -485,7 +485,7 @@ public sealed class HarnessFixtureManifestTests
     [Fact]
     public void The_worked_example_row_holds_three_score_documents_and_no_pair()
     {
-        // Row 17 is the seventh non-pair row and the first whose prepared inputs are score.json
+        // Row 18 is the eighth non-pair row and the first whose prepared inputs are score.json
         // documents: FS-13 §5's export measures nothing, so what stands in for a render is what step
         // 6 already wrote. Stated here for row 11's reason — so nobody "completes" it with a pair
         // that would never be scored, and so a dropped counterfactual reddens rather than quietly
