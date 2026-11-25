@@ -18,9 +18,33 @@
 # reproducibly" untrue on someone else's Tuesday: the same commit would produce a different image
 # the day Microsoft republishes 10.0.
 
+# ┌─ WHICH CLI LANDS AT /opt/rendlio: A BUILD ARGUMENT, NOT AN EDIT (B2-20 prepared) ─────────────┐
+# │ CLI_SOURCE=stub (the default, until the whole conformance suite is green on the real binary) │
+# │ keeps the contract stub at /opt/rendlio, exactly as before. CLI_SOURCE=real puts the engine's │
+# │ own publish there instead — the same bytes the progressive step already ships at             │
+# │ /opt/rendlio-real — with nothing else in the image changing: not the path, not PATH, not the │
+# │ uid, not the worker. So the release workflow can build this file on the real CLI today        │
+# │ (`--build-arg CLI_SOURCE=real`, release.yml) and swap day itself is one line in              │
+# │ apps-publish.yml plus deleting apps/stub-cli — never a rewrite of this stage.                 │
+# │                                                                                              │
+# │ RENDLIO_VERSION and SOURCE_DATE_EPOCH are the release stamps: the semver the engine publish   │
+# │ carries (default: whatever the project says) and the FS-15 §7 release date (default: unset,  │
+# │ so the props file's 1970-01-01 development fallback — which is what a playground image       │
+# │ wants, and what a product image must never ship; release.yml passes both and checks both).   │
+# └──────────────────────────────────────────────────────────────────────────────────────────────┘
+ARG CLI_SOURCE=stub
+ARG RENDLIO_VERSION=
+ARG SOURCE_DATE_EPOCH=
+
 # --- build stage ---
 FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:e1ffd2a92ae84c1291bc1b6887501f8af98e6331e7af6d4c8d37168c5e87a64c AS build
 WORKDIR /src
+ARG CLI_SOURCE
+ARG RENDLIO_VERSION
+ARG SOURCE_DATE_EPOCH
+# Read by the root Directory.Build.props ($(RendlioReleaseDate)); an empty value is the same as an
+# absent one there, so the default above changes nothing for a playground build.
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 
 # The repo-root MSBuild files come first and the projects keep their repo-relative paths, which is
 # the one deliberate departure from the bootstrap README §2 sketch (it publishes from a flat
@@ -32,10 +56,14 @@ WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 
 # ┌─ SWAP DAY (B2-20): THIS STAGE, AND THE TWO SETTINGS IT MADE NECESSARY ─────────────────────┐
-# │ Point the two lines below at the real CLI's project instead of `apps/stub-cli` and delete   │
-# │ the stub. `/opt/rendlio`, PATH, the worker host and the uid do not change, because the CLI  │
-# │ lands at the path the real binary will occupy and the worker's invocation line (FS-16 §5    │
-# │ step 3) resolves `rendlio` from PATH either way — byte-identical against stub and real CLI. │
+# │ The stub is published to /out/stub-cli and the engine to /out/real-cli; the LAST step of   │
+# │ this stage copies whichever CLI_SOURCE names into /out/cli, which is the directory the     │
+# │ final stage puts at /opt/rendlio. So swap day is: build with CLI_SOURCE=real everywhere    │
+# │ (apps-publish.yml's one `--build-arg`), then delete `apps/stub-cli`, its COPY and publish  │
+# │ here, and the argument's default with it. `/opt/rendlio`, PATH, the worker host and the    │
+# │ uid do not change, because the CLI lands at the path the real binary will occupy and the   │
+# │ worker's invocation line (FS-16 §5 step 3) resolves `rendlio` from PATH either way —       │
+# │ byte-identical against stub and real CLI.                                                  │
 # │                                                                                            │
 # │ What the progressive step (B2-PROG) added, and what swap day therefore also removes: the    │
 # │ second publish at the end of this stage, its COPY into /opt/rendlio-real, and the two       │
@@ -43,7 +71,7 @@ COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 # │ worker change — that was the point of two settings rather than one.                         │
 # └────────────────────────────────────────────────────────────────────────────────────────────┘
 COPY apps/stub-cli/ ./apps/stub-cli/
-RUN dotnet publish apps/stub-cli/rendlio-stub.csproj -c Release -o /out/cli \
+RUN dotnet publish apps/stub-cli/rendlio-stub.csproj -c Release -o /out/stub-cli \
     -p:ContinuousIntegrationBuild=true \
     -p:RestoreLockedMode=true \
     -p:PublishDocumentationFiles=false
@@ -107,12 +135,27 @@ RUN dotnet publish src/Rendlio.Cli/Rendlio.Cli.csproj -c Release -o /out/real-cl
     -p:ContinuousIntegrationBuild=true \
     -p:RestoreLockedMode=true \
     -p:PublishDocumentationFiles=false \
+    ${RENDLIO_VERSION:+-p:Version=$RENDLIO_VERSION} \
  && if [ ! -f /out/real-cli/rendlio ]; then \
       if [ ! -f /out/real-cli/Rendlio.Cli ]; then \
         echo "the engine CLI publish produced neither 'rendlio' nor 'Rendlio.Cli'" >&2; exit 1; \
       fi; \
       cp /out/real-cli/Rendlio.Cli /out/real-cli/rendlio && chmod +x /out/real-cli/rendlio; \
     fi
+
+# THE SELECTION, and the only place CLI_SOURCE is read. /out/cli is what the final stage puts at
+# /opt/rendlio; both candidates are already published above, so this is a copy and not a build,
+# and the value is refused when it is neither word — a misspelt argument that silently built the
+# stub would be the failure this argument exists to make impossible.
+# `-p:Version` above is the shell's `${VAR:+word}`: the switch is passed only when RENDLIO_VERSION is
+# non-empty, so a build with no version argument behaves exactly as before this argument existed.
+RUN mkdir -p /out/cli \
+ && case "$CLI_SOURCE" in \
+      stub) cp -a /out/stub-cli/. /out/cli/ ;; \
+      real) cp -a /out/real-cli/. /out/cli/ ;; \
+      *) echo "CLI_SOURCE must be 'stub' or 'real', not '$CLI_SOURCE'" >&2; exit 1 ;; \
+    esac \
+ && test -x /out/cli/rendlio
 
 # THE NAME, AND WHY THIS FILE HAS TO SETTLE IT. FS-10 §1 names the command `rendlio`;
 # src/Rendlio.Cli declares no <AssemblyName>, so its publish writes `Rendlio.Cli` — apps/stub-cli
@@ -155,6 +198,12 @@ LABEL org.opencontainers.image.source="https://github.com/Rendlio/rendlio" \
       org.opencontainers.image.title="rendlio converter-worker" \
       org.opencontainers.image.description="FS-16 playground conversion worker: queue consumer plus the rendlio CLI." \
       org.opencontainers.image.vendor="Dimitrie Vatra"
+
+# Which CLI /opt/rendlio carries, readable off the image config (`docker inspect`) rather than
+# inferred from a version line. release.yml asserts `real` on the image it derives the product
+# image from; apps-publish.yml states its own value on its build line.
+ARG CLI_SOURCE
+LABEL io.rendlio.cli-source="${CLI_SOURCE}"
 
 COPY --from=build /out/cli/ /opt/rendlio/
 COPY --from=build /out/worker/ /opt/worker/

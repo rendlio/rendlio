@@ -87,8 +87,13 @@ jobs:
       # root because the Dockerfile copies the root MSBuild files (see its header). The publish
       # itself passes ContinuousIntegrationBuild and RestoreLockedMode, neither of which the
       # container can infer from GITHUB_ACTIONS — that variable does not cross into a build stage.
+      #
+      # CLI_SOURCE=stub is the Dockerfile's default and is stated here anyway, for the reason the
+      # sample generator's `--kind stub` is: the day it becomes `real` — swap day, B2-20 — is then a
+      # one-line diff in this file rather than a default nobody wrote down. release.yml already
+      # builds the same file with `real` on every tag, so that flip is proven before it is made.
       - name: Build the worker image
-        run: docker build -f apps/converter-worker/Dockerfile -t "$WORKER_TAG" .
+        run: docker build -f apps/converter-worker/Dockerfile --build-arg CLI_SOURCE=stub -t "$WORKER_TAG" .
 
       # Everything a runtime image can be asked directly, asked of the real image. This is the half
       # of "runs inside the image" that needs no test host: PATH resolution, the uid, and that the

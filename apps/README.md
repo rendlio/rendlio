@@ -315,9 +315,31 @@ earlier than the second:
 2. Swap day itself: run `apps/cli-conformance` against the real CLI
    (`CLI_UNDER_TEST=<real binary>`, `CLI_UNDER_TEST_KIND=real`) with every CONFORMANCE.md §2 row
    green — including the `[OPEN]` rows, which must be resolved first (§4). Then flip the worker
-   Dockerfile to the real publish output, and **delete `apps/stub-cli/` in the same PR**, its
+   image to the real publish output, and **delete `apps/stub-cli/` in the same PR**, its
    CODEOWNERS line with it. A stub that lingers past swap day silently becomes the thing CI tests
    instead of the product.
+
+   **The flip is a build argument, prepared 2026-11-23 (M2 release prep).** The worker
+   Dockerfile takes `CLI_SOURCE=stub|real` (default `stub`): both the stub and the engine CLI are
+   published in its build stage, and the last step of that stage copies whichever the argument
+   names into the directory that lands at `/opt/rendlio`. Nothing else in the image changes with
+   the value — not the path, not PATH, not the uid, not the worker — and the final stage records
+   it as the label `io.rendlio.cli-source`. So:
+
+   - `apps-publish.yml` builds with `--build-arg CLI_SOURCE=stub` today, stated on its build line;
+     swap day changes that word to `real`, sets `CLI_UNDER_TEST_KIND=real` in
+     `Dockerfile.conformance` and the `--kind` of the sample generator, deletes `apps/stub-cli/`
+     with its COPY and publish lines and the argument's default, and drops the second
+     `PLAY_CLI_*` path — all in one PR, all of it already spelled out in the Dockerfile's boxes.
+   - `.github/workflows/release.yml` builds the same file with `--build-arg CLI_SOURCE=real` on
+     **every version tag** — plus `RENDLIO_VERSION` and `SOURCE_DATE_EPOCH`, the two release
+     stamps — refuses the result unless the label says `real`, and derives the product image
+     `ghcr.io/rendlio/sheets` from it (`apps/converter-worker/Dockerfile.sheets`: `/opt/rendlio`
+     lifted verbatim, the bare binary as ENTRYPOINT per DOCKER-REGISTRY-DECISION §6.4 Option A,
+     SHA-256 of the CLI compared across the two images). The swap-day build is therefore
+     exercised on every tag before the day it is made the default — and the product image never
+     depends on swap day having happened, because the product image is built from the real CLI by
+     construction.
 
 ## Deploys
 
