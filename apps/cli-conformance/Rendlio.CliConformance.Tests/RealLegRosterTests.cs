@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Xunit.Sdk;
 
 namespace Rendlio.CliConformance.Tests;
 
@@ -253,6 +254,63 @@ public sealed class RealLegRosterTests
     }
 
     [Fact]
+    public void The_cardinal_section_5_states_is_the_one_the_real_leg_s_filter_selects()
+    {
+        // What CONFORMANCE.md §5 tells a reader a green real leg means: so many cases keeping a
+        // contract, so many declining one, out of a run count that is neither. It is the one claim
+        // in that section a reader cannot check by reading, and it has rotted once already —
+        // written 29 kept / 3 declined / 32 selected, it became 30/3/33 the day `Row=roster`
+        // gained a fact, and stayed wrong until somebody ran the leg. Nothing in it needs the
+        // binary: the filter is in apps-ci.yml, the traits are attributes, and which of the
+        // selected cases decline is the Roster above. So it is derived here, and §5 is held to the
+        // arithmetic and never to the sentence — ConformanceDocument.RealLegCardinal reads a code
+        // span, so rewording the paragraph around it stays free.
+        //
+        // WHY HERE, and not in ConformanceDocumentTests where a `Row=doc` fact would leave the
+        // count unmoved by its own existence: every input is already in this class and read
+        // exactly once — the leg's filter through the same RealLegRowFilters() the fact above
+        // uses, the traits through the same reflection, the declines through the same Roster. The
+        // other home has none of the three, so it would need a second reading of the same YAML and
+        // of the same attributes, and this file treats a second reading of that workflow as the
+        // hazard rather than the cost (JobSlice: "a second reading of the same YAML is how the two
+        // would come to disagree about where a job ends"). Two spellings disagreeing about what
+        // the leg selects is the drift this number is being pinned against.
+        //
+        // The price of that choice, written down because it is not self-evident: this fact is
+        // itself `Row=roster`, so the leg selects it and the total it pins counts it. §5's cardinal
+        // moved by one in the commit that added this test. That is honest rather than circular —
+        // the leg really does run one more case now — but a reader holding the number against the
+        // 2026-11-12 measurement should know where the extra case came from.
+        ConformanceDocument.LegCardinal stated = ConformanceDocument.RealLegCardinal();
+        (int selected, int declined) = RealLegCaseCounts();
+
+        // Non-vacuity, the premise all three comparisons take: a filter that matched no test, or a
+        // reflection pass that found none, would let any three numbers through.
+        selected.ShouldBeGreaterThan(
+            0,
+            "The real leg's filter selects no test case in this assembly, so the comparisons below "
+            + "would hold for whatever §5 happens to say.");
+
+        stated.Selected.ShouldBe(
+            selected,
+            $"CONFORMANCE.md §5 states {stated.Selected} selected cases and the leg's filter "
+            + $"selects {selected}. The number moves whenever a test joins one of the "
+            + "always-selected trait groups or one of the row ids §5 gives the leg — correct the "
+            + "span, never the filter.");
+
+        stated.Declined.ShouldBe(
+            declined,
+            $"CONFORMANCE.md §5 states {stated.Declined} declined cases and {declined} of the "
+            + "selected ones skip on a rostered open row. A decline appearing or disappearing is "
+            + "an open row opening or closing, so read §4 before editing the span.");
+
+        stated.Kept.ShouldBe(
+            selected - declined,
+            $"CONFORMANCE.md §5 states {stated.Kept} cases kept. The leg selects {selected} and "
+            + $"{declined} of those decline, so {selected - declined} are kept.");
+    }
+
+    [Fact]
     public void The_stub_leg_runs_the_whole_suite_rather_than_a_row_subset()
     {
         // The same hazard as the fact above, on the leg that carries this WI's acceptance criterion
@@ -471,6 +529,97 @@ public sealed class RealLegRosterTests
             RegexOptions.Multiline);
 
         return next.Success ? workflow[body..(body + next.Index)] : workflow[body..];
+    }
+
+    /// <summary>
+    /// What the real leg actually runs: how many test cases its row filter selects, and how many
+    /// of those decline their contract by skipping on a rostered open row.
+    /// </summary>
+    /// <remarks>
+    /// <para>Cases and not methods, because the number CONFORMANCE.md §5 states is the one the
+    /// leg's own run reports, and a <c>[Theory]</c> reports one line per arm — row T13 alone is
+    /// four of them.</para>
+    /// <para>Arms are counted from the <c>[InlineData]</c> attributes rather than by asking xUnit
+    /// for a theory's data: a <c>[MemberData]</c> factory has to be RUN to be counted, and running
+    /// one outside a test is not free in this suite — the <c>selftest</c> factories convert, which
+    /// is why they carry <c>DisableDiscoveryEnumeration</c> and why the real leg's step comment in
+    /// <c>apps-ci.yml</c> says its own exclusion of them depends on that flag. So a selected method
+    /// carrying any other data attribute fails <see cref="Cases"/> rather than being guessed at.</para>
+    /// </remarks>
+    /// <returns>The selected case count, and the declined subset of it.</returns>
+    private static (int Selected, int Declined) RealLegCaseCounts()
+    {
+        string[] selectedTraits = RealLegSelectedTraits();
+
+        MethodInfo[] selected =
+        [
+            .. TestMethods()
+                .Where(method => RowTraits(method)
+                    .Any(trait => selectedTraits.Contains(trait, StringComparer.Ordinal))),
+        ];
+
+        return (
+            selected.Sum(Cases),
+            selected.Where(static method => StubOnlyReason(method) is not null).Sum(Cases));
+    }
+
+    /// <summary>
+    /// The <c>Row</c> trait values the real leg selects — every value its filter names, or the
+    /// whole vocabulary when it has no filter.
+    /// </summary>
+    /// <remarks>
+    /// The unfiltered case is B2-20's, and it is not "selects nothing": a leg without a
+    /// <c>--filter</c> runs every row, so reading zero filters as zero rows would collapse the
+    /// cardinal to nought on the day the leg widens to the whole suite — the one day the number
+    /// most needs to be right. <see cref="The_real_leg_s_row_filter_names_only_traits_this_suite_carries"/>
+    /// is what keeps the filtered case honest, by holding every value the filter names to
+    /// <see cref="KnownRowTraits"/>.
+    /// </remarks>
+    /// <returns>The values, deduplicated.</returns>
+    private static string[] RealLegSelectedTraits()
+    {
+        string[] expressions = RealLegRowFilters();
+
+        return expressions.Length == 0
+            ? KnownRowTraits
+            :
+            [
+                .. expressions
+                    .SelectMany(static expression => expression.Split(
+                        '|',
+                        StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                    .Where(static token => token.StartsWith(RowTraitPrefix, StringComparison.Ordinal))
+                    .Select(static token => token[RowTraitPrefix.Length..])
+                    .Distinct(StringComparer.Ordinal),
+            ];
+    }
+
+    /// <summary>How many test cases one method contributes to a run.</summary>
+    /// <param name="method">A test method the real leg selects.</param>
+    /// <returns>One for a <c>[Fact]</c>; the arm count for an <c>[InlineData]</c> theory.</returns>
+    private static int Cases(MethodInfo method)
+    {
+        DataAttribute[] data = [.. method.GetCustomAttributes<DataAttribute>()];
+        if (data.Length == 0)
+        {
+            return 1;
+        }
+
+        string[] uncountable =
+        [
+            .. data.Where(static attribute => attribute is not InlineDataAttribute)
+                .Select(static attribute => attribute.GetType().Name)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        uncountable.ShouldBeEmpty(
+            $"{Name(method)} is selected by the real leg and carries "
+            + $"[{string.Join(", ", uncountable)}], whose arms cannot be counted without running "
+            + "the factory. Give the theory [InlineData] arms, or teach "
+            + $"{nameof(RealLegRosterTests)}.{nameof(Cases)} to count this one — guessing would "
+            + "put a wrong number in CONFORMANCE.md §5 and call it asserted.");
+
+        return data.Length;
     }
 
     /// <summary>The stub-only tests and the reason each claims, ordered by name.</summary>

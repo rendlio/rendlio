@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
@@ -27,6 +30,10 @@ internal static class ConformanceDocument
 
     /// <summary>The heading of §4's open rows, verbatim.</summary>
     internal const string OpenRowsHeading = "## 4. Open rows";
+
+    /// <summary>The heading of §5's progressive integration, verbatim.</summary>
+    internal const string ProgressiveIntegrationHeading =
+        "## 5. Progressive integration (dispatch requirement 2)";
 
     private static readonly Lazy<string> LazyText =
         new(static () => File.ReadAllText(RepoPaths.ConformanceDocument));
@@ -87,6 +94,58 @@ internal static class ConformanceDocument
             .Select(Cells)
             .Where(static cells => cells.Length >= 3 && IsShapeId(cells[0]))
             .Select(static cells => new CommandShape(cells[0], cells[1], cells[2]))];
+
+    /// <summary>
+    /// §5's real-leg cardinal — what a green run of the progressive leg actually covers.
+    /// </summary>
+    /// <param name="Selected">
+    /// Test cases the leg's row filter selects. This is the number the leg's own run reports, and
+    /// the one a reader is most likely to mistake for the number of contracts held.
+    /// </param>
+    /// <param name="Kept">Selected cases that hold their contract against the binary under test.</param>
+    /// <param name="Declined">Selected cases that skip, each on an open row §4 rosters.</param>
+    internal sealed record LegCardinal(int Selected, int Kept, int Declined);
+
+    /// <summary>
+    /// The cardinal §5 states, read out of the code span that carries it.
+    /// </summary>
+    /// <remarks>
+    /// A code span rather than the sentence around it, for this type's standing reason: the numbers
+    /// are the claim, and a reader of the prose would price a reword of §5 as a code change. §5 is
+    /// free to say the three numbers however it likes as long as it also spells them here.
+    /// </remarks>
+    /// <returns>The three numbers §5 states.</returns>
+    /// <exception cref="InvalidOperationException">§5 carries no such span, or several.</exception>
+    internal static LegCardinal RealLegCardinal()
+    {
+        MatchCollection spans =
+            Regex.Matches(Section(ProgressiveIntegrationHeading), LegCardinalPattern);
+
+        if (spans.Count != 1)
+        {
+            throw new InvalidOperationException(
+                $"'{RepoPaths.ConformanceDocument}' §5 carries {spans.Count} "
+                + $"`{LegCardinalSpelling}` spans and exactly one is expected. That span is the "
+                + "machine-readable half of what §5 claims a green real leg covers; writing the "
+                + "numbers in prose alone leaves them unasserted, which is how they last rotted.");
+        }
+
+        Match cardinal = spans[0];
+        return new LegCardinal(
+            Number(cardinal, "selected"),
+            Number(cardinal, "kept"),
+            Number(cardinal, "declined"));
+
+        static int Number(Match span, string group) =>
+            int.Parse(span.Groups[group].Value, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The shape of the cardinal span, for the failure message that asks for one.</summary>
+    private const string LegCardinalSpelling = "selected=N kept=N declined=N";
+
+    /// <summary>The cardinal span itself, e.g. <c>`selected=34 kept=31 declined=3`</c>.</summary>
+    private const string LegCardinalPattern =
+        @"`selected=(?<selected>\d+) kept=(?<kept>\d+) declined=(?<declined>\d+)`";
 
     /// <summary>A shape id is <c>C</c> and then digits, and nothing else.</summary>
     /// <remarks>

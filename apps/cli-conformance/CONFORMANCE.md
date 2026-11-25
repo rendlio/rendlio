@@ -118,9 +118,13 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   two claims inside other rows are declined and rostered, on OPEN-A, OPEN-C and OPEN-D above. No
   expectation was rewritten to match what the binary does: each row's cells still say what they
   said, the stub leg still holds every one of them, and each decline names the row that owes the
-  answer. Green there is therefore 30 rows kept and 3 declined, not 33 rows asserted — measured on
-  both platforms, and a count of what the filter selects rather than an invariant: a row added to
-  any of the four always-selected trait groups moves it, and nothing asserts it.
+  answer — measured on both platforms. Green on this leg is therefore cases kept and cases
+  declined rather than every selected case asserted, and the cardinal is
+  `selected=34 kept=31 declined=3`. That is a count of what the filter selects rather than an
+  invariant — a test added to any of the four always-selected trait groups moves it, as one did
+  between this section being written and being read — so it is derived rather than transcribed:
+  `RealLegRosterTests` recomputes all three from the leg's own `--filter` and this line is red
+  when the two disagree. The span is what that test reads; the sentence around it is free.
 - **The image.** The build stage publishes `src/Rendlio.Cli` to `/opt/rendlio-real/` alongside the
   stub at `/opt/rendlio/`, and the final stage pins `PLAY_CLI_CONVERT=/opt/rendlio/rendlio` and
   `PLAY_CLI_DIAGNOSE=/opt/rendlio-real/rendlio`. Exactly as this section promised: two config
@@ -155,7 +159,7 @@ arms when this section was written, and all five passed: the CLI decided an unkn
 from the command line, before the workbook was ever opened, so it wrote no report like the other
 four. RE-992's convert cutover moved that decision to the only place a real binary can make it —
 after PARSE, against the workbook that was read — and the run became exit 3 *with* a report. Nothing
-before this leg could see it: the stub leg's own 97 rows are green either way, because the stub had
+before this leg could see it: every row of the stub leg is green either way, because the stub had
 the pre-flight the CLI had just lost. FS-10 §2 now states which arm of exit 3 the case is (invalid
 input, not invalid usage), the arm left T13 for its own row **T15**, and the leg's filter gained
 `Row=T15` in the same commit — a row moved out of the filter's reach would be this suite quieting
