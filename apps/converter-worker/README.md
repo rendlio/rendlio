@@ -15,6 +15,9 @@ src/Rendlio.Playground.Worker/          the host — zero NuGet packages, by des
 tests/Rendlio.Playground.Worker.Tests/  the FS-16 §4/§5 contract suite
 Dockerfile                              ghcr.io/rendlio/converter-worker — see "The image"
 Dockerfile.conformance                  the CLI seam, run against the binary that image ships
+Dockerfile.sheets                       ghcr.io/rendlio/sheets, the PRODUCT image: /opt/rendlio lifted out of a
+                                        worker image built with CLI_SOURCE=real, ENTRYPOINT the bare binary
+                                        (release.yml builds it on every tag; see "The image")
 ```
 
 ## What is implemented, and what is not
@@ -494,6 +497,25 @@ Two CLI directories is the transition and not the destination: CONFORMANCE.md §
 integration puts `mode: "diagnose"` on the real engine months before `convert` can follow, through
 the two `PLAY_CLI_*` settings above and no worker change at all. Swap day (B2-20) makes
 `/opt/rendlio` the real CLI and the second directory goes away with the second setting.
+
+**Which CLI `/opt/rendlio` carries is a build argument, `CLI_SOURCE=stub|real`** (default `stub`;
+`apps/README.md` "The stub, and how it goes away" has the swap-day procedure it prepares). Both
+binaries are published in the build stage either way; its last step copies the one the argument
+names into the directory the final stage installs, and the final stage records the value as the
+label `io.rendlio.cli-source`. `apps-publish.yml` states `stub` on its build line; `release.yml`
+builds with `real` on every version tag — together with `RENDLIO_VERSION` (the semver the engine
+publish carries) and `SOURCE_DATE_EPOCH` (the FS-15 §7 release date; unset means the 1970-01-01
+development fallback, which is right for the playground and wrong for anything a user runs) —
+and derives the product image from the result:
+
+```
+Dockerfile.sheets   ghcr.io/rendlio/sheets — FROM the same aspnet digest as the final stage below,
+                    COPY --from=<that worker image> /opt/rendlio/ verbatim, WORKDIR /data, USER 10001,
+                    ENTRYPOINT ["/opt/rendlio/rendlio"]  (one grammar everywhere: `… sheets convert …`)
+```
+
+release.yml refuses a worker image whose label is not `real`, hashes `/opt/rendlio/rendlio` in both
+images and compares, and runs a conversion through the product image. Its digest is the worker's and is refreshed in the same commit.
 
 Writable to that uid, and not this image's doing: `/var/tmp`, `/run/lock` (mode 1777 in the
 Ubuntu 24.04 base) and `/dev/shm` (the runtime's tmpfs). That set is the size of the

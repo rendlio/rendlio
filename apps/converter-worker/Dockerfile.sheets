@@ -1,0 +1,70 @@
+# apps/converter-worker/Dockerfile.sheets — ghcr.io/rendlio/sheets, the PRODUCT image
+#
+# The image a user pulls (FS-00 §2, FS-10 §1: "Docker `ghcr.io/rendlio/sheets` (M2)"), built
+# by .github/workflows/release.yml on every version tag and pushed only behind the launch-day
+# switch (RELEASE_PACK_ENABLED). GHCR is the registry of record; Docker Hub is a name-hold and
+# nothing here may push to it (ops DOCKER-REGISTRY-DECISION §5/§6).
+#
+#     docker build -f apps/converter-worker/Dockerfile --build-arg CLI_SOURCE=real \
+#       --build-arg RENDLIO_VERSION=<semver> --build-arg SOURCE_DATE_EPOCH=<unix seconds> \
+#       -t rendlio-converter-worker:release .
+#     docker build -f apps/converter-worker/Dockerfile.sheets \
+#       --build-arg WORKER_IMAGE=rendlio-converter-worker:release -t ghcr.io/rendlio/sheets:<semver> .
+#
+# WHY IT IS DERIVED FROM THE WORKER IMAGE RATHER THAN BUILT FROM SOURCE A SECOND TIME. The worker
+# Dockerfile's build stage is the one recipe in this repository that publishes src/Rendlio.Cli
+# inside a container — digest-pinned SDK, locked restore, ContinuousIntegrationBuild, the
+# `rendlio` file name settled (FS-10 §1) — and CLI_SOURCE=real puts that publish at /opt/rendlio.
+# Lifting the directory out of the built worker image, verbatim, is the same move
+# Dockerfile.conformance makes for the suite: one build, and a SHA-256 comparison in release.yml
+# proving that what the playground runs and what the user pulls are the same bytes. A second
+# `dotnet publish` here would be a second thing that could drift.
+#
+# ONE GRAMMAR EVERYWHERE (ops DOCKER-REGISTRY-DECISION §6.4, Option A; URS-ADDENDUM-A2 A2.22): the
+# ENTRYPOINT is the bare binary, so the product segment is typed inside the container exactly as
+# it is typed for the dotnet tool —
+#
+#     docker run --rm -v "$PWD:/data" ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf
+#
+# /data is the working directory: mount the directory holding the workbook and use relative
+# paths, as the docs do. Nothing is written anywhere else.
+#
+# BASE: the same digest-pinned aspnet:10.0 the worker's final stage uses — the one .NET 10 runtime
+# digest this repository has measured (README.md, "The image"). The CLI needs only
+# Microsoft.NETCore.App, so `runtime:10.0` would do and would be smaller; re-pinning to it is a
+# measured change (pull, inspect the digest, re-run release.yml's smoke) and not an edit to this
+# line. Refresh this digest in the same commit as the worker's, with the recipe under
+# README.md "Rebuilding it".
+
+# No default, deliberately — the same reasoning as Dockerfile.conformance: a forgotten
+# --build-arg must fail rather than package whatever image happened to carry a default tag.
+ARG WORKER_IMAGE
+FROM ${WORKER_IMAGE} AS worker-image
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:a4556ed033fa96f984bb7a8d348851cb2d36b1281dd2420070045f664fbb5f94 AS sheets
+
+# Links the GHCR package to the repository (it inherits the repository's visibility — private
+# until the M2 source flip, public after it, with no separate switch).
+LABEL org.opencontainers.image.source="https://github.com/Rendlio/rendlio" \
+      org.opencontainers.image.title="Rendlio Sheets" \
+      org.opencontainers.image.description="Rendlio Sheets: native .xlsx/.xlsm to PDF, PDF/A-2b and PNG on your own machines, with a compatibility report on every run. ENTRYPOINT is the rendlio binary: `docker run ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf`." \
+      org.opencontainers.image.vendor="Dimitrie Vatra" \
+      org.opencontainers.image.licenses="LicenseRef-PurposeSource-1.0"
+
+# The CLI directory, verbatim, from the worker image release.yml built with CLI_SOURCE=real. The
+# workflow refuses a worker image whose io.rendlio.cli-source label is not `real` before this
+# COPY can happen, and hashes /opt/rendlio/rendlio on both sides afterwards.
+COPY --from=worker-image /opt/rendlio/ /opt/rendlio/
+ENV PATH="/opt/rendlio:${PATH}"
+
+# Non-root, like the worker (B2-OPEN-2's fallback is a good default for a CLI image too): uid
+# 10001 owns nothing this image installs. /data is the documented mount point and working
+# directory; it is created world-writable so an unmounted run can still write beside its input.
+RUN mkdir -p /data && chmod 1777 /data
+WORKDIR /data
+USER 10001
+
+# The bare binary (Option A). By absolute path rather than through PATH lookup, so the entrypoint
+# does not depend on PATH being intact in a derived image; PATH is still set above for anyone who
+# execs into the container and types `rendlio`.
+ENTRYPOINT ["/opt/rendlio/rendlio"]
