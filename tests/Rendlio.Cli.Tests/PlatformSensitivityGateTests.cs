@@ -586,6 +586,57 @@ public sealed class PlatformSensitivityGateTests
                 + "skips the classifier on exactly the run it is there for, which is RE-1104 with "
                 + "the sequencing above it still correct. If the scope test moved to another name, "
                 + "re-read this assertion against it.");
+
+        // …and NOTHING BETWEEN the two halves consults it either. The assertion above reads the
+        // NEAREST `if` above the check, and the same instinct satisfies that by nesting rather
+        // than by widening:
+        //
+        //     if [ "$tests" -eq 0 ]; then
+        //         if [ "$engine" = '1' ]; then
+        //
+        // — where the nearest `if` is the scope test, names no exit code, and the gate is skipped
+        // on red all the same. Measured rather than imagined: that shape leaves every row of this
+        // class green, and driven against a stub `dotnet` it makes `run-inside.sh` behave exactly
+        // as `fa192e8be` did — engine scope, red tests, the classifier reached zero times. So the
+        // rule this pins is the interval and not a shape: between the test run and the classifier,
+        // nothing may depend on how the tests went. A line that merely REPORTS the code trips this
+        // too; re-read it against that rather than deleting it.
+        int consulted = Array.FindIndex(
+            lines,
+            tested + 1,
+            gated - tested,
+            line => line.Contains(variable, StringComparison.Ordinal));
+
+        string offender = consulted < 0 ? string.Empty : lines[consulted].Trim();
+
+        Assert.True(
+            consulted < 0,
+            $"{ContainerScript} names ${variable} at line {consulted}, between `dotnet test` at "
+                + $"{tested} and the `tools/test-gate` check at {gated}: '{offender}'. Whatever "
+                + "branches on it there skips the classifier on the red path — RE-1104 whole, with "
+                + "the capture, the ordering and the scope guard above it all still correct.");
+
+        // And ${variable} is ASSIGNED before the run, because `set -u` is the other half of the
+        // `set -e` this fact opens on. `|| tests=$?` assigns only when the tests FAIL, so without
+        // an initialiser the `exit` below is an unbound-variable abort on precisely the runs that
+        // passed. Measured against the same stub: the green engine cell exits 1, with the
+        // classifier's own "none aborted, none short" printed above it — `linux-gate: FAIL` and
+        // its divergence banner over a tree that diverged in nothing, which is the wrong bounce
+        // RE-1104 exists to stop, arriving from the other side.
+        int initialised = Array.FindIndex(
+            lines,
+            0,
+            tested,
+            line => Regex.IsMatch(line, $@"^\s*{Regex.Escape(variable)}="));
+
+        Assert.True(
+            initialised >= 0,
+            $"{ContainerScript} captures `dotnet test`'s exit code into ${variable} at line "
+                + $"{tested} and never assigns ${variable} ahead of it. Under `set -u` that is an "
+                + "abort at the `exit` below on every run whose tests all PASSED, reported as a "
+                + "Linux divergence by a gate whose own classifier just said there was none. If "
+                + "the initialiser moved to another shape (a `declare`, a default expansion), "
+                + "re-read this assertion against it.");
     }
 
     [Fact]
