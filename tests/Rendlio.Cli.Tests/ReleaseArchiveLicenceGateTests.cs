@@ -67,6 +67,13 @@ public sealed class ReleaseArchiveLicenceGateTests
     private const string DockerIgnore = ".dockerignore";
 
     /// <summary>
+    /// The repository variable every publishing step in <see cref="Workflow"/> is conditioned on —
+    /// the launch-day switch. The workflow's own comment above the block says what it means:
+    /// "Nothing above is lost when the switch is off … What is off is publication."
+    /// </summary>
+    private const string LaunchDaySwitch = "RELEASE_PACK_ENABLED";
+
+    /// <summary>
     /// The directory every distribution carries its third-party texts in (FS-06 §2, FS-10 §1).
     /// </summary>
     private const string Licenses = "licenses";
@@ -364,6 +371,77 @@ public sealed class ReleaseArchiveLicenceGateTests
                 $"{Workflow} runs the step that {verb} (`{marker}`) BEFORE '{ImageRefusalStep}', so "
                     + "a product image missing its licence texts reaches consumers whether the "
                     + "refusal passes or not.");
+        }
+    }
+
+    [Fact]
+    public void Every_step_behind_the_launch_day_switch_is_downstream_of_both_gates()
+    {
+        // DERIVED, where <see cref="AssetEscapes"/> is transcribed — and that difference is the
+        // point of this row existing beside the two ordering rows above it.
+        //
+        // A list of markers can only catch a publication channel somebody remembered to add to it.
+        // PR #5 added a fourth (`docker push`, to GHCR) and nothing in this class noticed — which is
+        // exactly the hole its own summary claims to close: "a NEW publishing step inserted above
+        // the verification is caught the first time it is written". For a new *channel* that was not
+        // true, and it is not made true by adding the marker: deleting a row from `AssetEscapes`
+        // leaves every other assertion here green, so the list can never be its own guard. Measured,
+        // as a mutation cell, before this row was written.
+        //
+        // What the workflow does state machine-readably is which of its steps publish.
+        // `RELEASE_PACK_ENABLED` is the launch-day switch and the comment above the block says what
+        // it means: "Nothing above is lost when the switch is off … What is off is publication." So
+        // every step carrying that condition sends something outward, whoever writes it and whatever
+        // command it runs, and all of them belong downstream of both licence gates. A fifth channel
+        // added behind the switch is caught with no list to update.
+        //
+        // `cosign sign-blob` and `gh release create` are NOT behind the switch — a draft release
+        // carries every artefact whether publication is on or not — so they stay transcribed in
+        // `AssetEscapes`. The two rows are complements, not duplicates.
+        List<(string Label, string Body)> steps = Steps();
+
+        (string Label, int Index)[] gates =
+        [
+            (VerificationStep, steps.FindIndex(step => string.Equals(step.Label, VerificationStep, StringComparison.Ordinal))),
+            (ImageRefusalStep, steps.FindIndex(step => string.Equals(step.Label, ImageRefusalStep, StringComparison.Ordinal))),
+        ];
+
+        foreach ((string label, int index) in gates)
+        {
+            index.ShouldBeGreaterThanOrEqualTo(0, $"{Workflow} no longer has a '{label}' step.");
+        }
+
+        // Comments are stripped from every body before this runs, so a workflow that merely
+        // *mentions* the switch in prose contributes nothing here.
+        string[] gated =
+        [
+            .. steps
+                .Where(step => step.Body.Contains(LaunchDaySwitch, StringComparison.Ordinal))
+                .Select(step => step.Label),
+        ];
+
+        // Self-check: without this, a workflow that stopped gating publication — or renamed the
+        // switch — would make the loop below vacuous and pass rather than fail.
+        gated.Length.ShouldBeGreaterThan(
+            0,
+            $"No step in {Workflow} is conditioned on `{LaunchDaySwitch}` any more, so this "
+                + "assertion would pass over nothing. Either publication is no longer gated — a much "
+                + "larger decision than this test — or the switch was renamed, in which case rename "
+                + $"{nameof(LaunchDaySwitch)} with it.");
+
+        foreach (string label in gated)
+        {
+            int publication = steps.FindIndex(step => string.Equals(step.Label, label, StringComparison.Ordinal));
+
+            foreach ((string gate, int index) in gates)
+            {
+                index.ShouldBeLessThan(
+                    publication,
+                    $"{Workflow} runs '{label}' — a step behind `{LaunchDaySwitch}`, so a step that "
+                        + $"publishes — before '{gate}'. Every distribution this job produces is "
+                        + "gated on carrying its licence texts, and a gate downstream of the "
+                        + "publication it gates is decoration.");
+            }
         }
     }
 
