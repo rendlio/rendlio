@@ -197,11 +197,20 @@ jobs:
       # the binary, per RID, before the archive is made.
       #
       # Unconditionally, and that is the point: `cp` fails the step if either file is absent, so
-      # a tag cannot produce an archive that ships without them. Nothing else in this repo can
-      # enforce that — `Directory.Build.props` names LICENSE.txt as `PackageLicenseFile`, which
-      # reaches the NuGet package only, and only once a packable project adds the matching
-      # `<None Pack="true" PackagePath="">` item (M2, PKG-02/PKG-07 — see the Pack step's own
-      # note). Same two files, three artefacts; this is the archive one.
+      # a tag cannot produce an archive that ships without them.
+      #
+      # Same two documents, THREE distributions, and each has its own wiring — none of them can
+      # stand in for another:
+      #   * the NuGet package: `Directory.Build.props` declares the licence file
+      #     and the root `Directory.Build.targets` packs the file into every packable project,
+      #     both guarded on the file existing. src/Rendlio.Cli is packable (Rendlio.Sheets.Tool),
+      #     so that wiring is live today; the refusal step further down is what stops a package
+      #     built before the file lands from being published.
+      #   * this archive: the `cp` above, read back by the step below.
+      #   * the product image: `apps/converter-worker/Dockerfile.sheets` copies both from the
+      #     build context, read back by "Refuse a product image that carries no licence texts".
+      # (`NOTICE` has no packed item yet — PKG-02 / PKG-07 — which is the one gap left of the
+      # three, and the file it needs does not exist either.)
       - name: Publish self-contained CLI archives
         run: |
           for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do
@@ -338,6 +347,44 @@ jobs:
           docker build -f apps/converter-worker/Dockerfile.sheets
           --build-arg WORKER_IMAGE="$WORKER_TAG"
           -t "$SHEETS_IMAGE:$VERSION" .
+
+      # The image's half of the same obligation the archive gets two steps above, and read back
+      # the same way: out of the finished artefact rather than out of the directory it was built
+      # from. `Dockerfile.sheets` stages the two root documents with a `COPY` and inherits
+      # `licenses/` from the worker image's publish of src/Rendlio.Cli — so all seven paths are
+      # promised by two different mechanisms, and this is the one reading that can tell whether
+      # either of them actually happened. A dropped `COPY` line, or a worker publish that stopped
+      # emitting `licenses/`, both leave the build green and the user's image non-compliant.
+      #
+      # Placed here, immediately after the build and before the smoke, so it is upstream of every
+      # step that lets the image leave this job — "Push ghcr.io/rendlio/sheets" pushes to a
+      # registry irrevocably. Same posture as "Refuse a worker image that does not carry the real
+      # CLI" above it and "Refuse to publish a package that carries no LICENSE.txt" below.
+      #
+      # Read with `--entrypoint sh` because the image's ENTRYPOINT is the bare binary, and with
+      # `test -s` rather than `test -f` so a zero-byte file counts as missing. One `docker run`
+      # for the whole list, not seven: each is an exec into the same image, and a loop of them
+      # would report the first failure only.
+      - name: Refuse a product image that carries no licence texts
+        run: |
+          required="LICENSE.txt NOTICE"
+          for text in Caladea-OFL Carlito-OFL CompactIccProfiles-CC0 \
+                      SkiaSharp-HarfBuzzSharp-LICENSE SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES; do
+            required="$required licenses/$text.txt"
+          done
+          missing=$(docker run --rm --entrypoint sh "$SHEETS_IMAGE:$VERSION" -c '
+            cd /opt/rendlio || exit 1
+            for want in '"$required"'; do
+              [ -s "$want" ] || echo "$want"
+            done') \
+            || { echo "::error::the product image could not be read at all"; exit 1; }
+          if [ -n "$missing" ]; then
+            for want in $missing; do
+              echo "::error::$SHEETS_IMAGE:$VERSION carries no /opt/rendlio/$want"
+            done
+            echo "::error::the image a user pulls is a redistribution of Rendlio Sheets (FS-10 §1); it is not pushed without these."
+            exit 1
+          fi
 
       # Every capture is `x=$(…) || { echo "::error::…"; exit 1; }`, never a bare `x=$(…)`: the
       # default shell is `bash -e`, under which a failing substitution aborts the step before the

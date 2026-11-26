@@ -54,7 +54,31 @@ LABEL org.opencontainers.image.source="https://github.com/Rendlio/rendlio" \
 # The CLI directory, verbatim, from the worker image release.yml built with CLI_SOURCE=real. The
 # workflow refuses a worker image whose io.rendlio.cli-source label is not `real` before this
 # COPY can happen, and hashes /opt/rendlio/rendlio on both sides afterwards.
+#
+# That directory is a publish of src/Rendlio.Cli, so it already carries `licenses/` — FS-06 §2's
+# two OFL font texts, ADR-016's CC0 ICC profile, and the MIT pair covering the
+# libSkiaSharp/libHarfBuzzSharp natives. Everything third-party in this image travels with it.
 COPY --from=worker-image /opt/rendlio/ /opt/rendlio/
+
+# THE PRODUCT'S OWN TWO DOCUMENTS, which no publish of any project can carry: they are repository
+# ROOT documents, and Directory.Build.targets records why an <None Include="../../LICENSE.txt"> on
+# src/Rendlio.Cli is the wrong way to reach them. This image is a distribution — the header calls
+# it "The image a user pulls" — and §11 of the Purpose Source License 1.0 asks that every
+# distributed copy keep the licence and the notices that came with it, so it owes them exactly as
+# (FS-10 §1).
+#
+# Beside the binary, not under licenses/: that directory is for the texts of OTHER people's
+# components, and the archive puts these two at its own root for the same reason. The build
+# context is the repository root (release.yml passes `.`), and the root .dockerignore excludes
+# neither file.
+#
+# UNCONDITIONAL, which is the same fail-closed posture release.yml's per-RID `cp` takes and the
+# opposite of the Exists()-guarded pack item: an absent file must not be able to produce a
+# user-pullable image that ships without a licence. release.yml builds this file on a `v*`
+# tag and nothing else in the repository builds it at all. release.yml re-reads both documents
+# out of the finished image afterwards, so dropping this line cannot ship silently.
+COPY LICENSE.txt NOTICE /opt/rendlio/
+
 ENV PATH="/opt/rendlio:${PATH}"
 
 # Non-root, like the worker (B2-OPEN-2's fallback is a good default for a CLI image too): uid
