@@ -21,9 +21,10 @@ They are `EmbeddedResource` rather than files beside the assembly. FS-06 §1 ste
 fonts **off** by default and FS-12 §12.4 admits no route to a non-bundled font under the sandbox; a
 bundled set that a deployment could edit, or that a single-file publish could drop, would make both
 of those promises conditional on how Rendlio was packaged. The licence texts are *additionally*
-copied to build output under `licenses/`, which is FS-06 §2's file-shaped obligation; the NuGet
-`licenses/` and Docker `/usr/share/rendlio/licenses/` spellings of the same thing are M2 PKG-02 /
-PKG-07.
+copied to build output under `licenses/`, which is FS-06 §2's file-shaped obligation. The Docker
+spelling of the same thing is `/opt/rendlio/licenses/` — the image lifts that publish directory
+verbatim, so it is carried by this same item and needs nothing of its own — and the NuGet
+`licenses/` spelling is still M2 PKG-02 / PKG-07.
 
 ## Provenance
 
