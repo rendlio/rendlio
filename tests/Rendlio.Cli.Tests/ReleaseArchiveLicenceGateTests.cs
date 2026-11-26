@@ -42,6 +42,30 @@ public sealed class ReleaseArchiveLicenceGateTests
     /// <summary>The step that reads the finished archives back.</summary>
     private const string VerificationStep = "Verify every archive carries its licence texts";
 
+    /// <summary>The step that reads the same documents back out of the finished product image.</summary>
+    private const string ImageRefusalStep = "Refuse a product image that carries no licence texts";
+
+    /// <summary>
+    /// The product image's recipe — the third distribution, and the one whose staging is a
+    /// <c>COPY</c> rather than a <c>cp</c>.
+    /// </summary>
+    private const string ImageDockerfile = "apps/converter-worker/Dockerfile.sheets";
+
+    /// <summary>
+    /// Where the image keeps the CLI, and therefore where both root documents and
+    /// <see cref="Licenses"/> have to be. Not <c>/usr/share/rendlio/licenses/</c>: the image is a
+    /// lift of the worker image's publish directory, so everything is beside the binary, exactly
+    /// as it is in an archive.
+    /// </summary>
+    private const string ImageCliDirectory = "/opt/rendlio";
+
+    /// <summary>
+    /// The build context of every image built from this repository (<c>.dockerignore</c>'s own
+    /// header says why it is the root), and so the file that decides whether the
+    /// <see cref="ImageDockerfile"/> <c>COPY</c> can see what it names.
+    /// </summary>
+    private const string DockerIgnore = ".dockerignore";
+
     /// <summary>
     /// The directory every distribution carries its third-party texts in (FS-06 §2, FS-10 §1).
     /// </summary>
@@ -67,6 +91,7 @@ public sealed class ReleaseArchiveLicenceGateTests
         ("cosign sign-blob", "signs the artefacts into the public transparency log"),
         ("dotnet nuget push", "pushes packages to nuget.org"),
         ("gh release create", "attaches the assets to a GitHub release"),
+        ("docker push", "pushes the product image to GHCR"),
     ];
 
     private static readonly Regex StepHeading =
@@ -159,27 +184,7 @@ public sealed class ReleaseArchiveLicenceGateTests
         // unanchored and extension-blind: it accepts the name in a comment, and would accept
         // `licenses/Carlito-OFL.md` while the workflow looked for `.txt`. Both rows red together
         // on a rename; only this one reds on a drift the other's substring still satisfies.
-        string body = JoinContinuations(StepBody(VerificationStep));
-
-        MatchCollection seeds = RequiredSeed.Matches(body);
-        seeds.Count.ShouldBe(
-            1,
-            $"'{VerificationStep}' should seed its required-path list exactly once; this scan reads "
-                + $"{seeds.Count} literal `required=\"…\"` assignments, so it can no longer say what "
-                + "the step requires.");
-
-        body.ShouldContain(
-            @"required=""$required licenses/$text.txt""",
-            customMessage:
-                $"'{VerificationStep}' no longer builds its required paths as `{Licenses}/<name>.txt`, "
-                    + "so the names this assertion reads out of its `for` list are not the paths it "
-                    + "looks for.");
-
-        string[] required =
-        [
-            .. seeds[0].Groups["seed"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries),
-            .. WordList(body, "text").Select(text => $"{Licenses}/{text}.txt"),
-        ];
+        string[] required = RequiredPaths(VerificationStep);
 
         string[] carried =
         [
@@ -215,6 +220,191 @@ public sealed class ReleaseArchiveLicenceGateTests
                 + "least one release archive is attached without its licence texts ever being "
                 + "checked (or a RID is checked that no step produces, failing every release).");
     }
+
+    [Fact]
+    public void The_product_image_stages_the_root_documents_from_the_build_context()
+    {
+        // The image is the THIRD distribution of the same two documents, and the only one whose
+        // staging is not a `cp`. `release.yml` builds `ghcr.io/rendlio/sheets` on every tag and
+        // pushes it behind the launch-day switch; `Dockerfile.sheets` calls it "The image a
+        // user pulls". Its whole content contract used to be one line — the lift of the worker
+        // image's `/opt/rendlio/`, which carries `licenses/` because it is a publish of
+        // src/Rendlio.Cli, and carries neither root document because no publish of any project
+        // can. So the image needed a `COPY` of its own, and this row is what keeps it there:
+        // nothing else in the repository builds this Dockerfile, so between releases there is no
+        // execution of it anywhere to notice the line going missing.
+        //
+        // Not an `<None Include="../../LICENSE.txt">` on src/Rendlio.Cli, deliberately, and
+        // `Directory.Build.targets` records why: apps/converter-worker's image tests derive the
+        // Dockerfile's COPY set from each published project's own file includes, and an include
+        // reaching out to the repo root would demand the file in a build context that has no such
+        // file.
+        string dockerfile = ReadRepositoryText(ImageDockerfile);
+
+        dockerfile.ShouldContain(
+            $"COPY {string.Join(' ', RootDocuments)} {ImageCliDirectory}/",
+            customMessage:
+                $"{ImageDockerfile} no longer copies {string.Join(" and ", RootDocuments)} out of the "
+                    + $"build context into {ImageCliDirectory}/, so the image a user pulls carries "
+                    + "no licence of its own. §11 of the Purpose Source License 1.0 asks that every "
+                    + "distributed copy keep the licence and the notices that came with it, and FS-10 "
+                    + "it.");
+
+        // Self-check: the lift is what puts `licenses/` in the image, and the assertion above is
+        // only interesting alongside it. A Dockerfile that stopped lifting the CLI directory would
+        // be a different image entirely.
+        dockerfile.ShouldContain(
+            $"COPY --from=worker-image {ImageCliDirectory}/ {ImageCliDirectory}/",
+            customMessage:
+                $"{ImageDockerfile} no longer lifts {ImageCliDirectory}/ from the worker image, so "
+                    + $"`{Licenses}/` reaches the image by some route this class cannot see.");
+
+        // And the context has to be able to see them. This is the silent break the `COPY` above
+        // cannot defend itself against: `.dockerignore` sits at the repo root because a build
+        // context cannot reach above its own directory, it applies to every image built here, and
+        // an entry excluding either document turns the `COPY` into a build failure on a tag —
+        // which is the one place nobody is watching. `WorkerImageTests` makes the same
+        // cross-check for the worker Dockerfile, from the other side.
+        string[] excluded =
+        [
+            .. ReadRepositoryText(DockerIgnore)
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.Length > 0 && !line.StartsWith('#')),
+        ];
+
+        excluded.ShouldNotBeEmpty(
+            $"{DockerIgnore} excludes nothing at all, so this assertion would pass over nothing — "
+                + "and an image build would be copying bin/ and obj/ into the context.");
+
+        foreach (string document in RootDocuments)
+        {
+            excluded.ShouldNotContain(
+                document,
+                customMessage:
+                    $"{DockerIgnore} excludes '{document}' from every build context in this "
+                        + $"repository, so {ImageDockerfile}'s `COPY` of it cannot succeed and the "
+                        + "image build fails on a tag.");
+        }
+    }
+
+    [Fact]
+    public void The_product_image_is_read_back_and_requires_what_an_archive_requires()
+    {
+        // The image's half of "read the finished artefact, not the directory it was built from".
+        // Two mechanisms promise those seven paths — a `COPY` for the two root documents and the
+        // worker lift for the five under `licenses/` — and a step that reads the built image is the
+        // only thing that can say whether either happened. The required list is cross-checked
+        // against the build output for the same reason the archive's is: a sixth text added to
+        // `licenses/` by any project is a red here until the workflow knows to look for it.
+        string[] required = RequiredPaths(ImageRefusalStep);
+
+        string[] carried =
+        [
+            .. RootDocuments,
+            .. Directory
+                .EnumerateFiles(BuildOutputLicences())
+                .Select(path => $"{Licenses}/{Path.GetFileName(path)}"),
+        ];
+
+        required.Order(StringComparer.Ordinal).ShouldBe(
+            carried.Order(StringComparer.Ordinal),
+            $"'{ImageRefusalStep}' does not require exactly the documents the product image carries. "
+                + "The image is a distribution in this same tree — the one a user pulls — so it "
+                + "owes every text an archive owes, and the step can only refuse an image for the "
+                + "paths it names.");
+
+        // `test -s`, not `test -f`: a zero-byte licence file is a missing licence file, and the two
+        // read identically to `-f`.
+        string body = JoinContinuations(StepBody(ImageRefusalStep));
+
+        body.ShouldContain(
+            @"[ -s ""$want"" ]",
+            customMessage:
+                $"'{ImageRefusalStep}' no longer tests each path with `test -s`, so a zero-byte "
+                    + "document would satisfy it.");
+    }
+
+    [Fact]
+    public void The_product_image_is_refused_before_it_can_be_pushed()
+    {
+        // Ordering, for the same reason the archive verification has it: `docker push` to a
+        // registry is irrevocable, and a refusal downstream of it reddens a job whose image a
+        // user can already pull. Held against every escape rather than only `docker push`,
+        // because the image and the archives leave this job through one shared release.
+        List<(string Label, string Body)> steps = Steps();
+
+        int refusal = steps.FindIndex(step => string.Equals(step.Label, ImageRefusalStep, StringComparison.Ordinal));
+        refusal.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{Workflow} no longer has a '{ImageRefusalStep}' step, so nothing reads the product "
+                + "image back and a dropped `COPY` in "
+                + ImageDockerfile
+                + " ships in silence.");
+
+        int build = steps.FindIndex(step => step.Body.Contains("Dockerfile.sheets", StringComparison.Ordinal));
+        build.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"No step in {Workflow} builds {ImageDockerfile} any more — this assertion would pass "
+                + "over nothing.");
+        build.ShouldBeLessThan(
+            refusal,
+            $"{Workflow} runs '{ImageRefusalStep}' before the image it reads has been built.");
+
+        foreach ((string marker, string verb) in AssetEscapes)
+        {
+            int escape = steps.FindIndex(step => step.Body.Contains(marker, StringComparison.Ordinal));
+            escape.ShouldBeGreaterThanOrEqualTo(
+                0,
+                $"No step in {Workflow} runs `{marker}` any more — this assertion would pass over "
+                    + "nothing. If the step that " + verb + " was rewritten, put its new marker in "
+                    + nameof(AssetEscapes) + ".");
+            refusal.ShouldBeLessThan(
+                escape,
+                $"{Workflow} runs the step that {verb} (`{marker}`) BEFORE '{ImageRefusalStep}', so "
+                    + "a product image missing its licence texts reaches consumers whether the "
+                    + "refusal passes or not.");
+        }
+    }
+
+    /// <summary>
+    /// The paths one <c>required="…"</c>-building step demands, read out of its own shell rather
+    /// than transcribed. Shared by the archive and image rows so the two cannot drift apart in how
+    /// they read a list they both hold to the same build output.
+    /// </summary>
+    /// <param name="label">The step's <c>name:</c>.</param>
+    /// <returns>Its required paths, seed words first.</returns>
+    private static string[] RequiredPaths(string label)
+    {
+        string body = JoinContinuations(StepBody(label));
+
+        MatchCollection seeds = RequiredSeed.Matches(body);
+        seeds.Count.ShouldBe(
+            1,
+            $"'{label}' should seed its required-path list exactly once; this scan reads "
+                + $"{seeds.Count} literal `required=\"…\"` assignments, so it can no longer say what "
+                + "the step requires.");
+
+        body.ShouldContain(
+            @"required=""$required licenses/$text.txt""",
+            customMessage:
+                $"'{label}' no longer builds its required paths as `{Licenses}/<name>.txt`, "
+                    + "so the names this assertion reads out of its `for` list are not the paths it "
+                    + "looks for.");
+
+        return
+        [
+            .. seeds[0].Groups["seed"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            .. WordList(body, "text").Select(text => $"{Licenses}/{text}.txt"),
+        ];
+    }
+
+    /// <summary>Reads a repo-relative text file, newlines normalised to LF.</summary>
+    /// <param name="relative">Repo-relative path, with forward slashes.</param>
+    /// <returns>Its text.</returns>
+    private static string ReadRepositoryText(string relative) =>
+        File.ReadAllText(Path.Combine(RepoRoot(), relative.Replace('/', Path.DirectorySeparatorChar)))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
 
     /// <summary>The build output's <see cref="Licenses"/> directory, which a publish copies whole.</summary>
     /// <returns>Its absolute path.</returns>
