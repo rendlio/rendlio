@@ -66,7 +66,7 @@ This front also exposes the `IrFontId` → `ResolvedFont` (bytes / `SKTypeface`)
 | Carlito | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Calibri metric substitute; last-resort font |
 | Caladea | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Cambria metric substitute |
 
-Licence handling: the full OFL 1.1 texts (one per family, with copyright headers) ship inside every distribution — NuGet package `licenses/` content, Docker image `/usr/share/rendlio/licenses/`, CLI archive `licenses/`. They are **not** embedded in produced PDFs: the OFL does not require notices in documents that embed the fonts, and Rendlio does not rename the fonts, so Reserved Font Name rules are not triggered. Subsetting and embedding in PDFs is explicitly permitted by OFL §1.
+Licence handling: the full OFL 1.1 texts (one per family, with copyright headers) ship inside every distribution — NuGet package `licenses/` content, Docker image `/opt/rendlio/licenses/`, CLI archive `licenses/`. (The image path is the publish directory's, not `/usr/share/`: `Dockerfile.sheets` is a verbatim lift of the worker image's `/opt/rendlio/`, so every text sits beside the binary exactly as it does in an archive.) They are **not** embedded in produced PDFs: the OFL does not require notices in documents that embed the fonts, and Rendlio does not rename the fonts, so Reserved Font Name rules are not triggered. Subsetting and embedding in PDFs is explicitly permitted by OFL §1.
 
 ## 3. Metric-substitution table (M1, normative)
 
