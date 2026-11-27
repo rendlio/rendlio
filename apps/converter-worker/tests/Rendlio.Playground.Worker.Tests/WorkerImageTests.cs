@@ -164,6 +164,23 @@ public sealed class WorkerImageTests
     /// </summary>
     private const string LicenceVariable = "RENDLIO_LICENSE";
 
+    /// <summary>
+    /// The push every run of the publish workflow performs, and what identifies its step. One
+    /// constant because two facts locate that step by it — three times between them — and a rename
+    /// has to move every copy of the line at once.
+    /// </summary>
+    private const string ShaPush = "docker push \"$IMAGE:$GITHUB_SHA\"";
+
+    /// <summary>
+    /// The tag that MOVES. The commit sha is the immutable handle a revision pins; this is the one
+    /// a puller who names no revision follows, and the two ACA jobs beside this one spell theirs
+    /// <c>:main</c> because that is what the ops repo's Bicep parameters default to.
+    /// </summary>
+    private const string MovingTag = "$IMAGE:latest";
+
+    /// <summary>The one ref the moving tag may be re-pointed from.</summary>
+    private const string MainRef = "refs/heads/main";
+
     private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
 
     [Fact]
@@ -465,7 +482,7 @@ public sealed class WorkerImageTests
 
         int conformance = workflow.IndexOf("docker run --name conformance", StringComparison.Ordinal);
         int scan = workflow.IndexOf("docker save \"$WORKER_TAG\"", StringComparison.Ordinal);
-        int push = workflow.IndexOf("docker push \"$IMAGE:$GITHUB_SHA\"", StringComparison.Ordinal);
+        int push = workflow.IndexOf(ShaPush, StringComparison.Ordinal);
 
         conformance.ShouldBeGreaterThan(0, "the workflow no longer runs the conformance suite.");
         scan.ShouldBeGreaterThan(0, "the workflow no longer scans the image's layers.");
@@ -507,8 +524,7 @@ public sealed class WorkerImageTests
                 + "gate — the push would run anyway.");
         }
 
-        string pushStep = steps.Single(step =>
-            step.Contains("docker push \"$IMAGE:$GITHUB_SHA\"", StringComparison.Ordinal));
+        string pushStep = steps.Single(step => step.Contains(ShaPush, StringComparison.Ordinal));
 
         foreach (string line in pushStep.Split('\n').Select(text => text.TrimStart()))
         {
@@ -520,6 +536,38 @@ public sealed class WorkerImageTests
                 + "ordering assertion above stays green. GitHub's default, no `if:` at all, is the "
                 + "one that means \"only when everything before me passed\".");
         }
+    }
+
+    [Fact]
+    public void Given_the_infrastructure_defaults_to_the_moving_tag_When_the_push_is_read_Then_only_main_re_points_it()
+    {
+        // The commit sha is pushed on every run of this workflow, and that includes an operator's
+        // `workflow_dispatch` from a branch — which this workflow accepts. `:latest` is what a
+        // puller who names no revision gets, so a dispatch from a branch must not re-point it: the
+        // step's own comment says exactly that, and nothing compared that sentence against the code
+        // under it. The guard is INSIDE the step rather than an `if:` on it, for the reason the
+        // fact above gives — an `if:` there is how a red gate publishes anyway.
+        //
+        // Comments are dropped first, and that is not tidiness: inside a `run:` block a shell
+        // comment is text like any other, so a commented-out guard line left above an unguarded
+        // `docker tag` satisfies the comparison below while the step it describes has no guard.
+        //
+        // The twin of this fact holds the two ACA images to the same shape (`ApiImageTests`,
+        // `JobImagePublishTests`), with `:main` in place of `:latest` because that is the tag the
+        // ops repo's `apiImage`/`cleanupImage` parameters default to.
+        string[] steps = Steps(Executable(PublishWorkflow));
+        string push = steps.Single(step => step.Contains(ShaPush, StringComparison.Ordinal));
+
+        int guard = push.IndexOf(MainRef, StringComparison.Ordinal);
+        int moving = push.IndexOf(MovingTag, StringComparison.Ordinal);
+
+        guard.ShouldBeGreaterThanOrEqualTo(0, $"the push step no longer tests the ref against {MainRef}.");
+        moving.ShouldBeGreaterThanOrEqualTo(0, $"the push step no longer pushes {MovingTag}.");
+        moving.ShouldBeGreaterThan(
+            guard,
+            $"{MovingTag} is tagged or pushed before the step decides whether this run is on main, "
+            + "so a workflow_dispatch from a branch would re-point the tag a puller who names no "
+            + "revision follows.");
     }
 
     [Fact]
