@@ -43,8 +43,9 @@ column 1 drawn 5.0 pt further right.
 
 Two builds on **one channel**: §2.4 is about an update the pinned channel published, and a channel
 move is a different event (§2.3 keys a tree on both halves). The build numbers are the two FS-13 and
-`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` already use as worked examples; neither names a
-rig, and no rig is registered.
+`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` already use as worked examples; neither is the
+build of the registered rig, which is `16.0.20326.20132-CC` (`docs/ops/oracle-rig.md` §1), and
+neither names a rig at all.
 
 ## Why the expected values hold
 
@@ -96,7 +97,7 @@ has no workbook, no font directory and no desktop behind it:
 | `sha256OfInput` | SHA-256 of the UTF-8 bytes of `synthetic workbook for <id>`. |
 | `fontListHash` | SHA-256 of the UTF-8 bytes of `harness-fixture font list`. |
 | `resolvedPaletteHash` | SHA-256 of the UTF-8 bytes of `harness-fixture palette`. |
-| `machine` | `harness-fixture` — not a rig, and no rig is registered (`docs/ops/oracle-rig.md`). |
+| `machine` | `harness-fixture` — not a rig, and not the registered one either: that is `DEV-PC` (`docs/ops/oracle-rig.md` §1). |
 | `exportedAtUtc` | Fixed: `2026-03-14T09:00:00Z` and `2026-06-20T09:00:00Z`. This tree contains no clock. |
 
 Each stated digest's input is written above so that it is reproducible rather than plausible: a

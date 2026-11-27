@@ -18,12 +18,16 @@ namespace Rendlio.Harness.Cli;
 /// error and stops every verb.
 /// </param>
 /// <remarks>
-/// All three are nullable and all three are null today, deliberately. §2.1 sets the first two at rig
-/// registration and §2.4 step 5 moves them only after a reviewed re-baseline; the rig itself is the
-/// operator's own machine and is not registered yet. Writing FS-13 §2.3's worked example into the
-/// file as though it were the pin would make a fabricated build number look like a measurement — and
-/// §2.3 makes scoring against an unpinned build HRN003, which is exactly the failure a plausible
-/// wrong value would hide.
+/// All three are nullable because a repository may legitimately have no rig; this one had none until
+/// 2026-11-27, when RE-1143 registered the operator's own machine and set all three together —
+/// <c>spec/harness-config.yaml</c> now pins build <c>16.0.20326.20132</c>, channel <c>CC</c> and
+/// review reference <c>RB-0001</c>, the commissioning row of <c>docs/ops/rebaseline-log.md</c>. §2.1
+/// sets the first two at rig registration and §2.4 step 5 moves them only after a reviewed
+/// re-baseline. While they were null they stayed null deliberately: writing FS-13 §2.3's worked
+/// example into the file as though it were the pin would have made a fabricated build number look
+/// like a measurement — and §2.3 makes scoring against an unpinned build HRN003, which is exactly
+/// the failure a plausible wrong value would hide. That argument is why the null shape is still
+/// modelled rather than removed.
 /// </remarks>
 internal sealed record OraclePin(string? Build, string? Channel, string? ReviewRef = null)
 {

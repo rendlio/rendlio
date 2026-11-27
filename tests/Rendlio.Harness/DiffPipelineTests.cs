@@ -308,9 +308,11 @@ public sealed class DiffPipelineTests
     /// invented token.
     /// </summary>
     /// <remarks>
-    /// <c>spec/harness-config.yaml</c> pins no build today and says at length why, so this is the
-    /// state every run in this repo is in. Two builds' rasters sharing one entry would be the one
-    /// failure the key exists to prevent, and a fabricated build number is how you get there.
+    /// This was the state every run in this repo was in until RE-1143 registered the rig on
+    /// 2026-11-27 and <c>spec/harness-config.yaml</c> pinned a build; it is still the state of any
+    /// checkout whose config names none, which is what this test covers. Two builds' rasters sharing
+    /// one entry would be the one failure the key exists to prevent, and a fabricated build number
+    /// is how you get there.
     /// </remarks>
     [Fact]
     public async Task Without_an_oracle_build_the_oracle_rasters_are_not_cached()
