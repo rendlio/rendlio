@@ -53,6 +53,86 @@ public sealed class SheetPaginatorTests
     }
 
     [Fact]
+    public void A_whole_column_area_that_intersects_away_reaches_section_6_as_a_printing_source_with_no_rectangles()
+    {
+        // §4.1's whole-axis rule (OPEN-48) produces a state §6 could not previously be handed: a
+        // region whose Source is PrintArea and whose Areas are empty. Before the rule, an explicit
+        // area always yielded at least one rectangle — SheetPrintRegions.Printed's own remarks argue
+        // from "every rectangle covers at least one cell" — so `Source == PrintArea` implied pages.
+        // PrintRegionsTests owns what §4.1 decides here; this owns that §6 survives being told it,
+        // which is the half a direct PrintRegions call cannot see.
+        ReportBuilder builder = LayoutReport.Builder();
+        DefinedName[] names =
+        [
+            new(
+                DefinedName.PrintArea,
+                0,
+                "Sheet1!$A:$H",
+                [new NameArea("Sheet1", NameAreaKind.ColumnRange, new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, 8)))]),
+        ];
+
+        var grids = new GridBudget(long.MaxValue);
+        SheetPages pages = SheetPaginator.Paginate(
+            Of(),
+            names,
+            Styles([Xf()]),
+            NoConditionalFormatFacets.Instance,
+            Face,
+            11.0,
+            builder,
+            LayoutReport.Budget(),
+            grids,
+            NoAutoHeightCells.Instance);
+
+        pages.Setup.ShouldNotBeNull();
+        pages.Areas.ShouldBeEmpty();
+        pages.PageCount.ShouldBe(0);
+        pages.Map.ShouldBe(new SheetPageMap(0, "Sheet1", Printed: false, PageCount: 0));
+
+        // The new state itself, named: §4 says it decided under §4.1 and still left nothing to
+        // paginate. An implementation that fell back to §4.2 instead would answer UsedRange here.
+        pages.Regions.Source.ShouldBe(PrintRegionSource.PrintArea);
+        pages.Regions.Areas.ShouldBeEmpty();
+        pages.Regions.Printed.ShouldBeFalse();
+
+        // Not one grid entry charged: §6 returns before the sheet's grid sum is committed, so the
+        // 1 048 576-row rectangle the clip removed is never paid for either.
+        grids.Committed.ShouldBe(0);
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Warnings.Select(static warning => warning.Code).ShouldBe([LayoutWarnings.SheetHasNoPrintableContent]);
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated)!.Detail
+            .ShouldBe(PrintRegions.WholeAxisEmptyDetail);
+
+        // §6 decided nothing, exactly as it does for §4.2's own empty answer above.
+        foreach (string id in (string[])[Features.F_LAY_Titles, Features.F_LAY_PageOrder, Features.F_LAY_Centering, Features.F_LAY_Pagination, Features.F_LAY_Breaks])
+        {
+            report.Features.ShouldNotContain(entry => entry.Id == id, id);
+        }
+    }
+
+    [Fact]
+    public void The_same_bare_sheet_under_a_rectangle_still_pages_out_blank()
+    {
+        // The control for the case above, and §4.1's "not trimmed" bullet at the same time: the
+        // sheet is identical and only the reference's SHAPE differs, so the zero pages above are
+        // the whole-axis rule's doing and not the bare sheet's. A rectangle names its own rows, so
+        // they are the producer's words and print — blank.
+        ReportBuilder builder = LayoutReport.Builder();
+        DefinedName[] names =
+        [
+            new(DefinedName.PrintArea, 0, "Sheet1!$A$1:$F$40", [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "F40"))]),
+        ];
+
+        SheetPages pages = Paginate(Of(), names, builder);
+
+        pages.Map.Printed.ShouldBeTrue();
+        pages.PageCount.ShouldBeGreaterThan(0);
+        pages.Regions.Areas.ShouldBe([Range("A1", "F40")]);
+        LayoutReport.Seal(builder).Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void One_default_cell_is_one_page_of_one_strip_and_one_band()
     {
         ReportBuilder builder = LayoutReport.Builder();
