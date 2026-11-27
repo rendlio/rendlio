@@ -13,6 +13,27 @@ namespace Rendlio.Layout.Tests;
 internal static class CfFixtureNames
 {
     /// <summary>
+    /// FS-04 §9's <c>line</c> fixture — the marker family and its colour ladder, the x axis over
+    /// data that spans zero, and the <c>gap</c>/<c>span</c> pair over identical cells.
+    /// </summary>
+    internal const string SparklineLine = "CF/sparkline-line";
+
+    /// <summary>
+    /// FS-04 §9.4's <c>column</c> fixture — both sign cases at three point counts, and the exact
+    /// zero that draws nothing while keeping its slot.
+    /// </summary>
+    internal const string SparklineColumn = "CF/sparkline-column";
+
+    /// <summary>FS-04 §9.4's <c>stacked</c> fixture — the half-height block that ignores magnitude.</summary>
+    internal const string SparklineWinLoss = "CF/sparkline-winloss";
+
+    /// <summary>
+    /// FS-04 §9.6's <c>unsupported</c> fixture — four refusals and one ordinary sparkline beside
+    /// them as the control.
+    /// </summary>
+    internal const string SparklineUnsupported = "CF/sparkline-unsupported";
+
+    /// <summary>
     /// FS-04 §5.9 — the classic path's geometry: 10/90 bars, a negative bar, the minimum value's
     /// own bar, the 0.75 pt band, and the <c>none</c> branch's missing axis.
     /// </summary>

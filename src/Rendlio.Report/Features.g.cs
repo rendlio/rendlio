@@ -56,6 +56,15 @@ public static class Features
     /// <summary>pivot-table conditional formatting (FS-04, milestone M6).</summary>
     public const string F_CF_Pivot = "F-CF-pivot";
 
+    /// <summary>column sparklines (x14 sparklineGroup type=column) (FS-04, milestone M1).</summary>
+    public const string F_CF_SparklineColumn = "F-CF-sparkline-column";
+
+    /// <summary>line sparklines (x14 sparklineGroup, default type) (FS-04, milestone M1).</summary>
+    public const string F_CF_SparklineLine = "F-CF-sparkline-line";
+
+    /// <summary>win/loss sparklines (x14 sparklineGroup type=stacked) (FS-04, milestone M1).</summary>
+    public const string F_CF_SparklineWinloss = "F-CF-sparkline-winloss";
+
     /// <summary>containsText/notContainsText/beginsWith/endsWith (FS-04, milestone M1).</summary>
     public const string F_CF_TextMatch = "F-CF-text-match";
 
@@ -690,6 +699,9 @@ public static class Features
         F_CF_IconCustom,
         F_CF_IconSet,
         F_CF_Pivot,
+        F_CF_SparklineColumn,
+        F_CF_SparklineLine,
+        F_CF_SparklineWinloss,
         F_CF_TextMatch,
         F_CF_TimePeriod,
         F_CF_Top10,
@@ -913,6 +925,9 @@ public static class Features
         new(F_CF_IconCustom, "M4"),
         new(F_CF_IconSet, "M1"),
         new(F_CF_Pivot, "M6"),
+        new(F_CF_SparklineColumn, "M1"),
+        new(F_CF_SparklineLine, "M1"),
+        new(F_CF_SparklineWinloss, "M1"),
         new(F_CF_TextMatch, "M1"),
         new(F_CF_TimePeriod, "M1"),
         new(F_CF_Top10, "M1"),

@@ -55,6 +55,7 @@ internal static class CfSheet
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         Detections: SheetDetections.None);
 

@@ -336,6 +336,7 @@ internal static class GridlineFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         A4Portrait(options),
         SheetDetections.None);
 

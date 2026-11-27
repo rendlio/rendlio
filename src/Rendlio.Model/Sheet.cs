@@ -190,6 +190,12 @@ public sealed record SheetDetections(
 /// "x14 conditional formatting detected and handed to CF module"; FS-04 §1). Each entry keeps
 /// §1's twin key — the rule GUID and <c>xm:sqref</c> — so FS-04 can apply its own override rule.
 /// </param>
+/// <param name="SparklineGroups">
+/// The sheet's <c>extLst</c> x14 sparkline groups, in document order (FS-04 §9.1). A second,
+/// separate <c>ext</c> from <paramref name="ConditionalFormattingExtensions"/>' — the uris differ
+/// — and carried here for the same reason: the XML → record mapping is a streamed forward pass's,
+/// and everything from §9.3 on (values, geometry, colours, paint) is the CF module's.
+/// </param>
 /// <param name="Print">
 /// The sheet's print markup as the file states it (§3, §4.10), or <see langword="null"/> when the
 /// sheet carries none of it. A raw carrier: every page-setup <em>semantic</em> is FS-03's.
@@ -209,5 +215,6 @@ public sealed record Sheet(
     IReadOnlyList<Hyperlink> Hyperlinks,
     IReadOnlyList<CfBlock> ConditionalFormatting,
     IReadOnlyList<CfRuleExtension> ConditionalFormattingExtensions,
+    IReadOnlyList<SparklineGroup> SparklineGroups,
     PrintSettings? Print,
     SheetDetections Detections);

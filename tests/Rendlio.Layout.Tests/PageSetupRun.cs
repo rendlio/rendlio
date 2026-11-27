@@ -134,6 +134,7 @@ internal static class PageSetupRun
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: print,
         Detections: SheetDetections.None);
 

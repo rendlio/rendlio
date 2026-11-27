@@ -42,6 +42,7 @@ internal static class TestSheets
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         SheetDetections.None);
 

@@ -202,6 +202,38 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/sparkline-column/input.xlsx",
+      "sha256": "5bd2afcc5e4ee287232a9c60b9cfaf83ba50d0742d5d52798c1c98b6618a80bd",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/sparkline-column/README.md §\"Excel verdict\" — the FS-04 §9.4 column workbook: four groups covering both sign cases (the 1.08 pt floor the plot is compressed to make room for, and the zero-anchored branch that has none) at three point counts, plus the exact zeros that draw nothing. type=\"column\" is Excel's own spelling, read off its writer in docs/internal/oracle-probes/FS-04-sparklines.md §3. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/sparkline-line/input.xlsx",
+      "sha256": "222bf327925f1febdc38ec4db626e6b417d8e1413cfcc2f4fdffdb01434b9431",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/sparkline-line/README.md §\"Excel verdict\" — the FS-04 §9 line-sparkline workbook: four x14:sparklineGroup elements over five source rows, exercising the marker family, the x axis, and the gap/span pair over identical data. Every element and attribute in it is one desktop Excel's own writer emits, measured in docs/internal/oracle-probes/FS-04-sparklines.md §3; the one construct §6 of that record measured Excel refusing a package over — an xm:f that is a function — is deliberately in no fixture. Nothing here is meant to be refused, including the group that states no @type at all, which is the shape Excel itself writes for a line group. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/sparkline-unsupported/input.xlsx",
+      "sha256": "4b499c422577b440f78d199d4e179265ef9cf6b82ca905d64017b89a27802b0a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/sparkline-unsupported/README.md §\"Excel verdict\" and §\"What is deliberately NOT here\" — FS-04 §9.6's unsupported status over four refusals and one control. Every refusal here is RENDLIO's, not Excel's: a defined name, a reference to a sheet the workbook does not hold, @rightToLeft, and @dateAxis with @manualMin are all ordinary markup Excel loads. The first cut of this package did refuse, over exactly one construct — an xm:f of SUM(Refused!A1:F1) — which docs/internal/oracle-probes/FS-04-sparklines.md §6 isolated by rebuilding the package once per group and opening each alone; that group was removed rather than shipped under a refuses-by-design row that would have misdescribed the fixture's intent, and FS-04 §9.1's grammar covers it through SparklineFormulaTests. Probed with the probe verb on the committed bytes after the removal; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/sparkline-winloss/input.xlsx",
+      "sha256": "8d6f1c9d5e07892c43a5c70f7e07b70b4b534df01f1f575862a5320a5af1e381",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/sparkline-winloss/README.md §\"Excel verdict\" — the FS-04 §9.4 stacked workbook: one group whose six values include two magnitudes twenty times apart that draw the same half-height block, and a zero that draws none. type=\"stacked\" is Excel's own spelling for a win/loss group, read off its writer in docs/internal/oracle-probes/FS-04-sparklines.md §3, and nothing else in the package is unusual. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/text-rules/input.xlsx",
       "sha256": "b7bfd387d1183eaad6fdb2acd36485c00479f09f6797b4e067d78cbf7156f7c5",
       "verdict": "opens",

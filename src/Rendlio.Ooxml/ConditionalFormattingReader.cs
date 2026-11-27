@@ -196,48 +196,38 @@ internal sealed class ConditionalFormattingReader
     }
 
     /// <summary>
-    /// Reads the sheet's <c>extLst</c>, keeping only FS-04 §1's x14 conditional-formatting
-    /// extension (FS-01 §3: "x14 conditional formatting detected and handed to CF module").
+    /// Reads one <c>ext</c> whose <c>@uri</c> is <see cref="X14ConditionalFormattingUri"/> —
+    /// FS-04 §1's x14 conditional-formatting extension (FS-01 §3: "x14 conditional formatting
+    /// detected and handed to CF module").
     /// </summary>
     /// <param name="reader">
-    /// The reader, positioned on the <c>extLst</c> start tag. Left on its end tag.
+    /// The reader, positioned on the <c>ext</c> start tag. Left on its end tag.
     /// </param>
-    internal void ReadExtensionList(XmlReader reader)
+    /// <remarks>
+    /// The <c>extLst</c> walk and the uri match are <see cref="SheetExtensionList"/>'s, not this
+    /// type's: FS-04 §9.1 puts a <em>second</em> extension of this module's in the same list, and a
+    /// reader that walked the list itself would have to know about the other one to leave it alone.
+    /// </remarks>
+    internal void ReadExtension(XmlReader reader)
     {
+        ArgumentNullException.ThrowIfNull(reader);
+
         var location = ReportLocation.ForSheet(_sheetName);
         Children(reader, () =>
         {
-            // The uri is a GUID in registry format, whose hex digits are case-insensitive
-            // (RFC 4122 §3), so matching ordinal-exact against §1's one spelling would refuse a
-            // producer that wrote the same GUID in another case. Every other ext — and there are
-            // several in ordinary Excel output — is consumed untouched.
-            if (!Named(reader, SpreadsheetMl, ExtensionElement)
-                || !string.Equals(
-                    reader.GetAttribute(UriAttribute),
-                    X14ConditionalFormattingUri,
-                    StringComparison.OrdinalIgnoreCase))
+            if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, ConditionalFormattingsElement))
             {
                 return false;
             }
 
             Children(reader, () =>
             {
-                if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, ConditionalFormattingsElement))
+                if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, ConditionalFormattingElement))
                 {
                     return false;
                 }
 
-                Children(reader, () =>
-                {
-                    if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, ConditionalFormattingElement))
-                    {
-                        return false;
-                    }
-
-                    ReadExtensionBlock(reader, location);
-                    return true;
-                });
-
+                ReadExtensionBlock(reader, location);
                 return true;
             });
 
@@ -1216,45 +1206,10 @@ internal sealed class ConditionalFormattingReader
     }
 
     /// <summary>
-    /// Walks the children of the element the reader is on, offering each element child to
-    /// <paramref name="visit"/> and consuming whole every child it does not claim.
+    /// <see cref="XmlSubtree.Children"/>, under the name every visitor in this file already calls
+    /// it by. Lifted out of this type when FS-04 §9.1's sparkline reader needed the same walk over
+    /// the same <c>extLst</c>; a second copy of a cursor contract is two places for it to drift.
     /// </summary>
-    /// <param name="reader">A reader positioned on an element; left on that element's end tag.</param>
-    /// <param name="visit">
-    /// Reads the child the reader is positioned on and returns whether it claimed it. A claiming
-    /// visitor owns the child and must leave the reader on its end tag — the contract
-    /// <see cref="XmlText.Read"/> and <see cref="XmlSubtree.Skip"/> already keep.
-    /// </param>
-    /// <remarks>
-    /// The depth test is what keeps a nested element from being read as a child of this one, the
-    /// same rule <see cref="WorksheetReader"/>'s own dispatch applies: a <c>cfvo</c> inside an
-    /// <c>extLst</c> inside a <c>dataBar</c> is not the data bar's, and a visitor that forgot to
-    /// consume its child cannot make it so.
-    /// </remarks>
-    private static void Children(XmlReader reader, Func<bool> visit)
-    {
-        if (reader.IsEmptyElement)
-        {
-            return;
-        }
-
-        int depth = reader.Depth;
-        while (reader.Read())
-        {
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
-            {
-                return;
-            }
-
-            if (reader.NodeType != XmlNodeType.Element || reader.Depth != depth + 1)
-            {
-                continue;
-            }
-
-            if (!visit())
-            {
-                XmlSubtree.Skip(reader);
-            }
-        }
-    }
+    private static void Children(XmlReader reader, Func<bool> visit) =>
+        XmlSubtree.Children(reader, visit);
 }

@@ -348,6 +348,7 @@ internal static class HeaderFooterFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         print,
         SheetDetections.None);
 

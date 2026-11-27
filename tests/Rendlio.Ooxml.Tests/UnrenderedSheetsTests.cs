@@ -183,6 +183,7 @@ public sealed class UnrenderedSheetsTests
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         SheetDetections.None);
 }
