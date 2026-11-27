@@ -36,6 +36,29 @@ not a placeholder: a hash written now would be a fabrication, and a fabricated h
 indistinguishable from a measured one to everything downstream. Every attempt to verify or score
 under an unregistered profile is `FNT003`, harness exit 2.
 
+**Attempted on the commissioned rig, 2026-11-25 (RE-1143), and refused — so the state stands.**
+The rig of FS-13 §2.1 was registered that day (`docs/ops/oracle-rig.md` §1) and the `record`
+command below was run on it, from both directories, in the documented order. It exited 2 with:
+
+```
+font-profiles: skipped mstmc.ttf (the table directory runs past the end of the file)
+FNT007: profile 'ms-fonts' requires family 'Aptos' and no locked file provides it
+```
+
+**`Aptos` is not installed on that machine** — no file in either font directory, no entry under
+either `Fonts` registry key, nothing in Office's private font area. It is the Microsoft 365 default
+face, so its absence is a real gap in the rig's set rather than a quirk of this profile's family
+list, and the command refusing to write is the behaviour described below working exactly as
+intended.
+
+Two things were learned in passing and are recorded rather than acted on here. `mstmc.ttf` in the
+machine-wide directory is unreadable to the table parser and is skipped, which is a warning and not
+a refusal. And the per-user directory holds exactly one file, `Chococooky.ttf`, which is not part of
+a stock Windows 11 + Office install — §2 rule 9 of the rig runbook asks for a stock set audited
+against a clean install of both, so that file is a drift to resolve before this profile is locked.
+Neither affects `docs/ops/oracle-rig.md` §1's registered `fontListHash`, which is taken over the
+machine-wide directory alone.
+
 ## Commissioning (the step the rig runbook references)
 
 On the rig, in the run profile, with the machine in the state a run will use:

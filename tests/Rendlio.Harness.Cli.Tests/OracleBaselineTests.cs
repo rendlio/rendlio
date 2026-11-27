@@ -11,6 +11,16 @@ namespace Rendlio.Harness.Cli.Tests;
 /// </remarks>
 public sealed class OracleBaselineTests
 {
+    /// <summary>
+    /// The build the committed config pins — the rig registered in <c>docs/ops/oracle-rig.md</c> §1
+    /// on 2026-11-27. Held here only so the negative cases below have a line to break; what the pin
+    /// IS, and that it agrees with the registration record, is <c>ConfigTests</c>' assertion.
+    /// </summary>
+    private const string PinnedBuild = "16.0.20326.20132";
+
+    /// <summary>The channel code the committed config pins, for the same reason.</summary>
+    private const string PinnedChannel = "CC";
+
     [Fact]
     public void The_directory_is_the_build_and_the_channel_joined_as_the_FS_writes_it()
     {
@@ -160,10 +170,26 @@ public sealed class OracleBaselineTests
         // Checked in the reader rather than in the one verb that first spells a directory: a pin
         // nobody can act on has to fail where it is read, or `validate` reports a clean corpus
         // against a baseline that could never exist.
-        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
-            CommittedConfig()
-                .Replace("  build: null", "  build: " + build, StringComparison.Ordinal)
-                .Replace("  channel: null", "  channel: " + channel, StringComparison.Ordinal));
+        //
+        // The committed pin is REAL since the rig was commissioned (RE-1143), so this rewrites two
+        // set values rather than two nulls. Self-checked both ways round, because the failure this
+        // guards against is silent in exactly one direction: a rewrite that matched nothing would
+        // hand the reader the committed config, which loads clean, and the test would then be
+        // asserting that a well-formed pin is rejected — reported as a red about the reader when
+        // it is a red about this line. That is what the null-shaped rewrite here did the moment
+        // the pin moved.
+        string committed = CommittedConfig();
+        string malformed = committed
+            .Replace("  build: " + PinnedBuild, "  build: " + build, StringComparison.Ordinal)
+            .Replace("  channel: " + PinnedChannel, "  channel: " + channel, StringComparison.Ordinal);
+
+        malformed.ShouldNotBe(
+            committed,
+            $"spec/harness-config.yaml no longer pins `build: {PinnedBuild}` / "
+                + $"`channel: {PinnedChannel}` the way this test rewrites them, so the malformed "
+                + "pin was never written and the reader was handed a valid config.");
+
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(malformed);
 
         loaded.Config.ShouldBeNull();
         loaded.Findings.ShouldContain(finding => finding.Contains(expected, StringComparison.Ordinal));

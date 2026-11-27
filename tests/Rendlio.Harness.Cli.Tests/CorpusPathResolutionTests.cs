@@ -111,6 +111,16 @@ public sealed class CorpusPathResolutionTests
                 Path.Combine(TestCorpus.RepoRoot, "spec", "features.yaml"),
                 Path.Combine(Root, "spec", "features.yaml"));
 
+            // The re-baseline log travels with the config, because since the rig was commissioned
+            // (RE-1143) the config pins a build and cites the entry that reviewed it — and the
+            // reader resolves that citation on every run (FS-13 §2.4 step 5). A repo carrying the
+            // pin without the register is a pin whose entry is missing, which stops every verb with
+            // exit 2 before it reaches the corpus path these tests are about.
+            Directory.CreateDirectory(Path.Combine(Root, "docs", "ops"));
+            File.Copy(
+                Path.Combine(TestCorpus.RepoRoot, "docs", "ops", "rebaseline-log.md"),
+                Path.Combine(Root, "docs", "ops", "rebaseline-log.md"));
+
             string committed = File.ReadAllText(
                 Path.Combine(TestCorpus.RepoRoot, "spec", "harness-config.yaml"));
 

@@ -331,14 +331,26 @@ public sealed class OracleExportTests
     }
 
     [Fact]
-    public void The_committed_repo_pins_no_build_today_so_the_verb_says_so()
+    public void The_committed_repo_resolves_its_pin_and_stops_at_the_corpus_it_does_not_have()
     {
         // The one test here that reads the real repo, and the message an operator meets today.
-        // When the rig IS registered this changes to assert a queue.
+        // Until 2026-11-27 that message was "pins no oracle build"; RE-1143 registered the rig, so
+        // the pin and the docs/ops/rebaseline-log.md entry it cites now both resolve and the verb
+        // gets one step further — to the corpus, which is not in this repository (FS-13 §1.1) and
+        // is fetched rather than committed.
+        //
+        // Still exit 2 and still the same shape of assertion, but it now says something stronger
+        // than it did: reaching the corpus check at all means the config loaded, the build parsed,
+        // and the citation resolved to an accepted entry for this build. A pin that had lost its
+        // review would stop before this line with a different message.
         ToolRun run = TestCorpus.Run("oracle-export", "--repo-root", TestCorpus.RepoRoot);
 
         run.ExitCode.ShouldBe(2);
-        run.Stderr.ShouldContain("pins no oracle build");
+        run.Stderr.ShouldNotContain(
+            "pins no oracle build",
+            customMessage: "the committed config pins a build since the rig was registered; this "
+                + "message means the pin was dropped rather than that the corpus is absent.");
+        run.Stderr.ShouldContain("no corpus at");
     }
 }
 

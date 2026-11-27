@@ -5,13 +5,20 @@ Rendlio Sheets score is measured against (FS-13 §2). This file is the two thing
 this path to hold: the **registration record** for the machine actually running the rig, and the
 **runbook** for commissioning and operating it.
 
-It is written to be filled in, not to be read as already true. Every value below is blank until the
-operator commissions the machine, and a blank is a blank — nothing here may be inferred, and no
-value may be copied from a probe run on some other machine.
+It was written to be filled in rather than read as already true, and every value in §1 below was
+filled from the machine it registers — none was copied from a probe run on some other machine, and
+the two digests were taken with `oracle-runner rig-state` rather than by hand (§3 items 6 and 7).
 
-**Status: not commissioned.** No rig has been registered. Until §1 is filled in, `oracle.json`
-sidecars (FS-13 §2.2) have nothing to cross-check against, no build is pinned (FS-13 §2.3), and
-every Excel observation in the repo is a dev-box reading rather than an oracle baseline.
+**Status: registered 2026-11-25, not qualified.** The rig is the operator's own Windows 11
+workstation, `DEV-PC` — see the workstation ruling in §1. §1 is complete, the build is
+pinned (FS-13 §2.3), and `oracle.json` sidecars now have something to cross-check against.
+**Registered is not qualified**, in §3's own words: the 72-hour soak (§4) has not been run, in-app
+update suppression (§2 rule 7) has not been applied, the ja-JP proofing pack is not installed (§3
+item 5), the `ms-fonts` profile could not be locked because the machine has no `Aptos`
+(`spec/font-profiles/ms-fonts/README.md`), and profile isolation (§2 rule 4) is met by an exclusive
+lock rather than by a separate profile.
+Every one of those is recorded where it belongs rather than waived, and the five unticked boxes in
+§3 are the list.
 
 ## 0. Precedence
 
@@ -44,23 +51,56 @@ the account the Office install is signed in under is a registered field: with no
 assignment to make, the signed-in account is the only thing that says *which* licence the install is
 running under, and a sibling oracle commissioned later has to be able to check it is the same one.
 
+**The workstation ruling (2026-11-25, RE-1143).** FS-13 §2.1 asks for "one dedicated local
+Windows 11 machine — at minimum a dedicated Windows profile that nobody touches while a run
+executes". The registered rig is **the operator's own workstation and their own profile**, which is
+also the machine every automated change on this project is built and tested on. That is an operator
+decision, recorded here rather than argued: the alternative was a rig that stayed uncommissioned,
+and an uncommissioned rig is why every Excel observation in this repository had to be labelled a
+dev-box reading.
+
+What replaces the dedicated profile is exclusion in time rather than in space — everything that
+drives Excel on this machine takes the exclusive lock `excel-oracle-rig` first, so at most one such
+run holds the machine at a time. That serves §2 rule 4's *purpose*, which is that nothing else
+drives Excel while a run executes; it does not meet its letter, because the profile is the
+operator's and they use it for other things. §3 items 1 and 2 are unticked for exactly that reason,
+and they stay unticked until either a dedicated profile exists or FS-13 §2.1 is amended to say the
+lock is enough. Moving the rig off this workstation is still an amendment to FS-13 §2.1, not an
+edit here.
+
 | Field | Value | Why it is registered |
 |---|---|---|
-| Machine name | | The `machine` field of every `oracle.json` sidecar (FS-13 §2.2) is checked against this. |
-| Windows edition + build | | FS-01 §6.7.2 pins 14 `a:sysClr` constants to the **Windows 11** palette on the strength of what this rig runs. A rig on another Windows version invalidates those baselines silently. |
-| Desktop theme | | Must read `Windows 11 light, AppsUseLightTheme = 1, high contrast off`. See §2, rule 8 — this is the other half of the `sysClr` pin and it is as load-bearing as the Windows version. |
-| Excel build + channel | | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. |
-| Update channel, in full | | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. Note beside it which mechanism holds updates off (§2, rule 7) — in-app Update Options, or an ODT install pinned by `Version=` — because the two fail differently and the next operator has to know which one to re-check. |
-| Font directory | | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
-| Font-list hash | | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
-| Resolved system palette hash | | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |
-| Office display languages / proofing packs | | The locales the rig can export under. See §3, item 5. |
-| Office signed-in account | | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
-| Operator | | The person accountable for the machine. A name, not contact details — nothing here needs more. |
-| Registered on | | ISO date. |
+| Machine name | DEV-PC | The `machine` field of every `oracle.json` sidecar (FS-13 §2.2) is checked against this. |
+| Windows edition + build | Windows 11 Pro, 25H2, OS build 26200.9168 | FS-01 §6.7.2 pins 14 `a:sysClr` constants to the **Windows 11** palette on the strength of what this rig runs. A rig on another Windows version invalidates those baselines silently. |
+| Desktop theme | Windows 11 light, AppsUseLightTheme = 1, high contrast off | Must read `Windows 11 light, AppsUseLightTheme = 1, high contrast off`. See §2, rule 8 — this is the other half of the `sysClr` pin and it is as load-bearing as the Windows version. |
+| Excel build + channel | 16.0.20326.20132-CC | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. |
+| Update channel, in full | Current Channel, code `CC`. NEITHER update-suppression mechanism is in force yet — see §3 item 2 and §5.1. | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. Note beside it which mechanism holds updates off (§2, rule 7) — in-app Update Options, or an ODT install pinned by `Version=` — because the two fail differently and the next operator has to know which one to re-check. |
+| Font directory | `C:\WINDOWS\Fonts` | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
+| Font-list hash | `5051324049869647df51fd888d8f80f645ebce2d67635180fab29da81a12e1ad` | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
+| Resolved system palette hash | `ef9ade79d0d1f2acac62f2c176c6817f847f64c2d248bcdb18b7f981fd6fff28` | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |
+| Office display languages / proofing packs | UI en-US. Resource cultures installed: de-DE, en-US, es-ES, fr-FR, it-IT, ro-RO. **ja-JP is NOT installed** — §3 item 5. | The locales the rig can export under. See §3, item 5. |
+| Office signed-in account | `<maintainer account>` (kept out of this public record) — Microsoft 365 Business, product `O365BusinessRetail` | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
+| Operator | Dimitrie Vatra | The person accountable for the machine. A name, not contact details — nothing here needs more. |
+| Registered on | 2026-11-25 | ISO date. |
 
-Fill this table at commissioning, in one commit, with the §3 checklist completed in the same pass.
-A half-filled record is worse than an empty one: it reads as a commissioned rig.
+Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
+record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
+reading taken on this machine on 2026-11-25, and the four §3 items that could not be completed are
+unticked and say why rather than being left to look done.
+
+**Where each value came from.** Machine name, font directory and the two digests: `oracle-runner
+rig-state`. Windows edition and build: `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
+(`DisplayVersion`, `CurrentBuild`, `UBR`) with the edition from `Win32_OperatingSystem.Caption` —
+that registry key's own `ProductName` still reads "Windows 10 Pro" on Windows 11 and is not the
+reading. Theme: `AppsUseLightTheme` read back from the registry path §2 rule 8 names, with high
+contrast confirmed off through `SystemInformation.HighContrast`. Excel build: `VersionToReport`
+under `HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration`, which the runner cross-checked
+against `Application.Version` + `Application.Build` over COM before it exported anything (FS-13
+§2.2 rule 3), and which `EXCEL.EXE`'s own file version matches. Channel: the same key's
+`AudienceData`, `Production::CC`. Languages: the resource-culture directories under
+`Office16\` (1031, 1033, 1036, 1040, 1048, 3082) with `UILanguageTag`. Signed-in account: the
+`LicensingNext\LicenseIdToEmailMapping` entry for the CID in `excel.exe`'s own cached licence
+data.
 
 ## 2. Run profile — the standing rules
 
@@ -136,13 +176,39 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
 
 - [ ] **1. Machine dedicated.** A dedicated Windows 11 machine, or at minimum a dedicated profile
       on one that nobody touches while a run executes (FS-13 §2.1).
+
+      **Not met, and deliberately so.** The registered rig is the operator's own workstation and
+      their own profile — the ruling is in §1. The lock described there is what keeps a run alone
+      on the machine; it is not a dedicated profile, so this box stays empty.
 - [ ] **2. Run profile configured** to all ten rules in §2, each verified on the machine rather
       than assumed from a default.
-- [ ] **3. Theme pinned and read back.** Set light theme, high contrast off, then read
+
+      **Two of the ten are outstanding**, so this box stays empty. Rule 4 (profile isolation) is
+      answered by the §1 lock rather than by a profile. Rule 7 (updates disabled in-app at a
+      recorded build) has **not** been applied: the machine is on Current Channel with updates
+      live, which is why §1's channel row says so out loud. Neither is waived — what stands in for
+      rule 7 meanwhile is that drift is loud rather than silent: the runner reads the build before
+      it opens anything and refuses any build that is not the pinned one (HRN003), so an update
+      stops exports instead of quietly re-baselining them. Rules 1, 2, 3, 8, 9 and 10 were verified
+      on the machine; rules 5 and 6 are the operator's to confirm.
+- [x] **3. Theme pinned and read back.** Set light theme, high contrast off, then read
       `AppsUseLightTheme` back from the registry and record the value in §1.
-- [ ] **4. Excel build and channel read from the machine.** `Application.Build` cross-checked
+
+      Read back as `1` from the path §2 rule 8 names, with `SystemUsesLightTheme` also `1`; high
+      contrast confirmed off through `SystemInformation.HighContrast`, which reads the live
+      accessibility state rather than the stored scheme name.
+- [x] **4. Excel build and channel read from the machine.** `Application.Build` cross-checked
       against registry `ProductReleaseIds` / `VersionToReport`, exactly as FS-13 §2.2 rule 3
       requires of every sidecar. Record both in §1 in `<build>-<channelCode>` form.
+
+      COM reported Version `16.0` and Build `20326`; the registry reported `VersionToReport`
+      `16.0.20326.20132` for `ProductReleaseIds` `O365BusinessRetail,VisioProRetail`, and
+      `EXCEL.EXE`'s own file version is `16.0.20326.20132`. The COM pair is a component-wise prefix
+      of the registry reading, which is the agreement rule 3 asks for, so the build recorded is the
+      registry's four-component value. Channel `CC` from the same key's `AudienceData`,
+      `Production::CC`. Recorded as `16.0.20326.20132-CC`. None of this was done by hand: it is
+      what the runner performs before every run, and it is the reason the first export could be
+      attributed to a build at all.
 - [ ] **5. Office language and proofing packs installed for every locale the corpus exports
       under** — at minimum **ja-JP**, because FS-01 OPEN-37's discovery task ("save probe fixtures
       under en-US, de-DE and ja-JP Excel and harvest the effective codes from rendered output")
@@ -156,32 +222,56 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       **OPEN-37**, so this item is a precondition for that row now rather than for OPEN-4. The
       requirement is unchanged and the reason it is a blocker is unchanged; only the row carrying
       the unrun half is new.
-- [ ] **6. Font list captured and hashed** (FS-13 §2.5), recorded in §1. Run
+
+      **Read on the machine, 2026-11-25: ja-JP is not installed, so this box stays empty.** The
+      resource cultures present under `Office16\` are 1031 de-DE, 1033 en-US, 1036 fr-FR,
+      1040 it-IT, 1048 ro-RO and 3082 es-ES; 1041 is absent, and no proofing directory carries it.
+      The UI language in force is en-US. Until the pack is installed, **FS-01 OPEN-37's exports are
+      not runnable on this rig** — an export attempted under ja-JP here would be a reading of
+      whatever Excel substituted, which is what this item exists to forbid. Every locale the nine
+      committed probe inputs use is covered.
+- [x] **6. Font list captured and hashed** (FS-13 §2.5), recorded in §1. Run
       `dotnet run --project tests/Rendlio.Harness.OracleRunner -- rig-state` and copy the
       `fontListHash` line. **Do not compute this by hand or with another tool.** §7.2 step 4 has you
       compare this value against the one in a sidecar and treat a disagreement as a machine change;
       a digest taken any other way disagrees for a reason that is not a machine change, and sends
       you hunting one that never happened. `rig-state` needs no Excel and no pinned build, which is
       why it can run at this point in the list.
-- [ ] **7. Resolved system palette captured and hashed**, recorded in §1 — the
+- [x] **7. Resolved system palette captured and hashed**, recorded in §1 — the
       `resolvedPaletteHash` line of the same `rig-state` output, and the same rule about not
       computing it another way. Record the `machine` and `fontDirectory` lines in §1 too: they say
       which machine and which directory the two digests were taken on.
-- [ ] **8. Registration record (§1) filled in and committed** — including the Office signed-in
+- [x] **8. Registration record (§1) filled in and committed** — including the Office signed-in
       account, read off the machine itself (Excel → File → Account) rather than assumed from whose
       machine it is. FS-13 §2.1 registers it because there is no licence assignment to record in
       its place, and the Word and PowerPoint oracles that come later are covered by that same
       account.
 - [ ] **9. OPEN-8 soak run** (§4) — 72 hours, results recorded in §4.4.
-- [ ] **10. Channel pin decided and recorded** (§5).
-- [ ] **11. First oracle export** (§7) — the export runner's manual smoke, on one workbook, on this
+
+      **Not run.** Three days of wall-clock on a machine nobody touches; it is the operator's, and
+      §4.4 stays empty until it has been.
+- [x] **10. Channel pin decided and recorded** (§5).
+
+      Recorded as `CC` under §5.1's documented fallback — the channel the rig was on at
+      registration — because OPEN-2's churn measurement has not been run and cannot be run before
+      two update cycles have passed on each candidate channel. A fallback pin binds exactly as a
+      measured one does; what it does not do is answer OPEN-2, and §5.2 still says so.
+- [x] **11. First oracle export** (§7) — the export runner's manual smoke, on one workbook, on this
       machine. It is the step that turns items 4, 6 and 7 from values typed into §1 into values a
       sidecar agrees with, and nothing downstream may run before it passes.
 - [ ] **12. RE-33 probe re-run** (§6) — including §6 step 4, the three-state theme reading FS-13
       OPEN-12 asks for. §6 feeds all nine probe inputs *through the runner*, so item 11 comes first:
       a disagreement found there would otherwise be read as a finding about Excel rather than about
       the rig.
-- [ ] **13. Build pinned in the harness configuration, with its commissioning entry.** Write the
+
+      **Steps 1, 2, 3 and 5 are done and recorded in §6.1; step 4 is not, so this box stays
+      empty.** All nine inputs reproduced their recorded verdicts on the pinned build and the 14
+      `a:sysClr` resolutions reproduced with them, which is what step 5 conditions the caveat
+      removal on — step 4 asks a different question (OPEN-12) and is not its precondition. Step 4
+      is outstanding because it is the one item on this list that requires putting the registered
+      machine into two states it is pinned out of, and §6 step 4 scopes it to an operator who is in
+      front of the rig. See §6.1.
+- [x] **13. Build pinned in the harness configuration, with its commissioning entry.** Write the
       first row of [`rebaseline-log.md`](rebaseline-log.md) — `—` in `From build`, this machine's
       `<build>-<channelCode>` in `To build`, outcome `accepted` — and set `oracle.build`,
       `oracle.channel` **and** `oracle.reviewRef` in `spec/harness-config.yaml` in the same commit.
@@ -192,6 +282,12 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
 Items 9 and 12 are the two that cannot be completed in a single sitting: item 9 takes three days of
 wall-clock, and item 12 is nine exports plus a three-state theme reading. Both are still
 commissioning steps — a rig that has not passed them is registered, not qualified.
+
+**Where this rig stands on 2026-11-25.** Eight ticked, five empty. The five are items 1 and 2 (the
+§1 workstation ruling), item 5 (the CJK proofing pack is not installed), item 9 (no soak) and item
+12 (no three-state theme reading). Each says above what is missing and what stands in for it
+meanwhile. Nothing here was
+ticked from memory, from another machine's reading, or from a reading this document does not print.
 
 ## 4. OPEN-8 — the 72-hour interactive-session soak
 
@@ -281,14 +377,19 @@ diff (FS-13 §2.4 step 3), and pin the lower-churn channel.
 
 ### 5.3 Recorded facts
 
-The one Excel build this repo has observations from is a **dev-workstation** reading, not a rig
-baseline: **Excel 16.0.20228.20190, Current Channel**, recorded during the RE-33 probe run that
-resolved FS-01 OPEN-1, OPEN-6, OPEN-7 and OPEN-9. FS-01 §6.7.2 cites that record and records the
-build its table was read at.
+Two Current Channel builds are on record, and only one of them is this rig's.
 
-It is written down here for one reason: it is what "Current Channel" looked like at that date, and
-whoever runs §5.2 will want the number. It is **not** a pin, it was **not** produced on this rig,
-and it must not be copied into §1.
+**Excel 16.0.20228.20190, Current Channel** is a **dev-workstation** reading, not a rig baseline:
+it was recorded during the RE-33 probe run that resolved FS-01 OPEN-1, OPEN-6, OPEN-7 and OPEN-9,
+before any rig existed. FS-01 §6.7.2 cites that record and records the build its table was read at.
+It is **not** a pin, it was **not** produced on this rig, and it must not be copied into §1.
+
+**Excel 16.0.20326.20132, Current Channel** is this rig's, registered in §1 and pinned. Both are
+written down here for the same reason: they are what "Current Channel" looked like on two dates
+seven months apart, and whoever runs §5.2 will want both numbers — two builds is not a churn
+measurement, but it is the beginning of the series one would be computed from. §6.1 records that
+every reading taken at the earlier build reproduced at the later one, which says something about
+this channel's churn in the only currency FS-13 OPEN-2 accepts, on a sample of one interval.
 
 ## 6. Re-running the RE-33 probes on the pinned rig
 
@@ -347,6 +448,68 @@ Two things this step needs that do not exist yet, both tracked:
   identifies how a baseline was produced. So this is re-authoring tooling, not re-discovering
   behaviour.
 - **RE-44** carries this re-run and the caveat removal.
+
+### 6.1 Result — re-run of 2026-11-25
+
+**All nine reproduced.** Run on this rig, through `oracle-runner export`, on the pinned build
+`16.0.20326.20132-CC`; §3 item 11 had passed first, as this section requires. The nine inputs were
+staged as a throwaway corpus outside the repository and exported with `--repo-root`, so nothing
+landed in the baseline tree that every published score is measured against: these are probe inputs,
+not corpus files, and an oracle written for one would be a baseline for an id no corpus holds.
+
+| # | Input | Recorded outcome | This rig, build 16.0.20326.20132 |
+|---|---|---|---|
+| 1 | `STY/xf-apply-flags/input.xlsx` | opens | opened, exported |
+| 2 | `STY/xf-apply-flags/input-loud-normal.xlsx` | opens | opened, exported |
+| 3 | `STY/fill-color-defaults/input.xlsx` | opens | opened, exported |
+| 4 | `STY/theme-sysclr-no-lastclr/input.xlsx` | opens | opened, exported |
+| 5 | `STY/theme-sysclr-no-lastclr/input-rare-names.xlsx` | opens | opened, exported |
+| 6 | `STY/theme-sysclr-no-lastclr/input-out-of-enum.xlsx` | refuses to open | **refused** — HRN001, "Open method of Workbooks class failed" |
+| 7 | `PARSE/sheetdata-unordered/input.xlsx` | refuses to open | **refused** — same |
+| 8 | `PARSE/sheetdata-unordered/input-cells-unordered.xlsx` | refuses to open | **refused** — same |
+| 9 | `PARSE/sheetdata-unordered/input-implicit-r.xlsx` | opens | opened, exported |
+
+Six exported and three refused, which is the run reporting exit 1 — correct here, because three of
+these inputs are *meant* to be refused and a rig that exported one of them would be the finding.
+
+**Step 3 — the `a:sysClr` resolutions, confirmed against §1's registered palette.** Confirmed twice
+over, at two different layers, which is worth more than either alone.
+
+First, the live palette behind §1's `resolvedPaletteHash`: all 14 names FS-01 §6.7.2 pins resolve on
+this machine to exactly the sRGB that table states — `window` FFFFFF, `windowText` 000000, `btnFace`
+F0F0F0, `btnShadow` A0A0A0, `highlight` 0078D4, `grayText` 6D6D6D, `infoBk` FFFFE1, `infoText`
+000000, `menuText` 000000, `3dDkShadow` 696969, `hotLight` 0066CC, `captionText` 000000,
+`menuHighlight` 0078D4, `appWorkspace` ABABAB. Fourteen of fourteen, no exceptions.
+
+Second, what Excel actually painted. Every one of those ten distinct values appears as a fill or
+stroke colour in the PDFs Excel produced from inputs 4 and 5 — the two workbooks whose theme slots
+are `a:sysClr` — and no other colour does, apart from the four `a:srgbClr` tripwire slots. **All
+four tripwires matched exactly** (`00B0F0`, `7030A0`, `0563C1`, `954F72`), which is what says the
+theme parsed rather than being repaired, and independently re-confirms the `@theme` → slot mapping
+including the dk/lt swap.
+
+Every sidecar the run wrote carries `machine` `DEV-PC`, build `16.0.20326.20132`, channel
+`CC`, and the same two digests §1 registers.
+
+**Step 5 — the caveat is struck.** The four FS-01 rows RE-33 resolved stated their readings as
+observed-at-build 16.0.20228.20190 on a dev workstation, because no pinned rig existed to produce
+them on. One does now, and it reproduces every one of them: nine verdicts and fourteen palette
+resolutions, on a different build of the same channel, through the runner that will produce every
+future baseline. The dev-box caveat is replaced by a citation to this registration in
+`docs/FS/FS-01-parsing-model-styles.md` and in the probe record.
+
+**Step 4 — NOT taken; it stays an operator act.** Settling FS-13 OPEN-12 means putting this machine
+into dark theme and then into high contrast, reading the palette in each, and restoring the pin. Two
+things make that the wrong move for an unattended run rather than merely an awkward one. The first
+is the instruction itself: step 4 above scopes the reading to *while the rig is already in front of
+someone*, and nobody was. The second is what it would risk — a high-contrast theme rewrites
+`HKCU\Control Panel\Colors`, which is the exact store §1's `resolvedPaletteHash` is taken over, so
+a run that died between the flip and the restore would leave the registered machine disagreeing with
+the record that had just been written about it. What this re-run establishes instead is the
+*pinned-state* reading in full, above, which is what step 3 asked for. OPEN-12 stays open and §2
+rule 8's pin stays whole; settling one switch would not have licensed dropping the other in any
+case.
+
 
 ## 7. First oracle export — the runner's commissioning smoke
 
@@ -434,15 +597,71 @@ beside it describes the machine §1 registers. **No result below may be filled i
 
 ### 7.3 Result
 
-**Not yet run.** No export has been produced on any rig; the runner has never met a licensed Excel.
-Fill this in at commissioning, from the machine, in the same commit that ticks §3 item 11.
+**Run on 2026-11-25. It passed.** The runner met a licensed Excel for the first time: Excel started
+over COM, opened one workbook under the §2.2 pinned settings, printed a PDF, and was reaped — no
+window appeared, nothing prompted, and no `EXCEL.EXE` was left running. Eight seconds end to end.
 
 | Field | Value |
 |---|---|
-| Corpus id exported | |
-| Baseline tree written | |
-| PDF page count, and whether it matched the workbook | |
-| Sidecar agreed with §1 on all four fields | |
-| Re-run reported nothing to export | |
-| Operator | |
-| Date | |
+| Corpus id exported | `PUB-0001` — a local commissioning-smoke entry, not a corpus file; see below |
+| Baseline tree written | `oracle/16.0.20326.20132-CC/` — `PUB-0001.pdf` 94,165 bytes, `PUB-0001.oracle.json` 510 bytes |
+| PDF page count, and whether it matched the workbook | 1 page, US Letter 612 × 792 pt. Matched: the printed range is the invoice block the workbook's print area defines, not the sheet, which is `IgnorePrintAreas: false` arriving at the ordinal it was meant to |
+| Sidecar agreed with §1 on all four fields | Yes — all four, and the nine fields are all present |
+| Re-run reported nothing to export | Yes — "nothing to export", so the backlog sees a complete oracle and an interrupted run is resumable |
+| Operator | Dimitrie Vatra |
+| Date | 2026-11-25 |
+
+**What was exported, and why it is not a corpus entry.** The workbook is `Simple invoice1.xlsx` from
+the operator's 2026-11-25 template set — a genuine Excel-written package, saved on this machine from
+Microsoft's template gallery, and therefore a far better smoke than a synthetic file: it carries a
+vector logo, a print area, currency and percentage formats, and a real table. It was exported from a
+throwaway corpus root **outside the repository**, and it carries no `meta.yaml`, deliberately. FS-13
+§1.3 gives a corpus entry four provenance kinds and this file is honestly none of them: Microsoft's
+template terms permit use and not redistribution, so it is not `public-licence` (§1.3 rule 5 wants an
+SPDX id from the approved list), there is no written permission to name for `contributed` (rule 4),
+and we did not author it. Nothing here admits it, and nothing here pretends otherwise — `harness
+validate` reports `HRN005: meta.yaml is missing` against that root, which is the correct answer. The
+export path needs no sidecar; the *corpus* does, and this never becomes one. Whether FS-13 §1.3
+should grow a kind for "usable locally, not redistributable" is a question for corpus intake, not
+for this record.
+
+**The sidecar, read against §1.** `machine` `DEV-PC`; `excelBuild` `16.0.20326.20132` and
+`channel` `CC`; `fontListHash` `5051…e1ad`; `resolvedPaletteHash` `ef9a…6fff28`. Four for four, and
+the comparison means something because both sides came from the same reader — §1's rows were filled
+from `oracle-runner rig-state` (§3 items 6 and 7) and the sidecar's were written by the export path,
+which calls the same code over the same directory and the same registry. `sha256OfPdf` also matches
+the file on disk.
+
+**A finding worth recording: a second export of the same workbook is NOT byte-identical.** The
+workbook was re-exported and the two PDFs compared byte for byte. They are the same length — 94,165
+bytes both times — and **232 of those bytes differ**, in three places and no others:
+
+- `/CreationDate` and `/ModDate` in the document information dictionary;
+- `xmp:CreateDate`, `xmp:ModifyDate`, `xmpMM:DocumentID` and `xmpMM:InstanceID` in the XMP packet,
+  the last two being a fresh UUID per export;
+- the file `/ID` pair, in the cross-reference stream dictionary and in both trailers, which is
+  derived from that UUID.
+
+**No byte of any content stream, font or page object differs.** So Excel's *rendering* is
+reproducible here and its *packaging* is not, and the difference is entirely a wall-clock stamp and
+a per-export identifier. Three consequences, none of them a rig fault: an oracle-vs-oracle
+re-baseline (§2.4 step 3) can never be a byte comparison and must stay a rendered-page comparison;
+`sha256OfPdf` in a sidecar identifies *that export*, not *that workbook under that build*, and is
+not a value two rigs can be expected to agree on; and re-exporting a file that already has an oracle
+changes its hash for no visual reason, which is the second half of why the backlog treats a complete
+pair as done rather than re-exporting it.
+
+Recorded here because §7.2 step 6 asks for the result including a failure, and this is neither a
+pass to wave through nor a failure to repeat: it is a property of Excel's PDF writer that the
+harness has to be built knowing.
+
+**Where the artefacts went, and why they are not in the tree.** The export wrote into
+`oracle/16.0.20326.20132-CC/` as the queue said it would, and step 5 was run against it there. They
+were then moved out of the repository, to the scratch area beside the smoke workbook, and the
+`oracle/` directory is empty again. The reason is the id: `PUB-0001` is a corpus id, and a real
+corpus will one day give it to a workbook that is not this one — a PDF sitting in the pinned tree
+under that name is a baseline claimed for a file nobody exported. It also has the effect a
+git-ignored directory should never have on a suite, and did have before they were moved: a test
+that writes a corpus entry `PUB-0001` and asks whether it needs an oracle got "no", because one was
+lying there. Nothing was lost — the retired pair is the evidence behind every reading in this
+section, and the rows above are the record of it.

@@ -1,12 +1,26 @@
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// <c>spec/harness-config.yaml</c> — that it loads, that the two deliberately-unset pins are still
-/// unset, and that the values it repeats from other documents still agree with them.
+/// <c>spec/harness-config.yaml</c> — that it loads, that its pins say what the documents they were
+/// copied from say, and that the one value still deliberately unset is still unset.
 /// </summary>
 public sealed class ConfigTests
 {
     private const string Rubric = "docs/RUBRIC.md";
+
+    /// <summary>The registration record FS-13 §2.3 copies the oracle pin out of.</summary>
+    private const string RigRecord = "docs/ops/oracle-rig.md";
+
+    /// <summary>
+    /// The Excel build the committed config pins, as <see cref="RigRecord"/> §1 registers it.
+    /// A literal here and a row there, held equal by
+    /// <see cref="The_oracle_pin_is_the_build_and_channel_the_ops_record_registers"/> — so this
+    /// constant cannot be the only thing that moved.
+    /// </summary>
+    private const string PinnedBuild = "16.0.20326.20132";
+
+    /// <summary>The channel code pinned beside it — FS-13 §2.3's <c>&lt;channelCode&gt;</c>.</summary>
+    private const string PinnedChannel = "CC";
 
     private static HarnessConfig Committed
     {
@@ -25,20 +39,40 @@ public sealed class ConfigTests
     }
 
     [Fact]
-    public void The_oracle_pin_is_unset_because_the_rig_is_not_registered()
+    public void The_oracle_pin_is_the_build_and_channel_the_ops_record_registers()
     {
         // FS-13 §2.1 registers the machine, its Windows build, and its Excel build + channel in
-        // docs/ops/oracle-rig.md, and §2.3 copies the last two here. Nothing is registered yet.
-        // A plausible-looking build number would be indistinguishable from a measured one — and
-        // §2.3 makes scoring against an unpinned build HRN003, which is exactly what a fabricated
-        // value would hide.
+        // docs/ops/oracle-rig.md, and §2.3 COPIES THE LAST TWO HERE. That copy is the whole of what
+        // this asserts, and it is asserted rather than assumed for the reason §2.3 gives the pin at
+        // all: a build number nobody measured is indistinguishable from a measured one once it is
+        // sitting in a config file, so the value here has to be traceable to the row an operator
+        // filled in from the machine.
         //
-        // When the rig IS registered this test changes to assert the pin matches the ops record.
-        // It is not a test to delete: it is the one that says which state the repo is in.
-        Committed.Oracle.Build.ShouldBeNull();
-        Committed.Oracle.Channel.ShouldBeNull();
-        Committed.Oracle.IsPinned.ShouldBeFalse();
-        Committed.Oracle.BaselineDirectory.ShouldBeNull();
+        // Until 2026-11-27 this test said the opposite — both halves null, because no rig had been
+        // registered — and it carried the note that it would change to this form rather than be
+        // deleted when one was. RE-1143 commissioned the rig; this is that change. It is still the
+        // test that says which state the repo is in, and it still cannot be satisfied by a value
+        // typed into the config alone: the registration row has to say the same thing.
+        Committed.Oracle.IsPinned.ShouldBeTrue();
+        Committed.Oracle.BaselineDirectory.ShouldBe(PinnedBuild + "-" + PinnedChannel);
+
+        string registered = RegistrationValue("Excel build + channel");
+
+        registered.ShouldBe(
+            PinnedBuild + "-" + PinnedChannel,
+            $"{RigRecord} §1 registers an Excel build + channel that spec/harness-config.yaml does "
+                + "not pin. FS-13 §2.3 copies that row into the config, so a disagreement means "
+                + "either the pin moved without the record or the record moved without the pin — "
+                + "and every score published under it would name a build the rig never ran.");
+
+        Committed.Oracle.Build.ShouldBe(PinnedBuild);
+        Committed.Oracle.Channel.ShouldBe(PinnedChannel);
+
+        // And the machine's two digests, which are the other half of §2.2's cross-check: a sidecar
+        // compares against these rows, so a blank one is a cross-check with nothing on the far side.
+        RegistrationValue("Machine name").ShouldNotBeNullOrWhiteSpace();
+        RegistrationValue("Font-list hash").ShouldNotBeNullOrWhiteSpace();
+        RegistrationValue("Resolved system palette hash").ShouldNotBeNullOrWhiteSpace();
     }
 
     [Fact]
@@ -238,8 +272,11 @@ public sealed class ConfigTests
     {
         // A build with no channel names a directory §2.3 cannot spell; a channel with no build is a
         // claim about a rig nobody registered.
-        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
-            Valid().Replace("  build: null", "  build: 16.0.19029.20144", StringComparison.Ordinal));
+        //
+        // Built by REMOVING the committed channel rather than by adding a build to an empty pin:
+        // since RE-1143 the committed config pins both halves, and the old rewrite — which looked
+        // for `build: null` — would match nothing and hand the reader a valid config.
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(HalfPinned());
 
         loaded.Config.ShouldBeNull();
         loaded.Findings.ShouldContain(finding => finding.Contains("pins only half the oracle", StringComparison.Ordinal));
@@ -253,8 +290,7 @@ public sealed class ConfigTests
         // problem — and the oracle block is read first, so "pins only half the oracle" is enough to
         // hide it.
         HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
-            Valid()
-                .Replace("  build: null", "  build: 16.0.19029.20144", StringComparison.Ordinal)
+            HalfPinned()
                 .Replace(
                     "fontProfiles:\n  - ms-fonts\n  - ofl-only\n",
                     "fontProfiles: []\n",
@@ -302,6 +338,52 @@ public sealed class ConfigTests
     private static string Valid() =>
         File.ReadAllText(Absolute("spec/harness-config.yaml"))
             .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The committed config with its channel struck — a build pinned and no channel, which is
+    /// FS-13 §2.3's "only half the oracle".
+    /// </summary>
+    /// <returns>The config text, one line short of a baseline directory.</returns>
+    /// <remarks>
+    /// Self-checked, because the failure it guards against is silent: a rewrite that matched
+    /// nothing would return the committed config unchanged, the reader would load it clean, and the
+    /// negative case would be reported as a red about the reader.
+    /// </remarks>
+    private static string HalfPinned()
+    {
+        string committed = Valid();
+        string half = committed.Replace(
+            "  channel: " + PinnedChannel,
+            "  channel: null",
+            StringComparison.Ordinal);
+
+        half.ShouldNotBe(
+            committed,
+            $"spec/harness-config.yaml no longer writes `channel: {PinnedChannel}`, so the half-pin "
+                + "these cases are built from was never made.");
+
+        return half;
+    }
+
+    /// <summary>
+    /// The <c>Value</c> cell of one row of <c>docs/ops/oracle-rig.md</c> §1's registration table.
+    /// </summary>
+    /// <param name="field">The row's <c>Field</c> cell, exactly as the table writes it.</param>
+    /// <returns>The registered value, trimmed of the backticks the record sets hashes in.</returns>
+    private static string RegistrationValue(string field)
+    {
+        string[] rows =
+        [
+            .. File.ReadAllLines(Absolute(RigRecord))
+                .Select(static line => line.Trim())
+                .Where(line => line.StartsWith("| " + field + " |", StringComparison.Ordinal)),
+        ];
+
+        string row = rows.ShouldHaveSingleItem(
+            $"{RigRecord} §1 holds {rows.Length} rows for \"{field}\", not one.");
+
+        return row.Split('|')[2].Trim().Trim('`');
+    }
 
     private static string Absolute(string relativePath) =>
         Path.Combine(TestCorpus.RepoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));

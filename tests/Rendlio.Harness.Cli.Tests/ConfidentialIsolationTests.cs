@@ -350,6 +350,15 @@ public sealed class ConfidentialIsolationTests
                     Path.Combine(Root, "spec", name));
             }
 
+            // And the re-baseline log with them: since the rig was commissioned (RE-1143) the
+            // committed config pins a build and cites the entry that reviewed it, which the reader
+            // resolves on every run (FS-13 §2.4 step 5). Copying the config without its register
+            // would refuse every verb before the index this fixture exists to exercise is read.
+            Directory.CreateDirectory(Path.Combine(Root, "docs", "ops"));
+            File.Copy(
+                Path.Combine(TestCorpus.RepoRoot, "docs", "ops", "rebaseline-log.md"),
+                Path.Combine(Root, "docs", "ops", "rebaseline-log.md"));
+
             File.WriteAllBytes(
                 Path.Combine(Root, "spec", "corpus-confidential-index.yaml"),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)

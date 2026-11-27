@@ -13,12 +13,16 @@ version: 1
 # FS-13 §2.3 — exactly one oracle build is current, stored as <build>-<channelCode> (e.g.
 # 16.0.19029.20144-MEC for Monthly Enterprise Channel). Scoring against any other build is HRN003.
 #
-# BOTH ARE DELIBERATELY UNSET. The rig is the operator's own licensed Windows 11 machine (§2.1, as
-# amended 2026-10-07) and is not registered yet: §2.1 registers the machine name, Windows build,
-# Excel build + channel, font-list hash, operator and date in docs/ops/oracle-rig.md, and these two
-# values are copied from that record. Writing FS-13's worked example here would make a fabricated
-# build number indistinguishable from a measured one — and the pin exists precisely so that a build
-# nobody checked cannot produce a score. The channel itself is FS-13 OPEN-2.
+# SET AT COMMISSIONING, 2026-11-25 (RE-1143). The rig is the operator's own licensed Windows 11
+# machine (§2.1, as amended 2026-10-07), and it is registered now: docs/ops/oracle-rig.md §1 carries
+# the machine name, Windows build, Excel build + channel, font-list hash, operator and date, and the
+# two values below are COPIED FROM THAT RECORD rather than read here. The build is the registry's
+# VersionToReport, cross-checked against Excel's own Version + Build over COM before any export runs
+# (§2.2 rule 3) — a machine reporting any other build is HRN003 and exports nothing.
+#
+# The channel code is registered by hand, not derived: FS-13 OPEN-2 has not chosen a channel, so
+# §5.1's documented fallback applies — the pin is whichever channel the rig was on at registration.
+# That is Current Channel (`CC`), which §1 records beside the reading it was taken from.
 #
 # Moving these is FS-13 §2.4: update on the rig, re-export the full corpus under the new build,
 # run the pipeline oracle-vs-oracle (`harness rebaseline --old <b1> --new <b2>`), review every file
@@ -30,11 +34,12 @@ version: 1
 # reviewed it, the harness resolves the citation on every run, and a pin whose entry is missing,
 # reviewed a different build, or rejected this one stops every verb with exit 2. The first pin a rig
 # ever has is not a re-baseline — its entry is the commissioning row, written `—` in `From build`.
-# It is null here because there is no pin: all three move together or none of them does.
+# All three move together or none of them does. RB-0001 is the commissioning row — `—` in
+# `From build`, because nothing precedes a rig's first pin.
 oracle:
-  build: null
-  channel: null
-  reviewRef: null
+  build: 16.0.20326.20132
+  channel: CC
+  reviewRef: RB-0001
 
 # FS-13 §2.5 — the candidate is rendered once per profile and the scoreboard publishes both columns
 # side by side (URS ENG-22). Only these two names exist; a third is an amendment to §2.5.
@@ -46,6 +51,13 @@ oracle:
 # it before a run may score. Naming a profile here does NOT make it scorable — ms-fonts is
 # committed `unregistered` until the rig registration of §2.1 records it, and a run under an
 # unverified profile is an infrastructure error (§4.2 exit 2), never a band.
+#
+# ms-fonts IS STILL UNREGISTERED after the 2026-11-25 rig commissioning (RE-1143), and that is a
+# measurement rather than an omission: `font-profiles record` was run on the registered rig and
+# refused with FNT007 — the machine has no `Aptos`, a family §2.5's profile requires. The refusal is
+# the tool working. docs/ops/oracle-rig.md §1 registers the rig's font DIRECTORY and its font-list
+# hash, which is FS-13 §2.1's field and a different thing from this profile's per-file lock; a run
+# under ms-fonts stays an infrastructure error until the family is installed and the lock recorded.
 fontProfiles:
   - ms-fonts
   - ofl-only

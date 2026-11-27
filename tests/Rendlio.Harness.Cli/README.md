@@ -323,9 +323,12 @@ be validated alone. A sound file beside a broken one is still held. A sidecar th
 not parse is found by the screen and again by step 4, in the same words; the second copy is dropped,
 because stderr is where a consumer counts HRN codes.
 
-**Step 5 while the oracle is unpinned.** `spec/harness-config.yaml` pins no build yet and says at
-length why. `HRN002`'s message names a build, so none is emitted — rendering it with an invented
-token would put a build number in a log that no rig ever produced. The queue is still the queue.
+**Step 5, and what it did while the oracle was unpinned.** `HRN002`'s message names the build a
+baseline is missing *under*, so an admitted id with no oracle is queued **and** announced. Before
+the rig was registered on 2026-11-25 the pin was null, and the diagnostic was withheld rather than
+rendered with an invented token that would have put a build number in a log no rig ever produced —
+the queue was identical either way, which is the point: the queue is a fact about the corpus, and
+the diagnostic is a fact about the pin.
 
 ### The staging sweep
 
@@ -452,8 +455,10 @@ Four things FS-13 delegates, decided here:
   corpus problem two codes. The id comes from the entry directory, which §1.1 makes authoritative.
 
 An unpinned config is exit 2 and **not** HRN003: that code's template names the baseline a run does
-not match, and an unregistered rig has none. Today's committed config is exactly that case, so the
-verb's answer in this repo right now is "`spec/harness-config.yaml` pins no oracle build".
+not match, and an unregistered rig has none. The committed config was exactly that case until the
+rig was registered on 2026-11-25; it pins `16.0.20326.20132-CC` now, so the verb's answer in this
+repo today is "no corpus at 'corpus'" — the corpus is fetched rather than committed (FS-13 §1.1),
+and it is the next thing missing once the pin resolves.
 
 ### The two pieces of §2.4 that used to have no caller
 
@@ -859,10 +864,14 @@ one direction, so the move belongs in a reviewed diff. It reads `M1` today: RUBR
 denominator for the M1 engine-alpha gate, and §7.1 is the one release whose scope the rubric states.
 What a later release commits to is FS-13 `OPEN-29`.
 
-Two values are `null` on purpose and the file says why at length: the **oracle pin**, because the rig
-is not registered yet and FS-13's worked example would be a fabricated build number indistinguishable
-from a measured one; and the **rubric `signedDate`**, because RUBRIC v1.0.0 §12 carries three blank
-signature rows and no scoring output may exist before the signatures.
+One value is `null` on purpose and the file says why at length: the **rubric `signedDate`**, because
+RUBRIC v1.0.0 §12 carries three blank signature rows and no scoring output may exist before the
+signatures. The **oracle pin** was the second such value until 2026-11-25 — held null because the
+rig was not registered and FS-13's worked example would have been a fabricated build number
+indistinguishable from a measured one. It is set now, to the build and channel
+`docs/ops/oracle-rig.md` §1 registers, and it cites the `docs/ops/rebaseline-log.md` entry that
+accepted it; the reader resolves that citation on every run, so the two move together or not at
+all.
 
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
 The corpus containers are reached with the nightly workflow's federated OIDC identity.
