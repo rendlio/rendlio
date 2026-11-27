@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace Rendlio.Cli.Tests;
@@ -751,6 +752,182 @@ public sealed class SheetExportFixtureTests
         }
     }
 
+    // ---- the split name's sheet segment (FS-10 §2) --------------------------------------------
+    //
+    // FS-10 §2's --split-sheets row states the name as `{stem}-{NN}-{sheet}` and then states what
+    // `{sheet}` is in three clauses: "each character of \ / : * ? " < > | and each character below
+    // U+0020 replaced by _", "trailing spaces and dots removed", and "the whole segment (with its
+    // separating -) omitted when nothing survives". None of the four committed fixtures can reach
+    // any of them — their sheets are named A4Landscape, Data, Middle and the like — so the whole
+    // rule, and the FS-00 §3 R4 host-independence claim its implementation is written for, held on
+    // nothing. The workbooks below are generated for the same reason the --active-sheet gap one is
+    // (SheetExportFixtures.BuildWithSheets says which).
+    //
+    // The clause is load-bearing rather than cosmetic: a sheet name is the only part of the name a
+    // workbook controls, and on Windows `<`, `>`, `"` and `|` — the four Excel's own sheet-name
+    // rule admits — make the write throw rather than produce an odd name.
+
+    [Fact]
+    public void A_sheet_name_Excel_admits_but_a_file_system_does_not_is_sanitised()
+    {
+        // The user-reachable arm, and the one a workbook off a colleague's desktop can carry:
+        // Excel forbids \ / ? * [ ] : in a sheet name and admits " < > |, all four of which are
+        // illegal in a Windows file name. Each becomes _, and the report's `output` is the name on
+        // disk rather than a second derivation of it.
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithSheets(
+        [
+            new("Q1 <draft>", State: null, Rows: 2),
+            new("Costs|2026", State: null, Rows: 2),
+            new("He said \"hi\"", State: null, Rows: 2),
+        ]));
+
+        using var directory = new PageDirectory(Prefix);
+        using var report = new ReportFile(Prefix);
+
+        SplitFile(workbook.Path, directory, report).ExitCode.ShouldBe(Warnings);
+
+        string[] written =
+        [
+            "input-00-Q1 _draft_.pdf",
+            "input-01-Costs_2026.pdf",
+            "input-02-He said _hi_.pdf",
+        ];
+
+        directory.Names().ShouldBe(written);
+        report.Read()["sheets"]!.AsArray()
+            .Select(static sheet => sheet!["output"]!.GetValue<string>())
+            .ShouldBe(
+                written,
+                "FS-09 §2's `output` names the file the sheet's pages went into, so it is the "
+                + "sanitised name and not the sheet's.");
+    }
+
+    [Fact]
+    public void Every_character_FS_10_ss2_names_becomes_an_underscore_and_the_index_keeps_them_apart()
+    {
+        // The clause as §2 writes it: the nine, plus the control range, which is reachable in a
+        // well-formed package only as a tab (SheetExportFixtures.Escape says why). Ten sheets whose
+        // names differ in exactly that character, and which therefore all sanitise to `a_b` — so
+        // this row is the replacement rule and the collision claim at once. Without `{NN}` in front
+        // of the segment these would be one file written ten times, which is the failure the
+        // implementation's own remarks call impossible; the ten names below are what makes that
+        // more than an assertion in a comment.
+        ExportSheet[] sheets =
+        [
+            .. "\\/:*?\"<>|\t".Select(static character => new ExportSheet($"a{character}b", null, 2, null)),
+        ];
+
+        sheets.Length.ShouldBe(10, "the nine characters §2 lists, and the control range's one reachable member.");
+
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithSheets(sheets));
+        using var directory = new PageDirectory(Prefix);
+
+        SplitFile(workbook.Path, directory, report: null).ExitCode.ShouldBe(Warnings);
+
+        directory.Names().ShouldBe(
+        [
+            .. Enumerable.Range(0, sheets.Length).Select(static index =>
+                $"input-{index.ToString("D2", CultureInfo.InvariantCulture)}-a_b.pdf"),
+        ]);
+    }
+
+    [Fact]
+    public void A_split_documents_name_drops_the_trailing_run_of_spaces_and_dots()
+    {
+        // §2's second clause, and the reason it is there rather than left to the host: Windows
+        // strips a trailing dot or space from a name itself, silently, so `Q1.` and `Q1` would be
+        // one file on one platform and two on another — the FS-00 §3 R4 divergence the rule exists
+        // to close. Removed here, so both hosts write what the report says.
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithSheets(
+        [
+            new("Summary. ", State: null, Rows: 2),
+            new("Q1..", State: null, Rows: 2),
+            new("A.B", State: null, Rows: 2),
+        ]));
+
+        using var directory = new PageDirectory(Prefix);
+
+        SplitFile(workbook.Path, directory, report: null).ExitCode.ShouldBe(Warnings);
+
+        directory.Names().ShouldBe(
+        [
+            "input-00-Summary.pdf",
+            "input-01-Q1.pdf",
+
+            // Trailing, and only trailing: a dot inside the name is not a file-system question and
+            // §2 does not touch it.
+            "input-02-A.B.pdf",
+        ]);
+    }
+
+    [Fact]
+    public void A_sheet_name_with_nothing_left_leaves_the_index_as_the_whole_name()
+    {
+        // §2's third clause. `{stem}-{NN}-` would be a name ending in a separator and `..`'s two
+        // sheets would both be `input-00-`, so the segment goes with its dash — and the two sheets
+        // stay apart on the index alone.
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithSheets(
+        [
+            new("...", State: null, Rows: 2),
+            new(" ", State: null, Rows: 2),
+        ]));
+
+        using var directory = new PageDirectory(Prefix);
+        using var report = new ReportFile(Prefix);
+
+        SplitFile(workbook.Path, directory, report).ExitCode.ShouldBe(Warnings);
+
+        directory.Names().ShouldBe(["input-00.pdf", "input-01.pdf"]);
+        report.Read()["sheets"]!.AsArray()
+            .Select(static sheet => sheet!["output"]!.GetValue<string>())
+            .ShouldBe(["input-00.pdf", "input-01.pdf"]);
+    }
+
+    [Fact]
+    public void A_non_ASCII_sheet_name_reaches_the_documents_name_unchanged()
+    {
+        // The other half of the rule, and the one a too-eager sanitiser breaks: §2 replaces the
+        // nine and the control range and NOTHING else, so a workbook whose sheets are named in
+        // Japanese keeps them apart. Folding non-ASCII to `_` — the shape a sanitiser written
+        // against ASCII file names takes — would map all three of these onto one segment, and the
+        // index prefix would hide it as three files nobody could tell apart by name.
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithSheets(
+        [
+            new("売上", State: null, Rows: 2),
+            new("Résumé", State: null, Rows: 2),
+            new("Κεφάλαιο", State: null, Rows: 2),
+        ]));
+
+        using var directory = new PageDirectory(Prefix);
+        using var report = new ReportFile(Prefix);
+
+        CliRun run = SplitFile(workbook.Path, directory, report);
+
+        // Exit 2 and not 1, and the difference is about the sheets' CONTENT rather than their
+        // names: this generator writes each sheet's name into its cells too, so a workbook named in
+        // Japanese is also a workbook holding Japanese, which no bundled font covers — W5006, and
+        // the .notdef placeholders of FS-06 §6.7, which FS-10 §4 row 2 ranks above the warnings
+        // every row here carries. The documents are written all the same, which is the point: an
+        // unsupported glyph is not a reason to leave the set unnamed.
+        run.ExitCode.ShouldBe(UnsupportedContent, run.Diagnostics);
+
+        directory.Names().ShouldBe(
+        [
+            "input-00-売上.pdf",
+            "input-01-Résumé.pdf",
+            "input-02-Κεφάλαιο.pdf",
+        ]);
+
+        report.Read()["sheets"]!.AsArray()
+            .Select(static sheet => sheet!["output"]!.GetValue<string>())
+            .ShouldBe(
+            [
+                "input-00-売上.pdf",
+                "input-01-Résumé.pdf",
+                "input-02-Κεφάλαιο.pdf",
+            ]);
+    }
+
     // ---- the zero-selection refusal (RE-1006, absorbed) --------------------------------------
 
     [Fact]
@@ -862,11 +1039,24 @@ public sealed class SheetExportFixtureTests
         PageDirectory directory,
         ReportFile? report,
         params string[] options) =>
+        SplitFile(Input(fixture), directory, report, options);
+
+    /// <summary>The same, for a workbook that is not a committed fixture.</summary>
+    /// <param name="input">The workbook's path.</param>
+    /// <param name="directory">Where the set goes.</param>
+    /// <param name="report">Where the one report goes, or <see langword="null"/> to ask for none.</param>
+    /// <param name="options">The options under test.</param>
+    /// <returns>The run.</returns>
+    private static CliRun SplitFile(
+        string input,
+        PageDirectory directory,
+        ReportFile? report,
+        params string[] options) =>
         CliRun.Of(
         [
             "sheets",
             CliGrammar.Convert,
-            Input(fixture),
+            input,
             CliGrammar.ShortOutputOption,
             directory.Path,
             CliGrammar.SplitSheetsOption,
