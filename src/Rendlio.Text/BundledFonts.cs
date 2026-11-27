@@ -89,7 +89,7 @@ public sealed record BundledFontFace
 /// </summary>
 /// <remarks>
 /// These texts ship in every distribution — NuGet package <c>licenses/</c>, Docker image
-/// <c>/usr/share/rendlio/licenses/</c>, CLI archive <c>licenses/</c> (FS-06 §2). They are
+/// <c>/opt/rendlio/licenses/</c>, CLI archive <c>licenses/</c> (FS-06 §2). They are
 /// deliberately <b>not</b> written into produced PDFs: the OFL requires no notice in a document
 /// that embeds the fonts, and Rendlio does not rename them, so the Reserved Font Name rules are
 /// never triggered.

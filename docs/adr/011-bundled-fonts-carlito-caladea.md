@@ -21,10 +21,14 @@ They are `EmbeddedResource` rather than files beside the assembly. FS-06 §1 ste
 fonts **off** by default and FS-12 §12.4 admits no route to a non-bundled font under the sandbox; a
 bundled set that a deployment could edit, or that a single-file publish could drop, would make both
 of those promises conditional on how Rendlio was packaged. The licence texts are *additionally*
-copied to build output under `licenses/`, which is FS-06 §2's file-shaped obligation. The Docker
-spelling of the same thing is `/opt/rendlio/licenses/` — the image lifts that publish directory
-verbatim, so it is carried by this same item and needs nothing of its own — and the NuGet
-`licenses/` spelling is still M2 PKG-02 / PKG-07.
+copied to build output under `licenses/`, which is FS-06 §2's file-shaped obligation — and both
+other spellings of the same thing are discharged by that one item rather than by wiring of their
+own. The Docker one is `/opt/rendlio/licenses/`, because the image lifts that publish directory
+verbatim; the NuGet one is `tools/<tfm>/any/licenses/` in `Rendlio.Sheets.Tool`, because
+`PackAsTool` bundles that same output (measured 2026-11-27: `dotnet pack src/Rendlio.Cli` produces
+a `Rendlio.Sheets.Tool.1.0.0.nupkg` carrying all five texts under `tools/net10.0/any/licenses/`).
+What is still M2 PKG-02 / PKG-07 on the package side is `NOTICE`, which has no packed item at all —
+FS-10 §1 states that gap and owns it.
 
 ## Provenance
 
