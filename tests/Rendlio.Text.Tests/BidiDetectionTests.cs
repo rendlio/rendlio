@@ -16,13 +16,21 @@ namespace Rendlio.Text.Tests;
 /// <c>dir = ltr</c>, no reordering).
 /// </para>
 /// <para>
-/// The rendering claim is the one that needs a font, and none of the eight faces FS-06 §2 bundles
-/// carries a Hebrew or an Arabic glyph — so a run of Hebrew shaped through the bundled set comes
-/// back as <c>.notdef</c> placeholders, where every glyph looks like every other and "in logical
-/// order" cannot be told from "reversed". <see cref="RtlCoveringFamily"/> is a face written for
-/// that one assertion: six Hebrew letters on six distinct glyph ids, so the shaped run either
-/// spells the text or does not. <c>spec/fixtures/TXT/rtl-detect-m1</c> carries the rest, over the
-/// bundled set and a committed workbook.
+/// The rendering claim is the one that needs a font, and it is the reason
+/// <see cref="RtlCoveringFamily"/> exists: a face written for that one assertion, six Hebrew letters
+/// on six distinct glyph ids, so the shaped run either spells the text or does not.
+/// <c>spec/fixtures/TXT/rtl-detect-m1</c> carries the rest, over the bundled set and a committed
+/// workbook.
+/// </para>
+/// <para>
+/// <b>The written face is not a stand-in for a gap in the bundle any more, and is kept anyway.</b>
+/// Until ADR-018 no bundled face carried a Hebrew or an Arabic glyph, so a Hebrew run through the
+/// bundled set came back as <c>.notdef</c> placeholders — every glyph looking like every other,
+/// where "in logical order" cannot be told from "reversed" — and this face was the only way to ask
+/// the question at all. ADR-018's Liberation Sans covers Hebrew (not Arabic, Thai or CJK), so §6.4's
+/// chain now hops a Hebrew range to it and the fixture draws real glyphs. What the written face
+/// still gives that Liberation Sans cannot is a mapping a test can name: six letters, six ids, no
+/// ligature or mark rule in the way, so the assertion is about the order and nothing else.
 /// </para>
 /// <para>
 /// Separate from <see cref="TextShaperTests"/>, which owns §6 steps 4 to 7, for the reason

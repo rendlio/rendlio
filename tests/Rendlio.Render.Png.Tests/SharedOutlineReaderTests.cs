@@ -35,8 +35,8 @@ namespace Rendlio.Render.Png.Tests;
 /// <para>
 /// <b>Over every glyph of every bundled face, not only gid 0.</b> Row 5 draws gid 0, but the
 /// property is the reader's rather than that glyph's, and a divergence introduced in either sink
-/// would be found on whichever glyph happened to exercise it. The eight faces are the two ems
-/// FS-07 OPEN-14 measured.
+/// would be found on whichever glyph happened to exercise it. All twenty-six faces of FS-06 §2,
+/// which is both ems FS-07 OPEN-14 measured and the five families ADR-018 added on top of them.
 /// </para>
 /// </remarks>
 public sealed class SharedOutlineReaderTests
@@ -101,23 +101,70 @@ public sealed class SharedOutlineReaderTests
     }
 
     [Fact]
-    public void Gid_0_is_drawn_by_both_sinks_on_every_bundled_face()
+    public void Gid_0_is_drawn_by_both_sinks_on_every_face_whose_notdef_has_contours()
     {
         // FS-07 §7 row 5's own glyph, called out of the sweep above because the row's whole claim
         // rests on it: a face whose `.notdef` drew nothing would make the PDF side's geometry
         // assertions true and empty, and this is where that would be visible.
+        //
+        // Which faces those are is VendoredFaces.EmptyNotdef, and it is asserted here in BOTH
+        // directions rather than used as a skip list — a face that quietly stopped drawing gid 0 is
+        // exactly the defect this test exists to find, and one that started drawing it is a
+        // re-vendoring that moved a document off FS-07 OPEN-19's W7004 branch. Eight of the
+        // twenty-six ship an empty .notdef and all eight came with ADR-018.
+        List<string> empty = [];
         foreach (VendoredFaces.Face face in VendoredFaces.All)
         {
-            Assert.True(TrueTypeFace.TryRead(face.Bytes, out TrueTypeFace? raster));
-            Assert.True(SfntGlyphOutlines.TryRead(face.Bytes, TestProvenance, out SfntGlyphOutlines? shared));
+            Assert.True(TrueTypeFace.TryRead(face.Bytes, out TrueTypeFace? raster), face.Name);
+            Assert.True(
+                SfntGlyphOutlines.TryRead(face.Bytes, TestProvenance, out SfntGlyphOutlines? shared),
+                face.Name);
 
             using SKPath? skia = raster!.Outline(0, SizePt);
             IReadOnlyList<IrPathSeg>? segments = shared!.Outline(0, SizePt);
 
+            // Whatever the record holds, the two sinks agree about it — that is row 5's "one
+            // geometry" at the one glyph the row names, and it holds for all twenty-six.
+            Assert.True(
+                (skia is null) == (segments is null),
+                $"{face.Name}: the raster sink {(skia is null ? "drew nothing" : "drew a path")} for gid 0 "
+                + $"where the shared reader {(segments is null ? "drew nothing" : "drew a path")}.");
+
+            if (segments is null)
+            {
+                empty.Add(face.Name);
+                continue;
+            }
+
             Assert.NotNull(skia);
-            Assert.NotNull(segments);
             Assert.NotEmpty(segments);
         }
+
+        Assert.Equal(VendoredFaces.EmptyNotdef.Order(StringComparer.Ordinal), empty.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_last_resort_faces_notdef_is_the_one_a_reader_sees_and_it_draws()
+    {
+        // FS-06 §6 step 7 draws a missing glyph as gid 0 of the LAST-RESORT font, and §1 step 6
+        // makes that Carlito Regular — so of the twenty-six .notdef records, this is the only one a
+        // reader of a Rendlio page meets through the missing-glyph route. Eight faces ship an empty
+        // one (VendoredFaces.EmptyNotdef) and a bundle that put the last resort among them would
+        // turn every W5004 placeholder invisible while the report went on counting them. Asserted
+        // on its own, beside the census, because the census alone would pass just as happily if
+        // this face joined it.
+        VendoredFaces.Face face = VendoredFaces.LastResort;
+        Assert.False(face.NotdefIsEmpty, face.Name);
+
+        Assert.True(TrueTypeFace.TryRead(face.Bytes, out TrueTypeFace? raster));
+        Assert.True(SfntGlyphOutlines.TryRead(face.Bytes, TestProvenance, out SfntGlyphOutlines? shared));
+
+        using SKPath? skia = raster!.Outline(0, SizePt);
+        IReadOnlyList<IrPathSeg>? segments = shared!.Outline(0, SizePt);
+
+        Assert.NotNull(skia);
+        Assert.NotNull(segments);
+        Assert.NotEmpty(segments);
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ namespace Rendlio.Text.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Three of §11's claims cannot be reached with the eight vendored faces. None of them carries a
+/// Three of §11's claims cannot be reached with the twenty-six vendored faces. None of them carries a
 /// format 12 <c>cmap</c> subtable, so §11.2's "plus 12 if any retained mapping &gt;U+FFFF" has
 /// nothing to fire on; none is CFF-flavoured, so §11.2's CFF clause is unreachable; and none has a
 /// <c>name</c> table with a record outside ids 0–14 under one platform, so the retention rule's
@@ -134,8 +134,10 @@ internal static class SubsetFaces
     /// six glyphs, so glyphs 2 upwards repeat glyph 1's advance.
     /// </summary>
     /// <remarks>
-    /// The one shape none of FS-06 §2's eight bundled faces has — <c>SfntFontTests</c> asserts that
-    /// of all eight — and the one a flat reading of <c>hmtx</c> gets wrong, since past the count the
+    /// The shape six of FS-06 §2's twenty-six bundled faces have — <c>SfntFontTests.WithTrailingAdvanceRun</c>
+    /// is the census, and none of the six ends on a glyph a shaped run reaches, so this written face
+    /// is still the only one whose trailing advances a test can name — and the one a flat reading of
+    /// <c>hmtx</c> gets wrong, since past the count the
     /// table holds left side bearings and this face's are zero. Everything else is
     /// <see cref="TrueType"/>'s, so an assertion that differs between the two faces is about the run
     /// and nothing else.
@@ -194,7 +196,7 @@ internal static class SubsetFaces
     /// <c>cvt&#160;</c>, <c>fpgm</c> and <c>prep</c> tables those programs are written against.
     /// </summary>
     /// <remarks>
-    /// The face FS-06 §11.2's instruction rule is falsifiable on. None of the eight vendored faces
+    /// The face FS-06 §11.2's instruction rule is falsifiable on. None of the twenty-six vendored faces
     /// can play this part alone: Carlito is hinted, but its programs are real ones whose bytes a
     /// test cannot name, so an assertion on it can say "shorter" and not "exactly this record
     /// without exactly that program". Here both are chosen bytes, so the subset's records are

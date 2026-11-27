@@ -195,12 +195,18 @@ numbers to the same anti-aliaser on every host, which is also the outline FS-06 
 the PDF.
 `tests/Rendlio.Render.Png.Tests/TrueTypeFaceTests.cs` pins the reader: the format's rules on records
 written by hand; every glyph of the four Carlito faces pixel-identical to the scaler's outline once
-snapped and spelled the reader's way, on both platforms; every glyph of all eight faces spelled verb
-for verb as the scaler spells it, with every coordinate within the scaler's own rounding of the
-numbers the scaler reports — pinned per family in design units, 0.00025 for Carlito, where
+snapped and spelled the reader's way, on both platforms; every glyph of all twenty-six faces spelled
+verb for verb as the scaler spells it, with every coordinate within the scaler's own rounding of the
+numbers the scaler reports — pinned per em in design units, 0.00025 for the 2048-unit ems, where
 DirectWrite's binary32 ulps are all there is and FreeType is exact, and 0.3711 for Caladea,
 FreeType's 26.6 reading of a 1000-unit em, measured on both platforms; and each face's decoded
 numbers hashed to one constant both platforms assert against.
+
+The census was eight faces until ADR-018 and is twenty-six since, re-measured 2026-11-27: the bound
+held unchanged for all eighteen new faces, and two record-level spellings appeared that eight faces
+could not show — a duplicate on-curve point in two glyphs, which both scalers elide and the
+comparison drops from either side, and the `hmtx.leftSideBearing`/`glyf.xMin` alignment in Selawik's
+gid 281, which is FS-07 OPEN-21 and is pinned at its measured shift rather than decided.
 
 ## Assertions
 

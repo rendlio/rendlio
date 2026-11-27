@@ -104,9 +104,21 @@ public sealed record MetricSubstitutionRow(
 /// </para>
 /// <para>
 /// <b>Nothing here appends to <c>fonts.missing[]</c>.</b> FS-06 §1's reporting contract gives that
-/// list to families "resolved only by step 5/6"; a step-4 hit found a substitute, including the two
-/// Aptos rows whose reason is <c>missing-default</c>. The reason names what happened to the
+/// list to families "resolved only by step 5/6"; a step-4 hit found a substitute, including the
+/// four rows whose reason is <c>missing-default</c>. The reason names what happened to the
 /// request, not to the chain.
+/// </para>
+/// <para>
+/// <b>The Reason column is a claim about metrics, and two rows carry a substitute that is not one.</b>
+/// FS-06 §3 gives <c>missing-default</c> to Aptos and Aptos Narrow, which no bundled family clones
+/// at all, and to the two <em>nearest-weight</em> rows — Arial Black and Segoe UI Semibold — whose
+/// substitute family clones the family they are a named weight of and not the weight itself:
+/// Liberation Sans is Arial's clone, Selawik is Segoe UI's, and neither upstream publishes a clone
+/// of the heavier weight. The face those two rows take is the nearest available and is the right
+/// one; what would be false is W5002's "substituted by metric-compatible", at <c>info</c>, about a
+/// pair of faces whose advances really do move FS-03 §2's column widths and §12's wrap points. So
+/// they take W5001 and say so at <c>warn</c>, and <see cref="MetricSubstitutionRow.SubstituteAtBold"/>
+/// — which chooses the face — is independent of the reason, which reports it.
 /// </para>
 /// </remarks>
 public sealed class MetricSubstitutionTable : IMetricSubstitutionTable
@@ -148,11 +160,11 @@ public sealed class MetricSubstitutionTable : IMetricSubstitutionTable
         new(["Aptos"], Carlito, FontSubstitutionReason.MissingDefault),
         new(["Aptos Narrow"], Carlito, FontSubstitutionReason.MissingDefault),
         new(["Arial", "Helvetica"], LiberationSans, FontSubstitutionReason.MetricSubstitute),
-        new(["Arial Black"], LiberationSans, FontSubstitutionReason.MetricSubstitute) { SubstituteAtBold = true },
+        new(["Arial Black"], LiberationSans, FontSubstitutionReason.MissingDefault) { SubstituteAtBold = true },
         new(["Times New Roman"], LiberationSerif, FontSubstitutionReason.MetricSubstitute),
         new(["Courier New"], LiberationMono, FontSubstitutionReason.MetricSubstitute),
         new(["Segoe UI"], Selawik, FontSubstitutionReason.MetricSubstitute),
-        new(["Segoe UI Semibold"], Selawik, FontSubstitutionReason.MetricSubstitute) { SubstituteAtBold = true },
+        new(["Segoe UI Semibold"], Selawik, FontSubstitutionReason.MissingDefault) { SubstituteAtBold = true },
         new(["Georgia"], Gelasio, FontSubstitutionReason.MetricSubstitute),
     ];
 

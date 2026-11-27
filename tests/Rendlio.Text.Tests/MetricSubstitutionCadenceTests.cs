@@ -88,23 +88,28 @@ public sealed class MetricSubstitutionCadenceTests
             new FontSubstitution("Aptos", Carlito, FontSubstitutionReason.MissingDefault),
             new FontSubstitution("Aptos Narrow", Carlito, FontSubstitutionReason.MissingDefault),
             new FontSubstitution("Arial", LiberationSans, FontSubstitutionReason.MetricSubstitute),
-            new FontSubstitution("Arial Black", LiberationSans, FontSubstitutionReason.MetricSubstitute),
+            new FontSubstitution("Arial Black", LiberationSans, FontSubstitutionReason.MissingDefault),
             new FontSubstitution("Calibri", Carlito, FontSubstitutionReason.MetricSubstitute),
             new FontSubstitution("Cambria", Caladea, FontSubstitutionReason.MetricSubstitute),
             new FontSubstitution("Courier New", LiberationMono, FontSubstitutionReason.MetricSubstitute),
             new FontSubstitution("Georgia", Gelasio, FontSubstitutionReason.MetricSubstitute),
             new FontSubstitution("Helvetica", LiberationSans, FontSubstitutionReason.MetricSubstitute),
             new FontSubstitution("Segoe UI", Selawik, FontSubstitutionReason.MetricSubstitute),
-            new FontSubstitution("Segoe UI Semibold", Selawik, FontSubstitutionReason.MetricSubstitute),
+            new FontSubstitution("Segoe UI Semibold", Selawik, FontSubstitutionReason.MissingDefault),
             new FontSubstitution("Times New Roman", LiberationSerif, FontSubstitutionReason.MetricSubstitute),
         ]);
 
-        // Twelve warnings, and no row shadowing another's: the ten spellings that share W5002 all
-        // speak, and so do the two that share W5001. The dedup is per (requested family, reason),
+        // Twelve warnings, and no row shadowing another's: the eight spellings that share W5002 all
+        // speak, and so do the four that share W5001. The dedup is per (requested family, reason),
         // so a code is not a subject — which this case now makes far harder to pass by accident
         // than it was when three codes split the rows between them. Severity descending then code
         // is FS-09 §6's ordering, which is why the info-level W5002s come last; W5003 appears
         // nowhere at all, because ADR-018 retired the two rows that used to raise it.
+        //
+        // The two nearest-weight rows are in the W5001 block and that is the point of this list:
+        // Arial Black and Segoe UI Semibold take a face from a family that clones Arial and Segoe
+        // UI, not the named weight, so the sentence a consumer reads about them is the drift one at
+        // `warn` and not the metric-compatible one at `info` (FS-06 §3).
         run.Report.Warnings
             .Select(static warning => (warning.Code, warning.Severity, warning.Message))
             .ShouldBe(
@@ -118,6 +123,16 @@ public sealed class MetricSubstitutionCadenceTests
                     TextWarnings.NoMetricCompatibleSubstitute,
                     WarningSeverity.Warn,
                     "Font 'Aptos Narrow' has no metric-compatible substitute; used 'Carlito'. "
+                    + "Column widths and line breaks may drift from Excel."),
+                (
+                    TextWarnings.NoMetricCompatibleSubstitute,
+                    WarningSeverity.Warn,
+                    "Font 'Arial Black' has no metric-compatible substitute; used 'Liberation "
+                    + "Sans'. Column widths and line breaks may drift from Excel."),
+                (
+                    TextWarnings.NoMetricCompatibleSubstitute,
+                    WarningSeverity.Warn,
+                    "Font 'Segoe UI Semibold' has no metric-compatible substitute; used 'Selawik'. "
                     + "Column widths and line breaks may drift from Excel."),
                 (
                     TextWarnings.MetricCompatibleSubstitution,
@@ -138,10 +153,6 @@ public sealed class MetricSubstitutionCadenceTests
                 (
                     TextWarnings.MetricCompatibleSubstitution,
                     WarningSeverity.Info,
-                    "Font 'Arial Black' substituted by metric-compatible 'Liberation Sans'."),
-                (
-                    TextWarnings.MetricCompatibleSubstitution,
-                    WarningSeverity.Info,
                     "Font 'Times New Roman' substituted by metric-compatible 'Liberation Serif'."),
                 (
                     TextWarnings.MetricCompatibleSubstitution,
@@ -154,10 +165,6 @@ public sealed class MetricSubstitutionCadenceTests
                 (
                     TextWarnings.MetricCompatibleSubstitution,
                     WarningSeverity.Info,
-                    "Font 'Segoe UI Semibold' substituted by metric-compatible 'Selawik'."),
-                (
-                    TextWarnings.MetricCompatibleSubstitution,
-                    WarningSeverity.Info,
                     "Font 'Georgia' substituted by metric-compatible 'Gelasio'."),
             ]);
 
@@ -167,7 +174,7 @@ public sealed class MetricSubstitutionCadenceTests
         run.Warnings(TextWarnings.FontNotAvailable).ShouldBeEmpty();
 
         // A step-4 hit is not a step-5/5b/6 one, and that holds for all twelve at once rather than
-        // one at a time — including the two missing-default rows (FS-06 §1's reporting contract).
+        // one at a time — including the four missing-default rows (FS-06 §1's reporting contract).
         run.Report.Fonts.Missing.ShouldBeEmpty();
 
         // §3's id and §1's, each once per request, and nothing else in features[].

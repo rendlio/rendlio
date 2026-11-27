@@ -486,12 +486,25 @@ public sealed class FontResolver
     private ResolvedFont? Memoised(FontKey key) =>
         _memo.TryGetValue(key, out ResolvedFont? resolved) ? resolved : null;
 
-    /// <summary>The bundled families in <c>Assets/manifest.json</c> order: Carlito, then Caladea.</summary>
+    /// <summary>
+    /// The bundled families in <c>Assets/manifest.json</c> order: Carlito, Caladea, Liberation Sans,
+    /// Liberation Serif, Liberation Mono, Selawik, Gelasio.
+    /// </summary>
     /// <remarks>
-    /// First-appearance order over the eight faces rather than a second list of family names, so
-    /// the chain FS-06 §6.4 names cannot drift from the set FS-06 §2 bundles. Ordinal comparison:
+    /// <para>
+    /// First-appearance order over the twenty-six faces rather than a second list of family names,
+    /// so the chain FS-06 §6.4 names cannot drift from the set FS-06 §2 bundles. Ordinal comparison:
     /// the manifest's spellings are the fonts' own and are compared to each other, not to anything
     /// a workbook wrote.
+    /// </para>
+    /// <para>
+    /// <b>This method is §6.4's chain, and ADR-018 widened what it can answer.</b> Until then the
+    /// chain was Carlito → Caladea → last resort, neither of which draws Hebrew, so a right-to-left
+    /// cell rendered <c>.notdef</c> and raised W5004; Liberation Sans covers Hebrew, so those cells
+    /// now draw real glyphs — in logical order with <c>dir = ltr</c>, which is what §6.3's M1 rule
+    /// says to do with them, and with W5005 and <c>F-TXT-rtl</c> <c>unsupported</c> unchanged beside
+    /// them. Arabic, Thai and CJK are still uncovered by every bundled face.
+    /// </para>
     /// </remarks>
     private static IEnumerable<string> BundledFamilies()
     {
@@ -635,8 +648,8 @@ public sealed class FontResolver
             return Honoured(key, fromSystem, FontSource.System, location);
         }
 
-        // Step 3 — the bundled set. No fsType gate: FS-06 §1 scopes it to steps 1–2, and §2's eight
-        // faces are OFL and installable.
+        // Step 3 — the bundled set. No fsType gate: FS-06 §1 scopes it to steps 1–2, and §2's
+        // twenty-six faces are OFL and installable.
         if (Select(BundledFaces(), key, location, StepRules.Bundled) is { } fromBundled)
         {
             return Honoured(key, fromBundled, FontSource.Bundled, location);

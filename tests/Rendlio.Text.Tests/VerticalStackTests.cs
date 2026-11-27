@@ -71,8 +71,11 @@ public sealed class VerticalStackTests
         stack.PitchPt.ShouldNotBe(metrics.Ascent * ShapedRuns.SizePt);
 
         // The third — ascent + descent, dropping FS-06 §5's line gap — cannot be discriminated on a
-        // bundled face: Carlito and Caladea both state hhea.lineGap 0, so on either of them the two
-        // sums are the same number (FontMetricsTests pins all eight faces' fields). The term is
+        // bundled face this one can be built on: Carlito and Caladea both state hhea.lineGap 0, so
+        // on either of them the two sums are the same number. ADR-018's Liberation Sans (67) and
+        // Serif (87) do carry a gap — FontMetricsTests pins all twenty-six faces' fields — but a
+        // face is not a dial, and the discriminating case wants the gap moved with everything else
+        // held. The term is
         // therefore held one level down, where a metrics record can be given a gap to lose.
         metrics.LineGap.ShouldBe(0.0);
         VerticalStackGeometry.PitchPt(metrics with { LineGap = 0.25 }, ShapedRuns.SizePt)

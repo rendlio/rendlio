@@ -28,7 +28,9 @@ public static class TextWarnings
 {
     /// <summary>
     /// A requested family has no metric-compatible open substitute; widths and breaks will drift
-    /// (FS-06 §1 step 4, §3's <c>missing-default</c> rows).
+    /// (FS-06 §1 step 4, §3's four <c>missing-default</c> rows — Aptos and Aptos Narrow, which
+    /// nothing bundled clones, and Arial Black and Segoe UI Semibold, whose substitute clones the
+    /// family they are a named weight of and not the weight).
     /// </summary>
     public const string NoMetricCompatibleSubstitute = "W5001";
 
@@ -36,8 +38,10 @@ public static class TextWarnings
     public const string MetricCompatibleSubstitution = "W5002";
 
     /// <summary>
-    /// A requested family was not available and a fallback was used — FS-06 §1 steps 5 and 6, and
-    /// §3's Arial/Times rows.
+    /// A requested family was not available and a fallback was used — FS-06 §1's fallback
+    /// resolution, steps 5, 5b and 6. No row of §3's table raises it: a step-4 hit is a
+    /// substitution, and since ADR-018 its reason is <c>metric-substitute</c> or
+    /// <c>missing-default</c>, never <c>fallback</c>.
     /// </summary>
     public const string FontNotAvailable = "W5003";
 

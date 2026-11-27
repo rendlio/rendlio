@@ -10,13 +10,21 @@ namespace Rendlio.Text.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The eight bundled faces (FS-06 §2) are the ground truth for what the reader must get
+/// The twenty-six bundled faces (FS-06 §2) are the ground truth for what the reader must get
 /// <i>right</i> — they are real fonts, and <c>BundledFontProvenanceTests</c> already holds their
-/// tables to their manifest. What they cannot be is wrong: all eight are TrueType 1.0, carry a
-/// format 4 Windows BMP <c>cmap</c> and no format 12 one, map every digit, and set
-/// <c>numberOfHMetrics</c> equal to <c>numGlyphs</c> so no glyph ever falls in the trailing-advance
-/// run. Three of the paths FS-06 §4 depends on — format 12 coverage, the trailing run, and every
-/// malformed-table refusal — are therefore unreachable from them.
+/// tables to their manifest. What they cannot be is wrong: all twenty-six are TrueType 1.0, carry a
+/// format 4 Windows BMP <c>cmap</c> and no format 12 one, and map every digit. Two of the paths
+/// FS-06 §4 depends on — format 12 coverage and every malformed-table refusal — are therefore
+/// unreachable from them.
+/// </para>
+/// <para>
+/// <b>The trailing-advance run used to be a third, and ADR-018 took it off the list.</b> Carlito and
+/// Caladea set <c>numberOfHMetrics</c> equal to <c>numGlyphs</c>, so until the bundle widened no
+/// glyph of any bundled face could fall in the run; six of ADR-018's faces do — Liberation Mono's
+/// Italic pair and all four Gelasio, named in <c>SfntFontTests.WithTrailingAdvanceRun</c>. The
+/// written face is still what the run's *assertions* need, because its advances are numbers a test
+/// can name and the bundled six end on glyphs no shaped run reaches, but it is no longer the only
+/// thing that can reach the path at all.
 /// </para>
 /// <para>
 /// So the tables here are written rather than found. Every field the reader looks at is a parameter;
@@ -213,7 +221,7 @@ internal static class SyntheticSfnt
     /// </summary>
     /// <remarks>
     /// The three are parameters because FS-06 §5's precedence turns on their <em>signs</em>, and no
-    /// bundled face can take the other branch: all eight state a positive ascender and a negative
+    /// bundled face can take the other branch: all twenty-six state a positive ascender and a negative
     /// descender, so rule 2's <c>OS/2</c> fallback is only reachable from a font written here.
     /// </remarks>
     /// <param name="horizontalMetricCount"><c>numberOfHMetrics</c>, its last field at offset 34.</param>

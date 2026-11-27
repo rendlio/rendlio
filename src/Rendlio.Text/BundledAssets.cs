@@ -40,10 +40,10 @@ internal static class BundledAssets
     /// <summary>Deepest nesting the manifest has: root → components → component → value.</summary>
     private const int MaxJsonDepth = 8;
 
-    /// <summary>The eight faces, in manifest order (FS-06 §2).</summary>
+    /// <summary>The twenty-six faces, in manifest order (FS-06 §2).</summary>
     internal static ImmutableArray<BundledFontFace> Faces => Manifest.Faces;
 
-    /// <summary>The two SIL OFL 1.1 texts, in manifest order (FS-06 §2).</summary>
+    /// <summary>The five SIL OFL 1.1 texts, in manifest order (FS-06 §2).</summary>
     internal static ImmutableArray<BundledLicence> Licences => Manifest.Licences;
 
     /// <summary>Reads one manifest resource of this assembly in full.</summary>
