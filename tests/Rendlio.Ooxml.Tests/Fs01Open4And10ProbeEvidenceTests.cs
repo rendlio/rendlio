@@ -207,12 +207,13 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     [Fact]
     public void Every_document_that_cites_the_probe_states_the_build_it_was_read_at()
     {
-        // No pinned rig exists — `docs/ops/oracle-rig.md` still reads "not commissioned" and
-        // `spec/harness-config.yaml` pins a null build — so the build is the ONLY thing identifying
-        // what produced these numbers. A citation without it is a claim about Excel in general,
-        // which is exactly what the record declines to make. This bites in practice: the FS-01
-        // OPEN-1/6/7/9 record states 16.0.20228.20190 on this same machine, and Current Channel
-        // moved the box to a different build without anyone choosing that.
+        // These were taken with no pinned rig in the tree, and the rig registered on 2026-11-27
+        // (RE-1143) pins 16.0.20326.20132-CC — a different build from the one below — so the
+        // build is still the ONLY thing identifying what produced these numbers. A citation
+        // without it is a claim about Excel in general, which is exactly what the record declines
+        // to make. This bites in practice: the FS-01 OPEN-1/6/7/9 record states 16.0.20228.20190
+        // on this same machine, and Current Channel moved the box to a different build without
+        // anyone choosing that.
         foreach (string document in (string[])[Fs01, Fs02])
         {
             string text = Prose(document);
@@ -462,9 +463,10 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     public void The_record_declares_the_rig_deviation_that_makes_every_reading_provisional()
     {
         // The FS-13 §2 deviation is not a footnote here — it is the reason each resolution is
-        // phrased as observed-at-a-build. Two facts carry it, and a re-run on a commissioned rig is
-        // what removes them: no rig is registered, and the box has no ja-JP pack, which is what
-        // splits the CJK half out to its own row instead of resolving it.
+        // phrased as observed-at-a-build. Two facts carry it, and a re-run on the registered rig
+        // is what removes them: no rig was registered when these were read, and the box has no
+        // ja-JP pack — still true after the 2026-11-27 commissioning, and `docs/ops/oracle-rig.md`
+        // §1 now records it — which is what splits the CJK half out instead of resolving it.
         string record = Prose(ProbeRecord);
 
         record.ShouldContain("not commissioned", Case.Sensitive);

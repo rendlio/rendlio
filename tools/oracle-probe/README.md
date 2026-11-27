@@ -17,13 +17,16 @@ scale — all seven resolved 2026-10-20) — record:
 FS-04 **OPEN-3** and **OPEN-11** have inputs in that family and are deliberately **not** measured
 here: both are queued to the FS-13 rig, and the driver's `display`/`export` verbs skip them —
 `Show-Queued` prints why at the end of either verb. They were dispatched on 2026-11-02 together with
-**OPEN-17**, and refused: FS-13 §2.1's rig has never been commissioned, so there is no machine
+**OPEN-17**, and refused: FS-13 §2.1's rig had not been commissioned, so there was no machine
 entitled to answer them. Record:
 [`docs/internal/oracle-probes/FS-04-open-3-11-17.md`](../../docs/internal/oracle-probes/FS-04-open-3-11-17.md).
 FS-02 **OPEN-1, 2, 3, 5, 6, 7, 8, 9** went the same way: dispatched on 2026-11-06 behind a
 dependency edge whose premise was that a pinned rig existed by then, and refused for the same
 reason, with no driver written because a read-out path that has never been executed cannot be
-claimed to work. Record:
+claimed to work. **Both refusals are dated records, not live blockers:** FS-13 §2.1's rig was
+commissioned on 2026-11-25 (RE-1143), `spec/harness-config.yaml` pins `16.0.20326.20132-CC`,
+and each record carries a banner above its §1 saying so. The rows are still unrun — for want
+of a run now, not of a rig. Record:
 [`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`](../../docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md).
 Their **inputs** exist since 2026-11-12 (RE-925): OPEN-7's is the committed fixture
 `spec/fixtures/NUM/ampm-case/`, and the other seven are probe-tier workbooks under the git-ignored

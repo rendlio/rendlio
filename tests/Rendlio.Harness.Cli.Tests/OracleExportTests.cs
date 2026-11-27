@@ -13,9 +13,10 @@ namespace Rendlio.Harness.Cli.Tests;
 /// machine with an interactive desktop session (§2.1). The half that IS a pure function of the corpus
 /// and the pin is here; <c>oracle-runner export</c> does the rest, and the last line of stdout names
 /// it. The deviation is stated in the README rather than papered over.</para>
-/// <para>A temp repo rather than the committed one for everything except the last test: the
-/// committed <c>spec/harness-config.yaml</c> pins no oracle build, because FS-13 §2.1's rig is not
-/// registered.</para>
+/// <para>A temp repo rather than the committed one for everything except the last test, which is
+/// the one that reads what an operator meets in the committed tree. What they meet changed on
+/// 2026-11-27: RE-1143 registered FS-13 §2.1's rig, so <c>spec/harness-config.yaml</c> pins
+/// <c>16.0.20326.20132-CC</c> and the run stops at the absent corpus rather than at the pin.</para>
 /// </remarks>
 public sealed class OracleExportTests
 {
@@ -42,8 +43,9 @@ public sealed class OracleExportTests
     [Fact]
     public void A_full_backlog_is_reported_rather_than_failed()
     {
-        // HRN002 is warn-severity in FS-13's table, and the table is the contract: a corpus with no
-        // oracles yet is the normal state before the rig is commissioned, not a gate failure.
+        // HRN002 is warn-severity in FS-13's table, and the table is the contract: a corpus nobody
+        // has exported yet is a backlog, not a gate failure. Commissioning the rig on 2026-11-27
+        // did not change that — it produced one smoke export and no corpus baselines.
         using var repo = new TestOracleRepo();
         repo.WithEntry("public", "PUB-0001");
 
@@ -360,9 +362,10 @@ public sealed class OracleExportTests
 /// </summary>
 /// <remarks>
 /// <see cref="TestCorpus"/> runs against the REAL repo, which is right for <c>validate</c> — those
-/// tests exercise the committed pins. It cannot serve <c>oracle-export</c>, because the committed
-/// config deliberately pins nothing (FS-13 §2.1: the rig is not registered), and every queue
-/// assertion needs a build to key a tree on.
+/// tests exercise the committed pins. It cannot serve <c>oracle-export</c>: the committed tree has
+/// no corpus and no oracle tree (FS-13 §1.1 — both are fetched, not committed), and every queue
+/// assertion needs entries and a tree keyed on a build. The pin itself stopped being the obstacle
+/// on 2026-11-27, when RE-1143 registered the rig.
 /// </remarks>
 internal sealed class TestOracleRepo : IDisposable
 {

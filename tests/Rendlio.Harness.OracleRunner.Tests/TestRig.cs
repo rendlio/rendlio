@@ -117,8 +117,10 @@ internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
 /// A throwaway repo and corpus in the FS-13 §1.2 shape, plus the invocation that runs over them.
 /// </summary>
 /// <remarks>
-/// A temp repo rather than the real one because the committed <c>spec/harness-config.yaml</c> pins no
-/// oracle build (FS-13 §2.1: the rig is not registered), and every export assertion needs one. The
+/// A temp repo rather than the real one because the real tree has no corpus and no oracle tree to
+/// export into (FS-13 §1.1: both are fetched, not committed), and every export assertion needs
+/// both. The committed <c>spec/harness-config.yaml</c> has pinned a build since RE-1143 registered
+/// the rig on 2026-11-27, so the pin is no longer what stands in the way. The
 /// directory name carries a GUID because <c>/tmp</c> is shared between several runs and several
 /// test hosts at once, and a predictable path is a path another process truncates mid-assertion.
 /// </remarks>

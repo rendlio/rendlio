@@ -244,7 +244,7 @@ quits gracefully first, and even that is on a 15-second budget.
 `tests/Rendlio.Harness.OracleRunner.Tests` drives `Program.Run` in-process with a fake rig — and, for
 `rig-state`, a fake machine reader — so everything in §4, §5, §6 and §6a above is exercised on
 Windows and on Linux alike. One test reads the committed repo and asserts what an operator meets
-today. Until 2026-11-25 that was "pins no oracle build", because FS-13 §2.1's rig was not
+today. Until 2026-11-27 that was "pins no oracle build", because FS-13 §2.1's rig was not
 registered. It is registered now and `spec/harness-config.yaml` pins `16.0.20326.20132-CC`, so
 `plan` gets past the pin and stops at the corpus, which is fetched rather than committed (FS-13
 §1.1). Reaching that message is the stronger assertion: it means the config loaded and the build
@@ -256,11 +256,14 @@ on Windows would start a licensed Excel as a side effect of asserting a Linux-on
 on the operator's box, that takes 5 s and leaves a COM server to be reaped, on every developer
 machine that has Office.
 
-**No export has ever been produced.** `ExcelOracleRig` is code-complete and has never met a licensed
-Excel: the rig is the operator's own Windows machine (§2.1), which CI does not have and no
-development worktree does either. The first real export is a commissioning step —
-`docs/ops/oracle-rig.md` §7, a manual smoke on one workbook whose result is recorded there — and it
-runs before §6's nine-probe re-run, which feeds its inputs through this runner.
+**The first export was produced on 2026-11-25 (RE-1143).** Until then `ExcelOracleRig` was
+code-complete and had never met a licensed Excel. The rig is the operator's own Windows machine
+(§2.1), which CI does not have and no development worktree does either, so nothing in this
+repository's automated lanes exercises the real path — that part is unchanged, and it is why the
+fake rig above exists. What changed is that the path has now been walked by hand:
+`docs/ops/oracle-rig.md` §7.3 records the commissioning smoke — one workbook, one page, Excel
+started over COM and reaped — and §6.1 records the nine-probe re-run that followed it through
+this runner.
 
 ## 9. Definition of done for a change here
 

@@ -738,10 +738,11 @@ public sealed class ExportBenchmarksVerbTests
     {
         // FS-13 §2.4 step 5 has the scoreboard record which build a published score used, and §5.2
         // gives it one field. HRN003 catches this first when spec/harness-config.yaml pins a
-        // baseline — and the committed configuration pins none, because the rig is not registered
-        // (ConfigTests). So on today's repository this refusal is the only thing standing between
-        // two Excel builds and one published number, and the row that exercises HRN003 above cannot
-        // reach it.
+        // baseline. This refusal is the one that holds when it does not: the repo below pins
+        // nothing, so HRN003 cannot fire and this is all that stands between two Excel builds and
+        // one published number. The committed configuration pinned nothing until 2026-11-27, when
+        // RE-1143 registered the rig (ConfigTests) — an unpinned repo is still a shape the verb
+        // has to handle, and it is the shape below.
         using var repo = new SyntheticRepo(signed: true, pinned: false, profile: Profile);
         repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
         repo.WriteScore("PUB-0001", SyntheticScores.BandA("PUB-0001", Profile, repo.RubricVersion));

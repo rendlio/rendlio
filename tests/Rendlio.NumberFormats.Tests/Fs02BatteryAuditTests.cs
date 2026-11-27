@@ -295,10 +295,11 @@ public sealed class Fs02BatteryAuditTests
     {
         // The other half of the provenance line above, and the half §18's header sentence is really
         // about: "verified against real Excel". RE-369's dispatch pre-check found the FS-13 rig
-        // uncommissioned — docs/ops/oracle-rig.md's registration record is blank in every row,
-        // HarnessConfig pins no build, and `oracle-runner plan` exits 2 instead of producing a
-        // queue — so no row is oracle-verified and no export id exists to record. BatteryRecord is
-        // that refusal written down.
+        // uncommissioned — docs/ops/oracle-rig.md's registration record was blank in every row,
+        // HarnessConfig pinned no build, and `oracle-runner plan` exited 2 instead of producing a
+        // queue — so no row was oracle-verified and no export id existed to record. BatteryRecord
+        // is that refusal written down. RE-1143 registered the rig on 2026-11-27 and none of that
+        // reached §18: the battery pass is still unrun, which is why this assertion still holds.
         //
         // The failure this guards is quiet and expensive: an export id appearing beside a row with
         // no reading behind it reads, to every later reader, as fifty rows checked against Excel,

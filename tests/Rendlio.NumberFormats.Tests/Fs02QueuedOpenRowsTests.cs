@@ -11,8 +11,9 @@ namespace Rendlio.NumberFormats.Tests;
 /// their probe run was refused.
 /// <para>
 /// RE-128 was dispatched at OPEN-1, 2, 3, 5, 6, 7, 8 and 9 behind a dependency edge whose premise
-/// was that a pinned rig exists by then. It does not: FS-13 §2.1's rig has never been commissioned,
-/// so none of the eight could be run and all eight stay open. The reason lives in
+/// was that a pinned rig exists by then. It did not: FS-13 §2.1's rig was not commissioned until
+/// 2026-11-27 (RE-1143), so none of the eight could be run and all eight stay open — the rig
+/// exists now, and what the eight wait on is a run that has not been taken. The reason lives in
 /// <see cref="Record"/>, and these assertions are what stop it rotting — nothing else in the suite
 /// reads that file. It states no measured constant, which is what a refusal is; the double-entry
 /// checks it does admit are against the tree and against <see cref="Ledger"/>, and §4.2's audit of
@@ -373,9 +374,12 @@ public sealed class Fs02QueuedOpenRowsTests
             Case.Sensitive,
             $"{Record} must keep stating that no reading was taken.");
 
-        // The blocker itself, named where a reader can act on it. The rig being uncommissioned is
-        // the whole reason these eight rows are open rather than measured, and the record is the
-        // only place in the tree that ties the eight to that cause.
+        // The blocker itself, named where a reader can act on it. The rig having been
+        // uncommissioned is the whole reason these eight rows are open rather than measured, and
+        // the record is the only place in the tree that ties the eight to that cause. The
+        // sentence is quoted out of §1, which the record's 2026-11-27 banner (RE-1143) marks as
+        // the history it is: it stays because the refusal it records happened, not because the
+        // rig is still missing.
         record.ShouldContain(
             "has never been commissioned",
             Case.Sensitive,
