@@ -160,7 +160,7 @@ internal static class ConvertCommand
         // grammar has already required the flag (RendlioCli.Convert), so a null here is impossible
         // and the `??` arm is a stated guard rather than a `!`.
         string output = commandLine.ValueOf(CliGrammar.OutputOption) ?? string.Empty;
-        if (OutputDestination.Refuse(output, options.Format) is { } badOutput)
+        if (OutputDestination.Refuse(output, options.Format, options.SplitSheets) is { } badOutput)
         {
             return Refused(Refuse(diagnostics, badOutput.Message, Remedy.Output));
         }
@@ -248,7 +248,10 @@ internal static class ConvertCommand
             // CliHost owns what it hands out.
             ConversionDestination destination = OutputDestination.IsStandardOutput(output)
                 ? ConversionDestination.ToStream(host.StandardOutput(), irPath)
-                : options.Format == OutputFormat.Png
+
+                // One predicate for the kind of destination, shared with the pre-flight above, so
+                // the paths this command refuses and the paths it then writes to cannot come apart.
+                : OutputDestination.WritesASet(options.Format, options.SplitSheets)
                     ? ConversionDestination.ToDirectory(output, irPath)
                     : ConversionDestination.ToFile(output, irPath);
 

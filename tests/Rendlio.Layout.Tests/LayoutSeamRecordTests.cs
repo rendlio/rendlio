@@ -487,24 +487,26 @@ public sealed class LayoutSeamRecordTests
     }
 
     [Fact]
-    public void The_three_later_rows_default_to_the_readings_their_own_FS_states()
+    public void The_five_later_rows_default_to_the_readings_their_own_FS_states()
     {
         // §4.3's "all visible worksheets in workbook order", FS-08 §3's "null means use the
-        // filename stem", and a run whose licence outcome is not Evaluation. Stated as a test rather
-        // than left to the signature, because these three defaults are what every existing caller —
-        // this front's four goldens included — is silently constructed under.
+        // filename stem", a run that passed no --active-sheet, and one that passed no --range. Stated as a test rather than left to the
+        // signature, because these defaults are what every existing caller — this front's four
+        // goldens included — is silently constructed under.
         var defaulted = new RenderOptions(true, default, CultureSpec.EnUs, "invoice.xlsx");
 
         defaulted.Sheets.ShouldBeNull();
         defaulted.Title.ShouldBeNull();
         defaulted.Watermark.ShouldBeFalse();
+        defaulted.ActiveSheetIndex.ShouldBeNull();
+        defaulted.PrintRanges.ShouldBeEmpty();
 
-        // And the shape that makes them defaults: one public constructor, whose last three
+        // And the shape that makes them defaults: one public constructor, whose last five
         // parameters are optional. A second constructor, or a required parameter, would be the
         // source break FS-14 §7 rule 3's reasoning exists to avoid.
         ParameterInfo[] parameters = typeof(RenderOptions).GetConstructors().ShouldHaveSingleItem().GetParameters();
 
-        parameters.Length.ShouldBe(7);
+        parameters.Length.ShouldBe(9);
         parameters.Take(4).ShouldAllBe(static parameter => !parameter.IsOptional);
         parameters.Skip(4).ShouldAllBe(static parameter => parameter.IsOptional);
     }
@@ -549,20 +551,21 @@ public sealed class LayoutSeamRecordTests
     }
 
     [Fact]
-    public void RenderOptions_equality_covers_all_seven_of_its_members()
+    public void RenderOptions_equality_covers_all_nine_of_its_members()
     {
         // The perturbation sweep above names RenderOptions as one of its two exclusions, because it
         // is the one seam type that is not a positional record — it validates, so it has a
-        // hand-written constructor and seven hand-written get-only properties. That is exactly the
+        // hand-written constructor and nine hand-written get-only properties. That is exactly the
         // shape where a member can be left out of equality: the positional records get theirs from
-        // the compiler, this one gets it from the compiler agreeing that seven backing fields exist.
-        // Add an eighth property with a field the constructor never assigns, or narrow one to a
+        // the compiler, this one gets it from the compiler agreeing that nine backing fields exist.
+        // Add a tenth property with a field the constructor never assigns, or narrow one to a
         // computed getter, and the type keeps compiling while two different option sets compare
         // equal — which a child caching a layout by its options would then serve from cache.
         //
         // The sweep's own words: "an unperturbed member is a member whose equality is unasserted".
         // Each member is perturbed here on its own.
         string[] sheets = ["Summary"];
+        NameArea[] ranges = [new("Summary", NameAreaKind.Rectangle, new CellRange(new CellRef(1, 1), new CellRef(4, 2)))];
         var baseline = new RenderOptions(
             deterministic: false,
             referenceDateTime: new DateTime(2026, 8, 28, 13, 45, 0, DateTimeKind.Utc),
@@ -570,17 +573,32 @@ public sealed class LayoutSeamRecordTests
             inputFileName: "invoice.xlsx",
             sheets: sheets,
             title: "Q3",
-            watermark: false);
+            watermark: false,
+
+            // Null rather than an index, because --active-sheet and --sheets may not both be
+            // stated (FS-10 OPEN-24) and the constructor refuses the pair — so the baseline this
+            // sweep perturbs has to state one of them, and `sheets` is the one every other
+            // perturbation carries.
+            activeSheetIndex: null,
+            printRanges: ranges);
 
         RenderOptions[] perturbed =
         [
-            new(true, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark),
-            new(baseline.Deterministic, baseline.ReferenceDateTime.AddSeconds(1), baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark),
-            new(baseline.Deterministic, baseline.ReferenceDateTime, EnGb, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark),
-            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName + "-perturbed", sheets, baseline.Title, baseline.Watermark),
-            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, null, baseline.Title, baseline.Watermark),
-            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title + "-perturbed", baseline.Watermark),
-            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, !baseline.Watermark),
+            new(true, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark, baseline.ActiveSheetIndex, baseline.PrintRanges),
+            new(baseline.Deterministic, baseline.ReferenceDateTime.AddSeconds(1), baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark, baseline.ActiveSheetIndex, baseline.PrintRanges),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, EnGb, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark, baseline.ActiveSheetIndex, baseline.PrintRanges),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName + "-perturbed", sheets, baseline.Title, baseline.Watermark, baseline.ActiveSheetIndex, baseline.PrintRanges),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, null, baseline.Title, baseline.Watermark, baseline.ActiveSheetIndex, baseline.PrintRanges),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title + "-perturbed", baseline.Watermark, baseline.ActiveSheetIndex, baseline.PrintRanges),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, !baseline.Watermark, baseline.ActiveSheetIndex, baseline.PrintRanges),
+
+            // activeSheetIndex's perturbation drops `sheets`, because the constructor refuses the
+            // two together — so this row differs from the baseline in two members rather than one.
+            // That is still a perturbation of THIS member: the row exists to catch an
+            // ActiveSheetIndex left out of equality, and a difference that equality can see through
+            // either member is one equality can see.
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, null, baseline.Title, baseline.Watermark, 3, baseline.PrintRanges),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark, baseline.ActiveSheetIndex, []),
         ];
 
         perturbed.Length.ShouldBe(
@@ -603,19 +621,24 @@ public sealed class LayoutSeamRecordTests
         }
 
         // And the other direction, so the sweep is not passing because every construction differs:
-        // two built from the same seven values are equal and hash alike. `sheets` is the SAME list
-        // instance in both, deliberately — the member takes part in equality by reference, which is
-        // the trait the type documents and ConvertOptions and DocumentIr share, so the row above
-        // that perturbs it to null is what pins its participation and this row is what pins that
-        // participation is not an accidental inequality.
-        var same = new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx", sheets, "Q3", watermark: false);
+        // two built from the same nine values are equal and hash alike. `sheets` and `printRanges`
+        // are the SAME list instances in both, deliberately — both members take part in equality by
+        // reference, which is the trait the type documents and ConvertOptions and DocumentIr share,
+        // so the rows above that perturb them are what pin their participation and this row is what
+        // pins that participation is not an accidental inequality.
+        var same = new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx", sheets, "Q3", watermark: false, activeSheetIndex: null, printRanges: ranges);
         same.ShouldBe(baseline);
         same.GetHashCode().ShouldBe(baseline.GetHashCode());
         ReferenceEquals(same, baseline).ShouldBeFalse();
 
         // The reference trait itself, stated rather than implied: two equal lists are two values
-        // here. A consumer needing the other reading has FS-10 §7.1's canonical form.
-        new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx", ["Summary"], "Q3", watermark: false)
+        // here. A consumer needing the other reading has FS-10 §7.1's canonical form. Asserted for
+        // both list members, because `printRanges` arrived after the trait was stated and an
+        // `IReadOnlyList<T>` is exactly the shape whose equality a reader assumes is structural.
+        new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx", ["Summary"], "Q3", watermark: false, activeSheetIndex: null, printRanges: ranges)
+            .ShouldNotBe(baseline);
+
+        new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx", sheets, "Q3", watermark: false, activeSheetIndex: null, printRanges: [ranges[0]])
             .ShouldNotBe(baseline);
     }
 

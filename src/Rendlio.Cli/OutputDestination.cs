@@ -4,7 +4,8 @@ namespace Rendlio.Cli;
 
 /// <summary>
 /// Where FS-10 §2's <c>-o</c> puts what a conversion writes: a file for <c>pdf</c> and <c>pdfa</c>,
-/// a directory for <c>png</c> (<b>FS-10 OPEN-21</b>), or standard output for <c>-</c>.
+/// a directory for <c>png</c> and for any <c>--split-sheets</c> run (<b>FS-10 OPEN-21</b>), or
+/// standard output for <c>-</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -61,9 +62,15 @@ public static class OutputDestination
     /// </summary>
     /// <param name="destination">The <c>-o</c> value: a path, or <c>-</c> for standard output.</param>
     /// <param name="format">The run's FS-10 §2 <c>--format</c>, which decides what kind of path it is.</param>
+    /// <param name="splitSheets">
+    /// The run's FS-10 §2 <c>--split-sheets</c>. It writes one document per selected sheet, so
+    /// <c>-o</c> names a directory whatever the format — which is the same fallback
+    /// <b>OPEN-21</b> already gives <c>png</c>, reaching the PDF family for the length of this
+    /// flag.
+    /// </param>
     /// <returns>The usage error, or <see langword="null"/> when the destination is usable.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
-    public static UsageError? Refuse(string destination, OutputFormat format)
+    public static UsageError? Refuse(string destination, OutputFormat format, bool splitSheets = false)
     {
         ArgumentNullException.ThrowIfNull(destination);
 
@@ -80,10 +87,26 @@ public static class OutputDestination
                 CliGrammar.Convert);
         }
 
-        return format == OutputFormat.Png
-            ? RefuseDirectory(destination)
+        return WritesASet(format, splitSheets)
+            ? RefuseDirectory(destination, splitSheets)
             : RefuseFile(destination);
     }
+
+    /// <summary>
+    /// Whether the run writes several files, and so whether <c>-o</c> names the directory they go
+    /// into rather than one of them.
+    /// </summary>
+    /// <param name="format">The run's <c>--format</c>.</param>
+    /// <param name="splitSheets">The run's <c>--split-sheets</c>.</param>
+    /// <returns>Whether <c>-o</c> is a directory for this run.</returns>
+    /// <remarks>
+    /// Two flags and one question, asked in one place so this front and
+    /// <see cref="ConvertCommand"/>'s choice of <see cref="ConversionDestination"/> cannot answer it
+    /// differently — a pre-flight that demanded a directory and a run that then built a file
+    /// destination would refuse one set of paths and write to another.
+    /// </remarks>
+    public static bool WritesASet(OutputFormat format, bool splitSheets) =>
+        splitSheets || format == OutputFormat.Png;
 
     /// <summary>Whether an <c>-o</c> value is FS-10 §2's standard-output token.</summary>
     /// <param name="destination">The <c>-o</c> value.</param>
@@ -101,21 +124,28 @@ public static class OutputDestination
     /// failure that promoted no page. The same standing <see cref="ConversionDestination.ToDirectory"/>
     /// records from the engine's side.
     /// </remarks>
-    private static UsageError? RefuseDirectory(string destination)
+    private static UsageError? RefuseDirectory(string destination, bool splitSheets)
     {
         if (Directory.Exists(destination))
         {
             return null;
         }
 
+        // Which flag made this a directory is what the message has to name, because it is what the
+        // user would change: a `--split-sheets` run told about `--format png` would go looking for
+        // a flag it did not pass.
+        string because = splitSheets
+            ? $"'{CliGrammar.SplitSheetsOption}' writes one document per selected sheet into a "
+                + "directory"
+            : $"'{CliGrammar.FormatOption} {OutputFormat.Png.ToToken()}' writes one file per "
+                + "printed page into a directory";
+
         return new UsageError(
             File.Exists(destination)
-                ? $"'{destination}' is a file, and "
-                    + $"'{CliGrammar.FormatOption} {OutputFormat.Png.ToToken()}' writes one file per "
-                    + "printed page into a directory"
+                ? $"'{destination}' is a file, and {because}"
                 : $"no directory '{destination}' for "
-                    + $"'{CliGrammar.ShortOutputOption} {destination}'; create it, or name one that "
-                    + "exists",
+                    + $"'{CliGrammar.ShortOutputOption} {destination}', and {because}; create it, "
+                    + "or name one that exists",
             CliGrammar.Convert);
     }
 

@@ -110,6 +110,24 @@ internal sealed class DocumentOutput(string prefix) : IDisposable
     /// <summary>Where the run is told to write.</summary>
     internal string Path => System.IO.Path.Combine(_directory, "out.pdf");
 
+    /// <summary>
+    /// Where the run is told to write its FS-09 report, for a suite that reads one back.
+    /// </summary>
+    /// <remarks>
+    /// <b>Beside the directory and never inside it.</b> <see cref="ShouldBeEmpty"/> and
+    /// <see cref="ShouldBeADocument"/> both assert over the directory's whole contents — that is
+    /// what makes them able to see a leftover <c>.rendlio-partial</c> — so a report written into it
+    /// would be an extra entry both of them would have to learn to ignore, and the next thing a run
+    /// left behind would hide behind that exemption.
+    /// </remarks>
+    internal string ReportPath => _directory + ".report.json";
+
+    /// <summary>
+    /// Where the run is told to write its FS-08 canonical IR, for a suite that compares two runs'
+    /// display lists. Beside the directory, for <see cref="ReportPath"/>'s reason.
+    /// </summary>
+    internal string IrPath => _directory + ".ir.json";
+
     /// <summary>The document's bytes, read back off disk.</summary>
     internal byte[] Bytes => File.ReadAllBytes(Path);
 
@@ -142,7 +160,12 @@ internal sealed class DocumentOutput(string prefix) : IDisposable
             .ShouldBeEmpty(because);
 
     /// <inheritdoc/>
-    public void Dispose() => Directory.Delete(_directory, recursive: true);
+    public void Dispose()
+    {
+        Directory.Delete(_directory, recursive: true);
+        File.Delete(ReportPath);
+        File.Delete(IrPath);
+    }
 }
 
 /// <summary>

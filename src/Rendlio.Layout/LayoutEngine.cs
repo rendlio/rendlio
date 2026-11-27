@@ -114,18 +114,31 @@ public sealed record LayoutInputs(
 /// </para>
 /// <para>
 /// <b>Sheet selection is FS-10's.</b> §4.3: "sheet selection and order come from FS-10
-/// (<c>--sheets</c>; default: all visible worksheets in workbook order)". So the candidates are
-/// every <see cref="SheetVisibility.Visible"/> sheet of the model in workbook order — a hidden or
-/// very-hidden sheet is not considered and has no page map, while a visible chartsheet is in the
-/// selection and contributes zero pages with <c>printed=false</c> (§4.3), its honest flag being
-/// FS-01 §4.9's — and <see cref="RenderOptions.Sheets"/>, when it is not
-/// <see langword="null"/>, narrows those candidates to the names it holds. It narrows and never
-/// reorders: workbook order is the order §4.3 states, and the selection is applied by asking each
-/// candidate whether the list names it rather than by walking the list. Neither half is this
-/// stage's ruling to take. A named sheet that is hidden is still not printed — <b>FS-10
-/// OPEN-18</b>(a) — and the order the list is written in is not an order — the same row's (b).
-/// Both are documented fallbacks and both are written up on
-/// <see cref="RenderOptions.Sheets"/>.
+/// (<c>--sheets</c>, <c>--active-sheet</c>; default: all visible worksheets in workbook order)", and
+/// <c>Selected</c> is the whole of it — one ladder with three arms and never two filters in
+/// sequence. An <em>explicit</em> selection decides on its own:
+/// <see cref="RenderOptions.ActiveSheetIndex"/> selects the one sheet at that position,
+/// <see cref="RenderOptions.Sheets"/> selects the sheets it names, and neither consults
+/// <see cref="SheetVisibility"/> at all — FS-10 §2's ruling on ~~OPEN-18(a)~~ is that naming a
+/// sheet selects it whatever the workbook hides it behind. The word <em>visible</em> in §4.3
+/// qualifies the third arm, the default, where the candidates are every
+/// <see cref="SheetVisibility.Visible"/> sheet in workbook order. A chartsheet in the selection —
+/// however it got there — contributes zero pages with <c>printed=false</c> (§4.3), its honest flag
+/// being FS-01 §4.9's.
+/// </para>
+/// <para>
+/// <b>Selection is never ordering.</b> Workbook order is the order §4.3 states, and a selection is
+/// applied by asking each candidate whether it is selected rather than by walking the list — so
+/// <c>--sheets "Data,Summary"</c> and <c>--sheets "Summary,Data"</c> produce the same document.
+/// That half is FS-10 <b>OPEN-18(b)</b>, still open, and not this stage's ruling to take; it is
+/// written up on <see cref="RenderOptions.Sheets"/>.
+/// </para>
+/// <para>
+/// <b>What is printed of a selected sheet can also be FS-10's</b>, through
+/// <see cref="RenderOptions.PrintRanges"/>: <c>--range</c> replaces a sheet's own
+/// <c>_xlnm.Print_Area</c> for the run (FS-03 §4.1), and it changes no sheet's membership of the
+/// selection — a sheet with an override the selection excludes prints nothing, exactly as it would
+/// without one.
 /// </para>
 /// <para>
 /// <b>§4.2(d) is wired</b>, per sheet: a worksheet that states conditional formatting is paginated
@@ -404,18 +417,15 @@ public sealed class LayoutEngine : ILayoutEngine
         List<SheetPages> paginated = [];
         foreach (Sheet sheet in model.Sheets)
         {
-            // FS-10's default selection: visible sheets, in workbook order. A hidden sheet is not in
-            // the run at all, so it has no page map — FS-09's sheets[] lists what was considered.
-            if (sheet.Visibility != SheetVisibility.Visible)
-            {
-                continue;
-            }
-
-            // FS-10's --sheets, applied to those candidates and to nothing else — FS-10 OPEN-18(a).
-            // Exact and case-sensitive per FS-10 §2, and asked of the sheet rather than of the list
-            // so that §4.3's workbook order survives a selection written in any order, which is the
-            // same row's (b) and not a ruling this line is free to take.
-            if (options.Sheets is { } selection && !selection.Contains(sheet.Name, StringComparer.Ordinal))
+            // §4.3's selection, as one ladder with three arms and never two filters in a row. An
+            // EXPLICIT selection — a name given to --sheets, or the sheet --active-sheet resolved —
+            // decides on its own and the visibility test is not applied to it at all: FS-10 §2's
+            // ruling on OPEN-18(a) is that naming a sheet selects it whatever the workbook's @state
+            // says. The DEFAULT selection is the one the word "visible" in §4.3 qualifies. Written
+            // as one ladder because the earlier shape — visibility first, then the name filter —
+            // could not express that at all, and because "a hidden sheet is skipped" and "a named
+            // sheet is printed" are two answers to one question rather than two questions.
+            if (!Selected(sheet, options))
             {
                 continue;
             }
@@ -439,7 +449,13 @@ public sealed class LayoutEngine : ILayoutEngine
                 report,
                 pageBudget,
                 gridBudget,
-                autoHeightCells);
+                autoHeightCells,
+
+                // FS-10 §2's --range, for the sheets it names and no others. By name and last
+                // because this parameter is optional: SheetPaginator.Paginate is reached from a
+                // dozen test call sites that state no override, and a run with no --range is
+                // exactly that state.
+                printRanges: options.PrintRanges);
 
             // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
             // exists — including for a worksheet that prints none, which asked all the same, so it is
@@ -454,6 +470,46 @@ public sealed class LayoutEngine : ILayoutEngine
         }
 
         return paginated;
+    }
+
+    /// <summary>
+    /// FS-03 §4.3's selection, over one sheet: whether this run prints it at all.
+    /// </summary>
+    /// <param name="sheet">The candidate, walked in workbook order.</param>
+    /// <param name="options">The run's options, carrying FS-10 §2's two selection flags.</param>
+    /// <returns>Whether the sheet is in the run.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Three arms, in FS-10 §2's own precedence — which is that there is none.</b> The two flags
+    /// cannot both be set: <b>FS-10</b> §2 refuses that command line (<b>FS-10 OPEN-24</b>) and
+    /// <see cref="RenderOptions"/>' constructor refuses the pair for a caller that skipped the
+    /// check, so the order the two are tested in here is unobservable and the ladder is a
+    /// convenience rather than a rule.
+    /// </para>
+    /// <para>
+    /// <b>Asked of the sheet, never of the list.</b> The walk is over the workbook and each
+    /// candidate is asked whether the selection names it, so §4.3's workbook order survives a
+    /// selection written in any order — FS-10 <b>OPEN-18(b)</b>, the half that is still open, and
+    /// not a ruling this method is free to take. Matching is ordinal, which is §2's "exact,
+    /// case-sensitive" and not a case-folding rule invented here.
+    /// </para>
+    /// </remarks>
+    private static bool Selected(Sheet sheet, RenderOptions options)
+    {
+        if (options.ActiveSheetIndex is { } active)
+        {
+            return sheet.Index == active;
+        }
+
+        if (options.Sheets is { } selection)
+        {
+            return selection.Contains(sheet.Name, StringComparer.Ordinal);
+        }
+
+        // §4.3's default, and the one arm the word "visible" qualifies. A hidden sheet is not in the
+        // run at all, so it has no page map — FS-09's sheets[] still lists it, with `printed: false`
+        // and `hidden: true`, which is what says why.
+        return sheet.Visibility == SheetVisibility.Visible;
     }
 
     /// <summary>§4.2(d)'s seam for one sheet: FS-04's evaluation where the sheet states rules, the fixed point where it states none.</summary>

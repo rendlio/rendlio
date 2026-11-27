@@ -399,6 +399,7 @@ public sealed class CanonicalOptionsTests
     {
         ResourceLimits defaults = ResourceLimits.Defaults;
 
+        yield return (CanonicalOptions.ActiveSheetKey, new ConvertOptions { ActiveSheet = true }, defaults);
         yield return (CanonicalOptions.CultureKey, new ConvertOptions { Culture = "de-DE" }, defaults);
         yield return (CanonicalOptions.DeterministicKey, new ConvertOptions { Deterministic = true }, defaults);
         yield return (CanonicalOptions.DpiKey, new ConvertOptions { Dpi = 200 }, defaults);
@@ -417,8 +418,13 @@ public sealed class CanonicalOptionsTests
             CanonicalOptions.ReferenceDateKey,
             new ConvertOptions { ReferenceDate = new DateOnly(2026, 8, 19) },
             defaults);
+        yield return (
+            CanonicalOptions.RangesKey,
+            new ConvertOptions { Ranges = ["Summary!A1:H40", "Data!A1:D200"] },
+            defaults);
         yield return (CanonicalOptions.SandboxKey, new ConvertOptions { Sandbox = true }, defaults);
         yield return (CanonicalOptions.SheetsKey, new ConvertOptions { Sheets = ["Summary", "Data"] }, defaults);
+        yield return (CanonicalOptions.SplitSheetsKey, new ConvertOptions { SplitSheets = true }, defaults);
         yield return (CanonicalOptions.TitleKey, new ConvertOptions { Title = "Quarterly review" }, defaults);
         yield return (CanonicalOptions.UseSystemFontsKey, new ConvertOptions { UseSystemFonts = true }, defaults);
 

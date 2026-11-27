@@ -142,15 +142,25 @@ public sealed class CliGrammarContractTests
     }
 
     [Fact]
-    public void The_repeatable_row_is_the_one_FS10_section_2_marks_repeatable()
+    public void Every_repeatable_row_is_one_FS10_section_2_marks_repeatable()
     {
         string[] repeatable =
             [.. CliGrammar.ConvertOptionTable.Where(static o => o.Repeatable).Select(static o => o.Name)];
 
-        repeatable.ShouldBe(["--fonts-dir"]);
-        Fs10OptionRows()
-            .First(row => FirstCellOptions(row).Contains("--fonts-dir", StringComparer.Ordinal))
-            .ShouldContain("repeatable");
+        // In §2's own table order, which is this table's: --range is a selection row and sits with
+        // --sheets, --fonts-dir is a font row and sits later. Two of them now, and the assertion is
+        // the whole set rather than a membership check — a row that quietly gained Repeatable would
+        // change how a repeated occurrence is read (TryReadRow keeps the last, TryReadDirectories
+        // and TryReadRanges keep them all), and FS-10 OPEN-5 has not settled what a repeat means
+        // for any row §2 does not mark.
+        repeatable.ShouldBe(["--range", "--fonts-dir"]);
+
+        foreach (string option in repeatable)
+        {
+            Fs10OptionRows()
+                .First(row => FirstCellOptions(row).Contains(option, StringComparer.Ordinal))
+                .ShouldContain("repeatable", Case.Sensitive, option);
+        }
     }
 
     [Fact]

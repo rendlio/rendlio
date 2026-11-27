@@ -78,17 +78,20 @@ public sealed partial class CliOptionsEchoFixtureTests
     /// <c>null</c> — read off the section and typed out, exactly as §7.1's own worked example is.
     /// </para>
     /// <para>
-    /// Three of the values are here because nothing else in this repo pins them end to end. The
+    /// Four of the values are here because nothing else in this repo pins them end to end. The
     /// ampersand in a sheet name arrives escaped, which is §7.1 rule 2's set — "the JSON minimum,
     /// the HTML-sensitive characters the playground's renderer needs escaped" — reaching the report
-    /// rather than an unasserted framework default; <c>maxMemoryBytes</c> is a byte count
-    /// where the flag would have been megabytes; and <c>licenseMode</c> is <c>"evaluation"</c>,
-    /// which is FS-15 §4 item 5's outcome and the value §7.1's own worked example carries.
+    /// rather than an unasserted framework default, and it is escaped in <c>ranges</c> as well,
+    /// where the same name arrives through a different flag; <c>maxMemoryBytes</c> is a byte count
+    /// where the flag would have been megabytes; and
+    /// <c>ranges</c> is the one row echoed AS TYPED rather than re-rendered from what it denotes —
+    /// two occurrences in the order given, one absolute and one relative, which is what FS-03
+    /// §4.1's reading of a union's order costs and what a normalising echo would destroy.
     /// </para>
     /// </remarks>
     private const string ExpectedEcho =
         """
-        {"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","licenseMode":"evaluation","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":["Summary","Q\u0026A"],"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
+        {"activeSheet":false,"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","licenseMode":"evaluation","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
         """;
 
     // ---- row 1: the recognised-name set is FS-10 §7's, both ways -----------------------------
@@ -1286,6 +1289,15 @@ public sealed partial class CliOptionsEchoFixtureTests
         "--format", "pdfa",
         "--pages", "1-2,4",
         "--sheets", "Summary,Q&A",
+
+        // Two occurrences, because `ranges` is the one row of §7.1 echoed AS TYPED and IN ORDER —
+        // FS-03 §4.1 reads a union's order — so a single occurrence could not tell an echo that
+        // preserves the order from one that happens to have nothing to reorder. They also carry
+        // both spellings §4.6's grammar admits, absolute and relative, which a normalising echo
+        // would collapse, and the second re-uses the ampersand sheet name so that §7.1 rule 2's
+        // escape set is pinned on a second row rather than on one.
+        CliGrammar.RangeOption, "Summary!$A$1:$H$40",
+        CliGrammar.RangeOption, "Q&A!A1:D200",
         "--dpi", "200",
         "--png-pattern", "p{page}.png",
         "--title", "Quarterly report",

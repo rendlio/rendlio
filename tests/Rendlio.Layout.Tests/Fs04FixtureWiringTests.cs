@@ -41,6 +41,15 @@ public sealed class Fs04FixtureWiringTests
         "src/Rendlio.Layout/CfDomain.cs",
         "src/Rendlio.Layout/ManualBreaks.cs",
         "tests/Rendlio.Layout.Tests/ManualBreaksTests.cs",
+
+        // The third module to land on this number, and the third coincidence of the same
+        // kind: FS-10 has an OPEN row of that number too — "--active-sheet and --sheets are
+        // two selections" (RE-1152) — which these three files cite where they implement,
+        // document and perturb the refusal. Each names FS-10 beside the citation, so a reader
+        // is not sent to FS-04's table by any of them.
+        "src/Rendlio.Layout/LayoutEngine.cs",
+        "src/Rendlio.Layout/RenderOptions.cs",
+        "tests/Rendlio.Layout.Tests/LayoutSeamRecordTests.cs",
     ];
 
     [Theory]

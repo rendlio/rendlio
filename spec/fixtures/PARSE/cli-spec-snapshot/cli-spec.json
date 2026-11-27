@@ -197,6 +197,39 @@
           "description": "sheet filter by name, exact and case-sensitive; default is every sheet with print content"
         },
         {
+          "long": "--active-sheet",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": "off",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "print only the workbook's active sheet; cannot be combined with --sheets"
+        },
+        {
+          "long": "--range",
+          "short": null,
+          "valueHint": "value",
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "milestone": "M1",
+          "description": "override a sheet's print area for this run, e.g. \"Summary!A1:H40\"; repeatable"
+        },
+        {
+          "long": "--split-sheets",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": "off",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "write one document per selected sheet; -o names the directory they go into"
+        },
+        {
           "long": "--dpi",
           "short": null,
           "valueHint": "n",
@@ -389,6 +422,18 @@
         {
           "command": "rendlio sheets convert big.xlsx -o pages/ --format png --dpi 200 --png-pattern \"p{page}.png\"",
           "description": "one PNG per page at 200 dpi, named by the pattern"
+        },
+        {
+          "command": "rendlio sheets convert book.xlsx -o out/ --split-sheets",
+          "description": "one document per selected sheet, written into the directory -o names"
+        },
+        {
+          "command": "rendlio sheets convert book.xlsx -o active.pdf --active-sheet",
+          "description": "only the sheet the workbook's activeTab names, as Excel's Save-as-PDF dialog defaults to"
+        },
+        {
+          "command": "rendlio sheets convert book.xlsx -o report.pdf --range \"Summary!A1:H40\" --range \"Data!A1:D200\"",
+          "description": "print areas for this run only, overriding what the sheets declare"
         },
         {
           "command": "docker run ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf",

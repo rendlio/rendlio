@@ -54,7 +54,9 @@
         "properties": {
           "name": { "type": "string" },
           "index": { "type": "integer", "minimum": 0 },
-          "printed": { "type": "boolean" }
+          "printed": { "type": "boolean" },
+          "hidden": { "type": "boolean" },
+          "output": { "type": ["string", "null"] }
         }
       }
     },

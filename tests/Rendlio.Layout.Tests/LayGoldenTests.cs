@@ -55,7 +55,7 @@ public sealed partial class LayGoldenTests
     /// <b>OPEN-3</b>, so a <em>golden</em> that encodes a row §3.2 grew is re-baselined on the day
     /// that row closes — for a reason that has nothing to do with the section the fixture exists
     /// for. Which fixtures are in that position is therefore worth knowing, and it is exactly the
-    /// kind of claim that rots: it is a property of 39 directories, held by no declaration, that
+    /// kind of claim that rots: it is a property of 43 directories, held by no declaration, that
     /// changes whenever a workbook gains a wrapped cell or a larger font in a row with no `@ht`.
     /// FS-03's Fixtures section carried it as prose and the prose was <em>wrong</em> — it said none
     /// of them did — which is what this fact exists to have caught.

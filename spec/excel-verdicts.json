@@ -338,6 +338,30 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/cli-active-sheet/input.xlsx",
+      "sha256": "f6a373f8824baf1c4c3d53f0647f1d0cc462256c891c3fb5b8e08635379b1052",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/cli-active-sheet/README.md §\"Excel verdict\" — the FS-10 §2 --active-sheet workbook: three worksheets of inline strings under a bookViews/workbookView whose @activeTab is 1. Nothing in it is meant to be refused; a workbook view naming a sheet other than the first is what Excel itself writes for any workbook left on its second tab. Hand-authored by SheetExportFixtures in tests/Rendlio.Cli.Tests, with bookViews before sheets as CT_Workbook's sequence requires. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/cli-range-override/input.xlsx",
+      "sha256": "202233aa13edb053b1fb64bfc32f845f603081c8c4b6430cc257cba2af03c9b9",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/cli-range-override/README.md §\"Excel verdict\" — the FS-10 §2 --range workbook: two worksheets of inline strings, the first carrying a sheet-scoped _xlnm.Print_Area of Data!$A$1:$B$2 over a grid that runs to D6. Nothing in it is meant to be refused; the print area is an ordinary FS-01 §4.6 built-in bound by @localSheetId. Hand-authored by SheetExportFixtures in tests/Rendlio.Cli.Tests, with definedNames after sheets as CT_Workbook's sequence requires. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/cli-split-sheets/input.xlsx",
+      "sha256": "c57ff0e3ca0b13b9f46e4ec5f036aa9c31f3834396ee3fa4eb6946a15c6a832d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/cli-split-sheets/README.md §\"The input is a copy, on purpose\" — a byte-for-byte copy of spec/fixtures/LAY/paper-orientation/input.xlsx, which is why the two rows carry the same sha256; this row is its own probe of those bytes rather than a transcription of the other's. The fixture's subject is a command line over a workbook that paginates to four sheets, and paper-orientation is the multi-sheet fixture in this tree that does. SheetExportFixtureRegeneration.The_split_fixture_is_the_byte_for_byte_copy_its_ledger_row_says_it_is compares the two files, so regenerating either one reds a named test rather than letting the shared hash go stale. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/col-default-base/input.xlsx",
       "sha256": "af1f29ee24d7d86c01c1e346a22e266b24fbc23baf9fd3e4d8c4532651216920",
       "verdict": "opens",
@@ -431,6 +455,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/hf-variants/README.md §\"Excel verdict\" — the FS-03 §11.3 workbook: three A4 portrait sheets, one column, $-anchored _xlnm.Print_Areas of 100, 60 and 60 rows; headerFooter differentFirst=1 differentOddEven=1 with five of the six section strings on the first sheet, differentOddEven=1 with pageSetup firstPageNumber=10 useFirstPageNumber=1 on the second, a plain oddHeader on the third. Nothing in it is meant to be refused; every element sits in CT_Worksheet's sequence. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/hidden-sheet-selection/input.xlsx",
+      "sha256": "03533ab08b96b1971c0e3b20a7bd5e084c8d3348d246d5c15a09cd79d37efbc6",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/hidden-sheet-selection/README.md §\"Excel verdict\" — the FS-10 §2 sheet-selection workbook: four worksheets of inline strings, two of them carrying sheet/@state (hidden, veryHidden). Nothing in it is meant to be refused; a hidden sheet is an ordinary sheet and @state is ST_SheetState's own vocabulary. Hand-authored by SheetExportFixtures in tests/Rendlio.Cli.Tests, in CT_Workbook and CT_Worksheet sequence. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

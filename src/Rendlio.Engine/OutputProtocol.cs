@@ -226,10 +226,22 @@ public static class OutputProtocol
 
         // A failed run wrote no document, so it reports no pages — §10.3 leaves nothing behind
         // that a page count could describe.
+        //
+        // Its timings are the pre-run envelope's zeroes, EXCEPT where the refusal itself carries
+        // what the run measured before taking it. FS-10 §2's zero-selection refusal is the one that
+        // does: it is taken after LAYOUT, so `parseMs` and `layoutMs` are facts about the run and
+        // zeroes there would be a report claiming a pagination took no time. Read off the refusal
+        // rather than measured here, because this method has no governor of its own and the
+        // pipeline is where the stage boundaries are.
         CompatibilityReport report = builder.Build(
             failure is null
                 ? sealedEnvelope with { Terminal = terminal }
-                : envelope with { Terminal = terminal, PageCount = 0 });
+                : envelope with
+                {
+                    Terminal = terminal,
+                    PageCount = 0,
+                    Timings = (failure as ConversionRefusedException)?.Measured ?? envelope.Timings,
+                });
 
         emitReport(report);
 

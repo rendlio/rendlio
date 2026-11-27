@@ -33,9 +33,10 @@ public sealed class LayoutEngineTests
     internal const uint EvaluationWatermarkFillRgba = 0xC800004Du;
 
     /// <summary>
-    /// FS-10's OPEN-18 row — the two things <c>--sheets</c> does that no section states, and the
-    /// fallbacks this front ships for them: <b>(a)</b> a sheet named while hidden is still not
-    /// printed, and <b>(b)</b> the order the names are written in is not an order.
+    /// FS-10's OPEN-18 row — the two things <c>--sheets</c> did that no section stated. <b>(a)</b> is
+    /// now ruled (RE-1152): a sheet named while hidden <em>is</em> printed, and the row records the
+    /// closure. <b>(b)</b> is still open and still ships as "the order the names are written in is
+    /// not an order".
     /// </summary>
     /// <remarks>
     /// Sliced here rather than once per class that reads it, because the two halves are pinned from
@@ -275,17 +276,18 @@ public sealed class LayoutEngineTests
     }
 
     [Fact]
-    public void A_hidden_sheet_named_in_the_selection_is_still_not_printed()
+    public void A_hidden_sheet_named_in_the_selection_is_printed()
     {
-        // FS-10 OPEN-18's documented fallback, and the case no FS states: §4.3 defaults the
-        // selection to "all VISIBLE worksheets" and FS-10 §2 says only "sheet filter by name", so a
-        // hidden sheet named explicitly could as easily be read as selected. It is not — the filter
-        // narrows the visible candidates and nothing else — which keeps a filtered run's output a
-        // subset of the unfiltered run's and gives the flag one job rather than two.
+        // FS-10 §2's ruling on OPEN-18(a), which reversed this module's earlier fallback (RE-1152).
+        // §4.3's word "visible" qualifies the DEFAULT selection; a name given to --sheets selects
+        // its sheet whatever the workbook's @state says, because naming a sheet is how a user asks
+        // for that one sheet. The flag still changes one thing and not two — it replaces the
+        // selection, it does not un-hide the workbook — which is what the row below is for.
         //
-        // No warning goes with it: FS-03's W3xxx table has no row for a selection outcome, and
-        // FS-00 §15 rule 2 makes inventing one an FS change rather than an implementation choice.
-        // So the assertion below is that the run is silent as well as short.
+        // No warning goes with it: §2 now states the rule, so nothing is approximated, and FS-03's
+        // W3xxx table has no row for a selection outcome anyway (FS-00 §15 rule 2). So the run is
+        // silent as well as complete, and the fact is published through FS-09 §2's
+        // sheets[].hidden instead.
         WorkbookModel model = Model(
             Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Shown", index: 0),
             Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Hidden", index: 1) with { Visibility = SheetVisibility.Hidden },
@@ -295,15 +297,68 @@ public sealed class LayoutEngineTests
         using var text = TextStage.Create(builder);
         LayoutResult result = new LayoutEngine(Inputs(text)).Layout(model, Selecting("Hidden", "VeryHidden", "Shown"), builder);
 
-        result.PageMaps.ShouldBe([new SheetPageMap(0, "Shown", Printed: true, PageCount: 1)]);
-        result.Ir.Pages.ShouldHaveSingleItem();
+        result.PageMaps.ShouldBe(
+        [
+            new SheetPageMap(0, "Shown", Printed: true, PageCount: 1),
+            new SheetPageMap(1, "Hidden", Printed: true, PageCount: 1),
+            new SheetPageMap(2, "VeryHidden", Printed: true, PageCount: 1),
+        ]);
+
+        result.Ir.Pages.Count.ShouldBe(3);
         LayoutReport.Seal(builder).Warnings.Select(static warning => warning.Code)
             .ShouldBe([TextWarnings.MetricCompatibleSubstitution]);
 
-        // And the row that makes the paragraph above a documented fallback rather than a choice
-        // this repo made quietly. It is cited from RenderOptions.Sheets and from LayoutEngine's own
-        // selection comment; this is the assertion that the row is still there and still this one.
-        Fs10OpenRow18.ShouldContain("naming a hidden or very-hidden sheet is unstated");
+        // The workbook order survives the selection's order, which is the row's other half and is
+        // still open: the list selects and never orders (OPEN-18(b)). "Hidden" was named first and
+        // is second in the result, because the walk is over the workbook.
+        Fs10OpenRow18.ShouldContain("Whether the order the names are written in is an order");
+    }
+
+    [Fact]
+    public void A_hidden_sheet_the_selection_does_not_name_is_still_not_printed()
+    {
+        // The control for the row above, and the half of the ruling that did NOT move: the flag
+        // selects, it does not un-hide. Without this, "a named hidden sheet prints" would also be
+        // satisfied by an implementation that stopped reading @state altogether.
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Shown", index: 0),
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Hidden", index: 1) with { Visibility = SheetVisibility.Hidden });
+
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
+        LayoutResult result = new LayoutEngine(Inputs(text)).Layout(model, Selecting("Shown"), builder);
+
+        result.PageMaps.ShouldBe([new SheetPageMap(0, "Shown", Printed: true, PageCount: 1)]);
+        result.Ir.Pages.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void The_default_selection_still_skips_a_hidden_sheet()
+    {
+        // And the other control: §4.3's default is unchanged by the ruling, which is the whole of
+        // what keeps "visible" in that clause true.
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Shown", index: 0),
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Hidden", index: 1) with { Visibility = SheetVisibility.Hidden },
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "VeryHidden", index: 2) with { Visibility = SheetVisibility.VeryHidden });
+
+        Layout(model).PageMaps.ShouldBe([new SheetPageMap(0, "Shown", Printed: true, PageCount: 1)]);
+    }
+
+    [Fact]
+    public void Active_sheet_selects_by_index_and_ignores_visibility_the_same_way()
+    {
+        // FS-10 §2's --active-sheet, as LAYOUT sees it: an index rather than a name, and explicit in
+        // exactly the sense --sheets is. One reading for both flags, so a user cannot discover that
+        // naming a sheet and pointing at it behave differently.
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Shown", index: 0),
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Hidden", index: 1) with { Visibility = SheetVisibility.Hidden });
+
+        LayoutResult result = Layout(model, ActiveSheet(1));
+
+        result.PageMaps.ShouldBe([new SheetPageMap(1, "Hidden", Printed: true, PageCount: 1)]);
+        result.Ir.Pages.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -565,6 +620,16 @@ public sealed class LayoutEngineTests
         LayoutEngineRun.Options.Culture,
         LayoutEngineRun.Options.InputFileName,
         sheets);
+
+    /// <summary>The standing options with FS-10's <c>--active-sheet</c> already resolved.</summary>
+    /// <param name="index">The sheet <c>@activeTab</c> named.</param>
+    /// <returns>The options.</returns>
+    private static RenderOptions ActiveSheet(int index) => new(
+        LayoutEngineRun.Options.Deterministic,
+        LayoutEngineRun.Options.ReferenceDateTime,
+        LayoutEngineRun.Options.Culture,
+        LayoutEngineRun.Options.InputFileName,
+        activeSheetIndex: index);
 
     /// <summary>The standing options with FS-10's <c>--title</c>.</summary>
     /// <param name="title">The requested document title.</param>

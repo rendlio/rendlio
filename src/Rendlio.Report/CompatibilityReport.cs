@@ -25,8 +25,49 @@ public sealed record InputInfo(string Sha256, long SizeBytes, string? FileName);
 /// <summary>One sheet of the workbook and whether it contributed pages (FS-09 §2).</summary>
 /// <param name="Name">Sheet name as stored in the workbook.</param>
 /// <param name="Index">Zero-based sheet index.</param>
-/// <param name="Printed">False when the sheet is hidden or wholly outside the print area.</param>
-public sealed record SheetEntry(string Name, int Index, bool Printed);
+/// <param name="Printed">False when the sheet contributed no page — hidden and not selected, wholly outside the print area, or a kind that prints none.</param>
+/// <remarks>
+/// <para>
+/// <b><see cref="Printed"/> and <see cref="Hidden"/> are independent, and that is the point of
+/// having both.</b> FS-10 §2 makes a name given to <c>--sheets</c> select its sheet whatever the
+/// workbook's <c>@state</c> says, so <c>hidden: true, printed: true</c> is a shape a reader has to
+/// be able to see — it is exactly the run that asked for a hidden sheet by name and got it. The
+/// pair is what makes that ruling observable from a report, which is why FS-09 §2 states
+/// <see cref="Hidden"/> for every row rather than only for the hidden ones.
+/// </para>
+/// <para>
+/// <b>The two new members are <c>init</c> properties and not positional parameters</b>, so every
+/// existing three-argument construction still compiles and reads <see cref="Hidden"/> as
+/// <see langword="false"/> and <see cref="Output"/> as <see langword="null"/> — which is the
+/// truthful value for a visible sheet in a run that wrote one document. FS-14 §7 rule 3's reason
+/// for preferring <c>init</c> members on a published record, applied to a record that already had
+/// three positional ones.
+/// </para>
+/// </remarks>
+public sealed record SheetEntry(string Name, int Index, bool Printed)
+{
+    /// <summary>
+    /// Whether the workbook hides the sheet — <c>@state</c> of <c>hidden</c> or <c>veryHidden</c>
+    /// (FS-01 §4.1). FS-09 §2 does not distinguish the two, because nothing downstream of FS-10 §2
+    /// does.
+    /// </summary>
+    public bool Hidden { get; init; }
+
+    /// <summary>
+    /// The document this sheet's pages were written as, relative to the <c>-o</c> destination, or
+    /// <see langword="null"/> when the sheet has no document of its own.
+    /// </summary>
+    /// <remarks>
+    /// A file <em>name</em> and never a path: FS-09 §2 makes two runs into two different
+    /// directories diff to nothing here, which is the same reason FS-10 §7.1 class 1 keeps the
+    /// output out of the options echo. <see langword="null"/> for every run that writes one
+    /// document for the whole workbook — <c>-o</c> already names it and it is not a per-sheet fact
+    /// — and <see langword="null"/> under <c>--format png</c>, whose files are named per page by
+    /// FS-07 §10.4 rather than per sheet. So it is non-null exactly under
+    /// <c>--split-sheets</c> with a PDF-family format.
+    /// </remarks>
+    public string? Output { get; init; }
+}
 
 /// <summary>One aggregated feature outcome (FS-09 §2, §6).</summary>
 /// <param name="Id">A registered feature id — see <see cref="Features"/>.</param>
@@ -158,5 +199,12 @@ public sealed record CompatibilityReport(
     /// The schema version this type writes. Additive optional fields bump the minor part;
     /// anything else bumps major and takes a new <c>$id</c> URL (FS-09 §2).
     /// </summary>
-    public const string SchemaVersion = "1.0";
+    /// <remarks>
+    /// <c>1.1</c> since RE-1152, which added <see cref="SheetEntry.Hidden"/> and
+    /// <see cref="SheetEntry.Output"/> — the first exercise of that rule. Both are additive and
+    /// optional (<c>schemas/compat-report.v1.schema.json</c> leaves them out of the row's
+    /// <c>required</c> list), so the <c>$id</c> URL is unchanged and a v1.0 consumer reading one of
+    /// these reports loses nothing it knew about.
+    /// </remarks>
+    public const string SchemaVersion = "1.1";
 }

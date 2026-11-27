@@ -9,13 +9,13 @@ Every conversion (and every `diagnose`) emits one JSON report answering: *what w
 
 ## 2. Schema
 
-Published at `https://rendlio.com/schemas/compat-report/v1.json`; the machine schema lives in-repo at `schemas/compat-report.v1.schema.json` and is the single source of truth (docs page is generated from it). `schemaVersion` is semver: additive optional fields bump minor; anything else bumps major (new $id URL). v1.0 frozen at M1.
+Published at `https://rendlio.com/schemas/compat-report/v1.json`; the machine schema lives in-repo at `schemas/compat-report.v1.schema.json` and is the single source of truth (docs page is generated from it). `schemaVersion` is semver: additive optional fields bump minor; anything else bumps major (new $id URL). v1.0 frozen at M1; **v1.1** adds `sheets[].hidden` and `sheets[].output` (RE-1152) and is the first exercise of that rule — both are additive and optional, so a v1.0 consumer reading a v1.1 report loses nothing it knew about.
 
 Top-level shape (all fields required unless marked `?`):
 
 ```jsonc
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "engine": { "name": "Rendlio Sheets", "version": "0.3.1", "releaseDate": "2026-10-01" },
   "input":  { "sha256": "…64 hex…", "sizeBytes": 183422, "fileName": "invoice.xlsx" }, // fileName? omitted for stdin
   "options": { /* canonicalized effective options — exact echo of FS-10 flag values incl. defaults */ },
@@ -26,8 +26,8 @@ Top-level shape (all fields required unless marked `?`):
   },
   "pages": { "count": 7 },                 // 0 for diagnose / failures
   "sheets": [
-    { "name": "Summary", "index": 0, "printed": true },
-    { "name": "Data",    "index": 1, "printed": false }   // outside print area / hidden
+    { "name": "Summary", "index": 0, "printed": true,  "hidden": false, "output": "book-00-Summary.pdf" },
+    { "name": "Data",    "index": 1, "printed": false, "hidden": true,  "output": null }   // outside print area / hidden
   ],
   "features": [
     {
@@ -63,6 +63,8 @@ Top-level shape (all fields required unless marked `?`):
   "timings": { "parseMs": 41, "layoutMs": 118, "renderMs": 96, "totalMs": 262 }
 }
 ```
+
+`sheets[]` carries one row per sheet the run **considered**, in workbook order, and three facts about each. `printed` is whether it contributed at least one page. `hidden` is whether the workbook hides it — `@state` of `hidden` or `veryHidden`, which the schema does not distinguish because nothing downstream of FS-10 §2 does. It is stated for every sheet and not only for the hidden ones, because the field exists to make FS-10 §2's ruling observable: a `--sheets` selection prints a sheet it names whatever its `@state`, so a row with `hidden: true` **and** `printed: true` is the shape a reader has to be able to see, and a field present only when true would read as a missing one. `output` names the document this sheet's pages were written as, **relative to the `-o` destination** and never as a path — a report is diffable between two runs into different directories, and FS-10 §7.1 class 1's reason for keeping the output out of the options echo reaches the report's payload for the same distance. It is `null` for every run that writes one document for the whole workbook, because the one document is not a per-sheet fact and `-o` already names it; it is `null` under `--format png` as well, whose files are named per *page* by FS-07 §10.4 rather than per sheet. So it is non-null exactly under `--split-sheets` with a PDF-family format, which is the mode it was added for.
 
 Location object: `{ "sheet": string?, "ref": string?, "objectId": string? }` — `ref` is an A1 cell or range (`"B7"`, `"A1:C30"`); `objectId` is the drawing/chart part-relative id. At least one field non-null.
 
