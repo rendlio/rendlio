@@ -341,9 +341,51 @@ earlier than the second:
      depends on swap day having happened, because the product image is built from the real CLI by
      construction.
 
+## The images this lane publishes
+
+Internal images are named after the app (FS-16 §1, FS-00 §2) — the product image is the only one
+named after the product — and **GHCR is the registry of record** (FS-00 §2); nothing here may push
+to Docker Hub. Every build context is the repository ROOT, because central package management puts
+the pins in the root `Directory.Packages.props` and the SDK in the root `global.json`, and each of
+these Dockerfiles keeps its own `<dockerfile>.dockerignore` beside it so the lane's ignore rules
+stay in the lane's tree.
+
+| Image | Dockerfile | Published by | Tags |
+|---|---|---|---|
+| `ghcr.io/rendlio/converter-worker` | `apps/converter-worker/Dockerfile` | `apps-publish.yml`, job `worker-image` | `:<sha>` always, `:latest` from `main` |
+| `ghcr.io/rendlio/playground-api` | `apps/playground-api/Dockerfile` | `apps-publish.yml`, job `playground-api-image` | `:<sha>` always, `:main` from `main` |
+| `ghcr.io/rendlio/playground-cleanup` | `apps/playground-api/jobs/playground-cleanup/Dockerfile` | `apps-publish.yml`, job `playground-cleanup-image` | `:<sha>` always, `:main` from `main` |
+| `ghcr.io/rendlio/playground-email` | `apps/playground-email/Dockerfile` | `apps-ci.yml`, job `playground-email-image` | `:<sha>` and `:main`, from `main` |
+
+Two Dockerfiles in this tree are deliberately **not** rows above. `Dockerfile.sheets` builds the
+product image `ghcr.io/rendlio/sheets`, and `release.yml` publishes it on a version tag rather than
+either lane workflow doing it. `Dockerfile.conformance` builds the CLI-conformance runner that
+`apps-publish.yml` gates the worker with; it is a local tag and is never pushed anywhere.
+
+`playground-email` publishes from the PR workflow and the other three from the publish workflow, and
+that split is history rather than a rule: `apps-ci.yml`'s header introduces its publishing job as
+the one thing sitting just inside its no-credentials line, "spelled out so it cannot be read as a
+precedent for anything else", so the API and cleanup images went to `apps-publish.yml` when they
+were armed (RE-1140). Moving the email image to join them is a separate change nobody needs yet.
+
+Three properties hold for all four, and each is asserted rather than described — `WorkerImageTests`,
+`ApiImageTests` and `JobImagePublishTests` each hold their own image's job:
+
+- **The gates run before the push.** A red smoke leaves the registry untouched, so no step in a
+  publishing job may carry `continue-on-error` and no push step may carry an `if:`.
+- **A moving tag only ever moves from `main`.** The commit sha is the immutable handle a revision
+  pins; the moving tag (`:latest` for the worker, `:main` for the two the ops repo's Bicep
+  parameters default to) is re-pointed inside the step, under a ref guard.
+- **No secret, and none is coming.** GHCR authenticates with the built-in `GITHUB_TOKEN` and the
+  `packages: write` permission. There is no cloud login in either workflow and there must not be one.
+
 ## Deploys
 
 Nothing in this repo deploys anything. `apps-ci.yml` has no `azure/login`, no secrets and no vault
 access, and it must stay that way — deploys run from `Rendlio/ops` under its own `gh-ops-main` /
 `gh-ops-pr` identities (AZURE-CI-WIRING §8), and Bicep lives in `ops`, never in the
 public-at-M2 engine repo.
+
+**Publishing an image is not deploying**, and the paragraph above is not weakened by the table
+before it: a pushed image is inert until an ops-repo resource points a revision at it. Nothing in
+either workflow reaches a subscription.

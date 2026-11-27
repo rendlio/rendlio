@@ -1,0 +1,26 @@
+# Build-context exclusions for apps/playground-api/Dockerfile.
+#
+# BuildKit prefers `<dockerfile>.dockerignore` over the context root's, which is how this lane keeps
+# its ignore rules inside its own tree while still building from the repository root (the Dockerfile
+# beside this file says why the context has to be the root).
+#
+# Everything, then the paths the build actually copies. An allow-list rather than a deny-list: the
+# context is the whole engine repo, and a deny-list would quietly start shipping whatever directory
+# somebody adds next.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!.editorconfig
+!apps/.editorconfig
+!apps/playground-api/src/Rendlio.Playground.Api
+!apps/playground-telemetry/src/Rendlio.Playground.Telemetry
+
+# Build output never belongs in an image build, and a developer's tree has it even though a fresh
+# checkout does not: obj/project.assets.json records absolute Windows paths and the host's NuGet
+# cache location, so copying one in makes `dotnet publish --no-restore` build against a graph
+# resolved somewhere else. Re-excluded after the allows above, which would otherwise re-admit them.
+apps/playground-api/src/Rendlio.Playground.Api/bin
+apps/playground-api/src/Rendlio.Playground.Api/obj
+apps/playground-telemetry/src/Rendlio.Playground.Telemetry/bin
+apps/playground-telemetry/src/Rendlio.Playground.Telemetry/obj

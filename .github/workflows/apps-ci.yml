@@ -109,8 +109,9 @@ on:
       - 'rendlio.sln'
       # playground — RealLegRosterTests and AzuriteFixtureReportTests read this file.
       - '.github/workflows/apps-ci.yml'
-      # playground — playground-samples' LaneFiles and converter-worker's WorkerImageTests read
-      # the release-time workflow that runs the sample generator.
+      # playground — playground-samples' LaneFiles and converter-worker's WorkerImageTests read the
+      # release-time sample generator and the worker image's gate ladder; ApiImageTests and
+      # JobImagePublishTests read the two jobs that publish this lane's other images (RE-1140).
       - '.github/workflows/apps-publish.yml'
       # playground — playground-samples' LaneDocumentationTests reads the apps/ review routing.
       - '.github/CODEOWNERS'
@@ -181,8 +182,9 @@ on:
       - 'rendlio.sln'
       # playground — RealLegRosterTests and AzuriteFixtureReportTests read this file.
       - '.github/workflows/apps-ci.yml'
-      # playground — playground-samples' LaneFiles and converter-worker's WorkerImageTests read
-      # the release-time workflow that runs the sample generator.
+      # playground — playground-samples' LaneFiles and converter-worker's WorkerImageTests read the
+      # release-time sample generator and the worker image's gate ladder; ApiImageTests and
+      # JobImagePublishTests read the two jobs that publish this lane's other images (RE-1140).
       - '.github/workflows/apps-publish.yml'
       # playground — playground-samples' LaneDocumentationTests reads the apps/ review routing.
       - '.github/CODEOWNERS'
