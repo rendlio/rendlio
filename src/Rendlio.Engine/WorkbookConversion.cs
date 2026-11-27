@@ -682,9 +682,22 @@ public static class WorkbookConversion
     /// <c>@activeTab</c> names no sheet of the workbook.
     /// </exception>
     /// <remarks>
-    /// <c>WorkbookModel.ActiveTab</c> is recorded verbatim, including a stale value past the end of
-    /// the sheet list, so this is where such a workbook is refused — and only for a run that asked,
-    /// which is what keeps a stale index free for every other conversion.
+    /// <para>
+    /// <c>WorkbookModel.ActiveTab</c> is recorded verbatim, including a stale value that names no
+    /// sheet, so this is where such a workbook is refused — and only for a run that asked, which is
+    /// what keeps a stale index free for every other conversion.
+    /// </para>
+    /// <para>
+    /// <b>The sheet list is asked, never indexed</b> — <see cref="Sheet.Index"/>'s own rule, and the
+    /// shape <see cref="RequireKnownSheets"/> uses one flag over. <c>@activeTab</c> is a position in
+    /// <c>workbook.xml</c>'s <c>sheets</c> element, which is what that member carries and <em>not</em>
+    /// a position in <see cref="WorkbookModel.Sheets"/>: the two differ exactly where FS-01
+    /// <b>OPEN-20</b> says they do, because a schema-invalid <c>sheet</c> element is dropped with its
+    /// position deliberately left standing. A bounds check against <c>Sheets.Count</c> would refuse a
+    /// real sheet past that gap and admit the gap itself — and the admitted one would then reach
+    /// LAYOUT, select nothing, and be refused a pagination later by the wrong sentence. This guard
+    /// and <c>LayoutEngine.Selected</c> answer one question one way.
+    /// </para>
     /// </remarks>
     private static int? ActiveSheetIndex(ConvertOptions options, WorkbookModel workbook)
     {
@@ -694,7 +707,7 @@ public static class WorkbookConversion
         }
 
         int activeTab = workbook.ActiveTab;
-        if (activeTab < 0 || activeTab >= workbook.Sheets.Count)
+        if (!workbook.Sheets.Any(sheet => sheet.Index == activeTab))
         {
             throw new ActiveSheetOutOfRangeException(activeTab, workbook.Sheets.Count);
         }
@@ -747,11 +760,21 @@ public static class WorkbookConversion
     /// <param name="measured">What the run measured before the refusal.</param>
     /// <returns>The refusal to throw.</returns>
     /// <remarks>
+    /// <para>
     /// A run that stated a selection — <c>--sheets</c> or <c>--active-sheet</c> — narrowed something
     /// to nothing, and must not be told its workbook is empty; a run that stated none has a workbook
-    /// with nothing anywhere to print, which is FS-10 <b>OPEN-19</b>'s own case. <c>--range</c> is
-    /// deliberately not in the test: it narrows no selection, and §4.6's grammar cannot produce an
-    /// override with no rectangle, so a sheet with one always prints.
+    /// with nothing anywhere to print, which is FS-10 <b>OPEN-19</b>'s own case.
+    /// </para>
+    /// <para>
+    /// <b><c>--range</c> is deliberately not in the test</b>, and the reason is what it does rather
+    /// than what it can produce: an override changes what a sheet prints, never whether it was
+    /// selected. A <c>--range</c> run's set of considered sheets is the one the workbook or the other
+    /// two flags gave it, so "this workbook has nothing to print" stays the honest sentence for a run
+    /// that stated no selection — even though an override <em>can</em> paginate to nothing, which is
+    /// FS-03 §4.1's whole-axis intersection rule (a member whose intersection with the sheet's cells
+    /// is empty yields no rectangle at all) reached through §4.6's grammar rather than through a
+    /// stored print area.
+    /// </para>
     /// </remarks>
     private static ConversionRefusedException EmptyDocument(
         ConvertOptions options,
@@ -773,15 +796,17 @@ public static class WorkbookConversion
     /// the narrowed document, whose pages have lost their position.
     /// </param>
     /// <returns><paramref name="ir"/> itself for <c>all</c>, or a copy carrying only the selected pages.</returns>
-    /// <exception cref="NoPrintableContentException">The document has no pages at all (FS-10 OPEN-19).</exception>
     /// <exception cref="PageSelectionOutOfRangeException">The selection names a page the document has not got (FS-10 OPEN-10).</exception>
     /// <remarks>
     /// <para>
-    /// <b>The zero-page case is answered before the selection is.</b> It is a fact about the
-    /// document and not about what was selected within it, so <c>--pages all</c> and <c>--pages 3</c>
-    /// on a workbook that paginates to nothing get the same sentence — the one naming the cause. The
-    /// other order would tell a user who wrote <c>--pages 3</c> that page 3 is missing from a
-    /// document that has no pages at all.
+    /// <b>The zero-page case is answered before this is called, and not here.</b> It is a fact about
+    /// the document rather than about what was selected within it — so <c>--pages all</c> and
+    /// <c>--pages 3</c> on a workbook that paginates to nothing get the same sentence, the one naming
+    /// the cause, and the other order would tell a user who wrote <c>--pages 3</c> that page 3 is
+    /// missing from a document that has no pages at all. The caller takes it at the LAYOUT boundary,
+    /// where FS-10 §2's two zero-page refusals can still carry the report they owe: <c>sheets[]</c>
+    /// for every sheet considered and the two stage timings the run measured. A second copy of the
+    /// check here could only throw without those, which is the shape §2's paragraph forbids.
     /// </para>
     /// <para>
     /// <b><c>fonts[]</c> is not narrowed with the pages, deliberately.</b> The ids on every
@@ -798,11 +823,6 @@ public static class WorkbookConversion
         ConvertOptions options,
         out IReadOnlyList<int> pageNumbers)
     {
-        if (ir.Pages.Count == 0)
-        {
-            throw new NoPrintableContentException();
-        }
-
         if (!PageSelection.TryParse(options.Pages, out PageSelection? selection, out string? error))
         {
             // Unreachable from a host that read its own options — FS-10 §2's reader refuses a

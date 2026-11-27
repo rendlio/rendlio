@@ -328,16 +328,17 @@ public sealed record RenderOptions
 
     /// <summary>
     /// FS-10's <c>--active-sheet</c>, already resolved to a sheet index: the run prints exactly the
-    /// sheet at this position in the workbook and nothing else. <see langword="null"/> — the
+    /// sheet whose <c>Sheet.Index</c> is this value and nothing else. <see langword="null"/> — the
     /// default — is "the flag was not passed", and the selection is then
     /// <see cref="Sheets"/>' or §4.3's.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>An index and not a name, although <see cref="Sheets"/> beside it is names.</b> The flag's
-    /// source is <c>WorkbookModel.ActiveTab</c> — a position in the sheet list — so resolving it to
-    /// a name here and matching that name back would go through a step that a workbook with two
-    /// sheets of one name can get wrong, for no gain.
+    /// source is <c>WorkbookModel.ActiveTab</c> — a position in <c>workbook.xml</c>'s <c>sheets</c>
+    /// element, which is what <c>Sheet.Index</c> carries — so resolving it to a name here and
+    /// matching that name back would go through a step that a workbook with two sheets of one name
+    /// can get wrong, for no gain.
     /// </para>
     /// <para>
     /// <b>Explicit, in exactly the sense <see cref="Sheets"/> is.</b> It selects its sheet whatever
@@ -348,10 +349,11 @@ public sealed record RenderOptions
     /// naming a sheet and pointing at it behave differently.
     /// </para>
     /// <para>
-    /// <b>An index past the end of the sheet list never reaches here.</b> FS-10 §2 makes that
-    /// workbook exit 3, refused against the sheet list as soon as PARSE has read one, for the same
-    /// reason and by the same route as a <c>--sheets</c> name the workbook has not got. This stage
-    /// selecting nothing would be the silent alternative.
+    /// <b>An index naming no sheet never reaches here</b> — neither one past the last sheet nor one
+    /// in the gap FS-01 <b>OPEN-20</b> leaves where a schema-invalid element was dropped. FS-10 §2
+    /// makes both that workbook exit 3, refused against the sheet list as soon as PARSE has read
+    /// one, for the same reason and by the same route as a <c>--sheets</c> name the workbook has not
+    /// got. This stage selecting nothing would be the silent alternative.
     /// </para>
     /// </remarks>
     public int? ActiveSheetIndex { get; }

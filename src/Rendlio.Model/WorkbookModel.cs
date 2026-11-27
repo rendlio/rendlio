@@ -101,9 +101,11 @@ public sealed record WorkbookModel(
     WorkbookDetections Detections)
 {
     /// <summary>
-    /// <c>bookViews/workbookView/@activeTab</c> — the position, in <see cref="Sheets"/>' own order,
-    /// of the sheet the workbook was last looking at. <c>0</c> when the attribute is absent, which
-    /// is the schema's own default.
+    /// <c>bookViews/workbookView/@activeTab</c> — the position, in <c>workbook.xml</c>'s own
+    /// <c>sheets</c> element, of the sheet the workbook was last looking at: the number
+    /// <see cref="Sheet.Index"/> carries, and not a position in <see cref="Sheets"/>, which is a
+    /// different number for a workbook with a dropped element (FS-01 OPEN-20). <c>0</c> when the
+    /// attribute is absent, which is the schema's own default.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -114,9 +116,10 @@ public sealed record WorkbookModel(
     /// whole workbook. Two Excel defaults, both real, never conflated.
     /// </para>
     /// <para>
-    /// <b>Recorded verbatim, including a value that names no sheet.</b> A stale view index past the
-    /// end of <see cref="Sheets"/> is not repaired here: the model states what the file says, and
-    /// the one flag that reads it refuses such a workbook with FS-10 §4's exit 3 rather than
+    /// <b>Recorded verbatim, including a value that names no sheet.</b> A stale view index — one
+    /// past the last sheet, or one in a dropped element's gap — is not repaired here: the model
+    /// states what the file says, and the one flag that reads it refuses such a workbook with
+    /// FS-10 §4's exit 3 rather than
     /// silently printing sheet <c>0</c> (FS-00 §3 R2). A run that never passes the flag never looks
     /// at it, so a stale index costs an ordinary conversion nothing.
     /// </para>
