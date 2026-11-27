@@ -26,7 +26,7 @@
     { "assembly": "font-profiles.Tests", "framework": "net10.0", "minimumExecuted": 162 },
     { "assembly": "gen-cultures.Tests", "framework": "net10.0", "minimumExecuted": 40 },
     { "assembly": "gen-features.Tests", "framework": "net10.0", "minimumExecuted": 123 },
-    { "assembly": "licence-gate.Tests", "framework": "net10.0", "minimumExecuted": 259 },
+    { "assembly": "licence-gate.Tests", "framework": "net10.0", "minimumExecuted": 262 },
     { "assembly": "sec-status.Tests", "framework": "net10.0", "minimumExecuted": 64 },
     { "assembly": "test-gate.Tests", "framework": "net10.0", "minimumExecuted": 89 },
     { "assembly": "zoo-sweep.Tests", "framework": "net10.0", "minimumExecuted": 49 }
