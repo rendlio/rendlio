@@ -13,6 +13,13 @@
       "weight": 400,
       "italic": false,
       "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+    },
+    {
+      "id": 1,
+      "family": "Liberation Sans",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "76d04c18ea243f426b7de1f3ad208e927008f961dc5945e5aad352d0dfde8ee8"
     }
   ],
   "images": [],
@@ -23,7 +30,7 @@
       "ops": [
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#1a2b3cff",
           "xPt": 0,
@@ -32,26 +39,26 @@
           "unicode": "שלום",
           "glyphs": [
             {
-              "gid": 0,
-              "advPt": 5.5752,
+              "gid": 1305,
+              "advPt": 8.0298,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 0,
-              "advPt": 5.5752,
+              "gid": 1292,
+              "advPt": 5.7202,
+              "dxPt": -0.1074,
+              "dyPt": 0
+            },
+            {
+              "gid": 1285,
+              "advPt": 2.8574,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 0,
-              "advPt": 5.5752,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 0,
-              "advPt": 5.5752,
+              "gid": 1293,
+              "advPt": 7.4604,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -119,38 +126,50 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#1a2b3cff",
           "xPt": 8.8516,
           "yBaselinePt": 0,
           "dir": "ltr",
-          "unicode": "שלום ",
+          "unicode": "שלום",
           "glyphs": [
             {
-              "gid": 0,
-              "advPt": 5.5752,
+              "gid": 1305,
+              "advPt": 8.0298,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 0,
-              "advPt": 5.5752,
+              "gid": 1292,
+              "advPt": 5.7202,
+              "dxPt": -0.1074,
+              "dyPt": 0
+            },
+            {
+              "gid": 1285,
+              "advPt": 2.8574,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 0,
-              "advPt": 5.5752,
+              "gid": 1293,
+              "advPt": 7.4604,
               "dxPt": 0,
               "dyPt": 0
-            },
-            {
-              "gid": 0,
-              "advPt": 5.5752,
-              "dxPt": 0,
-              "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#1a2b3cff",
+          "xPt": 32.9194,
+          "yBaselinePt": 0,
+          "dir": "ltr",
+          "unicode": " ",
+          "glyphs": [
             {
               "gid": 2,
               "advPt": 2.4868,
@@ -164,7 +183,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#1a2b3cff",
-          "xPt": 33.6392,
+          "xPt": 35.4062,
           "yBaselinePt": 0,
           "dir": "ltr",
           "unicode": "B ",
@@ -188,7 +207,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#1a2b3cff",
-          "xPt": 42.1094,
+          "xPt": 43.8765,
           "yBaselinePt": 0,
           "dir": "ltr",
           "unicode": "سلام ",
@@ -230,7 +249,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#1a2b3cff",
-          "xPt": 66.897,
+          "xPt": 68.6641,
           "yBaselinePt": 0,
           "dir": "ltr",
           "unicode": "C",

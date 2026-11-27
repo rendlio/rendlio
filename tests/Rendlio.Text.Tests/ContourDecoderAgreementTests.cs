@@ -42,8 +42,10 @@ namespace Rendlio.Text.Tests;
 /// </para>
 /// <para>
 /// <b>The control-point bound is measured, and the headroom either side of it is what makes it
-/// worth asserting.</b> Across all eight faces at <see cref="SweepSizePt"/> — every glyph, some
-/// 2.2 million coordinates — the widest parting is <b>1.7763568394002505e-15 pt</b>. The smallest
+/// worth asserting.</b> Across all the bundled faces at <see cref="SweepSizePt"/> — every glyph —
+/// the widest parting is <b>1.7763568394002505e-15 pt</b>. It was measured over the eight faces
+/// FS-06 §2 bundled at the time (RE-691, some 2.2 million coordinates) and the sweep now covers the
+/// twenty-six ADR-018 left behind it, which is three times the glyphs and the same bound. The smallest
 /// error that could mean anything is one design unit, <c>12 / 2048</c> = 5.9e-3 pt on a Carlito
 /// face, and FS-08 §6 quantises the IR to 1e-4 pt. <see cref="ControlPointBoundPt"/> sits three
 /// orders above the measured noise and nine below the smallest real error, so it admits the

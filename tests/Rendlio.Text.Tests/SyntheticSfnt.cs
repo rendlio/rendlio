@@ -792,8 +792,23 @@ internal static class SyntheticSfnt
     /// <c>fsSelection</c>, at offset 62 — bit 0 ITALIC, bit 5 BOLD, bit 6 REGULAR.
     /// </param>
     /// <param name="weightClass"><c>usWeightClass</c>, at offset 4.</param>
+    /// <param name="familyClass">
+    /// <c>sFamilyClass</c>, at offset 30 — the whole <c>int16</c>, whose HIGH byte is the IBM font
+    /// class FS-06 §1 step 5b reads. <c>0x0100</c> is Oldstyle Serifs, <c>0x0800</c> is Sans Serif;
+    /// the default 0 is "no classification", which is what every other face this class builds
+    /// states and what leaves step 5b to its name table.
+    /// </param>
+    /// <param name="panose">
+    /// The ten <c>panose</c> bytes at offset 32. All zero by default — <c>bFamilyType</c> 0 is
+    /// "any", which classifies nothing. Step 5b reads bytes 0, 1 and 3.
+    /// </param>
     /// <returns>The table bytes.</returns>
-    internal static byte[] Os2(int fsType, int fsSelection, int weightClass = 400)
+    internal static byte[] Os2(
+        int fsType,
+        int fsSelection,
+        int weightClass = 400,
+        int familyClass = 0,
+        byte[]? panose = null)
     {
         Writer os2 = new();
         os2.UInt16(4);                  // version 4
@@ -804,8 +819,16 @@ internal static class SyntheticSfnt
         os2.Pad(16);                    // the eight subscript/superscript metrics
         os2.Int16(50);                  // yStrikeoutSize
         os2.Int16(250);                 // yStrikeoutPosition
-        os2.Int16(0);                   // sFamilyClass
-        os2.Pad(10);                    // panose
+        os2.Int16(familyClass);         // sFamilyClass
+        if (panose is null)
+        {
+            os2.Pad(10);                // panose — all zero: classifies nothing
+        }
+        else
+        {
+            os2.Bytes(panose);
+        }
+
         os2.UInt32(1);                  // ulUnicodeRange1 — Basic Latin
         os2.UInt32(0);                  // ulUnicodeRange2
         os2.UInt32(0);                  // ulUnicodeRange3

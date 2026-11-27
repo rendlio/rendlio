@@ -31,9 +31,11 @@ Two rules decide what is in here.
 --------------------------------------------------------------------------------
 
 Files taken from upstream projects and committed into this repository, embedded
-in the assemblies that use them. Provenance -- upstream URL, pinned commit,
-upstream blob SHA-1 and SHA-256 -- is recorded per file in the manifest beside
-each set, and re-derivable from it.
+in the assemblies that use them. Provenance -- upstream URL, the pinned commit
+and blob SHA-1 for a file taken from a repository or the release archive and its
+SHA-256 for one taken from a published tarball, and the SHA-256 of the vendored
+file itself -- is recorded per file in the manifest beside each set, and
+re-derivable from it.
 
 1.1 Carlito (font family, four faces)
 
@@ -62,13 +64,57 @@ each set, and re-derivable from it.
                        licenses/Caladea-OFL.txt beside a built binary
                        embedded as Rendlio.Text.Assets.Licenses.Caladea-OFL.txt
 
-    The OFL requires the licence and copyright notice to travel with the font
-    software. Both texts are embedded in Rendlio.Text and are additionally
-    written to licenses/ beside every built binary, so they travel with the
-    fonts in source and in binary form alike. Neither family is renamed by this
-    engine, so Carlito's Reserved Font Name is never used on a modified face.
+1.3 Liberation Sans, Liberation Serif and Liberation Mono (twelve faces)
 
-1.3 Compact ICC Profiles -- sRGB v2 "magic" profile
+    SIL Open Font License 1.1 (OFL-1.1)
+    Digitized data copyright (c) 2010 Google Corporation with Reserved Font
+    Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc. with Reserved
+    Font Name Liberation.
+
+    Originator: Steve Matteson (Ascender Corporation), Red Hat, Inc. Supplied
+    by the Liberation Fonts project.
+    Record: docs/adr/018-bundled-metric-substitutes.md,
+            src/Rendlio.Text/Assets/manifest.json
+    Full licence text: src/Rendlio.Text/Assets/Licenses/Liberation-OFL.txt
+                       licenses/Liberation-OFL.txt beside a built binary
+                       embedded as
+                       Rendlio.Text.Assets.Licenses.Liberation-OFL.txt
+
+1.4 Selawik (two faces)
+
+    SIL Open Font License 1.1 (OFL-1.1)
+    Copyright 2015, Microsoft Corporation (www.microsoft.com), with Reserved
+    Font Name Selawik. All Rights Reserved. Selawik is a trademark of Microsoft
+    Corporation in the United States and/or other countries.
+
+    Originator: Aaron Bell. Supplied by Microsoft Corporation.
+    Record: docs/adr/018-bundled-metric-substitutes.md,
+            src/Rendlio.Text/Assets/manifest.json
+    Full licence text: src/Rendlio.Text/Assets/Licenses/Selawik-OFL.txt
+                       licenses/Selawik-OFL.txt beside a built binary
+                       embedded as Rendlio.Text.Assets.Licenses.Selawik-OFL.txt
+
+1.5 Gelasio (font family, four faces)
+
+    SIL Open Font License 1.1 (OFL-1.1)
+    Copyright 2022 The Gelasio Project Authors
+    (https://github.com/SorkinType/Gelasio)
+
+    Originator: Eben Sorkin. Supplied by Sorkin Type.
+    Record: docs/adr/018-bundled-metric-substitutes.md,
+            src/Rendlio.Text/Assets/manifest.json
+    Full licence text: src/Rendlio.Text/Assets/Licenses/Gelasio-OFL.txt
+                       licenses/Gelasio-OFL.txt beside a built binary
+                       embedded as Rendlio.Text.Assets.Licenses.Gelasio-OFL.txt
+
+    The OFL requires the licence and copyright notice to travel with the font
+    software. All five texts are embedded in Rendlio.Text and are additionally
+    written to licenses/ beside every built binary, so they travel with the
+    fonts in source and in binary form alike. No family is renamed by this
+    engine, so no Reserved Font Name -- Carlito, Liberation, Selawik -- is ever
+    used on a modified face.
+
+1.6 Compact ICC Profiles -- sRGB v2 "magic" profile
 
     CC0 1.0 Universal public-domain dedication (CC0-1.0)
     Dedicated to the public domain by Clinton Ingram; the profile's own cprt

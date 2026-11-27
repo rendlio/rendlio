@@ -20,12 +20,26 @@ namespace Rendlio.Text.Tests;
 /// <item><description>Caladea Bold: 556 → 5.9307, 7.4133, 8.1547, 8.896.</description></item>
 /// <item><description>Caladea Italic: 490 → 5.2267, 6.5333, 7.1867, 7.84.</description></item>
 /// <item><description>Caladea BoldItalic: 558 → 5.952, 7.44, 8.184, 8.928.</description></item>
+/// <item><description>Liberation Sans, all four faces: unitsPerEm 2048, widest digit 1139 → 5.932292, 7.415365, 8.156901, 8.898438.</description></item>
+/// <item><description>Liberation Serif, all four: 1024 → 5.333333, 6.666667, 7.333333, 8.0 — half the em exactly, so the 12 pt reading lands on an integer and the ceiling is the identity.</description></item>
+/// <item><description>Liberation Mono, all four: 1229 → 6.401042, 8.001302, 8.801432, 9.601562.</description></item>
+/// <item><description>Selawik Regular: 1104 → 5.75, 7.1875, 7.90625, 8.625. Bold: 1178 → 6.135417, 7.669271, 8.436198, 9.203125.</description></item>
+/// <item><description>Gelasio Regular and Italic: 1257 → 6.546875, 8.183594, 9.001953, 9.820312. Bold and BoldItalic: 1436 → 7.479167, 9.348958, 10.283854, 11.21875.</description></item>
 /// </list>
 /// <para>
 /// Carlito's ten digits share one advance — tabular figures, as a Calibri metric substitute must
 /// have — so its widest digit is every digit. Caladea's are proportional and differ, and in the Bold
 /// and BoldItalic faces the widest is '8', not '0' or '9', which is what makes FS-06 §4's maximum
 /// observable on a real face rather than only on a synthetic one.
+/// </para>
+/// <para>
+/// <b>ADR-018's five families put a monospaced face and a whole-fraction em in the census.</b>
+/// Liberation Mono is the first bundled face whose digits are fixed-pitch <em>by design</em> rather
+/// than by tabular figures, and its 1229/2048 is the widest MDW of any bundled face — which is the
+/// whole reason FS-06 §3 has a Courier New row at all, since resolving a figure column to a
+/// proportional sans moves every column width FS-03 §2 derives from it. Liberation Serif's 1024 is
+/// exactly half its em, so its 12 pt reading is the integer 8 and the ceiling does nothing; a
+/// formula that rounded instead of ceiling would agree with this row and with no other.
 /// </para>
 /// <para>
 /// The MDW is the seed of FS-03 §2's column widths, and everything after this integer — the pixel
@@ -54,10 +68,28 @@ public sealed class MaxDigitWidthTests
         ("Caladea-Bold.ttf", [6, 8, 9, 9]),
         ("Caladea-Italic.ttf", [6, 7, 8, 8]),
         ("Caladea-BoldItalic.ttf", [6, 8, 9, 9]),
+        ("LiberationSans-Regular.ttf", [6, 8, 9, 9]),
+        ("LiberationSans-Bold.ttf", [6, 8, 9, 9]),
+        ("LiberationSans-Italic.ttf", [6, 8, 9, 9]),
+        ("LiberationSans-BoldItalic.ttf", [6, 8, 9, 9]),
+        ("LiberationSerif-Regular.ttf", [6, 7, 8, 8]),
+        ("LiberationSerif-Bold.ttf", [6, 7, 8, 8]),
+        ("LiberationSerif-Italic.ttf", [6, 7, 8, 8]),
+        ("LiberationSerif-BoldItalic.ttf", [6, 7, 8, 8]),
+        ("LiberationMono-Regular.ttf", [7, 9, 9, 10]),
+        ("LiberationMono-Bold.ttf", [7, 9, 9, 10]),
+        ("LiberationMono-Italic.ttf", [7, 9, 9, 10]),
+        ("LiberationMono-BoldItalic.ttf", [7, 9, 9, 10]),
+        ("Selawik-Regular.ttf", [6, 8, 8, 9]),
+        ("Selawik-Bold.ttf", [7, 8, 9, 10]),
+        ("Gelasio-Regular.ttf", [7, 9, 10, 10]),
+        ("Gelasio-Bold.ttf", [8, 10, 11, 12]),
+        ("Gelasio-Italic.ttf", [7, 9, 10, 10]),
+        ("Gelasio-BoldItalic.ttf", [8, 10, 11, 12]),
     ];
 
     /// <summary>One row per (face, size) pair.</summary>
-    /// <returns>The thirty-two pinned measurements.</returns>
+    /// <returns>The hundred and four pinned measurements.</returns>
     public static TheoryData<string, double, int> PinnedMeasurements()
     {
         TheoryData<string, double, int> data = new();
@@ -72,7 +104,7 @@ public sealed class MaxDigitWidthTests
         return data;
     }
 
-    /// <summary>The eight faces, by file name.</summary>
+    /// <summary>The twenty-six faces, by file name.</summary>
     /// <returns>One row per face.</returns>
     public static TheoryData<string> VendoredFaces()
     {
@@ -360,7 +392,7 @@ public sealed class MaxDigitWidthTests
 
     private static ushort[] Advances(int count, ushort advance) => [.. Enumerable.Repeat(advance, count)];
 
-    /// <summary>One of the eight bundled faces, as FS-06 §1 would have resolved it.</summary>
+    /// <summary>One of the twenty-six bundled faces, as FS-06 §1 would have resolved it.</summary>
     /// <param name="file">The face's file name under <c>Assets/Fonts</c>.</param>
     /// <returns>The resolved font.</returns>
     private static ResolvedFont Resolved(string file)

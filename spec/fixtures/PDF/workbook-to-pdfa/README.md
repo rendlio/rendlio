@@ -132,7 +132,7 @@ honest thing: a row a fixture never reaches reads exactly like a row that works.
 which makes this document a **control arm** rather than a gap. The other arm is
 `Row_5_a_workbook_whose_text_no_face_can_draw_raises_W7002_under_pdfa_and_not_under_pdf`, driven over
 [`spec/fixtures/LAY/wrap-dictionary-script`](../../LAY/wrap-dictionary-script/) — the one committed
-workbook whose text no bundled face covers (FS-06 §2 bundles Carlito and Caladea; neither has a Thai
+workbook whose text no bundled face covers (FS-06 §2's seven families; none has a Thai
 `cmap` entry), so every code point reaches the page as gid 0. Under `--format pdfa` that run raises
 W7002 and grows the document from 32 570 to 79 519 bytes for the placeholder outlines; under
 `--format pdf` it raises nothing and shows the glyphs. The pair is what makes W7002 reaching a report

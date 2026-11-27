@@ -144,9 +144,9 @@ with, and the workbook references no part it does not supply.
    seven are predictions.
 5. `ROW_PADDING_PX` is the only thing separating the two pixel counts, across both families and all
    eight sizes.
-6. `defaultRowHeightPt` is always a whole number of 96-dpi pixels, across all eight faces and sizes
-   — a property of the formula, not a rounding applied to it. FS-03 §3.1 stores row heights in
-   points, and a default off the pixel grid would put every un-sized row half a pixel off it.
+6. `defaultRowHeightPt` is always a whole number of 96-dpi pixels, across every face and size — a
+   property of the formula, not a rounding applied to it. FS-03 §3.1 stores row heights in points,
+   and a default off the pixel grid would put every un-sized row half a pixel off it.
 7. The derivation reads the **resolved** face, so Carlito and Caladea differ: 20 px against 19 at
    11 pt.
 8. `null` metrics and a size that is not a positive finite number are refused, with the
@@ -163,12 +163,27 @@ with, and the workbook references no part it does not supply.
    large one, and FS-03 §3.1's [0, 409.5] clamp would have absorbed it into a zero-height row.
 
 `tests/Rendlio.Text.Tests/FontMetricsTests.cs` — the metrics the derivation reads, against the same
-committed faces: all nine ratios of all eight vendored faces from their pinned design units; "hhea
-wins" on the face that can discriminate; the `OS/2` fallback on each of the four `hhea` shapes rule 1
-rejects, with `LineGap = 0`; the `max(0, lineGap)` clamp in both directions; the 0.7/0.5 em
-cap- and x-height fallbacks, including on an `OS/2` table older than the two fields; the refusal of a
-table that claims a version it is too short for; the four underline and strike fields read from
-their own tables whichever ascent rule applied; the refusals; determinism; and culture invariance.
+committed faces: all nine ratios of all **twenty-six** vendored faces from their pinned design
+units; "hhea wins" on the faces that can discriminate; the `OS/2` fallback on each of the four
+`hhea` shapes rule 1 rejects, with `LineGap = 0`; the `max(0, lineGap)` clamp in both directions; the
+0.7/0.5 em cap- and x-height fallbacks, including on an `OS/2` table older than the two fields; the
+refusal of a table that claims a version it is too short for; the four underline and strike fields
+read from their own tables whichever ascent rule applied; the refusals; determinism; and culture
+invariance.
+
+**The census grew from eight faces to twenty-six with ADR-018, and two of §5's claims got sharper
+for it.** "hhea wins" was a claim only Caladea could discriminate — all four Carlito faces state
+`hhea` 1950/−550 against `usWin` 1950/550, so the two branches produce the identical ratio and an
+implementation that took the fallback unconditionally would measure every Carlito face correctly.
+Gelasio (1900/−700 against 2600/800, a 0.34 em difference in ascent) and Selawik now discriminate it
+too, so the claim no longer rests on one family. And **Liberation Sans and Serif are the first
+bundled faces with a non-zero `hhea.lineGap`** — 67 and 87 design units: until they arrived
+`lineHeightPt`'s third term was zero for every vendored face and only a synthetic one could show it
+contributing anything.
+
+**The workbook's own bytes did not move.** Its Normal style is Carlito 11 pt, which none of the new
+faces touches, so the 13.427734375 → 18 → 20 → 15.0 pt derivation above and the `sha256` that
+[`spec/excel-verdicts.json`](../../../excel-verdicts.json) pins it by are unchanged.
 
 ## Expectation at this milestone
 

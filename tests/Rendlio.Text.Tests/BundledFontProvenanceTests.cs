@@ -6,7 +6,7 @@ using System.Text;
 namespace Rendlio.Text.Tests;
 
 /// <summary>
-/// The claims <c>Assets/manifest.json</c> makes about the <i>insides</i> of the eight vendored
+/// The claims <c>Assets/manifest.json</c> makes about the <i>insides</i> of the twenty-six vendored
 /// faces, checked against the faces themselves.
 /// <para>
 /// <c>BundledAssetsTests</c> pins the manifest to the bytes: every row hashes to the resource it
@@ -52,7 +52,21 @@ public sealed class BundledFontProvenanceTests
     /// <summary>The <c>name</c> ID whose string is the release, e.g. <c>"Version 1.104"</c>.</summary>
     private const int NameIdVersion = 5;
 
-    /// <summary>The eight faces, by the resource name their manifest row gives them.</summary>
+    /// <summary>
+    /// What separates the release from the build annotation inside <c>name</c> ID 5.
+    /// </summary>
+    /// <remarks>
+    /// Gelasio states <c>"Version 1.008; ttfautohint (v1.8.4.7-5d5b)"</c> — the release, then the
+    /// hinting tool that produced the binary. The release is what a bill of materials calls the
+    /// component version and what <c>Assets/manifest.json</c> records; the toolchain after the
+    /// semicolon is a property of one build of it and belongs in neither. So the comparison is
+    /// against the first field, not against the whole string: taking the whole one would force the
+    /// manifest to carry a hinter version as part of Gelasio's "release", and taking a prefix match
+    /// instead would stop <c>1.00</c> from being a wrong answer for <c>1.008</c>.
+    /// </remarks>
+    private const char VersionAnnotationSeparator = ';';
+
+    /// <summary>The twenty-six faces, by the resource name their manifest row gives them.</summary>
     public static TheoryData<string> FaceResources()
     {
         TheoryData<string> data = new();
@@ -111,7 +125,7 @@ public sealed class BundledFontProvenanceTests
     {
         // FS-06 §1's fsType gate rejects a font whose OS/2.fsType carries bit 0x0002 (restricted
         // embedding), and says of the bundled set: "Bundled fonts are OFL (installable embedding)
-        // and always eligible" — a normative claim about these eight files, recorded again in
+        // and always eligible" — a normative claim about these twenty-six files, recorded again in
         // docs/adr/011-bundled-fonts-carlito-caladea.md as the reason W5008 can never fire on them.
         // Nothing enforced it. Re-vendoring from a mirror whose faces carry a restricted bit would
         // leave every visible thing about the font unchanged, quietly contradict §1, and make
@@ -145,7 +159,7 @@ public sealed class BundledFontProvenanceTests
 
         foreach (string version in declared)
         {
-            version.ShouldBe(
+            version.Split(VersionAnnotationSeparator)[0].Trim().ShouldBe(
                 $"Version {face.Version}",
                 customMessage:
                     $"'{resource}' names itself '{version}' but its manifest row records version "

@@ -67,13 +67,18 @@ public sealed class FontResolverTests
     }
 
     [Fact]
-    public void A_family_no_source_carries_ends_at_the_bundled_last_resort()
+    public void A_family_no_source_carries_ends_at_the_bundled_sans_face()
     {
+        // FS-06 §1 step 5b. The face at the end of the chain for an unmapped family is unchanged —
+        // Carlito, the sans class's target and step 6's last resort — and so is every line of the
+        // report: reason `fallback`, W5003, the family in fonts.missing[]. What moved is which step
+        // put it there, and the step matters because 5b honours the requested STYLE where step 6
+        // always hands back Regular (A_bold_request_for_an_unmapped_family_keeps_its_weight below).
         var run = new ResolverRun(TestOptions.Default);
 
         ResolvedFont resolved = run.Resolve(UnknownFamily);
 
-        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.Source.ShouldBe(FontSource.FamilyClass);
         resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
         resolved.UsedBold.ShouldBeFalse();
         resolved.UsedItalic.ShouldBeFalse();
@@ -89,6 +94,10 @@ public sealed class FontResolverTests
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe($"Font '{UnknownFamily}' not available; fell back to 'Carlito'.");
         warning.Location.ShouldBe(TestLocations.Cell);
+
+        // §3's id is deliberately absent: step 5b substituted nothing, it fell back — so
+        // F-TXT-resolution carries the approximation and F-TXT-metric-subst does not.
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated).ShouldBeNull();
 
         FeatureEntry entry = run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
@@ -267,7 +276,7 @@ public sealed class FontResolverTests
         using TempFontDirectory directory = TempFontDirectory.Create().With("collection.ttc", collection);
         var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
 
-        run.Resolve(UnknownFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Resolve(UnknownFamily).Source.ShouldBe(FontSource.FamilyClass);
         run.Warnings(TextWarnings.FontFileUnreadable).ShouldHaveSingleItem()
             .Message.ShouldBe("Font file 'collection.ttc' in fonts directory could not be read; ignored.");
     }
@@ -279,7 +288,7 @@ public sealed class FontResolverTests
         using TempFontDirectory directory = TempFontDirectory.Create().With("face.dat", bytes).With("face.woff2", bytes);
         var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
 
-        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.FamilyClass);
 
         // Not scanned, so not reported either: a file the scan never looked at cannot be one it
         // could not read.
@@ -329,7 +338,7 @@ public sealed class FontResolverTests
 
         var run = new ResolverRun(TestOptions.WithFontsDirectory(absent));
 
-        run.Resolve(UnknownFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Resolve(UnknownFamily).Source.ShouldBe(FontSource.FamilyClass);
         run.Warnings(TextWarnings.FontFileUnreadable).ShouldBeEmpty();
     }
 
@@ -342,8 +351,9 @@ public sealed class FontResolverTests
 
         // FS-12 §12.4 admits no route to a non-bundled font under the sandbox, and the policy is
         // read rather than inferred from the options — which is the whole point, because
-        // RENDLIO_FONTS_DIR arrives from the environment.
-        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+        // RENDLIO_FONTS_DIR arrives from the environment. Step 5b is where the request lands
+        // instead, and it reaches only the bundled set, so the sandbox promise holds through it.
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.FamilyClass);
     }
 
     [Fact]
@@ -352,7 +362,12 @@ public sealed class FontResolverTests
         FakeSystemFontSource platform = new FakeSystemFontSource().With(TextFixtures.SansRegular);
 
         var off = new ResolverRun(TestOptions.Default with { SystemFonts = platform });
-        off.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+        off.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.FamilyClass);
+
+        // Zero enumerations is the load-bearing half, and it covers step 5b too: 5b may read a
+        // face's own OS/2 to classify it, and it reads that only from the sources this conversion
+        // was allowed to consult — so a platform set behind a closed flag is not opened to answer
+        // "is this family a serif" either (FS-00 §3 R4).
         platform.Enumerations.ShouldBe(0);
 
         var on = new ResolverRun(
@@ -371,7 +386,7 @@ public sealed class FontResolverTests
         var run = new ResolverRun(
             TestOptions.Sandboxed() with { SystemFonts = platform, UseSystemFonts = true });
 
-        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.FamilyClass);
         platform.Enumerations.ShouldBe(0);
     }
 
@@ -451,7 +466,7 @@ public sealed class FontResolverTests
         run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.UserDir);
         File.Delete(Path.Combine(directory.Path, "Styled-Regular.ttf"));
 
-        run.Resolve(StyledFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Resolve(StyledFamily).Source.ShouldBe(FontSource.FamilyClass);
 
         // And the file that went missing is FS-06 §1 step 1's own outcome, reported where the read
         // failed rather than swallowed by the fall-through.
@@ -490,7 +505,7 @@ public sealed class FontResolverTests
         run.Resolve(FontResolver.LastResortFamily).Source.ShouldBe(FontSource.Bundled);
         File.WriteAllBytes(path, "this is no longer a font"u8.ToArray());
 
-        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.FamilyClass);
         run.Warnings(TextWarnings.FontFileUnreadable).ShouldHaveSingleItem();
     }
 
@@ -625,8 +640,15 @@ public sealed class FontResolverTests
 
         ResolvedFont resolved = run.Resolve(TextFixtures.RestrictedFamily, bold: true);
 
-        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.Source.ShouldBe(FontSource.FamilyClass);
         resolved.SubstitutionReason.ShouldBe(FontSubstitutionReason.Fallback.ToToken());
+
+        // Step 5b read the refused face's own OS/2 and got nothing out of it — the fixture faces
+        // state sFamilyClass 0 and an all-zero panose — so the name table answered, and it has no
+        // row for this family either: sans, which is Carlito. The requested weight survives,
+        // because 5b matches the class's family at the requested style.
+        resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
+        resolved.UsedBold.ShouldBeTrue();
 
         run.Warnings(TextWarnings.EmbeddingRestricted).ShouldHaveSingleItem();
         run.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty();
@@ -923,17 +945,22 @@ public sealed class FontResolverTests
     }
 
     [Fact]
-    public void A_step_4_row_whose_family_no_source_carries_falls_through_to_step_6()
+    public void A_step_4_row_whose_family_no_source_carries_falls_past_step_4()
     {
+        // A §3 row may only name a family §2 bundles, and this is what happens when one does not:
+        // step 4 finds the row, fails to match its substitute through step 3, and the request
+        // carries on down the chain as though the row were not there — reported as the fall-past it
+        // is, with no metric-substitute claim anywhere in the report.
         FakeMetricSubstitutionTable table = new FakeMetricSubstitutionTable()
             .With("Calibri", "Rendlio Not Bundled", FontSubstitutionReason.MetricSubstitute);
         var run = new ResolverRun(TestOptions.Default with { MetricSubstitutions = table });
 
         ResolvedFont resolved = run.Resolve("Calibri");
 
-        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.Source.ShouldBe(FontSource.FamilyClass);
         resolved.SubstitutionReason.ShouldBe("fallback");
         run.Report.Fonts.Missing.ShouldBe(["Calibri"]);
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated).ShouldBeNull();
     }
 
     [Fact]
@@ -947,7 +974,18 @@ public sealed class FontResolverTests
         var run = new ResolverRun(
             TestOptions.Default with { MetricSubstitutions = NoMetricSubstitutions.Instance });
 
-        run.Resolve("Calibri").Source.ShouldBe(FontSource.LastResort);
+        ResolvedFont resolved = run.Resolve("Calibri");
+
+        // Step 5b catches it, and — because no source carries Calibri and the name table has no row
+        // for it — answers with the sans class, which is the very face §3's Calibri row would have
+        // named. Same bytes, different claim: `fallback` and W5003 with the family in
+        // fonts.missing[], where step 4 would have said `metric-substitute` and W5002 and left the
+        // list empty. That difference is the whole of what step 4 is worth.
+        resolved.Source.ShouldBe(FontSource.FamilyClass);
+        resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
+        resolved.SubstitutionReason.ShouldBe(FontSubstitutionReason.Fallback.ToToken());
+        run.Report.Fonts.Missing.ShouldBe(["Calibri"]);
+        run.Warnings(TextWarnings.MetricCompatibleSubstitution).ShouldBeEmpty();
     }
 
     [Fact]

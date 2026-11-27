@@ -58,10 +58,14 @@ public sealed class FontResolutionCultureTests
                 .Source.ShouldBe(FontSource.UserDir);
 
             // And the other way: the dotless ı is not the ASCII I, so this family is not installed
-            // and step 6 answers. Under a tr-TR fold the uppercase of 'ı' is 'I' and the request
-            // would resolve to a face the workbook never named.
+            // and the chain answers past step 3. Under a tr-TR fold the uppercase of 'ı' is 'I' and
+            // the request would resolve to a face the workbook never named — which is what
+            // FontSource.UserDir here would mean and what this asserts is not happening. Step 5b is
+            // where it lands (the name table has no row for it, so the sans default takes it), not
+            // step 6; the claim under test is that the directory did NOT answer, and that is true
+            // of either.
             run.Resolver.Resolve(new FontKey(DotlessRequest, false, false), TestLocations.Cell)
-                .Source.ShouldBe(FontSource.LastResort);
+                .Source.ShouldBe(FontSource.FamilyClass);
         });
     }
 
@@ -121,8 +125,9 @@ public sealed class FontResolutionCultureTests
     [InlineData("tr-TR")]
     public void Section_3s_table_maps_the_same_families_under_every_culture(string culture)
     {
-        // FS-06 §3's comparison rule is a case-insensitive fold, and five of its seven spellings
-        // carry an i — Calibri, Cambria, Arial, Helvetica, Times New Roman. Turkish is where a
+        // FS-06 §3's comparison rule is a case-insensitive fold, and nine of its twelve spellings
+        // carry an i — Calibri, Cambria, Arial, Helvetica, Arial Black, Times New Roman, Segoe UI,
+        // Segoe UI Semibold and, in its substitute, Liberation. Turkish is where a
         // culture-aware fold stops agreeing with an ordinal one: it pairs 'I' with the dotless 'ı'
         // rather than with 'i', so "CALIBRI" and "Calibri" are one family on an en-US box and two on
         // a tr-TR one. §3's row would then answer on the machine that authored a workbook and
@@ -139,7 +144,7 @@ public sealed class FontResolutionCultureTests
                 .Select(spelling => (Spelling: spelling, row.UsedFamily, row.Reason)))
             .ToList();
 
-        cases.Count.ShouldBe(21, "seven spellings in three casings");
+        cases.Count.ShouldBe(36, "twelve spellings in three casings");
 
         WithCulture(culture, () =>
         {

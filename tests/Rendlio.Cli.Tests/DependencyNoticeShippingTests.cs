@@ -46,6 +46,9 @@ public sealed class DependencyNoticeShippingTests
         ("Caladea-OFL.txt", "Caladea (OFL-1.1, FS-06 §2, ADR-011)"),
         ("Carlito-OFL.txt", "Carlito (OFL-1.1, FS-06 §2, ADR-011)"),
         ("CompactIccProfiles-CC0.txt", "the bundled sRGB ICC profile (CC0-1.0, FS-07 §7, ADR-016)"),
+        ("Gelasio-OFL.txt", "Gelasio (OFL-1.1, FS-06 §2, ADR-018)"),
+        ("Liberation-OFL.txt", "Liberation Sans/Serif/Mono (OFL-1.1, FS-06 §2, ADR-018)"),
+        ("Selawik-OFL.txt", "Selawik (OFL-1.1, FS-06 §2, ADR-018)"),
         ("SkiaSharp-HarfBuzzSharp-LICENSE.txt", "the SkiaSharp/HarfBuzzSharp wrappers (MIT)"),
         ("SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt", "what libSkiaSharp/libHarfBuzzSharp incorporate"),
     ];

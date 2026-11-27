@@ -10,8 +10,8 @@ namespace Rendlio.Text;
 /// </summary>
 /// <remarks>
 /// <see cref="RequestedFamilies"/> is a list because one row of the FS's table names two spellings
-/// — "Arial, Helvetica" — and splitting it in two would make the table read as seven rows where
-/// FS-06 §3 publishes six. The two spellings are one decision: one substitute, one reason, one
+/// — "Arial, Helvetica" — and splitting it in two would make the table read as twelve rows where
+/// FS-06 §3 publishes eleven. The two spellings are one decision: one substitute, one reason, one
 /// warning, and an FS edit to that row edits both.
 /// </remarks>
 /// <param name="RequestedFamilies">
@@ -19,8 +19,8 @@ namespace Rendlio.Text;
 /// (<see cref="MetricSubstitutionTable"/>).
 /// </param>
 /// <param name="UsedFamily">
-/// The family to resolve instead — one of FS-06 §2's two bundled families, matched through step 3
-/// by the same family and style rules as any other request.
+/// The family to resolve instead — one of FS-06 §2's seven bundled families, matched through step
+/// 3 by the same family and style rules as any other request.
 /// </param>
 /// <param name="Reason">
 /// The reason FS-06 §3's "Reason" column gives this row, which fixes both the
@@ -29,20 +29,54 @@ namespace Rendlio.Text;
 public sealed record MetricSubstitutionRow(
     ImmutableArray<string> RequestedFamilies,
     string UsedFamily,
-    FontSubstitutionReason Reason);
+    FontSubstitutionReason Reason)
+{
+    /// <summary>
+    /// Whether this row's substitute is taken at the bold face whatever weight the request carried
+    /// — FS-06 §3's "at the nearest weight" column, set on the rows whose requested family is a
+    /// heavier named weight of a family the table already maps.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Two rows carry it, and both are named by FS-06 §3 rather than derived from a pattern. Arial
+    /// Black is weight 900 and Segoe UI Semibold is 600; their substitute families offer 400 and
+    /// 700, so the nearer of the two is 700 for both. A width variant is not a weight variant and
+    /// takes nothing from this: Aptos Narrow's row leaves it unset, because narrow is not heavy.
+    /// </para>
+    /// <para>
+    /// It shifts the <em>style</em> the substitute is matched at, not the family, so FS-06 §1's
+    /// style rule still does the choosing — a row that asked for a face its substitute family does
+    /// not ship would take the preference order and report W5009 against the substitute, exactly as
+    /// any other request does.
+    /// </para>
+    /// <para>
+    /// An <c>init</c> property rather than a fourth positional parameter: this record is public, and
+    /// widening a positional record's primary constructor breaks every caller that used it.
+    /// </para>
+    /// </remarks>
+    public bool SubstituteAtBold { get; init; }
+}
 
 /// <summary>
 /// FS-06 §3's metric-substitution table — FS-06 §1 step 4, in full.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Six rows, seven spellings, and nothing else. FS-06's hard rule is that a mapping Excel makes and
-/// this table does not is an FS change rather than a code change, so there is no prefix matching,
-/// no fuzzy matching and no alias beyond the seven names §3 prints: "Calibri Light" is not Calibri,
-/// and "Times" is not "Times New Roman". Liberation Sans/Serif — the metric-compatible answer to
-/// the Arial and Times rows — is an M4 evaluation (FS-06 OPEN-1), so those two rows are honest
-/// stop-gaps at M1 and carry <see cref="FontSubstitutionReason.Fallback"/> and W5003 rather than
-/// the softer W5002.
+/// Eleven rows, twelve spellings, and nothing else. FS-06's hard rule is that a mapping Excel makes
+/// and this table does not is an FS change rather than a code change, so there is no prefix
+/// matching, no fuzzy matching and no alias beyond the twelve names §3 prints: "Calibri Light" is
+/// not Calibri, and "Times" is not "Times New Roman". A family with no row here is FS-06 §1 step
+/// 5b's — sorted by class and answered with a face of the right kind, as a reported fallback rather
+/// than as a substitution.
+/// </para>
+/// <para>
+/// <b>The Arial and Times rows are no longer stop-gaps</b> (FS-06 OPEN-1, resolved). They pointed
+/// at Carlito and Caladea and carried <see cref="FontSubstitutionReason.Fallback"/> and W5003
+/// because the metric clones were not in the tree; FS-06 §2 bundles Liberation Sans, Serif and Mono
+/// now, so both rows — and the Courier New, Segoe UI and Georgia rows beside them — point at a face
+/// that carries the requested family's advance widths and report the softer
+/// <see cref="FontSubstitutionReason.MetricSubstitute"/> and W5002. The two Aptos rows are the only
+/// ones left with no metric clone to point at.
 /// </para>
 /// <para>
 /// <b>Comparison is ordinal-case-insensitive.</b> FS-06 §3 says "case-insensitive, exact string
@@ -58,11 +92,15 @@ public sealed record MetricSubstitutionRow(
 /// <b>The table names families, never faces.</b> Which face of the substitute family is used is
 /// FS-06 §1's style rule, applied to the substitute exactly as it is applied to any other request:
 /// the exact (bold, italic) face, or the Regular → Bold → Italic → BoldItalic preference order with
-/// W5009 when the family ships no such face. §3 writes "(matching style)" on the Calibri and
-/// Cambria rows and names only the family on the other four, and applying §1 uniformly is the only
-/// reading consistent with §1 — a row cannot name a face, because §3's "Used" column is a family
-/// and §1 owns the choice within it. With FS-06 §2's eight faces the exact face always exists, so
-/// the preference order is unreachable from here today.
+/// W5009 when the family ships no such face. §3 writes "(matching style)" on most rows and names
+/// only the family on the Aptos ones, and applying §1 uniformly is the only reading consistent with
+/// §1 — a row cannot name a face, because §3's "Used" column is a family
+/// and §1 owns the choice within it. With FS-06 §2's twenty-six faces the exact face exists for
+/// every substitute family but one: Selawik ships an upright weight pair and no italic, so an
+/// italic Segoe UI request is the first case in this project where a §3 row reaches §1's
+/// style-preference order — it takes Selawik Regular and reports W5009 and
+/// <c>F-TXT-synthetic-style</c> against "Selawik", beside the Segoe UI → Selawik row in
+/// <c>fonts.substitutions[]</c>.
 /// </para>
 /// <para>
 /// <b>Nothing here appends to <c>fonts.missing[]</c>.</b> FS-06 §1's reporting contract gives that
@@ -73,14 +111,29 @@ public sealed record MetricSubstitutionRow(
 /// </remarks>
 public sealed class MetricSubstitutionTable : IMetricSubstitutionTable
 {
-    /// <summary>FS-06 §2's sans-serif face: the Calibri metric substitute, and last resort.</summary>
+    /// <summary>FS-06 §2's Calibri metric substitute, and §1 step 6's last resort.</summary>
     private const string Carlito = "Carlito";
 
-    /// <summary>FS-06 §2's serif face: the Cambria metric substitute.</summary>
+    /// <summary>FS-06 §2's Cambria metric substitute.</summary>
     private const string Caladea = "Caladea";
 
+    /// <summary>FS-06 §2's Arial/Helvetica metric substitute.</summary>
+    private const string LiberationSans = "Liberation Sans";
+
+    /// <summary>FS-06 §2's Times New Roman metric substitute.</summary>
+    private const string LiberationSerif = "Liberation Serif";
+
+    /// <summary>FS-06 §2's Courier New metric substitute.</summary>
+    private const string LiberationMono = "Liberation Mono";
+
+    /// <summary>FS-06 §2's Segoe UI metric substitute.</summary>
+    private const string Selawik = "Selawik";
+
+    /// <summary>FS-06 §2's Georgia metric substitute.</summary>
+    private const string Gelasio = "Gelasio";
+
     /// <summary>
-    /// The six rows of FS-06 §3, in the order the FS prints them.
+    /// The eleven rows of FS-06 §3, in the order the FS prints them.
     /// </summary>
     /// <remarks>
     /// Ordered, and asserted to be, because the table is a published contract rather than a
@@ -94,8 +147,13 @@ public sealed class MetricSubstitutionTable : IMetricSubstitutionTable
         new(["Cambria"], Caladea, FontSubstitutionReason.MetricSubstitute),
         new(["Aptos"], Carlito, FontSubstitutionReason.MissingDefault),
         new(["Aptos Narrow"], Carlito, FontSubstitutionReason.MissingDefault),
-        new(["Arial", "Helvetica"], Carlito, FontSubstitutionReason.Fallback),
-        new(["Times New Roman"], Caladea, FontSubstitutionReason.Fallback),
+        new(["Arial", "Helvetica"], LiberationSans, FontSubstitutionReason.MetricSubstitute),
+        new(["Arial Black"], LiberationSans, FontSubstitutionReason.MetricSubstitute) { SubstituteAtBold = true },
+        new(["Times New Roman"], LiberationSerif, FontSubstitutionReason.MetricSubstitute),
+        new(["Courier New"], LiberationMono, FontSubstitutionReason.MetricSubstitute),
+        new(["Segoe UI"], Selawik, FontSubstitutionReason.MetricSubstitute),
+        new(["Segoe UI Semibold"], Selawik, FontSubstitutionReason.MetricSubstitute) { SubstituteAtBold = true },
+        new(["Georgia"], Gelasio, FontSubstitutionReason.MetricSubstitute),
     ];
 
     /// <summary>
@@ -104,7 +162,9 @@ public sealed class MetricSubstitutionTable : IMetricSubstitutionTable
     /// </summary>
     private static readonly FrozenDictionary<string, MetricSubstitution> Lookup =
         Rows.SelectMany(static row => row.RequestedFamilies.Select(
-                family => KeyValuePair.Create(family, new MetricSubstitution(row.UsedFamily, row.Reason))))
+                family => KeyValuePair.Create(
+                    family,
+                    new MetricSubstitution(row.UsedFamily, row.Reason) { SubstituteAtBold = row.SubstituteAtBold })))
             .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     private MetricSubstitutionTable()
@@ -119,7 +179,7 @@ public sealed class MetricSubstitutionTable : IMetricSubstitutionTable
     public static MetricSubstitutionTable Instance { get; } = new();
 
     /// <summary>
-    /// FS-06 §3's six rows, in the order the FS prints them — the "metric-substitute mapping"
+    /// FS-06 §3's eleven rows, in the order the FS prints them — the "metric-substitute mapping"
     /// half of the table FS-10 §3's <c>rendlio sheets fonts list</c> prints.
     /// </summary>
     /// <remarks>

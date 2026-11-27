@@ -58,7 +58,7 @@ means has to be a property of its declaration and not of what a font drew in som
 
 ## No bundled face covers Thai, and that is not a flaw in this fixture
 
-FS-06 §2 bundles Carlito and Caladea; neither has a Thai `cmap` entry, and §10 rules out bundling a
+FS-06 §2 bundles seven families; none has a Thai `cmap` entry, and §10 rules out bundling a
 face that would (the same argument that keeps CJK out). So every Thai code point here reaches the
 page as gid 0 — `.notdef` — through §6.2's font itemization, and the run's report carries **W5003**
 (the fallback substitution) and **W5004** (no glyph even in the last resort) beside the W5002 every

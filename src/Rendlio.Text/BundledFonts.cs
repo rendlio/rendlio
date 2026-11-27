@@ -3,10 +3,10 @@ using System.Collections.Immutable;
 namespace Rendlio.Text;
 
 /// <summary>
-/// One of the eight faces FS-06 §2 bundles: Carlito or Caladea, in one of the four styles Excel
-/// can ask for. Instances come from <see cref="BundledFonts.Faces"/>; there is no other way to
-/// make one, because the set is fixed by <c>src/Rendlio.Text/Assets/manifest.json</c> and a
-/// ninth face would be a vendoring decision, not a call site.
+/// One of the twenty-six faces FS-06 §2 bundles, in one of the styles Excel can ask for.
+/// Instances come from <see cref="BundledFonts.Faces"/>; there is no other way to make one,
+/// because the set is fixed by <c>src/Rendlio.Text/Assets/manifest.json</c> and a twenty-seventh
+/// face would be a vendoring decision, not a call site.
 /// </summary>
 /// <remarks>
 /// The metadata below is provenance, read from that manifest — it is not parsed out of the font.
@@ -22,6 +22,7 @@ public sealed record BundledFontFace
         bool italic,
         string version,
         string spdxLicenceId,
+        string licenceFileName,
         string sha256,
         string resourceName)
     {
@@ -30,11 +31,15 @@ public sealed record BundledFontFace
         Italic = italic;
         Version = version;
         SpdxLicenceId = spdxLicenceId;
+        LicenceFileName = licenceFileName;
         Sha256 = sha256;
         ResourceName = resourceName;
     }
 
-    /// <summary>The family as the font itself names it: <c>"Carlito"</c> or <c>"Caladea"</c>.</summary>
+    /// <summary>
+    /// The family as the font itself names it — <c>"Carlito"</c>, <c>"Liberation Mono"</c>,
+    /// <c>"Selawik"</c> and so on, one of FS-06 §2's seven.
+    /// </summary>
     public string Family { get; }
 
     /// <summary>True for the Bold and BoldItalic faces.</summary>
@@ -45,17 +50,30 @@ public sealed record BundledFontFace
 
     /// <summary>
     /// The upstream release, from the font's <c>name</c> ID 5 at vendoring time — <c>"1.104"</c>
-    /// for Carlito, <c>"1.001"</c> for Caladea. Recorded for the bill of materials
-    /// (<c>docs/adr/011-bundled-fonts-carlito-caladea.md</c>), not consulted at render time.
+    /// for Carlito, <c>"2.1.5"</c> for the three Liberation families. Recorded for the bill of
+    /// materials (<c>docs/adr/011-bundled-fonts-carlito-caladea.md</c>,
+    /// <c>docs/adr/018-bundled-metric-substitutes.md</c>), not consulted at render time.
     /// </summary>
     public string Version { get; }
 
     /// <summary>
-    /// The SPDX identifier of the licence this face ships under — <c>"OFL-1.1"</c> for all eight
-    /// (FS-06 §2). The matching full text is the <see cref="BundledLicence"/> with the same
-    /// <see cref="Family"/>.
+    /// The SPDX identifier of the licence this face ships under — <c>"OFL-1.1"</c> for all
+    /// twenty-six (FS-06 §2). The matching full text is <see cref="LicenceFileName"/>.
     /// </summary>
     public string SpdxLicenceId { get; }
+
+    /// <summary>
+    /// The file name of the <see cref="BundledLicence"/> that licenses this face, e.g.
+    /// <c>"Liberation-OFL.txt"</c>.
+    /// </summary>
+    /// <remarks>
+    /// Carried rather than derived from <see cref="Family"/>, because the two are not the same
+    /// question and stopped coinciding with ADR-018: the three Liberation families are one upstream
+    /// project publishing one <c>LICENSE</c>, so <c>Liberation Mono</c>'s text is filed under
+    /// <c>Liberation</c>. A caller matching on <see cref="Family"/> would find nothing for twelve
+    /// of the twenty-six faces.
+    /// </remarks>
+    public string LicenceFileName { get; }
 
     /// <summary>
     /// Lowercase hex SHA-256 of the bytes <see cref="ReadBytes"/> returns. This is the value that
@@ -84,8 +102,9 @@ public sealed record BundledFontFace
 }
 
 /// <summary>
-/// The full licence text of one bundled family (FS-06 §2). One per family, carrying its copyright
-/// header, because that is what the SIL OFL 1.1 asks a redistributor to keep with the fonts.
+/// The full licence text of one bundled component (FS-06 §2), carrying its copyright header,
+/// because that is what the SIL OFL 1.1 asks a redistributor to keep with the fonts. Five texts for
+/// seven families: Liberation publishes one <c>LICENSE</c> for its three.
 /// </summary>
 /// <remarks>
 /// These texts ship in every distribution — NuGet package <c>licenses/</c>, Docker image
@@ -110,7 +129,11 @@ public sealed record BundledLicence
         ResourceName = resourceName;
     }
 
-    /// <summary>The family this text licenses: <c>"Carlito"</c> or <c>"Caladea"</c>.</summary>
+    /// <summary>
+    /// The component this text licenses — <c>"Carlito"</c>, <c>"Liberation"</c> and so on. A
+    /// component, not a face's family: one Liberation text covers Liberation Sans, Serif and Mono,
+    /// which is why a face points at its text by <see cref="BundledFontFace.LicenceFileName"/>.
+    /// </summary>
     public string Family { get; }
 
     /// <summary>The SPDX identifier — <c>"OFL-1.1"</c>.</summary>
@@ -119,7 +142,7 @@ public sealed record BundledLicence
     /// <summary>
     /// The file name this text ships under in a distribution's <c>licenses/</c> directory, e.g.
     /// <c>"Carlito-OFL.txt"</c>. Upstream calls both files <c>OFL.txt</c>; they are qualified by
-    /// family here because the two land in one flat directory.
+    /// component here because they all land in one flat directory.
     /// </summary>
     public string FileName { get; }
 
@@ -142,9 +165,9 @@ public sealed record BundledLicence
 }
 
 /// <summary>
-/// The FS-06 §2 bundled font set: Carlito and Caladea, four faces each, plus one SIL OFL 1.1 text
-/// per family. Step 3 of the FS-06 §1 resolution order, the FS-06 §3 substitution table's targets,
-/// and — as Carlito Regular — step 6's last resort.
+/// The FS-06 §2 bundled font set: twenty-six faces across seven families, plus five SIL OFL 1.1
+/// texts. Step 3 of the FS-06 §1 resolution order, the FS-06 §3 substitution table's targets, step
+/// 5b's three family-class targets, and — as Carlito Regular — step 6's last resort.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -158,14 +181,17 @@ public sealed record BundledLicence
 /// states exactly one family-matching rule (OpenType <c>name</c> IDs 16 then 1, Unicode case-fold,
 /// trimmed, with a Regular → Bold → Italic → BoldItalic style-preference fallback that raises
 /// W5009), and it applies to all three of steps 1–3 alike. A convenience matcher here would be a
-/// second rule for the bundled third of that, in a type whose job is to hold the assets.
+/// second rule for the bundled third of that, in a type whose job is to hold the assets — and with
+/// Selawik's missing italic that rule now has a case to decide, which makes a second answer to it
+/// worse than it was when every bundled family shipped all four styles.
 /// </para>
 /// </remarks>
 public static class BundledFonts
 {
     /// <summary>
-    /// The eight faces, in the fixed order the manifest lists them: Carlito Regular, Bold, Italic,
-    /// BoldItalic, then Caladea in the same four.
+    /// The twenty-six faces, in the fixed order the manifest lists them: each family's Regular,
+    /// Bold, Italic and BoldItalic in turn — Carlito, Caladea, Liberation Sans, Liberation Serif,
+    /// Liberation Mono, Selawik (Regular and Bold only, which is all upstream ships) and Gelasio.
     /// </summary>
     /// <remarks>
     /// The order is part of the contract, not an artefact of enumeration — FS-00 §3 R4 makes the
@@ -177,8 +203,9 @@ public static class BundledFonts
     public static IReadOnlyList<BundledFontFace> Faces => BundledAssets.Faces;
 
     /// <summary>
-    /// The licence texts, one per family, in the same family order as <see cref="Faces"/>:
-    /// Carlito then Caladea.
+    /// The licence texts, one per component, in the same order as <see cref="Faces"/>: Carlito,
+    /// Caladea, Liberation, Selawik, Gelasio. Five rather than seven, because the three Liberation
+    /// families share one.
     /// </summary>
     public static IReadOnlyList<BundledLicence> Licences => BundledAssets.Licences;
 }

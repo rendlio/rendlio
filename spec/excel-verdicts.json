@@ -1417,6 +1417,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/family-class-fallback/input.xlsx",
+      "sha256": "d8e9c8be1794987cf7d403a494f0d46e975622115bbf966988d122f47e0846d0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/family-class-fallback/README.md §Excel — \"Desktop Excel opens this workbook\": an ordinary hand-authored package — content types, package and workbook relationships, one worksheet, a style table of five font records naming Garamond (Regular and Bold), Consolas and Tw Cen MT, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused. Whether the host has any of the three families installed changes what Excel draws and nothing about what Rendlio does, because FS-06 §1 step 2 is off by default — which is the premise the whole fixture rests on. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/linebreak-uax14/input.xlsx",
       "sha256": "01c4dd90d16b7bdbc6e51af8937932960655e78adbec8bf66a4f5a2d0ecf5b4a",
       "verdict": "opens",
@@ -1457,11 +1465,27 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/resolve-liberation/input.xlsx",
+      "sha256": "ed7b6c263481607df719cce2c29498f51d439d64139564d9c914e13c4e5d90d4",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/resolve-liberation/README.md §Excel — \"Desktop Excel opens this workbook\": an ordinary hand-authored package — content types, package and workbook relationships, one worksheet, a style table of fourteen font records naming Arial, Times New Roman and Courier New in four styles apiece plus one Helvetica, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused; all four families are ones a Windows Excel is very likely to have installed, and the substitution this fixture is about happens in the engine because the engine does not read the machine's font set. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/resolve-metric-subst/input.xlsx",
       "sha256": "c8396f472beae4d4f2e7535f00ee5de5968c645e759c0984fcee65982d3007dc",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/resolve-metric-subst/README.md §Excel — \"Desktop Excel opens this workbook\": an ordinary hand-authored package — content types, package and workbook relationships, one worksheet, a style table of nine font records naming Calibri and Cambria in four styles apiece, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused; both families are ones a Windows Excel is likely to have installed, and the substitution this fixture is about happens in the engine because the engine does not read the machine's font set. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/resolve-selawik-gelasio/input.xlsx",
+      "sha256": "86603b2d139afa62ea899d53ec99abc2cfe3977debb3cebf686ae01906bb5ef5",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/resolve-selawik-gelasio/README.md §Excel — \"Desktop Excel opens this workbook\": an ordinary hand-authored package — content types, package and workbook relationships, one worksheet, a style table of nine font records naming Segoe UI and Georgia in four styles apiece, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused; Segoe UI is the Windows shell's own UI face, so the host certainly has it — which is exactly why the substitution this fixture is about happens in Rendlio and not in the file. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
       "excelBuild": "16.0.20326"
     },
     {

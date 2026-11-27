@@ -45,8 +45,8 @@ So the claim is made by construction and measured in the three places that can m
    raised to the exactly equal cubic). `Fs06SubsetContractTests.The_only_sfnt_readers_in_src_are_this_fronts_and_the_shared_outline_one`
    is the census that keeps it the only one, and
    `tests/Rendlio.Render.Png.Tests/SharedOutlineReaderTests.Both_sinks_are_faithful_to_one_walk_of_one_record`
-   records the walk once through the public sink and holds both spellings to it — every glyph of all
-   eight bundled faces, exactly, with no tolerance anywhere.
+   records the walk once through the public sink and holds both spellings to it — every glyph of
+   every bundled face, exactly, with no tolerance anywhere.
 3. **What this stream draws is that decoding, at the placement both back-ends compute.**
    `NotdefTofuFixtureTests.Each_placeholder_is_the_glyf_records_own_outline_at_the_glyphs_resolved_origin`
    parses every filled path back out of the operator text and compares it against

@@ -51,8 +51,8 @@ accident; and it carries a space and mixed case, so the matcher's trim and its c
 something to do.
 
 **Why not a real font.** Vendoring one would mean either shipping a family Rendlio does not
-otherwise need, or editing an existing one — and the bundled Carlito and Caladea are out of the
-question: both ship under the SIL OFL with their names *reserved*, and a modified copy of either
+otherwise need, or editing an existing one — and the bundled set is out of the question: every
+family in it ships under the SIL OFL with its name *reserved*, and a modified copy of any of them
 sitting beside the pristine vendored set would turn `src/Rendlio.Text/Assets/manifest.json`'s
 provenance into something a reader has to check rather than read.
 

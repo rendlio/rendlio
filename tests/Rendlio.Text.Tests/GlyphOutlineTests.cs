@@ -87,9 +87,27 @@ public sealed class GlyphOutlineTests
         ("Caladea-Bold.ttf", 464, 460, 13999, "1fe64e9b4e645ac19850042e83c6e4ba10dff7aa09a6126b4a07c8774726c0f7"),
         ("Caladea-Italic.ttf", 459, 455, 14340, "a2c8466d1b32406cd47201ea8f6ed628c405d1f3ca91cccdc487fa0078736aa2"),
         ("Caladea-BoldItalic.ttf", 459, 455, 14315, "19b75ff784f0e9efb40e0e3fab6e98f35839d2db59e9bb414079df19ef94d8bb"),
+        ("LiberationSans-Regular.ttf", 2620, 2603, 63784, "b8fa51612c535d2da0c084c3cf5a34917c60f7faf3bcad8a447754bc47655a22"),
+        ("LiberationSans-Bold.ttf", 2620, 2601, 63108, "bd7785a182eac80052f1a237a942e3e5462a3c242e13f825d59c7652f2ce15c2"),
+        ("LiberationSans-Italic.ttf", 2622, 2604, 66135, "9a112a8f123c00c04eed24a84cf5d76f83cb7fe4147af656d9bcd9e123b3b290"),
+        ("LiberationSans-BoldItalic.ttf", 2622, 2602, 66484, "11720716e2974b43b79a588f0abb79df0f2b5c5577c104da3ac7ba680cf321e9"),
+        ("LiberationSerif-Regular.ttf", 2602, 2583, 76962, "415040cdc62a8433f6449817f0d03e57c5514f9933ec094b5ea599de0f0f46cc"),
+        ("LiberationSerif-Bold.ttf", 2602, 2583, 76917, "2a98546a914156c9792fb4532787c513f48f7828592c273ff3946740f39d8523"),
+        ("LiberationSerif-Italic.ttf", 2610, 2591, 78260, "311406d69c1f7567dc08232bb3bef1e95cdac88f28590d6583b61df041762cf3"),
+        ("LiberationSerif-BoldItalic.ttf", 2605, 2586, 77508, "635e26c4052048e3bc82c6b2310b4a7f1ed196e83c680cd34b53baa242a19064"),
+        ("LiberationMono-Regular.ttf", 2423, 2410, 60954, "26a9504f759148d1792013ac4afc2c11ea48c8c1d2cdecefdaecc4463b78921e"),
+        ("LiberationMono-Bold.ttf", 2423, 2410, 61157, "e5ba6f0dffcf927c839fdc7528c5539db6983c1c8e0c544aeb1e1715116803b2"),
+        ("LiberationMono-Italic.ttf", 2425, 2412, 64641, "fba2552fb5eb1004ffa0969bfbe684fb42a0094ba05bc3f07cfef3e277ba7776"),
+        ("LiberationMono-BoldItalic.ttf", 2425, 2412, 64455, "0dc89ada26d8bd2de04973c04608a649ba12f217f97f06b4cada055a3ba40471"),
+        ("Selawik-Regular.ttf", 352, 349, 8473, "f06dd1bceb7bf88cca16175c76435ee8bf77be51c4e96c1d3dee50a4bca71734"),
+        ("Selawik-Bold.ttf", 352, 349, 8321, "6062727f10f585895664edaac83b05fe7720f1998bc845a6fa9a594ab813b34e"),
+        ("Gelasio-Regular.ttf", 1070, 1048, 49764, "9e802c2e6e698eeff608437f1ad54825b6776fc1455e4222251a96693511141a"),
+        ("Gelasio-Bold.ttf", 1070, 1048, 49472, "9c7b523a1867b588e5735b44ae2d298168fa29e7a15a2bba6ca007fda15f7290"),
+        ("Gelasio-Italic.ttf", 1069, 1048, 50970, "47f6226e4237d9c6454dc9c9cfc390e618275d208fa1e01f30221b7052b3e757"),
+        ("Gelasio-BoldItalic.ttf", 1069, 1048, 51168, "3c3b584e599713646da0873ea4f0ba3b172090b5ac6339d222b99fc930e52ae3"),
     ];
 
-    /// <summary>The eight vendored faces, by file name.</summary>
+    /// <summary>The twenty-six vendored faces, by file name.</summary>
     /// <returns>One row per face.</returns>
     public static TheoryData<string> VendoredFaces()
     {
@@ -102,7 +120,7 @@ public sealed class GlyphOutlineTests
         return data;
     }
 
-    /// <summary>The eight faces with their pinned census and digest.</summary>
+    /// <summary>The twenty-six faces with their pinned census and digest.</summary>
     /// <returns>One row per face.</returns>
     public static TheoryData<string, int, int, int, string> PinnedFaceCensus()
     {

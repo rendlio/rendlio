@@ -38,19 +38,32 @@ public sealed class FontResolutionRecordTests
     [Fact]
     public void FontSource_members_are_declared_in_the_FS06_section_1_resolution_order()
     {
-        // §1's resolution order is numbered 1-6 and "first hit wins". Declaring the enum in that
-        // order is what lets a reader — and a later comparison — treat the numeric value as "how
-        // far down the chain we had to go". Reordering the members would silently renumber a type
-        // that FS-09's report serialization and the §3 substitution table both switch on.
+        // §1's resolution order is numbered 1-6 with a 5b between the last two, and "first hit
+        // wins". Declaring the enum in that order is what lets a reader — and a later comparison —
+        // treat the numeric value as "how far down the chain we had to go". Reordering the members
+        // would silently renumber a type that FS-09's report serialization and the §3 substitution
+        // table both switch on.
+        //
+        // FamilyClass was INSERTED rather than appended, which renumbered LastResort from 5 to 6
+        // (ADR-018). That is a breaking change to a public enum for anyone who stored the number,
+        // and it is the right one: the order is the FS's, the FS puts 5b before the last resort,
+        // and an enum whose numbering had stopped meaning "how far down" would be worth nothing to
+        // the comparison below.
         Enum.GetValues<FontSource>().ShouldBe(
         [
-            FontSource.UserDir,          // 1. --fonts-dir / RENDLIO_FONTS_DIR
-            FontSource.System,           // 2. --use-system-fonts
-            FontSource.Bundled,          // 3. FS-06 §2
-            FontSource.MetricSubstitute, // 4. FS-06 §3
-            FontSource.ScriptFallback,   // 5. FS-06 §6 step 5
-            FontSource.LastResort,       // 6. bundled Carlito Regular
+            FontSource.UserDir,          // 1.  --fonts-dir / RENDLIO_FONTS_DIR
+            FontSource.System,           // 2.  --use-system-fonts
+            FontSource.Bundled,          // 3.  FS-06 §2
+            FontSource.MetricSubstitute, // 4.  FS-06 §3
+            FontSource.ScriptFallback,   // 5.  FS-06 §6 step 5
+            FontSource.FamilyClass,      // 5b. FS-06 §1's family-class fallback
+            FontSource.LastResort,       // 6.  bundled Carlito Regular
         ]);
+
+        // And the other end of the order, asserted the same way: whatever is added later, the last
+        // resort stays last, because §1 ends there and "how far down" has to have a bottom.
+        ((int)FontSource.LastResort).ShouldBe(Enum.GetValues<FontSource>().Length - 1);
+        ((int)FontSource.LastResort).ShouldBeGreaterThan((int)FontSource.FamilyClass);
 
         // The two the sandbox removes are the two at the top (FS-12 §16.1-2, §12.4), so "sandbox
         // resolution starts at step 3" is expressible as a comparison rather than a second list.

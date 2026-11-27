@@ -18,13 +18,20 @@ namespace Rendlio.Text.Tests;
 /// one half of while passing the other.
 /// </para>
 /// <para>
-/// <b>Its glyphs are placeholders, and that is the honest state rather than a gap in the fixture.</b>
-/// FS-06 §2 bundles Carlito and Caladea; neither <c>cmap</c> carries a single Hebrew or Arabic code
-/// point, so §6.4's chain runs out and §6.7 draws the last-resort <c>.notdef</c> — which this suite
-/// asserts, because the report has to say both things at once: the text reads right to left, and it
-/// could not be drawn. What the placeholders cannot pin is glyph <em>order</em>, since one
-/// <c>.notdef</c> reads like another; <see cref="BidiDetectionTests"/> carries that claim over a
-/// face written to cover Hebrew on distinct glyph ids.
+/// <b>Its Hebrew draws and its Arabic does not, and the fixture is better for carrying both.</b>
+/// Until ADR-018 neither bundled family's <c>cmap</c> held a single code point of either script, so
+/// §6.4's chain ran out for all of it and §6.7 drew the last-resort <c>.notdef</c> throughout.
+/// FS-06 §2 now bundles Liberation Sans, which covers Hebrew and not Arabic — so one cell exercises
+/// the chain finding a face and hopping to it, and the next exercises it running out, in one
+/// workbook. Neither changes what the suite is for: the report still has to say the text reads right
+/// to left, and where it could not be drawn it still has to say that too.
+/// </para>
+/// <para>
+/// What the Hebrew glyphs still cannot pin here is glyph <em>order</em>, and the reason moved rather
+/// than went away. It is no longer that one <c>.notdef</c> reads like another; it is that pinning
+/// order against a vendored face would make this suite's claim depend on that face's glyph ids,
+/// which a re-vendoring moves. <see cref="BidiDetectionTests"/> carries that claim over a face
+/// written for it instead.
 /// </para>
 /// <para>
 /// The golden is <c>expected.runs.ir.json</c> and deliberately <b>not</b> <c>expected.ir.json</c>,
@@ -211,19 +218,25 @@ public sealed class RtlDetectFixtureTests
     }
 
     [Fact]
-    public void The_mixed_cell_keeps_its_five_script_spans_in_the_order_it_stores_them()
+    public void The_mixed_cell_keeps_its_script_spans_in_the_order_it_stores_them()
     {
         using var run = new FixtureRun();
         ShapedLine mixed = run.ShapeAll()[2];
 
         // §6.2 cuts at every script change and attaches the Common characters to the preceding
-        // strong one, so the spaces travel with the run before them. Named one by one because "in
-        // logical order" is a claim about which text is where, and a concatenation alone would hold
-        // for a line whose middle two ops had swapped.
+        // strong one, so the spaces travel with the run before them; §6.4 then cuts again wherever
+        // the font changes. Named one by one because "in logical order" is a claim about which text
+        // is where, and a concatenation alone would hold for a line whose middle ops had swapped.
+        //
+        // The asymmetry is the interesting part and it is the bundle's, not the itemizer's: the
+        // Hebrew span hops to Liberation Sans and its trailing space does not, because the space is
+        // covered by the Carlito the cell asked for and §6.4 re-resolves only the range that was
+        // NOT covered. The Arabic span hops nowhere, so it keeps its space.
         mixed.Ops.Select(static op => op.Unicode).ShouldBe(
         [
             "A ",
-            TextFixtures.HebrewText + " ",
+            TextFixtures.HebrewText,
+            " ",
             "B ",
             TextFixtures.ArabicText + " ",
             "C",
@@ -231,26 +244,42 @@ public sealed class RtlDetectFixtureTests
     }
 
     [Fact]
-    public void The_bundled_set_draws_no_Hebrew_or_Arabic_and_the_report_says_so_too()
+    public void The_bundled_set_draws_the_Hebrew_and_not_the_Arabic_and_the_report_says_both()
     {
         using var run = new FixtureRun();
         List<ShapedLine> lines = run.ShapeAll();
 
-        // Neither bundled family covers a single code point of either script, so §6.4's chain runs
-        // out and §6.7 counts every one of those characters. This is why the golden's Hebrew and
-        // Arabic glyph ids are all zero, and why "glyph order is logical" is pinned in
-        // BidiDetectionTests over a covering face instead of here.
-        lines.Select(static line => line.MissingGlyphCount).ShouldBe([4, 4, 8, 0]);
+        // Per cell: the Hebrew one draws in full, the Arabic one draws none of its four characters,
+        // and the mixed one loses exactly its Arabic half. That is §6.4's chain finding a face and
+        // §6.4's chain running out, in one workbook — and §6.7 counting only what is left over.
+        //
+        // 8 → 4 on the mixed cell is the sharp number here. A change that had somehow disabled the
+        // chain would give 8 again, and one that had wrongly reported the Arabic as drawn would give
+        // 0; only a chain that hops what it can and gives up on what it cannot gives 4.
+        lines.Select(static line => line.MissingGlyphCount).ShouldBe([0, 4, 4, 0]);
 
+        // And the W5004s follow the counts rather than the scripts: the Hebrew-only cell raises
+        // none, because nothing in it is missing any more.
         IReadOnlyList<ReportWarning> missing = run.Shaper.Warnings(TextWarnings.MissingGlyphs);
-        missing.Select(static warning => warning.Location).ShouldBe(RightToLeftCells);
+        missing.Select(static warning => warning.Location).ShouldBe(RightToLeftCells.Skip(1));
 
-        // The two rules are independent and both fired: W5004 says the glyphs were not there, W5005
-        // says the reading was not honoured. A report carrying only one of them would be telling
-        // half the story.
+        // W5005 is unmoved by any of it, which is the point worth pinning: whether a face was found
+        // is §6.4's question and whether the reading order was honoured is §6.3's, and the second
+        // answer did not change when the first one did. All three cells still detect right-to-left
+        // text and all three still record F-TXT-rtl `unsupported` — drawing a Hebrew glyph in
+        // logical order is not RTL support.
+        run.Shaper.Warnings(TextWarnings.RightToLeftDetected)
+            .Select(static warning => warning.Location)
+            .ShouldBe(RightToLeftCells);
+
+        // F-TXT-resolution is now recorded twice, under two statuses, and both are true of this
+        // workbook: `rendered` for the Carlito the cells asked for and got, `approximated` for the
+        // range that had to go to another family. It was `rendered` alone before ADR-018, when the
+        // chain had nowhere to hop to.
         run.Shaper.FeatureEntries.ShouldBe(
         [
             (Features.F_TXT_Resolution, FeatureStatus.Rendered),
+            (Features.F_TXT_Resolution, FeatureStatus.Approximated),
             (Features.F_TXT_Rtl, FeatureStatus.Unsupported),
             (Features.F_TXT_Shaping, FeatureStatus.Rendered),
             (Features.F_TXT_Shaping, FeatureStatus.Approximated),
@@ -258,27 +287,39 @@ public sealed class RtlDetectFixtureTests
     }
 
     [Fact]
-    public void The_fixture_resolves_through_the_bundled_set_with_no_substitution()
+    public void The_request_is_honoured_and_only_the_uncovered_range_hops()
     {
         using var run = new FixtureRun();
         run.ShapeAll();
 
         // The workbook asks for Carlito, which FS-06 §2 bundles, so §1 answers at step 3 in
-        // silence; and §6.4's chain for the uncovered ranges ends at step 6, which is the family
-        // that was asked for — so no fallback family, no substitution row, and nothing on
-        // fonts.missing[]. Every warning this fixture's suite sees therefore belongs to §6.
+        // silence and the cell's own font is the one that was asked for.
         ResolvedFont resolved = run.Shaper.Resolver.GetFace(0);
         resolved.Source.ShouldBe(FontSource.Bundled);
         resolved.UsedFamily.ShouldBe(TextFixtures.ShapedFamily);
         resolved.SubstitutionReason.ShouldBeNull();
 
-        run.Shaper.Report.Fonts.Substitutions.ShouldBeEmpty();
+        // §6.4 then hops the Hebrew range, and only that range, to the family that covers it. One
+        // substitution row and one W5003 for it — and fonts.missing[] stays EMPTY, which is §1's
+        // reporting contract doing the thing its word "only" is for: Carlito was resolved by step
+        // 3, so naming it missing would tell the user to install a font this engine bundles and
+        // would put one family on both lists of one report.
+        run.Shaper.Report.Fonts.Substitutions.ShouldBe(
+            [new FontSubstitution(
+                TextFixtures.ShapedFamily,
+                "Liberation Sans",
+                FontSubstitutionReason.Fallback)]);
         run.Shaper.Report.Fonts.Missing.ShouldBeEmpty();
         run.Shaper.Report.Warnings
             .Select(static warning => warning.Code)
             .Distinct()
             .Order(StringComparer.Ordinal)
-            .ShouldBe([TextWarnings.MissingGlyphs, TextWarnings.RightToLeftDetected]);
+            .ShouldBe(
+            [
+                TextWarnings.FontNotAvailable,
+                TextWarnings.MissingGlyphs,
+                TextWarnings.RightToLeftDetected,
+            ]);
     }
 
     [Fact]
@@ -317,9 +358,12 @@ public sealed class RtlDetectFixtureTests
         // The one claim a reader of the committed file should be able to check without running
         // anything: every text op in it is left-to-right, including the ones whose characters are
         // not. FS-08 §6's canonical form writes the field on every text op, so counting is exact.
-        // Eight — one each for A1, A2 and A4, and five for the mixed cell's five script spans.
+        // Nine — one each for A1, A2 and A4, and six for the mixed cell, which §6.2 cuts into five
+        // script spans and §6.4 then cuts once more where the font changes. A1 stays one op although
+        // its whole text hops to Liberation Sans: the hop re-resolves a range, and A1's range is all
+        // of it, so there is no seam inside the cell for the cut to land on.
         int ops = Occurrences(golden, "\"op\": \"text\"");
-        ops.ShouldBe(8);
+        ops.ShouldBe(9);
         Occurrences(golden, "\"dir\": \"ltr\"").ShouldBe(ops);
         golden.ShouldNotContain("\"dir\": \"rtl\"");
     }

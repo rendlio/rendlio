@@ -90,10 +90,12 @@ under OPEN-3 and may not be tuned** (`LayoutConstants.AutoRowHeightPaddingPt`,
 `LayoutConstants.AutoRowHeightQuantumPt`); the assertions carry the ±0.75 pt tolerance §3.2 states
 for this fixture, which is one quantum.
 
-**The faces are this engine's, not the families the file names.** Only Calibri has a
-metric-compatible bundled face (Carlito, FS-06 §3); Arial and Times New Roman are step-5 fallbacks
-to Carlito and Caladea and earn one W5003 each. So the numbers asserted here are Carlito's and
-Caladea's, and the four rows of the grid are three distinct metrics rather than four. On the rig's
+**The faces are this engine's, not the families the file names.** All three families the grid names
+have a metric-compatible bundled face and are FS-06 §3 substitutions: Calibri → Carlito, Arial →
+Liberation Sans, Times New Roman → Liberation Serif, each earning one W5002 (info). Before ADR-018
+the last two were W5003 fallbacks onto Carlito and Caladea, so the grid's four rows carried three
+distinct metrics; they carry four now, and the two that moved are the ones whose numbers this
+fixture asserts. On the rig's
 box the real families are installed and Excel measures them — which is the whole reason the grid
 names families this engine cannot match.
 

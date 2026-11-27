@@ -129,6 +129,7 @@ internal static class BundledAssets
                         RequiredBool(component, "italic", index),
                         RequiredString(component, "version", index),
                         licence,
+                        LeafOf(RequiredString(component, "licenceFile", index)),
                         sha256,
                         resource));
                     break;

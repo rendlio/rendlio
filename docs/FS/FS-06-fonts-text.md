@@ -10,14 +10,15 @@ Defines how Rendlio resolves requested fonts to concrete font binaries, measures
 |---|---|---|---|---|---|
 | Font resolution pipeline (fonts-dir, bundled, metric substitution, fallback, last resort) | In | | | | |
 | System font lookup behind `--use-system-fonts` | In (default OFF) | | | | |
-| Bundled Carlito + Caladea (OFL) | In | | | | |
+| Bundled OFL faces: Carlito, Caladea, Liberation Sans/Serif/Mono, Selawik, Gelasio | In | | | | |
 | Shaping: LTR scripts, kerning, standard ligatures | In | | | | |
 | Superscript/subscript, underline (all 4 kinds), strikethrough | In | | | | |
 | Vertical text (rotation 255) | In | | | | |
 | RTL/bidi rendering (UAX#9) | Detect only (W5005) | | In | | |
 | CJK rendering with user-supplied fonts | Detect only (W5006) | | | Hardened | |
 | Deterministic font fallback configuration | | | | In | |
-| Liberation-family bundling | | | Evaluate (OPEN-1) | | |
+| Liberation/Selawik/Gelasio bundling as metric substitutes | In (OPEN-1, resolved) | | | | |
+| Family-class (serif/monospace/sans) fallback for an unmapped family | In | | | | |
 | Synthetic bold/oblique generation | | | | | Out |
 | Font hinting / subpixel LCD rendering | | | | | Out |
 
@@ -49,11 +50,34 @@ Resolution is memoised per conversion in `Dictionary<FontKey, ResolvedFont>`. Re
 5. **Per-script fallback chain** (§6 step 5). Reason = `fallback`.
 6. **Last resort**: bundled Carlito Regular. Reason = `fallback`. Characters with no glyph even here render `.notdef` and emit W5004.
 
+**Step 5b — family-class fallback.** Between 5 and 6, and numbered `5b` rather than renumbering the six because every citation of "step 6" in this tree means the last resort. A family with no §3 row that no source carries is sorted into one of three classes — **serif**, **monospace**, **sans** — and resolved to the bundled family of that class:
+
+| Class | Resolved to | Why that face |
+|---|---|---|
+| serif | Liberation Serif | §2's Times-metric serif |
+| monospace | Liberation Mono | §2's Courier-metric fixed-pitch face |
+| sans | Carlito | §2's Calibri-metric sans, which is also step 6's last resort and the Normal style of most workbooks |
+
+It is a **fallback and reports as one**: reason `fallback`, W5003 (warn), and the requested family appends to `fonts.missing[]`, exactly as step 6 does — the requested family really is absent and `--fonts-dir` really is the user's remedy. What it changes is the *kind* of face the user gets, not the honesty of the report. The requested style is honoured within the class's family by §1's style rule, so a bold request for an unmapped serif family gets Liberation Serif Bold; before 5b existed the same request got Carlito Regular.
+
+The class is decided by the first of these that answers:
+
+1. **The requested face's own `OS/2`**, when a source *this conversion consulted* offered a face carrying the requested family and §1's fsType gate refused it — the one way a family can be present and still reach 5b. Read in this order: `panose` `bProportion` = 9 under `bFamilyType` = 2 (Latin Text) ⇒ monospace, since `sFamilyClass` cannot express fixed pitch at all; then `sFamilyClass` high byte 1–5 or 7 ⇒ serif and 8 ⇒ sans; then `panose` `bSerifStyle` 2–10 ⇒ serif and 11–15 ⇒ sans, again under Latin Text. Values that classify nothing — Ornamentals, Scripts, Symbolic, the reserved ones and "no classification" — say nothing and fall through. Nothing here reads a source the options declined: a platform font set consulted to classify a name the conversion may not *use* would put machine state back into the output that FS-06 §1 step 2's default-off exists to keep out (FS-00 §3 R4).
+2. **The name table below**, compared the way §3's table is — case-insensitive, exact string, no prefix matching.
+3. **Sans**, for a family in neither.
+
+| Class | Families |
+|---|---|
+| serif | Garamond, Book Antiqua, Bookman Old Style, Century Schoolbook, Constantia, Palatino Linotype, Rockwell, Cambria Math |
+| monospace | Courier, Consolas, Lucida Console, Lucida Sans Typewriter, Cascadia Code, Cascadia Mono |
+
+The table is a **published list, not a heuristic**, for the reason §3 gives for its own: a family this table sorts one way and Excel sorts the other is an edit to this table, not a pattern to widen in code. Tw Cen MT is deliberately absent — Twentieth Century is a geometric sans, so it takes the default and lands on Carlito, which is the right face for it.
+
 **Sandbox mode.** Under `RENDLIO_SANDBOX=1` steps 1 and 2 are skipped entirely — resolution starts at step 3, bundled fonts only (FS-12 §16 items 1–2, §12.4). Whichever code assembles the sources for step 1 reads `SandboxPolicy.AllowsUserFontDirectories` and `SandboxPolicy.AllowsSystemFonts` rather than inferring it from the options: `RENDLIO_FONTS_DIR` arrives from the environment, so an option-level check alone would leave a route to a non-bundled font open. The flags that ask for either source are also refused up front (W8112, exit 3).
 
 **Family matching (steps 1–3):** compare the requested family against OpenType `name` IDs 16 then 1 (typographic family, then family), Unicode case-fold, trimmed. **Style matching:** exact (Bold, Italic) match on `OS/2.fsSelection`/`head.macStyle`; if the family matches but the exact style face is absent, pick by preference order Regular → Bold → Italic → BoldItalic (first available), emit W5009 (info), reason stays `null` (family honoured). No synthetic bold/oblique ever (OUT).
 
-**Reporting contract:** every resolution whose `UsedFamily != Requested.Family` appends to compat-report `fonts.substitutions[{requested, used, reason}]` (reason exactly one of `metric-substitute`, `fallback`, `missing-default`) and emits the matching W5xxx once per (requested family, reason) pair per conversion. Fonts requested but resolved only by step 5/6 also append the family to `fonts.missing[]`.
+**Reporting contract:** every resolution whose `UsedFamily != Requested.Family` appends to compat-report `fonts.substitutions[{requested, used, reason}]` (reason exactly one of `metric-substitute`, `fallback`, `missing-default`) and emits the matching W5xxx once per (requested family, reason) pair per conversion. Fonts requested but resolved only by step 5/5b/6 also append the family to `fonts.missing[]`.
 
 **fsType gate:** during steps 1–2, a font whose `OS/2.fsType` has bit 0x0002 set (restricted embedding) and no installable/editable bit is rejected for resolution, W5008 emitted, and resolution continues to the next step. Bundled fonts are OFL (installable embedding) and always eligible.
 
@@ -63,8 +87,17 @@ This front also exposes the `IrFontId` → `ResolvedFont` (bytes / `SKTypeface`)
 
 | Family | Faces | Licence | Role |
 |---|---|---|---|
-| Carlito | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Calibri metric substitute; last-resort font |
+| Carlito | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Calibri metric substitute; §1 step 5b's sans class; last-resort font |
 | Caladea | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Cambria metric substitute |
+| Liberation Sans | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Arial/Helvetica metric substitute |
+| Liberation Serif | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Times New Roman metric substitute; §1 step 5b's serif class |
+| Liberation Mono | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Courier New metric substitute; §1 step 5b's monospace class |
+| Selawik | Regular, Bold | SIL OFL 1.1 | Segoe UI metric substitute |
+| Gelasio | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Georgia metric substitute |
+
+**Twenty-six faces across seven families**, 8,154,087 bytes of font and licence text (`docs/adr/018-bundled-metric-substitutes.md`). Carlito and Caladea are ADR-011's; the other five are ADR-018's, which resolved OPEN-1 by bundling.
+
+**Selawik ships no italic.** Upstream publishes an upright weight family, and the two faces taken here are its Regular and Bold. It is the one bundled family that does not cover all four styles, which makes §1's style-preference order — and its W5009 — reachable from §3's table for the first time: an italic Segoe UI request takes Selawik Regular, and the report says so.
 
 Licence handling: the full OFL 1.1 texts (one per family, with copyright headers) ship inside every distribution — NuGet package `licenses/` content, Docker image `/opt/rendlio/licenses/`, CLI archive `licenses/`. (The image path is the publish directory's, not `/usr/share/`: `Dockerfile.sheets` is a verbatim lift of the worker image's `/opt/rendlio/`, so every text sits beside the binary exactly as it does in an archive.) They are **not** embedded in produced PDFs: the OFL does not require notices in documents that embed the fonts, and Rendlio does not rename the fonts, so Reserved Font Name rules are not triggered. Subsetting and embedding in PDFs is explicitly permitted by OFL §1.
 
@@ -76,10 +109,19 @@ Licence handling: the full OFL 1.1 texts (one per family, with copyright headers
 | Cambria | Caladea (matching style) | metric-substitute | W5002 (info) | `approximated` |
 | Aptos | Carlito | missing-default | W5001 (warn) | `approximated` |
 | Aptos Narrow | Carlito | missing-default | W5001 (warn) | `approximated` |
-| Arial, Helvetica | Carlito | fallback | W5003 (warn) | `approximated` |
-| Times New Roman | Caladea | fallback | W5003 (warn) | `approximated` |
+| Arial, Helvetica | Liberation Sans (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Arial Black | Liberation Sans (at the nearest weight) | metric-substitute | W5002 (info) | `approximated` |
+| Times New Roman | Liberation Serif (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Courier New | Liberation Mono (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Segoe UI | Selawik (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Segoe UI Semibold | Selawik (at the nearest weight) | metric-substitute | W5002 (info) | `approximated` |
+| Georgia | Gelasio (matching style) | metric-substitute | W5002 (info) | `approximated` |
 
-Aptos and Aptos Narrow have **no metric-compatible open substitute**; W5001's message must state that column widths and line breaks will drift from Excel's output. Arial/Times mappings are stop-gaps: Liberation Sans/Serif (metric-compatible with Arial/Times) are licensed SIL OFL 1.1 since Liberation 2.x — verify and evaluate bundling at M4 (OPEN-1). Family comparison for this table is case-insensitive, exact string (no prefix matching).
+Aptos and Aptos Narrow have **no metric-compatible open substitute**; W5001's message must state that column widths and line breaks will drift from Excel's output. They are the only two rows left in that position: **OPEN-1 is resolved** and §2 bundles the metric clones, so the Arial and Times rows — stop-gaps pointing at Carlito and Caladea until ADR-018 — now point at faces that carry the requested family's own advance widths and report `metric-substitute` and the softer W5002 rather than `fallback` and W5003.
+
+**"(matching style)"** is §1's style rule applied to the substitute exactly as to any other request; it is written on the rows where it is the whole story. **"(at the nearest weight)"** is the two rows whose requested family is a heavier *named weight* of a family this table already maps: Arial Black is weight 900 and Segoe UI Semibold is 600, their substitute families offer 400 and 700, and 700 is the nearer for both — so those two rows take the bold face whatever weight the request carried, and the italic half of the request is unaffected. A *width* variant is not a weight variant and takes nothing from this, which is why Aptos Narrow's row does not carry it.
+
+Family comparison for this table is case-insensitive, exact string (no prefix matching) — "Calibri Light" is not Calibri and "Times" is not "Times New Roman". A family with no row here is **§1 step 5b's**, sorted by class and answered with a bundled face of the right kind, as a reported fallback rather than as a substitution.
 
 ## 4. MDW interaction (cross-reference FS-03)
 
@@ -142,7 +184,7 @@ Input: one visual line segment (FS-03 has already applied wrapping and produced 
 3. **Bidi.**
    - **M1:** no reordering. If any character in the cell has Bidi_Class R or AL, emit W5005 once per cell and record feature `F-TXT-rtl` with status `unsupported` at that location; render in logical order, `dir = ltr`.
    - **M4:** full UAX#9 — compute embedding levels with base direction = RTL when `sheetView/@rightToLeft="1"` or the cell's `alignment/@readingOrder=2`, else LTR; reorder subruns by level; set `TextRun.dir = rtl` for odd-level runs. **RTL alignment flip rule:** under `rightToLeft="1"`, horizontal alignment `general` maps text cells to right-aligned and numeric cells to left-aligned, and explicit left/right alignments are mirrored; `indent` applies from the mirrored edge.
-4. **Font itemization (after script itemization).** For each script subrun, walk clusters; a maximal contiguous cluster range not covered by the resolved font's `cmap` is re-resolved through §1 steps 3→6 restricted to fonts covering that range (M1 chain: bundled Carlito → Caladea → last resort). Each distinct font produces a separate shaping run and, if the family differs from the request, a `fallback` substitution record + W5003. A family reached this way is appended to `fonts.missing[]` **only when this conversion resolved it only by step 5/6** — §1's reporting contract, whose word *only* is load-bearing. A hop re-resolves an uncovered **range**, not the request: a family steps 1–4 already answered is in `fonts[]`, in use and embedded, so naming it missing would tell the user to install a font that is present and would put one family on both lists of one report. The substitutions row and the W5003 beside it are a different question and still fire, because §1 hangs those on `UsedFamily != Requested.Family` and for that range the family really did change.
+4. **Font itemization (after script itemization).** For each script subrun, walk clusters; a maximal contiguous cluster range not covered by the resolved font's `cmap` is re-resolved through §1 steps 3→6 restricted to fonts covering that range — the bundled families in §2's order, ending at the last resort. **ADR-018 widened what that chain can answer, and the widening is visible in output.** Until it landed the chain was Carlito → Caladea → last resort, neither of which draws Hebrew or Arabic, so a right-to-left cell rendered `.notdef` and raised W5004. Liberation Sans covers both, so those cells now draw real glyphs — in logical order with `dir = ltr`, which is what step 3's M1 rule says to do with them, and with W5005 and `F-TXT-rtl` `unsupported` unchanged beside them. The hop itself reports as any other does: a `fallback` substitution row naming Carlito → Liberation Sans and one W5003, and **not** a `fonts.missing[]` entry, because Carlito was resolved by step 3. Each distinct font produces a separate shaping run and, if the family differs from the request, a `fallback` substitution record + W5003. A family reached this way is appended to `fonts.missing[]` **only when this conversion resolved it only by step 5/6** — §1's reporting contract, whose word *only* is load-bearing. A hop re-resolves an uncovered **range**, not the request: a family steps 1–4 already answered is in `fonts[]`, in use and embedded, so naming it missing would tell the user to install a font that is present and would put one family on both lists of one report. The substitutions row and the W5003 beside it are a different question and still fire, because §1 hangs those on `UsedFamily != Requested.Family` and for that range the family really did change.
    **The clusters are shaped clusters, not characters.** The subrun is shaped once with the resolved font (step 5) and a cluster that comes back carrying `.notdef` is the uncovered one: a cluster, not a character, is what a font can or cannot draw. Carlito's `cmap` maps no U+0301 yet Carlito draws `e`+U+0301 as one composed glyph, so a character-level `cmap` walk would send the accent alone down the chain and put one family's letter under another family's accent. The `cmap` is the oracle on the *other* side of the question: "restricted to fonts covering that range" is a `cmap` query over the candidate faces, answered by the same subtable-preference rule §4 states for `gid(d)`. Ranges that end on the same face are then merged, because "each distinct font produces a separate shaping run" splits where the font changes and not where the question was asked.
 5. **Shape** each (script, font, style) run with HarfBuzzSharp: direction LTR (M1) or per bidi level (M4); script and language from itemization; features `kern=1, liga=1, calt=1, dlig=0, hlig=0, smcp=0` — no optional/discretionary ligatures. This mirrors observed Excel behaviour but is recorded as a decision to verify: OPEN-3 builds a fixture with a diagnostic font whose kern/liga/dlig substitutions are visually distinct, renders it in Excel, and encodes the confirmed feature set here.
 6. **Emit glyphs.** For each shaped run create IR `TextRun{fontId, sizePt, rgba, xPt, yBaselinePt, dir, unicode, glyphs[]}` where `unicode` is the run's original UTF-16 substring (for FS-07 ToUnicode), and each glyph is `{gid, advPt, dxPt, dyPt}` with `advPt = hb_advance/upem × sizePt` and offsets likewise. The cluster map (glyph→character range) is retained internally for §8 and for FS-07's gid→unicode mapping.
@@ -263,8 +305,8 @@ Implemented in `Rendlio.Text` as `GlyphOutlineSource.TryOpen`/`Outline` over `Sf
 | F-TXT-resolution | Font resolution pipeline with honest substitution reporting | M1 |
 | F-TXT-fonts-dir | User fonts via --fonts-dir / RENDLIO_FONTS_DIR | M1 |
 | F-TXT-system-fonts | Opt-in system font lookup | M1 |
-| F-TXT-bundled | Bundled Carlito/Caladea OFL faces | M1 |
-| F-TXT-metric-subst | Metric substitution map (Calibri, Cambria, Aptos, Arial, Times) | M1 |
+| F-TXT-bundled | Bundled OFL faces: Carlito, Caladea, Liberation Sans/Serif/Mono, Selawik, Gelasio | M1 |
+| F-TXT-metric-subst | Metric substitution map (Calibri, Cambria, Aptos, Arial, Times, Courier New, Segoe UI, Georgia) | M1 |
 | F-TXT-shaping | HarfBuzz shaping, kerning, standard ligatures | M1 |
 | F-TXT-vertalign | Superscript/subscript runs | M1 |
 | F-TXT-underline | Underline single/double/accounting variants | M1 |
@@ -276,6 +318,8 @@ Implemented in `Rendlio.Text` as `GlyphOutlineSource.TryOpen`/`Outline` over `Sf
 | F-TXT-linebreak | UAX#14 line-break opportunities for wrapping | M1 |
 | F-TXT-subset | Deterministic glyph subsetting for embedding | M1 |
 | F-TXT-synthetic-style | Synthetic bold/oblique | OUT |
+
+`F-TXT-fallback-config` stays M5 and §1 step 5b does not anticipate it. 5b is a *fixed* rule — a published class table and a fixed target per class, stated in this FS and changeable only by editing it — where M5's feature is a chain the **user** configures. The two meet at the point where 5b's three targets would become defaults a `--fallback` option could override; nothing in 5b is a host-supplied chain, and no option reaches it.
 
 ## Warning codes
 
@@ -298,9 +342,12 @@ Implemented in `Rendlio.Text` as `GlyphOutlineSource.TryOpen`/`Outline` over `Sf
 | TXT/resolve-fonts-dir | step-1 resolution beats bundled | IR fonts[0].sourceSha256 = user font hash; no substitutions in report |
 | TXT/resolve-metric-subst | Calibri/Cambria mapping | substitutions has both entries, reason metric-substitute; W5002 ×2 |
 | TXT/resolve-aptos | missing-default path | used=Carlito, reason missing-default, W5001, status approximated |
+| TXT/resolve-liberation | §3's three Liberation rows, in four styles each | Arial, Times New Roman and Courier New resolve to Liberation Sans/Serif/Mono at the requested style, reason `metric-substitute`, W5002 ×3 (info, not W5003), `fonts.missing[]` empty, and each face's `sourceSha256` the digest `Assets/manifest.json` records for that exact vendored file |
+| TXT/resolve-selawik-gelasio | §3's Segoe UI and Georgia rows, and the one bundled family with no italic | Segoe UI and Georgia resolve to Selawik and Gelasio with W5002; the italic Segoe UI cell takes Selawik **Regular** through §1's style-preference order and is the project's first W5009 from a §3 row, with `F-TXT-synthetic-style` `approximated` against "Selawik" beside it |
+| TXT/family-class-fallback | §1 step 5b, all three classes | Garamond → Liberation Serif (name table, serif), Consolas → Liberation Mono (name table, monospace), Tw Cen MT → Carlito (no row anywhere: the sans default); all three reason `fallback`, W5003, and in `fonts.missing[]`; the bold Garamond cell takes Liberation Serif **Bold**, which is what 5b changed about the answer step 6 used to give |
 | TXT/resolve-fstype-restricted | fsType gate | restricted font skipped, W5008, next source used |
 | TXT/shape-kern-liga | feature set of §6.5 | golden IR glyph gids/advances stable; ties to OPEN-3 |
-| TXT/metrics-default-row-height | §5 metrics + derivation | all nine `FontMetrics` ratios of all eight vendored faces; hhea-wins on Caladea (the face that can discriminate); the `OS/2` fallback and the zero-fallbacks on synthetic faces; Carlito 11pt → 18 px → 20 px → **defaultRowHeightPt = 15.0**, which is §5's acceptance anchor reached exactly (OPEN-13) |
+| TXT/metrics-default-row-height | §5 metrics + derivation | all nine `FontMetrics` ratios of all twenty-six vendored faces; hhea-wins on Caladea, Gelasio and Selawik (the faces that can discriminate); the first non-zero `hhea.lineGap` in the bundle, on Liberation Sans and Serif; the `OS/2` fallback and the zero-fallbacks on synthetic faces; Carlito 11pt → 18 px → 20 px → **defaultRowHeightPt = 15.0**, which is §5's acceptance anchor reached exactly (OPEN-13) |
 | TXT/default-row-height-excel-sweep | §5 derivation vs Excel (OPEN-2) | eight **Excel-authored** workbooks, Normal = Calibri at 8/9/10/11/12/14/18/24 pt, each stating its own `sheetFormatPr/@defaultRowHeight` — the oracle side of §5, not a parse fixture. Every reading is a whole number of device pixels at the authoring display's DPI (`ceilToTwip(N × 72/dpi)`); the eight SHA-256s are pinned in the probe record and asserted against the committed bytes |
 | TXT/vertalign-super-sub | §7 factors | glyph size = 2/3, baseline offsets per §7 in golden IR |
 | TXT/underline-variants | §8 all four kinds + strike | FillRect geometry matches the table formulas exactly, in a canonical golden op list: op order run-then-rules, the double's `+ 2t` gap, the 0.5 pt floor engaged at 5 pt with the strike beside it unfloored, the accounting spans equal to the supplied `CellContentSpan`, §7's reduced size and shifted baseline on a struck superscript, and OPEN-6's trailing space inside `wRun`. Ties to OPEN-5 and OPEN-6; listed under `F-TXT-underline` **and** `F-TXT-strike` |
@@ -329,7 +376,7 @@ Exact URS clause numbers are bound in the FS-00 traceability matrix; IDs above u
 
 | # | Decision | Discovery task |
 |---|---|---|
-| OPEN-1 | Bundle Liberation Sans/Serif (Arial/Times metric substitutes) at M4? | Verify Liberation 2.x licence is SIL OFL 1.1; measure package-size delta; if accepted, move Arial/Times rows in §3 to metric-substitute and retire their W5003. |
+| ~~OPEN-1~~ **RESOLVED** (RE-1149) | **Bundle Liberation Sans/Serif (Arial/Times metric substitutes) at M4?** **Accepted, and retagged M4 → M1**: §2 bundles Liberation Sans, Serif and Mono, Selawik and Gelasio, and §3's Arial and Times rows now point at metric clones and report `metric-substitute` and W5002 instead of `fallback` and W5003 — which is exactly what this row's own discovery task said to do if it was accepted. The three things it asked for were done and are recorded in `docs/adr/018-bundled-metric-substitutes.md`. **(a) The licence was read, not remembered:** `Assets/Licenses/Liberation-OFL.txt` is the `LICENSE` inside `liberation-fonts-ttf-2.1.5.tar.gz` and carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007'; every one of the twelve faces' own `name` ID 13 reads 'Licensed under the SIL Open Font License, Version 1.1'. Liberation 1.x shipped under the GPL+font-exception and is still mirrored, so the 2.x relicensing is the fact the decision rests on and it was read out of the archive. **(b) The package-size delta was measured:** the vendored set goes from 3,085,751 to 8,187,532 bytes, **+5,101,781** (≈ +5.10 MB), of which Liberation is 4,363,578. Paid once per distribution and not per produced PDF, because §11 subsets. **(c) The scope grew past what this row asked:** Courier New, Segoe UI and Georgia had no row at all and fell to the last resort, so Liberation Mono, Selawik and Gelasio came with the same change, and §1 gained **step 5b** so that a family with no row lands on a face of the right *kind* rather than on the sans face by default. | Done. The one thing deliberately left duplicated: the FS-13 §2.5 `ofl-only` harness profile still fetches its own twelve Liberation faces against `spec/font-profiles/ofl-only/fonts.lock.json` rather than reading §2's — the profile is a *candidate set a corpus run resolves against* and §2 is the engine's own bundle, and folding them would make a harness profile's contents change whenever this FS bundles a face. ADR-018 §The duplication with the ofl-only profile records the cost. |
 | OPEN-2 | ROW_PADDING_PX constant (provisional 2), and — since RE-479 — whether §5's derivation can be exact at all | **The sweep has been run (RE-479) and the constant is unchanged at 2.** Evidence: `spec/fixtures/TXT/default-row-height-excel-sweep/` (eight Excel-authored workbooks, Normal = Calibri at 8/9/10/11/12/14/18/24 pt), driver `tools/oracle-probe/fs06-open-2.ps1`, record [`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../internal/oracle-probes/FS-06-open-2-row-padding.md) §§6–10. It split OPEN-2 into two rows' worth of question and answered neither in full, so the row stays. **(a) The constant is still unmeasured, for a reason worth knowing:** every one of 57 readings across eight families and 29 sizes is `ceilToTwip(N × 72/dpi)` for an integer `N` — Excel stores a whole number of *device* pixels at the host display's DPI, and the sweep box was at 168 dpi, so its readings are not on §5's 96-dpi pixel grid and the padding they imply (0.2 to 1.6 px, and −0.13 to +4.33 over a wider size range) is a difference between two grids rather than a padding. At 96 dpi the same model reduces to a whole number of 96-dpi pixels, which is §5's own shape. Re-take on a display at 100% scaling — including half-point sizes, which this Excel build's COM refused — and `padPx96` becomes an integer per size, making "is it constant" a yes/no. **(b) A finding against the rule's shape, which no re-take can rescue:** Excel gives Arial 52 device px and Times New Roman 53 at 18 pt (and 24/25 at 8 pt, 70/71 at 24 pt) although both faces take rule 1 and both sum to 2355 design units over a 2048 em, so §5 derives one line height for them. One line height cannot yield two row heights, so no padding value makes §5 exact across families; Excel is measuring something outside the metric tables. Deciding what §5 should do about that — documented approximation with a report entry at the point of use, or a narrower derivation — is a plan-level call and the reason this row is no longer only about a constant. |
 | OPEN-3 | Excel's OpenType feature set (kern/liga/calt) | Author a diagnostic font where each feature substitutes visually distinct glyphs; render in Excel; encode confirmed flags in §6.5. |
 | OPEN-4 | Super/subscript scale and baseline-shift factors | Excel fixture, 400% zoom screenshots, measure glyph size and shift; replace §7 constants. **§7 is implemented and the fixture is committed** (RE-398): `spec/fixtures/TXT/vertalign-super-sub` renders the x² / H₂O pattern at 11 pt and, in a third cell, both directions at 24 pt beside 11 pt baseline runs — which is what makes "computed from the **original** run size" falsifiable, since at one size a shift taken off the reduced size is still a plausible superscript. All three factors live behind named constants in one place, `VertAlignGeometry` in `Rendlio.Text`, so OPEN-4 has exactly one place to move them; what the rig has to measure and the table its readings go in are [`docs/internal/oracle-probes/FS-06-open-4-vertalign-factors.md`](../internal/oracle-probes/FS-06-open-4-vertalign-factors.md). The four documents that must move together are listed there, and an executable assertion holds three of them to the constants the code applies. **Still open**, and only the rig can close it: nothing in the tree has compared any of the three against Excel. |
