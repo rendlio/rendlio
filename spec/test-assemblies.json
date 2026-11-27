@@ -10,7 +10,7 @@
     { "assembly": "Rendlio.Harness.Cli.Tests", "framework": "net10.0", "minimumExecuted": 875 },
     { "assembly": "Rendlio.Harness.OracleRunner.Tests", "framework": "net10.0", "minimumExecuted": 85 },
     { "assembly": "Rendlio.Ir.Tests", "framework": "net10.0", "minimumExecuted": 269 },
-    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 5108 },
+    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 5120 },
     { "assembly": "Rendlio.Model.Tests", "framework": "net10.0", "minimumExecuted": 499 },
     { "assembly": "Rendlio.NumberFormats.Tests", "framework": "net10.0", "minimumExecuted": 2066 },
     { "assembly": "Rendlio.Ooxml.Tests", "framework": "net10.0", "minimumExecuted": 3452 },
