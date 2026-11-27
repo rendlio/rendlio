@@ -252,6 +252,13 @@ public sealed class Fs11ExitContractTests
         // the same defect as an unresolved conflict, one document further back.
         open8.ShouldContain("RE-1148");
 
+        // And the correction record for the disposition cell itself, which is the half of
+        // this row `Row()` can only see while the cell stays on one line — it reads to the
+        // first newline, so a cell split across a blank line renders outside the table it
+        // corrects *and* leaves this gate asserting the surviving stump. That happened once,
+        // on 2026-11-27; the format gate does not cover markdown, so this is what catches it.
+        open8.ShouldContain("This cell said `rendered-with-warnings`");
+
         // OPEN-7 leaned on the withdrawn clause to bound its own blast radius ("can only add or
         // drop the informational W6002, which §2.3 says changes … no exit code"). With the clause
         // gone that sentence would have been quietly wrong, so it is corrected rather than left.
