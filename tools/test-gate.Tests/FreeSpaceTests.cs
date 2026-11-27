@@ -283,6 +283,88 @@ public class FreeSpaceTests
     }
 
     [Fact]
+    public void The_finding_names_the_directory_it_was_asked_about()
+    {
+        // TRN012's whole job is to say where to look, and "where" is a directory the caller chose:
+        // `--results artifacts/test-results-retry` is the directory CONTRIBUTING.md's re-run rule writes
+        // its second run into, and it can sit on another volume entirely. A finding that named the
+        // default — or an absolute path out of a temp tree no reader will recognise — would send
+        // somebody to reclaim space on a volume that never had a floor applied to it. Repo-relative
+        // for the reason every other finding here is: the tool and the reader say the same path.
+        using var repo = TestRepo.Create();
+
+        ToolRun run = repo.RunOnVolume(
+            TestRepo.Full,
+            "space",
+            "--results",
+            repo.Absolute("artifacts/test-results-retry"));
+
+        run.ExitCode.ShouldBe(1, run.Stdout);
+        run.Codes.ShouldBe(["TRN012"]);
+        run.Stderr.ShouldContain("volume holding 'artifacts/test-results-retry'");
+    }
+
+    [Fact]
+    public void The_pass_line_names_the_directory_it_was_asked_about()
+    {
+        // The green half, and the half nothing else witnesses: `space` passing is one line in a
+        // twenty-minute log, and a line naming the default directory while the floor was applied
+        // to another one is precisely the shape of untrue sentence this tool sells not printing.
+        using var repo = TestRepo.Create();
+
+        ToolRun run = repo.Run("space", "--results", repo.Absolute("artifacts/test-results-retry"));
+
+        run.ExitCode.ShouldBe(0, run.Stderr);
+        run.Stdout.ShouldContain("volume holding 'artifacts/test-results-retry'");
+    }
+
+    [Fact]
+    public void The_full_volume_is_reported_before_the_truncated_TRX_it_explains()
+    {
+        // The first pair README.md §"What it checks" names — "a full volume explains an unreadable
+        // file" — and the one ordering the other ordering test here cannot reach, because an
+        // unreadable results file leaves by a different door: exit 2, returned before the manifest
+        // is loaded at all, rather than joining the findings a run accumulates. A TRX that stops
+        // mid-element is what a volume filling during the write leaves behind, and TRN002 on its
+        // own says the tree produced a corrupt file.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net10.0", 1830));
+        repo.WriteResultsFile("truncated.trx", "<?xml version=\"1.0\"?><TestRun><ResultSummary outcome=\"Comp");
+
+        ToolRun run = repo.RunOnVolume(TestRepo.Full, "check");
+
+        // Exit 2 survives. One-directional cuts this way too: the volume adds a finding, it does
+        // not reclassify the one under it into the exit code a finding would carry.
+        run.ExitCode.ShouldBe(2, run.Stdout + run.Stderr);
+        run.Codes.ShouldBe(["TRN012", "TRN002"]);
+    }
+
+    [Theory]
+    [InlineData("space")]
+    [InlineData("check")]
+    [InlineData("update")]
+    public void The_floor_the_caller_gave_governs_every_command(string command)
+    {
+        // --min-free-mb is documented on the invocation line rather than on one verb, and the two
+        // ends of the gate path have to be asking the same question: a `space` that passed on the
+        // default floor while the `check` twenty minutes later applied a raised one would put the
+        // whole suite between two different preconditions. `check` is the covered control; `space`
+        // and `update` are what this adds. 64 GiB of room against a 128 GiB floor, so a verdict
+        // that came from the constant instead of the option is red rather than green.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net8.0", 2301));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 2301);
+
+        ToolRun raised = repo.Run(command, "--min-free-mb", "131072");
+        ToolRun off = repo.RunOnVolume(TestRepo.Full, command, "--min-free-mb", "0");
+
+        raised.ExitCode.ShouldBe(1, raised.Stdout);
+        raised.Codes.ShouldBe(["TRN012"]);
+        off.ExitCode.ShouldBe(0, off.Stderr);
+        off.Stderr.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void The_real_probe_resolves_a_volume_for_a_directory_that_exists()
     {
         // One of the three that read this machine, and the plainest of them: the probe called
