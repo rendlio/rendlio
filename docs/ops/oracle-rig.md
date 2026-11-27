@@ -9,7 +9,7 @@ It was written to be filled in rather than read as already true, and every value
 filled from the machine it registers — none was copied from a probe run on some other machine, and
 the two digests were taken with `oracle-runner rig-state` rather than by hand (§3 items 6 and 7).
 
-**Status: registered 2026-11-25, not qualified.** The rig is the operator's own Windows 11
+**Status: registered 2026-11-27, not qualified.** The rig is the operator's own Windows 11
 workstation, `DEV-PC` — see the workstation ruling in §1. §1 is complete, the build is
 pinned (FS-13 §2.3), and `oracle.json` sidecars now have something to cross-check against.
 **Registered is not qualified**, in §3's own words: the 72-hour soak (§4) has not been run, in-app
@@ -51,7 +51,7 @@ the account the Office install is signed in under is a registered field: with no
 assignment to make, the signed-in account is the only thing that says *which* licence the install is
 running under, and a sibling oracle commissioned later has to be able to check it is the same one.
 
-**The workstation ruling (2026-11-25, RE-1143).** FS-13 §2.1 asks for "one dedicated local
+**The workstation ruling (2026-11-27, RE-1143).** FS-13 §2.1 asks for "one dedicated local
 Windows 11 machine — at minimum a dedicated Windows profile that nobody touches while a run
 executes". The registered rig is **the operator's own workstation and their own profile**, which is
 also the machine every automated change on this project is built and tested on. That is an operator
@@ -81,11 +81,11 @@ edit here.
 | Office display languages / proofing packs | UI en-US. Resource cultures installed: de-DE, en-US, es-ES, fr-FR, it-IT, ro-RO. **ja-JP is NOT installed** — §3 item 5. | The locales the rig can export under. See §3, item 5. |
 | Office signed-in account | `<maintainer account>` (kept out of this public record) — Microsoft 365 Business, product `O365BusinessRetail` | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
 | Operator | Dimitrie Vatra | The person accountable for the machine. A name, not contact details — nothing here needs more. |
-| Registered on | 2026-11-25 | ISO date. |
+| Registered on | 2026-11-27 | ISO date. |
 
 Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
 record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
-reading taken on this machine on 2026-11-25, and the four §3 items that could not be completed are
+reading taken on this machine on 2026-11-27, and the four §3 items that could not be completed are
 unticked and say why rather than being left to look done.
 
 **Where each value came from.** Machine name, font directory and the two digests: `oracle-runner
@@ -98,9 +98,12 @@ under `HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration`, which the runne
 against `Application.Version` + `Application.Build` over COM before it exported anything (FS-13
 §2.2 rule 3), and which `EXCEL.EXE`'s own file version matches. Channel: the same key's
 `AudienceData`, `Production::CC`. Languages: the resource-culture directories under
-`Office16\` (1031, 1033, 1036, 1040, 1048, 3082) with `UILanguageTag`. Signed-in account: the
-`LicensingNext\LicenseIdToEmailMapping` entry for the CID in `excel.exe`'s own cached licence
-data.
+`Office16\` (1031, 1033, 1036, 1040, 1048, 3082), with the UI tag from
+`HKCU\Software\Microsoft\Office\16.0\Common\LanguageResources\UILanguageTag` — the `UILanguageTag`
+under the ClickToRun key above is **empty** on this machine, as is the one under that key's
+`REGISTRY\MACHINE\...\16.0\Common\LanguageResources`, so `HKCU` is the one that answers.
+Signed-in account: the `LicensingNext\LicenseIdToEmailMapping` entry for the CID in
+`excel.exe`'s own cached licence data.
 
 ## 2. Run profile — the standing rules
 
@@ -223,7 +226,7 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       requirement is unchanged and the reason it is a blocker is unchanged; only the row carrying
       the unrun half is new.
 
-      **Read on the machine, 2026-11-25: ja-JP is not installed, so this box stays empty.** The
+      **Read on the machine, 2026-11-27: ja-JP is not installed, so this box stays empty.** The
       resource cultures present under `Office16\` are 1031 de-DE, 1033 en-US, 1036 fr-FR,
       1040 it-IT, 1048 ro-RO and 3082 es-ES; 1041 is absent, and no proofing directory carries it.
       The UI language in force is en-US. Until the pack is installed, **FS-01 OPEN-37's exports are
@@ -283,11 +286,11 @@ Items 9 and 12 are the two that cannot be completed in a single sitting: item 9 
 wall-clock, and item 12 is nine exports plus a three-state theme reading. Both are still
 commissioning steps — a rig that has not passed them is registered, not qualified.
 
-**Where this rig stands on 2026-11-25.** Eight ticked, five empty. The five are items 1 and 2 (the
+**Where this rig stands on 2026-11-27.** Eight ticked, five empty. The five are items 1 and 2 (the
 §1 workstation ruling), item 5 (the CJK proofing pack is not installed), item 9 (no soak) and item
 12 (no three-state theme reading). Each says above what is missing and what stands in for it
-meanwhile. Nothing here was
-ticked from memory, from another machine's reading, or from a reading this document does not print.
+meanwhile. Nothing here was ticked from memory, from another machine's reading, or from a
+reading this document does not print.
 
 ## 4. OPEN-8 — the 72-hour interactive-session soak
 
@@ -440,16 +443,20 @@ Steps:
 6. If any diverge: that is an FS-01 finding, not a rig fault to paper over. Record it and stop —
    the divergence is the discovery.
 
-Two things this step needs that do not exist yet, both tracked:
+Two things this step needed, both tracked — one of them still outstanding:
 
 - **RE-43** carries reconstruction of the probe drivers. The original driver was not retained, and
   neither were the per-probe `oracle.json` sidecars; what survives is the nine committed inputs
   with their SHA-256s and the recorded build, which FS-13 §2.3 names as exactly the pair that
   identifies how a baseline was produced. So this is re-authoring tooling, not re-discovering
   behaviour.
-- **RE-44** carries this re-run and the caveat removal.
+- **RE-44** carried this re-run and the caveat removal, and §6.1 below is its result: the nine
+  were re-run on this registered rig on 2026-11-25, all nine reproduced, and the dev-box
+  build-stability caveat is struck from the four FS-01 rows. That does not discharge RE-43 —
+  the re-run went through `Rendlio.Harness.OracleRunner` on the nine committed inputs, which is
+  a different path from the per-probe drivers RE-43 owes.
 
-### 6.1 Result — re-run of 2026-11-25
+### 6.1 Result — re-run of 2026-11-27
 
 **All nine reproduced.** Run on this rig, through `oracle-runner export`, on the pinned build
 `16.0.20326.20132-CC`; §3 item 11 had passed first, as this section requires. The nine inputs were
@@ -597,7 +604,7 @@ beside it describes the machine §1 registers. **No result below may be filled i
 
 ### 7.3 Result
 
-**Run on 2026-11-25. It passed.** The runner met a licensed Excel for the first time: Excel started
+**Run on 2026-11-27. It passed.** The runner met a licensed Excel for the first time: Excel started
 over COM, opened one workbook under the §2.2 pinned settings, printed a PDF, and was reaped — no
 window appeared, nothing prompted, and no `EXCEL.EXE` was left running. Eight seconds end to end.
 
@@ -609,10 +616,10 @@ window appeared, nothing prompted, and no `EXCEL.EXE` was left running. Eight se
 | Sidecar agreed with §1 on all four fields | Yes — all four, and the nine fields are all present |
 | Re-run reported nothing to export | Yes — "nothing to export", so the backlog sees a complete oracle and an interrupted run is resumable |
 | Operator | Dimitrie Vatra |
-| Date | 2026-11-25 |
+| Date | 2026-11-27 |
 
 **What was exported, and why it is not a corpus entry.** The workbook is `Simple invoice1.xlsx` from
-the operator's 2026-11-25 template set — a genuine Excel-written package, saved on this machine from
+the operator's 2026-11-27 template set — a genuine Excel-written package, saved on this machine from
 Microsoft's template gallery, and therefore a far better smoke than a synthetic file: it carries a
 vector logo, a print area, currency and percentage formats, and a real table. It was exported from a
 throwaway corpus root **outside the repository**, and it carries no `meta.yaml`, deliberately. FS-13

@@ -7,10 +7,10 @@
     the reason the seam exists; see the interface's own remarks.
 
     Temp trees stand in for both the repo and the corpus. The corpus is not in this repo and never
-    will be (FS-13 §1.1), and the committed spec/harness-config.yaml pins NO oracle build because
-    the rig is not registered (§2.1) — so a suite that could only read the real repo could not test
-    a single exported file. One test does read the committed config, deliberately: that today's
-    repo answers `plan` with "no build is pinned" is a fact about this repo worth pinning.
+    will be (FS-13 §1.1), so a suite that could only read the real repo could not test a single
+    exported file. One test does read the committed config, deliberately: what today's repo answers
+    `plan` with is a fact about this repo worth pinning. Until 2026-11-27 that answer was "no build
+    is pinned"; RE-1143 registered the rig (§2.1), so what stops it now is the absent corpus.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

@@ -19,8 +19,9 @@
     would show up here as an open that succeeded with the wrong sheet count or a null A1, so the
     columns are the evidence rather than a verdict; read them.
 
-    It writes no PDF and exports nothing — the export is §2.2's, on the registered rig, and this
-    machine is not one (`spec/harness-config.yaml` pins no oracle build).
+    It writes no PDF and exports nothing — the export is §2.2's, through
+    `Rendlio.Harness.OracleRunner` on the registered rig, which since 2026-11-27 is this machine
+    (`spec/harness-config.yaml` pins `16.0.20326.20132-CC`). This script only opens and reports.
 
 .PARAMETER CorpusRoot
     The corpus root. Defaults to `corpus` beside this repository.

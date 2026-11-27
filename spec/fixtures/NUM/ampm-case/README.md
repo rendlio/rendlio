@@ -44,9 +44,11 @@ serial; no oracle reading is involved and none is claimed.
 
 **OPEN-7 is open and this fixture must not be read as closing it.** Whether Excel lowercases the
 designators for the lowercase spelling — or does something else with it — is exactly the row's
-question. It was queued to the FS-13 §2 oracle rig and refused on 2026-11-06, because the rig has
-never been commissioned and the designators are the culture's, so the answer needs a machine whose
-Office display language is *registered* rather than one that happens to have Excel:
+question. It was queued to the FS-13 §2 oracle rig and refused on 2026-11-06, because the rig had not
+been commissioned then and the designators are the culture's, so the answer needs a machine whose
+Office display language is *registered* rather than one that happens to have Excel. The rig was
+commissioned on 2026-11-25 (RE-1143) and `docs/ops/oracle-rig.md` §1 records its display
+languages, so the row waits on the run now rather than on the machine:
 `docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md` §3.6. `A3` and `A4` are the
 **provisional reading** the FS ships meanwhile, and they name the row so the probe's owner finds
 every site it has to flip: if the rig finds otherwise, §10.4 moves, and both pinned sites move with
