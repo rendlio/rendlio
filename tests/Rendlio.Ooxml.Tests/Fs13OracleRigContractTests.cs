@@ -163,6 +163,33 @@ public sealed class Fs13OracleRigContractTests
         RegexOptions.None);
 
     /// <summary>
+    /// §3's enumeration of <em>which</em> boxes are empty, the sentence after its tally — "The five
+    /// are items 1 and 2 (…), item 5 (…), item 9 (…) and item 12 (…)". The list runs to the first
+    /// full stop; a parenthetical written with one inside it would truncate the list, and the
+    /// assertion then names exactly what it read.
+    /// </summary>
+    private static readonly Regex EnumeratedEmptyBoxes =
+        new(@"The (?<word>[A-Za-z]+) are (?<list>items? [0-9][^.]*)", RegexOptions.None);
+
+    /// <summary>
+    /// A parenthetical aside, stripped from that list before its numbers are read. The asides cite
+    /// sections — <c>(the §1 workstation ruling)</c> — and those digits are not item numbers.
+    /// </summary>
+    private static readonly Regex Parenthetical = new(@"\([^)]*\)", RegexOptions.None);
+
+    /// <summary>
+    /// A checklist box together with its own item number — the <c>11</c> of
+    /// <c>- [x] **11. First oracle export**</c>. A trailing letter is carried because a step
+    /// inserted between two others is numbered <c>7a</c> rather than renumbering the rest, and the
+    /// sentence that lists the empty boxes refers to it by exactly that label.
+    /// </summary>
+    private static readonly Regex ChecklistBoxNumber =
+        new(@"^- \[(?<mark>[ x])\] \*\*(?<n>[0-9]+[a-z]?)\.", RegexOptions.Multiline);
+
+    /// <summary>One item number, as either the checklist or its enumeration writes it.</summary>
+    private static readonly Regex ItemNumber = new(@"[0-9]+[a-z]?", RegexOptions.None);
+
+    /// <summary>
     /// §4.1's copy of that same count, written as a range — the <c>10</c> of "§2 rules 1–10
     /// configured". The dash is matched loosely because which dash it is is typography; the number
     /// after it is the claim.
@@ -179,10 +206,12 @@ public sealed class Fs13OracleRigContractTests
         new(@"FS-01 (?<open>OPEN-[0-9]+)'s discovery task \(""(?<task>[^""]+)""\)", RegexOptions.Singleline);
 
     /// <summary>
-    /// Number words the runbook counts in — §3 item 2's count of §2's rules, and §3's own tally of
-    /// its boxes. Bounded deliberately at the longer of the two lists: a count this far past what
-    /// it counts is a different defect, and an unreadable word fails loudly rather than being
-    /// scored zero. The tally reaches the low end because a box count may legitimately fall to
+    /// Number words the runbook counts in — §3 item 2's count of §2's rules, §3's own tally of its
+    /// boxes, the two restatements of that tally's empty half above §3, and the word that opens §3's
+    /// list of which boxes those are. Four consumers of one table, because they are four copies of
+    /// two counts. Bounded deliberately at the longest of the lists counted: a count this far past
+    /// what it counts is a different defect, and an unreadable word fails loudly rather than being
+    /// scored zero. The box counts reach the low end because a box count may legitimately fall to
     /// none — that is what a finished checklist says.
     /// </summary>
     private static readonly Dictionary<string, int> NumberWords = new(StringComparer.Ordinal)
@@ -847,6 +876,64 @@ public sealed class Fs13OracleRigContractTests
     }
 
     [Fact]
+    public void The_commissioning_checklist_names_the_same_boxes_it_leaves_empty()
+    {
+        // §3 does not stop at counting its empty boxes. The sentence after the tally says WHICH
+        // ones they are — "The five are items 1 and 2 (…), item 5 (…), item 9 (…) and item 12 (…)"
+        // — and that list is what §1's "registered, not qualified" resolves to: a reader takes what
+        // the rig still owes from four or five item numbers, never by re-reading thirteen boxes.
+        //
+        // The tally next door is held to those boxes already, and it is a weaker pin than it looks.
+        // Ticking item 5 while striking a different item out of this sentence keeps the count at
+        // five and leaves the list naming a step that is done while the step that is not goes
+        // unnamed — an edit that is arithmetically sound the whole way through. The count word
+        // inside this sentence is a third copy again, and until this test there was nothing
+        // between either of them and a reader.
+        string section = Subsection(Doc(Runbook), CommissioningChecklist);
+        MatchCollection boxes = ChecklistBoxNumber.Matches(section);
+
+        boxes.Count.ShouldBe(
+            ChecklistBox.Count(section),
+            $"{Runbook} §3 carries a checklist box whose item number this test cannot read. Every "
+                + "box is written `- [ ] **<n>. <title>**`, and that number is the only handle the "
+                + "sentence listing the empty ones has on it.");
+
+        string[] unticked =
+        [
+            .. boxes.Where(static box => box.Groups["mark"].Value == " ")
+                .Select(static box => box.Groups["n"].Value),
+        ];
+
+        Match enumerated = EnumeratedEmptyBoxes.Match(Collapse(section));
+        string listed = enumerated.Success ? enumerated.Groups["list"].Value : string.Empty;
+        string[] named =
+        [
+            .. ItemNumber.Matches(Parenthetical.Replace(listed, " "))
+                .Select(static number => number.Value),
+        ];
+
+        named.ShouldBe(
+            unticked,
+            ignoreOrder: true,
+            $"{Runbook} §3 names {ItemList(named)} as the boxes it leaves empty, where the boxes "
+                + $"it carries leave {ItemList(unticked)} unticked. The tally beside that sentence "
+                + "can stay right while the list goes wrong, so the list is asserted against the "
+                + "boxes rather than against the count. If the last empty box was ticked, the "
+                + "sentence goes with it — a rig that owes nothing has nothing to list.");
+
+        if (enumerated.Success)
+        {
+            NumberWord(enumerated.Groups["word"].Value, "the number of empty boxes it lists").ShouldBe(
+                unticked.Length,
+                $"{Runbook} §3 opens its list of empty boxes with "
+                    + $"\"{enumerated.Groups["word"].Value}\" and then lists "
+                    + $"{ItemList(named)}. That word is the fourth place this one count is written "
+                    + "— §3's tally, §1's closing paragraph, the status banner, and here — and it "
+                    + "is the one sitting closest to the list it is supposed to be counting.");
+        }
+    }
+
+    [Fact]
     public void The_soak_preconditions_require_every_run_profile_rule_there_is()
     {
         // §3 item 2 is not the only place the runbook counts §2's rules. §4.1 restates the same
@@ -945,6 +1032,16 @@ public sealed class Fs13OracleRigContractTests
     /// <returns>The count that half states.</returns>
     private static int TallyCount(Match tally, string group) =>
         NumberWord(tally.Groups[group].Value, $"§3's tally of its {group} boxes");
+
+    /// <summary>
+    /// A set of checklist item numbers, for a failure message. An empty set is spelled rather than
+    /// left blank, because "names as the boxes it leaves empty" followed by nothing reads like a
+    /// truncated message rather than like the claim it is.
+    /// </summary>
+    /// <param name="items">The item numbers, in the order they were read.</param>
+    /// <returns>The list as prose, or <c>no items</c> when there are none.</returns>
+    private static string ItemList(string[] items) =>
+        items.Length == 0 ? "no items" : $"items {string.Join(", ", items)}";
 
     /// <summary>A count the runbook spells as a word, read back as a number.</summary>
     /// <param name="word">The word as the document writes it.</param>
