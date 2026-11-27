@@ -296,6 +296,51 @@ public sealed class ReleaseArchiveLicenceGateTests
     }
 
     [Fact]
+    public void The_product_image_is_built_with_the_repository_root_as_its_context()
+    {
+        // The other half of the `.dockerignore` cross-check above, on the same argument. That one
+        // holds the context's EXCLUSIONS; this one holds which directory the context is. A `COPY`
+        // naming a repo-root file is satisfiable only from a context rooted there, and
+        // `Dockerfile.sheets`' own comment states the dependency as a fact about this workflow —
+        // "The build context is the repository root (release.yml passes `.`)". Narrow the context
+        // to `apps/converter-worker/` and every assertion in this class stays green while the two
+        // root documents leave the reach of the `COPY` that carries them.
+        //
+        // The failure it prevents is a build failure rather than a silent ship, which is exactly
+        // what the row above prevents too, and the reason both are worth holding is the reason
+        // that row gives: the workflow runs on a `v*` tag and on nothing else, so the one place
+        // this breaks is the one place nobody is watching.
+        //
+        // Docker takes the context as the last positional argument, so that is what this reads —
+        // not a substring match on " .", which the `-f` path or an image tag could satisfy.
+        List<(string Label, string Body)> steps = Steps();
+
+        (string Label, string Body)[] builds =
+        [
+            .. steps.Where(step => step.Body.Contains($"docker build -f {ImageDockerfile}", StringComparison.Ordinal)),
+        ];
+
+        builds.Length.ShouldBe(
+            1,
+            $"{Workflow} has {builds.Length} steps running `docker build -f {ImageDockerfile}`, not "
+                + "one. This assertion reads the context out of that command, so it can no longer "
+                + "say what the image is built from.");
+
+        string command = builds[0].Body[builds[0].Body.IndexOf("docker build", StringComparison.Ordinal)..];
+
+        string[] words = command.Split(
+            [' ', '\t', '\n', '\r'],
+            StringSplitOptions.RemoveEmptyEntries);
+
+        words[^1].ShouldBe(
+            ".",
+            $"'{builds[0].Label}' builds {ImageDockerfile} with a context of '{words[^1]}', not the "
+                + $"repository root. {ImageDockerfile} copies {string.Join(" and ", RootDocuments)} "
+                + "straight out of the context, and those are root documents — from any narrower "
+                + "context that `COPY` cannot resolve them and the release fails on the tag.");
+    }
+
+    [Fact]
     public void The_product_image_is_read_back_and_requires_what_an_archive_requires()
     {
         // The image's half of "read the finished artefact, not the directory it was built from".
