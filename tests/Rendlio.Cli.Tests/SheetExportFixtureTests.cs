@@ -30,6 +30,23 @@ public sealed class SheetExportFixtureTests
     /// </summary>
     private const int Warnings = 1;
 
+    /// <summary>
+    /// FS-10 §4 row 2 — output written, and the report lists unsupported entries. What the three
+    /// rows over the dropped-element workbook get: FS-01 <b>OPEN-20</b> reports the element it drops
+    /// as <c>F-PARSE-Workbook</c> <c>unsupported</c>, and that outranks the warnings above.
+    /// </summary>
+    private const int UnsupportedContent = 2;
+
+    /// <summary>FS-10 §4 row 6 — an internal error, with nothing written.</summary>
+    /// <remarks>
+    /// What a destination that passes <c>OutputDestination</c>'s check and then refuses the write
+    /// ends as: <c>PartialOutputScope</c> raises the operating system's exception from inside the
+    /// pipeline and FS-12 §10.3's classifier has no third terminal condition to reach for without a
+    /// W-code. <b>FS-12 OPEN-10 (b)</b> is that decision, recorded and open;
+    /// <c>OutputDestination</c>'s own remarks carry it.
+    /// </remarks>
+    private const int InternalError = 5;
+
     private const string Prefix = "rendlio-sheet-export-";
 
     // ---- LAY/hidden-sheet-selection ---------------------------------------------------------
@@ -206,6 +223,102 @@ public sealed class SheetExportFixtureTests
         run.ExitCode.ShouldBe(InvalidUsage);
         run.Diagnostics.ShouldContain(CliGrammar.ActiveSheetOption, Case.Sensitive);
         run.Diagnostics.ShouldContain(CliGrammar.SheetsOption, Case.Sensitive);
+        output.ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+    }
+
+    [Fact]
+    public void An_activeTab_past_the_last_sheet_is_exit_3_naming_the_index_and_the_count()
+    {
+        // Row 4. FS-10 §2: "an @activeTab that names no sheet of the workbook is exit 3 naming the
+        // index and the sheet count; it is never silently taken as 0", which is FS-00 §3 R2 — a run
+        // that printed a sheet the user did not ask for is the substitution the rule exists to
+        // prevent. Refused as soon as PARSE has read a sheet list, so nothing is laid out.
+        //
+        // Against a workbook built here rather than the committed one: a fixture carrying a stale
+        // @activeTab would be a package making a claim about a broken file, and the row is about
+        // what the flag does with one.
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithActiveTab(7));
+        using var output = new DocumentOutput(Prefix);
+
+        CliRun run = ConvertFile(workbook.Path, output, CliGrammar.ActiveSheetOption);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain("names sheet 7", Case.Sensitive);
+        run.Diagnostics.ShouldContain("3 sheets", Case.Sensitive);
+        output.ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+    }
+
+    [Fact]
+    public void The_dropped_element_leaves_a_gap_the_default_selection_prints_across()
+    {
+        // The control rows 5 and 6 stand on: this variant of the fixture's workbook carries a
+        // nameless `sheet` element in front of its three, which FS-01 OPEN-20 drops while
+        // leaving its position standing. So the three real sheets are Sheet.Index 1, 2 and 3 in a
+        // model whose list holds 3 — the one shape where "the position @activeTab names" and "a
+        // position in the sheet list" are different numbers. Asserted here rather than assumed,
+        // because a generator that stopped emitting the element would leave both rows below passing
+        // against an ordinary workbook.
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithDroppedSheetElement(0));
+        using var output = new DocumentOutput(Prefix);
+
+        CliRun run = ConvertFile(workbook.Path, output);
+
+        run.ExitCode.ShouldBe(UnsupportedContent, run.Diagnostics);
+        Pages(output).ShouldBe(3);
+        Printed(output).ShouldBe(["First", "Middle", "Last"]);
+
+        Report(output)["sheets"]!.AsArray()
+            .Select(static sheet => sheet!["index"]!.GetValue<int>())
+            .ShouldBe(
+                [1, 2, 3],
+                "the dropped element keeps position 0, so every sheet after it is one higher than "
+                + "its place in the model's list (FS-01 OPEN-20).");
+    }
+
+    [Fact]
+    public void Active_sheet_prints_the_sheet_activeTab_names_past_a_dropped_elements_gap()
+    {
+        // Row 5, and the regression that earned it. @activeTab is a position in workbook.xml's
+        // `sheets` element — the number Sheet.Index carries — so 3 names `Last` here, the sheet the
+        // row above prints. A guard that bounds-checked the value against Sheets.Count instead
+        // refused this workbook outright ("it names sheet 3 of a workbook with 3 sheets"), for a
+        // sheet that exists and prints.
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithDroppedSheetElement(3));
+        using var output = new DocumentOutput(Prefix);
+
+        CliRun run = ConvertFile(workbook.Path, output, CliGrammar.ActiveSheetOption);
+
+        run.ExitCode.ShouldBe(UnsupportedContent, run.Diagnostics);
+        output.ShouldBeADocument();
+        Pages(output).ShouldBe(1);
+        Printed(output).ShouldBe(["Last"]);
+    }
+
+    [Fact]
+    public void An_activeTab_in_a_dropped_elements_gap_names_no_sheet_and_is_refused_as_such()
+    {
+        // Row 6, the other half of the same regression. Position 0 is the dropped element's, so this
+        // @activeTab names no sheet at all — FS-10 §2's "an @activeTab that names no sheet of the
+        // workbook is exit 3 naming the index and the sheet count", taken before LAYOUT.
+        //
+        // The bounds check admitted it (0 < 3), spent a whole pagination, and refused with the
+        // zero-selection sentence instead: the right exit code for the wrong reason, sending a user
+        // to look at a selection they did not write.
+        using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithDroppedSheetElement(0));
+        using var output = new DocumentOutput(Prefix);
+
+        CliRun run = ConvertFile(workbook.Path, output, CliGrammar.ActiveSheetOption);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain("names sheet 0", Case.Sensitive);
+        run.Diagnostics.ShouldContain("3 sheets", Case.Sensitive);
+        run.Diagnostics.ShouldNotContain(
+            "the selection printed no sheet",
+            Case.Sensitive,
+            "that refusal is taken after LAYOUT and describes a selection that narrowed to nothing. "
+            + "This one is a fact about the workbook, knowable as soon as PARSE has read a sheet "
+            + "list, and FS-10 §2 gives it its own sentence.");
+
         output.ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
     }
 
@@ -492,6 +605,43 @@ public sealed class SheetExportFixtureTests
     }
 
     [Fact]
+    public void Split_sheets_is_refused_for_a_piped_input()
+    {
+        // Row 9, and the only one of the four refusals that argv cannot answer: whether the input
+        // has a file name is a fact ConvertCommand resolves after the reader has run, so
+        // ConvertOptionsReader.SplitRefusal deliberately leaves this one to the pipeline
+        // (SplitSheetsRefusedException.StemUnavailable). The other three each have an argv-level twin
+        // above; this row is what makes the pipeline's guard reachable from a test at all.
+        //
+        // Piped through a staging directory of this suite's own, which every piping test in this
+        // assembly owes: CliHost.StdinStagingPath is per-process (FS-10 OPEN-17) and one test host
+        // runs every class here, so two classes piping through the default path would meet on a
+        // FileShare.None handle.
+        using var staging = new Staging();
+        using var directory = new PageDirectory(Prefix);
+
+        var run = CliRun.With(
+            staging.Host(File.ReadAllBytes(Input(SheetExportFixtureRegeneration.SplitSheets))),
+            "sheets",
+            CliGrammar.Convert,
+            CliGrammar.StreamToken,
+            CliGrammar.ShortOutputOption,
+            directory.Path,
+            CliGrammar.SplitSheetsOption);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain(CliGrammar.SplitSheetsOption, Case.Sensitive);
+        run.Diagnostics.ShouldContain(
+            "no file name",
+            Case.Sensitive,
+            "the refusal has to name the cause: there is no {stem} to build the per-document names "
+            + "from, which is ~~OPEN-22~~'s reading one flag over.");
+
+        directory.ShouldBeEmpty();
+        staging.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Split_sheets_is_refused_when_the_output_is_not_a_directory()
     {
         // Row 10, and its message half: -o already names a directory under --format png (OPEN-21),
@@ -517,6 +667,36 @@ public sealed class SheetExportFixtureTests
             Case.Sensitive,
             "the run passed no --format, so naming it would send the user after a flag they did "
             + "not type.");
+    }
+
+    [Fact]
+    public void A_split_whose_second_document_cannot_be_written_leaves_the_directory_as_it_found_it()
+    {
+        // Row 11 — FS-12 §10 item 2's all-or-nothing over a SET of documents rather than a set of
+        // pages. Every document is written to its `.rendlio-partial` sibling and the whole set is
+        // promoted at the end, so a failure on the second has to take the first back with it.
+        //
+        // A directory planted at the second document's final path is what makes the promotion fail:
+        // it is permanent, it is every platform's (PartialOutputScopeTests uses the same instrument
+        // for the same reason), and it reaches the rename rather than the write — which is the half
+        // that can leave a promoted document behind. The exit code is FS-12 OPEN-10 (b)'s recorded
+        // residue and not a row of FS-10 §4 this mode chose.
+        using var directory = new PageDirectory(Prefix);
+        string blocked = Path.Combine(directory.Path, "input-01-UnknownCode.pdf");
+        Directory.CreateDirectory(blocked);
+
+        CliRun run = ConvertInto(SheetExportFixtureRegeneration.SplitSheets, directory, report: null);
+
+        run.ExitCode.ShouldBe(InternalError, run.Diagnostics);
+
+        directory.Names().ShouldBeEmpty(
+            "the first document was promoted and then taken back, and the other three never left "
+            + "their temp files — so a set that cannot be completed leaves no document and no "
+            + "'.rendlio-partial' behind.");
+
+        Directory.Exists(blocked).ShouldBeTrue(
+            "'exactly as it was found' includes what was already there: the run may not remove the "
+            + "entry that refused it.");
     }
 
     [Fact]
@@ -656,11 +836,19 @@ public sealed class SheetExportFixtureTests
 
     /// <summary>One <c>convert</c> of a fixture workbook to a single document.</summary>
     private static CliRun Convert(string fixture, DocumentOutput output, params string[] options) =>
+        ConvertFile(Input(fixture), output, options);
+
+    /// <summary>The same, for a workbook that is not a committed fixture.</summary>
+    /// <param name="input">The workbook's path.</param>
+    /// <param name="output">Where the document and the report go.</param>
+    /// <param name="options">The options under test.</param>
+    /// <returns>The run.</returns>
+    private static CliRun ConvertFile(string input, DocumentOutput output, params string[] options) =>
         CliRun.Of(
         [
             "sheets",
             CliGrammar.Convert,
-            Input(fixture),
+            input,
             CliGrammar.ShortOutputOption,
             output.Path,
             CliGrammar.ReportOption,
@@ -747,6 +935,76 @@ public sealed class SheetExportFixtureTests
     /// <summary>A fixture's committed workbook.</summary>
     private static string Input(string fixture) =>
         SheetExportFixtureRegeneration.FixtureFile(fixture, "input.xlsx");
+
+    /// <summary>
+    /// A generated workbook on disk, in a directory of its own, for the rows no committed fixture
+    /// can carry.
+    /// </summary>
+    /// <remarks>
+    /// Exactly one thing needs it — <see cref="SheetExportFixtures.BuildWithDroppedSheetElement"/>'s
+    /// schema-invalid package, which cannot be committed because it can carry no observed Excel
+    /// verdict — so it is private here rather than beside <see cref="DocumentOutput"/> in the shared
+    /// file. Under the OS temp directory for that type's reason: several censuses in this repo read
+    /// <c>spec/</c> and <c>src/</c>, and a stray workbook in either reds a test that has nothing to
+    /// do with the one that wrote it.
+    /// </remarks>
+    private sealed class ScratchWorkbook : IDisposable
+    {
+        private readonly string _directory = Directory.CreateTempSubdirectory(Prefix).FullName;
+
+        /// <summary>Writes the workbook where a run can be pointed at it.</summary>
+        /// <param name="bytes">The package.</param>
+        internal ScratchWorkbook(byte[] bytes)
+        {
+            File.WriteAllBytes(Path, bytes);
+        }
+
+        /// <summary>
+        /// The workbook's path. The stem is <c>input</c>, like every fixture's, so a name a run
+        /// derives from it reads the same as one derived from a fixture.
+        /// </summary>
+        internal string Path => System.IO.Path.Combine(_directory, "input.xlsx");
+
+        /// <inheritdoc/>
+        public void Dispose() => Directory.Delete(_directory, recursive: true);
+    }
+
+    /// <summary>
+    /// A staging directory of this suite's own, and the host that pipes into it — what row 9 needs to
+    /// reach the pipeline's <c>--split-sheets</c> guard.
+    /// </summary>
+    /// <remarks>
+    /// A directory rather than a path, for <c>ScratchOutput</c>'s reason: "the staging file is gone"
+    /// is a statement about an empty directory rather than about the one name somebody remembered to
+    /// check. Its own and not <c>CliHost</c>'s default, because that one is per-process (FS-10
+    /// <b>OPEN-17</b>) and one test host runs every class in this assembly —
+    /// <c>CliStdinStdoutFixtureTests</c> carries the same instrument for the same reason and could
+    /// not lend it without making one suite's scratch directory the other's.
+    /// </remarks>
+    private sealed class Staging : IDisposable
+    {
+        private readonly string _directory = Directory.CreateTempSubdirectory(Prefix).FullName;
+
+        /// <summary>A host that pipes these bytes in, with the FS-12 §5 defaults in force.</summary>
+        /// <param name="bytes">What standard input carries.</param>
+        /// <returns>The host.</returns>
+        internal CliHost Host(byte[] bytes) => CliRun.Host with
+        {
+            StandardInput = () => new MemoryStream(bytes, writable: false),
+            StdinStagingPath = System.IO.Path.Combine(_directory, "staged" + StdinStaging.NameSuffix),
+        };
+
+        /// <summary>Asserts the run left no staging file behind.</summary>
+        internal void ShouldBeEmpty() =>
+            Directory.EnumerateFileSystemEntries(_directory)
+                .Select(System.IO.Path.GetFileName)
+                .ShouldBeEmpty(
+                    "FS-12 §10.3's top-level finally owns the FS-10 §2 staging file too: a piped run "
+                    + "leaves nothing behind, however it ended.");
+
+        /// <inheritdoc/>
+        public void Dispose() => Directory.Delete(_directory, recursive: true);
+    }
 }
 
 /// <summary>

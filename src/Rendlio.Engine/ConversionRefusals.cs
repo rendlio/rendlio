@@ -487,16 +487,26 @@ public sealed class EmptySelectionException : ConversionRefusedException
 /// <c>bookViews/workbookView/@activeTab</c> names no sheet it has.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The alternative is to take it as sheet <c>0</c>, which prints a sheet the user did not ask for
 /// and says nothing — the silent substitution FS-00 §3 R2 exists to prevent. It is the same shape as
 /// <see cref="UnknownSheetException"/> one flag over: a selection the workbook cannot satisfy,
 /// refused as soon as there is a workbook for it to be unsatisfiable against and before a page is
 /// laid out. A run that never passes the flag never reads <c>@activeTab</c>, so a stale index costs
 /// an ordinary conversion nothing.
+/// </para>
+/// <para>
+/// <b>"Names no sheet" has two shapes and the message is written for both.</b> An index past the
+/// last sheet is the obvious one; the other is an index that falls in the gap FS-01 <b>OPEN-20</b>
+/// leaves where a schema-invalid <c>sheet</c> element was dropped and its position kept. The count
+/// FS-10 §2 asks the message to carry is the workbook's sheets, which in the second case is a number
+/// the index does not exceed — so the sentence says which index was asked for and how many sheets
+/// there are, and never that the one is past the other.
+/// </para>
 /// </remarks>
 public sealed class ActiveSheetOutOfRangeException : ConversionRefusedException
 {
-    /// <summary>Creates the refusal for an <c>@activeTab</c> past the end of the sheet list.</summary>
+    /// <summary>Creates the refusal for an <c>@activeTab</c> that names no sheet of the workbook.</summary>
     /// <param name="activeTab">The index the workbook states.</param>
     /// <param name="sheetCount">How many sheets the workbook has.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheetCount"/> is negative.</exception>

@@ -47,11 +47,23 @@ the two of them side by side.
 | 1 | *(no flag)* | three pages — the whole workbook, which is what `ExportAsFixedFormat` does and what FS-13's rig measures |
 | 2 | `--active-sheet` | **one page**, and `sheets[]` reads `printed` false/**true**/false — exactly `@activeTab`'s sheet, in neither first nor last position |
 | 3 | `--active-sheet --sheets First` | exit 3 naming both flags — FS-10 **OPEN-24**: two selections, and §2 states no precedence |
-| 4 | `--active-sheet` on a workbook whose `@activeTab` names no sheet | exit 3 naming the index and the sheet count, never a silent fall back to sheet 0 (FS-00 §3 R2) |
+| 4 | `--active-sheet` on a workbook whose `@activeTab` is past its last sheet | exit 3 naming the index and the sheet count, never a silent fall back to sheet 0 (FS-00 §3 R2) |
+| 5 | `--active-sheet` on a workbook whose `@activeTab` names a sheet **past a dropped element's gap** | that sheet prints — `@activeTab` is a position in `workbook.xml`'s own `sheets` element, which is what `Sheet.Index` carries and *not* a position in the model's sheet list |
+| 6 | `--active-sheet` on a workbook whose `@activeTab` falls **in** that gap | row 4's refusal, and taken where row 4's is — before LAYOUT, not the zero-selection refusal a whole pagination later |
 
-Row 4 is asserted against a workbook built in the test rather than against this one: a committed
+Rows 4–6 are asserted against workbooks built in the test rather than against this one. A committed
 fixture whose `@activeTab` was out of range would be a package making a claim about a *broken* file,
-and the row is about what the flag does with one rather than about the file itself.
+and the rows are about what the flag does with one rather than about the file itself; row 5's and
+row 6's workbook is schema-invalid outright — a `sheets/sheet` with no `@name` — so it could carry no
+observed Excel verdict at all, Excel repairing such a package rather than opening it.
+
+**Rows 5 and 6 are one defect's two halves.** FS-01 **OPEN-20** drops a nameless `sheet` element and
+leaves its position standing, so a workbook with one has three sheets at `Sheet.Index` 1, 2 and 3 and
+a model list of three — the only shape where the index `@activeTab` names and a position in that list
+are different numbers. A guard written as a bounds check against the list's length refuses row 5's
+workbook (a sheet that exists and prints) and *admits* row 6's (a position no sheet has), which then
+paginates the whole workbook to reach the wrong sentence. They stand on a control in the same suite:
+with no flag, that workbook still prints its three sheets and the report numbers them 1, 2, 3.
 
 ## Excel verdict
 

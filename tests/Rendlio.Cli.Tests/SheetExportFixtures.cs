@@ -37,6 +37,13 @@ internal sealed record ExportSheet(string Name, string? State, int Rows, string?
 /// <c>tools/fixture-verdicts -- probe</c> against desktop Excel on the committed bytes.
 /// </para>
 /// <para>
+/// <b>Two packages it builds are deliberately not fixtures</b> —
+/// <see cref="BuildWithActiveTab"/>'s stale view index and
+/// <see cref="BuildWithDroppedSheetElement"/>'s schema-invalid sheet list, both of them workbooks
+/// the <c>--active-sheet</c> rows are about rather than workbooks this repo would stand behind. Each
+/// gives its reason in its own remarks; everything else here is committed bytes.
+/// </para>
+/// <para>
 /// <b>Why three workbooks and not one.</b> Each fixture's subject is a different thing the workbook
 /// itself has to state — a hidden sheet, a non-zero <c>@activeTab</c>, a stored
 /// <c>_xlnm.Print_Area</c> — and a single workbook carrying all three would make every assertion
@@ -155,11 +162,67 @@ internal static class SheetExportFixtures
             ? ActiveTab
             : null;
 
+        return Package(sheets, activeTab, droppedSheetElement: false);
+    }
+
+    /// <summary>
+    /// <see cref="ActiveSheets"/> under a stated <c>@activeTab</c> — the committed fixture's three
+    /// sheets with a view index this generator's caller chooses.
+    /// </summary>
+    /// <param name="activeTab">What <c>bookViews/workbookView/@activeTab</c> states.</param>
+    /// <returns>The package.</returns>
+    /// <remarks>
+    /// For the rows about an index the workbook cannot satisfy. Built in the test and not committed,
+    /// because a fixture carrying a stale <c>@activeTab</c> would be a package making a claim about a
+    /// <em>broken</em> file, where the row is about what the flag does with one.
+    /// </remarks>
+    internal static byte[] BuildWithActiveTab(int activeTab) =>
+        Package(ActiveSheets, activeTab, droppedSheetElement: false);
+
+    /// <summary>
+    /// <see cref="ActiveSheets"/> behind one nameless <c>sheet</c> element, under a stated
+    /// <c>@activeTab</c> — the FS-01 <b>OPEN-20</b> gap, as a workbook.
+    /// </summary>
+    /// <param name="activeTab">What <c>bookViews/workbookView/@activeTab</c> states.</param>
+    /// <returns>The package.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>What the gap is.</b> <c>WorkbookReader</c> drops a <c>sheets/sheet</c> with no <c>@name</c>
+    /// — the schema requires one — and deliberately leaves its position standing so that the sheets
+    /// after it stay addressable by <c>@localSheetId</c> (FS-01 <b>OPEN-20</b>). Putting one at the
+    /// front therefore gives the three real sheets <c>Sheet.Index</c> 1, 2 and 3 while
+    /// <c>WorkbookModel.Sheets.Count</c> is 3: the one workbook shape where "the position
+    /// <c>@activeTab</c> names" and "a position in the model's sheet list" are different numbers, and
+    /// the shape a <c>--active-sheet</c> guard written as a bounds check gets wrong in both
+    /// directions.
+    /// </para>
+    /// <para>
+    /// <b>Built here and never committed, unlike every other package this class produces.</b> It is
+    /// schema-invalid on purpose, and <c>spec/fixtures/README.md</c> §4 makes an <em>observed</em>
+    /// desktop-Excel verdict part of every committed workbook — a package Excel repairs rather than
+    /// opens has no verdict to record, so these bytes belong to the test that needs them rather than
+    /// to <c>spec/fixtures/</c>. <c>tests/Rendlio.Ooxml.Tests/WorkbookReaderTests.cs</c> reads the
+    /// same construct the same way, one seam down.
+    /// </para>
+    /// </remarks>
+    internal static byte[] BuildWithDroppedSheetElement(int activeTab) =>
+        Package(ActiveSheets, activeTab, droppedSheetElement: true);
+
+    /// <summary>The package for a sheet list, with or without OPEN-20's dropped element.</summary>
+    /// <param name="sheets">The sheets the workbook declares by name.</param>
+    /// <param name="activeTab">The <c>@activeTab</c> to state, or <see langword="null"/> to omit <c>bookViews</c>.</param>
+    /// <param name="droppedSheetElement">Whether a nameless <c>sheet</c> element precedes them.</param>
+    /// <returns>The package.</returns>
+    private static byte[] Package(
+        IReadOnlyList<ExportSheet> sheets,
+        int? activeTab,
+        bool droppedSheetElement)
+    {
         var entries = new List<ZipEntrySpec>
         {
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets)),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
-            ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheets, activeTab)),
+            ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheets, activeTab, droppedSheetElement)),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(sheets)),
             ZipEntrySpec.Text("xl/styles.xml", StylesPart()),
         };
@@ -226,7 +289,10 @@ internal static class SheetExportFixtures
         return xml.ToString();
     }
 
-    private static string WorkbookPart(IReadOnlyList<ExportSheet> sheets, int? activeTab)
+    private static string WorkbookPart(
+        IReadOnlyList<ExportSheet> sheets,
+        int? activeTab,
+        bool droppedSheetElement)
     {
         var xml = new StringBuilder();
         xml.Append(Declaration);
@@ -243,6 +309,17 @@ internal static class SheetExportFixtures
         }
 
         xml.Append("<sheets>");
+
+        // OPEN-20's dropped element, for the one caller that asks for it: no @name, so the reader
+        // drops it, reports it, and leaves position 0 standing. Everything below shifts by one
+        // position and by nothing else — the parts, the relationship ids and the @sheetIds are the
+        // committed fixture's, because what this variant changes is which POSITION each sheet holds.
+        int offset = droppedSheetElement ? 1 : 0;
+        if (droppedSheetElement)
+        {
+            xml.Append("<sheet/>");
+        }
+
         for (int index = 0; index < sheets.Count; index++)
         {
             ExportSheet sheet = sheets[index];
@@ -270,11 +347,12 @@ internal static class SheetExportFixtures
                 }
 
                 // @localSheetId is the sheet's POSITION in the sheet list, which is the index of
-                // this loop and never a lookup by value: two sheets could carry identical specs,
-                // and a name bound to the wrong one prints the wrong rectangle (FS-01 §4.6).
+                // this loop — plus the dropped element's place when there is one — and never a
+                // lookup by value: two sheets could carry identical specs, and a name bound to the
+                // wrong one prints the wrong rectangle (FS-01 §4.6).
                 xml.Append(
                     CultureInfo.InvariantCulture,
-                    $"""<definedName name="_xlnm.Print_Area" localSheetId="{index}">{Escape(area)}</definedName>""");
+                    $"""<definedName name="_xlnm.Print_Area" localSheetId="{index + offset}">{Escape(area)}</definedName>""");
             }
 
             xml.Append("</definedNames>");
