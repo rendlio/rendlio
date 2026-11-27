@@ -624,7 +624,7 @@ public sealed class Fs04FixtureWiringTests
         // front's row has taken a new id at nearly every base it has been replayed onto, so a
         // comment naming one episode sends the next reader to a collision that is no longer the
         // current one — and being prose, it would go stale with the whole suite still green.
-        ids.Length.ShouldBe(33);
+        ids.Length.ShouldBe(41);
     }
 
     [Fact]

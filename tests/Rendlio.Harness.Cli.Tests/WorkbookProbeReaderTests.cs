@@ -960,13 +960,14 @@ public sealed class WorkbookProbeReaderTests
         // has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-11-27: RE-1149 added three TXT fixtures, all hand-authored, and RE-1148
-        // one authored package under PARSE/plain-excel-exit-0 — so the two totals moved by four
-        // each, and the Excel-save count, the only one the OPEN-26 argument rests on, did not move
-        // at all. That is the shape a refresh of this census should have, and it is why the three
-        // cardinals are asserted separately rather than as one tuple.
-        census.Workbooks.ShouldBe(195, RefreshTheProse);
-        census.Packages.ShouldBe(187, RefreshTheProse);
+        // Re-counted 2026-11-27: RE-1149 added three TXT fixtures, all hand-authored, RE-1148
+        // one authored package under PARSE/plain-excel-exit-0, and RE-1151 four generator-authored
+        // sparkline workbooks under CF/ — so the two totals moved by eight each, and the Excel-save
+        // count, the only one the OPEN-26 argument rests on, did not move at all. That is the shape
+        // a refresh of this census should have, and it is why the three cardinals are asserted
+        // separately rather than as one tuple.
+        census.Workbooks.ShouldBe(199, RefreshTheProse);
+        census.Packages.ShouldBe(191, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(8, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice

@@ -402,6 +402,7 @@ internal static class StackedFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         A4Portrait(),
         SheetDetections.None);
 

@@ -29,7 +29,7 @@ namespace Rendlio.Ooxml.Tests;
 /// mistake this tree has made (<c>spec/fixtures/README.md</c> §3). <see cref="DataBarClassicDefaults"/>
 /// is the precedent: no theme part, opens cleanly.</para>
 /// </remarks>
-internal static class CfFixtures
+internal static partial class CfFixtures
 {
     /// <summary>
     /// FS-04 Open 9 — four classic-only <c>dataBar</c> rules and <b>no <c>extLst</c> anywhere in
@@ -270,6 +270,10 @@ internal static class CfFixtures
         DxfMerge,
         ColorScale,
         IconSetsAll,
+        SparklineLine,
+        SparklineColumn,
+        SparklineWinLoss,
+        SparklineUnsupported,
     ];
 
     /// <summary>The four blocks' labels, in document order — what the write-up's tables key on.</summary>
@@ -319,6 +323,10 @@ internal static class CfFixtures
         DxfMerge => BuildDxfMerge(),
         ColorScale => BuildColorScale(),
         IconSetsAll => BuildIconSetsAll(),
+
+        // FS-04 §9's four, built by the partial half of this type in CfFixtures.Sparklines.cs.
+        SparklineLine or SparklineColumn or SparklineWinLoss or SparklineUnsupported =>
+            BuildSparkline(fixture),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
 

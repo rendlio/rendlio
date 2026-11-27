@@ -211,6 +211,7 @@ public sealed class CachedValuesTests
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         SheetDetections.None);
 

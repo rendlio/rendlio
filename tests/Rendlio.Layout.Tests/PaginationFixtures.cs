@@ -454,6 +454,7 @@ internal static class PaginationFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         print,
         SheetDetections.None);
 

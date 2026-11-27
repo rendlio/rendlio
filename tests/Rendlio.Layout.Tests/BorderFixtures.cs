@@ -302,6 +302,7 @@ internal static class BorderFixtures
             Hyperlinks: [],
             ConditionalFormatting: [],
             ConditionalFormattingExtensions: [],
+            SparklineGroups: [],
             A4Portrait(),
             SheetDetections.None);
     }

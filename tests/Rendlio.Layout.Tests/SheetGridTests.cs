@@ -590,6 +590,7 @@ public sealed class SheetGridTests
                     Hyperlinks: [],
                     ConditionalFormatting: [],
                     ConditionalFormattingExtensions: [],
+                    SparklineGroups: [],
                     Print: null,
                     SheetDetections.None),
                 Range(columns: 1, rows: 1),
@@ -693,6 +694,7 @@ public sealed class SheetGridTests
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         SheetDetections.None);
 

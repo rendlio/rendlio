@@ -581,6 +581,7 @@ internal static class AlignmentFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         A4Portrait(),
         SheetDetections.None);
 

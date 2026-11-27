@@ -130,22 +130,25 @@ features:
   - { id: F-LAY-wrap,            area: LAY, title: "wrap text",                                         milestone: M1,  fs: FS-03, fixtures: [LAY/wrap-greedy, LAY/wrap-hard-lf] }
 
   # --- CF (FS-04) ---
-  - { id: F-CF-above-avg,    area: CF, title: "aboveAverage all variants",                          milestone: M1, fs: FS-04, fixtures: [CF/above-average] }
-  - { id: F-CF-blanks,       area: CF, title: "containsBlanks/notContainsBlanks",                   milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors, CF/cap-rules, CF/cap-stats-domain, CF/cap-evaluations] }
-  - { id: F-CF-cellis,       area: CF, title: "cellIs rules, literal/cell-ref operands",            milestone: M1, fs: FS-04, fixtures: [CF/cellis-operators, CF/cellis-cellref, CF/cellis-mixed-types, CF/open-1-mixed-type-ordering, CF/open-2-reversed-between] }
-  - { id: F-CF-cellis-expr,  area: CF, title: "cellIs with computed operands (recalc)",             milestone: M4, fs: FS-04, fixtures: [CF/cellis-operators] }
-  - { id: F-CF-color-scale,  area: CF, title: "2-/3-colour scales",                                 milestone: M1, fs: FS-04, fixtures: [CF/open-8-color-scale-degenerate, CF/color-scale] }
-  - { id: F-CF-data-bar,     area: CF, title: "data bars incl. x14 attributes",                     milestone: M1, fs: FS-04, fixtures: [CF/data-bar-classic, CF/data-bar-classic-defaults, CF/data-bar-x14, CF/open-6-data-bar-automatic-axis, CF/open-11-negative-border-color-absent] }
-  - { id: F-CF-dup-unique,   area: CF, title: "duplicateValues/uniqueValues",                       milestone: M1, fs: FS-04, fixtures: [CF/open-4-duplicate-keying, CF/dup-unique] }
-  - { id: F-CF-dxf,          area: CF, title: "dxf facet composition",                              milestone: M1, fs: FS-04, fixtures: [CF/priority-stop, CF/dxf-merge] }
-  - { id: F-CF-errors,       area: CF, title: "containsErrors/notContainsErrors",                   milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors] }
-  - { id: F-CF-expression,   area: CF, title: "expression rules (recalc)",                          milestone: M4, fs: FS-04, fixtures: [CF/expression-detect] }
-  - { id: F-CF-icon-custom,  area: CF, title: "x14 custom icon lists",                              milestone: M4, fs: FS-04, fixtures: [CF/icon-sets-all] }
-  - { id: F-CF-icon-set,     area: CF, title: "built-in icon sets",                                 milestone: M1, fs: FS-04, fixtures: [CF/icon-sets-all, CF/open-7-icon-glyph-metrics] }
-  - { id: F-CF-pivot,        area: CF, title: "pivot-table conditional formatting",                 milestone: M6, fs: FS-04, fixtures: [CF/pivot-detect] }
-  - { id: F-CF-text-match,   area: CF, title: "containsText/notContainsText/beginsWith/endsWith",   milestone: M1, fs: FS-04, fixtures: [CF/open-3-text-rule-numeric-serialization, CF/text-rules] }
-  - { id: F-CF-time-period,  area: CF, title: "timePeriod rules (approximated)",                    milestone: M1, fs: FS-04, fixtures: [CF/time-period] }
-  - { id: F-CF-top10,        area: CF, title: "top10 rank/percent/bottom",                          milestone: M1, fs: FS-04, fixtures: [CF/open-5-top10-percent-rounding, CF/top10-variants] }
+  - { id: F-CF-above-avg,         area: CF, title: "aboveAverage all variants",                             milestone: M1, fs: FS-04, fixtures: [CF/above-average] }
+  - { id: F-CF-blanks,            area: CF, title: "containsBlanks/notContainsBlanks",                      milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors, CF/cap-rules, CF/cap-stats-domain, CF/cap-evaluations] }
+  - { id: F-CF-cellis,            area: CF, title: "cellIs rules, literal/cell-ref operands",               milestone: M1, fs: FS-04, fixtures: [CF/cellis-operators, CF/cellis-cellref, CF/cellis-mixed-types, CF/open-1-mixed-type-ordering, CF/open-2-reversed-between] }
+  - { id: F-CF-cellis-expr,       area: CF, title: "cellIs with computed operands (recalc)",                milestone: M4, fs: FS-04, fixtures: [CF/cellis-operators] }
+  - { id: F-CF-color-scale,       area: CF, title: "2-/3-colour scales",                                    milestone: M1, fs: FS-04, fixtures: [CF/open-8-color-scale-degenerate, CF/color-scale] }
+  - { id: F-CF-data-bar,          area: CF, title: "data bars incl. x14 attributes",                        milestone: M1, fs: FS-04, fixtures: [CF/data-bar-classic, CF/data-bar-classic-defaults, CF/data-bar-x14, CF/open-6-data-bar-automatic-axis, CF/open-11-negative-border-color-absent] }
+  - { id: F-CF-dup-unique,        area: CF, title: "duplicateValues/uniqueValues",                          milestone: M1, fs: FS-04, fixtures: [CF/open-4-duplicate-keying, CF/dup-unique] }
+  - { id: F-CF-dxf,               area: CF, title: "dxf facet composition",                                 milestone: M1, fs: FS-04, fixtures: [CF/priority-stop, CF/dxf-merge] }
+  - { id: F-CF-errors,            area: CF, title: "containsErrors/notContainsErrors",                      milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors] }
+  - { id: F-CF-expression,        area: CF, title: "expression rules (recalc)",                             milestone: M4, fs: FS-04, fixtures: [CF/expression-detect] }
+  - { id: F-CF-icon-custom,       area: CF, title: "x14 custom icon lists",                                 milestone: M4, fs: FS-04, fixtures: [CF/icon-sets-all] }
+  - { id: F-CF-icon-set,          area: CF, title: "built-in icon sets",                                    milestone: M1, fs: FS-04, fixtures: [CF/icon-sets-all, CF/open-7-icon-glyph-metrics] }
+  - { id: F-CF-pivot,             area: CF, title: "pivot-table conditional formatting",                    milestone: M6, fs: FS-04, fixtures: [CF/pivot-detect] }
+  - { id: F-CF-sparkline-column,  area: CF, title: "column sparklines (x14 sparklineGroup type=column)",    milestone: M1, fs: FS-04, fixtures: [CF/sparkline-column, CF/sparkline-unsupported] }
+  - { id: F-CF-sparkline-line,    area: CF, title: "line sparklines (x14 sparklineGroup, default type)",    milestone: M1, fs: FS-04, fixtures: [CF/sparkline-line, CF/sparkline-unsupported] }
+  - { id: F-CF-sparkline-winloss, area: CF, title: "win/loss sparklines (x14 sparklineGroup type=stacked)", milestone: M1, fs: FS-04, fixtures: [CF/sparkline-winloss, CF/sparkline-unsupported] }
+  - { id: F-CF-text-match,        area: CF, title: "containsText/notContainsText/beginsWith/endsWith",      milestone: M1, fs: FS-04, fixtures: [CF/open-3-text-rule-numeric-serialization, CF/text-rules] }
+  - { id: F-CF-time-period,       area: CF, title: "timePeriod rules (approximated)",                       milestone: M1, fs: FS-04, fixtures: [CF/time-period] }
+  - { id: F-CF-top10,             area: CF, title: "top10 rank/percent/bottom",                             milestone: M1, fs: FS-04, fixtures: [CF/open-5-top10-percent-rounding, CF/top10-variants] }
 
   # --- CHT (FS-05) ---
   - { id: F-CHT-area,              area: CHT, title: "area charts (standard grouping)",                 milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }

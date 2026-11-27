@@ -618,6 +618,7 @@ internal static class WrapShrinkFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         A4Portrait(),
         SheetDetections.None);
 

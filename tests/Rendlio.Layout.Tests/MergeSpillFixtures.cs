@@ -442,6 +442,7 @@ internal static class MergeSpillFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         A4Portrait(gridlines),
         SheetDetections.None);
 

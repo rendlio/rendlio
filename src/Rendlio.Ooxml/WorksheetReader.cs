@@ -258,6 +258,11 @@ public static class WorksheetReader
         private readonly ConditionalFormattingReader _conditionalFormatting =
             new(report, theme, palette, sheetName);
 
+        // FS-04 §9.1's sparkline groups ride in the same `extLst` under a uri of their own, so
+        // they are read by the same pass and dispatched by `SheetExtensionList`. A sibling of the
+        // reader above rather than a part of it: nothing in either subtree refers to the other.
+        private readonly SparklineReader _sparklines = new(report, theme, palette, sheetName);
+
         // FS-01 §4.8 and §4.9 — the sheet children that are read for what they say about the
         // sheet rather than for what they put on the page. Owned by the pass rather than by
         // `children`: that router holds the elements §3 hands to a *sibling* module, and these
@@ -443,6 +448,7 @@ public static class WorksheetReader
                     Rows = rows,
                     ConditionalFormatting = _conditionalFormatting.Blocks,
                     ConditionalFormattingExtensions = _conditionalFormatting.Extensions,
+                    SparklineGroups = _sparklines.Groups,
                     Hyperlinks = _detections.Hyperlinks,
                     Detections = detections,
                     Merges = children.Merges,
@@ -599,7 +605,7 @@ public static class WorksheetReader
 
                 // §3: "extLst (x14 conditional formatting detected and handed to CF module)".
                 case ExtensionListElement:
-                    _conditionalFormatting.ReadExtensionList(reader);
+                    SheetExtensionList.Read(reader, _conditionalFormatting, _sparklines);
                     break;
 
                 // §3's last two rows, "drawing/legacyDrawing (r:id recorded)". No warning here:

@@ -561,6 +561,7 @@ internal static class LayoutFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         Detections: SheetDetections.None);
 
@@ -697,6 +698,7 @@ internal static class LayoutFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         Detections: SheetDetections.None);
 
@@ -760,6 +762,7 @@ internal static class LayoutFixtures
                 Pivot: false),
         ],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         Detections: SheetDetections.None);
 

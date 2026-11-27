@@ -355,6 +355,7 @@ internal static class RotationFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         A4Portrait(),
         SheetDetections.None);
 

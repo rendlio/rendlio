@@ -480,6 +480,7 @@ internal static class RowAutoFixtures
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         A4Portrait(),
         SheetDetections.None);
 

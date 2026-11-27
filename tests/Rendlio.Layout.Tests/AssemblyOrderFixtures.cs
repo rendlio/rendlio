@@ -234,6 +234,7 @@ internal static class AssemblyOrderFixtures
             Hyperlinks: [],
             ConditionalFormatting: [],
             ConditionalFormattingExtensions: [],
+            SparklineGroups: [],
             A4Portrait(),
             SheetDetections.None),
     ];

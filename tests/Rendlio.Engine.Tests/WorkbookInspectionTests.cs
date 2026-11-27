@@ -178,6 +178,7 @@ public sealed class WorkbookInspectionTests
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
         Print: null,
         SheetDetections.None);
 }

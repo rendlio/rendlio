@@ -366,6 +366,7 @@ public static class WorkbookReader
                 Hyperlinks: [],
                 ConditionalFormatting: [],
                 ConditionalFormattingExtensions: [],
+                SparklineGroups: [],
                 Print: null,
                 SheetDetections.None));
 
