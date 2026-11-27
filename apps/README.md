@@ -368,16 +368,30 @@ the one thing sitting just inside its no-credentials line, "spelled out so it ca
 precedent for anything else", so the API and cleanup images went to `apps-publish.yml` when they
 were armed (RE-1140). Moving the email image to join them is a separate change nobody needs yet.
 
-Three properties hold for all four, and each is asserted rather than described — `WorkerImageTests`,
-`ApiImageTests` and `JobImagePublishTests` each hold their own image's job:
+**The split decides what "only from main" has to look like, so the three properties below are that
+workflow's and not the lane's.** `apps-publish.yml` is started only by a push to `main` or an
+operator dispatch, so a pull request cannot reach a push step there at all and the step needs no
+condition of its own — which is what lets that file forbid one. `apps-ci.yml` runs on every pull
+request, so its publish step carries
+`if: github.event_name == 'push' && github.ref == 'refs/heads/main'`, and **that line is the only
+thing standing between a pull request and a GHCR push. Do not "align" it by deleting it.** It
+re-points `:main` unconditionally inside that guarded step rather than under a ref test of its own,
+for the same reason. Nothing in this tree holds that job's shape, either: the one source file naming
+it reads a trigger-row comment and says nothing about how the push is gated.
+
+Three properties hold for the three images `apps-publish.yml` publishes, and each is asserted rather
+than described — `WorkerImageTests`, `ApiImageTests` and `JobImagePublishTests` each hold their own
+image's job:
 
 - **The gates run before the push.** A red smoke leaves the registry untouched, so no step in a
-  publishing job may carry `continue-on-error` and no push step may carry an `if:`.
+  publishing job may carry `continue-on-error` and no push step may carry an `if:` — an `if:` there
+  is how a red gate publishes anyway, and that file's trigger is what makes forbidding one safe.
 - **A moving tag only ever moves from `main`.** The commit sha is the immutable handle a revision
-  pins; the moving tag (`:latest` for the worker, `:main` for the two the ops repo's Bicep
-  parameters default to) is re-pointed inside the step, under a ref guard.
+  pins; the moving tag — `:latest` for the worker, `:main` for the two the ops repo's Bicep
+  parameters default to — is re-pointed inside the push step, under a ref guard.
 - **No secret, and none is coming.** GHCR authenticates with the built-in `GITHUB_TOKEN` and the
-  `packages: write` permission. There is no cloud login in either workflow and there must not be one.
+  `packages: write` permission. This one holds for the email image too: there is no cloud login in
+  either workflow and there must not be one.
 
 ## Deploys
 
