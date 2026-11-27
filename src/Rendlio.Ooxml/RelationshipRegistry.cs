@@ -18,11 +18,23 @@ public sealed record RelationshipDefinition(
     PartRequirement Requirement);
 
 /// <summary>
-/// The FS-01 §2.1 and §2.2 part tables as data, keyed by relationship type. This is the whole
-/// of "walk by relationship type": a part's role is whatever the registry says the arrow
+/// The FS-01 §2.1, §2.2 and §2.4 part tables as data, keyed by relationship type. This is the
+/// whole of "walk by relationship type": a part's role is whatever the registry says the arrow
 /// pointing at it means, and a type absent from the table is <see cref="PartRole.Unknown"/>
 /// (W1009) rather than a name to guess at.
 /// </summary>
+/// <remarks>
+/// Every URI in the §2.4 block below is transcribed from a measurement rather than from memory,
+/// and no row was written for a type the measurement did not produce. The spelling of a
+/// relationship type is the only thing that makes a row live — a misspelled one never matches and
+/// is a row claiming coverage it does not have — so the two are kept together: the population
+/// sweep and the authoring probe that produced these URIs, with each row's observed count and the
+/// part whose <c>.rels</c> declares it, are
+/// <c>docs/internal/discovery/FS-01-open-14-relationship-population.md</c>. Types the sweep saw
+/// but that no followed part declares (<c>customXmlProps</c>, <c>pivotCacheRecords</c>,
+/// <c>externalLinkPath</c>) have no row on purpose: they hang off parts §2.2 never opens, so a row
+/// for one would never be reached.
+/// </remarks>
 public static class RelationshipRegistry
 {
     /// <summary>
@@ -87,6 +99,79 @@ public static class RelationshipRegistry
         Office("oleObject", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),
         Office("control", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),
         Office("calcChain", PartRole.CalcChain, PartReadMode.Detected, PartRequirement.Optional),
+
+        // §2.4 — housekeeping. Recorded so the walk accounts for every relationship, never
+        // opened, never warned about. The `calcChain` row above is the precedent these extend: a
+        // part carrying nothing a page renders from owes the report no sentence. Each row's
+        // trailing count is the number of the 768 sampled workbooks that declare it.
+        Office("extended-properties", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("custom-properties", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("printerSettings", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("sheetMetadata", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("powerPivotData", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("xmlMaps", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("queryTable", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("tableSingleCells", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        new(
+            PackagePrefix + "metadata/thumbnail",
+            PartRole.Housekeeping,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2020/02/relationships/classificationlabels",
+            PartRole.Housekeeping,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2007/relationships/slicerCache",
+            PartRole.Housekeeping,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2017/10/relationships/person",
+            PartRole.Housekeeping,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2011/relationships/webextensiontaskpanes",
+            PartRole.Housekeeping,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+
+        // §2.4 — recorded and handed on. Not housekeeping: each of these changes what prints, and
+        // the module that will render it owns the report entry. W1009 would say "FS-01 has never
+        // seen this" about a construct FS-01 has a milestone for.
+        Office("pivotTable", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+        Office("ctrlProp", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+        Office("themeOverride", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+        Office("diagramData", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+        Office("diagramLayout", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+        Office("diagramColors", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+        Office(
+            "diagramQuickStyle",
+            PartRole.DeferredToModule,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2007/relationships/diagramDrawing",
+            PartRole.DeferredToModule,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2007/relationships/slicer",
+            PartRole.DeferredToModule,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2011/relationships/chartStyle",
+            PartRole.DeferredToModule,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2011/relationships/chartColorStyle",
+            PartRole.DeferredToModule,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
     ];
 
     // Relationship-type URIs are compared case-sensitively: they are XML attribute values, not

@@ -25,11 +25,13 @@ The smallest workbook in which condition 1 can be the *only* explanation for the
   would take it to exit 2. FS-09 §3's `rendered` means "faithful per the FS rule for this
   feature", and the feature here *is* the detection. FS-09 §3 surfaces `rendered` entries in
   diagnose mode only.
-- **Exit 1**, status `warnings`. FS-09 §4's ladder gates on a warning being *present*, not on its
-  severity, so the run is rendered-with-warnings on the strength of W6002 alone — the `rendered`
-  occurrence adds nothing to the verdict. That §2.3 once read "does not change … the exit code"
-  is FS-11 **OPEN-8**, resolved in FS-09 §4's favour; `Fs11ExitContractTests` keeps the two
-  documents from drifting apart again.
+- **Exit 0**, status `success`. FS-09 §4's ladder has a floor at `warn`, and W6002 is `info` in
+  FS-11's own table — so neither the warning nor the `rendered` occurrence beside it reaches the
+  verdict, and this file converts clean. It read **exit 1** until RE-1148, when §4 gained the
+  floor; the entry itself is unchanged and still in the report, which is the distinction the floor
+  is: it moves the verdict, not the record. That §2.3 once read "does not change … the exit code"
+  is FS-11 **OPEN-8**, resolved in FS-09 §4's favour and re-read there when the ladder moved;
+  `Fs11ExitContractTests` keeps the two documents from drifting apart again.
 - The flag itself is also on the model as `WorkbookDetections.FullCalcOnLoad` (FS-01 §4.5 rule 4),
   which is where §2.3 reads it from.
 - `formulas` = `{ cellsTotal: 1, cachedMissing: 0, recalcMode: "off" }`.

@@ -18,9 +18,11 @@ namespace Rendlio.Layout.Tests;
 /// rules before it are untouched, and the work the run does is bounded by the cap rather than by
 /// the file.</para>
 /// <para><b>Exit code.</b> §8's sentence ends "exit code ≥ 2", and that is the one half of it this
-/// front cannot deliver: FS-09 §4 is normative that "severity is not an input to this ladder", so a
-/// W2512 at <c>error</c> plus <c>skipped</c> occurrences resolves to <c>warnings</c> / 1 — exit 2
-/// needs an <c>unsupported</c> occurrence, and §8 says <c>skipped</c>. FS-09 §4 also settles the
+/// front cannot deliver: FS-09 §4's second disjunct is <c>warnings</c> / 1 for any <c>warn</c> or
+/// <c>error</c> warning, so a W2512 at <c>error</c> plus <c>skipped</c> occurrences resolves to 1
+/// and no further — exit 2 needs an <c>unsupported</c> occurrence, and §8 says <c>skipped</c>.
+/// (RE-1148's floor is below this: it sits between <c>info</c> and <c>warn</c>, and W2512 is
+/// <c>error</c>, so nothing about this row moved with it.) FS-09 §4 also settles the
 /// general case against the module ("no module exempts its own code from this"), so this is not
 /// FS-04's to decide. Filed as <b>FS-04 Open 29</b> and pinned by
 /// <see cref="A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it(string)"/>, which reads the

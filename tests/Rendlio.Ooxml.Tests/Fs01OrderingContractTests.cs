@@ -75,19 +75,17 @@ public sealed class Fs01OrderingContractTests
     [Fact]
     public void The_detect_only_fixture_comes_out_in_the_order_both_modules_now_state()
     {
-        // Ten warnings across eight codes and two severities, from the one fixture that raises a
+        // Six warnings across six codes and two severities, from the one fixture that raises a
         // whole §2.2 part table at once. The `warn` codes come first in code order, then the
-        // `info` ones — which is FS-09 §6 read straight off.
+        // `info` ones — which is FS-09 §6 read straight off. It was ten across eight codes until
+        // RE-1148 retired W1012 and W1015; what that removed is four entries, and not the two
+        // severities or the ordering question, which is what this row is about.
         IReadOnlyList<ReportWarning> warnings = Read().Warnings;
 
         warnings.Select(static warning => warning.Code).ShouldBe(
             [
                 ParseWarnings.VbaProjectPresent,        // W1010 warn
                 ParseWarnings.ExternalLinksPresent,     // W1011 warn
-                ParseWarnings.IgnoredPart,              // W1012 warn ×3 — connections, customXml, pivotCache
-                ParseWarnings.IgnoredPart,
-                ParseWarnings.IgnoredPart,
-                ParseWarnings.DataValidationSkipped,    // W1015 warn
                 ParseWarnings.CellOutsideSheetLimits,   // W1016 warn
                 ParseWarnings.CommentsPresent,          // W1013 info
                 ParseWarnings.PhoneticGuidePresent,     // W1025 info
@@ -118,7 +116,7 @@ public sealed class Fs01OrderingContractTests
     {
         // The half of the withdrawn key the fixture disproves on its own: §7 said "workbook-level
         // warnings first", and W1013 is both workbook-level and `info`, so it comes out *after*
-        // the sheet-located W1015 and W1016. Severity leads; position does not.
+        // the sheet-located W1016. Severity leads; position does not.
         List<ReportWarning> warnings = [.. Read().Warnings];
 
         ReportWarning comments = warnings.Single(static warning =>
@@ -128,7 +126,7 @@ public sealed class Fs01OrderingContractTests
         comments.Location.ShouldBeNull();
 
         int commentsAt = warnings.IndexOf(comments);
-        string[] located = [ParseWarnings.DataValidationSkipped, ParseWarnings.CellOutsideSheetLimits];
+        string[] located = [ParseWarnings.CellOutsideSheetLimits];
         foreach (string code in located)
         {
             ReportWarning warning = warnings.Single(w =>

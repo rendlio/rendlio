@@ -38,9 +38,11 @@ public sealed class AlternateContentReportFreeTests
     /// <param name="Text">Every text node, concatenated.</param>
     /// <param name="Ignorable">The part's <c>mc:Ignorable</c> union.</param>
     /// <param name="Skips">
-    /// How many elements were skipped — W1029 occurrences on the reporting side, callbacks on the
-    /// report-free one. The two are the same number or the report-free caller is measuring
-    /// something the engine is not.
+    /// How many elements were skipped — the <c>F-PARSE-mc-compat</c> occurrence's count on the
+    /// reporting side, callbacks on the report-free one. The two are the same number or the
+    /// report-free caller is measuring something the engine is not. It was W1029's count until
+    /// RE-1148 retired the warning; the occurrence is now the reporting side's whole record, and
+    /// this comparison is unchanged by that because it was always about where the filter acts.
     /// </param>
     private sealed record Walk(
         IReadOnlyList<string> Elements,
@@ -65,7 +67,7 @@ public sealed class AlternateContentReportFreeTests
         // First satisfiable wins, not last.
         Wrap("""<mc:Choice Requires="x14ac"><a>first</a></mc:Choice><mc:Choice Requires="mc"><b>second</b></mc:Choice>"""),
 
-        // Neither an understood Choice nor a Fallback — the skip that is W1029.
+        // Neither an understood Choice nor a Fallback — the skip §2.3 records as an occurrence.
         Wrap("""<mc:Choice Requires="un"><a>choice</a></mc:Choice>"""),
 
         // The same skip with nothing at all inside it.
@@ -107,8 +109,8 @@ public sealed class AlternateContentReportFreeTests
         free.Ignorable.ShouldBe(reporting.Ignorable, xml);
         free.Skips.ShouldBe(
             reporting.Skips,
-            "The callback fires exactly where W1029 does, or a caller with no compat report "
-                + "cannot tell that content was dropped.");
+            "The callback fires exactly where the F-PARSE-mc-compat occurrence does, or a caller "
+                + "with no compat report cannot tell that content was dropped.");
     }
 
     [Fact]
@@ -129,7 +131,8 @@ public sealed class AlternateContentReportFreeTests
         // And one document has to reach two on its own. The sum above is satisfied by two
         // documents skipping once each, which is two flags rather than a count — so it would stay
         // green with the multi-skip row deleted from the table, and a callback that fired once per
-        // part instead of once per element would agree with W1029 everywhere the theory looks.
+        // part instead of once per element would agree with the occurrence everywhere the theory
+        // looks.
         walks.ShouldContain(
             walk => walk.Skips > 1,
             "No single document in the table skips twice, so nothing here tells a count from a flag.");
@@ -635,10 +638,12 @@ public sealed class AlternateContentReportFreeTests
             elements,
             text,
             ignorable,
-            GraphRun.Seal(report).Warnings.Count(warning => string.Equals(
-                warning.Code,
-                ParseWarnings.AlternateContentSkipped,
-                StringComparison.Ordinal)));
+            GraphRun.Seal(report).Features
+                .Where(static entry => string.Equals(
+                    entry.Id,
+                    Features.F_PARSE_McCompat,
+                    StringComparison.Ordinal))
+                .Sum(static entry => entry.Count));
     }
 
     /// <summary>The same walk through the overload whose callback describes each skip.</summary>

@@ -235,11 +235,12 @@ public static class HumanSummary
     /// FS-10 §6's <c>--quiet</c> is in force.
     /// </summary>
     /// <remarks>
-    /// Severity is the filter here and nowhere else. FS-09 §4 is explicit that it is "not an input
-    /// to this ladder" — an <c>info</c> warning alone is still exit 1 — and names this line as the
-    /// reason it exists at all: "Severity is a presentation key (§6 sorts by it, FS-10 §6 prints by
-    /// it)". So the verdict below is unaffected by what this prints, which is what lets
-    /// <c>--quiet</c> be a display flag rather than a semantic one.
+    /// Severity is a <em>filter</em> here and nowhere else. FS-09 §4 reads it too, but as a floor
+    /// rather than a filter — an <c>info</c> warning stays in the array, stays sorted by §6 and is
+    /// printed by this line, and what it does not do is move the verdict. The two readings are
+    /// independent, which is what lets <c>--quiet</c> be a display flag rather than a semantic one:
+    /// the verdict below is computed from the report and is unaffected by what this prints, and
+    /// this line's set is unaffected by which entries the floor admitted.
     /// </remarks>
     private static void WriteWarnings(
         TextWriter diagnostics,

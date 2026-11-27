@@ -65,10 +65,13 @@ What `input-foreign-sheet.xlsx` is for is narrower, and it holds — see below.
   location model for a part-level finding).
 - No W1009 for the chain and no warning for its presence: FS-01 §2.2 gives `calcChain` the
   warning "none", and §2.3 reads its content without changing that.
-- **Exit 1**, status `warnings` — W6002 is the run's only entry and FS-09 §4's ladder gates on a
-  warning being present, not on its severity (FS-11 **OPEN-8**). `input-consistent.xlsx` and
-  `input-absent.xlsx` raise nothing and therefore exit **0**, which is what makes the exit code a
-  usable second signal that the chain check fired at all.
+- **Exit 0**, status `success` — W6002 is the run's only entry, it is `info`, and FS-09 §4's
+  ladder has a floor at `warn` (FS-11 **OPEN-8**, re-read by RE-1148; it read exit 1 before that).
+  `input-consistent.xlsx` and `input-absent.xlsx` raise nothing and exit 0 as well, so the exit
+  code is no longer the signal that the chain check fired — **the W6002 entry itself is**, and
+  `Fs11ExitContractTests` reads it rather than the exit code for exactly that reason.
+  `input-bad-sheet-id.xlsx` is the one variant that still exits **1**, and not for its staleness:
+  it carries a `warn`-severity W2010 beside W6002, which is what the floor lets through.
 - `formulas` = `{ cellsTotal: 3, cachedMissing: 0, recalcMode: "off" }`.
 
 ## Excel ground truth

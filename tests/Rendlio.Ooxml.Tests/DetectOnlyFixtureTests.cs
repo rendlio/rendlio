@@ -29,10 +29,6 @@ public sealed class DetectOnlyFixtureTests
         // externalLinks/externalLink1.xml.
         { ParseWarnings.ExternalLinksPresent, WarningSeverity.Warn, 1 },
 
-        // connections.xml + pivotCache/pivotCacheDefinition1.xml + customXml/item1.xml. Three,
-        // because W1012's {kind} makes each a different sentence.
-        { ParseWarnings.IgnoredPart, WarningSeverity.Warn, 3 },
-
         // comments1.xml + threadedComments/threadedComment1.xml + drawings/vmlDrawing1.vml.
         { ParseWarnings.CommentsPresent, WarningSeverity.Info, 1 },
     };
@@ -99,21 +95,25 @@ public sealed class DetectOnlyFixtureTests
     }
 
     [Fact]
-    public void The_three_W1012_warnings_name_the_three_kinds()
+    public void The_three_ignored_parts_name_themselves_in_one_occurrence_and_say_nothing()
     {
-        // The whole reason W1012 fires three times rather than once: its {kind} hole makes each
-        // a different sentence, and a consumer reading only the message must be able to tell
-        // which part Rendlio ignored.
-        Read().Warnings
-            .Where(warning => string.Equals(warning.Code, ParseWarnings.IgnoredPart, StringComparison.Ordinal))
-            .Select(static warning => warning.Message)
-            .ShouldBe(
-                [
-                    DetectOnlyParts.ConnectionsKind + " present; ignored.",
-                    DetectOnlyParts.CustomXmlKind + " present; ignored.",
-                    DetectOnlyParts.PivotCacheKind + " present; ignored.",
-                ],
-                ignoreOrder: true);
+        // W1012 fired three times here until RE-1148, once per {kind}. §2.2 now makes the three
+        // parts an occurrence and nothing else, and this is the row that says the record did not
+        // shrink with the warning: the three part names are still in the report, on the
+        // occurrence's locations, which is where FS-09 §2 puts a part that belongs to no cell.
+        WorksheetRunResult run = Read();
+
+        run.Count(ParseWarnings.IgnoredPart).ShouldBe(0);
+
+        FeatureEntry entry = run.Feature(Features.F_PARSE_PivotRefresh, FeatureStatus.Skipped);
+        entry.Count.ShouldBe(3);
+        entry.Locations.Select(static location => location.ObjectId).ShouldBe(
+            [
+                "xl/connections.xml",
+                "xl/pivotCache/pivotCacheDefinition1.xml",
+                "customXml/item1.xml",
+            ],
+            ignoreOrder: true);
     }
 
     [Fact]
@@ -176,22 +176,26 @@ public sealed class DetectOnlyFixtureTests
     }
 
     [Fact]
-    public void The_validation_warning_quotes_the_rule_count()
+    public void The_validation_occurrence_carries_the_rule_count_and_no_warning()
     {
-        ReportWarning warning = Read().Warning(ParseWarnings.DataValidationSkipped);
+        // W1015 quoted this count until RE-1148 and the occurrence carries it now — same number,
+        // same sheet, one entry per rule rather than one sentence per sheet.
+        WorksheetRunResult run = Read();
 
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe(
-            ParseFixtures.DetectOnlyValidationCount + " data-validation rules skipped.");
-        warning.Location.ShouldNotBeNull().Sheet.ShouldBe(ParseFixtures.DetectOnlySheet);
+        run.Count(ParseWarnings.DataValidationSkipped).ShouldBe(0);
+
+        FeatureEntry entry = run.Feature(Features.F_PARSE_DataValidation, FeatureStatus.Skipped);
+        entry.Count.ShouldBe(ParseFixtures.DetectOnlyValidationCount);
+        entry.Locations.ShouldAllBe(location => location.Sheet == ParseFixtures.DetectOnlySheet);
     }
 
     [Fact]
     public void The_phonetic_warning_stays_at_info_when_no_cell_displays_it()
     {
         // §4.9's escalation is "flag set on a rendered cell", and the fixture's only phonetic
-        // markup is col/@phonetic. Info + skipped is what keeps the file at exit 1 — a c/@ph
-        // would make it warn + unsupported + exit 2.
+        // markup is col/@phonetic. Info + skipped is what keeps the file off exit 2 — a c/@ph
+        // would make it warn + unsupported. The exit 1 is W1010/W1011/W1016's, not this one's:
+        // since RE-1148 an `info` alone does not reach the verdict (FS-09 §4).
         ReportWarning warning = Read().Warning(ParseWarnings.PhoneticGuidePresent);
 
         warning.Severity.ShouldBe(WarningSeverity.Info);

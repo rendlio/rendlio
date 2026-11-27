@@ -214,7 +214,9 @@ public sealed class PageSetupResolutionTests
     public void A_scale_outside_ten_to_four_hundred_clamps_with_W3002(int stated, int clamped)
     {
         // §5.3 step 1, and FS-03's fixture row for it ("scale=500 → 400 + W3002"). Info severity,
-        // per FS-03's own table — and still exit 1, because FS-09 §4 counts any warning at all.
+        // per FS-03's own table — and therefore exit 0 since RE-1148: a scale brought inside the
+        // range Excel itself enforces is the file's own number, not a deviation, and FS-09 §4's
+        // floor is what stops it charging one.
         Section("### 5.3 ", "### 5.4 ").ShouldContain("s = clamp(pageSetup/@scale default 100, 10, 400)");
 
         PageSetupRunResult run = Resolve(setup => setup with { Scale = stated });
@@ -672,9 +674,12 @@ public sealed class PageSetupResolutionTests
         entry.Detail.ShouldBe(PageSetupResolver.BackgroundImageDetail);
 
         // `skipped` never reaches FS-10 §4's exit-2 ladder — the whole reason §10 chose it over
-        // `unsupported` for a construct that changes no pixel. Exit 1, because FS-09 §4 counts any
-        // warning at all.
-        run.ExitCode.ShouldBe(1);
+        // `unsupported` for a construct that changes no pixel. And exit 0, not 1: §10's own
+        // message says the omission *matches Excel*, so there is no deviation here for a verdict
+        // to report, and FS-09 §4's severity floor lets the `info` through. The two halves of
+        // §10's choice now agree — a construct that changes no pixel costs neither the status nor
+        // the exit code.
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]

@@ -69,7 +69,9 @@ probed instead.
 style names Carlito directly. FS-03 **OPEN-46** (RE-1039) then gave those bytes an `F-LAY-spill`
 `approximated` entry — its three text cells are wider than column A, column A is the last column
 FS-03 §4.2's trimming keeps, and §8.10 clips them at an edge that section derived — which is an
-entry row 0 does not want: FS-09 §4 reads "any warning **or** any approximated", so the row would
+entry row 0 does not want: FS-09 §4 reads "any `warn`/`error` warning **or** any approximated" —
+the floor RE-1148 added applies to the first disjunct only, and an `approximated` entry is the
+second — so the row would
 have kept its exit code and lost the property it exists to demonstrate. The replacement was chosen
 by converting **every** workbook `spec/excel-verdicts.json` records as `opens` and keeping those
 whose report was `[W9001]` with an empty `features` array, no substitution and no missing font: six
@@ -79,49 +81,6 @@ FS-03 §8's text rules can reach it. Row 0 is the only place the bottom rung of 
 measured, which is why it was worth a swap rather than a pin edit. `clean.xlsx` came back `[W9001]` and nothing else, `calibri.xlsx` `[W9001, W5002]`
 with two `approximated` font entries and no `unsupported` one, `charts.xlsx` with twenty-two
 `unsupported` `F-CHT-*` entries and eight W4021 sentences. Those are the values the rows assert.
-
-### Licensing — the rider has landed, and the exit-0 row's blocker is a product event
-
-The FS-15 licensing rider is on the convert path as of RE-675, and its half of this ladder is now
-measured rather than forecast:
-
-- **An unlicensed `convert` records `W9001`** (FS-15 §5 step 1, §9 item 7) with severity `warn`
-  (§14). FS-09 §4 puts *any* warnings-array entry above `success`, so such a run **can no longer
-  exit 0** — FS-15 §12's own words: "watermarked conversions exit 1 at best (never 0) — deliberate,
-  so pipelines notice they are unlicensed". Every row in this fixture runs unlicensed, which is
-  FS-15 §4 item 5, and it moves none of the other four: `warnings`, `unsupported-content`,
-  `invalid-input` and `resource-limit` all rank at or above it.
-- **`report.options.licenseMode` echoes `evaluation`** for every run in this fixture (FS-15 §12,
-  FS-10 §7.1). Nothing else licence-derived reaches the report — §11 keeps the licensee's identity
-  out of it entirely.
-- **An invalid explicit `--license` is exit 3 before the input is opened**, with `W9002` and no
-  conversion attempted (FS-15 §5 step 9, §12). That row is live and is asserted next door, in
-  `tests/Rendlio.Cli.Tests/LicenseCommandTests.cs`, because it is a fact about the licence rather
-  than about these bytes.
-
-So the exit-0 row's arithmetic is complete and its remaining distance is one warning. `clean.xlsx`
-converts, writes its document, and records exactly `W9001` — no `approximated` feature, no
-`unsupported` one, no second warning — which FS-09 §4 resolves to `warnings` / **1**. Subtract
-W9001 and the same run is `success` / 0 by that ladder's own last line. Both halves are asserted,
-on the spawned binary and on the report object.
-
-**What the literal 0 waits on is a licence this binary trusts, and that is a product event rather
-than a code change.** The forward note used to say the fix was one flag — `--license <path>`
-pointing at a test-key vector. **It is not, and the reason is FS-15 §3 rule 5.** Every vector under
-`spec/fixtures/LIC/` is signed with the test key `test-0000`, which is visible to
-`Rendlio.Licensing.Tests` alone and is in no build of `Rendlio.Licensing`; and no licence signed by
-a kid in `TrustedKeys.All` exists, because FS-15 §4 records that none has ever been minted. So
-`--license spec/fixtures/LIC/valid-professional/input.license` on the real binary is
-`unknown-kid` → `Invalid` → **exit 3**, which is the opposite of what that row needs. What closes
-it is RE-994: the `2026-01` Key Vault key minting one (FS-15 §17 OPEN-1) or FS-15 §8.2's embedded
-community resource (`F-LIC-community-embedded`, M4). Injecting a trust hook into the CLI to close
-the gap is not available: §11 admits "no network, no configuration file, no environment override",
-and §3 rule 5 names the one assembly the test key may reach.
-
-Even then the row is not free. A **community** licence records `W9007` at severity `info`
-(FS-15 §5 step 9, §14, and §8's tier table), and FS-09 §4 does not read severity — so an exit-0
-row served by §8.2's embedded community resource would still be exit 1. Only a licence at a paid
-tier reaches `success`.
 
 ### Why exit 4 uses the clean workbook
 
@@ -195,9 +154,11 @@ scripting contract that exit ≤ 2 means the document exists.
   RE-994 will have to move together.
 - `The_exit_1_row_returns_1_with_a_document_and_exactly_the_substitution_and_the_watermark` —
   `calibri.xlsx` exits **1** with a complete two-page document, and its `warnings` array is exactly
-  W5002 and W9001. W5002 is severity `info` and W9001 `warn`, which is the row's point: FS-09 §4
-  says "severity is not an input to this ladder", so the `info` entry would have earned the 1 on
-  its own.
+  W5002 and W9001. W5002 is severity `info` and W9001 `warn`, which is the row's point: FS-09 §4's
+  floor sits between them, so the 1 is **W9001's alone** and this same workbook is a 0 on a
+  licensed build. It read the other way until RE-1148 ("the `info` entry would have earned the 1
+  on its own"), and the array is asserted whole because that is the only thing that tells the two
+  readings apart.
 - `The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported` — `charts.xlsx` exits
   **2** with a complete document, `result.status` `unsupported-content`, W4021 on stderr, and a
   `features[]` entry at `unsupported` for **every** `F-CHT-*` id — read off the generated registry

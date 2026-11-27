@@ -19,9 +19,11 @@ namespace Rendlio.Cli;
 /// </para>
 /// <para>
 /// <b>Neither of the first two changes a report byte or an exit code.</b> FS-09 §4 settles that
-/// outright — severity "is not an input to this ladder" and is "a presentation key" — so a run
-/// narrated quietly and the same run narrated verbosely write the same document, the same report
-/// and the same code.
+/// outright: severity reaches the verdict only through §4's own floor, which is computed from the
+/// report the run built and not from what stderr showed a human — so a run narrated quietly and
+/// the same run narrated verbosely write the same document, the same report and the same code.
+/// <c>--quiet</c> filters this display by severity, and that is the one place severity filters
+/// anything (<see cref="Rendlio.Cli.HumanSummary"/>).
 /// </para>
 /// <para>
 /// <b>Two booleans and not one enum, deliberately.</b> FS-10 §2 gives <c>--quiet</c> and

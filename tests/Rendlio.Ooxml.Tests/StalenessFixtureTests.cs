@@ -45,18 +45,20 @@ public sealed class StalenessFixtureTests
     }
 
     [Fact]
-    public void The_full_calc_fixture_reports_no_missing_cache_and_exits_one()
+    public void The_full_calc_fixture_reports_no_missing_cache_and_exits_zero()
     {
         // The W6002 path must not drag anything else with it: every formula cell carries its
-        // cached value, so FS-11 §2.2 has nothing to say, and the exit code is 1 on the strength
-        // of W6002 alone — FS-09 §4's ladder gates on a warning being present, not on its
-        // severity (FS-11 OPEN-8). Asserted here because "nothing else came along" is what makes
-        // the 1 attributable; Fs11ExitContractTests owns the contract itself.
+        // cached value, so FS-11 §2.2 has nothing to say, and the exit code is 0 on the strength
+        // of W6002 being `info` — FS-09 §4's ladder has a floor at `warn` (FS-11 OPEN-8, re-read
+        // by RE-1148). Asserted here because "nothing else came along" is what makes the 0
+        // attributable to the floor rather than to a warning that never fired;
+        // Fs11ExitContractTests owns the contract itself.
         WorksheetRunResult run = FullCalc();
 
         run.Has(RecalcWarnings.MissingCachedResult).ShouldBeFalse();
+        run.Has(RecalcWarnings.ValuesMayBeStale).ShouldBeTrue();
         run.Formulas.ShouldBe(new FormulaReport(1, 0, RecalcMode.Off, null));
-        run.ExitCode.ShouldBe(1);
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]

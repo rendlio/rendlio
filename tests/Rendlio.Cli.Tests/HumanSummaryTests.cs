@@ -583,10 +583,12 @@ public sealed class HumanSummaryTests
     [Fact]
     public void Neither_flag_moves_the_exit_code_the_last_line_prints()
     {
-        // FS-09 §4 settles this — severity "is not an input to this ladder" — and the flags are
-        // presentation only (FS-10 §7.1 exclusion class 3). Asserted rather than assumed, because a
-        // summary that filtered the report and then re-derived a verdict from what it kept would
-        // report a different code for the same run.
+        // FS-09 §4 settles this: the verdict is computed from the report, and these flags change
+        // only what stderr shows a human (FS-10 §7.1 exclusion class 3). Severity does reach the
+        // ladder — as §4's floor — which is exactly why this is asserted rather than assumed: a
+        // summary that filtered the report by severity and then re-derived a verdict from what it
+        // kept would now find a plausible-looking wrong answer, because the filter and the floor
+        // read the same field for different purposes.
         CompatibilityReport built = Mixed().Build(Envelope());
         string expected = $"  exit {built.Result.ExitCode.ToString(CultureInfo.InvariantCulture)} "
             + $"| docs: {HumanSummary.DocsLink}";

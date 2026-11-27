@@ -71,23 +71,31 @@ public sealed class WorkbookReaderContractTests
     }
 
     [Fact]
-    public void An_empty_defined_name_element_is_W1023_and_is_still_recorded()
+    public void An_empty_defined_name_element_is_recorded_and_located_without_a_warning()
     {
         // The degenerate text: `<definedName name="Empty"/>` states a name and no reference at
-        // all. §4.6 admits no empty production, so it is W1023 like any other text that fails —
-        // and §4.6's "keeps every name" means it is on the model with empty Areas rather than
-        // dropped, which is what tells a later reader that the file declared it.
+        // all. §4.6 admits no empty production, so it fails the grammar like any other text that
+        // does — and §4.6's "keeps every name" means it is on the model with empty Areas rather
+        // than dropped, which is what tells a later reader that the file declared it.
         WorkbookRunResult result = Read(
             """<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Empty"/></definedNames>""");
 
         result.Fault.ShouldBeNull();
-        result.Warning(ParseWarnings.DefinedNameNotReferenceUnion).Location
-            .ShouldNotBeNull().ObjectId.ShouldBe("Empty");
+
+        // W1023 is the two print built-ins' since RE-1148, so `Empty` takes the occurrence and
+        // nothing else — and the occurrence is where the name survives: FS-09 §2's objectId, the
+        // same spelling the warning's location used to carry.
+        result.Warnings.ShouldBeEmpty();
+        result.Feature(Features.F_PARSE_DefinedNames, FeatureStatus.Skipped)
+            .Locations
+            .ShouldHaveSingleItem()
+            .ObjectId
+            .ShouldBe("Empty");
 
         DefinedName name = result.Workbook.ShouldNotBeNull().DefinedNames.ShouldHaveSingleItem();
         name.Text.ShouldBeEmpty();
         name.IsReferenceUnion.ShouldBeFalse();
-        result.ExitCode.ShouldBe(1);
+        result.ExitCode.ShouldBe(0);
     }
 
     [Fact]

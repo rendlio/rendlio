@@ -727,14 +727,17 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// part named, and the <c>HRN013</c> carries it. A set nobody could measure must not read like a
     /// set that was measured and came back empty; here it is a set measured over a document read
     /// short, which the same sentence covers.</para>
-    /// <para><strong>Measured 2026-11-22, and the measurement is why this row is not closed.</strong>
-    /// Of 194 workbooks under <c>spec/fixtures/</c>, 186 open as packages and <strong>eight</strong>
+    /// <para><strong>Measured 2026-11-22, re-counted 2026-11-27, and the measurement is why this
+    /// row is not closed.</strong>
+    /// Of 195 workbooks under <c>spec/fixtures/</c>, 187 open as packages and <strong>eight</strong>
     /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The first two totals move
     /// whenever a fixture is added — they last did on 2026-11-27 — and the third has not moved
     /// since the measurement, which is the one the paragraph below rests on. All eight carry an
     /// <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a
     /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
-    /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records W1029. Every
+    /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records the
+    /// <c>F-PARSE-mc-compat</c> occurrence (W1029 until RE-1148 retired it; the drop itself is
+    /// unchanged, and it is the drop this row is about). Every
     /// workbook desktop Excel saves therefore lands on this branch, and it lands on it at the first
     /// walk. Still zero of the seven drawing parts in the tree carry the wrapper at all. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of

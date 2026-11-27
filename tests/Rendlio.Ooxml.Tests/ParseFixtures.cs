@@ -70,6 +70,21 @@ internal static class ParseFixtures
     /// <summary>How many <c>dataValidation</c> rules <see cref="DetectOnlyParts"/> declares (W1015).</summary>
     internal const int DetectOnlyValidationCount = 3;
 
+    /// <summary>
+    /// FS-01 §2.4 and §4.9 end to end: the package an ordinary Excel save produces, carrying every
+    /// construct RE-1148 silenced and nothing else, so its whole claim is <b>exit 0</b>.
+    /// </summary>
+    internal const string PlainExcelExitZero = "PARSE/plain-excel-exit-0";
+
+    /// <summary>The one sheet of <see cref="PlainExcelExitZero"/>.</summary>
+    internal const string PlainExcelSheet = "Report";
+
+    /// <summary>The non-print defined name <see cref="PlainExcelExitZero"/> declares (§4.6).</summary>
+    internal const string PlainExcelName = "TaxRate";
+
+    /// <summary>How many <c>dataValidation</c> rules <see cref="PlainExcelExitZero"/> declares.</summary>
+    internal const int PlainExcelValidationCount = 2;
+
     /// <summary>The external target of the fixture's one external hyperlink (§4.8).</summary>
     /// <remarks>
     /// A <c>.invalid</c> host (RFC 2606 §2), for the reason
@@ -374,6 +389,7 @@ internal static class ParseFixtures
         RichTextEscapes,
         ConditionalFormattingBlocks,
         DetectOnlyParts,
+        PlainExcelExitZero,
         MergedOverlap,
         PrintSettings,
     ];
@@ -619,6 +635,7 @@ internal static class ParseFixtures
         RichTextEscapes => BuildRichText(),
         ConditionalFormattingBlocks => BuildConditionalFormatting(),
         DetectOnlyParts => BuildDetectOnlyParts(),
+        PlainExcelExitZero => BuildPlainExcelExitZero(),
         MergedOverlap => BuildPackage(TransitionalMain, MergedOverlapSheetXml()),
         PrintSettings => BuildWorkbook(PrintSettingsSheets, PrintSettingsSheetXml),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown PARSE fixture."),
@@ -1621,6 +1638,188 @@ internal static class ParseFixtures
                 "xl/drawings/vmlDrawing1.vml",
                 """<xml xmlns:v="urn:schemas-microsoft-com:vml"><v:shape/></xml>"""),
         ]);
+    }
+
+    /// <summary>
+    /// The shape of an ordinary Excel save, reduced to the constructs FS-01 §2.4 and §4.9 make
+    /// silent. Written by hand rather than captured, for the reason
+    /// <c>CommittedWorkbookCompressionTests</c> gives: a committed Excel save would be deflated,
+    /// and its bytes would then be a property of whatever wrote it.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>What is in it, and why each one.</b> Five housekeeping parts every Excel save
+    /// writes — <c>docProps/app.xml</c> (<c>extended-properties</c>, in 768 of 768 sampled
+    /// workbooks), <c>docProps/custom.xml</c>, a <c>printerSettings</c> part, the sensitivity
+    /// label <c>docMetadata/LabelInfo.xml</c> and a package thumbnail — each of which was W1009
+    /// before RE-1148. A <c>customXml</c> item and a <c>connections</c> part, which were W1012.
+    /// Two <c>dataValidation</c> rules, which were W1015. An <c>mc:AlternateContent</c> element
+    /// with no understood branch, which was W1029. A non-print defined name whose text is a
+    /// constant, which was W1023. A date cell and a Calibri normal font, which are the two
+    /// constructs W2112 and W5002 fire on. Between them those were the 13 warnings of the report
+    /// this fixture is named for, and none of them survives.</para>
+    /// <para><b>What is deliberately NOT in it.</b> A date on a <em>machine-composed built-in</em>
+    /// <c>numFmtId</c> — FS-02 §16.3's ids 14–17 and 20–22. Those record <c>F-NUM-builtin</c>
+    /// <c>approximated</c>, which is FS-09 §4's other disjunct and still exit 1; the floor took
+    /// the warning out of the verdict and not the occurrence, and re-grading the occurrence needs
+    /// the regional profile FS-02 §16.3 names. So the date here carries an <b>explicit
+    /// <c>numFmt</c></b>, which is what Excel itself writes for a format a user picked, and the
+    /// fixture's exit 0 is a claim about housekeeping rather than a claim the number-format front
+    /// has not earned yet.</para>
+    /// </remarks>
+    private static byte[] BuildPlainExcelExitZero()
+    {
+        const string appType =
+            "application/vnd.openxmlformats-officedocument.extended-properties+xml";
+        const string customPropertiesType =
+            "application/vnd.openxmlformats-officedocument.custom-properties+xml";
+        const string corePropertiesType = "application/vnd.openxmlformats-package.core-properties+xml";
+        const string printerSettingsType = "application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings";
+        const string connectionsType =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.connections+xml";
+        const string labelInfoType = "application/vnd.ms-office.classificationlabels+xml";
+        const string thumbnailType = "image/jpeg";
+        const string stylesType =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
+        const string labelsRelationship =
+            "http://schemas.microsoft.com/office/2020/02/relationships/classificationlabels";
+
+        string contentTypes = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{ContentTypesNamespace}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="bin" ContentType="{printerSettingsType}"/><Default Extension="jpeg" ContentType="{thumbnailType}"/><Override PartName="/xl/workbook.xml" ContentType="{WorkbookContentType}"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{WorksheetContentType}"/><Override PartName="/xl/styles.xml" ContentType="{stylesType}"/><Override PartName="/xl/connections.xml" ContentType="{connectionsType}"/><Override PartName="/docProps/core.xml" ContentType="{corePropertiesType}"/><Override PartName="/docProps/app.xml" ContentType="{appType}"/><Override PartName="/docProps/custom.xml" ContentType="{customPropertiesType}"/><Override PartName="/docMetadata/LabelInfo.xml" ContentType="{labelInfoType}"/></Types>""");
+
+        // Everything an Excel save hangs off the package rels, in the order Excel writes them.
+        string packageRels = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="{PackageRelationshipsNamespace}/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="{OfficeDocumentRelationships}/extended-properties" Target="docProps/app.xml"/><Relationship Id="rId4" Type="{OfficeDocumentRelationships}/custom-properties" Target="docProps/custom.xml"/><Relationship Id="rId5" Type="{PackageRelationshipsNamespace}/metadata/thumbnail" Target="docProps/thumbnail.jpeg"/><Relationship Id="rId6" Type="{labelsRelationship}" Target="docMetadata/LabelInfo.xml"/><Relationship Id="rId7" Type="{OfficeDocumentRelationships}/customXml" Target="customXml/item1.xml"/></Relationships>""");
+
+        string workbook = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{PlainExcelSheet}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="{PlainExcelName}">0.19</definedName></definedNames></workbook>""");
+
+        string workbookRels = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{OfficeDocumentRelationships}/styles" Target="styles.xml"/><Relationship Id="rId3" Type="{OfficeDocumentRelationships}/connections" Target="connections.xml"/></Relationships>""");
+
+        string sheetRels = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/printerSettings" Target="../printerSettings/printerSettings1.bin"/></Relationships>""");
+
+        return ZipBuilder.BuildStored(
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", contentTypes),
+            ZipEntrySpec.Text("_rels/.rels", packageRels),
+            ZipEntrySpec.Text("docProps/core.xml", PlainExcelCoreProperties()),
+            ZipEntrySpec.Text("docProps/app.xml", PlainExcelAppProperties()),
+            ZipEntrySpec.Text("docProps/custom.xml", PlainExcelCustomProperties()),
+
+            // Two bytes of JFIF-shaped nothing. The thumbnail is never opened — §2.4 is the whole
+            // of what the graph does with it — so content would be a claim about a reader that
+            // must not exist.
+            new("docProps/thumbnail.jpeg", [0xFF, 0xD8]),
+            ZipEntrySpec.Text("docMetadata/LabelInfo.xml", PlainExcelLabelInfo()),
+            ZipEntrySpec.Text("customXml/item1.xml", """<?xml version="1.0" encoding="UTF-8"?><properties/>"""),
+            ZipEntrySpec.Text("xl/workbook.xml", workbook),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", workbookRels),
+            ZipEntrySpec.Text("xl/styles.xml", PlainExcelStyles()),
+            ZipEntrySpec.Text("xl/connections.xml", PlainExcelConnections()),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", PlainExcelSheetXml()),
+            ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", sheetRels),
+            new("xl/printerSettings/printerSettings1.bin", [0x00, 0x00]),
+        ]);
+    }
+
+    /// <summary>
+    /// One web query — the <c>connections</c> part of §2.2, which since RE-1148 records the
+    /// <c>F-PARSE-pivot-refresh</c> occurrence and no warning.
+    /// </summary>
+    /// <remarks>
+    /// A real <c>connection</c> child rather than <see cref="Stub(string, string)"/>'s bare root,
+    /// which <c>CT_Connections</c> forbids: the empty form is one of the five constructs that put
+    /// <c>PARSE/detect-only-parts</c> on <c>refuses-by-design</c>, and this fixture's whole point
+    /// is that Excel opens it. The URL is a <c>.invalid</c> host (RFC 2606 §2) so the fixture can
+    /// never become a network dependency, and FS-01 §2.2 never opens the part in any case.
+    /// </remarks>
+    private static string PlainExcelConnections() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><connections xmlns="{TransitionalMain}" count="1"><connection id="1" name="Rates" type="4" refreshedVersion="8" background="1"><webPr xml="1" sourceData="1" url="https://example.invalid/rates" htmlTables="1"/></connection></connections>""");
+
+    /// <summary>The two core properties §2.1 offers the PDF emitter, and nothing else.</summary>
+    private static string PlainExcelCoreProperties() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Quarterly report</dc:title><dc:creator>A. Author</dc:creator></cp:coreProperties>""");
+
+    /// <summary>
+    /// <c>docProps/app.xml</c>, the part W1009 named in the report this fixture is for.
+    /// </summary>
+    /// <remarks>
+    /// <c>Application</c> deliberately does <b>not</b> read "Microsoft Excel".
+    /// <c>Fs06Open2ProbeEvidenceTests</c> keys "Excel-authored" on exactly that string and asserts
+    /// that the eight FS-06 OPEN-2 sweep workbooks are the only such files under
+    /// <c>spec/fixtures/</c> — a claim this generated package must not falsify. The part is here
+    /// for its <em>relationship type</em>, which is what §2.4 classifies; the application name is
+    /// not read by anything.
+    /// </remarks>
+    private static string PlainExcelAppProperties() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Rendlio Sheets fixture generator</Application><DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><Company/><LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged></Properties>""");
+
+    /// <summary>One custom document property — the <c>custom-properties</c> part of §2.4.</summary>
+    private static string PlainExcelCustomProperties() =>
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Department"><vt:lpwstr>Finance</vt:lpwstr></property></Properties>""";
+
+    /// <summary>The sensitivity label part, whose W1009 the RE-1148 report quoted four times.</summary>
+    private static string PlainExcelLabelInfo() =>
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><clbl:labelList xmlns:clbl="http://schemas.microsoft.com/office/2020/mipLabelMetadata"><clbl:label id="{00000000-0000-0000-0000-000000000000}" enabled="0" method="" siteId="" contentBits="0" removed="0"/></clbl:labelList>""";
+
+    /// <summary>
+    /// Calibri as the normal font, and one <b>explicit</b> date format code.
+    /// </summary>
+    /// <remarks>
+    /// <para>The <c>numFmt</c> is spelled out rather than left to built-in id 14 on purpose — see
+    /// the second paragraph of <see cref="BuildPlainExcelExitZero"/>. Its id is 164, the first
+    /// custom id ECMA-376 admits.</para>
+    /// <para>Three details are Excel's requirements rather than FS-01's, and were each measured
+    /// by bisection against desktop Excel 16.0 while authoring this fixture: the second
+    /// <c>gray125</c> fill, the <c>cellStyles</c> entry, and the <b>absence</b> of
+    /// <c>font/scheme</c> — which names a theme's font scheme, and this package carries no theme
+    /// part. Any of the three missing takes the package to a repair prompt, which would make the
+    /// ledger row read <c>refuses-by-design</c> and cost the fixture the one thing it is for: it
+    /// claims to be the shape of an ordinary save, so it has to be openable.</para>
+    /// </remarks>
+    private static string PlainExcelStyles() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{TransitionalMain}"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="1"><font><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""");
+
+    /// <summary>
+    /// The sheet: a date, a number, two validation rules, and one unresolvable
+    /// <c>mc:AlternateContent</c>.
+    /// </summary>
+    private static string PlainExcelSheetXml()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<worksheet xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:un="{NotUnderstoodNamespace}">""");
+
+        // A2 is serial 45 000 under the 1900 system, formatted by the explicit numFmt above.
+        xml.Append("""<sheetData><row r="1"><c r="A1"><v>42</v></c></row>""");
+        xml.Append("""<row r="2"><c r="A2" s="1"><v>45000</v></c></row></sheetData>""");
+
+        // §4.9 — two rules, neither of which changes a printed mark. The occurrences carry the
+        // count; no warning does.
+        xml.Append("""<dataValidations count="2">""");
+        xml.Append("""<dataValidation type="list" sqref="A1"><formula1>"yes,no"</formula1></dataValidation>""");
+        xml.Append("""<dataValidation type="whole" operator="greaterThan" sqref="A2"><formula1>0</formula1></dataValidation>""");
+        xml.Append("</dataValidations>");
+
+        // §2.3 — a Choice nobody can satisfy and no Fallback, which is the shape that records the
+        // F-PARSE-mc-compat occurrence. Last, so the parts above are read before the filter drops
+        // anything.
+        xml.Append("""<mc:AlternateContent><mc:Choice Requires="un"><ext/></mc:Choice></mc:AlternateContent>""");
+
+        xml.Append("</worksheet>");
+        return xml.ToString();
     }
 
     private static string DetectOnlySheetXml()

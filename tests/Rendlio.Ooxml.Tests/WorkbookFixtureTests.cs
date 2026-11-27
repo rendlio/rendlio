@@ -141,33 +141,38 @@ public sealed class WorkbookFixtureTests
     }
 
     [Fact]
-    public void The_OFFSET_based_name_is_W1023_once_and_is_still_recorded()
+    public void The_OFFSET_based_name_is_recorded_without_a_warning_of_its_own()
     {
         WorkbookRunResult result = Names();
 
-        result.Warning(ParseWarnings.DefinedNameNotReferenceUnion).Message
-            .ShouldBe("Defined name 'Dynamic' is not a literal reference union; ignored for print.");
+        // `Dynamic` is an ordinary workbook name, so RE-1148's §4.6 scoping leaves it to the
+        // occurrence: the fixture's W1023 belongs to its print built-in, and this one has none.
+        result.Count(ParseWarnings.DefinedNameNotReferenceUnion)
+            .ShouldBe(result.Warnings.Count(static warning => warning.Location?.ObjectId
+                is DefinedName.PrintArea or DefinedName.PrintTitles));
 
         DefinedName dynamic = result.Workbook.ShouldNotBeNull().DefinedNames
             .Single(static name => string.Equals(name.Name, "Dynamic", StringComparison.Ordinal));
         dynamic.IsReferenceUnion.ShouldBeFalse();
         dynamic.Areas.ShouldBeEmpty();
 
-        // §4.6: "name ignored for print, reported". The text survives so the report can quote it
-        // and so a later milestone can revisit the name without re-reading the file.
+        // §4.6's "keeps every name": the text survives so a later milestone can revisit the name
+        // without re-reading the file, and it is retained whether or not a warning quotes it.
         dynamic.Text.ShouldBe("OFFSET(Sheet1!$A$1,0,0,10,3)");
     }
 
     [Fact]
-    public void The_OFFSET_based_name_is_skipped_and_the_run_exits_1()
+    public void The_OFFSET_based_name_is_skipped_and_the_run_exits_0()
     {
         WorkbookRunResult result = Names();
 
         // A name that was never going to print has no visual impact, so §7 pairs it with
-        // `skipped` and "never escalate the exit code beyond 1".
+        // `skipped` — and since RE-1148 that is the whole of what the run says about it, so the
+        // fixture's verdict is exit 0. `skipped` never reached exit 2 and now reaches nothing.
         result.Feature(Features.F_PARSE_DefinedNames, FeatureStatus.Skipped).Count.ShouldBe(1);
         result.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Unsupported);
-        result.ExitCode.ShouldBe(1);
+        result.Warnings.ShouldBeEmpty();
+        result.ExitCode.ShouldBe(0);
     }
 
     [Fact]

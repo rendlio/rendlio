@@ -6,9 +6,16 @@ namespace Rendlio.Ooxml.Tests;
 /// <summary>
 /// FS-11 <b>OPEN-8</b>, from both ends. §2.3 read "W6002 is informational only; it does not change
 /// rendering, statuses, or the exit code" while FS-09 §4's ladder read "elif any warning OR any
-/// approximated → warnings / 1" with no severity carve-out — two normative sentences about one
+/// approximated → warnings / 1" with no carve-out for `info` — two normative sentences about one
 /// run, and the code, the fixture READMEs and FS-11's own fixture table were split between them.
-/// The adjudication went to FS-09 §4: a W6002-only run is rendered-with-warnings and exits 1.
+/// The adjudication went to FS-09 §4, and it still holds: §2.3 does not get to exempt its own code.
+/// <para>
+/// What the adjudication could not fix is that §4 then had no floor, so W6002-only runs exited 1.
+/// RE-1148 gave §4 one — an `info` entry is a fact about the run and does not reach the verdict —
+/// and these runs exit 0 <em>by the ladder</em>, which is the distinction this file is now for. The
+/// document gate below is unchanged in kind: §2.3 may state the consequence and may not claim the
+/// exemption, whichever way the consequence happens to read.
+/// </para>
 /// <para>
 /// Both sides are Markdown, so nothing in the build stopped them drifting apart in the first
 /// place. These tests are what stops it recurring — the same arrangement as
@@ -47,60 +54,79 @@ public sealed class Fs11ExitContractTests
         "informational only",
     ];
 
-    /// <summary>Every REC staleness input, with the exit code FS-11's fixture table now claims.</summary>
-    public static TheoryData<string, string, int> StalenessInputs => new()
+    /// <summary>
+    /// Every REC staleness input: whether §2.3's detection fires, and the exit code FS-11's
+    /// fixture table claims for it.
+    /// </summary>
+    public static TheoryData<string, string, bool, int> StalenessInputs => new()
     {
-        // §2.3 condition 1, and the two condition-2 clauses that fire — one warning each, and
-        // nothing else in the run, so the 1 can only be W6002's.
-        { ValueFixtures.StaleFullCalc, "input.xlsx", 1 },
-        { ValueFixtures.StaleCalcChain, "input.xlsx", 1 },
-        { ValueFixtures.StaleCalcChain, ValueFixtures.ForeignSheetChainFile, 1 },
-        { ValueFixtures.StaleCalcChain, ValueFixtures.ExtraCellChainFile, 1 },
-        { ValueFixtures.StaleCalcChain, ValueFixtures.NoReferenceChainFile, 1 },
-        { ValueFixtures.StaleCalcChain, ValueFixtures.BadSheetIdChainFile, 1 },
+        // §2.3 condition 1, and the condition-2 clauses that fire — one warning each and nothing
+        // else in the run, so the 0 is the floor's and not some other code's absence.
+        { ValueFixtures.StaleFullCalc, "input.xlsx", true, 0 },
+        { ValueFixtures.StaleCalcChain, "input.xlsx", true, 0 },
+        { ValueFixtures.StaleCalcChain, ValueFixtures.ForeignSheetChainFile, true, 0 },
+        { ValueFixtures.StaleCalcChain, ValueFixtures.ExtraCellChainFile, true, 0 },
+        { ValueFixtures.StaleCalcChain, ValueFixtures.NoReferenceChainFile, true, 0 },
 
-        // The two controls. They are what makes the exit code a *signal* rather than a constant:
-        // if a severity filter were reintroduced every row of this table would read 0 and the
-        // table would still look like it discriminated.
-        { ValueFixtures.StaleCalcChain, ValueFixtures.ConsistentChainFile, 0 },
-        { ValueFixtures.StaleCalcChain, ValueFixtures.AbsentChainFile, 0 },
+        // The row that keeps the exit column a *signal* rather than a constant. This variant
+        // carries a second warning beside W6002 — W2010, `warn`, FS-01 OPEN-19's reading of an
+        // unreadable `@i` — so it is the one staleness input that still exits 1, and it exits 1
+        // for the severity and not for the staleness. Drop the floor back to "any warning" and
+        // five rows above go red; raise it to `error` and this row does.
+        { ValueFixtures.StaleCalcChain, ValueFixtures.BadSheetIdChainFile, true, 1 },
+
+        // The two controls, which detect nothing at all. They are what separates "the floor let
+        // an info through" from "the check never fired": the detection column tells them from the
+        // five rows above, which the exit column no longer can.
+        { ValueFixtures.StaleCalcChain, ValueFixtures.ConsistentChainFile, false, 0 },
+        { ValueFixtures.StaleCalcChain, ValueFixtures.AbsentChainFile, false, 0 },
     };
 
     [Theory]
     [MemberData(nameof(StalenessInputs))]
-    public void Each_staleness_input_exits_as_FS_11s_fixture_table_says(string fixture, string file, int expected)
+    public void Each_staleness_input_exits_as_FS_11s_fixture_table_says(
+        string fixture,
+        string file,
+        bool stale,
+        int expected)
     {
         WorksheetRunResult run = WorksheetRun.BuildFile(
             Path.Combine(RepoPaths.Fixture(fixture), file));
 
+        // The detection, first and separately: it is what §2.3 is about, and since RE-1148 the
+        // exit code no longer reports it.
+        run.Has(RecalcWarnings.ValuesMayBeStale).ShouldBe(
+            stale,
+            $"{fixture}/{file}: §2.3's conditions decide whether W6002 is raised at all.");
+
         run.ExitCode.ShouldBe(
             expected,
-            $"{fixture}/{file}: FS-09 §4's ladder gates on a warning being present, not on its "
-            + "severity (FS-11 OPEN-8).");
+            $"{fixture}/{file}: FS-09 §4's ladder has a floor at `warn`, so an `info` W6002 does "
+            + "not reach the verdict (FS-11 OPEN-8).");
         run.Status.ShouldBe(expected == 1 ? ReportStatus.Warnings : ReportStatus.Success);
 
-        // The exit code has to be attributable to W6002 and to nothing else, or the rows above
-        // would pass on the strength of some unrelated warning the fixtures picked up. The
-        // bad-sheet-id file is the one variant that deliberately carries a second warning (W2010,
-        // FS-01 OPEN-19's reading of an unreadable `@i`), so it is excluded from the count rather
-        // than from the exit assertion.
-        run.Has(RecalcWarnings.ValuesMayBeStale).ShouldBe(expected == 1);
-        if (!string.Equals(file, ValueFixtures.BadSheetIdChainFile, StringComparison.Ordinal))
+        // And the exit code has to be attributable to the severities present and to nothing else,
+        // or the rows would pass on the strength of some unrelated warning the fixtures picked up.
+        run.Warnings.Any(static warning => warning.Severity >= WarningSeverity.Warn).ShouldBe(
+            expected == 1,
+            $"{fixture}/{file}: the exit code is the floor's answer about this run's severities.");
+
+        if (stale && expected == 0)
         {
-            run.Warnings.Count.ShouldBe(
-                expected,
-                $"{fixture}/{file}: the exit code is only attributable to W6002 while it is the "
-                + "run's only warning.");
+            // The five clean staleness rows say more than "no warn": W6002 is the run's *only*
+            // entry, so the 0 cannot be coming from a warning that was never raised.
+            run.Warnings.ShouldHaveSingleItem().Severity.ShouldBe(WarningSeverity.Info);
         }
     }
 
     /// <summary>
-    /// The half a severity filter in <see cref="ReportStatusLadder"/> would have broken, stated
-    /// where a future implementer of one would meet it: the `rendered` occurrence beside W6002
-    /// contributes nothing to the verdict, so the warning is carrying the whole of the exit 1.
+    /// Both halves of the exit 0, so neither can be mistaken for the other: the warning is
+    /// present and `info`, and the occurrence beside it is `rendered`. FS-09 §4 reaches
+    /// `warnings` on two disjuncts and this run satisfies neither — the floor stops the first,
+    /// and `rendered` is not the second.
     /// </summary>
     [Fact]
-    public void The_exit_one_comes_from_the_warning_and_not_from_the_occurrence()
+    public void The_exit_zero_survives_a_present_warning_and_a_rendered_occurrence()
     {
         WorksheetRunResult run = WorksheetRun.BuildFile(
             RepoPaths.FixtureInput(ValueFixtures.StaleFullCalc));
@@ -108,12 +134,16 @@ public sealed class Fs11ExitContractTests
         run.Feature(Features.F_REC_StaleDetect, FeatureStatus.Rendered).Count.ShouldBe(1);
         run.Features.ShouldAllBe(entry => entry.Status == FeatureStatus.Rendered);
 
-        // FS-09 §4 reaches `warnings` on two disjuncts. `rendered` is neither of them, so with the
-        // warning removed this run would be exit 0 — which is what makes the ladder's severity
-        // blindness the only thing producing the 1.
+        // The warning is in the report — the floor moved the verdict and not the record, and this
+        // is the assertion that would fail if a future implementation dropped `info` entries
+        // rather than discounting them.
+        run.Warning(RecalcWarnings.ValuesMayBeStale).Severity.ShouldBe(WarningSeverity.Info);
+
+        // The ladder, handed this run's two answers directly: no blocking warning, nothing
+        // approximated. Stated here so the 0 below is traceable to §4 rather than to the fixture.
         ReportStatusLadder.Resolve(TerminalCondition.None, false, false, false)
             .ShouldBe(ReportStatus.Success);
-        run.ExitCode.ShouldBe(1);
+        run.ExitCode.ShouldBe(0);
     }
 
     /// <summary>
@@ -127,7 +157,7 @@ public sealed class Fs11ExitContractTests
         string staleness = Section("### 2.3 Staleness detection");
 
         staleness.ShouldContain("FS-09 §4");
-        staleness.ShouldContain("exits 1");
+        staleness.ShouldContain("exits 0");
         staleness.ShouldContain("OPEN-8");
 
         foreach (string phrase in ExemptionVocabulary)
@@ -152,20 +182,20 @@ public sealed class Fs11ExitContractTests
     public void The_ladder_and_the_fixture_rows_say_what_2_3_points_at()
     {
         string ladder = Section("## 4. Result status & exit-code derivation (normative)", "docs/FS/FS-09-compat-report.md");
-        ladder.ShouldContain("any warning OR any approximated");
+        ladder.ShouldContain("any warn/error warning");
         ladder.ShouldContain("warnings / 1");
 
-        // §4 now says in prose what its pseudocode always implied, because the pseudocode alone is
-        // what §2.3 managed to misread. That sentence is the far end of §2.3's pointer, so it has
-        // to exist for the pointer to mean anything.
-        ladder.ShouldContain("Severity is not an input to this ladder");
+        // §4 says its floor in prose beside the pseudocode, because the pseudocode alone is what
+        // §2.3 managed to misread the first time. That sentence is the far end of §2.3's pointer,
+        // so it has to exist for the pointer to mean anything.
+        ladder.ShouldContain("Severity enters this ladder once, as a floor");
         ladder.ShouldContain("OPEN-8");
 
         // FS-11's fixture table was the surface that said "exit unchanged by W6002"; both REC
         // staleness rows now name the exit code the theory above asserts.
         foreach (string row in (string[])["| REC-stale-fullcalc |", "| REC-stale-calcchain |"])
         {
-            Row(row).ShouldContain("exit 1");
+            Row(row).ShouldContain("exit 0");
         }
     }
 
@@ -185,7 +215,7 @@ public sealed class Fs11ExitContractTests
         string text = Doc(readme);
 
         text.ShouldContain(
-            "exit 1",
+            "exit 0",
             Case.Insensitive,
             $"{readme} must name the exit code the theory above asserts for its own input.");
         text.ShouldContain(
@@ -215,6 +245,12 @@ public sealed class Fs11ExitContractTests
         open8.ShouldContain("**Resolved**");
         open8.ShouldContain(WithdrawnClause);
         open8.ShouldContain("FS-09 §4's ladder wins");
+
+        // And the re-read, because the row's five reasons were written against a ladder that has
+        // since moved: reason (3) cited two suites as already pinning info-only → exit 1, and
+        // RE-1148 re-aimed both. A resolved row whose argument has gone stale underneath it is
+        // the same defect as an unresolved conflict, one document further back.
+        open8.ShouldContain("RE-1148");
 
         // OPEN-7 leaned on the withdrawn clause to bound its own blast radius ("can only add or
         // drop the informational W6002, which §2.3 says changes … no exit code"). With the clause

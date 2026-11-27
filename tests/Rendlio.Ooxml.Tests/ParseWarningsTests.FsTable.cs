@@ -39,7 +39,6 @@ public sealed partial class ParseWarningsTests
         ParseWarnings.BinaryWorkbookRefused,
         ParseWarnings.StrictNamespace,
         ParseWarnings.UnknownPart,
-        ParseWarnings.AlternateContentSkipped,
         ParseWarnings.MetafileNotRendered,
         ParseWarnings.MediaNotRendered,
     };
@@ -98,6 +97,58 @@ public sealed partial class ParseWarningsTests
         Emit(code).Severity.ShouldBe(expected, code);
     }
 
+    /// <summary>
+    /// The codes FS-01's table marks "no longer emitted" (RE-1148): allocated, still registered
+    /// with their templates, and raised by nothing. Read out of the FS rather than listed here, so
+    /// retiring a fourth code — or reviving one of these — has to move the document and this test
+    /// together.
+    /// </summary>
+    [Fact]
+    public void The_retired_codes_keep_their_templates_and_are_raised_by_nothing()
+    {
+        string[] retired =
+        [
+            .. WarningTable()
+                .Where(static row => row.Message.Length > 0)
+                .Select(static row => row.Code)
+                .Where(RetiredInTheFs),
+        ];
+
+        retired.ShouldBe(
+            [ParseWarnings.IgnoredPart, ParseWarnings.DataValidationSkipped, ParseWarnings.AlternateContentSkipped],
+            "FS-01's 'no longer emitted' set has moved. The three codes RE-1148 retired are W1012, "
+            + "W1015 and W1029; a fourth needs its emitter removed and its drive taken out of "
+            + "EmittedCodes, and a revived one needs the FS row un-marked.");
+
+        foreach (string code in retired)
+        {
+            // Allocated, not deleted: the template stays registered so the code can never be
+            // reused for a different sentence, and FsRows above still pins its wording to the FS.
+            ParseWarnings.Messages.Contains(code).ShouldBeTrue(code);
+
+            // And no drive reaches it. Emit() answers only for the codes this module raises, so a
+            // retired code throwing from its default arm is the structural half of "raised by
+            // nothing" — reviving an emitter without adding a drive fails here.
+            Should.Throw<InvalidOperationException>(() => Emit(code), code);
+        }
+
+        // The behavioural half, and the only one that could not be satisfied by editing this file:
+        // the fixture that carries every §2.2 part family and every §4.9 content rule raises none
+        // of the three. A census of a document cannot see an emitter that is still wired up.
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.DetectOnlyParts));
+
+        foreach (string code in retired)
+        {
+            run.Count(code).ShouldBe(0, code);
+        }
+    }
+
+    /// <summary>Whether the FS's "when" column marks a code as retired.</summary>
+    /// <param name="code">The code to look up.</param>
+    /// <returns><see langword="true"/> when the row says the code is no longer emitted.</returns>
+    private static bool RetiredInTheFs(string code) =>
+        FsRow(code).Contains("no longer emitted", StringComparison.OrdinalIgnoreCase);
+
     [Fact]
     public void The_severity_column_uses_only_the_names_FS_09_defines()
     {
@@ -140,6 +191,19 @@ public sealed partial class ParseWarningsTests
 
     private static string Column(string code) =>
         WarningTable().Single(row => string.Equals(row.Code, code, StringComparison.Ordinal)).Severity;
+
+    /// <summary>The FS row for one code, whole, so the "when" column can be read as well.</summary>
+    /// <param name="code">The code to look up.</param>
+    /// <returns>The Markdown row, from its leading pipe to the end of the line.</returns>
+    private static string FsRow(string code)
+    {
+        string section = WarningCodesSection();
+        int start = section.IndexOf("| " + code + " |", StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, $"'{code}' has no row in {Fs01}'s warning table.");
+
+        int end = section.IndexOf('\n', start);
+        return end < 0 ? section[start..] : section[start..end];
+    }
 
     private static WarningSeverity Severity(string spelling) => spelling switch
     {

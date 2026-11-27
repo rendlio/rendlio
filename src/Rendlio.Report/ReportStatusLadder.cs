@@ -5,6 +5,15 @@ namespace Rendlio.Report;
 /// function because it is the single place that decides what a run "was": the CLI, the API
 /// and the playground all read the same verdict rather than each inferring one.
 /// </summary>
+/// <remarks>
+/// §4 carries one severity rule, and it is a floor rather than a filter: `warn` and `error`
+/// warnings move the verdict, `info` warnings do not. The distinction is the whole of how a
+/// faithful conversion of an ordinary workbook can exit 0 — every real file carries facts
+/// worth printing (a font substitution, a built-in number format's canonical code) whose
+/// rendering is faithful, and a ladder blind to severity charges each of them an exit 1 that
+/// no deviation earned. The floor is not an exemption any module grants itself: it is one
+/// sentence in §4, and a module wanting its `warn` ignored has to argue for `info` instead.
+/// </remarks>
 public static class ReportStatusLadder
 {
     /// <summary>
@@ -14,14 +23,20 @@ public static class ReportStatusLadder
     /// <param name="terminal">A terminal condition observed by the pipeline, if any.</param>
     /// <param name="hasUnsupported">True when any feature occurrence was recorded as unsupported.</param>
     /// <param name="hasApproximated">True when any feature occurrence was recorded as approximated.</param>
-    /// <param name="hasWarnings">True when any warning was recorded.</param>
+    /// <param name="hasBlockingWarnings">
+    /// True when any warning of severity <see cref="WarningSeverity.Warn"/> or
+    /// <see cref="WarningSeverity.Error"/> was recorded. §4's severity floor: an
+    /// <see cref="WarningSeverity.Info"/> warning is a fact about the run and never moves the
+    /// verdict, so a report carrying nothing but `info` entries still resolves to
+    /// <see cref="ReportStatus.Success"/>.
+    /// </param>
     /// <returns>The status for the run.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="terminal"/> is not a declared value.</exception>
     public static ReportStatus Resolve(
         TerminalCondition terminal,
         bool hasUnsupported,
         bool hasApproximated,
-        bool hasWarnings)
+        bool hasBlockingWarnings)
     {
         switch (terminal)
         {
@@ -42,7 +57,7 @@ public static class ReportStatusLadder
             return ReportStatus.UnsupportedContent;
         }
 
-        return hasWarnings || hasApproximated ? ReportStatus.Warnings : ReportStatus.Success;
+        return hasBlockingWarnings || hasApproximated ? ReportStatus.Warnings : ReportStatus.Success;
     }
 
     /// <summary>The process exit code for a status (FS-00 §8, FS-10 §4).</summary>

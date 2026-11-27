@@ -157,10 +157,21 @@ public sealed class AlternateContentNavigationTests
     private sealed record Walk(
         IReadOnlyList<string> Elements,
         string Text,
-        IReadOnlyList<ReportWarning> Warnings)
+        IReadOnlyList<ReportWarning> Warnings,
+        IReadOnlyList<FeatureEntry> Features)
     {
-        internal int Skips => Warnings.Count(warning =>
-            string.Equals(warning.Code, ParseWarnings.AlternateContentSkipped, StringComparison.Ordinal));
+        /// <summary>
+        /// How many <c>mc:AlternateContent</c> elements this pass dropped, read off the
+        /// <c>F-PARSE-mc-compat</c> occurrence. It was W1029's count until RE-1148 retired the
+        /// warning; the occurrence carried the same number all along and is now the only record,
+        /// which is the whole of what §2.3 changed.
+        /// </summary>
+        internal int Skips => Features
+            .Where(static entry => string.Equals(
+                entry.Id,
+                Rendlio.Report.Features.F_PARSE_McCompat,
+                StringComparison.Ordinal))
+            .Sum(static entry => entry.Count);
     }
 
     private static string Document(string body) =>
@@ -175,7 +186,7 @@ public sealed class AlternateContentNavigationTests
         var elements = new List<string>();
         var text = new StringBuilder();
 
-        IReadOnlyList<ReportWarning> warnings = Run(xml, reader =>
+        (IReadOnlyList<ReportWarning> warnings, IReadOnlyList<FeatureEntry> features) = Run(xml, reader =>
         {
             reader.Read();
             while (!reader.EOF)
@@ -203,10 +214,12 @@ public sealed class AlternateContentNavigationTests
             }
         });
 
-        return new Walk(elements, text.ToString(), warnings);
+        return new Walk(elements, text.ToString(), warnings, features);
     }
 
-    private static IReadOnlyList<ReportWarning> Run(string xml, Action<XmlReader> body)
+    private static (IReadOnlyList<ReportWarning> Warnings, IReadOnlyList<FeatureEntry> Features) Run(
+        string xml,
+        Action<XmlReader> body)
     {
         var report = new ReportBuilder(ParseWarnings.Messages);
 
@@ -217,6 +230,7 @@ public sealed class AlternateContentNavigationTests
 
         body(filtered);
 
-        return GraphRun.Seal(report).Warnings;
+        CompatibilityReport sealed_ = GraphRun.Seal(report);
+        return (sealed_.Warnings, sealed_.Features);
     }
 }

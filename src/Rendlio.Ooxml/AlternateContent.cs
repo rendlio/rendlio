@@ -232,12 +232,15 @@ public static class AlternateContent
     /// </summary>
     private static void ReportSkipped(ReportBuilder report, string partName)
     {
-        report.Warn(ParseWarnings.AlternateContentSkipped, WarningSeverity.Info, []);
-
-        // The warning alone is not enough. Skipping the element discards content the producer
-        // wrote, and FS-00 §3 requires every deviation from faithful rendering to be a
-        // ReportBuilder entry at the decision point — a report whose `features` array is empty
-        // tells a consumer checking feature statuses nothing at all.
+        // No W1029. §2.3 makes the skip an occurrence and nothing else. The warning said nothing
+        // the occurrence does not — same fact, same part, no count and no location the entry
+        // lacks — and a report that states one thing twice is not twice as honest. It is the
+        // occurrence that is load-bearing here: FS-00 §3 requires the record at the decision
+        // point, and `features[]` is where a consumer checking statuses looks. W1029 stays
+        // allocated (FS-01's table) and is no longer emitted.
+        //
+        // Skipping the element discards content the producer wrote, so the entry is not
+        // optional:
         //
         // Skipped rather than Unsupported: §2.3 gives W1029 *info* severity, which FS-09 §2
         // reserves for "no fidelity impact", and FS-01 §7 pairs no-visual-impact detections

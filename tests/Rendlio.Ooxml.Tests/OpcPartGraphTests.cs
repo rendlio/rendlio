@@ -107,14 +107,14 @@ public sealed class OpcPartGraphTests
     }
 
     [Fact]
-    public void An_ordinary_Excel_package_warns_W1009_for_its_housekeeping_parts()
+    public void An_ordinary_Excel_package_is_silent_about_its_housekeeping_parts()
     {
-        // Excel writes docProps/app.xml through the extended-properties relationship, and
-        // FS-01 §2 lists neither that type nor printerSettings or metadata/thumbnail. The FS's
-        // rule is literal — "unrecognised relationship type" → W1009 (warn) — so an otherwise
-        // perfect conversion of an ordinary workbook exits 1 with a warning naming a part FS-01
-        // never wanted to read. Asserted here rather than left to be discovered on real input,
-        // and recorded as FS-01 OPEN-14 because the consequence may not be what §2.1 intended.
+        // §2.4, and the inversion of what this test asserted while FS-01 OPEN-14 was open.
+        // Excel writes docProps/app.xml through the extended-properties relationship in every
+        // file it saves — 768 of 768 in OPEN-14's population measurement — and §2 listed no row
+        // for it, so the literal rule made "Unknown part ignored: docProps/app.xml." the headline
+        // of a perfect conversion of an empty workbook. §2.4 gives the type a PartRole recorded
+        // silently, on the calcChain precedent: the part carries nothing a page renders from.
         byte[] container = TestPackage.Of(
             ("[Content_Types].xml", TestPackage.ContentTypes(
                 ("/xl/workbook.xml", TestPackage.WorkbookType),
@@ -129,10 +129,117 @@ public sealed class OpcPartGraphTests
         GraphRunResult result = GraphRun.Build(container);
 
         result.Fault.ShouldBeNull();
-        result.Warning(ParseWarnings.UnknownPart).Message.ShouldBe("Unknown part ignored: docProps/app.xml.");
-        result.ExitCode.ShouldBe(1);
-        result.Status.ShouldBe(ReportStatus.Warnings);
+        result.Warnings.ShouldBeEmpty();
+        result.ExitCode.ShouldBe(0);
+        result.Status.ShouldBe(ReportStatus.Success);
+
+        // Silent, but not invisible: the part is in the graph under its role, which is what
+        // separates §2.4 from deleting the relationship. The walk still accounts for every arrow.
+        OpcPartGraph graph = result.Graph.ShouldNotBeNull();
+        graph.OfRole(PartRole.Housekeeping).ShouldHaveSingleItem().Target.ShouldBe("docProps/app.xml");
+        graph.OfRole(PartRole.Unknown).ShouldBeEmpty();
     }
+
+    [Theory]
+    // §2.4's housekeeping rows, one per distinct shape the table has: the type every Excel file
+    // carries, the one 44% of them carry, a package-prefixed one, and two Microsoft-extension
+    // ones — the last being the sensitivity label whose LabelInfo part named itself in the
+    // W1009 flood OPEN-14 recorded.
+    [InlineData("extended-properties", "docProps/app.xml")]
+    [InlineData("printerSettings", "xl/printerSettings/printerSettings1.bin")]
+    [InlineData("custom-properties", "docProps/custom.xml")]
+    [InlineData("sheetMetadata", "xl/metadata.xml")]
+    [InlineData("xmlMaps", "xl/xmlMaps.xml")]
+    public void A_housekeeping_relationship_is_recorded_and_never_warned_about(string suffix, string target) =>
+        HousekeepingIsSilent(RelationshipRegistry.OfficeDocumentPrefix + suffix, target);
+
+    [Theory]
+    [InlineData("http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail", "docProps/thumbnail.jpeg")]
+    [InlineData("http://schemas.microsoft.com/office/2020/02/relationships/classificationlabels", "docMetadata/LabelInfo.xml")]
+    [InlineData("http://schemas.microsoft.com/office/2007/relationships/slicerCache", "xl/slicerCaches/slicerCache1.xml")]
+    public void A_non_office_prefixed_housekeeping_relationship_is_recorded_and_never_warned_about(
+        string type,
+        string target) =>
+        HousekeepingIsSilent(type, target);
+
+    [Theory]
+    // §2.4's other half: recorded, not housekeeping. Each changes what prints and each belongs to
+    // a module that has not landed, so the graph holds it under a role that says so — W1009 would
+    // claim FS-01 has never seen a pivot table.
+    [InlineData("pivotTable", "xl/pivotTables/pivotTable1.xml")]
+    [InlineData("ctrlProp", "xl/ctrlProps/ctrlProp1.xml")]
+    [InlineData("themeOverride", "xl/theme/themeOverride1.xml")]
+    [InlineData("diagramData", "xl/diagrams/data1.xml")]
+    [InlineData("diagramLayout", "xl/diagrams/layout1.xml")]
+    [InlineData("diagramColors", "xl/diagrams/colors1.xml")]
+    [InlineData("diagramQuickStyle", "xl/diagrams/quickStyle1.xml")]
+    public void A_deferred_relationship_is_recorded_under_its_own_role_rather_than_warned_about(
+        string suffix,
+        string target)
+    {
+        GraphRunResult result = ReadFromWorkbook(RelationshipRegistry.OfficeDocumentPrefix + suffix, target);
+
+        result.Fault.ShouldBeNull();
+        result.Warnings.ShouldBeEmpty();
+        result.ExitCode.ShouldBe(0);
+
+        OpcPartGraph graph = result.Graph.ShouldNotBeNull();
+        graph.OfRole(PartRole.DeferredToModule).ShouldHaveSingleItem().Target.ShouldBe(target);
+        graph.OfRole(PartRole.Unknown).ShouldBeEmpty();
+    }
+
+    [Theory]
+    // The control arm for every row above: §2.4 reserves W1009 for a type nobody has seen rather
+    // than retiring it, so the silence has to be the registry's answer and not the graph's.
+    // Without this, a change that dropped W1009 outright would pass them all.
+    [InlineData("http://schemas.example.invalid/2026/relationships/nothing-has-this", "xl/mystery.xml")]
+
+    // And the four types §2.4 measured, could reach, and deliberately did NOT classify — FS-01
+    // OPEN-39. Their W1009 is a decision rather than an oversight: `richValueRel` backs images
+    // placed *in cells*, which do print, so the family is neither housekeeping nor any landed
+    // module's. Real URIs rather than a synthetic one, because what the row asserts is that these
+    // particular types are still unclassified; answering OPEN-39 reddens exactly this list.
+    [InlineData("http://schemas.microsoft.com/office/2022/10/relationships/richValueRel", "xl/richData/richValueRel.xml")]
+    [InlineData("http://schemas.microsoft.com/office/2017/06/relationships/rdRichValue", "xl/richData/rdrichvalue.xml")]
+    [InlineData("http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueStructure", "xl/richData/rdrichvaluestructure.xml")]
+    [InlineData("http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueTypes", "xl/richData/rdRichValueTypes.xml")]
+
+    // The two OPEN-14's ruling named that neither measurement produced. No row was written for a
+    // URI nobody observed, so the documented fallback stands — and this is where that shows.
+    [InlineData("http://schemas.openxmlformats.org/officeDocument/2006/relationships/revisionHeaders", "xl/revisions/revisionHeaders.xml")]
+    [InlineData("http://schemas.openxmlformats.org/officeDocument/2006/relationships/volatileDependencies", "xl/volatileDependencies.xml")]
+    public void A_type_the_registry_does_not_list_is_still_W1009(string type, string target)
+    {
+        GraphRunResult result = ReadFromWorkbook(type, target);
+
+        result.Warning(ParseWarnings.UnknownPart).Severity.ShouldBe(WarningSeverity.Warn);
+        result.ExitCode.ShouldBe(1);
+        result.Graph.ShouldNotBeNull().OfRole(PartRole.Unknown).ShouldHaveSingleItem();
+    }
+
+    private static void HousekeepingIsSilent(string type, string target)
+    {
+        GraphRunResult result = ReadFromWorkbook(type, target);
+
+        result.Fault.ShouldBeNull();
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldBeEmpty();
+        result.ExitCode.ShouldBe(0);
+
+        OpcPartGraph graph = result.Graph.ShouldNotBeNull();
+        graph.OfRole(PartRole.Housekeeping).ShouldHaveSingleItem().Target.ShouldBe(target);
+        graph.OfRole(PartRole.Unknown).ShouldBeEmpty();
+    }
+
+    private static GraphRunResult ReadFromWorkbook(string type, string target) => GraphRun.Build(
+        TestPackage.WithWorkbookRels(
+            [new Rel("rId1", type, RelativeToWorkbook(target))],
+            (target, "<r/>")));
+
+    // The workbook part sits in xl/, so a rels target naming a package-absolute path has to be
+    // written relative to it — otherwise the part resolves to xl/docProps/app.xml and is absent.
+    private static string RelativeToWorkbook(string target) =>
+        target.StartsWith("xl/", StringComparison.Ordinal) ? target["xl/".Length..] : "../" + target;
 
     [Fact]
     public void Detect_only_parts_are_recorded_and_never_followed()

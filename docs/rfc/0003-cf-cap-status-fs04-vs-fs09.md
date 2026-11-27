@@ -45,6 +45,19 @@ resolves to no committed document, so this file cites that tree by directory onl
 
 ## 2. The conflict
 
+> **Note of 2026-11-27 (RE-1148) — FS-09 §4 has moved under this document, and the conflict has
+> not.** §4 gained a **severity floor**: its second disjunct now reads "any `warn`/`error` warning
+> OR any approximated → `warnings` / 1", and an `info` entry no longer reaches the verdict. The
+> two quotations below are §4 **as it read when this RFC was written**, and the paragraph they
+> quote ("Severity is not an input to this ladder") has been replaced. **Nothing in §2's arithmetic
+> or in §§3–4's options changes**: W2512 is `error`, which is exactly the severity the floor
+> admits, so a capped run still resolves at `warnings` / 1 and exit 2 still requires an
+> `unsupported` occurrence. The sentence in §2's arithmetic that reads "severity is not an input to
+> it" should now be read as "the floor admits `error`". The one clause of §4 this RFC leans on that
+> is *unchanged* is the load-bearing one — **no module exempts its own code from the ladder** —
+> which FS-11 OPEN-8 re-tested in the same change and which still holds.
+
+
 ### 2.1 The texts, quoted
 
 **FS-04 §8 (normative), first bullet, last sentence** — "Exceeding any cap: remaining rules are

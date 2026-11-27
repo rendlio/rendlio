@@ -408,7 +408,7 @@ public sealed class WorkbookReaderTests
     }
 
     [Fact]
-    public void An_ordinary_name_that_fails_the_grammar_is_W1023_skipped_at_exit_1()
+    public void An_ordinary_name_that_fails_the_grammar_is_skipped_silently_at_exit_0()
     {
         WorkbookRunResult result = Read(
             """<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Rate">0.19</definedName></definedNames>""",
@@ -418,13 +418,16 @@ public sealed class WorkbookReaderTests
         name.IsReferenceUnion.ShouldBeFalse();
         name.Text.ShouldBe("0.19");
 
-        result.Warning(ParseWarnings.DefinedNameNotReferenceUnion).Message
-            .ShouldBe("Defined name 'Rate' is not a literal reference union; ignored for print.");
+        // §4.6 since RE-1148 (OPEN-18 (c)): W1023 is scoped to the two print built-ins, because
+        // "ignored for print" is not merely noisy about `Rate = 0.19` — it is false. Nothing was
+        // ignored, the name was never for print, and the sheet paginates exactly as the file asks.
+        // The whole `warnings` array, so the claim is silence and not one absent code.
+        result.Warnings.ShouldBeEmpty();
 
-        // §7's status policy: a name that was never going to print has no visual impact, so not
-        // using it is `skipped` and the run stays at exit 1.
+        // §7's status policy is unchanged and is the record that remains: a name that was never
+        // going to print has no visual impact, so not using it is `skipped`.
         result.Feature(Features.F_PARSE_DefinedNames, FeatureStatus.Skipped).Count.ShouldBe(1);
-        result.ExitCode.ShouldBe(1);
+        result.ExitCode.ShouldBe(0);
     }
 
     [Fact]

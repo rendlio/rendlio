@@ -194,11 +194,17 @@ public sealed class ReportBuilder
             // filter just dropped — the verdict must not depend on what the report displays.
             bool hasUnsupported = _features.Keys.Any(static key => key.Status == FeatureStatus.Unsupported);
             bool hasApproximated = _features.Keys.Any(static key => key.Status == FeatureStatus.Approximated);
+
+            // §4's severity floor. `info` entries are facts about the run — a substituted font,
+            // a built-in format's canonical code — and never move the verdict; `warn` and
+            // `error` do. Counting the array instead would make every warning a deviation, which
+            // is what kept a faithful conversion of an ordinary workbook at exit 1.
+            bool hasBlockingWarnings = _warnings.Any(static w => w.Severity >= WarningSeverity.Warn);
             ReportStatus status = ReportStatusLadder.Resolve(
                 envelope.Terminal,
                 hasUnsupported,
                 hasApproximated,
-                _warnings.Count > 0);
+                hasBlockingWarnings);
 
             return new CompatibilityReport(
                 envelope.Engine,

@@ -31,9 +31,9 @@ hold one construct without disturbing this one.
 |---|---|---|---|
 | `xl/vbaProject.bin` | `…microsoft.com/office/2006/relationships/vbaProject` | W1010 warn | `F-PARSE-macros` skipped |
 | `xl/externalLinks/externalLink1.xml` | `externalLink` | W1011 warn | `F-PARSE-external-links-detect` + `F-PARSE-external-links-refresh` skipped |
-| `xl/connections.xml` | `connections` | W1012 warn | `F-PARSE-pivot-refresh` skipped |
-| `xl/pivotCache/pivotCacheDefinition1.xml` | `pivotCacheDefinition` | W1012 warn | `F-PARSE-pivot-refresh` skipped |
-| `customXml/item1.xml` | `customXml` (package rels) | W1012 warn | `F-PARSE-pivot-refresh` skipped |
+| `xl/connections.xml` | `connections` | **none** | `F-PARSE-pivot-refresh` skipped |
+| `xl/pivotCache/pivotCacheDefinition1.xml` | `pivotCacheDefinition` | **none** | `F-PARSE-pivot-refresh` skipped |
+| `customXml/item1.xml` | `customXml` (package rels) | **none** | `F-PARSE-pivot-refresh` skipped |
 | `xl/comments1.xml` | `comments` | W1013 info | `F-LAY-comments-print` skipped |
 | `xl/threadedComments/threadedComment1.xml` | `…microsoft.com/office/2017/10/relationships/threadedComment` | W1013 info | `F-LAY-comments-print` skipped |
 | `xl/drawings/vmlDrawing1.vml` | `vmlDrawing` | W1013 info | `F-LAY-comments-print` skipped |
@@ -41,8 +41,16 @@ hold one construct without disturbing this one.
 
 W1010, W1011 and W1013 each fire **once** however many parts provoke them: their FS-01 templates
 carry no placeholder, so a second emission would be the same sentence twice, and the feature
-entry's `count` and `locations` carry the multiplicity instead. W1012 fires **three** times,
-because its `{kind}` hole makes each one a different sentence.
+entry's `count` and `locations` carry the multiplicity instead.
+
+**W1012 fired three times here until 2026-11-27 (RE-1148) and now fires none.** §2.2 makes the
+three parts an occurrence and nothing else: "{kind} present; ignored." named a part that is on no
+path to a printed page, so the sentence charged an exit 1 the file had not earned, and the
+`F-PARSE-pivot-refresh` entry already carried the same three part names in its `locations`. The
+code stays allocated and its `{kind}` vocabulary stays defined (FS-01 **OPEN-26** (b)); nothing
+composes it. `The_three_ignored_parts_name_themselves_in_one_occurrence_and_say_nothing` is where
+that is pinned, and it asserts the three part names so the record cannot shrink with the
+sentence.
 
 Every one of these parts is a stub — a root element and nothing else. §2.2 says they are never
 followed, so a fixture whose assertions depended on their content would be asserting against a
@@ -64,9 +72,11 @@ The sheet `Detect` carries, in schema order:
 - `autoFilter` with a `filterColumn`/`filters`/`filter` subtree — §4.9's "ignored silently".
   The subtree is there so the silence is testable: a pass that walked into the element instead of
   consuming it would have children to misread.
-- Three `dataValidation` rules — **W1015 warn** quoting the count, one `F-PARSE-data-validation`
-  `skipped` occurrence per rule. The third omits `@sqref` (which the schema requires), so its
-  report location falls back to the sheet.
+- Three `dataValidation` rules — one `F-PARSE-data-validation` `skipped` occurrence per rule and
+  **no warning**. The third omits `@sqref` (which the schema requires), so its report location
+  falls back to the sheet. W1015 quoted the count here until 2026-11-27 (RE-1148); §4.9 now makes
+  each rule an occurrence and nothing else, because a validated cell prints exactly as an
+  unvalidated one and the count is the occurrence's `count`.
 - Three `hyperlink` elements — one external (through the sheet's rels, `TargetMode="External"`),
   one internal (`@location`), and one whose `@ref` is `1:3`, a row range rather than an
   `ST_Ref`. The third is **dropped from the model with W1016** — quoted and located exactly as
@@ -141,15 +151,20 @@ fixture, and it is not taken here.
 
 `tests/Rendlio.Ooxml.Tests/DetectOnlyFixtureTests.cs`:
 
-1. Each of W1010, W1011, W1012, W1013 fires with the severity and count the table above states.
+1. Each of W1010, W1011, W1013 fires with the severity and count the table above states.
 2. Each of the eight `skipped` feature ids is present with `count ≥ 1`, a non-empty `detail` and
    at least one location — G1 criterion 2 in one assertion.
-3. No occurrence is `unsupported` or `approximated`; the run is `warnings` / **exit 1**.
-4. The three W1012 messages name the three kinds.
+3. No occurrence is `unsupported` or `approximated`; the run is `warnings` / **exit 1** — which
+   since RE-1148 is W1010/W1011/W1016's doing, the three `warn` codes left. W1025 and W1027 are
+   `info` and no longer reach the verdict (FS-09 §4's floor), and the detections that lost their
+   warnings contribute nothing to it at all.
+4. The three parts W1012 used to name are one `F-PARSE-pivot-refresh` occurrence of count 3, and
+   its locations still name all three — so retiring the warning did not shrink the record.
 5. `calcChain.xml` and `autoFilter` produce nothing at all.
 6. `WorkbookDetections` records all five part families; `SheetDetections` records comments,
    three validations and phonetic markup, and neither tables nor embedded objects.
-7. W1015 quotes `3`, W1025 stays at `info`, W1027 is located on the sheet.
+7. The `F-PARSE-data-validation` occurrence counts `3` and every location is on this sheet,
+   W1025 stays at `info`, W1027 is located on the sheet.
 8. The hyperlink model round-trips external, internal and tooltip; the unplaceable `@ref` is
    dropped with W1016.
 
