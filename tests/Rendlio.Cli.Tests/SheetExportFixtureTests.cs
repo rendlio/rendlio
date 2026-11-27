@@ -1,0 +1,777 @@
+using System.Text.Json.Nodes;
+
+namespace Rendlio.Cli.Tests;
+
+/// <summary>
+/// The four sheet-export fixtures, observed on real workbooks: FS-10 §2's <c>--sheets</c> over
+/// hidden sheets, <c>--active-sheet</c>, <c>--range</c> and <c>--split-sheets</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each fixture's README carries its row table, and every row of it is live here. What the four have
+/// in common is that none of them can be answered from argv: every one is a claim about which sheets
+/// a run printed, which rectangles of them, or how many documents it wrote — so each row runs a
+/// conversion and reads the report back.
+/// </para>
+/// <para>
+/// Driven in process through <see cref="RendlioCli.Run(IReadOnlyList{string}, TextWriter)"/>, like
+/// every other usage-error test in this project: what is asserted is the verdict the binary
+/// computes, and <c>CliProcessContractTests</c> owns the claim that the process returns it.
+/// </para>
+/// </remarks>
+public sealed class SheetExportFixtureTests
+{
+    /// <summary>FS-10 §4 row 3 — invalid input or invalid usage. No output.</summary>
+    private const int InvalidUsage = 3;
+
+    /// <summary>
+    /// FS-10 §4 row 1 — output written, and the report has warnings. What every converting row here
+    /// gets: the generated workbooks request Calibri (W5002, FS-06 §3).
+    /// </summary>
+    private const int Warnings = 1;
+
+    private const string Prefix = "rendlio-sheet-export-";
+
+    // ---- LAY/hidden-sheet-selection ---------------------------------------------------------
+
+    [Fact]
+    public void The_default_selection_skips_the_hidden_sheets_and_the_report_says_which()
+    {
+        // Row 1. FS-03 §4.3's default is "all VISIBLE worksheets", and FS-09 §2's `hidden` is what
+        // makes the two facts separable in a report: a sheet can be unprinted because it was hidden
+        // or because it was excluded, and `printed` alone cannot say which.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(SheetExportFixtures.HiddenSheetSelection, output);
+
+        run.ExitCode.ShouldBe(Warnings);
+        Pages(output).ShouldBe(2);
+        Printed(output).ShouldBe(["Visible", "Second"]);
+        Hidden(output).ShouldBe(["Hidden", "VeryHidden"]);
+    }
+
+    [Theory]
+    [InlineData("Hidden")]
+    [InlineData("VeryHidden")]
+    public void A_sheet_named_in_sheets_prints_even_when_the_workbook_hides_it(string sheet)
+    {
+        // Rows 2 and 3 — FS-10 §2's ruling on OPEN-18(a), and the reason FS-09 §2 gained `hidden`:
+        // `hidden: true` WITH `printed: true` is the shape the ruling produces, and it is a shape no
+        // report could carry before the field existed.
+        //
+        // Both states, because §2's rule is about a sheet the workbook hides and does not
+        // distinguish `hidden` from `veryHidden` — an implementation that admitted one and not the
+        // other would pass a single-row version of this test.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(SheetExportFixtures.HiddenSheetSelection, output, "--sheets", sheet);
+
+        run.ExitCode.ShouldBe(Warnings);
+        output.ShouldBeADocument();
+        Pages(output).ShouldBe(1);
+        Printed(output).ShouldBe([sheet]);
+
+        Row(output, sheet)["hidden"]!.GetValue<bool>().ShouldBeTrue(
+            "the sheet is still hidden in the workbook — the flag selected it, it did not un-hide "
+            + "anything, and FS-09 §2 publishes both facts.");
+    }
+
+    [Fact]
+    public void A_hidden_sheet_the_selection_does_not_name_still_prints_nothing()
+    {
+        // Row 4, and row 2's control. Without it, row 2 would also pass an implementation that
+        // ignored --sheets and printed every sheet of the workbook.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(SheetExportFixtures.HiddenSheetSelection, output, "--sheets", "Visible");
+
+        run.ExitCode.ShouldBe(Warnings);
+        Printed(output).ShouldBe(["Visible"]);
+        Row(output, "Hidden")["printed"]!.GetValue<bool>().ShouldBeFalse(
+            "FS-10 §2's ruling is that a NAMED hidden sheet prints, not that hidden sheets print.");
+    }
+
+    [Fact]
+    public void The_selection_selects_and_never_orders()
+    {
+        // Row 5 — FS-10 OPEN-18(b), the half that is still open, shipped as "the list selects and
+        // never orders". Asserted against the DISPLAY LIST and not a page count: two orders of one
+        // selection produce two pages either way, so only the content in its order can tell
+        // "workbook order" from "the order typed".
+        //
+        // The IR and not the PDF, because the PDFs deliberately differ — and that difference is the
+        // cost OPEN-18(b)'s row states outright: "two runs naming the same sheets in two orders
+        // reach a byte-identical document under two different §7.1 canonical forms, and so under
+        // two different FS-07 §8.2 document IDs". The `sheets` row of the echo is the names as
+        // given, so the two spellings hash differently. FS-08's canonical IR is the artefact that
+        // carries what was drawn without carrying what it was asked for.
+        using var forwards = new DocumentOutput(Prefix);
+        using var backwards = new DocumentOutput(Prefix);
+
+        Convert(
+            SheetExportFixtures.HiddenSheetSelection,
+            forwards,
+            CliGrammar.DeterministicOption,
+            CliGrammar.EmitIrOption,
+            forwards.IrPath,
+            "--sheets",
+            "Visible,Second").ExitCode.ShouldBe(Warnings);
+
+        Convert(
+            SheetExportFixtures.HiddenSheetSelection,
+            backwards,
+            CliGrammar.DeterministicOption,
+            CliGrammar.EmitIrOption,
+            backwards.IrPath,
+            "--sheets",
+            "Second,Visible").ExitCode.ShouldBe(Warnings);
+
+        File.ReadAllBytes(backwards.IrPath).ShouldBe(
+            File.ReadAllBytes(forwards.IrPath),
+            "FS-10 OPEN-18(b) ships as 'the list selects and never orders': the walk is over the "
+            + "workbook and asks each sheet whether the selection names it, so the two spellings "
+            + "are one selection and lay out one document.");
+
+        // And the stated cost, pinned so that a later ruling on (b) has to move it deliberately.
+        backwards.Bytes.ShouldNotBe(
+            forwards.Bytes,
+            "the two documents are identical page for page and differ in their FS-07 §8.2 /ID, "
+            + "because §7.1 echoes `sheets` as given. That is the cost OPEN-18(b)'s row records, "
+            + "and it is a fact about this build rather than an accident.");
+    }
+
+    [Fact]
+    public void The_two_halves_of_OPEN_18_compose()
+    {
+        // Row 6: both hidden sheets named at once, printed, and in the workbook's order rather than
+        // the list's. Neither half alone says what happens when they meet.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(
+            SheetExportFixtures.HiddenSheetSelection,
+            output,
+            "--sheets",
+            "VeryHidden,Hidden");
+
+        run.ExitCode.ShouldBe(Warnings);
+        Pages(output).ShouldBe(2);
+        Printed(output).ShouldBe(["Hidden", "VeryHidden"]);
+    }
+
+    // ---- LAY/cli-active-sheet ---------------------------------------------------------------
+
+    [Fact]
+    public void Without_the_flag_the_whole_workbook_prints()
+    {
+        // Row 1, and the fixture's other half: FS-10 §2's DEFAULT mirrors Excel's
+        // Workbook.ExportAsFixedFormat, which exports the whole workbook, where the flag mirrors the
+        // Save-as-PDF dialog. Two Excel defaults, both real, and this is the control that keeps them
+        // distinguishable — a flag that did nothing would pass the row below on a one-sheet book.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(SheetExportFixtures.ActiveSheet, output);
+
+        run.ExitCode.ShouldBe(Warnings);
+        Pages(output).ShouldBe(3);
+        Printed(output).ShouldBe(["First", "Middle", "Last"]);
+    }
+
+    [Fact]
+    public void Active_sheet_prints_exactly_the_activeTab_sheet()
+    {
+        // Row 2. The fixture's @activeTab is 1 — neither the first index nor the last — so an
+        // implementation that fell back to 0, or that read the sheet count, prints a different
+        // sheet rather than the same one by luck.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(SheetExportFixtures.ActiveSheet, output, CliGrammar.ActiveSheetOption);
+
+        run.ExitCode.ShouldBe(Warnings);
+        output.ShouldBeADocument();
+        Pages(output).ShouldBe(1);
+        Printed(output).ShouldBe(["Middle"]);
+
+        Echo(output)["activeSheet"]!.GetValue<bool>().ShouldBeTrue(
+            "FS-10 §7.1 carries every §2 row, and this one is a boolean because which sheet it "
+            + "resolved to is the workbook's fact and not the command line's.");
+    }
+
+    [Fact]
+    public void Active_sheet_and_sheets_are_refused_together()
+    {
+        // Row 3 — FS-10 OPEN-24. Refused rather than given a precedence, because §2 states none and
+        // the three readings a user could expect print different documents.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(
+            SheetExportFixtures.ActiveSheet,
+            output,
+            CliGrammar.ActiveSheetOption,
+            "--sheets",
+            "First");
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain(CliGrammar.ActiveSheetOption, Case.Sensitive);
+        run.Diagnostics.ShouldContain(CliGrammar.SheetsOption, Case.Sensitive);
+        output.ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+    }
+
+    // ---- LAY/cli-range-override -------------------------------------------------------------
+
+    [Fact]
+    public void Without_the_flag_the_sheet_prints_its_stored_print_area()
+    {
+        // Row 1 — the control every other range row is measured against. The stored area is
+        // $A$1:$B$2 over a grid running to D6, so one page.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(SheetExportFixtures.RangeOverride, output, "--sheets", "Data");
+
+        run.ExitCode.ShouldBe(Warnings);
+        Pages(output).ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_range_replaces_the_stored_print_area_and_is_not_trimmed()
+    {
+        // Row 2, and the row that separates all three readings of the flag at once. `A100:D300` is a
+        // rectangle the sheet has no cells in, so:
+        //
+        //   replaced (FS-10 §2)  -> 5 pages, the override's own untrimmed extent (FS-03 §4.1)
+        //   ignored              -> 1 page,  the stored $A$1:$B$2
+        //   unioned              -> 6 pages, both
+        //
+        // A run that trimmed the override to the used range would also print 1 and be
+        // indistinguishable from ignoring it, which is why the rectangle is deliberately empty.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(
+            SheetExportFixtures.RangeOverride,
+            output,
+            "--sheets",
+            "Data",
+            CliGrammar.RangeOption,
+            "Data!A100:D300");
+
+        run.ExitCode.ShouldBe(Warnings);
+        output.ShouldBeADocument();
+        Pages(output).ShouldBe(
+            5,
+            "FS-10 §2 makes --range replace the sheet's print area, and FS-03 §4.1 does not trim an "
+            + "explicit area — 1 page would be the flag ignored, 6 the flag unioned with the "
+            + "file's own area.");
+    }
+
+    [Fact]
+    public void Two_ranges_for_one_sheet_union_in_the_order_typed()
+    {
+        // Row 3. FS-03 §4.1 paginates a union's members "separately, in the order listed", so two
+        // occurrences for one sheet are that sheet's areas — five pages then one, not one of the two
+        // winning.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(
+            SheetExportFixtures.RangeOverride,
+            output,
+            "--sheets",
+            "Data",
+            CliGrammar.RangeOption,
+            "Data!A100:D300",
+            CliGrammar.RangeOption,
+            "Data!A1:D6");
+
+        run.ExitCode.ShouldBe(Warnings);
+        Pages(output).ShouldBe(6);
+
+        Echo(output)["ranges"]!.AsArray().Select(static value => value!.GetValue<string>()).ShouldBe(
+            ["Data!A100:D300", "Data!A1:D6"],
+            "FS-10 §7.1 echoes this row as typed and in the order typed, because FS-03 §4.1 reads "
+            + "that order — re-rendering it would erase what the echo exists to preserve.");
+    }
+
+    [Fact]
+    public void A_range_for_a_sheet_outside_the_selection_is_inert()
+    {
+        // Row 4, and the row that separates "the qualifier selects" from "the qualifier is ignored".
+        // FS-03 OPEN-21 ignores a STORED print area's qualifier; an implementation that carried that
+        // across would apply Other!A1:D200 to Data and print its two hundred rows.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(
+            SheetExportFixtures.RangeOverride,
+            output,
+            "--sheets",
+            "Data",
+            CliGrammar.RangeOption,
+            "Other!A1:D200");
+
+        run.ExitCode.ShouldBe(Warnings);
+        Pages(output).ShouldBe(
+            1,
+            "the override names a sheet the selection excludes, so it applies to nothing — and is "
+            + "not an error, because FS-10 §2 says so.");
+    }
+
+    [Fact]
+    public void A_range_naming_no_sheet_of_the_workbook_exits_3()
+    {
+        // Row 5. Decided after PARSE, like --sheets' own unknown name: a qualifier is unknown only
+        // relative to a workbook.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(
+            SheetExportFixtures.RangeOverride,
+            output,
+            CliGrammar.RangeOption,
+            "Nope!A1:B2");
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain("Nope", Case.Sensitive);
+        run.Diagnostics.ShouldContain("case-sensitive");
+        output.ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+    }
+
+    [Theory]
+    [InlineData("A1:B2")]
+    [InlineData("Data!")]
+    [InlineData("Data!not-a-range")]
+    public void A_range_that_is_not_a_sheet_qualified_reference_exits_3(string value)
+    {
+        // Row 6. Refused from argv, before the container is opened — the grammar half needs no
+        // workbook — and through the same DefinedNameGrammar the pipeline uses, so what the command
+        // line admits and what the run admits cannot come apart.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(SheetExportFixtures.RangeOverride, output, CliGrammar.RangeOption, value);
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain(CliGrammar.RangeOption, Case.Sensitive);
+        run.Diagnostics.ShouldContain("Summary!A1:H40", Case.Sensitive);
+        output.ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+    }
+
+    // ---- LAY/cli-split-sheets ---------------------------------------------------------------
+
+    [Fact]
+    public void Split_sheets_writes_one_document_per_sheet_and_one_report()
+    {
+        // Rows 1 and 2. The names are FS-10 §2's {stem}-{NN}-{sheet}, the index is the workbook's,
+        // and `output` is a file NAME — two runs into two directories have to produce identical
+        // reports, which is why FS-09 §2 keeps the directory out of it.
+        using var directory = new PageDirectory(Prefix);
+        using var report = new ReportFile(Prefix);
+        CliRun run = ConvertInto(SheetExportFixtureRegeneration.SplitSheets, directory, report);
+
+        run.ExitCode.ShouldBe(Warnings);
+        directory.Names().ShouldBe(
+        [
+            "input-00-A4Landscape.pdf",
+            "input-01-UnknownCode.pdf",
+            "input-02-ExplicitDimensions.pdf",
+            "input-03-Default.pdf",
+        ]);
+
+        JsonNode json = report.Read();
+        json["pages"]!["count"]!.GetValue<int>().ShouldBe(4, "pages.count is the sum over the set.");
+
+        json["sheets"]!.AsArray()
+            .Select(static sheet => sheet!["output"]!.GetValue<string>())
+            .ShouldBe(
+            [
+                "input-00-A4Landscape.pdf",
+                "input-01-UnknownCode.pdf",
+                "input-02-ExplicitDimensions.pdf",
+                "input-03-Default.pdf",
+            ]);
+
+        json["options"]!["splitSheets"]!.GetValue<bool>().ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_split_documents_name_carries_the_workbooks_index_and_not_the_selections()
+    {
+        // Row 3. The whole reason §2 spells the index as the workbook's: a file's name must not move
+        // when the selection does, so a script that converts a subset today and the whole book
+        // tomorrow gets the same name for the same sheet.
+        using var directory = new PageDirectory(Prefix);
+        CliRun run = ConvertInto(
+            SheetExportFixtureRegeneration.SplitSheets,
+            directory,
+            report: null,
+            "--sheets",
+            "ExplicitDimensions,Default");
+
+        run.ExitCode.ShouldBe(Warnings);
+        directory.Names().ShouldBe(["input-02-ExplicitDimensions.pdf", "input-03-Default.pdf"]);
+    }
+
+    [Fact]
+    public void Split_sheets_composes_with_png()
+    {
+        // Row 4. Each split document is a document, so FS-07 §10.4 names its pages as it names any
+        // document's — with {stem} standing for the document rather than for the input. Neither flag
+        // owns the other's naming.
+        using var directory = new PageDirectory(Prefix);
+        CliRun run = ConvertInto(
+            SheetExportFixtureRegeneration.SplitSheets,
+            directory,
+            report: null,
+            CliGrammar.FormatOption,
+            "png");
+
+        run.ExitCode.ShouldBe(Warnings);
+        directory.Names().ShouldBe(
+        [
+            "input-00-A4Landscape-1.png",
+            "input-01-UnknownCode-1.png",
+            "input-02-ExplicitDimensions-1.png",
+            "input-03-Default-1.png",
+        ]);
+    }
+
+    [Fact]
+    public void A_raster_split_whose_pattern_has_no_stem_is_refused()
+    {
+        // Row 5, and the one composition rule the PDF arm does not need: without {stem} every
+        // document expands to the same names and each writes over the last — a run that "succeeded"
+        // having silently thrown three documents away.
+        using var directory = new PageDirectory(Prefix);
+        CliRun run = ConvertInto(
+            SheetExportFixtureRegeneration.SplitSheets,
+            directory,
+            report: null,
+            CliGrammar.FormatOption,
+            "png",
+            "--png-pattern",
+            "p{page}.png");
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain("{stem}", Case.Sensitive);
+        directory.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Split_sheets_is_refused_with_stdout()
+    {
+        // Row 6. One stream cannot carry several documents.
+        var run = CliRun.Of(
+        [
+            "sheets",
+            CliGrammar.Convert,
+            Input(SheetExportFixtureRegeneration.SplitSheets),
+            CliGrammar.ShortOutputOption,
+            CliGrammar.StreamToken,
+            CliGrammar.SplitSheetsOption,
+        ]);
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain(CliGrammar.SplitSheetsOption, Case.Sensitive);
+    }
+
+    [Fact]
+    public void Split_sheets_is_refused_with_a_page_selection()
+    {
+        // Row 7 — FS-10 OPEN-25. --pages selects within "the" document, and a split run has none.
+        using var directory = new PageDirectory(Prefix);
+        CliRun run = ConvertInto(
+            SheetExportFixtureRegeneration.SplitSheets,
+            directory,
+            report: null,
+            "--pages",
+            "2");
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain(CliGrammar.SplitSheetsOption, Case.Sensitive);
+        run.Diagnostics.ShouldContain("--pages", Case.Sensitive);
+        directory.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Split_sheets_is_refused_with_an_ir_destination()
+    {
+        // Row 8. --emit-ir names one file and a split run has one display list per document.
+        // Refused rather than silently dropped, which is the FS-00 §3 R2 branch.
+        using var directory = new PageDirectory(Prefix);
+        CliRun run = ConvertInto(
+            SheetExportFixtureRegeneration.SplitSheets,
+            directory,
+            report: null,
+            CliGrammar.EmitIrOption,
+            Path.Combine(directory.Path, "ir.json"));
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain(CliGrammar.EmitIrOption, Case.Sensitive);
+        directory.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Split_sheets_is_refused_when_the_output_is_not_a_directory()
+    {
+        // Row 10, and its message half: -o already names a directory under --format png (OPEN-21),
+        // and a --split-sheets run told about --format png would send the user looking for a flag
+        // they did not pass.
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(
+            SheetExportFixtureRegeneration.SplitSheets,
+            output,
+            CliGrammar.SplitSheetsOption);
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+
+        // The SENTENCE and not the whole diagnostic: an exit-3 usage error prints the convert
+        // option table under it, so every flag in FS-10 §2 appears somewhere in `Diagnostics` and a
+        // sweep of the whole string could not tell "the message names --format png" from "the usage
+        // block lists it".
+        string sentence = run.Diagnostics.Split('\n')[0];
+
+        sentence.ShouldContain(CliGrammar.SplitSheetsOption, Case.Sensitive);
+        sentence.ShouldNotContain(
+            $"{CliGrammar.FormatOption} png",
+            Case.Sensitive,
+            "the run passed no --format, so naming it would send the user after a flag they did "
+            + "not type.");
+    }
+
+    [Fact]
+    public void Every_document_of_a_deterministic_split_carries_its_own_id()
+    {
+        // Row 12, and the row a naive implementation fails in silence. FS-07 §8.2 derives one id per
+        // RUN from the input bytes and the canonical options, both of which are the same for every
+        // document of a split — so the id has to be discriminated per document (FS-10 OPEN-26) or a
+        // directory of PDFs arrives that no archival consumer can tell apart, with no exit code, no
+        // warning and nothing in the report to say so.
+        using var directory = new PageDirectory(Prefix);
+        CliRun run = ConvertInto(
+            SheetExportFixtureRegeneration.SplitSheets,
+            directory,
+            report: null,
+            CliGrammar.DeterministicOption);
+
+        run.ExitCode.ShouldBe(Warnings);
+
+        string[] ids =
+        [
+            .. directory.Names().Select(name => DocumentId(Path.Combine(directory.Path, name))),
+        ];
+
+        ids.Length.ShouldBe(4);
+        ids.Distinct(StringComparer.Ordinal).Count().ShouldBe(
+            4,
+            "FS-10 OPEN-26 folds each document's own file name into the run's id, so four documents "
+            + "of one run carry four /IDs. One shared id is the defect the row exists for.");
+    }
+
+    [Fact]
+    public void A_split_run_is_byte_reproducible()
+    {
+        // The other half of row 12: discriminating the ids must not have cost determinism. The file
+        // name is a function of the input stem, the sheet's workbook index and its name — all facts
+        // of the run — so two deterministic split runs of one command line write identical bytes.
+        using var first = new PageDirectory(Prefix);
+        using var second = new PageDirectory(Prefix);
+
+        ConvertInto(SheetExportFixtureRegeneration.SplitSheets, first, null, CliGrammar.DeterministicOption)
+            .ExitCode.ShouldBe(Warnings);
+        ConvertInto(SheetExportFixtureRegeneration.SplitSheets, second, null, CliGrammar.DeterministicOption)
+            .ExitCode.ShouldBe(Warnings);
+
+        first.Names().ShouldBe(second.Names());
+        foreach (string name in first.Names())
+        {
+            File.ReadAllBytes(Path.Combine(second.Path, name)).ShouldBe(
+                File.ReadAllBytes(Path.Combine(first.Path, name)),
+                name);
+        }
+    }
+
+    // ---- the zero-selection refusal (RE-1006, absorbed) --------------------------------------
+
+    [Fact]
+    public void A_selection_that_prints_nothing_is_exit_3_and_its_report_says_what_was_considered()
+    {
+        // FS-10 §2's zero-selection paragraph. The selection names only the hidden sheets' EMPTY
+        // neighbour — there is none here, so it names the chartsheet-equivalent case instead: a
+        // selection of one sheet that paginates to nothing.
+        //
+        // What separates this from FS-10 OPEN-19's refusal is the sentence, and what they share is
+        // the report: sheets[] for every sheet considered, and the parseMs/layoutMs the run actually
+        // measured. A refusal taken after LAYOUT is the only refusal in FS-10 §4's exit-3 row with
+        // anything to report, and reporting zeroes would be a report claiming a pagination took no
+        // time.
+        using var output = new DocumentOutput(Prefix);
+        using var report = new ReportFile(Prefix);
+
+        var run = CliRun.Of(
+        [
+            "sheets",
+            CliGrammar.Convert,
+            Input("PARSE/workbook-sheets"),
+            CliGrammar.ShortOutputOption,
+            output.Path,
+            CliGrammar.ReportOption,
+            report.Path,
+            "--sheets",
+            "Alpha",
+        ]);
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain("the selection printed no sheet", Case.Sensitive);
+        run.Diagnostics.ShouldNotContain(
+            "no sheet has printable content",
+            Case.Sensitive,
+            "that is FS-10 OPEN-19's sentence, for a workbook with nothing anywhere to print. A "
+            + "user who narrowed a selection to nothing must not be sent to look at their workbook.");
+
+        output.ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+
+        JsonNode json = report.Read();
+        json["sheets"]!.AsArray().Count.ShouldBe(
+            6,
+            "FS-10 §2 makes this refusal's report carry sheets[] for every sheet the run considered.");
+
+        json["timings"]!["parseMs"]!.GetValue<double>().ShouldBeGreaterThan(
+            0,
+            "the run parsed the workbook before it could know the selection printed nothing.");
+        json["timings"]!["layoutMs"]!.GetValue<double>().ShouldBeGreaterThan(
+            0,
+            "and laid it out — which is exactly what distinguishes this refusal from every other "
+            + "exit-3 row, all of which are taken before there is anything to measure.");
+        json["timings"]!["renderMs"]!.GetValue<double>().ShouldBe(0, "nothing rendered.");
+    }
+
+    [Fact]
+    public void A_workbook_with_nothing_to_print_keeps_OPEN_19s_own_sentence()
+    {
+        // The control for the row above: with no selection stated, the workbook itself is what is
+        // empty, and OPEN-19's sentence is the true one. Both refusals are exit 3 and both now carry
+        // the same report shape, so the sentence is the only thing that tells them apart — which is
+        // what makes this control load-bearing rather than decorative.
+        using var output = new DocumentOutput(Prefix);
+        using var report = new ReportFile(Prefix);
+
+        var run = CliRun.Of(
+        [
+            "sheets",
+            CliGrammar.Convert,
+            Input("PARSE/workbook-sheets"),
+            CliGrammar.ShortOutputOption,
+            output.Path,
+            CliGrammar.ReportOption,
+            report.Path,
+        ]);
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain("no sheet has printable content", Case.Sensitive);
+        report.Read()["sheets"]!.AsArray().Count.ShouldBe(6);
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------
+
+    /// <summary>One <c>convert</c> of a fixture workbook to a single document.</summary>
+    private static CliRun Convert(string fixture, DocumentOutput output, params string[] options) =>
+        CliRun.Of(
+        [
+            "sheets",
+            CliGrammar.Convert,
+            Input(fixture),
+            CliGrammar.ShortOutputOption,
+            output.Path,
+            CliGrammar.ReportOption,
+            output.ReportPath,
+            .. options,
+        ]);
+
+    /// <summary>One <c>--split-sheets</c> convert of a fixture workbook into a directory.</summary>
+    private static CliRun ConvertInto(
+        string fixture,
+        PageDirectory directory,
+        ReportFile? report,
+        params string[] options) =>
+        CliRun.Of(
+        [
+            "sheets",
+            CliGrammar.Convert,
+            Input(fixture),
+            CliGrammar.ShortOutputOption,
+            directory.Path,
+            CliGrammar.SplitSheetsOption,
+            .. report is null ? Array.Empty<string>() : [CliGrammar.ReportOption, report.Path],
+            .. options,
+        ]);
+
+    /// <summary>The report of a completed run.</summary>
+    private static JsonNode Report(DocumentOutput output) =>
+        JsonNode.Parse(File.ReadAllText(output.ReportPath))
+            ?? throw new InvalidOperationException("the report is not JSON.");
+
+    /// <summary>FS-10 §7.1's canonical options echo out of a run's report.</summary>
+    private static JsonNode Echo(DocumentOutput output) => Report(output)["options"]!;
+
+    /// <summary>How many pages a run's report says it wrote.</summary>
+    private static int Pages(DocumentOutput output) =>
+        Report(output)["pages"]!["count"]!.GetValue<int>();
+
+    /// <summary>The names of the sheets a run printed, in the report's own order.</summary>
+    private static string[] Printed(DocumentOutput output) =>
+    [
+        .. Report(output)["sheets"]!.AsArray()
+            .Where(static sheet => sheet!["printed"]!.GetValue<bool>())
+            .Select(static sheet => sheet!["name"]!.GetValue<string>()),
+    ];
+
+    /// <summary>The names of the sheets a run's report calls hidden, in the report's own order.</summary>
+    private static string[] Hidden(DocumentOutput output) =>
+    [
+        .. Report(output)["sheets"]!.AsArray()
+            .Where(static sheet => sheet!["hidden"]!.GetValue<bool>())
+            .Select(static sheet => sheet!["name"]!.GetValue<string>()),
+    ];
+
+    /// <summary>One <c>sheets[]</c> row of a run's report, by sheet name.</summary>
+    private static JsonNode Row(DocumentOutput output, string sheet) =>
+        Report(output)["sheets"]!.AsArray()
+            .Single(entry => string.Equals(
+                entry!["name"]!.GetValue<string>(),
+                sheet,
+                StringComparison.Ordinal))!;
+
+    /// <summary>
+    /// A PDF's <c>/ID</c> as written in its trailer, as an opaque string for comparison.
+    /// </summary>
+    /// <param name="path">The document.</param>
+    /// <returns>The trailer's <c>/ID</c> array, verbatim.</returns>
+    /// <remarks>
+    /// Read as text out of the tail of the file rather than through a PDF reader: what this suite
+    /// needs is whether four documents carry four different ids, and the hex strings are their own
+    /// answer to that. A reader would be a dependency for a string comparison.
+    /// </remarks>
+    private static string DocumentId(string path)
+    {
+        string text = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path));
+        int at = text.LastIndexOf("/ID", StringComparison.Ordinal);
+        at.ShouldBeGreaterThan(-1, $"{Path.GetFileName(path)} carries no /ID at all.");
+
+        int close = text.IndexOf(']', at);
+        close.ShouldBeGreaterThan(at, $"{Path.GetFileName(path)}'s /ID array is unterminated.");
+
+        return text[at..(close + 1)];
+    }
+
+    /// <summary>A fixture's committed workbook.</summary>
+    private static string Input(string fixture) =>
+        SheetExportFixtureRegeneration.FixtureFile(fixture, "input.xlsx");
+}
+
+/// <summary>
+/// A <c>--report</c> destination in the OS temp directory, for the rows that read a report back off
+/// disk.
+/// </summary>
+/// <remarks>
+/// Under the temp directory and not in the worktree, for <see cref="DocumentOutput"/>'s reason:
+/// several censuses in this repo read <c>spec/</c> and <c>src/</c>, and a stray JSON file in either
+/// reds a test that has nothing to do with the one that wrote it.
+/// </remarks>
+/// <param name="prefix">A temp-directory name prefix identifying the suite.</param>
+internal sealed class ReportFile(string prefix) : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory(prefix).FullName;
+
+    /// <summary>Where the run is told to write its FS-09 report.</summary>
+    internal string Path => System.IO.Path.Combine(_directory, "report.json");
+
+    /// <summary>The report, parsed.</summary>
+    /// <returns>Its root object.</returns>
+    internal JsonNode Read() =>
+        JsonNode.Parse(File.ReadAllText(Path))
+            ?? throw new InvalidOperationException("the report is not JSON.");
+
+    /// <inheritdoc/>
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+}

@@ -38,6 +38,7 @@ public static class WorkbookReader
     private const string WorkbookPropertiesElement = "workbookPr";
     private const string CalculationPropertiesElement = "calcPr";
     private const string WorkbookProtectionElement = "workbookProtection";
+    private const string WorkbookViewElement = "workbookView";
     private const string SheetElement = "sheet";
     private const string DefinedNameElement = "definedName";
 
@@ -150,7 +151,10 @@ public static class WorkbookReader
                     CustomXml: graph.OfRole(PartRole.CustomXml).Any(),
                     StrictNamespace: graph.StrictNamespace,
                     ManualCalculation: content.ManualCalculation,
-                    FullCalcOnLoad: content.FullCalcOnLoad)),
+                    FullCalcOnLoad: content.FullCalcOnLoad))
+            {
+                ActiveTab = content.ActiveTab,
+            },
             sheetParts);
     }
 
@@ -164,6 +168,8 @@ public static class WorkbookReader
         bool date1904 = false;
         bool manualCalculation = false;
         bool fullCalcOnLoad = false;
+        int activeTab = 0;
+        bool activeTabSeen = false;
         int declaredSheets = 0;
         int sheetsSeen = 0;
         var sheets = new List<SheetEntry>();
@@ -184,6 +190,32 @@ public static class WorkbookReader
                         reader.GetAttribute("date1904"),
                         "workbookPr/@date1904",
                         report);
+                    break;
+
+                case WorkbookViewElement:
+                    // FS-10 §2's --active-sheet, and nothing else, reads this. The schema's own
+                    // default for an absent @activeTab is 0, which is the value the local already
+                    // holds — so an absent attribute is not a second state and nothing is recorded
+                    // for one. A malformed one is XmlAttributes.ReadIndex's W2012, reported at the
+                    // schema path like every other unreadable index, and leaves the default
+                    // standing; a well-formed value past the end of the sheet list is NOT repaired
+                    // here (WorkbookModel.ActiveTab says why the one flag that reads it refuses
+                    // instead).
+                    //
+                    // The first workbookView wins. ST_BookViews is a sequence and Excel writes one;
+                    // a file carrying several states several views of one workbook, and the first
+                    // is the one a reader opening the file would be put in. Taking the last would
+                    // be the same arbitrary choice with a worse property — a hostile file could
+                    // move it by appending.
+                    if (!activeTabSeen)
+                    {
+                        activeTabSeen = true;
+                        activeTab = XmlAttributes.ReadIndex(
+                            reader.GetAttribute("activeTab"),
+                            "workbookView/@activeTab",
+                            report) ?? 0;
+                    }
+
                     break;
 
                 case WorkbookProtectionElement:
@@ -289,6 +321,7 @@ public static class WorkbookReader
             date1904,
             manualCalculation,
             fullCalcOnLoad,
+            activeTab,
             declaredSheets,
             sheets,
             names);
@@ -510,6 +543,7 @@ public static class WorkbookReader
         bool Date1904,
         bool ManualCalculation,
         bool FullCalcOnLoad,
+        int ActiveTab,
         int DeclaredSheetCount,
         IReadOnlyList<SheetEntry> Sheets,
         IReadOnlyList<DefinedNameEntry> DefinedNames);

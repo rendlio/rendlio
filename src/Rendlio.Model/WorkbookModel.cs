@@ -98,4 +98,33 @@ public sealed record WorkbookModel(
     IReadOnlyList<Sheet> Sheets,
     IReadOnlyList<DefinedName> DefinedNames,
     DocProperties? DocProps,
-    WorkbookDetections Detections);
+    WorkbookDetections Detections)
+{
+    /// <summary>
+    /// <c>bookViews/workbookView/@activeTab</c> — the position, in <see cref="Sheets"/>' own order,
+    /// of the sheet the workbook was last looking at. <c>0</c> when the attribute is absent, which
+    /// is the schema's own default.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Read by exactly one thing and stored rather than resolved.</b> FS-10 §2's
+    /// <c>--active-sheet</c> is the only consumer: it is what mirrors the "Active sheet(s)" default
+    /// of Excel's Save-as-PDF dialog, and it is deliberately not what the command's own default
+    /// does — FS-13 §2.2's oracle rig drives <c>Workbook.ExportAsFixedFormat</c>, which exports the
+    /// whole workbook. Two Excel defaults, both real, never conflated.
+    /// </para>
+    /// <para>
+    /// <b>Recorded verbatim, including a value that names no sheet.</b> A stale view index past the
+    /// end of <see cref="Sheets"/> is not repaired here: the model states what the file says, and
+    /// the one flag that reads it refuses such a workbook with FS-10 §4's exit 3 rather than
+    /// silently printing sheet <c>0</c> (FS-00 §3 R2). A run that never passes the flag never looks
+    /// at it, so a stale index costs an ordinary conversion nothing.
+    /// </para>
+    /// <para>
+    /// An <c>init</c> property and not a sixth positional parameter, per FS-14 §7 rule 3: every
+    /// existing five-argument construction keeps compiling and reads <c>0</c>, which is the
+    /// attribute's own default.
+    /// </para>
+    /// </remarks>
+    public int ActiveTab { get; init; }
+}

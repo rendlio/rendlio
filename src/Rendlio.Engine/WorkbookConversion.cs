@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using Rendlio.Ir;
 using Rendlio.Layout;
 using Rendlio.Licensing;
@@ -98,6 +100,26 @@ public static class WorkbookConversion
     /// neither of those two decisions has one.
     /// </remarks>
     private const string StylesPart = "xl/styles.xml";
+
+    /// <summary>
+    /// The extension FS-10 §2 gives a <c>--split-sheets</c> document under <c>pdf</c> and
+    /// <c>pdfa</c>. A PDF/A-2b file is a PDF file, so there is one extension and not two.
+    /// </summary>
+    private const string PdfExtension = ".pdf";
+
+    /// <summary>
+    /// How a split document's sheet index is written: at least two digits, so a directory sorts
+    /// the way the workbook does and a hundredth sheet takes a third digit rather than losing one.
+    /// </summary>
+    private const string SplitIndexFormat = "D2";
+
+    /// <summary>
+    /// The characters a <c>--split-sheets</c> file name may not carry, replaced by <c>_</c>
+    /// (FS-10 §2). Spelled out rather than taken from <see cref="Path.GetInvalidFileNameChars"/>,
+    /// which differs between Windows and Unix — a name this run produces may not depend on the host
+    /// it ran on (FS-00 §3 R4).
+    /// </summary>
+    private const string ReservedNameChars = "\\/:*?\"<>|";
 
     /// <summary>
     /// The pipeline for a workbook on disk.
@@ -207,6 +229,15 @@ public static class WorkbookConversion
         // fires before PARSE rather than spending a workbook's worth of work to say so.
         PdfProfile? profile = options.Format == OutputFormat.Png ? null : Profile(options.Format);
 
+        // FS-10 §2's three --split-sheets refusals, in the same place and for the same reason as the
+        // block below: each is a fact about the request that no workbook can change, so discovering
+        // one after LAYOUT would spend a pagination to say something knowable now. The CLI refuses
+        // all three from argv; this arm is the FS-14 library path's and a host's that skipped them.
+        if (options.SplitSheets)
+        {
+            RequireSplittableRun(options, request, destination);
+        }
+
         // Everything else the host owes this run, checked before a byte is read rather than at the
         // line that first needs it: each is a fact about the request and none can become true
         // during the run, so discovering one missing after LAYOUT would throw a document away to
@@ -266,6 +297,13 @@ public static class WorkbookConversion
         // afterwards would refuse a run whose document had already been written.
         RequireKnownSheets(options, workbook);
 
+        // The two selection rows that are stated against the workbook rather than as values, taken
+        // at the same moment and for the same reason: a --range qualifier and an @activeTab index
+        // are both "names a sheet this workbook has" questions, and there is now a workbook to ask.
+        // Both refuse with FS-10 §4's exit 3 and neither is silently narrowed.
+        IReadOnlyList<NameArea> printRanges = PrintRanges(options, workbook);
+        int? activeSheetIndex = ActiveSheetIndex(options, workbook);
+
         // ---- FS-06 §1/§6: one resolver and one shaper per conversion. ----
         // The host owns both lifetimes (LayoutInputs.Shaper's remarks). The shaper is what FS-06
         // §11.1's glyph union accumulates into, so it is read after LAYOUT and disposed after that.
@@ -320,7 +358,9 @@ public static class WorkbookConversion
             request.Input.FileName ?? string.Empty,
             options.Sheets,
             options.Title,
-            license.IsWatermarked);
+            license.IsWatermarked,
+            activeSheetIndex,
+            printRanges);
 
         // ---- FS-00 §3 stage 5. ----
         LayoutResult layout = governor.RunStage(
@@ -338,6 +378,25 @@ public static class WorkbookConversion
             layout.PageMaps.Select(static map => map.SheetIndex).ToHashSet(),
             report);
 
+        // FS-10 §2's zero-page refusal, both sentences of it, raised here rather than inside
+        // SelectPages so that the report it leaves behind can be assembled first. It is the only
+        // refusal in FS-10 §4's exit-3 row taken after LAYOUT, which is what makes it the only one
+        // with anything to report: sheets[] for every sheet the run considered, and the two stage
+        // timings the run actually measured. The `outputs` map is empty because nothing was written.
+        if (layout.Ir.Pages.Count == 0)
+        {
+            RecordSheets(report, workbook, layout, outputs: null);
+
+            throw EmptyDocument(
+                options,
+                layout,
+                new Timings(
+                    (parsedAt - startedAt).TotalMilliseconds,
+                    (laidOutAt - parsedAt).TotalMilliseconds,
+                    RenderMs: 0,
+                    governor.Elapsed.TotalMilliseconds));
+        }
+
         // The document's own page count, taken before --pages narrows it: FS-07 §10.4's {page} and
         // {pages} are the workbook's numbering under this pipeline's documented fallback (FS-07
         // OPEN-20), so the count the names are expanded over is this one and not the selection's.
@@ -353,7 +412,42 @@ public static class WorkbookConversion
         TimeSpan renderStartedAt;
         int pageCount;
 
-        if (options.Format == OutputFormat.Png)
+        // FS-09 §2's sheets[].output, filled by the split arm and left empty by the other two: a run
+        // that writes one document for the workbook has no per-sheet file to name, which is the null
+        // that row carries.
+        Dictionary<int, string> sheetOutputs = [];
+
+        if (options.SplitSheets)
+        {
+            // FS-10 §2's --split-sheets, over the pages LAYOUT already produced. One pagination and
+            // N documents, never N paginations: the sheets were laid out into one page list in
+            // FS-03 §6.4's order, so a split is a partition of that list and every page keeps the
+            // measurements, the fonts and the numbering (§11.3's &N is the workbook's) that the
+            // undivided run gave it. Re-running LAYOUT per sheet would be a second answer to a
+            // question already answered, and a slower one.
+            //
+            // The `!` is RequireSplittableRun's: a split run with no input file name was refused
+            // before PARSE, three screens up, because the names are built from its stem.
+            string inputFileName = request.Input.FileName!;
+            List<SplitDocument> documents = SplitDocuments(layout, inputFileName, options.Format);
+
+            renderStartedAt = governor.Elapsed;
+            pageCount = governor.RunStage(PipelineStage.Render, () => WriteSplit(
+                sheetOutputs,
+                documents,
+                options,
+                destination,
+                outputs,
+                profile,
+                fonts,
+                shaper,
+                report,
+                inputFileName,
+                instant,
+                contentId,
+                entropy));
+        }
+        else if (options.Format == OutputFormat.Png)
         {
             // FS-07 §10, entire: no emitter, no subset and no document id — the raster path draws
             // each glyph's outline out of the whole face (§11) and §10.3 writes no metadata chunk.
@@ -428,14 +522,7 @@ public static class WorkbookConversion
 
         TimeSpan renderedAt = governor.Elapsed;
 
-        foreach (Sheet sheet in workbook.Sheets)
-        {
-            // Every sheet of the workbook, in workbook order — FS-09 §2's own example lists an
-            // unprinted one as `printed: false` rather than omitting it. A sheet LAYOUT never
-            // considered has no page map and is therefore not printed, which is the honest answer
-            // for a hidden sheet and for one --sheets excluded.
-            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, Printed(layout, sheet.Index)));
-        }
+        RecordSheets(report, workbook, layout, sheetOutputs);
 
         return context.Envelope with
         {
@@ -485,6 +572,194 @@ public static class WorkbookConversion
             }
         }
     }
+
+    /// <summary>
+    /// FS-10 §2's three <c>--split-sheets</c> refusals, checked against the request alone.
+    /// </summary>
+    /// <param name="options">The run's effective options.</param>
+    /// <param name="request">The run's request, for the input's file name.</param>
+    /// <param name="destination">Where the run's outputs go.</param>
+    /// <exception cref="SplitSheetsRefusedException">The run cannot be split.</exception>
+    /// <remarks>
+    /// In §2's own order, which is the order a user meets them in: where the documents would go,
+    /// then which pages of which document, then what they would be called.
+    /// </remarks>
+    private static void RequireSplittableRun(
+        ConvertOptions options,
+        ConversionRequest request,
+        ConversionDestination destination)
+    {
+        if (destination.Directory is null)
+        {
+            throw SplitSheetsRefusedException.DestinationIsNotADirectory();
+        }
+
+        if (!string.Equals(options.Pages, ConvertOptions.AllPages, StringComparison.Ordinal))
+        {
+            throw SplitSheetsRefusedException.WithPageSelection(options.Pages);
+        }
+
+        if (request.Input.FileName is null)
+        {
+            throw SplitSheetsRefusedException.StemUnavailable();
+        }
+
+        if (destination.IrPath is not null)
+        {
+            throw SplitSheetsRefusedException.WithIrDestination();
+        }
+    }
+
+    /// <summary>
+    /// FS-10 §2's <c>--range</c>, parsed against the workbook that was read.
+    /// </summary>
+    /// <param name="options">The run's effective options.</param>
+    /// <param name="workbook">The workbook PARSE produced.</param>
+    /// <returns>Every override, in the order the occurrences were given; empty when there are none.</returns>
+    /// <exception cref="PrintRangeRefusedException">
+    /// An occurrence is not FS-01 §4.6's grammar, or its qualifier names no sheet of the workbook.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Through <see cref="DefinedNameGrammar"/> and never a second parser</b>, which is what makes
+    /// FS-10 §2's "the value is FS-01 §4.6's reference-union grammar" a fact rather than a
+    /// resemblance: <c>--range "Summary!A1:H40"</c> is admissible exactly when the same text stored
+    /// in an <c>_xlnm.Print_Area</c> is, and FS-03 §4.1 then treats the two identically because they
+    /// arrive as the same <see cref="NameArea"/> list.
+    /// </para>
+    /// <para>
+    /// <b>The order is flattened and kept.</b> One occurrence may carry a comma union, so the
+    /// occurrences are concatenated in the order they were typed and each union's members keep
+    /// theirs — which is the order FS-03 §4.1 paginates a sheet's areas in, and the reason FS-10
+    /// §7.1 echoes this row as typed.
+    /// </para>
+    /// <para>
+    /// <b>The first bad occurrence, not all of them</b>, for <see cref="RequireKnownSheets"/>'
+    /// reason: FS-10 §4's exit-3 row asks for "exactly what and the remedy", and a user fixes them
+    /// one run at a time either way.
+    /// </para>
+    /// </remarks>
+    private static List<NameArea> PrintRanges(ConvertOptions options, WorkbookModel workbook)
+    {
+        if (options.Ranges.Count == 0)
+        {
+            return [];
+        }
+
+        string[] names = [.. workbook.Sheets.Select(static sheet => sheet.Name)];
+        List<NameArea> resolved = [];
+
+        foreach (string range in options.Ranges)
+        {
+            if (!DefinedNameGrammar.TryParse(range, out IReadOnlyList<NameArea>? areas))
+            {
+                throw PrintRangeRefusedException.Unparseable(range);
+            }
+
+            foreach (NameArea area in areas)
+            {
+                if (!names.Contains(area.Sheet, StringComparer.Ordinal))
+                {
+                    throw PrintRangeRefusedException.UnknownSheet(range, area.Sheet);
+                }
+
+                resolved.Add(area);
+            }
+        }
+
+        return resolved;
+    }
+
+    /// <summary>
+    /// FS-10 §2's <c>--active-sheet</c>, resolved against the workbook that was read.
+    /// </summary>
+    /// <param name="options">The run's effective options.</param>
+    /// <param name="workbook">The workbook PARSE produced.</param>
+    /// <returns>
+    /// The index LAYOUT selects on, or <see langword="null"/> for a run that did not pass the flag.
+    /// </returns>
+    /// <exception cref="ActiveSheetOutOfRangeException">
+    /// <c>@activeTab</c> names no sheet of the workbook.
+    /// </exception>
+    /// <remarks>
+    /// <c>WorkbookModel.ActiveTab</c> is recorded verbatim, including a stale value past the end of
+    /// the sheet list, so this is where such a workbook is refused — and only for a run that asked,
+    /// which is what keeps a stale index free for every other conversion.
+    /// </remarks>
+    private static int? ActiveSheetIndex(ConvertOptions options, WorkbookModel workbook)
+    {
+        if (!options.ActiveSheet)
+        {
+            return null;
+        }
+
+        int activeTab = workbook.ActiveTab;
+        if (activeTab < 0 || activeTab >= workbook.Sheets.Count)
+        {
+            throw new ActiveSheetOutOfRangeException(activeTab, workbook.Sheets.Count);
+        }
+
+        return activeTab;
+    }
+
+    /// <summary>
+    /// FS-09 §2's <c>sheets[]</c>: one row per sheet of the workbook, in workbook order.
+    /// </summary>
+    /// <param name="report">The accumulator.</param>
+    /// <param name="workbook">The workbook PARSE produced.</param>
+    /// <param name="layout">What LAYOUT produced, for each sheet's <c>printed</c>.</param>
+    /// <param name="outputs">
+    /// Sheet index → the document its pages were written as, for a <c>--split-sheets</c> run.
+    /// <see langword="null"/> or empty for every other run, whose rows carry no <c>output</c>.
+    /// </param>
+    /// <remarks>
+    /// Every sheet of the workbook and not only the selected ones — FS-09 §2's own example lists an
+    /// unprinted sheet as <c>printed: false</c> rather than omitting it. A sheet LAYOUT never
+    /// considered has no page map and is therefore not printed, which is the honest answer for a
+    /// hidden sheet the default selection skipped and for one <c>--sheets</c> excluded; <c>hidden</c>
+    /// beside it is what distinguishes those two, and is what makes FS-10 §2's ruling on
+    /// ~~OPEN-18(a)~~ readable — a row with both flags true is a hidden sheet that was named and
+    /// printed.
+    /// </remarks>
+    private static void RecordSheets(
+        ReportBuilder report,
+        WorkbookModel workbook,
+        LayoutResult layout,
+        Dictionary<int, string>? outputs)
+    {
+        foreach (Sheet sheet in workbook.Sheets)
+        {
+            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, Printed(layout, sheet.Index))
+            {
+                Hidden = sheet.Visibility != SheetVisibility.Visible,
+                Output = outputs is not null && outputs.TryGetValue(sheet.Index, out string? output)
+                    ? output
+                    : null,
+            });
+        }
+    }
+
+    /// <summary>
+    /// FS-10 §2's zero-page refusal, and which of its two sentences this run has earned.
+    /// </summary>
+    /// <param name="options">The run's effective options.</param>
+    /// <param name="layout">What LAYOUT produced, for how many sheets the selection admitted.</param>
+    /// <param name="measured">What the run measured before the refusal.</param>
+    /// <returns>The refusal to throw.</returns>
+    /// <remarks>
+    /// A run that stated a selection — <c>--sheets</c> or <c>--active-sheet</c> — narrowed something
+    /// to nothing, and must not be told its workbook is empty; a run that stated none has a workbook
+    /// with nothing anywhere to print, which is FS-10 <b>OPEN-19</b>'s own case. <c>--range</c> is
+    /// deliberately not in the test: it narrows no selection, and §4.6's grammar cannot produce an
+    /// override with no rectangle, so a sheet with one always prints.
+    /// </remarks>
+    private static ConversionRefusedException EmptyDocument(
+        ConvertOptions options,
+        LayoutResult layout,
+        Timings measured) =>
+        options.Sheets is not null || options.ActiveSheet
+            ? new EmptySelectionException(layout.PageMaps.Count) { Measured = measured }
+            : new NoPrintableContentException { Measured = measured };
 
     /// <summary>
     /// FS-10 §2's <c>--pages</c>, applied where §2 says it applies: after pagination.
@@ -722,6 +997,327 @@ public static class WorkbookConversion
 
         WriteIr(outputs, destination, document);
         return document.Pages.Count;
+    }
+
+    /// <summary>
+    /// FS-10 §2's <c>--split-sheets</c>: the pages LAYOUT produced, partitioned into one document
+    /// per selected sheet that printed, each already carrying the name it will be written under.
+    /// </summary>
+    /// <param name="layout">What LAYOUT produced — the one page list and the page map per sheet.</param>
+    /// <param name="inputFileName">The input's file name; the <c>{stem}</c> every document is named from.</param>
+    /// <param name="format">The run's format, which decides whether the name carries an extension.</param>
+    /// <returns>One entry per document, in FS-03 §4.3's walk order — the workbook's.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>A partition of one pagination, never N paginations.</b> FS-03 §6.4 concatenates each
+    /// selected sheet's pages into one list in the walk's order, and
+    /// <see cref="SheetPageMap.PageCount"/> is how many of them each sheet contributed — so the
+    /// boundaries are a running offset and nothing has to be laid out twice. Every page keeps the
+    /// measurements, the font ids and the §11.3 numbering the undivided run gave it, which is what
+    /// makes a split document a slice of the whole rather than a different rendering of it.
+    /// </para>
+    /// <para>
+    /// <b>A sheet that printed nothing yields no document</b>, and is not an error: FS-10 §2 refuses
+    /// the run only when <em>no</em> sheet did. Its offset still advances by its page count, which
+    /// is zero, so the arithmetic needs no special case.
+    /// </para>
+    /// <para>
+    /// <c>fonts[]</c> is not narrowed with the pages, for <see cref="SelectPages"/>' reason: the ids
+    /// on every <c>IrTextOp</c> index that array (FS-08 §3), so dropping an entry would renumber the
+    /// rest and repoint every remaining run at another face. Each document therefore declares the
+    /// conversion's faces, which is also what FS-06 §11.1's union subsets.
+    /// </para>
+    /// </remarks>
+    private static List<SplitDocument> SplitDocuments(
+        LayoutResult layout,
+        string inputFileName,
+        OutputFormat format)
+    {
+        string stem = Path.GetFileNameWithoutExtension(inputFileName);
+        List<SplitDocument> documents = [];
+        int offset = 0;
+
+        foreach (SheetPageMap map in layout.PageMaps)
+        {
+            if (map.PageCount > 0)
+            {
+                documents.Add(new SplitDocument(
+                    map.SheetIndex,
+                    SplitName(stem, map),
+                    format == OutputFormat.Png ? null : PdfExtension,
+                    layout.Ir with
+                    {
+                        Pages = [.. layout.Ir.Pages.Skip(offset).Take(map.PageCount)],
+                    }));
+            }
+
+            offset += map.PageCount;
+        }
+
+        return documents;
+    }
+
+    /// <summary>
+    /// FS-10 §2's name for one split document, without an extension:
+    /// <c>{stem}-{NN}-{sheet}</c>.
+    /// </summary>
+    /// <param name="stem">The input file name's stem.</param>
+    /// <param name="map">The sheet's page map, for its workbook index and its name.</param>
+    /// <returns>The name.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The workbook's index and not the selection's position</b>, so a document's name does not
+    /// move when the selection changes — <c>--sheets Data</c> and a whole-workbook split write the
+    /// same file for <c>Data</c>. Zero-padded to at least two digits, which orders the directory
+    /// the way the workbook does for every workbook up to a hundred sheets and does not truncate
+    /// past it.
+    /// </para>
+    /// <para>
+    /// <b>The sheet name is sanitised and never dropped.</b> A sheet name is the only part of this
+    /// that a workbook controls, so every character a file system may refuse becomes <c>_</c> — the
+    /// nine <c>\ / : * ? " &lt; &gt; |</c> and everything below U+0020 — and a trailing run of
+    /// spaces and dots is removed, which Windows would otherwise strip itself and leave two names
+    /// colliding. Nothing else is touched: replacing every non-ASCII character would map a Japanese
+    /// workbook's sheets onto one name, and the index prefix already makes collisions impossible.
+    /// A name with nothing left takes the whole segment with it, so <c>{stem}-{NN}</c> is a
+    /// complete name rather than one ending in a separator.
+    /// </para>
+    /// </remarks>
+    private static string SplitName(string stem, SheetPageMap map)
+    {
+        string sheet = Sanitise(map.SheetName);
+
+        return sheet.Length == 0
+            ? $"{stem}-{map.SheetIndex.ToString(SplitIndexFormat, CultureInfo.InvariantCulture)}"
+            : $"{stem}-{map.SheetIndex.ToString(SplitIndexFormat, CultureInfo.InvariantCulture)}-{sheet}";
+    }
+
+    /// <summary>A sheet name with the characters a file name may not carry replaced by <c>_</c>.</summary>
+    /// <param name="name">The sheet name, verbatim from the model.</param>
+    /// <returns>The sanitised name, possibly empty.</returns>
+    /// <remarks>
+    /// The set is spelled out rather than taken from <see cref="Path.GetInvalidFileNameChars"/>,
+    /// which differs between Windows and Unix: a name this run produces must not depend on the host
+    /// it ran on (FS-00 §3 R4), or the same command line would write two different directories on
+    /// two machines.
+    /// </remarks>
+    private static string Sanitise(string name)
+    {
+        char[] sanitised = new char[name.Length];
+        for (int index = 0; index < name.Length; index++)
+        {
+            char character = name[index];
+            sanitised[index] = character < ' ' || ReservedNameChars.Contains(character)
+                ? '_'
+                : character;
+        }
+
+        return new string(sanitised).TrimEnd(' ', '.');
+    }
+
+    /// <summary>
+    /// Writes one document per selected sheet into the destination directory — FS-10 §2's
+    /// <c>--split-sheets</c>, through FS-12 §10's one scope.
+    /// </summary>
+    /// <param name="sheetOutputs">Sheet index → written file name, filled here for FS-09 §2's <c>sheets[].output</c>.</param>
+    /// <param name="documents">The partition <see cref="SplitDocuments"/> produced.</param>
+    /// <param name="options">The run's effective options.</param>
+    /// <param name="destination">Where the set belongs — a directory, checked before PARSE.</param>
+    /// <param name="scope">The run's scope. Never committed here (FS-12 §10 item 2).</param>
+    /// <param name="profile">The FS-07 §7 profile for a PDF-family run, or <see langword="null"/> for a raster one.</param>
+    /// <param name="fonts">The conversion's FS-06 §1 resolver.</param>
+    /// <param name="shaper">The conversion's FS-06 §6 shaper, for §11.1's glyph union.</param>
+    /// <param name="report">The accumulator.</param>
+    /// <param name="inputFileName">The input's file name, which FS-07 §9's Title falls back to.</param>
+    /// <param name="instant">The run's FS-07 §8.6 timestamp.</param>
+    /// <param name="contentId">§8.2's digest for a deterministic run, or <see langword="null"/>.</param>
+    /// <param name="entropy">§8.6's host bytes for a non-deterministic PDF run, or <see langword="null"/>.</param>
+    /// <returns>How many pages the whole set carries — FS-09 §2's <c>pages.count</c> for a split run.</returns>
+    /// <exception cref="SplitSheetsRefusedException">The destination is not a directory, or the raster pattern names no document.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Nothing is promoted here and nothing may be.</b> Every document goes to its own
+    /// <c>.rendlio-partial</c> file and the whole set is renamed by the commit above this pipeline
+    /// or by nothing at all, which is FS-12 §10 item 2 applied to a set of documents rather than a
+    /// set of pages. A run that fails on the fourth sheet leaves the directory as it found it.
+    /// </para>
+    /// <para>
+    /// <b>The subset is computed once for the set, not once per document.</b> FS-06 §11.1's union is
+    /// the <em>conversion's</em> (FS-06 OPEN-18), and every split document declares the conversion's
+    /// <c>fonts[]</c>, so one subset is the correct one for all of them — and computing it per
+    /// document would subset the same faces N times to the same bytes.
+    /// </para>
+    /// <para>
+    /// <b><c>--emit-ir</c> is not written here and cannot have been asked for.</b> FS-10 §2 gives
+    /// that flag one path and a split run has N display lists, so the pair is refused before PARSE
+    /// (<see cref="SplitSheetsRefusedException.WithIrDestination"/>) rather than silently dropping
+    /// the flag or picking a document for it.
+    /// </para>
+    /// </remarks>
+    private static int WriteSplit(
+        Dictionary<int, string> sheetOutputs,
+        IReadOnlyList<SplitDocument> documents,
+        ConvertOptions options,
+        ConversionDestination destination,
+        PartialOutputScope scope,
+        PdfProfile? profile,
+        FontResolver fonts,
+        TextShaper shaper,
+        ReportBuilder report,
+        string inputFileName,
+        DateTimeOffset instant,
+        byte[]? contentId,
+        byte[]? entropy)
+    {
+        string directory = destination.Directory
+            ?? throw SplitSheetsRefusedException.DestinationIsNotADirectory();
+
+        return options.Format == OutputFormat.Png
+            ? WriteSplitPages(documents, options, directory, scope, fonts)
+            : WriteSplitDocuments(
+                sheetOutputs,
+                documents,
+                options,
+                directory,
+                scope,
+
+                // The `??` arm is unreachable and is a stated guard rather than a `!`, the same
+                // choice the undivided PDF arm makes and for its reason: `png` is the only format
+                // Profile maps to no profile, and the arm above took it.
+                profile ?? throw new UnsupportedOutputFormatException(options.Format),
+                fonts,
+                shaper,
+                report,
+                inputFileName,
+                instant,
+                DocumentId(contentId, entropy));
+    }
+
+    /// <summary>The PDF-family arm of <see cref="WriteSplit"/>: one document per sheet.</summary>
+    private static int WriteSplitDocuments(
+        Dictionary<int, string> sheetOutputs,
+        IReadOnlyList<SplitDocument> documents,
+        ConvertOptions options,
+        string directory,
+        PartialOutputScope scope,
+        PdfProfile profile,
+        FontResolver fonts,
+        TextShaper shaper,
+        ReportBuilder report,
+        string inputFileName,
+        DateTimeOffset instant,
+        byte[] runId)
+    {
+        IReadOnlyDictionary<int, PdfFontPayload> payloads = Payloads(fonts, shaper, report);
+        int pages = 0;
+
+        foreach (SplitDocument split in documents)
+        {
+            string fileName = split.FileName;
+
+            var meta = new PdfDocMeta(
+                // FS-07 §9 resolves one Title from --title or the input's stem, and both are facts
+                // about the run rather than about a sheet — so every document of a split run carries
+                // the same Title, which is what §9 says and not a choice made here.
+                Title(split.Document.Meta.Title, inputFileName),
+                $"{EngineInfo.Name} {RendlioBuild.Version}",
+                EngineInfo.Name,
+                instant,
+                instant,
+                SplitDocumentId(runId, fileName));
+
+            byte[] pdf;
+            using (var emitter = new PdfSharpEmitter(split.Document))
+            {
+                pdf = IrPlayback.Play(split.Document, emitter, meta, profile, payloads);
+
+                PdfSizeBudget.Record(pdf, report);
+                PdfNotdefPlaceholders.Record(
+                    emitter.NotdefPlaceholders,
+                    emitter.NotdefOutlinesUnavailable,
+                    report);
+            }
+
+            scope.Write(Path.Combine(directory, fileName), stream => stream.Write(pdf));
+
+            sheetOutputs[split.SheetIndex] = fileName;
+            pages += split.Document.Pages.Count;
+        }
+
+        return pages;
+    }
+
+    /// <summary>
+    /// The raster arm of <see cref="WriteSplit"/>: FS-07 §10's one file per page, once per document,
+    /// with <c>{stem}</c> standing for the document rather than for the input.
+    /// </summary>
+    private static int WriteSplitPages(
+        IReadOnlyList<SplitDocument> documents,
+        ConvertOptions options,
+        string directory,
+        PartialOutputScope scope,
+        FontResolver fonts)
+    {
+        if (!options.PngPattern.Contains(PngNamePattern.StemToken, StringComparison.Ordinal))
+        {
+            throw SplitSheetsRefusedException.PngPatternNeedsStem(options.PngPattern);
+        }
+
+        var faces = new ResolverFaceSource(fonts);
+        int pages = 0;
+
+        foreach (SplitDocument split in documents)
+        {
+            // Expanded per document, because §10.4's {page} and {pages} number the pages of a
+            // document and each of these is one. Every name is taken: --pages is refused with this
+            // flag (OPEN-25), so a split document has no selection within it to narrow by.
+            if (!PngNamePattern.TryExpand(
+                options.PngPattern,
+                split.FileName,
+                split.Document.Pages.Count,
+                out IReadOnlyList<string>? names,
+                out PngNamePatternError? error))
+            {
+                throw new PngNamePatternRefusedException(options.PngPattern, error);
+            }
+
+            for (int page = 0; page < split.Document.Pages.Count; page++)
+            {
+                using SKSurface surface = PngRasteriser.RasterisePage(
+                    split.Document.Pages[page],
+                    options.Dpi,
+                    faces);
+
+                byte[] png = PngEncoding.Encode(surface);
+                scope.Write(Path.Combine(directory, names[page]), stream => stream.Write(png));
+            }
+
+            pages += split.Document.Pages.Count;
+        }
+
+        return pages;
+    }
+
+    /// <summary>
+    /// The sixteen bytes one document of a split run carries as its FS-07 §8 <c>/ID</c> —
+    /// <b>FS-10 OPEN-26</b>'s documented fallback.
+    /// </summary>
+    /// <param name="runId">Exactly what §8.2 or §8.6 produced for the run.</param>
+    /// <param name="fileName">The document's own file name.</param>
+    /// <returns>Exactly <see cref="PdfDocMeta.DocumentIdLength"/> bytes.</returns>
+    /// <remarks>
+    /// §8 derives one id per run and this flag writes several documents, so the run's id alone would
+    /// go into every one of them and leave a directory of PDFs no archival consumer can tell apart.
+    /// Folding the file name in adds no new input — it is a function of the input stem, the sheet's
+    /// workbook index and its name — so a deterministic split run stays byte-reproducible, and two
+    /// documents can collide only if they are the same file.
+    /// </remarks>
+    private static byte[] SplitDocumentId(byte[] runId, string fileName)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(runId);
+        hash.AppendData(Encoding.UTF8.GetBytes(fileName));
+        return [.. hash.GetHashAndReset().Take(PdfDocMeta.DocumentIdLength)];
     }
 
     /// <summary>
@@ -1069,4 +1665,32 @@ public static class WorkbookConversion
             + "a value derived from one of them arrives on the request or not at all. Supplying a "
             + "stand-in here would put a fact into the document, or the report, that no run "
             + "established.");
+
+    /// <summary>
+    /// One document of a <c>--split-sheets</c> run: which sheet it is, what it is called, and the
+    /// slice of the run's pages it carries.
+    /// </summary>
+    /// <param name="SheetIndex">
+    /// The sheet's index in the workbook — the key FS-09 §2's <c>sheets[].output</c> is filled by,
+    /// and what <see cref="Name"/> carries in its second segment.
+    /// </param>
+    /// <param name="Name">The document's name without an extension, FS-10 §2's <c>{stem}-{NN}-{sheet}</c>.</param>
+    /// <param name="Extension">
+    /// <c>.pdf</c> for a PDF-family run, or <see langword="null"/> for a raster one — where the
+    /// document is not a file at all and <see cref="Name"/> is what <c>--png-pattern</c>'s
+    /// <c>{stem}</c> stands for.
+    /// </param>
+    /// <param name="Document">
+    /// The pages this sheet contributed, as a document: the run's <c>DocumentIr</c> with its page
+    /// list narrowed and everything else — <c>meta</c>, <c>fonts[]</c> — left whole.
+    /// </param>
+    private sealed record SplitDocument(
+        int SheetIndex,
+        string Name,
+        string? Extension,
+        DocumentIr Document)
+    {
+        /// <summary>What the document is written as, extension included where it has one.</summary>
+        internal string FileName => Extension is null ? Name : Name + Extension;
+    }
 }

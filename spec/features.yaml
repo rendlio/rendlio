@@ -92,6 +92,7 @@ features:
   - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M5,  fs: FS-03 }
   - { id: F-LAY-centering,       area: LAY, title: "horizontal/vertical centering",                     milestone: M1,  fs: FS-03, fixtures: [LAY/centering] }
   - { id: F-LAY-chartsheet,      area: LAY, title: "chartsheet single-page print",                      milestone: M1S, fs: FS-03 }
+  - { id: F-LAY-cli-sheet-export, area: LAY, title: "sheet export modes: split, active sheet, range override", milestone: M1,  fs: FS-10, fixtures: [LAY/cli-split-sheets, LAY/cli-active-sheet, LAY/cli-range-override, LAY/hidden-sheet-selection] }
   - { id: F-LAY-col-default,     area: LAY, title: "default column width (defaultColWidth / baseColWidth)", milestone: M1,  fs: FS-03, fixtures: [LAY/col-default-base, LAY/col-default-explicit] }
   - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03, fixtures: [LAY/col-hidden-outline] }
   - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline] }

@@ -139,7 +139,10 @@ public static class ConvertOptionsReader
     // them when OutputDestination gained a refusal that has to name it.
     private const string FormatOption = CliGrammar.FormatOption;
     private const string PagesOption = "--pages";
-    private const string SheetsOption = "--sheets";
+    private const string SheetsOption = CliGrammar.SheetsOption;
+    private const string ActiveSheetOption = CliGrammar.ActiveSheetOption;
+    private const string RangeOption = CliGrammar.RangeOption;
+    private const string SplitSheetsOption = CliGrammar.SplitSheetsOption;
     private const string DpiOption = "--dpi";
     private const string PngPatternOption = "--png-pattern";
     private const string TitleOption = "--title";
@@ -199,6 +202,7 @@ public static class ConvertOptionsReader
         OutputFormat format = OutputFormat.Pdf;
         PageSelection pages = PageSelection.All;
         IReadOnlyList<string>? sheets = null;
+        IReadOnlyList<string> ranges = [];
         int dpi = ConvertOptions.DefaultDpi;
         string pngPattern = ConvertOptions.DefaultPngPattern;
         string culture = environment.Culture;
@@ -209,6 +213,7 @@ public static class ConvertOptionsReader
         if (!TryReadRow(commandLine, FormatOption, ReadFormat, ref format, out error)
             || !TryReadRow(commandLine, PagesOption, ReadPages, ref pages, out error)
             || !TryReadRow(commandLine, SheetsOption, ReadSheets, ref sheets, out error)
+            || !TryReadRanges(commandLine, ref ranges, out error)
             || !TryReadRow(commandLine, DpiOption, ReadDpi, ref dpi, out error)
             || !TryReadRow(commandLine, PngPatternOption, ReadPngPattern, ref pngPattern, out error)
             || !TryReadRow(commandLine, CultureOption, ReadCulture, ref culture, out error)
@@ -225,6 +230,18 @@ public static class ConvertOptionsReader
             return false;
         }
 
+        if (SelectionRefusal(commandLine) is UsageError selection)
+        {
+            error = selection;
+            return false;
+        }
+
+        if (SplitRefusal(commandLine, pages) is UsageError split)
+        {
+            error = split;
+            return false;
+        }
+
         if (FramedReportRefusal(commandLine, host) is UsageError framed)
         {
             error = framed;
@@ -236,6 +253,14 @@ public static class ConvertOptionsReader
             Format = format,
             Pages = pages.Canonical,
             Sheets = sheets,
+
+            // Flags, like --use-system-fonts and --deterministic: present or absent, nothing to
+            // validate here. What each then means against a workbook is the engine's — an
+            // @activeTab that names no sheet is ActiveSheetOutOfRangeException — and the pairs §2
+            // refuses are the two guards above.
+            ActiveSheet = commandLine.Has(ActiveSheetOption),
+            Ranges = ranges,
+            SplitSheets = commandLine.Has(SplitSheetsOption),
             Dpi = dpi,
             PngPattern = pngPattern,
 
@@ -520,6 +545,128 @@ public static class ConvertOptionsReader
 
         error = null;
         return true;
+    }
+
+    /// <summary>
+    /// FS-10 §2's <c>--range</c>, every occurrence, in the order they were typed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Checked against FS-01 §4.6's grammar here and <em>again</em> inside the run, and that is not
+    /// two rules: both go through <c>DefinedNameGrammar.TryParse</c>, so what the command line
+    /// admits and what the pipeline admits cannot come apart. This front's copy exists to refuse
+    /// before the container is opened — the same division <see cref="ForPageCount"/>'s remarks
+    /// describe for <c>--png-pattern</c> — and it deliberately answers only the half argv can: a
+    /// qualifier that names no sheet needs a workbook, and is <c>PrintRangeRefusedException</c>'s.
+    /// </para>
+    /// <para>
+    /// The occurrences are carried as typed. FS-10 §7.1 echoes this row as given because FS-03 §4.1
+    /// reads their order, so normalising them here would erase the thing the echo exists to
+    /// preserve.
+    /// </para>
+    /// </remarks>
+    private static bool TryReadRanges(
+        ParsedCommandLine commandLine,
+        ref IReadOnlyList<string> ranges,
+        [NotNullWhen(false)] out UsageError? error)
+    {
+        List<string> found = [];
+
+        foreach (string typed in Values(commandLine, RangeOption))
+        {
+            if (!DefinedNameGrammar.TryParse(typed, out _))
+            {
+                error = new UsageError(
+                    $"'{RangeOption} {typed}' is not a sheet-qualified reference. Write it as "
+                    + "<sheet>!<range>, for example \"Summary!A1:H40\" — the sheet qualifier is "
+                    + "required, single-quote it when the name has a space, and a $ is optional",
+                    CliGrammar.Convert);
+                return false;
+            }
+
+            found.Add(typed);
+        }
+
+        if (found.Count > 0)
+        {
+            ranges = found;
+        }
+
+        error = null;
+        return true;
+    }
+
+    /// <summary>
+    /// FS-10 §2's <b>OPEN-24</b>: <c>--sheets</c> and <c>--active-sheet</c> are two selections and a
+    /// run may state one.
+    /// </summary>
+    /// <remarks>
+    /// Refused rather than given a precedence, because §2 states none and the three readings a user
+    /// could expect — intersection, union, explicit-names-win — print different documents. Admitting
+    /// one later widens the surface; shipping the wrong one and correcting it would break FS-10 §9's
+    /// promise.
+    /// </remarks>
+    private static UsageError? SelectionRefusal(ParsedCommandLine commandLine) =>
+        commandLine.Has(ActiveSheetOption) && commandLine.Has(SheetsOption)
+            ? new UsageError(
+                $"'{SheetsOption}' and '{ActiveSheetOption}' each say which sheets to print, and a "
+                + "run states one of them. Drop whichever you did not mean",
+                CliGrammar.Convert)
+            : null;
+
+    /// <summary>
+    /// FS-10 §2's two <c>--split-sheets</c> refusals that are decidable from argv alone.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>-o -</c> names one stream and a split run writes several documents; <c>--pages</c> selects
+    /// within "the" document and a split run has no "the" document (<b>OPEN-25</b>); and
+    /// <c>--emit-ir</c> names one file where a split run has N display lists. The fourth §2 names —
+    /// a piped input, which has no <c>{stem}</c> — is refused by the pipeline rather than here,
+    /// because whether the input has a file name is a fact about <c>&lt;input&gt;</c> that
+    /// <c>ConvertCommand</c> resolves after this reader has run.
+    /// </para>
+    /// <para>
+    /// The <c>-o</c> half is checked against the <c>-</c> token only. Whether a path that is not
+    /// <c>-</c> is a directory that exists is <c>OutputDestination</c>'s, which already answers it
+    /// for <c>--format png</c> under FS-10 <b>OPEN-21</b> and answers it for this flag by the same
+    /// route.
+    /// </para>
+    /// </remarks>
+    private static UsageError? SplitRefusal(ParsedCommandLine commandLine, PageSelection pages)
+    {
+        if (!commandLine.Has(SplitSheetsOption))
+        {
+            return null;
+        }
+
+        if (string.Equals(
+            commandLine.ValueOf(CliGrammar.OutputOption),
+            CliGrammar.StreamToken,
+            StringComparison.Ordinal))
+        {
+            return new UsageError(
+                $"'{CliGrammar.ShortOutputOption} {CliGrammar.StreamToken}' writes one document to "
+                + $"standard output, and '{SplitSheetsOption}' writes one per selected sheet. Give "
+                + "a directory to write them into",
+                CliGrammar.Convert);
+        }
+
+        if (commandLine.ValueOf(CliGrammar.EmitIrOption) is not null)
+        {
+            return new UsageError(
+                $"'{SplitSheetsOption}' writes one document per selected sheet and "
+                + $"'{CliGrammar.EmitIrOption}' names one file, so there is no single display list "
+                + "for it to describe. Drop whichever you did not mean",
+                CliGrammar.Convert);
+        }
+
+        return pages.IsAll
+            ? null
+            : new UsageError(
+                $"'{SplitSheetsOption}' writes several documents and '{PagesOption} "
+                + $"{pages.Canonical}' selects pages within one. Drop whichever you did not mean",
+                CliGrammar.Convert);
     }
 
     private static bool ReadFormat(

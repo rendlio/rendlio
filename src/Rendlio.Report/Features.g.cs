@@ -164,6 +164,9 @@ public static class Features
     /// <summary>chartsheet single-page print (FS-03, milestone M1S).</summary>
     public const string F_LAY_Chartsheet = "F-LAY-chartsheet";
 
+    /// <summary>sheet export modes: split, active sheet, range override (FS-10, milestone M1).</summary>
+    public const string F_LAY_CliSheetExport = "F-LAY-cli-sheet-export";
+
     /// <summary>default column width (defaultColWidth / baseColWidth) (FS-03, milestone M1).</summary>
     public const string F_LAY_ColDefault = "F-LAY-col-default";
 
@@ -735,6 +738,7 @@ public static class Features
         F_LAY_BwDraft,
         F_LAY_Centering,
         F_LAY_Chartsheet,
+        F_LAY_CliSheetExport,
         F_LAY_ColDefault,
         F_LAY_ColHidden,
         F_LAY_ColWidth,
@@ -961,6 +965,7 @@ public static class Features
         new(F_LAY_BwDraft, "M5"),
         new(F_LAY_Centering, "M1"),
         new(F_LAY_Chartsheet, "M1S"),
+        new(F_LAY_CliSheetExport, "M1"),
         new(F_LAY_ColDefault, "M1"),
         new(F_LAY_ColHidden, "M1"),
         new(F_LAY_ColWidth, "M1"),

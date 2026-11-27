@@ -60,4 +60,12 @@
     <ProjectReference Include="..\..\tools\cli-spec\cli-spec.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The ZIP writer the three sheet-export fixture workbooks are generated with. Linked in
+         rather than duplicated, the way Rendlio.Layout.Tests and Rendlio.Ooxml.Tests already link
+         it: a second copy would be a second answer to what a stored OPC package looks like, and a
+         fixture's committed bytes are exactly what that answer decides. -->
+    <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
+  </ItemGroup>
+
 </Project>

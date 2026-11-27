@@ -1,3 +1,4 @@
+using Rendlio.Model;
 using Rendlio.NumberFormats;
 
 namespace Rendlio.Layout;
@@ -8,23 +9,24 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Seven fields, because FS-03 consumes seven.</b> FS-03 §1 lists "render options (FS-10)" among
+/// <b>Nine fields, because FS-03 consumes nine.</b> FS-03 §1 lists "render options (FS-10)" among
 /// its inputs without enumerating them, and the module's text reaches for exactly these: §11.2's
 /// <c>&amp;D</c>/<c>&amp;T</c> need a date and a time and a rule for deterministic runs, §11.2's
 /// <c>&amp;D</c> formats "per FS-02 short-date for the render culture", §11.2's <c>&amp;F</c> is
-/// FS-09's <c>input.fileName</c>, §4.3 takes "sheet selection and order … from FS-10 (<c>--sheets</c>)",
+/// FS-09's <c>input.fileName</c>, §4.3 takes "sheet selection and order … from FS-10 (<c>--sheets</c>, <c>--active-sheet</c>)" and §4.1 lets <c>--range</c> replace a sheet's stored print area,
 /// and §12's assembly is what produces the FS-08 §3 <c>meta</c> the document title rides on. Everything else FS-10 accepts — <c>--fonts-dir</c>,
 /// <c>--use-system-fonts</c>, <c>--dpi</c>, <c>--format</c>, the resource limits — is read by FS-06,
 /// FS-07 or FS-01 and would be a field here that no FS-03 sentence justifies.
 /// </para>
 /// <para>
-/// <b>The three later fields are optional parameters rather than a second constructor.</b> §13's
+/// <b>The five later fields are optional parameters rather than a second constructor.</b> §13's
 /// sketch does not declare this type, so its shape is FS-03's prose and not a pinned signature, and
 /// each of the three carries the FS's own default when the caller states nothing:
 /// <see cref="Sheets"/> <see langword="null"/> for §4.3's "all visible worksheets in workbook
 /// order", <see cref="Title"/> <see langword="null"/> for FS-08 §3's "use the filename stem",
-/// <see cref="Watermark"/> <see langword="false"/> for a run whose licence outcome is not
-/// <c>Evaluation</c>. That is FS-14 §7 rule 3's shape written with a validating constructor —
+/// <see cref="ActiveSheetIndex"/> <see langword="null"/> for a run that did not
+/// pass <c>--active-sheet</c>, and <see cref="PrintRanges"/> empty for one that passed no
+/// <c>--range</c>. That is FS-14 §7 rule 3's shape written with a validating constructor —
 /// adding a row is a minor change and every existing caller keeps compiling.
 /// </para>
 /// <para>
@@ -66,10 +68,24 @@ public sealed record RenderOptions
     /// <param name="inputFileName">The input's file name, or empty. See <see cref="InputFileName"/>.</param>
     /// <param name="sheets">The sheet selection, or <see langword="null"/> for §4.3's default. See <see cref="Sheets"/>.</param>
     /// <param name="title">The document title, or <see langword="null"/>. See <see cref="Title"/>.</param>
+    /// <param name="activeSheetIndex">FS-10's <c>--active-sheet</c>, already resolved. See <see cref="ActiveSheetIndex"/>.</param>
+    /// <param name="printRanges">FS-10's <c>--range</c>, already parsed. See <see cref="PrintRanges"/>.</param>
     /// <param name="watermark">Whether FS-15 §9's watermark is applied. See <see cref="Watermark"/>.</param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="culture"/> or <paramref name="inputFileName"/> is <see langword="null"/>, or
-    /// <paramref name="sheets"/> carries a <see langword="null"/> name.
+    /// <paramref name="sheets"/> carries a <see langword="null"/> name, or
+    /// <paramref name="printRanges"/> carries a <see langword="null"/> entry.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="activeSheetIndex"/> is negative. FS-10 §2's flag resolves it from
+    /// <c>WorkbookModel.ActiveTab</c>, which is an index, so a negative one is a wiring fault and
+    /// not a selection of nothing.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Both <paramref name="sheets"/> and <paramref name="activeSheetIndex"/> are stated. FS-10 §2
+    /// refuses that command line with exit 3 (<b>FS-10 OPEN-24</b>) precisely because no section says
+    /// which of the two selections wins, so a caller that states both has skipped the check and
+    /// this stage may not invent an answer.
     /// </exception>
     public RenderOptions(
         bool deterministic,
@@ -78,7 +94,9 @@ public sealed record RenderOptions
         string inputFileName,
         IReadOnlyList<string>? sheets = null,
         string? title = null,
-        bool watermark = false)
+        bool watermark = false,
+        int? activeSheetIndex = null,
+        IReadOnlyList<NameArea>? printRanges = null)
     {
         // Guarded rather than left to the nullable annotations alone, for the reason
         // Rendlio.Report's ReportLocation is: these two arrive from OUTSIDE this assembly — the
@@ -101,6 +119,35 @@ public sealed record RenderOptions
             }
         }
 
+        if (activeSheetIndex is { } active)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(active, nameof(activeSheetIndex));
+
+            if (sheets is not null)
+            {
+                // Guarded rather than resolved. The two are both selections and FS-10 §2 refuses
+                // the pair on the command line, so the only way to arrive here holding both is a
+                // host that skipped that refusal — and every way of proceeding picks one of the
+                // three readings FS-10 OPEN-24 exists because nobody has picked.
+                throw new ArgumentException(
+                    "--sheets and --active-sheet are two selections and FS-10 §2 admits only one of "
+                    + "them per run (FS-10 OPEN-24). Pass one.",
+                    nameof(activeSheetIndex));
+            }
+        }
+
+        if (printRanges is not null)
+        {
+            foreach (NameArea range in printRanges)
+            {
+                // The same standing as a null sheet name above: a null entry would be skipped by
+                // the per-sheet lookup, and the sheet would then quietly paginate over its stored
+                // _xlnm.Print_Area — the file's rectangle, printed for a run that asked for
+                // another one, with nothing in the report saying so.
+                ArgumentNullException.ThrowIfNull(range, nameof(printRanges));
+            }
+        }
+
         Deterministic = deterministic;
         ReferenceDateTime = referenceDateTime;
         Culture = culture;
@@ -108,6 +155,8 @@ public sealed record RenderOptions
         Sheets = sheets;
         Title = title;
         Watermark = watermark;
+        ActiveSheetIndex = activeSheetIndex;
+        PrintRanges = printRanges ?? [];
     }
 
     /// <summary>
@@ -206,14 +255,21 @@ public sealed record RenderOptions
     /// what it can rather than inventing a refusal FS-03 does not state.
     /// </para>
     /// <para>
-    /// <b>The filter selects among the <em>visible</em> sheets, and a hidden sheet named here is not
-    /// printed</b> — <b>FS-10 OPEN-18</b>'s documented fallback. §4.3's default is "all
-    /// <em>visible</em> worksheets" and FS-10 §2 says only "sheet filter by name", so no document
-    /// states what an explicitly named hidden or very-hidden sheet should do, and the two readings
-    /// (a filter over the visible set, or a filter that also un-hides) print different documents.
-    /// The narrower one ships: such a sheet contributes no page and no page map, and no <c>W3xxx</c>
-    /// is raised for it, because FS-03's table has no row for it and inventing one would be an FS
-    /// change rather than an implementation choice (FS-00 §15 rule 2).
+    /// <b>The filter selects among <em>all</em> worksheets, so a hidden or very-hidden sheet named
+    /// here <em>is</em> printed</b> — FS-10 §2's ruling on ~~OPEN-18(a)~~, which FS-03 §4.3 now
+    /// states from its own side. The word <em>visible</em> in §4.3 qualifies the <b>default</b>
+    /// selection and not this list: naming a sheet is how a user asks for that one sheet, and a
+    /// filter that declined to print the sheet it was given the name of would be answering a
+    /// question nobody asked. The flag still changes one thing and not two — it replaces the
+    /// selection, it does not un-hide the workbook, so a sheet this list does not name stays
+    /// unprinted whatever its <c>@state</c>. No <c>W3xxx</c> accompanies it: FS-10 §2 states the
+    /// rule, so nothing is being approximated, and FS-03's table has no row to raise anyway
+    /// (FS-00 §15 rule 2). The fact is published instead, as FS-09 §2's <c>sheets[].hidden</c>.
+    /// </para>
+    /// <para>
+    /// <b>What that cost, stated rather than left to be found:</b> a filtered run's pages are no
+    /// longer always a subset of the unfiltered run's, because a named hidden sheet has pages the
+    /// unfiltered run has not got.
     /// </para>
     /// <para>
     /// An empty list is a selection of nothing and lays nothing out. FS-10 §2's grammar cannot
@@ -269,4 +325,69 @@ public sealed record RenderOptions
     /// </para>
     /// </remarks>
     public bool Watermark { get; }
+
+    /// <summary>
+    /// FS-10's <c>--active-sheet</c>, already resolved to a sheet index: the run prints exactly the
+    /// sheet at this position in the workbook and nothing else. <see langword="null"/> — the
+    /// default — is "the flag was not passed", and the selection is then
+    /// <see cref="Sheets"/>' or §4.3's.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>An index and not a name, although <see cref="Sheets"/> beside it is names.</b> The flag's
+    /// source is <c>WorkbookModel.ActiveTab</c> — a position in the sheet list — so resolving it to
+    /// a name here and matching that name back would go through a step that a workbook with two
+    /// sheets of one name can get wrong, for no gain.
+    /// </para>
+    /// <para>
+    /// <b>Explicit, in exactly the sense <see cref="Sheets"/> is.</b> It selects its sheet whatever
+    /// the <c>@state</c>, and it selects a chartsheet the same way — which then contributes zero
+    /// pages under §4.3 and leaves the run with nothing to print, the refusal FS-10 §2's
+    /// zero-selection paragraph owns. Both are the one reading FS-10 §2 takes for an explicit
+    /// selection, and they are one reading rather than two so that a user cannot discover that
+    /// naming a sheet and pointing at it behave differently.
+    /// </para>
+    /// <para>
+    /// <b>An index past the end of the sheet list never reaches here.</b> FS-10 §2 makes that
+    /// workbook exit 3, refused against the sheet list as soon as PARSE has read one, for the same
+    /// reason and by the same route as a <c>--sheets</c> name the workbook has not got. This stage
+    /// selecting nothing would be the silent alternative.
+    /// </para>
+    /// </remarks>
+    public int? ActiveSheetIndex { get; }
+
+    /// <summary>
+    /// FS-10's <c>--range</c>, already parsed: per-sheet print rectangles that replace a sheet's
+    /// own <c>_xlnm.Print_Area</c> for this run (FS-03 §4.1). Empty — the default — leaves every
+    /// sheet on the areas its file declares.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A replacement and not an addition.</b> A sheet with at least one entry here paginates
+    /// over exactly these rectangles: its stored print area is not read, not unioned with them, and
+    /// not consulted when they turn out to cover nothing. That is FS-10 §2's word <em>overrides</em>
+    /// taken literally, and it is the only reading under which a user can use the flag to print a
+    /// region a stored print area excludes.
+    /// </para>
+    /// <para>
+    /// <b><see cref="NameArea.Sheet"/> is the selector here, where §4.1's stored name ignores it.</b>
+    /// The two are not inconsistent: a stored <c>_xlnm.Print_Area</c> is already bound to a sheet by
+    /// its <c>@localSheetId</c>, so its qualifier is redundant and FS-03 <b>OPEN-21</b> ignores it;
+    /// an entry here has no other binding, so the qualifier is the whole of what says which sheet
+    /// it is for. Matched exactly and case-sensitively, as <see cref="Sheets"/> is, and against the
+    /// workbook before LAYOUT — an entry naming no sheet is FS-10 §2's exit 3, not a silent
+    /// no-op.
+    /// </para>
+    /// <para>
+    /// <b>Order is read.</b> §4.1 paginates a union's members "separately, in the order listed", so
+    /// several entries for one sheet are that sheet's areas in the order the command line wrote
+    /// them. This is the one FS-10 §7.1 row echoed as typed rather than re-rendered, and that is
+    /// why: re-rendering a value whose order is read would have to preserve the difference it was
+    /// re-rendering away.
+    /// </para>
+    /// <para>
+    /// Takes part in equality by reference, like <see cref="Sheets"/> and for the same reason.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<NameArea> PrintRanges { get; }
 }

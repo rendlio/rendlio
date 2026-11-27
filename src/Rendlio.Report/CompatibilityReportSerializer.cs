@@ -111,6 +111,23 @@ public static class CompatibilityReportSerializer
             writer.WriteString("name", sheet.Name);
             writer.WriteNumber("index", sheet.Index);
             writer.WriteBoolean("printed", sheet.Printed);
+
+            // FS-09 §2's two additive rows, written for every sheet and never omitted. `hidden` is
+            // stated even when false because the field exists to make FS-10 §2's ruling readable —
+            // a `hidden: true, printed: true` row is a run that named a hidden sheet and got it —
+            // and a field present only when true would read as a missing one. `output` is written
+            // as an explicit null for the runs that have none, which is the same discipline FS-10
+            // §7.1 rule 4 applies to the options block: a key is never dropped.
+            writer.WriteBoolean("hidden", sheet.Hidden);
+            if (sheet.Output is { } output)
+            {
+                writer.WriteString("output", output);
+            }
+            else
+            {
+                writer.WriteNull("output");
+            }
+
             writer.WriteEndObject();
         }
 

@@ -110,6 +110,21 @@ public static class CliGrammar
     /// <summary>FS-10 §2's <c>--log-json</c>: stderr as NDJSON events.</summary>
     public const string LogJsonOption = "--log-json";
 
+    /// <summary>FS-10 §2's <c>--sheets</c>: the sheet filter by name.</summary>
+    public const string SheetsOption = "--sheets";
+
+    /// <summary>
+    /// FS-10 §2's <c>--active-sheet</c>: print only the sheet <c>@activeTab</c> names — the default
+    /// of Excel's Save-as-PDF dialog, and deliberately not this command's own.
+    /// </summary>
+    public const string ActiveSheetOption = "--active-sheet";
+
+    /// <summary>FS-10 §2's <c>--range</c>, repeatable: a per-sheet print-area override for one run.</summary>
+    public const string RangeOption = "--range";
+
+    /// <summary>FS-10 §2's <c>--split-sheets</c>: one document per selected sheet.</summary>
+    public const string SplitSheetsOption = "--split-sheets";
+
     /// <summary>FS-10 §2's <c>--culture</c>, which §3 also gives <c>diagnose</c>.</summary>
     public const string CultureOption = "--culture";
 
@@ -190,6 +205,21 @@ public static class CliGrammar
                 {
                     Command = "rendlio sheets convert big.xlsx -o pages/ --format png --dpi 200 --png-pattern \"p{page}.png\"",
                     Help = "one PNG per page at 200 dpi, named by the pattern",
+                },
+                new()
+                {
+                    Command = "rendlio sheets convert book.xlsx -o out/ --split-sheets",
+                    Help = "one document per selected sheet, written into the directory -o names",
+                },
+                new()
+                {
+                    Command = "rendlio sheets convert book.xlsx -o active.pdf --active-sheet",
+                    Help = "only the sheet the workbook's activeTab names, as Excel's Save-as-PDF dialog defaults to",
+                },
+                new()
+                {
+                    Command = "rendlio sheets convert book.xlsx -o report.pdf --range \"Summary!A1:H40\" --range \"Data!A1:D200\"",
+                    Help = "print areas for this run only, overriding what the sheets declare",
                 },
                 new()
                 {
@@ -322,9 +352,30 @@ public static class CliGrammar
         },
         new()
         {
-            Name = "--sheets",
+            Name = SheetsOption,
             Value = OptionValue.Text,
             Help = "sheet filter by name, exact and case-sensitive; default is every sheet with print content",
+        },
+        new()
+        {
+            Name = ActiveSheetOption,
+            Value = OptionValue.None,
+            Default = "off",
+            Help = "print only the workbook's active sheet; cannot be combined with --sheets",
+        },
+        new()
+        {
+            Name = RangeOption,
+            Value = OptionValue.Text,
+            Repeatable = true,
+            Help = "override a sheet's print area for this run, e.g. \"Summary!A1:H40\"; repeatable",
+        },
+        new()
+        {
+            Name = SplitSheetsOption,
+            Value = OptionValue.None,
+            Default = "off",
+            Help = "write one document per selected sheet; -o names the directory they go into",
         },
         new()
         {

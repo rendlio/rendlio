@@ -57,8 +57,17 @@ public sealed class WorkbookToPdfaFixtureTests
     /// against — <c>PDF/workbook-to-pdf</c>'s pattern, and FS-07 §8's cross-platform acceptance
     /// reduced to one workbook under the other profile.
     /// </summary>
+    /// <remarks>
+    /// <b>Re-measured at RE-1152.</b> FS-10 §7.1 gained three keys — <c>activeSheet</c>,
+    /// <c>ranges</c>, <c>splitSheets</c> — and FS-07 §8.2 derives a deterministic document's
+    /// <c>/ID</c> from <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c>, so every key added to
+    /// the form moves this digest for an unchanged command line. §7.1 says so outright and calls it
+    /// an ordinary change before first public release. Nothing else about the document moved: the
+    /// byte counts this class pins are unchanged, which is what says the sixteen id bytes are the
+    /// whole of the difference.
+    /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "d4169c75a772e133bd5382f5d6c0d7192b8c736bc140d0737d5c0b864ae9a0b9";
+        "75341732d070753c046995b254852e8ab29146a5c943ef99e7600cef34fa9092";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -459,7 +468,7 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "cd966a067352179bf083cfebb1eb9186a78bb716dac175cb4a3e772d9cf6dd2c",
+                "8450f99575a4401d127ddcf2f5c577e79ac7b2543efd604f229de21f54a01697",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }

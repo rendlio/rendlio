@@ -173,8 +173,15 @@ internal static class SheetPaginator
     /// charged the grown row heights. <see cref="NoAutoHeightCells.Instance"/> for a caller with no
     /// §8 pass to measure through, which grows nothing.
     /// </param>
+    /// <param name="printRanges">
+    /// FS-10 §2's <c>--range</c> for the whole run, already parsed. The entries naming
+    /// <paramref name="sheet"/> replace its <c>_xlnm.Print_Area</c> (FS-03 §4.1); entries naming any
+    /// other sheet are ignored here and applied when that sheet is paginated.
+    /// <see langword="null"/> — the default — is a run that passed no <c>--range</c>, which is what
+    /// every caller outside <see cref="LayoutEngine"/> is.
+    /// </param>
     /// <returns>The sheet's pages, or a result with no areas for a sheet that prints nothing.</returns>
-    /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">Any non-optional reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ResourceLimitException">
     /// The print areas' grids pass FS-12 §5's grid cap — W8114, thrown before any grid of this sheet
     /// exists — or the workbook's page count passes its page cap — W8113, thrown before any page of the
@@ -190,7 +197,8 @@ internal static class SheetPaginator
         ReportBuilder report,
         PageBudget pageBudget,
         GridBudget gridBudget,
-        IAutoHeightCells autoHeightCells)
+        IAutoHeightCells autoHeightCells,
+        IReadOnlyList<NameArea>? printRanges = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -211,7 +219,7 @@ internal static class SheetPaginator
         }
 
         ResolvedPageSetup setup = PageSetupResolver.Resolve(sheet, report);
-        SheetPrintRegions regions = PrintRegions.For(sheet, definedNames, styles, facets, report);
+        SheetPrintRegions regions = PrintRegions.For(sheet, definedNames, styles, facets, report, printRanges);
         if (!regions.Printed)
         {
             return new SheetPages(sheet, setup, regions, PrintTitles.None, []);

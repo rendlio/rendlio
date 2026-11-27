@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Render.Png;
+using Rendlio.Report;
 
 namespace Rendlio.Engine;
 
@@ -49,6 +50,28 @@ public abstract class ConversionRefusedException : Exception
     /// without the program name.
     /// </summary>
     public string Remedy { get; }
+
+    /// <summary>
+    /// What the run had measured when it was refused, or <see langword="null"/> when it was refused
+    /// before anything was.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A refused run reports <see cref="Timings.Zero"/> unless it says otherwise, and this is how
+    /// it says otherwise.</b> <see cref="OutputProtocol"/> seals a failed run against the envelope
+    /// fixed before the pipeline ran, whose timings nothing has measured yet — which is the honest
+    /// value for a refusal taken from argv or at the first line of PARSE, and is not the honest
+    /// value for one taken <em>after</em> LAYOUT. FS-10 §2's zero-selection refusal is the one that
+    /// is, and it is the one refusal whose report is worth reading: a user who narrowed a selection
+    /// to nothing needs to see which sheets it considered and what the narrowing cost.
+    /// </para>
+    /// <para>
+    /// An <c>init</c> property, so the thrower sets it in an object initializer and the six
+    /// refusals that have nothing to report are untouched — they leave it <see langword="null"/>,
+    /// which is what they mean.
+    /// </para>
+    /// </remarks>
+    public Timings? Measured { get; init; }
 }
 
 /// <summary>
@@ -404,4 +427,272 @@ public sealed class PngStemUnavailableException : ConversionRefusedException
             + "was read from a stream, which has no file name",
             pattern,
             PngNamePattern.StemToken);
+}
+
+/// <summary>
+/// FS-10 §2's selection printed no sheet: every sheet the run selected paginated to nothing, so
+/// there is no document to write. Absorbs RE-1006.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Not <see cref="NoPrintableContentException"/>, and the difference is the report rather than
+/// the exit code.</b> That one is FS-10 <b>OPEN-19</b>'s: the workbook genuinely has nothing to
+/// print, anywhere, and the sentence a user needs is "this workbook is empty". This one is the case
+/// OPEN-19 explicitly set aside — the workbook may have printable sheets and the run selected none
+/// of them, by naming only hidden or empty ones, or by pointing <c>--active-sheet</c> at a
+/// chartsheet or an empty sheet. Telling that user their workbook is empty would send them to look
+/// at the wrong thing. Which of the two is raised is decided by whether the run stated a selection
+/// at all, because that is exactly the condition under which each sentence is true.
+/// </para>
+/// <para>
+/// <b>The report shape is shared with it and is not this type's.</b> Both zero-page refusals are
+/// raised after LAYOUT, which is what makes them the only refusals in FS-10 §4's exit-3 row with
+/// anything to report — so both carry <c>sheets[]</c> for every sheet considered and the
+/// <c>parseMs</c>/<c>layoutMs</c> the run measured, through
+/// <see cref="ConversionRefusedException.Measured"/> and the accumulator the builder seals either
+/// way. Only the sentence differs. No <c>W3xxx</c> is added by either: FS-03's table has no row for
+/// a selection outcome and FS-00 §15 rule 2 forbids inventing one, and the <c>W3021</c> FS-03 §4.2
+/// raised per empty sheet is already in the same report.
+/// </para>
+/// </remarks>
+public sealed class EmptySelectionException : ConversionRefusedException
+{
+    /// <summary>Creates the refusal for a selection that produced no page.</summary>
+    /// <param name="selected">How many sheets the selection admitted, before pagination.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="selected"/> is negative.</exception>
+    public EmptySelectionException(int selected)
+        : base(
+            Describe(selected),
+            "Check the selection against the report's sheets[], which lists every sheet this run "
+            + "considered with its printed and hidden flags.")
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(selected);
+        Selected = selected;
+    }
+
+    /// <summary>How many sheets the selection admitted.</summary>
+    public int Selected { get; }
+
+    private static string Describe(int selected) =>
+        string.Format(
+            CultureInfo.InvariantCulture,
+            "the selection printed no sheet: {0} {1} selected and none of them produced a page, so "
+            + "there is no document to write",
+            selected.ToString(CultureInfo.InvariantCulture),
+            selected == 1 ? "sheet was" : "sheets were");
+}
+
+/// <summary>
+/// FS-10 §2's <c>--active-sheet</c> was asked of a workbook whose
+/// <c>bookViews/workbookView/@activeTab</c> names no sheet it has.
+/// </summary>
+/// <remarks>
+/// The alternative is to take it as sheet <c>0</c>, which prints a sheet the user did not ask for
+/// and says nothing — the silent substitution FS-00 §3 R2 exists to prevent. It is the same shape as
+/// <see cref="UnknownSheetException"/> one flag over: a selection the workbook cannot satisfy,
+/// refused as soon as there is a workbook for it to be unsatisfiable against and before a page is
+/// laid out. A run that never passes the flag never reads <c>@activeTab</c>, so a stale index costs
+/// an ordinary conversion nothing.
+/// </remarks>
+public sealed class ActiveSheetOutOfRangeException : ConversionRefusedException
+{
+    /// <summary>Creates the refusal for an <c>@activeTab</c> past the end of the sheet list.</summary>
+    /// <param name="activeTab">The index the workbook states.</param>
+    /// <param name="sheetCount">How many sheets the workbook has.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheetCount"/> is negative.</exception>
+    public ActiveSheetOutOfRangeException(int activeTab, int sheetCount)
+        : base(
+            Describe(activeTab, sheetCount),
+            "Drop --active-sheet, or name the sheet you want with --sheets.")
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(sheetCount);
+        ActiveTab = activeTab;
+        SheetCount = sheetCount;
+    }
+
+    /// <summary>The index the workbook states.</summary>
+    public int ActiveTab { get; }
+
+    /// <summary>How many sheets the workbook has.</summary>
+    public int SheetCount { get; }
+
+    private static string Describe(int activeTab, int sheetCount) =>
+        string.Format(
+            CultureInfo.InvariantCulture,
+            "--active-sheet prints the sheet this workbook's activeTab names, and it names sheet "
+            + "{0} of a workbook with {1} {2}",
+            activeTab.ToString(CultureInfo.InvariantCulture),
+            sheetCount.ToString(CultureInfo.InvariantCulture),
+            sheetCount == 1 ? "sheet" : "sheets");
+}
+
+/// <summary>
+/// FS-10 §2's <c>--range</c> carried a value this run cannot apply: one that is not FS-01 §4.6's
+/// reference-union grammar, or one whose sheet qualifier names no sheet of the workbook.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Two causes, one type</b>, because they are one thing to the user: a <c>--range</c> that cannot
+/// be applied. Which of the two it was is in the message, and the remedy differs with it.
+/// </para>
+/// <para>
+/// <b>Raised here although the grammar half is answerable from argv alone</b>, for
+/// <see cref="UnknownSheetException"/>'s reason: this pipeline is also FS-14's library path, whose
+/// callers hand over <c>ConvertOptions.Ranges</c> without going through a command line. The CLI
+/// refuses the grammar half earlier and more cheaply, with its own usage error; both go through one
+/// parser, so they cannot disagree about what the grammar admits.
+/// </para>
+/// </remarks>
+public sealed class PrintRangeRefusedException : ConversionRefusedException
+{
+    private PrintRangeRefusedException(string message, string remedy, string range)
+        : base(message, remedy)
+    {
+        Range = range;
+    }
+
+    /// <summary>The <c>--range</c> value as it was given.</summary>
+    public string Range { get; }
+
+    /// <summary>The refusal for a value that is not a reference union.</summary>
+    /// <param name="range">The value as it was given.</param>
+    /// <returns>The refusal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="range"/> is <see langword="null"/>.</exception>
+    public static PrintRangeRefusedException Unparseable(string range)
+    {
+        ArgumentNullException.ThrowIfNull(range);
+
+        return new PrintRangeRefusedException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "--range '{0}' is not a sheet-qualified reference",
+                range),
+            "Write it as <sheet>!<range>, for example 'Summary!A1:H40'. The sheet qualifier is "
+            + "required, single-quote it when the name has a space, and a $ is optional.",
+            range);
+    }
+
+    /// <summary>The refusal for a qualifier naming no sheet of the workbook.</summary>
+    /// <param name="range">The value as it was given.</param>
+    /// <param name="sheet">The qualifier that matched nothing.</param>
+    /// <returns>The refusal.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    public static PrintRangeRefusedException UnknownSheet(string range, string sheet)
+    {
+        ArgumentNullException.ThrowIfNull(range);
+        ArgumentNullException.ThrowIfNull(sheet);
+
+        return new PrintRangeRefusedException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "'{0}' (from --range '{1}') names no sheet in this workbook. Sheet names are "
+                + "matched exactly and are case-sensitive",
+                sheet,
+                range),
+            "Check the name against the workbook, then run the command again.",
+            range);
+    }
+}
+
+/// <summary>
+/// FS-10 §2's <c>--split-sheets</c> was asked for in a run whose other options it cannot compose
+/// with.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The three causes §2 names, each refused before a page is laid out: a destination that is not a
+/// directory (<c>-o -</c> names one stream, and a file name names one document, where a split run
+/// writes several), a <c>--pages</c> selection (<b>OPEN-25</b>: it selects within "the" document and
+/// a split run has no "the" document), and an input with no file name (~~OPEN-22~~: there is no
+/// <c>{stem}</c> for the per-sheet names to be built from, and the branch that invents no name is to
+/// refuse).
+/// </para>
+/// <para>
+/// The CLI refuses all three from argv, where the first two are knowable outright and the third is
+/// knowable as soon as the input is identified — so this type is what the FS-14 library path and a
+/// host that skipped those checks reach. One sentence each, and the exit code is the same 3.
+/// </para>
+/// </remarks>
+public sealed class SplitSheetsRefusedException : ConversionRefusedException
+{
+    private SplitSheetsRefusedException(string message, string remedy)
+        : base(message, remedy)
+    {
+    }
+
+    /// <summary>The refusal for a destination that is not a directory.</summary>
+    /// <returns>The refusal.</returns>
+    public static SplitSheetsRefusedException DestinationIsNotADirectory() =>
+        new(
+            "--split-sheets writes one document per selected sheet and this run's output names a "
+            + "single destination",
+            "Point -o at a directory that already exists; the documents are written into it.");
+
+    /// <summary>The refusal for a run that also selected pages.</summary>
+    /// <param name="pages">The <c>--pages</c> selection as it was given.</param>
+    /// <returns>The refusal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pages"/> is <see langword="null"/>.</exception>
+    public static SplitSheetsRefusedException WithPageSelection(string pages)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+
+        return new SplitSheetsRefusedException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "--split-sheets writes several documents and --pages '{0}' selects within one, and "
+                + "FS-10 §2 does not say which document its numbers would be of",
+                pages),
+            "Drop one of the two: --split-sheets for one document per sheet, or --pages for a page "
+            + "selection over the whole workbook.");
+    }
+
+    /// <summary>The refusal for an input with no file name.</summary>
+    /// <returns>The refusal.</returns>
+    public static SplitSheetsRefusedException StemUnavailable() =>
+        new(
+            "--split-sheets names each document after the input file's stem, and this run's input "
+            + "was read from a stream, which has no file name",
+            "Convert from a path instead, or drop --split-sheets.");
+
+    /// <summary>The refusal for a split run that also asked for the canonical IR.</summary>
+    /// <returns>The refusal.</returns>
+    /// <remarks>
+    /// FS-10 §2 gives <c>--emit-ir</c> one path and a split run has N display lists, so there is no
+    /// one document for it to describe. Writing one of them, or the undivided list none of the
+    /// documents was played from, would put a file on disk that describes something the run did not
+    /// write; writing nothing at all would drop a flag the user passed, which is the silence
+    /// FS-00 §3 R2 exists to prevent. Refusing is the third branch and the only one that states
+    /// what happened.
+    /// </remarks>
+    public static SplitSheetsRefusedException WithIrDestination() =>
+        new(
+            "--split-sheets writes one document per selected sheet and --emit-ir names one file, so "
+            + "there is no single display list for it to describe",
+            "Drop --emit-ir, or run the conversion again without --split-sheets to get the IR of "
+            + "the undivided document.");
+
+    /// <summary>The refusal for a raster split whose pattern names no document.</summary>
+    /// <param name="pattern">The <c>--png-pattern</c> value as it was given.</param>
+    /// <returns>The refusal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pattern"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The composition rule the other two arms do not need. FS-07 §10.4's <c>{page}</c> numbers the
+    /// pages of <em>a</em> document, and under <c>--split-sheets</c> there are several — so a pattern
+    /// carrying no <c>{stem}</c> expands to the same names for every one of them and each document
+    /// writes over the last. <c>{stem}</c> is what FS-10 §2 rebinds per document in this mode, which
+    /// makes it the token that keeps them apart; the default pattern already has it.
+    /// </remarks>
+    public static SplitSheetsRefusedException PngPatternNeedsStem(string pattern)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+
+        return new SplitSheetsRefusedException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "--split-sheets writes one document per sheet and --png-pattern '{0}' names the "
+                + "same files for every one of them, so each would be written over the last",
+                pattern),
+            $"Put '{PngNamePattern.StemToken}' in the pattern — it stands for each document's own "
+            + "name in this mode — or drop --split-sheets.");
+    }
 }

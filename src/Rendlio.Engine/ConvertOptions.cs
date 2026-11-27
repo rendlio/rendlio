@@ -104,7 +104,7 @@ public static class OutputFormatNames
 /// <para>
 /// An <c>init</c>-property record and never a positional one, per FS-14 §7 rule 3: adding a row is
 /// then a minor change and existing callers keep compiling. Record equality is <b>not</b> a
-/// comparison of these options — <see cref="Sheets"/> and <see cref="FontsDirs"/> compare by
+/// comparison of these options — <see cref="Sheets"/>, <see cref="Ranges"/> and <see cref="FontsDirs"/> compare by
 /// reference, the same trait <c>DocumentIr</c> documents (FS-08 §3) — so two option sets are
 /// compared through <see cref="CanonicalOptions.ToJson(ConvertOptions, Rendlio.Ooxml.ResourceLimits)"/>,
 /// which is the form defined for exactly that.
@@ -143,7 +143,83 @@ public sealed record ConvertOptions
     /// Sheet filter by name, exact and case-sensitive — <c>--sheets</c>. <see langword="null"/> is
     /// the default: every sheet with print content.
     /// </summary>
+    /// <remarks>
+    /// A name here selects its sheet whatever the workbook's <c>@state</c> says — FS-10 §2's ruling
+    /// on ~~OPEN-18(a)~~, written up where it is applied on <c>RenderOptions.Sheets</c>. The default
+    /// (<see langword="null"/>) still skips hidden sheets, which is FS-03 §4.3's "all visible
+    /// worksheets" and is also what Excel's own whole-workbook export does. The list never orders
+    /// (OPEN-18(b)), and it may not be combined with <see cref="ActiveSheet"/> (OPEN-24).
+    /// </remarks>
     public IReadOnlyList<string>? Sheets { get; init; }
+
+    /// <summary>
+    /// Whether the run prints only the workbook's active sheet — <c>--active-sheet</c>, default off.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The flag, not the index: which sheet it selects is
+    /// <c>WorkbookModel.ActiveTab</c>'s and is not knowable until PARSE has read the workbook, so
+    /// this record carries what the command line asked for and the pipeline resolves it. That is
+    /// the same division <see cref="Title"/> makes for a different reason, and the reason FS-10
+    /// §7.1 can echo this row as a boolean.
+    /// </para>
+    /// <para>
+    /// <b>Which Excel default this mirrors.</b> Excel's Save-as-PDF dialog opens on "Active
+    /// sheet(s)"; <c>Workbook.ExportAsFixedFormat</c>, which FS-13 §2.2's oracle rig drives, exports
+    /// the whole workbook's visible sheets. Both are Excel defaults. This flag is the first;
+    /// <see cref="Sheets"/> being <see langword="null"/> is the second, and the two are never
+    /// conflated.
+    /// </para>
+    /// <para>
+    /// Refused together with <see cref="Sheets"/> (FS-10 §2, <b>OPEN-24</b>): two selections, and no
+    /// section says which wins.
+    /// </para>
+    /// </remarks>
+    public bool ActiveSheet { get; init; }
+
+    /// <summary>
+    /// Per-sheet print-area overrides — <c>--range</c>, repeatable. Each entry is one FS-01 §4.6
+    /// reference union as the command line wrote it, e.g. <c>Summary!A1:H40</c>. Empty by default.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The text and not the parsed rectangles.</b> FS-10 §7.1 echoes this row as the strings the
+    /// command line carried, so holding the text is what makes the echo an echo rather than a
+    /// re-rendering — and it is what lets FS-14's library callers state an override without a
+    /// reference to the parse module. The pipeline parses each entry through the one implementation
+    /// of §4.6's grammar (<c>DefinedNameGrammar.TryParse</c>) and refuses what does not match, so
+    /// there is one grammar and not two.
+    /// </para>
+    /// <para>
+    /// <b>Order is read, so this row is not a set.</b> FS-03 §4.1 paginates a union's members "in
+    /// the order listed", so two entries for one sheet are that sheet's areas in the order they
+    /// were typed. That is why FS-10 §7.1 echoes it as given where <c>--pages</c> beside it is
+    /// re-rendered from its set: re-rendering a value whose order is read would have to preserve
+    /// exactly what it was re-rendering away.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<string> Ranges { get; init; } = [];
+
+    /// <summary>
+    /// Whether the run writes one document per selected sheet instead of one for the workbook —
+    /// <c>--split-sheets</c>, default off (FS-10 §2).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A shape rather than a selection: it changes how many documents the selection is emitted as,
+    /// and never which sheets are in it. <c>-o</c> then names the directory they are written into,
+    /// which is FS-10 <b>OPEN-21</b>'s fallback for <c>--format png</c> reaching the PDF family for
+    /// the length of this flag, and the whole set is promoted by one commit or by none
+    /// (FS-12 §10 item 2).
+    /// </para>
+    /// <para>
+    /// Refused with <c>-o -</c> (one stream cannot carry several documents), with
+    /// <see cref="Pages"/> (<b>OPEN-25</b>: a selection within "the" document, and there is no
+    /// "the" document) and with a piped input (~~OPEN-22~~: no file name for the <c>{stem}</c> each
+    /// document is named from).
+    /// </para>
+    /// </remarks>
+    public bool SplitSheets { get; init; }
 
     /// <summary>Raster resolution for PNG — <c>--dpi</c>, default <see cref="DefaultDpi"/>.</summary>
     /// <remarks>

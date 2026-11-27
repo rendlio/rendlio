@@ -116,14 +116,19 @@ internal static class PrintRegions
     /// to evaluate.
     /// </param>
     /// <param name="report">The accumulator, written to at the moment each decision is made.</param>
+    /// <param name="printRanges">
+    /// FS-10 §2's <c>--range</c> for the run, already parsed (<c>RenderOptions.PrintRanges</c>).
+    /// <see langword="null"/> or empty is a run that passed none.
+    /// </param>
     /// <returns>The sheet's print rectangles, or <see cref="SheetPrintRegions.None"/>.</returns>
-    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">Any non-optional argument is <see langword="null"/>.</exception>
     internal static SheetPrintRegions For(
         Sheet sheet,
         IReadOnlyList<DefinedName> definedNames,
         StyleTable styles,
         IConditionalFormatFacets facets,
-        ReportBuilder report)
+        ReportBuilder report,
+        IReadOnlyList<NameArea>? printRanges = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -151,6 +156,24 @@ internal static class PrintRegions
             // No W3021 either: its template is §4.2's claim about a worksheet's contents, not about
             // a sheet that has no cells to have.
             return SheetPrintRegions.None;
+        }
+
+        if (Overrides(printRanges, sheet) is { Count: > 0 } overridden)
+        {
+            // §4.1's first bullet as FS-10 §2's --range amends it: the flag REPLACES this sheet's
+            // print area for the run. The stored _xlnm.Print_Area is not read at all — not unioned
+            // with the override, and not consulted when the override covers nothing — which is the
+            // only reading under which the flag can print a region the file's own area excludes.
+            //
+            // So W3006 cannot fire for an overridden sheet either, and that is right rather than an
+            // omission: the warning says "print area '{0}' invalid; used range substituted", and no
+            // used range was substituted here. A sheet whose stored area is unreadable and whose
+            // override is fine printed exactly what was asked for, and had nothing approximated.
+            //
+            // Through ExplicitAreas, so the override goes through the same clamp, the same
+            // no-trimming rule and the same F-LAY-print-area `rendered` occurrence per rectangle as
+            // a stored area does — one implementation of §4.1, reached by two routes.
+            return ExplicitAreas(sheet, overridden, report);
         }
 
         var names = PrintNames.For(definedNames, sheet.Index);
@@ -184,6 +207,48 @@ internal static class PrintRegions
         }
 
         return UsedRange(sheet, styles, facets, report);
+    }
+
+    /// <summary>
+    /// The <c>--range</c> entries that name this sheet, in the order the command line wrote them.
+    /// </summary>
+    /// <param name="printRanges">The run's overrides, or <see langword="null"/> when it passed none.</param>
+    /// <param name="sheet">The sheet being decided.</param>
+    /// <returns>Its overrides, or an empty list.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b><see cref="NameArea.Sheet"/> is the selector here, and FS-03 <b>OPEN-21</b> does not reach
+    /// this list.</b> That row is about a <em>stored</em> <c>_xlnm.Print_Area</c>, which is already
+    /// bound to its sheet by <c>@localSheetId</c> — so its qualifier is redundant and is ignored. A
+    /// <c>--range</c> entry has no other binding at all: the qualifier is the whole of what says
+    /// which sheet it is for, and ignoring it would apply every override to every sheet.
+    /// </para>
+    /// <para>
+    /// Matched ordinally, which is FS-10 §2's "exact, case-sensitive" for <c>--sheets</c> applied to
+    /// the flag beside it — one matching rule for the two places a command line names a sheet. An
+    /// entry naming no sheet of the workbook never reaches here: FS-10 §2 refuses that run with
+    /// exit 3 before LAYOUT, so a name that matches nothing here would be a host that skipped the
+    /// check, and the sheet then paginates over its own print area rather than over an invented
+    /// rectangle.
+    /// </para>
+    /// </remarks>
+    private static List<NameArea> Overrides(IReadOnlyList<NameArea>? printRanges, Sheet sheet)
+    {
+        if (printRanges is null || printRanges.Count == 0)
+        {
+            return [];
+        }
+
+        List<NameArea> mine = [];
+        foreach (NameArea range in printRanges)
+        {
+            if (string.Equals(range.Sheet, sheet.Name, StringComparison.Ordinal))
+            {
+                mine.Add(range);
+            }
+        }
+
+        return mine;
     }
 
     /// <summary>

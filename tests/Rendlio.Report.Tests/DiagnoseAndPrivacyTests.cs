@@ -58,6 +58,7 @@ public sealed class DiagnoseAndPrivacyTests
         { "feature-detail", true, "features[].detail — static text the FS module wrote, never a value" },
         { "warning-arg", true, "warnings[].message — a template argument, e.g. a font family" },
         { "option-value", true, "options — the canonicalized echo of the caller's own flags" },
+        { "sheet-output", true, "sheets[].output — the file name a --split-sheets run wrote that sheet as, which is built from the caller's own input stem and the workbook's own sheet name" },
     };
 
     [Theory]
@@ -70,7 +71,10 @@ public sealed class DiagnoseAndPrivacyTests
         const string Sentinel = "ACME-CONFIDENTIAL-4711";
 
         ReportBuilder builder = ReportFactory.Builder();
-        builder.AddSheet(new SheetEntry(Text(channel, "sheet-name", Sentinel, "Summary"), 0, Printed: true));
+        builder.AddSheet(new SheetEntry(Text(channel, "sheet-name", Sentinel, "Summary"), 0, Printed: true)
+        {
+            Output = Text(channel, "sheet-output", Sentinel, "invoice-00-Summary.pdf"),
+        });
         builder.Add(
             Features.F_CHT_Stacked,
             FeatureStatus.Unsupported,
@@ -148,6 +152,7 @@ public sealed class DiagnoseAndPrivacyTests
             "ReportWarning.Code",
             "ReportWarning.Message",
             "SheetEntry.Name",
+            "SheetEntry.Output",
         ]);
     }
 

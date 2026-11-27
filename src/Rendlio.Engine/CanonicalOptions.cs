@@ -41,6 +41,9 @@ namespace Rendlio.Engine;
 /// </remarks>
 public static class CanonicalOptions
 {
+    /// <summary><c>--active-sheet</c>.</summary>
+    public const string ActiveSheetKey = "activeSheet";
+
     /// <summary><c>--culture</c> / <c>RENDLIO_CULTURE</c>: the resolved BCP-47 tag.</summary>
     public const string CultureKey = "culture";
 
@@ -68,6 +71,9 @@ public static class CanonicalOptions
     /// <summary><c>--png-pattern</c>.</summary>
     public const string PngPatternKey = "pngPattern";
 
+    /// <summary><c>--range</c>, repeatable — the occurrences as typed, in the order typed.</summary>
+    public const string RangesKey = "ranges";
+
     /// <summary><c>--recalculate</c> / <c>RENDLIO_RECALCULATE</c>.</summary>
     public const string RecalculateKey = "recalculate";
 
@@ -79,6 +85,9 @@ public static class CanonicalOptions
 
     /// <summary><c>--sheets</c>.</summary>
     public const string SheetsKey = "sheets";
+
+    /// <summary><c>--split-sheets</c>.</summary>
+    public const string SplitSheetsKey = "splitSheets";
 
     /// <summary><c>--timeout</c> / <c>RENDLIO_TIMEOUT</c>, in whole seconds.</summary>
     public const string TimeoutSecondsKey = "timeoutSeconds";
@@ -101,6 +110,7 @@ public static class CanonicalOptions
     /// </remarks>
     public static IReadOnlyList<string> Keys { get; } =
     [
+        ActiveSheetKey,
         CultureKey,
         DeterministicKey,
         DpiKey,
@@ -110,10 +120,12 @@ public static class CanonicalOptions
         MaxMemoryBytesKey,
         PagesKey,
         PngPatternKey,
+        RangesKey,
         RecalculateKey,
         ReferenceDateKey,
         SandboxKey,
         SheetsKey,
+        SplitSheetsKey,
         TimeoutSecondsKey,
         TitleKey,
         UseSystemFontsKey,
@@ -160,6 +172,7 @@ public static class CanonicalOptions
         // and not of this initialiser.
         return new JsonObject
         {
+            [ActiveSheetKey] = options.ActiveSheet,
             [CultureKey] = options.Culture,
             [DeterministicKey] = options.Deterministic,
             [DpiKey] = options.Dpi,
@@ -169,12 +182,19 @@ public static class CanonicalOptions
             [MaxMemoryBytesKey] = limits.MaxMemoryBytes,
             [PagesKey] = options.Pages,
             [PngPatternKey] = options.PngPattern,
+
+            // As typed and in the order typed, which is the one row of this form that is not
+            // re-rendered from what it denotes. FS-03 §4.1 paginates a union's members in the order
+            // listed, so the order IS the value here — where --pages' order is not, which is why
+            // that row alone is re-rendered from its set.
+            [RangesKey] = Strings(options.Ranges),
             [RecalculateKey] = options.Recalculate.ToToken(),
             [ReferenceDateKey] = options.ReferenceDate?.ToString(
                 RendlioBuild.ReleaseDateFormat,
                 CultureInfo.InvariantCulture),
             [SandboxKey] = options.Sandbox,
             [SheetsKey] = options.Sheets is null ? null : Strings(options.Sheets),
+            [SplitSheetsKey] = options.SplitSheets,
 
             // Through the registry's own accessor rather than a second TimeSpan-to-seconds
             // conversion: FS-12 §5's row is whole seconds, and one converter cannot disagree
