@@ -124,6 +124,38 @@ public sealed partial class ApiImageTests
     }
 
     [Fact]
+    public void Given_the_only_build_of_this_image_runs_after_the_merge_When_each_copied_path_is_looked_up_Then_the_repository_holds_it()
+    {
+        // The two facts below read the ignore file and the `paths:` filter against the SAME strings
+        // this Dockerfile spells, so they agree with it about a path the repository does not have:
+        // rename a copied directory and update the Dockerfile and the ignore file from each other
+        // rather than from the tree, and every assertion in this class still passes. Measured, on
+        // this file and this class — the tree is the third party none of them consult.
+        //
+        // What that costs is set by WHERE the build runs. apps-publish.yml is triggered by a push
+        // to main, so nothing builds this image before the merge: the first run of `docker build`
+        // is the one on main, and it stops at the COPY with
+        // `failed to compute cache key: "/<path>": not found` — measured, exit 1. A red main and no
+        // published image, from an edit every pre-merge gate called clean.
+        string[] sources = [.. ContextCopies(LaneFiles.ReadText(LaneFiles.DockerfileRelativePath))];
+
+        // Self-check, and a lower bound rather than a count: this image copies the root MSBuild
+        // files, the lane's .editorconfig and two project trees, so a reader that found fewer than
+        // a handful has stopped reading COPY rather than found a smaller Dockerfile.
+        sources.Length.ShouldBeGreaterThan(3, string.Join(" | ", sources));
+
+        foreach (string source in sources)
+        {
+            string absolute = LaneFiles.RepoAbsolute(source);
+
+            (File.Exists(absolute) || Directory.Exists(absolute)).ShouldBeTrue(
+                $"the build stage copies '{source}', which is neither a file nor a directory in "
+                + "this repository, so `docker build` stops on that COPY. Nothing builds this "
+                + "image before a merge, so the run that finds out is the one on main.");
+        }
+    }
+
+    [Fact]
     public void Given_the_context_is_the_repository_root_When_the_ignore_file_is_read_Then_it_admits_everything_the_image_copies()
     {
         // Dockerfile.dockerignore is an ALLOW-LIST: everything, then the paths the build copies

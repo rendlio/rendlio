@@ -183,6 +183,31 @@ public sealed partial class JobImagePublishTests
     }
 
     [Fact]
+    public void Given_the_only_build_of_this_image_runs_after_the_merge_When_each_copied_path_is_looked_up_Then_the_repository_holds_it()
+    {
+        // The twin of the fact this class's sibling in the API lane carries, and for the same
+        // reason: the two facts below read the ignore file and the `paths:` filter against the SAME
+        // strings the Dockerfile spells, so all three agree with each other about a path the
+        // repository does not have. Here the string is one ARG default — change it and the ignore
+        // row together, the way a project rename does, and this class stays green. Measured.
+        //
+        // It became a live property at RE-1140. Before it, nothing built this image in CI at all;
+        // now apps-publish.yml builds it on a push to main, so the first `docker build` to meet a
+        // stale path is the one on main, and it stops at the COPY.
+        string[] sources = ContextCopies();
+
+        foreach (string source in sources)
+        {
+            string absolute = JobFiles.RepoAbsolute(source);
+
+            (File.Exists(absolute) || Directory.Exists(absolute)).ShouldBeTrue(
+                $"the build stage copies '{source}', which is neither a file nor a directory in "
+                + "this repository, so `docker build` stops on that COPY. Nothing builds this "
+                + "image before a merge, so the run that finds out is the one on main.");
+        }
+    }
+
+    [Fact]
     public void Given_the_context_is_the_repository_root_When_the_ignore_file_is_read_Then_it_admits_everything_the_image_copies()
     {
         // Dockerfile.dockerignore is an ALLOW-LIST: everything, then the paths the build copies back
