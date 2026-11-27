@@ -95,15 +95,32 @@ each catches something the other does not —
 whole code space, and spot-checks every case named above against the character names the UCD gives
 them. A mistyped digit in the table moves one of the four numbers.
 
-## Why every right-to-left glyph is a placeholder
+## Why the Hebrew draws and the Arabic does not
 
-FS-06 §2 bundles Carlito and Caladea. Neither `cmap` carries a single Hebrew or Arabic code point,
-so §6.4's fallback chain runs out, §6.7 counts the characters, and the golden's Hebrew and Arabic
-glyph ids are all `0` — the last-resort `.notdef`. That is the honest current state, and the
-fixture's suite asserts it rather than working around it: the report has to say **both** things at
-once, that the text reads right to left and that it could not be drawn.
+Until ADR-018 neither bundled family's `cmap` carried a single code point of either script, so
+§6.4's fallback chain ran out for all of it, §6.7 counted every character, and the golden's Hebrew
+and Arabic glyph ids were all `0` — the last-resort `.notdef`.
 
-It does mean this fixture cannot pin glyph *order*, because one `.notdef` reads like another.
+FS-06 §2 bundles **Liberation Sans** now, which covers Hebrew and does not cover Arabic, so this one
+workbook exercises the chain both ways: cell `A1` hops its range to Liberation Sans and draws real
+glyphs, cell `A2` hops nowhere and draws four placeholders, and the mixed cell `A3` loses exactly its
+Arabic half — eight missing glyphs became four. The suite asserts the counts per cell, because a
+change that disabled the chain would give eight again and one that wrongly reported the Arabic as
+drawn would give zero.
+
+**None of that is right-to-left support, and the report does not claim it is.** All three cells still
+raise W5005 and still record `F-TXT-rtl` `unsupported`: whether a face was found is §6.4's question
+and whether the reading order was honoured is §6.3's, and only the first one's answer moved. Drawing
+a Hebrew glyph in logical order with `dir = ltr` is what §6.3's M1 rule says to do — the placeholders
+were an artefact of the bundle, never a decision.
+
+The hop reports as any other does: one `fallback` substitution row naming Carlito → Liberation Sans
+and one W5003, and **no** `fonts.missing[]` entry — Carlito was resolved at step 3, so naming it
+missing would tell the user to install a font this engine bundles.
+
+It does still mean this fixture cannot pin glyph *order*, and the reason moved rather than went away:
+it is no longer that one `.notdef` reads like another, it is that pinning order against a vendored
+face would make the claim depend on that face's glyph ids, which a re-vendoring moves.
 `BidiDetectionTests.Right_to_left_glyphs_are_emitted_in_logical_order` carries that claim instead,
 over a face written for it — six Hebrew letters on six distinct glyph ids, shaped forwards and then
 backwards, so a pipeline that reordered by bidi level would answer both the same way. No face ships

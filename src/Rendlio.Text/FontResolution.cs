@@ -44,7 +44,7 @@ public enum FontSource
     /// </summary>
     System,
 
-    /// <summary>Step 3 — one of the eight faces in <see cref="BundledFonts"/> (FS-06 §2).</summary>
+    /// <summary>Step 3 — one of the twenty-six faces in <see cref="BundledFonts"/> (FS-06 §2).</summary>
     Bundled,
 
     /// <summary>
@@ -56,6 +56,14 @@ public enum FontSource
 
     /// <summary>Step 5 — the per-script fallback chain of FS-06 §6 step 5. Reason <c>fallback</c>.</summary>
     ScriptFallback,
+
+    /// <summary>
+    /// Step 5b — FS-06 §1's family-class fallback: a family with no §3 row and no face is sorted
+    /// into serif, monospace or sans and answered with the bundled face of that kind. Reason
+    /// <c>fallback</c>, W5003, and the family in <c>fonts.missing[]</c> — it substitutes nothing,
+    /// it falls back to something of the right shape.
+    /// </summary>
+    FamilyClass,
 
     /// <summary>
     /// Step 6 — bundled Carlito Regular, the end of the chain. Reason <c>fallback</c>; characters

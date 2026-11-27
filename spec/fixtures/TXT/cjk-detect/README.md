@@ -69,9 +69,10 @@ is ~35 MB per weight — the reason §10 gives for bundling no CJK font at all. 
 under 200 KB (`docs/DEVELOPMENT.md` §6), so vendoring it is out; and vendoring a *subset* of it
 would put a derived font in the tree whose licence and derivation a reader then has to check rather
 than read, for a file whose only job is to answer one family request with ten glyphs. Patching a
-bundled face is further out still: Carlito and Caladea ship under the SIL OFL with their names
+bundled face is further out still: every bundled family ships under the SIL OFL with its name
 *reserved*, and a modified copy beside the pristine vendored set would turn
-`src/Rendlio.Text/Assets/manifest.json`'s provenance into something to verify.
+`src/Rendlio.Text/Assets/manifest.json`'s provenance into something to verify. ADR-018's five new
+families change none of that — and none of them carries a CJK code point either.
 
 **This constrains the fixture, never the product.** "No CJK font is bundled" (FS-06 §10) binds what
 ships. This face is **test data standing in for the documented Noto guidance**, and it lives under

@@ -15,12 +15,13 @@ namespace Rendlio.Text;
 /// instance would leak one workbook's ids and warnings into the next.
 /// </para>
 /// <para>
-/// <b>The six steps, first hit wins.</b> Steps 1 (fonts directory), 2 (system fonts), 3 (bundled),
+/// <b>The steps, first hit wins.</b> Steps 1 (fonts directory), 2 (system fonts), 3 (bundled),
 /// 4 (the FS-06 §3 metric-substitution table, behind <see cref="IMetricSubstitutionTable"/> and
-/// defaulting to <see cref="MetricSubstitutionTable"/>'s six rows) and 6 (last resort) are here in
-/// full. Step 5, the per-script fallback chain, is <see cref="ResolveScriptFallback"/> and is
-/// reached only from the shaping pipeline's re-resolution of an uncovered cluster range (FS-06 §6
-/// step 4), never from <see cref="Resolve"/>.
+/// defaulting to <see cref="MetricSubstitutionTable"/>'s eleven rows), 5b (the family-class
+/// fallback, behind <see cref="IFamilyClassTable"/>) and 6 (last resort) are here in full. Step 5,
+/// the per-script fallback chain, is <see cref="ResolveScriptFallback"/> and is reached only from
+/// the shaping pipeline's re-resolution of an uncovered cluster range (FS-06 §6 step 4), never from
+/// <see cref="Resolve"/>.
 /// </para>
 /// <para>
 /// <b>Determinism.</b> Every source is walked in a stated order — FS-06 §1 step 1's
@@ -466,7 +467,9 @@ public sealed class FontResolver
     /// <see cref="FontSource.UserDir"/>, <see cref="FontSource.System"/>,
     /// <see cref="FontSource.Bundled"/> and <see cref="FontSource.MetricSubstitute"/>. A step-4
     /// resolution is deliberately on that side — §3's metric-substitution table finds a face, and
-    /// §1 names steps 5 and 6 and not it.
+    /// §1 names steps 5, 5b and 6 and not it. <see cref="FontSource.FamilyClass"/> is on the other
+    /// side with them: step 5b answers a family nothing carried, which is exactly what
+    /// <c>fonts.missing[]</c> is a list of.
     /// </para>
     /// <para>
     /// Both spellings of the key are probed because <see cref="Resolve"/> memoises under the key it
@@ -478,7 +481,7 @@ public sealed class FontResolver
     /// </remarks>
     private bool ResolvedBeforeStepFive(FontKey key, FontKey trimmed) =>
         (Memoised(key) ?? Memoised(trimmed)) is { } primary
-        && primary.Source is not (FontSource.ScriptFallback or FontSource.LastResort);
+        && primary.Source is not (FontSource.ScriptFallback or FontSource.FamilyClass or FontSource.LastResort);
 
     private ResolvedFont? Memoised(FontKey key) =>
         _memo.TryGetValue(key, out ResolvedFont? resolved) ? resolved : null;
@@ -641,25 +644,31 @@ public sealed class FontResolver
 
         // Step 4 — the FS-06 §3 table, whose substitute is then matched through the bundled set by
         // the same family and style rules as any other request. "The same rules" includes the
-        // style-preference order, so a substitute family missing the requested style would report
-        // its W5009 and its F-TXT-synthetic-style entry against the substitute's name and not the
-        // requested one — "Style bold of 'Carlito' not available", with the Calibri → Carlito row
-        // in fonts.substitutions[] beside it. Unreachable while §2's eight faces cover all four
-        // styles of both bundled families, which is every family §3's six rows point at.
+        // style-preference order, and §2's bundled set now makes that reachable: Selawik ships an
+        // upright weight pair and no italic, so an italic Segoe UI request takes Selawik Regular
+        // and reports its W5009 and its F-TXT-synthetic-style entry against the substitute's name
+        // and not the requested one — "Style italic of 'Selawik' not available", with the
+        // Segoe UI → Selawik row in fonts.substitutions[] beside it.
         if (_options.MetricSubstitutions.Map(key.Family) is { } substitution)
         {
-            var substituteKey = new FontKey(substitution.UsedFamily, key.Bold, key.Italic);
+            // FS-06 §3's "at the nearest weight" column. Two rows set it — Arial Black and
+            // Segoe UI Semibold, both heavier named weights of a family the table already maps —
+            // and it moves the style the substitute is matched at, never the family.
+            var substituteKey = new FontKey(
+                substitution.UsedFamily,
+                key.Bold || substitution.SubstituteAtBold,
+                key.Italic);
             if (Select(BundledFaces(), substituteKey, location, StepRules.Bundled) is { } substitute)
             {
                 ReportSubstitution(key, substitution.UsedFamily, substitution.Reason, location, missing: false);
 
-                // FS-06 §3's own registry id, beside §1's. `approximated` for all six rows,
-                // including the two metric-compatible ones, because that is what §3's "Compat
-                // status of affected text" column says for every row — and it agrees with FS-09
-                // §3's definition, since the text IS rendered and the deviation (a different set
-                // of outlines from the family the workbook named) is documented. Recorded here
-                // rather than inside ReportSubstitution because that method also serves step 6,
-                // where §3's table decided nothing.
+                // FS-06 §3's own registry id, beside §1's. `approximated` for every row, including
+                // the metric-compatible ones, because that is what §3's "Compat status of affected
+                // text" column says for every row — and it agrees with FS-09 §3's definition, since
+                // the text IS rendered and the deviation (a different set of outlines from the
+                // family the workbook named) is documented. Recorded here rather than inside
+                // ReportSubstitution because that method also serves steps 5b and 6, where §3's
+                // table decided nothing.
                 _report.Add(
                     Features.F_TXT_MetricSubst,
                     FeatureStatus.Approximated,
@@ -677,7 +686,94 @@ public sealed class FontResolver
 
         // Step 5 is the per-script fallback chain and is reached only by the shaping pipeline's
         // re-resolution of an uncovered cluster range (FS-06 §6 step 4), never from here.
+
+        // Step 5b — the family-class fallback. Everything the four steps above declined lands
+        // here, so this is where a request for a family nobody bundles is answered, and what it is
+        // answered with is a face of the same KIND rather than the sans face by default. It is a
+        // fallback and reports as one: reason `fallback`, W5003, and the family appended to
+        // fonts.missing[] — the requested family really is not available and the user's remedy
+        // really is to supply it through --fonts-dir.
+        FontKey classKey = FamilyClassKey(key);
+        if (Select(BundledFaces(), classKey, location, StepRules.Bundled) is { } classified)
+        {
+            ReportSubstitution(key, classKey.Family, FontSubstitutionReason.Fallback, location, missing: true);
+
+            return Create(
+                key,
+                classified,
+                FontSource.FamilyClass,
+                classKey.Family,
+                FontSubstitutionReason.Fallback.ToToken());
+        }
+
+        // Step 6 — the last resort, reached from here only when step 5b's target family is absent
+        // from the bundled set, which is a build that dropped an EmbeddedResource rather than a
+        // workbook this engine cannot answer.
         return LastResort(key, location);
+    }
+
+    /// <summary>
+    /// FS-06 §1 step 5b's classification, as the request it produces: the bundled family of the
+    /// requested family's class, at the requested style.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The face's own <c>OS/2</c> fields are read first and the name table second, because a face
+    /// carrying the requested family describes it better than any list of names can. That case is
+    /// reachable through exactly one door — FS-06 §1's fsType gate refused every face of a family
+    /// the scanned steps did carry — and those faces were opened, matched and rejected by this
+    /// conversion's own sources, so reading two more fields off them adds no input to the answer.
+    /// </para>
+    /// <para>
+    /// <b>Nothing here consults a source the options declined.</b> <see cref="UserDirectoryFaces"/>
+    /// and <see cref="SystemFaces"/> are the same memoised scans steps 1 and 2 walked, behind the
+    /// same sandbox and opt-in gates, so a family present on the machine but not admitted to this
+    /// conversion classifies exactly as it would on a machine that never had it (FS-00 §3 R4).
+    /// </para>
+    /// </remarks>
+    private FontKey FamilyClassKey(FontKey key)
+    {
+        FontFamilyClass? fromFace = null;
+        foreach (FontCandidate face in ClassifiableFaces())
+        {
+            if (face.MatchesFamily(key.Family) && FamilyClassTable.ClassOf(face.Flags) is { } declared)
+            {
+                fromFace = declared;
+                break;
+            }
+        }
+
+        FontFamilyClass resolved =
+            fromFace ?? _options.FamilyClasses.Classify(key.Family) ?? FontFamilyClass.Sans;
+
+        return new FontKey(FamilyClassTable.TargetFamily(resolved), key.Bold, key.Italic);
+    }
+
+    /// <summary>
+    /// The faces step 5b may read a class off: the scanned steps' own, in the scanned steps' own
+    /// order, and only the ones this conversion was allowed to look at.
+    /// </summary>
+    private IEnumerable<FontCandidate> ClassifiableFaces()
+    {
+        if (_options.Sandbox.AllowsUserFontDirectories)
+        {
+            foreach (FontCandidate face in UserDirectoryFaces())
+            {
+                yield return face;
+            }
+        }
+
+        if (_options.UseSystemFonts && _options.Sandbox.AllowsSystemFonts)
+        {
+            foreach (FontCandidate face in SystemFaces())
+            {
+                yield return face;
+            }
+        }
+
+        // The bundled set is deliberately not walked. A bundled face carrying the requested family
+        // would have answered at step 3, so nothing here could ever match it; walking it would be
+        // a loop that cannot find anything.
     }
 
     private ResolvedFont LastResort(FontKey key, ReportLocation location)

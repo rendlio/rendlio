@@ -35,8 +35,8 @@ things: the family it names, and
   the editable (`0x0008`) permission beside it. That is the value FS-06 §1's gate names, and the
   only reason this face is not used.
 
-**No bundled face was patched to produce it.** Carlito and Caladea ship under the SIL OFL with their
-names *reserved*; a modified copy of either sitting beside the pristine vendored set would turn
+**No bundled face was patched to produce it.** Every bundled family ships under the SIL OFL with its
+name *reserved*; a modified copy of any of them sitting beside the pristine vendored set would turn
 `src/Rendlio.Text/Assets/manifest.json`'s provenance into something a reader has to check rather
 than read. Nothing here is derived from them.
 

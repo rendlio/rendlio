@@ -196,6 +196,6 @@ public sealed class FontInventoryTests
             }
         }
 
-        MetricSubstitutionTable.Published.Count.ShouldBe(6, "FS-06 §3 publishes six rows.");
+        MetricSubstitutionTable.Published.Count.ShouldBe(11, "FS-06 §3 publishes eleven rows.");
     }
 }

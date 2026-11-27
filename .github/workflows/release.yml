@@ -244,7 +244,8 @@ jobs:
       - name: Verify every archive carries its licence texts
         run: |
           required="LICENSE.txt NOTICE"
-          for text in Caladea-OFL Carlito-OFL CompactIccProfiles-CC0 \
+          for text in Caladea-OFL Carlito-OFL CompactIccProfiles-CC0 Gelasio-OFL \
+                      Liberation-OFL Selawik-OFL \
                       SkiaSharp-HarfBuzzSharp-LICENSE SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES; do
             required="$required licenses/$text.txt"
           done
@@ -368,7 +369,8 @@ jobs:
       - name: Refuse a product image that carries no licence texts
         run: |
           required="LICENSE.txt NOTICE"
-          for text in Caladea-OFL Carlito-OFL CompactIccProfiles-CC0 \
+          for text in Caladea-OFL Carlito-OFL CompactIccProfiles-CC0 Gelasio-OFL \
+                      Liberation-OFL Selawik-OFL \
                       SkiaSharp-HarfBuzzSharp-LICENSE SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES; do
             required="$required licenses/$text.txt"
           done

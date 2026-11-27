@@ -3,7 +3,7 @@ using Rendlio.Report;
 namespace Rendlio.Text.Tests;
 
 /// <summary>
-/// FS-06 §3's table as one conversion meets it: all seven spellings through one resolver, the
+/// FS-06 §3's table as one conversion meets it: all twelve spellings through one resolver, the
 /// cadence FS-06 §1's reporting contract asks of them, and the faces they end at.
 /// </summary>
 /// <remarks>
@@ -13,23 +13,38 @@ namespace Rendlio.Text.Tests;
 /// the other half, and a workbook does not get a resolver per cell: the questions that exist only
 /// once the seven spellings share one warning ledger, one memo and one font-id table are asked
 /// here — whether a row shadows another's warning, whether the substitution list stays one row per
-/// requested spelling, and how many faces a conversion naming all seven actually embeds.
+/// requested spelling, and how many faces a conversion naming all twelve actually embeds.
 /// </para>
 /// <para>
-/// Nothing here is a second reading of §3. Every expectation is the FS's own — §3's six rows and
-/// §1's "once per (requested family, reason) pair per conversion" — composed.
+/// Nothing here is a second reading of §3. Every expectation is the FS's own — §3's eleven rows
+/// and §1's "once per (requested family, reason) pair per conversion" — composed.
 /// </para>
 /// </remarks>
 public sealed class MetricSubstitutionCadenceTests
 {
-    /// <summary>FS-06 §2's sans-serif bundled family; five of §3's seven spellings point at it.</summary>
+    /// <summary>FS-06 §2's Calibri metric substitute; three of §3's spellings point at it.</summary>
     private const string Carlito = "Carlito";
 
-    /// <summary>FS-06 §2's serif bundled family; the other two point at it.</summary>
+    /// <summary>FS-06 §2's Cambria metric substitute; one spelling points at it.</summary>
     private const string Caladea = "Caladea";
 
+    /// <summary>FS-06 §2's Arial metric substitute; three spellings point at it.</summary>
+    private const string LiberationSans = "Liberation Sans";
+
+    /// <summary>FS-06 §2's Times metric substitute.</summary>
+    private const string LiberationSerif = "Liberation Serif";
+
+    /// <summary>FS-06 §2's Courier New metric substitute.</summary>
+    private const string LiberationMono = "Liberation Mono";
+
+    /// <summary>FS-06 §2's Segoe UI metric substitute; two spellings point at it.</summary>
+    private const string Selawik = "Selawik";
+
+    /// <summary>FS-06 §2's Georgia metric substitute.</summary>
+    private const string Gelasio = "Gelasio";
+
     /// <summary>
-    /// FS-06 §3's seven spellings, in the order the FS prints their rows.
+    /// FS-06 §3's twelve spellings, in the order the FS prints their rows.
     /// </summary>
     /// <remarks>
     /// Written out rather than flattened from <see cref="MetricSubstitutionTable.Rows"/>: the
@@ -44,7 +59,12 @@ public sealed class MetricSubstitutionCadenceTests
         "Aptos Narrow",
         "Arial",
         "Helvetica",
+        "Arial Black",
         "Times New Roman",
+        "Courier New",
+        "Segoe UI",
+        "Segoe UI Semibold",
+        "Georgia",
     ];
 
     /// <summary>Three spellings of one §3 family, in the order the cadence case requests them.</summary>
@@ -60,24 +80,31 @@ public sealed class MetricSubstitutionCadenceTests
             run.Resolve(requested).Source.ShouldBe(FontSource.MetricSubstitute, requested);
         }
 
-        // Seven requested families, seven substitution rows: FS-06 §1 owes one per resolution whose
-        // used family differs, and these seven do not fold into each other because their requested
-        // spellings differ. Ordered by requested family, ordinal — the report's own rule.
+        // Twelve requested families, twelve substitution rows: FS-06 §1 owes one per resolution
+        // whose used family differs, and these twelve do not fold into each other because their
+        // requested spellings differ. Ordered by requested family, ordinal — the report's own rule.
         run.Report.Fonts.Substitutions.ShouldBe(
         [
             new FontSubstitution("Aptos", Carlito, FontSubstitutionReason.MissingDefault),
             new FontSubstitution("Aptos Narrow", Carlito, FontSubstitutionReason.MissingDefault),
-            new FontSubstitution("Arial", Carlito, FontSubstitutionReason.Fallback),
+            new FontSubstitution("Arial", LiberationSans, FontSubstitutionReason.MetricSubstitute),
+            new FontSubstitution("Arial Black", LiberationSans, FontSubstitutionReason.MetricSubstitute),
             new FontSubstitution("Calibri", Carlito, FontSubstitutionReason.MetricSubstitute),
             new FontSubstitution("Cambria", Caladea, FontSubstitutionReason.MetricSubstitute),
-            new FontSubstitution("Helvetica", Carlito, FontSubstitutionReason.Fallback),
-            new FontSubstitution("Times New Roman", Caladea, FontSubstitutionReason.Fallback),
+            new FontSubstitution("Courier New", LiberationMono, FontSubstitutionReason.MetricSubstitute),
+            new FontSubstitution("Georgia", Gelasio, FontSubstitutionReason.MetricSubstitute),
+            new FontSubstitution("Helvetica", LiberationSans, FontSubstitutionReason.MetricSubstitute),
+            new FontSubstitution("Segoe UI", Selawik, FontSubstitutionReason.MetricSubstitute),
+            new FontSubstitution("Segoe UI Semibold", Selawik, FontSubstitutionReason.MetricSubstitute),
+            new FontSubstitution("Times New Roman", LiberationSerif, FontSubstitutionReason.MetricSubstitute),
         ]);
 
-        // Seven warnings, and no row shadowing another's: the three spellings that share W5003 all
-        // speak, and so do the two that share W5001 and the two that share W5002. The dedup is per
-        // (requested family, reason), so a code is not a subject. Severity descending then code is
-        // FS-09 §6's ordering, which is why the info-level W5002s come last.
+        // Twelve warnings, and no row shadowing another's: the ten spellings that share W5002 all
+        // speak, and so do the two that share W5001. The dedup is per (requested family, reason),
+        // so a code is not a subject — which this case now makes far harder to pass by accident
+        // than it was when three codes split the rows between them. Severity descending then code
+        // is FS-09 §6's ordering, which is why the info-level W5002s come last; W5003 appears
+        // nowhere at all, because ADR-018 retired the two rows that used to raise it.
         run.Report.Warnings
             .Select(static warning => (warning.Code, warning.Severity, warning.Message))
             .ShouldBe(
@@ -93,18 +120,6 @@ public sealed class MetricSubstitutionCadenceTests
                     "Font 'Aptos Narrow' has no metric-compatible substitute; used 'Carlito'. "
                     + "Column widths and line breaks may drift from Excel."),
                 (
-                    TextWarnings.FontNotAvailable,
-                    WarningSeverity.Warn,
-                    "Font 'Arial' not available; fell back to 'Carlito'."),
-                (
-                    TextWarnings.FontNotAvailable,
-                    WarningSeverity.Warn,
-                    "Font 'Helvetica' not available; fell back to 'Carlito'."),
-                (
-                    TextWarnings.FontNotAvailable,
-                    WarningSeverity.Warn,
-                    "Font 'Times New Roman' not available; fell back to 'Caladea'."),
-                (
                     TextWarnings.MetricCompatibleSubstitution,
                     WarningSeverity.Info,
                     "Font 'Calibri' substituted by metric-compatible 'Carlito'."),
@@ -112,10 +127,47 @@ public sealed class MetricSubstitutionCadenceTests
                     TextWarnings.MetricCompatibleSubstitution,
                     WarningSeverity.Info,
                     "Font 'Cambria' substituted by metric-compatible 'Caladea'."),
+                (
+                    TextWarnings.MetricCompatibleSubstitution,
+                    WarningSeverity.Info,
+                    "Font 'Arial' substituted by metric-compatible 'Liberation Sans'."),
+                (
+                    TextWarnings.MetricCompatibleSubstitution,
+                    WarningSeverity.Info,
+                    "Font 'Helvetica' substituted by metric-compatible 'Liberation Sans'."),
+                (
+                    TextWarnings.MetricCompatibleSubstitution,
+                    WarningSeverity.Info,
+                    "Font 'Arial Black' substituted by metric-compatible 'Liberation Sans'."),
+                (
+                    TextWarnings.MetricCompatibleSubstitution,
+                    WarningSeverity.Info,
+                    "Font 'Times New Roman' substituted by metric-compatible 'Liberation Serif'."),
+                (
+                    TextWarnings.MetricCompatibleSubstitution,
+                    WarningSeverity.Info,
+                    "Font 'Courier New' substituted by metric-compatible 'Liberation Mono'."),
+                (
+                    TextWarnings.MetricCompatibleSubstitution,
+                    WarningSeverity.Info,
+                    "Font 'Segoe UI' substituted by metric-compatible 'Selawik'."),
+                (
+                    TextWarnings.MetricCompatibleSubstitution,
+                    WarningSeverity.Info,
+                    "Font 'Segoe UI Semibold' substituted by metric-compatible 'Selawik'."),
+                (
+                    TextWarnings.MetricCompatibleSubstitution,
+                    WarningSeverity.Info,
+                    "Font 'Georgia' substituted by metric-compatible 'Gelasio'."),
             ]);
 
-        // A step-4 hit is not a step-5/6 one, and that holds for all seven at once rather than one
-        // at a time — including the two missing-default rows (FS-06 §1's reporting contract).
+        // W5003 is not merely absent from the list above — it is absent as a claim: FS-06 OPEN-1's
+        // "retire their W5003" is what this asserts, and an assertion on an ordered list would let
+        // a stray one hide behind a mis-ordered comparison message.
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldBeEmpty();
+
+        // A step-4 hit is not a step-5/5b/6 one, and that holds for all twelve at once rather than
+        // one at a time — including the two missing-default rows (FS-06 §1's reporting contract).
         run.Report.Fonts.Missing.ShouldBeEmpty();
 
         // §3's id and §1's, each once per request, and nothing else in features[].
@@ -131,18 +183,33 @@ public sealed class MetricSubstitutionCadenceTests
     }
 
     [Fact]
-    public void Seven_requested_families_are_embedded_as_two_faces()
+    public void Twelve_requested_families_are_embedded_as_seven_faces()
     {
         // The packaging consequence of §3, which no per-row conversion can show: FS-08 §3 makes
-        // fonts[] describe what will be DRAWN, so the five rows pointing at Carlito share one font
-        // id and the two pointing at Caladea share the other. Seven families, two embedded faces —
-        // and §11 subsets and embeds per font id, so this is bytes in the PDF and not bookkeeping.
+        // fonts[] describe what will be DRAWN, so spellings that share a substitute share a font id
+        // — and §11 subsets and embeds per font id, so this is bytes in the PDF and not bookkeeping.
+        //
+        // Seven ids for twelve families, and the interesting two are the nearest-weight rows: Arial
+        // and Helvetica take Liberation Sans REGULAR while Arial Black takes its BOLD, so they do
+        // not share an id although they share a family — FS-08 §3's fonts[] row is a face, not a
+        // family. Segoe UI and Segoe UI Semibold split the same way over Selawik.
         var run = new ResolverRun(TestOptions.Default);
 
         int[] ids = [.. EverySpelling.Select(requested => run.Resolve(requested).IrFontId)];
 
-        ids.ShouldBe([0, 1, 0, 0, 0, 0, 1]);
-        run.Resolver.ToIrFonts().Select(static font => font.Family).ShouldBe([Carlito, Caladea]);
+        ids.ShouldBe([0, 1, 0, 0, 2, 2, 3, 4, 5, 6, 7, 8]);
+        run.Resolver.ToIrFonts().Select(static font => (font.Family, font.Weight)).ShouldBe(
+        [
+            (Carlito, 400),
+            (Caladea, 400),
+            (LiberationSans, 400),
+            (LiberationSans, 700),
+            (LiberationSerif, 400),
+            (LiberationMono, 400),
+            (Selawik, 400),
+            (Selawik, 700),
+            (Gelasio, 400),
+        ]);
     }
 
     [Fact]

@@ -25,7 +25,17 @@ namespace Rendlio.Text.Tests;
 /// there the branches differ by 0.15 em of ascent. That is why
 /// <see cref="Ascent_and_descent_come_from_hhea_not_from_the_OS2_window"/> is a Caladea test, and
 /// why the fallback's own coverage is synthetic: no bundled face states an unusable <c>hhea</c>,
-/// so rule 2 is unreachable from all eight.
+/// so rule 2 is unreachable from all twenty-six.
+/// </para>
+/// <para>
+/// <b>ADR-018's faces widened two of these claims and left the third alone.</b> Gelasio and Selawik
+/// join Caladea in discriminating the two rules — Gelasio states <c>hhea</c> 1900/−700 against
+/// <c>usWin</c> 2600/800, a 0.34 em difference in ascent, which is more than twice Caladea's — so
+/// the discriminating case is no longer one family's. And <b>Liberation Sans and Serif are the
+/// first bundled faces with a non-zero <c>hhea.lineGap</c></b>, 67 and 87 design units: until they
+/// arrived, <c>lineHeightPt</c>'s third term was zero for every vendored face and only a synthetic
+/// one could show it contributing. <see cref="Vendored"/>'s rows are what make both statements
+/// checkable rather than claimed.
 /// </para>
 /// <para>
 /// These nine ratios reach FS-03 §3.2's row heights and FS-06 §8's underline and strike geometry.
@@ -86,8 +96,9 @@ public sealed class FontMetricsTests
     private static readonly string[] TablesFs05Reads = ["head", "hhea", "OS/2", "post"];
 
     /// <summary>
-    /// The eight bundled faces' FS-06 §5 fields. Carlito 1.104 and Caladea 1.001, as
-    /// <c>Assets/manifest.json</c> vendored them.
+    /// The twenty-six bundled faces' FS-06 §5 fields. Carlito 1.104 and Caladea 1.001 (ADR-011),
+    /// Liberation 2.1.5, Selawik 1.01 and Gelasio 1.008 (ADR-018), as <c>Assets/manifest.json</c>
+    /// vendored them.
     /// </summary>
     private static readonly FaceFields[] Vendored =
     [
@@ -99,10 +110,28 @@ public sealed class FontMetricsTests
         new("Caladea-Bold.ttf", 1000, 900, -250, 0, 1050, 250, 667, 484, -75, 50, 290, 50),
         new("Caladea-Italic.ttf", 1000, 900, -250, 0, 1050, 250, 667, 467, -75, 50, 280, 50),
         new("Caladea-BoldItalic.ttf", 1000, 900, -250, 0, 1050, 250, 667, 484, -75, 50, 290, 50),
+        new("LiberationSans-Regular.ttf", 2048, 1854, -434, 67, 1854, 434, 1409, 1082, -67, 150, 530, 102),
+        new("LiberationSans-Bold.ttf", 2048, 1854, -434, 67, 1854, 434, 1409, 1082, -2, 215, 530, 102),
+        new("LiberationSans-Italic.ttf", 2048, 1854, -434, 67, 1854, 434, 1409, 1082, -67, 150, 530, 102),
+        new("LiberationSans-BoldItalic.ttf", 2048, 1854, -434, 67, 1854, 434, 1409, 1082, -2, 215, 530, 102),
+        new("LiberationSerif-Regular.ttf", 2048, 1825, -443, 87, 1825, 443, 1341, 940, -123, 100, 420, 100),
+        new("LiberationSerif-Bold.ttf", 2048, 1825, -443, 87, 1825, 443, 1341, 940, -28, 195, 530, 102),
+        new("LiberationSerif-Italic.ttf", 2048, 1825, -443, 87, 1825, 443, 1341, 940, -123, 100, 530, 102),
+        new("LiberationSerif-BoldItalic.ttf", 2048, 1825, -443, 87, 1825, 443, 1341, 940, -28, 195, 530, 102),
+        new("LiberationMono-Regular.ttf", 2048, 1705, -615, 0, 1705, 615, 1349, 1082, -393, 84, 530, 102),
+        new("LiberationMono-Bold.ttf", 2048, 1705, -615, 0, 1705, 615, 1349, 1082, -272, 205, 530, 102),
+        new("LiberationMono-Italic.ttf", 2048, 1705, -615, 0, 1705, 615, 1349, 1082, -393, 84, 530, 102),
+        new("LiberationMono-BoldItalic.ttf", 2048, 1705, -615, 0, 1705, 615, 1349, 1082, -272, 205, 530, 102),
+        new("Selawik-Regular.ttf", 2048, 2027, -431, 0, 2210, 514, 1434, 1024, -75, 50, 584, 50),
+        new("Selawik-Bold.ttf", 2048, 2027, -431, 0, 2210, 514, 1434, 1024, -75, 50, 584, 50),
+        new("Gelasio-Regular.ttf", 2048, 1900, -700, 0, 2600, 800, 1419, 986, -190, 106, 592, 106),
+        new("Gelasio-Bold.ttf", 2048, 1900, -700, 0, 2600, 800, 1419, 994, -190, 106, 596, 106),
+        new("Gelasio-Italic.ttf", 2048, 1900, -700, 0, 2600, 800, 1419, 986, -190, 106, 592, 106),
+        new("Gelasio-BoldItalic.ttf", 2048, 1900, -700, 0, 2600, 800, 1419, 994, -190, 106, 596, 106),
     ];
 
     /// <summary>One row per vendored face.</summary>
-    /// <returns>The eight faces' fields.</returns>
+    /// <returns>The twenty-six faces' fields.</returns>
     public static TheoryData<FaceFields> VendoredFaces()
     {
         TheoryData<FaceFields> data = new();
@@ -136,7 +165,7 @@ public sealed class FontMetricsTests
         FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(face.File));
         double em = face.UnitsPerEm;
 
-        // Rule 1 applies to all eight: every face states a positive ascender and a negative
+        // Rule 1 applies to all twenty-six: every face states a positive ascender and a negative
         // descender. The descent is negated on the way in, which is the sign convention
         // FontMetrics.Descent documents.
         metrics.Ascent.ShouldBe(face.HheaAscender / em, $"{face.File}: Ascent");
@@ -193,7 +222,7 @@ public sealed class FontMetricsTests
     {
         // FS-06 §5 rule 1 needs both conditions. A font failing either has no usable vertical extent
         // in hhea — half of one would be worse than the fallback — so rule 2 reads OS/2. Unreachable
-        // from the bundled set: all eight state a positive ascender and a negative descender.
+        // from the bundled set: all twenty-six state a positive ascender and a negative descender.
         FontMetrics metrics = FontMeasurement.ReadMetrics(
             Synthetic(MetricsFont(hheaAscender: ascender, hheaDescender: descender, hheaLineGap: 400)));
 
@@ -234,7 +263,7 @@ public sealed class FontMetricsTests
     public void Cap_and_x_height_fall_back_to_seven_and_five_tenths_of_an_em_when_the_font_states_zero()
     {
         // FS-06 §5 rule 3's only stated fallback. A font that leaves the fields at zero is common —
-        // they carry real values in all eight bundled faces, so this path is synthetic-only.
+        // they carry real values in all twenty-six bundled faces, so this path is synthetic-only.
         FontMetrics metrics = FontMeasurement.ReadMetrics(
             Synthetic(MetricsFont(xHeight: 0, capHeight: 0)));
 
@@ -659,7 +688,7 @@ public sealed class FontMetricsTests
         ("post", SyntheticSfnt.Post(-90, 70)),
     ];
 
-    /// <summary>One of the eight bundled faces, as FS-06 §1 would have resolved it.</summary>
+    /// <summary>One of the twenty-six bundled faces, as FS-06 §1 would have resolved it.</summary>
     /// <param name="file">The face's file name under <c>Assets/Fonts</c>.</param>
     /// <returns>The resolved font.</returns>
     private static ResolvedFont Resolved(string file)

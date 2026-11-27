@@ -5,8 +5,8 @@ using Rendlio.Report;
 namespace Rendlio.Text.Tests;
 
 /// <summary>
-/// FS-06 §3's metric-substitution table — the six rows, the comparison rule that reaches them, and
-/// what each one reports when it fires.
+/// FS-06 §3's metric-substitution table — the eleven rows, the comparison rule that reaches them,
+/// and what each one reports when it fires.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,7 +14,9 @@ namespace Rendlio.Text.Tests;
 /// <see cref="TextWarningsTests"/> reads the warning table. §3 is normative and short, and its
 /// failure mode is not a wrong line of code — it is a row that quietly stops matching the FS: an
 /// alias added because a workbook wanted one, a reason softened, a substitute repointed. A test
-/// that restated the six rows would agree with itself about all of that. This one reddens.
+/// that restated the eleven rows would agree with itself about all of that. This one reddens — and
+/// did: ADR-018 repointed five rows and added three, and every one of those moves had to be written
+/// in the FS before it could be written here.
 /// </para>
 /// <para>
 /// FS-06's hard rule is that a mapping the FS does not state is an FS change and not a code change,
@@ -29,44 +31,57 @@ public sealed partial class MetricSubstitutionTableTests
     private const string TableHeading = "## 3. Metric-substitution table";
 
     /// <summary>
-    /// The annotation §3 writes on the two <c>metric-substitute</c> rows' "Used" cell. It is not
-    /// part of the family name: it says the style rule applies, which
+    /// The annotation §3 writes on the rows whose style rule is the whole story. It is not part of
+    /// the family name: it says FS-06 §1's style rule applies, which
     /// <see cref="Every_row_honours_the_requested_style_within_the_substitute_family"/> pins for
-    /// every row rather than for the two that spell it.
+    /// every row rather than only for the ones that spell it.
     /// </summary>
     private const string MatchingStyle = " (matching style)";
+
+    /// <summary>
+    /// The annotation §3 writes on the two rows whose requested family is a heavier <em>named
+    /// weight</em> — Arial Black and Segoe UI Semibold. Also not part of the family name: it says
+    /// the substitute is taken at the bold face whatever weight the request carried, which is
+    /// <see cref="MetricSubstitutionRow.SubstituteAtBold"/>.
+    /// </summary>
+    private const string NearestWeight = " (at the nearest weight)";
 
     [Fact]
     public void The_table_is_exactly_the_rows_FS_06_publishes()
     {
-        // Six, in the FS's order, and identical cell by cell. Order is asserted because the table
+        // Eleven, in the FS's order, and identical cell by cell. Order is asserted because the table
         // is a published contract a reviewer diffs against the FS one line at a time. Compared as
         // rendered lines rather than as tuples so that a mismatch prints the two rows that differ —
         // and because ImmutableArray<string> equality is reference equality over the backing array,
         // which would make every comparison of two equal row sets fail.
         MetricSubstitutionTable.Rows
-            .Select(static row => Describe(row.RequestedFamilies, row.UsedFamily, row.Reason))
+            .Select(static row => Describe(
+                row.RequestedFamilies, row.UsedFamily, row.Reason, row.SubstituteAtBold))
             .ShouldBe(DocumentedRows()
-                .Select(static row => Describe(row.RequestedFamilies, row.UsedFamily, row.Reason)));
+                .Select(static row => Describe(
+                    row.RequestedFamilies, row.UsedFamily, row.Reason, row.SubstituteAtBold)));
     }
 
     /// <summary>One row as one line, in FS-06 §3's own vocabulary.</summary>
     /// <param name="requestedFamilies">The families the row answers.</param>
     /// <param name="usedFamily">The family used instead.</param>
     /// <param name="reason">Why.</param>
+    /// <param name="substituteAtBold">Whether the row is a nearest-weight one.</param>
     /// <returns>The line.</returns>
     private static string Describe(
         ImmutableArray<string> requestedFamilies,
         string usedFamily,
-        FontSubstitutionReason reason) =>
-        $"{string.Join(", ", requestedFamilies)} -> {usedFamily} ({reason.ToToken()})";
+        FontSubstitutionReason reason,
+        bool substituteAtBold) =>
+        $"{string.Join(", ", requestedFamilies)} -> {usedFamily}"
+        + $"{(substituteAtBold ? " bold" : string.Empty)} ({reason.ToToken()})";
 
     [Fact]
-    public void The_FS_still_publishes_six_rows()
+    public void The_FS_still_publishes_eleven_rows()
     {
         // The control for the test above, which would pass just as happily against an FS section
         // this parser had stopped finding rows in.
-        DocumentedRows().Count.ShouldBe(6);
+        DocumentedRows().Count.ShouldBe(11);
     }
 
     [Fact]
@@ -80,6 +95,7 @@ public sealed partial class MetricSubstitutionTableTests
                     .ShouldNotBeNull(requested);
                 mapped.UsedFamily.ShouldBe(row.UsedFamily, requested);
                 mapped.Reason.ShouldBe(row.Reason, requested);
+                mapped.SubstituteAtBold.ShouldBe(row.SubstituteAtBold, requested);
             }
         }
     }
@@ -165,32 +181,90 @@ public sealed partial class MetricSubstitutionTableTests
     }
 
     [Theory]
-    [InlineData("Arial", "Carlito")]
-    [InlineData("Helvetica", "Carlito")]
-    [InlineData("Times New Roman", "Caladea")]
-    public void The_fallback_rows_ride_step_4_and_not_the_last_resort(string requested, string used)
+    [InlineData("Arial", "Liberation Sans")]
+    [InlineData("Helvetica", "Liberation Sans")]
+    [InlineData("Times New Roman", "Liberation Serif")]
+    [InlineData("Courier New", "Liberation Mono")]
+    [InlineData("Segoe UI", "Selawik")]
+    [InlineData("Georgia", "Gelasio")]
+    public void The_rows_OPEN_1_upgraded_report_a_metric_substitution_and_not_a_fallback(
+        string requested,
+        string used)
     {
-        // §3's Arial/Helvetica and Times rows carry reason `fallback`, which is also step 6's
-        // reason — so the reason alone cannot tell the two apart, and a table that had quietly
-        // dropped these rows would still produce a `fallback` substitution. Three things
-        // discriminate, and all three are asserted: the step that answered, the family it answered
-        // with (step 6 always says Carlito, so Times New Roman is the sharp case), and
-        // fonts.missing[], which FS-06 §1 fills for step 5/6 alone.
+        // What FS-06 OPEN-1's own discovery task said to do "if accepted": move the Arial and Times
+        // rows to metric-substitute and retire their W5003. ADR-018 accepted it and brought four
+        // more families with it, so this is the whole set of rows whose reported severity moved.
+        //
+        // The sharp part is the pair of negatives at the end. Before ADR-018 these families came
+        // back with reason `fallback`, which is ALSO step 6's reason — so the reason alone could
+        // never tell a §3 row from the last resort, and a table that quietly dropped one of these
+        // rows would still have produced a `fallback` substitution that looked right. Asserting
+        // that W5003 is now absent and W5002 present is what makes the upgrade falsifiable rather
+        // than merely plausible.
         var run = new ResolverRun(TestOptions.Default);
 
         ResolvedFont resolved = run.Resolve(requested);
 
         resolved.Source.ShouldBe(FontSource.MetricSubstitute);
         resolved.UsedFamily.ShouldBe(used);
-        resolved.SubstitutionReason.ShouldBe(FontSubstitutionReason.Fallback.ToToken());
+        resolved.SubstitutionReason.ShouldBe(FontSubstitutionReason.MetricSubstitute.ToToken());
         run.Report.Fonts.Missing.ShouldBeEmpty();
         run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated).ShouldNotBeNull();
 
-        // OPEN-1: Liberation Sans/Serif are the metric-compatible answer and bundling them is an
-        // M4 evaluation, so at M1 these two rows stay warn-level and are not softened to W5002.
-        ReportWarning warning = run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        run.Warnings(TextWarnings.MetricCompatibleSubstitution).ShouldBeEmpty();
+        ReportWarning warning = run.Warnings(TextWarnings.MetricCompatibleSubstitution)
+            .ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Arial Black", "Liberation Sans")]
+    [InlineData("Segoe UI Semibold", "Selawik")]
+    public void A_nearest_weight_row_takes_the_bold_face_however_the_request_was_styled(
+        string requested,
+        string used)
+    {
+        // FS-06 §3's "(at the nearest weight)" column. The request here is the REGULAR face of a
+        // family whose own weight is heavier than either face the substitute ships: Arial Black is
+        // 900 and Segoe UI Semibold is 600 against 400 and 700, so 700 is the nearer. A row without
+        // the annotation would hand back Regular and the column would mean nothing.
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont regular = run.Resolve(requested);
+
+        regular.UsedFamily.ShouldBe(used);
+        regular.UsedBold.ShouldBeTrue($"{requested} regular -> {used} bold");
+        regular.UsedItalic.ShouldBeFalse(requested);
+
+        // And the weight moves the request, it does not replace §1's style rule. Asking for the
+        // italic of a nearest-weight family asks step 3 for the substitute's BoldItalic face, and
+        // what comes back is whatever §1 says: that face when the family ships it, and otherwise
+        // the preference order's first available — which is Regular, and which therefore drops the
+        // weight floor and the italic together, with W5009 to say so. Liberation Sans ships all
+        // four and Selawik ships two, so both branches are reached by the two rows here.
+        var italicRun = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont italic = italicRun.Resolve(requested, bold: false, italic: true);
+
+        italic.UsedFamily.ShouldBe(used, requested);
+
+        bool shipsBoldItalic = BundledFonts.Faces.Any(face =>
+            string.Equals(face.Family, used, StringComparison.Ordinal) && face.Bold && face.Italic);
+
+        if (shipsBoldItalic)
+        {
+            italic.UsedBold.ShouldBeTrue(requested);
+            italic.UsedItalic.ShouldBeTrue(requested);
+            italicRun.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty(requested);
+            return;
+        }
+
+        // FS-06 §1: "Regular → Bold → Italic → BoldItalic (first available)". Regular is first,
+        // so it wins over the Bold this row asked for — the preference order is §1's and a §3
+        // annotation does not reorder it.
+        italic.UsedBold.ShouldBeFalse(requested);
+        italic.UsedItalic.ShouldBeFalse(requested);
+        italicRun.Warnings(TextWarnings.StyleFaceMissing).ShouldHaveSingleItem(requested);
     }
 
     [Theory]
@@ -217,41 +291,93 @@ public sealed partial class MetricSubstitutionTableTests
     [InlineData("Aptos Narrow Bold")]
     [InlineData("Arial Narrow")]
     [InlineData("Helvetica Neue")]
-    [InlineData("Cambria Math")]
     public void Comparison_is_exact_with_no_prefix_matching(string requested)
     {
         // FS-06 §3: "exact string (no prefix matching)". Calibri Light is a different family with
         // different metrics, and a mapping for it is an FS change rather than a code change — so
-        // it falls through to step 6 and is reported as the fall-through it is.
+        // it falls past step 4 and is reported as the fall-through it is.
+        //
+        // Which step catches it moved with ADR-018: these all reach step 5b now, not step 6, and
+        // the two are distinguishable in exactly the way that matters — 5b names the class's family
+        // and honours the requested style, 6 always says Carlito Regular. What did NOT move is the
+        // report: reason `fallback`, W5003, and the family in fonts.missing[], because a fall-past
+        // is still a fall-past however good the face at the end of it is.
         MetricSubstitutionTable.Instance.Map(requested).ShouldBeNull(requested);
 
         var run = new ResolverRun(TestOptions.Default);
         ResolvedFont resolved = run.Resolve(requested);
 
-        resolved.Source.ShouldBe(FontSource.LastResort, requested);
+        resolved.Source.ShouldBe(FontSource.FamilyClass, requested);
+        resolved.SubstitutionReason.ShouldBe(FontSubstitutionReason.Fallback.ToToken(), requested);
         run.Report.Fonts.Missing.ShouldBe([requested], requested);
         run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated).ShouldBeNull(requested);
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void Cambria_Math_is_not_Cambria_and_step_5b_knows_it_is_a_serif()
+    {
+        // The one former no-prefix-matching row that FS-06 §1 step 5b's name table DOES carry, kept
+        // separate because it now makes a second point. §3 still declines it — Cambria Math is a
+        // different family with different metrics and Caladea is not its metric clone — but 5b
+        // knows a serif name when the FS has written one down, so it lands on Liberation Serif
+        // rather than on the sans face. Both halves matter: step 4 saying no is what keeps the
+        // no-prefix-matching rule true, and step 5b saying serif is what the class table is for.
+        MetricSubstitutionTable.Instance.Map("Cambria Math").ShouldBeNull();
+
+        var run = new ResolverRun(TestOptions.Default);
+        ResolvedFont resolved = run.Resolve("Cambria Math");
+
+        resolved.Source.ShouldBe(FontSource.FamilyClass);
+        resolved.UsedFamily.ShouldBe("Liberation Serif");
+        run.Report.Fonts.Missing.ShouldBe(["Cambria Math"]);
     }
 
     [Fact]
     public void Every_row_honours_the_requested_style_within_the_substitute_family()
     {
-        // §3 writes "(matching style)" on the Calibri and Cambria rows and names only the family on
-        // the other four. FS-06 §1 owns the choice of face within a matched family, and §3's "Used"
-        // column is a family — so §1's style rule applies to all six rows, which is the only
-        // reading consistent with §1. Pinned here for every row rather than for the two that
-        // happen to spell it.
-        foreach (DocumentedRow row in DocumentedRows())
+        // §3 writes "(matching style)" on most rows and names only the family on the Aptos ones.
+        // FS-06 §1 owns the choice of face within a matched family, and §3's "Used" column is a
+        // family — so §1's style rule applies to every row, which is the only reading consistent
+        // with §1. Pinned here for all of them rather than for the ones that happen to spell it.
+        //
+        // Two rows are excluded and each names itself: a "(at the nearest weight)" row deliberately
+        // does NOT honour the requested weight, which is what that annotation says and what
+        // A_nearest_weight_row_takes_the_bold_face_however_the_request_was_styled asserts instead.
+        foreach (DocumentedRow row in DocumentedRows().Where(static row => !row.SubstituteAtBold))
         {
             foreach (string requested in row.RequestedFamilies)
             {
                 foreach ((bool bold, bool italic) in Styles)
                 {
+                    // The substitute may not ship the requested face — Selawik has no italic
+                    // (FS-06 §2) — and §1's answer for that is the style-preference order plus
+                    // W5009, not a different family. So the family claim holds for every row and
+                    // the style claim is made against what §2 actually bundles.
+                    bool shipped = BundledFonts.Faces.Any(face =>
+                        string.Equals(face.Family, row.UsedFamily, StringComparison.Ordinal)
+                        && face.Bold == bold
+                        && face.Italic == italic);
+
                     var run = new ResolverRun(TestOptions.Default);
 
                     ResolvedFont resolved = run.Resolve(requested, bold, italic);
 
                     resolved.UsedFamily.ShouldBe(row.UsedFamily, requested);
+
+                    if (!shipped)
+                    {
+                        // §1's preference order ran, and it says so: W5009 against the SUBSTITUTE's
+                        // name, because that is the family whose face was missing, with the
+                        // F-TXT-synthetic-style entry FS-00 §7 owes beside it.
+                        ReportWarning downgrade = run.Warnings(TextWarnings.StyleFaceMissing)
+                            .ShouldHaveSingleItem($"{requested} {bold}/{italic}");
+                        downgrade.Message.ShouldContain(row.UsedFamily);
+                        run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated)
+                            .ShouldNotBeNull($"{requested} {bold}/{italic}");
+                        continue;
+                    }
+
                     resolved.UsedBold.ShouldBe(bold, $"{requested} {bold}/{italic}");
                     resolved.UsedItalic.ShouldBe(italic, $"{requested} {bold}/{italic}");
 
@@ -265,21 +391,58 @@ public sealed partial class MetricSubstitutionTableTests
     }
 
     [Fact]
-    public void Every_substitute_family_is_one_the_bundled_set_carries_in_all_four_styles()
+    public void The_one_substitute_family_with_no_italic_is_Selawik_and_the_FS_says_so()
+    {
+        // The control for the branch above, which a bundle where every family shipped four styles
+        // would leave unexecuted — and which a bundle where several families were short would make
+        // meaningless. Exactly one §3 substitute is short of a face, it is Selawik's italic, and
+        // FS-06 §2's Faces column is where that is stated.
+        string[] incomplete =
+        [
+            .. MetricSubstitutionTable.Rows
+                .Select(static row => row.UsedFamily)
+                .Distinct(StringComparer.Ordinal)
+                .Where(static used => Styles.Any(style => !BundledFonts.Faces.Any(face =>
+                    string.Equals(face.Family, used, StringComparison.Ordinal)
+                    && face.Bold == style.Bold
+                    && face.Italic == style.Italic)))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        incomplete.ShouldBe(["Selawik"]);
+        BundledFonts.Faces
+            .Count(static face => string.Equals(face.Family, "Selawik", StringComparison.Ordinal))
+            .ShouldBe(2);
+    }
+
+    [Fact]
+    public void Every_substitute_family_is_one_the_bundled_set_carries()
     {
         // What makes the test above able to pass: §3 may only point at FS-06 §2's families, because
-        // step 4 matches its substitute through step 3 and a row naming anything else would fall
-        // through to step 6 in silence.
-        foreach (string used in MetricSubstitutionTable.Rows.Select(static row => row.UsedFamily).Distinct(StringComparer.Ordinal))
+        // step 4 matches its substitute through step 3, and a row naming anything else would fall
+        // past step 4 in silence and be caught by step 5b — which would look like a working
+        // fallback rather than like a broken table.
+        //
+        // "Carries", not "carries in all four styles", and the weaker claim is the accurate one:
+        // Selawik ships Regular and Bold alone (FS-06 §2, ADR-018). What a row needs is a family
+        // step 3 can match, not a family that covers every style — §1's style-preference order
+        // covers the rest, and reports W5009 when it runs.
+        foreach (string used in MetricSubstitutionTable.Rows
+            .Select(static row => row.UsedFamily)
+            .Distinct(StringComparer.Ordinal))
         {
-            foreach ((bool bold, bool italic) in Styles)
-            {
-                BundledFonts.Faces
-                    .Any(face => string.Equals(face.Family, used, StringComparison.Ordinal)
-                        && face.Bold == bold
-                        && face.Italic == italic)
-                    .ShouldBeTrue($"{used} {bold}/{italic}");
-            }
+            BundledFonts.Faces
+                .Any(face => string.Equals(face.Family, used, StringComparison.Ordinal))
+                .ShouldBeTrue(used);
+
+            // Every substitute must at least carry the Regular face, because that is the one
+            // §1's preference order reaches first and therefore the one that makes the row
+            // answerable for any style at all.
+            BundledFonts.Faces
+                .Any(face => string.Equals(face.Family, used, StringComparison.Ordinal)
+                    && !face.Bold
+                    && !face.Italic)
+                .ShouldBeTrue($"{used} Regular");
         }
     }
 
@@ -301,10 +464,12 @@ public sealed partial class MetricSubstitutionTableTests
 
     [Theory]
     [InlineData("Rendlio Absent")]
-    [InlineData("Segoe UI")]
-    [InlineData("Courier New")]
+    [InlineData("Garamond")]
+    [InlineData("Tw Cen MT")]
     [InlineData("Carlito")]
     [InlineData("Caladea")]
+    [InlineData("Liberation Sans")]
+    [InlineData("Selawik")]
 
     // Empty and blank are families with no row rather than a caller's defect: Map documents
     // ArgumentNullException and nothing else, and a workbook can carry <font name=""/>. A later
@@ -348,7 +513,8 @@ public sealed partial class MetricSubstitutionTableTests
 
     /// <summary>One row of FS-06 §3's table, as the FS prints it.</summary>
     /// <param name="RequestedFamilies">The "Requested family" cell, split on its comma.</param>
-    /// <param name="UsedFamily">The "Used" cell, less its <see cref="MatchingStyle"/> annotation.</param>
+    /// <param name="UsedFamily">The "Used" cell, less either of its two annotations.</param>
+    /// <param name="SubstituteAtBold">Whether that cell carried <see cref="NearestWeight"/>.</param>
     /// <param name="Reason">The "Reason" cell, as a report enum.</param>
     /// <param name="WarningCode">The code in the "Warning" cell.</param>
     /// <param name="Severity">The severity in that cell's parentheses.</param>
@@ -356,6 +522,7 @@ public sealed partial class MetricSubstitutionTableTests
     private sealed record DocumentedRow(
         ImmutableArray<string> RequestedFamilies,
         string UsedFamily,
+        bool SubstituteAtBold,
         FontSubstitutionReason Reason,
         string WarningCode,
         WarningSeverity Severity,
@@ -388,9 +555,12 @@ public sealed partial class MetricSubstitutionTableTests
                 continue;
             }
 
+            string used = cells[2].Trim();
             rows.Add(new DocumentedRow(
                 [.. cells[1].Split(',').Select(static family => family.Trim())],
-                cells[2].Trim().Replace(MatchingStyle, string.Empty, StringComparison.Ordinal),
+                used.Replace(MatchingStyle, string.Empty, StringComparison.Ordinal)
+                    .Replace(NearestWeight, string.Empty, StringComparison.Ordinal),
+                used.Contains(NearestWeight, StringComparison.Ordinal),
                 Token<FontSubstitutionReason>(cells[3].Trim(), static reason => reason.ToToken()),
                 warning.Groups["code"].Value,
                 Token<WarningSeverity>(warning.Groups["severity"].Value, static severity => severity.ToToken()),

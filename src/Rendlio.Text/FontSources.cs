@@ -138,12 +138,20 @@ public sealed class EmptySystemFontSource : ISystemFontSource
 /// and style rules as any other request — so the table names a family and never a face.
 /// </param>
 /// <param name="Reason">
-/// <see cref="FontSubstitutionReason.MetricSubstitute"/> for the Calibri and Cambria rows,
-/// <see cref="FontSubstitutionReason.MissingDefault"/> for the Aptos rows, and
-/// <see cref="FontSubstitutionReason.Fallback"/> for the Arial and Times New Roman stop-gaps
-/// (FS-06 §3).
+/// <see cref="FontSubstitutionReason.MetricSubstitute"/> for the seven rows whose substitute is a
+/// metric clone of the requested family, and
+/// <see cref="FontSubstitutionReason.MissingDefault"/> for the two Aptos rows, which have no
+/// metric-compatible open substitute at all (FS-06 §3).
 /// </param>
-public sealed record MetricSubstitution(string UsedFamily, FontSubstitutionReason Reason);
+public sealed record MetricSubstitution(string UsedFamily, FontSubstitutionReason Reason)
+{
+    /// <summary>
+    /// The row's <see cref="MetricSubstitutionRow.SubstituteAtBold"/> — FS-06 §3's "at the nearest
+    /// weight" column, carried through to the resolver so the substitute is matched at the bold
+    /// face whatever weight the request carried.
+    /// </summary>
+    public bool SubstituteAtBold { get; init; }
+}
 
 /// <summary>
 /// FS-06 §1 step 4 — the §3 metric-substitution table, behind a seam.
@@ -152,7 +160,7 @@ public sealed record MetricSubstitution(string UsedFamily, FontSubstitutionReaso
 /// The table itself is <see cref="MetricSubstitutionTable"/>, which is what
 /// <see cref="FontResolverOptions.MetricSubstitutions"/> defaults to. The seam remains because a
 /// suite asserting step 4's mechanism — its reporting, its dedup, its place in the order — should
-/// not have to assert it through the six families the FS happens to publish, and because
+/// not have to assert it through the families the FS happens to publish, and because
 /// <see cref="NoMetricSubstitutions"/> is the only way to ask what the pipeline does with step 4
 /// removed.
 /// </remarks>
@@ -185,6 +193,52 @@ public sealed class NoMetricSubstitutions : IMetricSubstitutionTable
 
     /// <inheritdoc/>
     public MetricSubstitution? Map(string requestedFamily) => null;
+}
+
+/// <summary>
+/// FS-06 §1 step 5b — the family-class name table, behind the same kind of seam step 4 has.
+/// </summary>
+/// <remarks>
+/// The table itself is <see cref="FamilyClassTable"/>, which is what
+/// <see cref="FontResolverOptions.FamilyClasses"/> defaults to. The seam remains for the reason
+/// <see cref="IMetricSubstitutionTable"/>'s does: a suite asserting step 5b's mechanism should not
+/// have to assert it through the families the FS happens to publish, and
+/// <see cref="NoFamilyClassNames"/> is the only way to ask what the step does when the name table
+/// says nothing — which is also what it does for every family the table has never heard of.
+/// </remarks>
+public interface IFamilyClassTable
+{
+    /// <summary>
+    /// Sorts a requested family into one of FS-06 §1 step 5b's three classes, or declines.
+    /// </summary>
+    /// <param name="requestedFamily">The family the workbook asked for, verbatim.</param>
+    /// <returns>
+    /// The class, or <see langword="null"/> when the table has no row for it — which step 5b reads
+    /// as <see cref="FontFamilyClass.Sans"/>.
+    /// </returns>
+    public FontFamilyClass? Classify(string requestedFamily);
+}
+
+/// <summary>An empty FS-06 §1 step 5b name table: every family declines, so every one is sans.</summary>
+/// <remarks>
+/// Not the default of <see cref="FontResolverOptions.FamilyClasses"/> — §1 lists step 5b as a step
+/// of the pipeline, not as an option — so a conversion that holds this one resolves Garamond to
+/// Carlito instead of Liberation Serif. Still honest (W5003, a <c>fonts.substitutions[]</c> row and
+/// a <c>fonts.missing[]</c> entry), and still the wrong kind of face, which is what the name table
+/// exists to improve. It is also the only way to show that the improvement comes from the table
+/// rather than from somewhere else in the step.
+/// </remarks>
+public sealed class NoFamilyClassNames : IFamilyClassTable
+{
+    /// <summary>The shared instance.</summary>
+    public static NoFamilyClassNames Instance { get; } = new();
+
+    private NoFamilyClassNames()
+    {
+    }
+
+    /// <inheritdoc/>
+    public FontFamilyClass? Classify(string requestedFamily) => null;
 }
 
 /// <summary>
@@ -229,11 +283,20 @@ public sealed record FontResolverOptions
 
     /// <summary>
     /// FS-06 §3's table for step 4. Defaults to <see cref="MetricSubstitutionTable.Instance"/> —
-    /// the six published rows — because §1 lists step 4 as a step of the pipeline rather than as an
+    /// the eleven published rows — because §1 lists step 4 as a step of the pipeline rather than as an
     /// option a host may decline, and a host that forgot to wire it would silently resolve Calibri
     /// through the last resort.
     /// </summary>
     public IMetricSubstitutionTable MetricSubstitutions { get; init; } = MetricSubstitutionTable.Instance;
+
+    /// <summary>
+    /// FS-06 §1 step 5b's name table. Defaults to <see cref="FamilyClassTable.Instance"/> — the
+    /// published rows — for the same reason <see cref="MetricSubstitutions"/> defaults to its
+    /// table: §1 lists step 5b as a step of the pipeline rather than as an option a host may
+    /// decline, and a host that forgot to wire it would resolve every unmapped family to the sans
+    /// face whatever kind it was.
+    /// </summary>
+    public IFamilyClassTable FamilyClasses { get; init; } = FamilyClassTable.Instance;
 
     /// <summary>
     /// The run's sandbox policy. Defaults to <see cref="SandboxPolicy.Off"/> rather than

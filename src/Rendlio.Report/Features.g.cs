@@ -626,7 +626,7 @@ public static class Features
     /// <summary>cellXfs/cellStyleXfs group resolution + row/col precedence (FS-01, milestone M1).</summary>
     public const string F_STY_XfResolution = "F-STY-xf-resolution";
 
-    /// <summary>bundled Carlito/Caladea OFL faces (FS-06, milestone M1).</summary>
+    /// <summary>bundled OFL faces: Carlito, Caladea, Liberation Sans/Serif/Mono, Selawik, Gelasio (FS-06, milestone M1).</summary>
     public const string F_TXT_Bundled = "F-TXT-bundled";
 
     /// <summary>CJK rendering (user fonts; hardened chain) (FS-06, milestone M5).</summary>
@@ -641,7 +641,7 @@ public static class Features
     /// <summary>UAX#14 line-break opportunities for wrapping (FS-06, milestone M1).</summary>
     public const string F_TXT_Linebreak = "F-TXT-linebreak";
 
-    /// <summary>metric substitution map (Calibri, Cambria, Aptos, Arial, Times) (FS-06, milestone M1).</summary>
+    /// <summary>metric substitution map (Calibri, Cambria, Aptos, Arial, Times, Courier New, Segoe UI, Georgia) (FS-06, milestone M1).</summary>
     public const string F_TXT_MetricSubst = "F-TXT-metric-subst";
 
     /// <summary>font resolution pipeline with honest substitution reporting (FS-06, milestone M1).</summary>

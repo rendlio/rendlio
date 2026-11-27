@@ -196,6 +196,20 @@ internal static class TextFixtures
     internal const string ResolveAptos = "TXT/resolve-aptos";
 
     /// <summary>
+    /// FS-06 §3's three Liberation rows — Arial/Helvetica, Times New Roman and Courier New — in
+    /// four styles apiece, which is what ADR-018 changed about them.
+    /// </summary>
+    internal const string ResolveLiberation = "TXT/resolve-liberation";
+
+    /// <summary>
+    /// FS-06 §3's Segoe UI and Georgia rows, and the one bundled family that ships no italic.
+    /// </summary>
+    internal const string ResolveSelawikGelasio = "TXT/resolve-selawik-gelasio";
+
+    /// <summary>FS-06 §1 step 5b, all three classes, through families §3 has no row for.</summary>
+    internal const string FamilyClassFallback = "TXT/family-class-fallback";
+
+    /// <summary>
     /// FS-06 §6.5's feature set — a kerning pair and a standard ligature, in the bundled font.
     /// </summary>
     internal const string ShapeKernLiga = "TXT/shape-kern-liga";
@@ -302,6 +316,36 @@ internal static class TextFixtures
 
     /// <summary>FS-06 §3's fourth row, and the one whose spelling carries a space.</summary>
     internal const string AptosNarrowFamily = "Aptos Narrow";
+
+    /// <summary>FS-06 §3's first Liberation row, whose substitute is Liberation Sans.</summary>
+    internal const string ArialFamily = "Arial";
+
+    /// <summary>The second spelling of that same row — one decision, two names.</summary>
+    internal const string HelveticaFamily = "Helvetica";
+
+    /// <summary>FS-06 §3's Times New Roman row, whose substitute is Liberation Serif.</summary>
+    internal const string TimesNewRomanFamily = "Times New Roman";
+
+    /// <summary>FS-06 §3's Courier New row, whose substitute is Liberation Mono.</summary>
+    internal const string CourierNewFamily = "Courier New";
+
+    /// <summary>FS-06 §3's Segoe UI row, whose substitute ships no italic.</summary>
+    internal const string SegoeUiFamily = "Segoe UI";
+
+    /// <summary>FS-06 §3's Georgia row, whose substitute is Gelasio.</summary>
+    internal const string GeorgiaFamily = "Georgia";
+
+    /// <summary>A family FS-06 §1 step 5b's name table calls a serif.</summary>
+    internal const string GaramondFamily = "Garamond";
+
+    /// <summary>A family that table calls monospaced.</summary>
+    internal const string ConsolasFamily = "Consolas";
+
+    /// <summary>
+    /// A family it deliberately does not carry: Twentieth Century is a geometric sans, so it takes
+    /// step 5b's default rather than the serif its name suggests.
+    /// </summary>
+    internal const string TwCenMtFamily = "Tw Cen MT";
 
     /// <summary>
     /// The family <see cref="ShapeKernLiga"/>'s workbook asks for: bundled Carlito (FS-06 §2), so
@@ -712,8 +756,11 @@ internal static class TextFixtures
     internal static IReadOnlyList<string> All =>
     [
         CjkDetect,
+        FamilyClassFallback,
         LineBreakUax14,
         ResolveAptos,
+        ResolveLiberation,
+        ResolveSelawikGelasio,
         ResolveFontsDir,
         ResolveFsTypeRestricted,
         ResolveMetricSubst,
@@ -870,9 +917,11 @@ internal static class TextFixtures
     /// <summary>The faces one fixture's <c>fonts/</c> directory carries.</summary>
     /// <remarks>
     /// <para>
-    /// Empty for the two FS-06 §3 fixtures, and deliberately: step 4 is reached only when steps 1–3
-    /// have all declined, so a <c>fonts/</c> directory beside either of them would be a face that
-    /// had to be proven not to answer before the substitution could be read as §3's.
+    /// Empty for the four FS-06 §3 fixtures and for the step-5b one, and deliberately: steps 4 and
+    /// 5b are reached only when steps 1–3 have all declined, so a <c>fonts/</c> directory beside any
+    /// of them would be a face that had to be proven not to answer before the substitution could be
+    /// read as §3's — and, for <see cref="FamilyClassFallback"/>, a face whose own <c>OS/2</c> would
+    /// then be what classified the family, which is the other branch of 5b from the one it is about.
     /// </para>
     /// <para>
     /// Empty for the two FS-06 §6 fixtures, for <see cref="VertAlignSuperSub"/> and for
@@ -892,11 +941,14 @@ internal static class TextFixtures
     internal static IReadOnlyList<FixtureFace> Faces(string fixture) => fixture switch
     {
         CjkDetect => [CjkRegular],
+        FamilyClassFallback => [],
         LineBreakUax14 => [],
         ResolveFontsDir => [SansRegular],
         ResolveFsTypeRestricted => [RestrictedRegular],
         ResolveMetricSubst => [],
         ResolveAptos => [],
+        ResolveLiberation => [],
+        ResolveSelawikGelasio => [],
         RtlDetectM1 => [],
         ShapeKernLiga => [],
         SubsetDeterminism => [],
@@ -1015,6 +1067,49 @@ internal static class TextFixtures
                 new(AptosFamily, Bold: true),
                 new(AptosNarrowFamily),
                 new(AptosNarrowFamily, Italic: true),
+            ]),
+        ],
+        ResolveLiberation =>
+        [
+            new(FontsSheet,
+            [
+                new(ArialFamily),
+                new(ArialFamily, Bold: true),
+                new(ArialFamily, Italic: true),
+                new(ArialFamily, Bold: true, Italic: true),
+                new(HelveticaFamily),
+                new(TimesNewRomanFamily),
+                new(TimesNewRomanFamily, Bold: true),
+                new(TimesNewRomanFamily, Italic: true),
+                new(TimesNewRomanFamily, Bold: true, Italic: true),
+                new(CourierNewFamily),
+                new(CourierNewFamily, Bold: true),
+                new(CourierNewFamily, Italic: true),
+                new(CourierNewFamily, Bold: true, Italic: true),
+            ]),
+        ],
+        ResolveSelawikGelasio =>
+        [
+            new(FontsSheet,
+            [
+                new(SegoeUiFamily),
+                new(SegoeUiFamily, Bold: true),
+                new(SegoeUiFamily, Italic: true),
+                new(SegoeUiFamily, Bold: true, Italic: true),
+                new(GeorgiaFamily),
+                new(GeorgiaFamily, Bold: true),
+                new(GeorgiaFamily, Italic: true),
+                new(GeorgiaFamily, Bold: true, Italic: true),
+            ]),
+        ],
+        FamilyClassFallback =>
+        [
+            new(FontsSheet,
+            [
+                new(GaramondFamily),
+                new(GaramondFamily, Bold: true),
+                new(ConsolasFamily),
+                new(TwCenMtFamily),
             ]),
         ],
         RtlDetectM1 =>
@@ -1242,17 +1337,36 @@ internal static class TextFixtures
     /// <param name="fsSelection"><c>OS/2.fsSelection</c>.</param>
     /// <param name="macStyle"><c>head.macStyle</c>.</param>
     /// <param name="weightClass"><c>OS/2.usWeightClass</c>.</param>
+    /// <param name="familyClass">
+    /// <c>OS/2.sFamilyClass</c>, the whole <c>int16</c> — FS-06 §1 step 5b reads its high byte.
+    /// 0, "no classification", is what every fixture face that does not care about 5b states.
+    /// </param>
+    /// <param name="panose">
+    /// The ten <c>OS/2.panose</c> bytes, or null for an all-zero one — also step 5b's, and also
+    /// silent by default.
+    /// </param>
     /// <returns>The font file.</returns>
     internal static byte[] FaceNamed(
         byte[] name,
         int fsType = FsTypeInstallable,
         int fsSelection = FsSelectionRegular,
         int macStyle = 0,
-        int weightClass = 400)
+        int weightClass = 400,
+        int familyClass = 0,
+        byte[]? panose = null)
     {
         ushort[] advances = new ushort[GlyphCount];
         Array.Fill(advances, Advance);
-        return Face(name, fsType, fsSelection, macStyle, weightClass, advances, DefaultCoverage);
+        return Face(
+            name,
+            fsType,
+            fsSelection,
+            macStyle,
+            weightClass,
+            advances,
+            DefaultCoverage,
+            familyClass,
+            panose);
     }
 
     private static byte[] Face(
@@ -1262,7 +1376,9 @@ internal static class TextFixtures
         int macStyle,
         int weightClass,
         ushort[] advances,
-        string coverage)
+        string coverage,
+        int familyClass = 0,
+        byte[]? panose = null)
     {
         // GlyphCount is what maxp, hhea and hmtx declare, and the cmap maps one glyph per covered
         // character above .notdef — so a coverage of another length would write a face whose tables
@@ -1277,7 +1393,7 @@ internal static class TextFixtures
 
         return SyntheticSfnt.Assemble(
             SyntheticSfnt.TrueTypeVersion,
-            ("OS/2", SyntheticSfnt.Os2(fsType, fsSelection, weightClass)),
+            ("OS/2", SyntheticSfnt.Os2(fsType, fsSelection, weightClass, familyClass, panose)),
             ("cmap", SyntheticSfnt.Cmap((
                 SyntheticSfnt.WindowsPlatform,
                 SyntheticSfnt.WindowsBmpEncoding,

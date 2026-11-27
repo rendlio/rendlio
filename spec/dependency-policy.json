@@ -110,6 +110,20 @@
       "why": "FS-07 §7 row 3's bundled sRGB IEC61966-2.1 profile — the /DestOutputProfile of the single GTS_PDFA1 OutputIntent FS-07 §5 writes into BOTH conformance profiles — plus the full CC0 1.0 text as the record of its terms, vendored into src/Rendlio.Render.Pdf/Assets and embedded in the assembly (ADR-016). Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
     },
     {
+      "id": "Gelasio",
+      "licence": "OFL-1.1",
+      "manifest": "src/Rendlio.Text/Assets/manifest.json",
+      "paths": [
+        "src/Rendlio.Text/Assets/Fonts/Gelasio-Bold.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Gelasio-BoldItalic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Gelasio-Italic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Gelasio-Regular.ttf",
+        "src/Rendlio.Text/Assets/Licenses/Gelasio-OFL.txt"
+      ],
+      "evidence": "docs/adr/018-bundled-metric-substitutes.md §Licence check: Assets/Licenses/Gelasio-OFL.txt is OFL.txt at the vendored SorkinType/Gelasio commit and carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' under 'Copyright 2022 The Gelasio Project Authors (https://github.com/SorkinType/Gelasio)'; each of the four faces' own OpenType name ID 13 reads 'This Font Software is licensed under the SIL Open Font License, Version 1.1' and name ID 14 https://openfontlicense.org. Read from the bytes fetched rather than from the Google Fonts catalogue entry, which is a second publication of the same family and not the one vendored here.",
+      "why": "FS-06 §3's metric substitute for Georgia — four faces plus the family's full OFL text, vendored into src/Rendlio.Text/Assets and embedded in the assembly (ADR-018). Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
+    },
+    {
       "id": "Liberation",
       "licence": "OFL-1.1",
       "manifest": "spec/font-profiles/ofl-only/manifest.json",
@@ -118,6 +132,28 @@
       ],
       "evidence": "docs/adr/014-ofl-only-font-profile-locked-fetch.md §Licence check: licenses/Liberation-OFL.txt, taken from the LICENSE inside liberation-fonts-ttf-2.1.5.tar.gz, carries 'This Font Software is licensed under the SIL Open Font License, Version 1.1' under 'Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation'; and every face's own OpenType name ID 13 reads 'Licensed under the SIL Open Font License, Version 1.1' with name ID 14 http://scripts.sil.org/OFL. Read from the bytes fetched, not from a memory of what these fonts are licensed under.",
       "why": "The Liberation Sans/Serif/Mono half of the FS-13 §2.5 ofl-only candidate font profile. The twelve faces themselves are NOT in this repository: they are fetched against spec/font-profiles/ofl-only/fonts.lock.json into a git-ignored directory (ADR-014), so this licence text is the only Liberation byte the tree carries and it is what puts the component in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
+    },
+    {
+      "id": "LiberationBundled",
+      "licence": "OFL-1.1",
+      "manifest": "src/Rendlio.Text/Assets/manifest.json",
+      "paths": [
+        "src/Rendlio.Text/Assets/Fonts/LiberationMono-Bold.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationMono-BoldItalic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationMono-Italic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationMono-Regular.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationSans-Bold.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationSans-BoldItalic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationSans-Italic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationSans-Regular.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationSerif-Bold.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationSerif-BoldItalic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationSerif-Italic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/LiberationSerif-Regular.ttf",
+        "src/Rendlio.Text/Assets/Licenses/Liberation-OFL.txt"
+      ],
+      "evidence": "docs/adr/018-bundled-metric-substitutes.md §Licence check: Assets/Licenses/Liberation-OFL.txt is the LICENSE inside liberation-fonts-ttf-2.1.5.tar.gz and carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' under 'Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation'; every one of the twelve faces' own OpenType name ID 13 reads 'Licensed under the SIL Open Font License, Version 1.1' with name ID 14 http://scripts.sil.org/OFL. Read from the bytes fetched: Liberation 1.x shipped under the GPL+font-exception and that release is still mirrored, so the 2.x OFL relicensing is the fact this row rests on and it is read out of the archive rather than remembered.",
+      "why": "FS-06 §3's metric substitutes for Arial/Helvetica (Liberation Sans), Times New Roman (Liberation Serif) and Courier New (Liberation Mono), and §1 step 5b's serif and monospace family-class targets — twelve faces plus the project's full OFL text, vendored into src/Rendlio.Text/Assets and embedded in the assembly (ADR-018). A SEPARATE component from the 'Liberation' entry above, which declares the licence text of the FS-13 §2.5 ofl-only harness profile: that profile fetches its own twelve faces against spec/font-profiles/ofl-only/fonts.lock.json into a git-ignored directory and commits no font byte, so the two records describe different files and cannot be folded (ADR-018 §The duplication with the ofl-only profile). Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
     },
     {
       "id": "Noto",
@@ -148,6 +184,18 @@
       ],
       "evidence": "docs/adr/014-ofl-only-font-profile-locked-fetch.md §Licence check: licenses/NotoSansCJK-OFL.txt is Sans/LICENSE from notofonts/noto-cjk at commit f8d157532fbfaeda587e826d4cd5b21a49186f7c, carrying 'This Font Software is licensed under the SIL Open Font License, Version 1.1'; the collection's own name ID 13 says the same under name ID 0 '© 2014-2021 Adobe (http://www.adobe.com/).'",
       "why": "The CJK half of FS-13 §2.5's 'Noto CJK/Arabic'. Two .ttc collections covering JP/KR/SC/TC/HK, 39.5 MB between them, fetched against fonts.lock.json and never committed — the size that made in-repo vendoring unreasonable and the locked fetch manifest the route (ADR-014)."
+    },
+    {
+      "id": "Selawik",
+      "licence": "OFL-1.1",
+      "manifest": "src/Rendlio.Text/Assets/manifest.json",
+      "paths": [
+        "src/Rendlio.Text/Assets/Fonts/Selawik-Bold.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Selawik-Regular.ttf",
+        "src/Rendlio.Text/Assets/Licenses/Selawik-OFL.txt"
+      ],
+      "evidence": "docs/adr/018-bundled-metric-substitutes.md §Licence check: Assets/Licenses/Selawik-OFL.txt is LICENSE.txt at the vendored microsoft/Selawik commit and carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' under 'Copyright 2015, Microsoft Corporation (www.microsoft.com), with Reserved Font Name Selawik'; both faces' own OpenType name ID 13 reads 'This Font Software is licensed under the SIL Open Font License, Version 1.1'. Read from the text actually fetched: Microsoft publishes other typefaces under an EULA and Selawik's own repository README is the only place the OFL is stated outside the file, so the licence file in the release is what this row rests on.",
+      "why": "FS-06 §3's metric substitute for Segoe UI — the two faces upstream ships in an upright weight pair, plus the family's full OFL text, vendored into src/Rendlio.Text/Assets and embedded in the assembly (ADR-018). The family ships no italic, which is what makes FS-06 §1's style-preference fallback and its W5009 reachable from the bundled set for the first time. Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
     },
     {
       "id": "UnicodeCharacterDatabase",

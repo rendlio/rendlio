@@ -347,12 +347,13 @@ public sealed class CellContentLayoutTests
     }
 
     [Theory]
-    [InlineData(0x05D0, "W5005", Features.F_TXT_Rtl)]
-    [InlineData(0x65E5, "W5006", Features.F_TXT_Cjk)]
+    [InlineData(0x05D0, "W5005", Features.F_TXT_Rtl, false)]
+    [InlineData(0x65E5, "W5006", Features.F_TXT_Cjk, true)]
     public void A_hashed_cell_reports_the_repeats_it_draws_and_not_the_display_they_replaced(
         int codePoint,
         string warning,
-        string feature)
+        string feature,
+        bool drawsAsPlaceholder)
     {
         // The count above is not the whole of §6.7's cadence: the entries have to be *about* the
         // page. FS-02 §17 rule 4 — "the compat report is unaffected (hashing is faithful Excel
@@ -363,10 +364,15 @@ public sealed class CellContentLayoutTests
         //
         // A literal in the format code is what tells the two answers apart, and one row per report
         // ShapeCell writes: U+05D0 HEBREW LETTER ALEF earns §6.3's W5005 ("rendered left-to-right")
-        // and F-TXT-rtl, U+65E5 earns §10's W5006 and F-TXT-cjk, and both earn W5004 ("rendered as
-        // placeholder") because no bundled face covers either. Every one of those is a claim about a
-        // page, and false of a page showing `###`. Composed from the code point so that neither this
-        // file's encoding nor a C# escape decides what is being tested.
+        // and F-TXT-rtl, U+65E5 earns §10's W5006 and F-TXT-cjk. Every one of those is a claim about
+        // a page, and false of a page showing `###`. Composed from the code point so that neither
+        // this file's encoding nor a C# escape decides what is being tested.
+        //
+        // W5004 ("rendered as placeholder") is the fourth row and it is now the CJK case's alone:
+        // ADR-018 bundled Liberation Sans, which covers Hebrew, so §6.4's chain finds a face for
+        // U+05D0 and nothing is left for §6.7 to count. It is carried as a per-row expectation
+        // rather than dropped, because "the entries are about the page" is what this test is for and
+        // a code that is absent for the wrong reason would satisfy it silently.
         var codes = new Dictionary<int, string> { [164] = $"\"{(char)codePoint}\"#,##0" };
 
         // The premise: this cell really does hash, so the entries below are read off a page with
@@ -378,6 +384,7 @@ public sealed class CellContentLayoutTests
         CompatibilityReport hashed = Report(Number("A1", 123456789012345.0), Xf(numberFormatId: 164), codes: codes);
         Codes(hashed).ShouldNotContain("W5004");
         Codes(hashed).ShouldNotContain(warning);
+
         Status(hashed, feature).ShouldBeNull();
         Status(hashed, Features.F_TXT_Shaping).ShouldBe(FeatureStatus.Rendered);
 
@@ -386,16 +393,32 @@ public sealed class CellContentLayoutTests
         // Rendered. Without it the four assertions above would hold for a format code that had
         // nothing to report in the first place.
         CompatibilityReport rendered = Report(Number("A1", 7.0), Xf(numberFormatId: 164), codes: codes);
-        Codes(rendered).ShouldContain("W5004");
+        if (drawsAsPlaceholder)
+        {
+            Codes(rendered).ShouldContain("W5004");
+        }
+        else
+        {
+            Codes(rendered).ShouldNotContain("W5004");
+        }
+
         Codes(rendered).ShouldContain(warning);
         Status(rendered, feature).ShouldBe(FeatureStatus.Unsupported);
-        Status(rendered, Features.F_TXT_Shaping).ShouldBe(FeatureStatus.Approximated);
+
+        // §6.7's approximation is the placeholder's, so it travels with W5004 rather than with the
+        // detection: the CJK row draws gid 0 and is approximated, the Hebrew row draws real glyphs
+        // out of Liberation Sans and is rendered. F-TXT-rtl `unsupported` above is unmoved by that
+        // — a Hebrew glyph drawn in logical order is a detected right-to-left run all the same.
+        Status(rendered, Features.F_TXT_Shaping)
+            .ShouldBe(drawsAsPlaceholder ? FeatureStatus.Approximated : FeatureStatus.Rendered);
     }
 
     [Theory]
-    [InlineData(0x05D0)]
-    [InlineData(0x65E5)]
-    public void The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows(int codePoint)
+    [InlineData(0x05D0, "Liberation Sans")]
+    [InlineData(0x65E5, "Carlito")]
+    public void The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows(
+        int codePoint,
+        string hopped)
     {
         // The residue of the test above, pinned rather than left to be rediscovered. §6.7's per-cell
         // entries are about the page — that is what the test above establishes — but FS-06 §1's
@@ -429,15 +452,23 @@ public sealed class CellContentLayoutTests
         Codes(control).ShouldNotContain("W5003");
         control.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
 
-        // The same page, measured through a literal no bundled face covers, earns a second
-        // Calibri→Carlito row whose only new content is a reason no drawn glyph asked for, a W5003
+        // The same page, measured through a literal the cell's own face does not cover, earns a
+        // second Calibri row whose only new content is a reason no drawn glyph asked for, a W5003
         // ("fell back to") for a page that fell back to nothing, and one occurrence more than the
         // sheet has cells.
+        //
+        // Which family §6.4 hops to is the row's parameter and not a constant, because ADR-018 gave
+        // the chain somewhere to go for one of the two: Liberation Sans covers Hebrew, so the U+05D0
+        // row hops there; nothing bundled covers U+65E5, so that row ends at the last resort, which
+        // is the Carlito the cell was already using. The finding is the same either way — a
+        // substitution row for a family the page never shows — and naming the family keeps it from
+        // being satisfiable by a chain that had stopped hopping at all.
         hashed.Fonts.Substitutions.Select(static substitution => substitution.Reason)
             .ShouldBe([FontSubstitutionReason.MetricSubstitute, FontSubstitutionReason.Fallback]);
         hashed.Fonts.Substitutions.ShouldAllBe(static substitution =>
-            string.Equals(substitution.Requested, "Calibri", StringComparison.Ordinal)
-            && string.Equals(substitution.Used, "Carlito", StringComparison.Ordinal));
+            string.Equals(substitution.Requested, "Calibri", StringComparison.Ordinal));
+        hashed.Fonts.Substitutions.Select(static substitution => substitution.Used)
+            .ShouldBe(["Carlito", hopped]);
         Codes(hashed).ShouldContain("W5003");
         hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(2);
 

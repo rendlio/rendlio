@@ -329,14 +329,18 @@ public sealed class BidiDetectionTests
         ShapedLine line = run.Shaper.Shape([ShapedRuns.Of(TextFixtures.MixedText)], TestLocations.Cell);
 
         // Script itemization cuts at every script change and the Common characters attach to the
-        // preceding strong one, so the five spans are "A ", the Hebrew and its trailing space,
-        // "B ", the Arabic and its trailing space, and "C". Concatenated they are the cell, in the
-        // order the cell stores it: nothing was moved.
+        // preceding strong one; §6.4 then cuts again wherever the FONT changes. Concatenated they
+        // are the cell, in the order the cell stores it: nothing was moved.
+        //
+        // Six ops rather than five, and the extra cut is ADR-018's doing: Liberation Sans covers
+        // Hebrew, so §6.4 hops that range to it and the space behind it stays on the Carlito the
+        // request named. Arabic hops nowhere — no bundled face carries it — so it keeps its space.
         string.Concat(line.Ops.Select(static op => op.Unicode)).ShouldBe(TextFixtures.MixedText);
         line.Ops.Select(static op => op.Unicode).ShouldBe(
         [
             "A ",
-            TextFixtures.HebrewText + " ",
+            TextFixtures.HebrewText,
+            " ",
             "B ",
             TextFixtures.ArabicText + " ",
             "C",
@@ -353,8 +357,10 @@ public sealed class BidiDetectionTests
         using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
 
         // Alef, bet, gimel — three distinct glyphs, so the shaped run either spells the text or it
-        // does not. Through the bundled set this assertion could not exist: no bundled face carries
-        // a Hebrew glyph, and three .notdef placeholders read the same in either order.
+        // does not. Through a face this test wrote rather than through the bundled set, so the
+        // glyph ids are this test's own and the claim does not move when §2's bundle does — which
+        // it has: before ADR-018 no bundled face carried a Hebrew glyph at all, and now Liberation
+        // Sans does.
         ShapedLine forwards = run.Shaper.Shape(
             [ShapedRuns.Of(Alef + Bet + Gimel, RtlCoveringFamily)],
             TestLocations.Cell);

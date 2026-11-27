@@ -51,22 +51,57 @@ public sealed class BundledAssetsTests
     /// </summary>
     private static readonly ImmutableArray<JsonElement> Rows = ReadRows();
 
+    /// <summary>FS-06 §2's Family column, in the order the FS prints it.</summary>
+    private static readonly string[] Fs06Section2Families =
+    [
+        "Carlito",
+        "Caladea",
+        "Liberation Sans",
+        "Liberation Serif",
+        "Liberation Mono",
+        "Selawik",
+        "Gelasio",
+    ];
+
+    /// <summary>The four styles every family but Selawik ships.</summary>
+    private static readonly (bool Bold, bool Italic)[] FourStyles =
+        [(false, false), (true, false), (false, true), (true, true)];
+
+    /// <summary>Selawik's Faces column: an upright weight pair, and no italic (ADR-018).</summary>
+    private static readonly (bool Bold, bool Italic)[] UprightPair = [(false, false), (true, false)];
+
+    /// <summary>FS-06 §2's Faces column for one family.</summary>
+    /// <param name="family">The family.</param>
+    /// <returns>The styles §2 says it ships.</returns>
+    private static (bool Bold, bool Italic)[] Fs06Section2Styles(string family) =>
+        string.Equals(family, "Selawik", StringComparison.Ordinal) ? UprightPair : FourStyles;
+
     /// <summary>
-    /// FS-06 §2's table, as data: two families × four faces, and nothing else. Written out rather
-    /// than derived from the manifest, because a test that asks the manifest what it should contain
-    /// cannot catch a manifest that is missing a face.
+    /// FS-06 §2's table, as data: six families × four faces plus Selawik's upright pair, and
+    /// nothing else. Written out rather than derived from the manifest, because a test that asks
+    /// the manifest what it should contain cannot catch a manifest that is missing a face.
     /// </summary>
-    public static TheoryData<string, bool, bool> Fs06Section2Faces() => new()
+    /// <remarks>
+    /// <b>Selawik's two rows are the shape of the table, not an omission.</b> Upstream publishes an
+    /// upright weight family and no italic (ADR-018), and §2's Faces column says "Regular, Bold"
+    /// for it alone. Writing the four out anyway and letting two fail would be asserting a bundle
+    /// this project does not have; the italic request's real behaviour — §1's style-preference
+    /// order, W5009, and the substitute's name in the warning — is
+    /// <c>TXT/resolve-selawik-gelasio</c>'s.
+    /// </remarks>
+    public static TheoryData<string, bool, bool> Fs06Section2Faces()
     {
-        { "Carlito", false, false },
-        { "Carlito", true, false },
-        { "Carlito", false, true },
-        { "Carlito", true, true },
-        { "Caladea", false, false },
-        { "Caladea", true, false },
-        { "Caladea", false, true },
-        { "Caladea", true, true },
-    };
+        TheoryData<string, bool, bool> data = new();
+        foreach (string family in Fs06Section2Families)
+        {
+            foreach ((bool bold, bool italic) in Fs06Section2Styles(family))
+            {
+                data.Add(family, bold, italic);
+            }
+        }
+
+        return data;
+    }
 
     /// <summary>Every resource name the manifest claims, one per vendored file.</summary>
     public static TheoryData<string> VendoredResources()
@@ -125,12 +160,12 @@ public sealed class BundledAssetsTests
 
     [Theory]
     [MemberData(nameof(Fs06Section2Faces))]
-    public void The_bundled_set_is_the_eight_faces_FS06_section_2_names(string family, bool bold, bool italic)
+    public void The_bundled_set_is_the_faces_FS06_section_2_names(string family, bool bold, bool italic)
     {
-        // FS-06 §2 is a two-row table: Carlito and Caladea, "Regular, Bold, Italic, BoldItalic"
-        // each. FS-06 §3 then maps six requested families onto those eight faces, and §1 step 6
-        // makes Carlito Regular the last resort — so a missing face is not a gap, it is a
-        // resolution step with nothing to resolve to.
+        // FS-06 §2 is a seven-row table: four styles apiece except Selawik's upright pair. FS-06 §3
+        // then maps eleven requested families onto those twenty-six faces, §1 step 5b points its
+        // three classes at three of them, and §1 step 6 makes Carlito Regular the last resort — so
+        // a missing face is not a gap, it is a resolution step with nothing to resolve to.
         BundledFonts.Faces.Count(face => face.Family == family && face.Bold == bold && face.Italic == italic)
             .ShouldBe(
                 1,
@@ -140,14 +175,26 @@ public sealed class BundledAssetsTests
     }
 
     [Fact]
-    public void The_bundled_set_holds_nothing_beyond_those_eight()
+    public void The_bundled_set_holds_nothing_beyond_the_faces_FS06_section_2_names()
     {
-        // The M1 plan §4 boundary, as an assertion: no CJK face (Noto Sans CJK alone is an order
-        // of magnitude larger than everything vendored here) and no Liberation Sans/Serif, whose
-        // bundling is FS-06 OPEN-1 — an M4 evaluation, not something to arrive by accident.
-        BundledFonts.Faces.Count.ShouldBe(8);
+        // The boundary as an assertion. What it forbids is no longer "no Liberation" — ADR-018
+        // bundled it, and OPEN-1 with it — but the boundary itself did not move: still no CJK face
+        // (Noto Sans CJK alone is an order of magnitude larger than all twenty-six of these), and
+        // still nothing that arrives by accident. The csproj globs Assets\Fonts\*.ttf, so a face
+        // dropped into that directory ships without an ADR, a licence check or a policy entry
+        // unless a count here says otherwise.
+        BundledFonts.Faces.Count.ShouldBe(26);
         BundledFonts.Faces.Select(face => face.Family).Distinct().OrderBy(name => name, StringComparer.Ordinal)
-            .ShouldBe(["Caladea", "Carlito"]);
+            .ShouldBe(
+            [
+                "Caladea",
+                "Carlito",
+                "Gelasio",
+                "Liberation Mono",
+                "Liberation Sans",
+                "Liberation Serif",
+                "Selawik",
+            ]);
     }
 
     [Fact]
@@ -174,24 +221,30 @@ public sealed class BundledAssetsTests
                 Rows.Where(row => Str(row, "kind") == "licence")
                     .Select(row => $"{Str(row, "family")}|{Leaf(Str(row, "file"))}|{Str(row, "copyright")}"));
 
-        // FS-06 §2: "the full OFL 1.1 texts (one per family, with copyright headers)".
-        BundledFonts.Licences.Select(licence => licence.Family).ShouldBe(["Carlito", "Caladea"]);
+        // FS-06 §2: "the full OFL 1.1 texts (one per family, with copyright headers)". Five texts
+        // for seven families, because the three Liberation families are one upstream project that
+        // publishes one LICENSE — so the licence row's `family` is the component's name and not any
+        // one face's, which is exactly why BundledFontFace carries LicenceFileName rather than
+        // leaving a reader to match on Family.
+        BundledFonts.Licences.Select(licence => licence.Family)
+            .ShouldBe(["Carlito", "Caladea", "Liberation", "Selawik", "Gelasio"]);
     }
 
     [Fact]
     public void Every_vendored_file_is_recorded_as_OFL_1_1()
     {
-        // FS-06 §2 states SIL OFL 1.1 for both families normatively. The trap this guards is
-        // Caladea's: it shipped originally in the ChromeOS `crosextra` package under Apache-2.0,
-        // that release is still widely mirrored, and re-vendoring from a mirror would swap the
-        // licence without changing a single visible thing about the font.
+        // FS-06 §2 states SIL OFL 1.1 for every family normatively, and two of them carry a trap
+        // of exactly the same shape. Caladea shipped originally in the ChromeOS `crosextra` package
+        // under Apache-2.0 and Liberation 1.x shipped under the GPL with a font exception; both of
+        // those releases are still widely mirrored, and re-vendoring either from a mirror would
+        // swap the licence without changing a single visible thing about the font.
         foreach (JsonElement row in Rows)
         {
             Str(row, "licence").ShouldBe(
                 Spdx,
                 customMessage:
                     $"'{Str(row, "file")}' is recorded as '{Str(row, "licence")}'. FS-06 §2 says "
-                    + "SIL OFL 1.1 for both bundled families; a divergent licence is a decision "
+                    + "SIL OFL 1.1 for every bundled family; a divergent licence is a decision "
                     + "for the FS, not for a manifest row.");
         }
     }
@@ -303,28 +356,116 @@ public sealed class BundledAssetsTests
         }
     }
 
-    [Fact]
-    public void Every_row_pins_the_upstream_commit_it_was_taken_from()
+    [Theory]
+    [MemberData(nameof(VendoredComponents))]
+    public void Every_row_pins_the_provenance_its_upstream_makes_checkable(string component)
     {
-        // A manifest without a commit says "from Google Fonts", which is not a provenance record:
-        // google/fonts moves daily, and the same path serves different bytes on different days.
-        // The blob SHA-1 is the other half — it ties the bytes to upstream's own history, which a
-        // SHA-256 of our copy cannot do (docs/adr/011-bundled-fonts-carlito-caladea.md).
-        foreach (JsonElement row in Rows)
+        // A manifest without a pin says "from Google Fonts", which is not a provenance record: an
+        // upstream moves, and the same path serves different bytes on different days. There are two
+        // shapes a pin can take, because there are two ways these upstreams publish, and each row
+        // must carry exactly one of them (ADR-018 §Provenance):
+        //
+        //   commit + blob SHA-1   — the file is a repository blob, so the SHA-1 ties our bytes to
+        //                           upstream's own history, which a SHA-256 of our copy cannot do
+        //                           (ADR-011: Carlito, Caladea, Gelasio, Selawik's licence text);
+        //   release + archive     — the file has no blob of its own, so the pin is the published
+        //     + archive SHA-256     tarball or zip and the path inside it (ADR-018: Liberation, and
+        //                           Selawik's faces).
+        //
+        // "Exactly one" is asserted rather than "at least one": a row carrying both would have two
+        // answers to where its bytes came from, and nothing would say which one a re-vendoring is
+        // supposed to move.
+        JsonElement[] rows = [.. Rows.Where(row => Str(row, "name") == component)];
+        rows.ShouldNotBeEmpty(component);
+
+        foreach (JsonElement row in rows)
         {
-            Str(row, "upstreamUrl").ShouldBe("https://github.com/google/fonts");
-            Str(row, "upstreamCommit").Length.ShouldBe(40);
-            Str(row, "upstreamBlobSha1").Length.ShouldBe(40);
-            Str(row, "upstreamPath").ShouldStartWith("ofl/");
-            Str(row, "supplier").ShouldNotBeNullOrWhiteSpace();
-            Str(row, "originator").ShouldNotBeNullOrWhiteSpace();
-            Str(row, "retrieved").ShouldNotBeNullOrWhiteSpace();
+            string file = Str(row, "file");
+            bool byCommit = Has(row, "upstreamCommit");
+            bool byArchive = Has(row, "upstreamArchive");
+
+            (byCommit ^ byArchive).ShouldBeTrue(
+                customMessage:
+                    $"'{file}' pins {(byCommit ? "a commit" : "no commit")} and "
+                    + $"{(byArchive ? "an archive" : "no archive")}. Exactly one of the two shapes, "
+                    + "or the row does not say where its bytes came from.");
+
+            if (byCommit)
+            {
+                Str(row, "upstreamCommit").Length.ShouldBe(40, file);
+                Str(row, "upstreamBlobSha1").Length.ShouldBe(40, file);
+            }
+            else
+            {
+                Str(row, "upstreamRelease").ShouldNotBeNullOrWhiteSpace(file);
+                Str(row, "upstreamArchive").ShouldStartWith("https://", Case.Sensitive, file);
+                Str(row, "upstreamArchiveSha256").Length.ShouldBe(64, file);
+                Has(row, "upstreamBlobSha1").ShouldBeFalse(
+                    customMessage: $"'{file}' comes from an archive, whose files have no blob SHA-1.");
+            }
+
+            Str(row, "upstreamUrl").ShouldStartWith("https://github.com/", Case.Sensitive, file);
+            Str(row, "upstreamPath").ShouldNotBeNullOrWhiteSpace(file);
+            Str(row, "supplier").ShouldNotBeNullOrWhiteSpace(file);
+            Str(row, "originator").ShouldNotBeNullOrWhiteSpace(file);
+            Str(row, "retrieved").ShouldNotBeNullOrWhiteSpace(file);
         }
 
-        // One retrieval, one commit: rows taken from two commits would make "the vendored set"
-        // a thing that never existed upstream at any single moment.
-        Rows.Select(row => Str(row, "upstreamCommit")).Distinct(StringComparer.Ordinal).Count().ShouldBe(1);
+        // One retrieval per component: rows taken from two commits — or two archives — would make
+        // "the vendored Liberation" a thing that never existed upstream at any single moment. Per
+        // component rather than across the manifest, which is what changed when ADR-018 added four
+        // more upstreams to ADR-011's one.
+        rows.Select(row => Str(row, "upstreamUrl")).Distinct(StringComparer.Ordinal).Count()
+            .ShouldBe(1, component);
+        rows.Where(row => Has(row, "upstreamArchive"))
+            .Select(row => Str(row, "upstreamArchiveSha256"))
+            .Distinct(StringComparer.Ordinal)
+            .Count()
+            .ShouldBeLessThanOrEqualTo(1, component);
     }
+
+    [Fact]
+    public void Every_face_points_at_a_licence_text_the_manifest_also_carries()
+    {
+        // The face → licence link, which stopped being "the row with the same family" when ADR-018
+        // vendored Liberation: three families, one upstream project, one LICENSE. A face whose
+        // licenceFile named nothing would be a shipped binary whose terms are in no file this
+        // package carries, which is the OFL obligation the whole manifest exists to discharge.
+        ImmutableSortedSet<string> texts = [.. BundledFonts.Licences.Select(licence => licence.FileName)];
+
+        foreach (BundledFontFace face in BundledFonts.Faces)
+        {
+            texts.ShouldContain(
+                face.LicenceFileName,
+                customMessage:
+                    $"'{face.ResourceName}' is licensed by '{face.LicenceFileName}', which is not "
+                    + "one of the texts BundledFonts.Licences carries.");
+        }
+
+        // And the reverse: five texts, every one of them claimed by at least one face, so a licence
+        // whose family stopped being bundled does not sit in the package unnoticed.
+        BundledFonts.Faces.Select(face => face.LicenceFileName).Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ShouldBe(texts);
+    }
+
+    /// <summary>Every component the manifest names, once — the id its policy entry carries.</summary>
+    /// <returns>One row per component.</returns>
+    public static TheoryData<string> VendoredComponents()
+    {
+        TheoryData<string> data = new();
+        foreach (string component in Rows.Select(row => Str(row, "name")).Distinct(StringComparer.Ordinal))
+        {
+            data.Add(component);
+        }
+
+        return data;
+    }
+
+    private static bool Has(JsonElement row, string name) =>
+        row.TryGetProperty(name, out JsonElement value)
+        && value.ValueKind == JsonValueKind.String
+        && value.GetString()!.Length > 0;
 
     private static ImmutableArray<JsonElement> ReadRows()
     {

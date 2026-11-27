@@ -728,8 +728,10 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// set that was measured and came back empty; here it is a set measured over a document read
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, and the measurement is why this row is not closed.</strong>
-    /// Of 191 workbooks under <c>spec/fixtures/</c>, 183 open as packages and <strong>eight</strong>
-    /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). All eight carry an
+    /// Of 194 workbooks under <c>spec/fixtures/</c>, 186 open as packages and <strong>eight</strong>
+    /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The first two totals move
+    /// whenever a fixture is added — they last did on 2026-11-27 — and the third has not moved
+    /// since the measurement, which is the one the paragraph below rests on. All eight carry an
     /// <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a
     /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
     /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records W1029. Every

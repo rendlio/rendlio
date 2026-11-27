@@ -277,16 +277,19 @@ public sealed class TextShaperTests
 
         run.Report.Fonts.Missing.ShouldBe([ShapedRuns.AbsentFamily]);
 
-        // Two resolutions whose UsedFamily differs from the request, so two rows — step 6's onto
+        // Two resolutions whose UsedFamily differs from the request, so two rows — step 5b's onto
         // Carlito and step 5's onto Caladea, in the report's own ordinal order — and one W5003,
         // deduped by the resolver's ledger on (family, reason).
         run.Report.Fonts.Substitutions.Select(row => row.Used)
             .ShouldBe([CaladeaTables.Family, FontResolver.LastResortFamily]);
         run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
 
-        // Step 6 took id 0 for the run itself; step 5 took id 1 for the range it could not draw.
+        // Step 5b took id 0 for the run itself; step 5 took id 1 for the range it could not draw.
+        // The two are different steps with the same reason, which is what makes the fonts.missing[]
+        // assertion above worth making: §1's list is for a family reached ONLY by 5/5b/6, and both
+        // of these are, so the family is on it once and not twice.
         line.Ops.ShouldHaveSingleItem().FontId.ShouldBe(1);
-        run.Resolver.GetFace(0).Source.ShouldBe(FontSource.LastResort);
+        run.Resolver.GetFace(0).Source.ShouldBe(FontSource.FamilyClass);
         run.Resolver.GetFace(1).Source.ShouldBe(FontSource.ScriptFallback);
     }
 

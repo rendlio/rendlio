@@ -13,8 +13,8 @@ and embedded in the `Rendlio.Text` assembly:
 
 | File | Role in FS-06 |
 |---|---|
-| `Fonts/Carlito-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Calibri metric substitute; §1 step 6 last resort; §3 target for Aptos, Aptos Narrow, Arial, Helvetica |
-| `Fonts/Caladea-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Cambria metric substitute; §3 target for Times New Roman |
+| `Fonts/Carlito-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Calibri metric substitute; §1 step 6 last resort; §3 target for Aptos and Aptos Narrow (and, until ADR-018, for Arial and Helvetica) |
+| `Fonts/Caladea-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Cambria metric substitute (and, until ADR-018, the Times New Roman target) |
 | `Licenses/Carlito-OFL.txt`, `Licenses/Caladea-OFL.txt` | §2 "the full OFL 1.1 texts (one per family, with copyright headers) ship inside every distribution" |
 
 They are `EmbeddedResource` rather than files beside the assembly. FS-06 §1 step 2 turns system
@@ -154,8 +154,13 @@ endings. The `.ttf` files were already covered by the repo's `*.ttf binary` rule
   seen by a gate is the tail wagging the dog; the manifest plus the sibling work item covers the
   same ground without a dependency nobody wants.
 - **Bundle Liberation Sans/Serif too**, which are metric-compatible with Arial and Times New Roman
-  where Carlito and Caladea are only substitutes. That is FS-06 OPEN-1, an explicit **M4**
-  evaluation, and out of scope here (M1 plan §4). Nothing in this ADR forecloses it.
+  where Carlito and Caladea are only substitutes. That was FS-06 OPEN-1, an explicit **M4**
+  evaluation, and out of scope here (M1 plan §4) — "not foreclosed", which is what it turned out to
+  be: **`docs/adr/018-bundled-metric-substitutes.md` took it**, retagged OPEN-1 to M1 and bundled
+  Liberation Sans, Serif and Mono, Selawik and Gelasio beside these two. The §3 rows this ADR calls
+  stop-gaps below are the ones it upgraded. Nothing in *this* ADR changed: its ten files, their
+  provenance and their licence check stand as written, and ADR-018's twenty-one join them under the
+  same rules.
 - **Bundle a CJK face.** Out at M1 by the same plan §4: Noto Sans CJK alone is an order of
   magnitude larger than everything vendored here. FS-06 §10 detects uncovered CJK and says so
   (W5006) rather than guessing.

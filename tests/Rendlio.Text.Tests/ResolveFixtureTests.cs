@@ -51,16 +51,21 @@ public sealed class ResolveFontsDirFixtureTests
     }
 
     [Fact]
-    public void Without_the_directory_the_same_request_ends_at_the_last_resort()
+    public void Without_the_directory_the_same_request_falls_past_every_step_that_could_honour_it()
     {
         // The control for the case above: the family is the fixture's alone, so with no fonts
-        // directory the same key falls all the way to step 6.
+        // directory the same key falls past steps 1 to 4 and is answered by step 5b's sans class.
+        // The bytes are the point — they are not the committed face's — and the step is named so
+        // that a change which quietly started honouring the family from somewhere else would red
+        // here rather than pass on a digest comparison against the wrong face.
         var run = new ResolverRun(TestOptions.Default);
 
         ResolvedFont resolved = run.Resolve(TextFixtures.SansFamily);
 
-        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.Source.ShouldBe(FontSource.FamilyClass);
+        resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
         resolved.SourceSha256.ShouldNotBe(CommittedFaceSha256());
+        run.Report.Fonts.Missing.ShouldBe([TextFixtures.SansFamily]);
     }
 
     [Fact]
@@ -116,7 +121,7 @@ public sealed class ResolveFontsDirFixtureTests
 
         var off = new ResolverRun(
             TestOptions.WithFontsDirectory(FontsDirectory) with { SystemFonts = platform });
-        off.Resolve(face.Family).Source.ShouldBe(FontSource.LastResort);
+        off.Resolve(face.Family).Source.ShouldBe(FontSource.FamilyClass);
         platform.Enumerations.ShouldBe(0);
 
         var on = new ResolverRun(
@@ -211,9 +216,11 @@ public sealed class ResolveFsTypeRestrictedFixtureTests
 
         ResolvedFont resolved = run.Resolve(TextFixtures.RestrictedFamily);
 
-        // The next source that has anything to say is step 6: no bundled family matches, and the
-        // FS-06 §3 table is empty until its own change lands.
-        resolved.Source.ShouldBe(FontSource.LastResort);
+        // The next step that has anything to say is 5b: no bundled family matches the fixture's own
+        // name and §3 has no row for it either. It classifies as sans — the refused face declares
+        // no sFamilyClass and no panose, and the name table has no row — so the face is Carlito and
+        // the report is a fallback's.
+        resolved.Source.ShouldBe(FontSource.FamilyClass);
         resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
         resolved.SubstitutionReason.ShouldBe("fallback");
 
@@ -475,14 +482,20 @@ public sealed class ResolveAptosFixtureTests
     public void Without_step_4_the_same_workbook_would_report_the_families_as_missing()
     {
         // The control that gives the assertion above its edge: with §3's table removed, the very
-        // same requests reach step 6, and step 6 is what fills fonts.missing[].
+        // same requests fall past step 4 to step 5b, which is one of the steps §1 fills
+        // fonts.missing[] from — and the face it lands on is the same Carlito the Aptos rows name,
+        // so what §3's rows are worth here is the REPORT and not the pixels. That is the whole
+        // point of the pairing: W5001 saying "no metric-compatible substitute" and an empty
+        // fonts.missing[], against W5003 saying "not available" and the families listed.
         var run = new ResolverRun(
             TestOptions.Default with { MetricSubstitutions = NoMetricSubstitutions.Instance });
 
         foreach (FixtureRun requested in Runs)
         {
-            run.Resolve(requested.Family, requested.Bold, requested.Italic).Source
-                .ShouldBe(FontSource.LastResort);
+            ResolvedFont resolved = run.Resolve(requested.Family, requested.Bold, requested.Italic);
+
+            resolved.Source.ShouldBe(FontSource.FamilyClass);
+            resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
         }
 
         run.Report.Fonts.Missing.ShouldBe([TextFixtures.AptosFamily, TextFixtures.AptosNarrowFamily]);

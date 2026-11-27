@@ -290,8 +290,10 @@ public sealed class RowAutoMetricsFixtureTests
     public void No_W3xxx_is_raised_by_this_section()
     {
         // §3.2 defines no warning row in FS-03's table, and none may be invented (FS-00 §15 rule 2).
-        // The two the fixture DOES raise are FS-06's, from the two families no bundled face is
-        // metric-compatible with — which is the state of the tree and not a decision of §3.2's.
+        // The ones the fixture DOES raise are FS-06's, from the families it names — which is the
+        // state of the tree and not a decision of §3.2's, and which ADR-018 moved: the two families
+        // that used to raise W5003 have metric clones in §2 now, so they raise the softer W5002 and
+        // W5003 is raised by nothing in this workbook at all.
         //
         // The one W3xxx this workbook carries is **§8.6 step 5's**, not this section's: the cases
         // sheet holds one angled cell (row 7), so that sheet owes W3017 once with a count of the
@@ -305,7 +307,8 @@ public sealed class RowAutoMetricsFixtureTests
         run.Warning(Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined).Location!.Sheet
             .ShouldBe(RowAutoFixtures.CasesSheet);
 
-        run.WarningsOf(TextWarnings.FontNotAvailable).Count.ShouldBe(2);
+        run.WarningsOf(TextWarnings.FontNotAvailable).ShouldBeEmpty();
+        run.WarningsOf(TextWarnings.MetricCompatibleSubstitution).Count.ShouldBe(3);
     }
 
     [Fact]
