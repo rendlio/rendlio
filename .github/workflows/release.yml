@@ -485,9 +485,12 @@ jobs:
           path: artifacts/dist
           if-no-files-found: error
 
-      # ---- Everything below runs only behind the launch-day switch. ---------------------------
+      # ---- Everything below that PUBLISHES runs only behind the launch-day switch. -------------
       # Nothing above is lost when the switch is off: the draft release at the end still carries
       # every artefact, and the image is still built and proven. What is off is publication.
+      #
+      # One step below carries no `if:`: "Create GitHub Release (draft)" attaches every run's
+      # artefacts to a draft release, and the operator publishes that release by hand.
 
       # A package that reaches nuget.org carries the full licence text its PackageLicenseFile
       # names (FS-14 §9 item 3), and the NOTICE file whose notices the licence's §11 keeps with it.

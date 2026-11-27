@@ -9,10 +9,11 @@
   software keeps the licence and the notices that came with it. The item lives here, once, rather
   than in each packable project (Rendlio.Sheets.Tool at M2, the Rendlio.Sheets library at M4), so a
   project that opts in with <IsPackable>true</IsPackable> cannot forget it. It is guarded on the
-  file existing, and release.yml refuses to push a package that carries no LICENSE.txt. Not a Content/None line in a project file, and
-  deliberately so: apps/converter-worker's image tests derive the Dockerfile's COPY set from each
-  published project's own file includes, and an include reaching out of src/Rendlio.Cli to the repo
-  root would demand the file in a build context where it does not exist.
+  file existing, and release.yml refuses to push a package that carries no LICENSE.txt. Not a
+  Content/None line in a project file, and deliberately so: apps/converter-worker's image tests
+  derive the Dockerfile's COPY set from each published project's own file includes, and an include
+  reaching out of src/Rendlio.Cli to the repo root would demand the file in a build context where
+  it does not exist.
 -->
 <Project>
 
