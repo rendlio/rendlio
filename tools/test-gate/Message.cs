@@ -135,6 +135,24 @@ internal static class Message
             + " a RID-scoped or re-rooted run is not the run "
             + TestAssemblyManifest.RelativePath + " describes.";
 
+    /// <summary>
+    /// TRN012 — the volume the results directory sits on is below the floor. The one finding about
+    /// the machine rather than the run, and the reason it is worth a code of its own: every other
+    /// shape a full volume produces here blames the tree.
+    /// </summary>
+    /// <param name="results">The results directory, repo-relative.</param>
+    /// <param name="available">Mebibytes available on its volume.</param>
+    /// <param name="floor">The floor, in mebibytes.</param>
+    /// <returns>The finding.</returns>
+    internal static string OutOfSpace(string results, long available, long floor) =>
+        "TRN012: " + Number(available) + " MiB free on the volume holding '" + results
+            + "', below the " + Number(floor) + " MiB floor. A run cannot be recorded faithfully on"
+            + " a volume with no room: a TRX truncated mid-write reads as TRN002, one never written"
+            + " as TRN005, one that stopped early as TRN006 — and none of those is a fact about this"
+            + " tree. Reclaim space first; re-running into the same volume asks the same question"
+            + " of the same box. Set the floor with --min-free-mb, or --min-free-mb 0 to read an"
+            + " archive on a box whose free space says nothing about the run that produced it.";
+
     /// <summary>The one line a green run prints, so a reader need not open anything.</summary>
     /// <param name="assemblies">How many assemblies reported.</param>
     /// <param name="executed">How many tests ran across all of them.</param>
@@ -143,7 +161,21 @@ internal static class Message
         "test-gate: " + Number(assemblies) + " assemblies reported, " + Number(executed)
             + " tests executed, none aborted, none short.";
 
+    /// <summary>The line <c>space</c> prints when the volume is above the floor.</summary>
+    /// <param name="results">The results directory, repo-relative.</param>
+    /// <param name="available">Mebibytes available, or null when the volume could not be read.</param>
+    /// <param name="floor">The floor, in mebibytes.</param>
+    /// <returns>The summary line.</returns>
+    internal static string SpaceVerdict(string results, long? available, long floor) =>
+        available is null
+            ? "test-gate: the volume holding '" + results + "' could not be measured, so the "
+                + Number(floor) + " MiB floor was not applied."
+            : "test-gate: " + Number(available.Value) + " MiB free on the volume holding '" + results
+                + "', at or above the " + Number(floor) + " MiB floor.";
+
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
 
     private static string Count(int executed) =>
         Number(executed) + (executed == 1 ? " test had reported" : " tests had reported");

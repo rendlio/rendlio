@@ -82,11 +82,18 @@ public sealed partial class CiRetryTests
     [InlineData(false, "TRN008", "TRN003")]
     [InlineData(false, "TRN003", "TRN001")]
     [InlineData(false, "TRN004", "TRN011")]
+    // A crash on a full volume (RE-1150). The crash code is there and the shape is exactly the one
+    // the retry exists for — and the retry is still wrong, because it writes a second whole run's
+    // results to the volume that just reported it has no room for the first. The one case where
+    // asking again is not merely useless but the wrong direction.
+    [InlineData(false, "TRN003", "TRN012")]
+    [InlineData(false, "TRN012", "TRN005", "TRN006")]
     // Facts about the tree, with no crash to explain them.
     [InlineData(false, "TRN006")]
     [InlineData(false, "TRN008")]
     [InlineData(false, "TRN001")]
     [InlineData(false, "TRN009")]
+    [InlineData(false, "TRN012")]
     public void A_run_is_retried_only_when_every_finding_is_one_a_re_run_could_change(
         bool retried,
         params string[] codes)
@@ -192,9 +199,12 @@ public sealed partial class CiRetryTests
     [Fact]
     public void Every_code_the_tool_can_emit_is_on_exactly_one_side_of_the_guard()
     {
-        // The candidate set is derived from the tool rather than listed, so a TRN012 added later
+        // The candidate set is derived from the tool rather than listed, so a TRN013 added later
         // lands in `tolerated` and reddens here until somebody rules on it — which is the point:
-        // silently tolerated is the one place a new code could weaken the gate without a diff.
+        // silently tolerated is the one place a new code could weaken the gate without a diff. It
+        // did its job once already: TRN012 (RE-1150) arrived and had to be ruled on here before it
+        // could be emitted, and it blocks — a retry writes a second whole run's results to the
+        // volume that just reported it has none left.
         (Regex trigger, Regex blocking) = Guard();
         string[] codes = [.. EveryFindingCode()];
 
@@ -203,7 +213,7 @@ public sealed partial class CiRetryTests
         string[] tolerated = [.. codes.Except(triggers, StringComparer.Ordinal).Except(blocks, StringComparer.Ordinal)];
 
         triggers.ShouldBe(["TRN003", "TRN004", "TRN005"]);
-        blocks.ShouldBe(["TRN001", "TRN002", "TRN007", "TRN008", "TRN009", "TRN010", "TRN011"]);
+        blocks.ShouldBe(["TRN001", "TRN002", "TRN007", "TRN008", "TRN009", "TRN010", "TRN011", "TRN012"]);
         tolerated.ShouldBe(["TRN006"], "a code on neither side rides along with a crash unnoticed");
         triggers.Intersect(blocks, StringComparer.Ordinal).ShouldBeEmpty();
     }

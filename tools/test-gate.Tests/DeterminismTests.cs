@@ -25,6 +25,12 @@ namespace TestGate.Tests;
 /// <c>sec-status.Tests</c> carry. <see cref="ShouldBeARealCulture"/> fails loudly if that ever
 /// stops being true, rather than letting every test here quietly pass against the invariant
 /// culture.</para>
+/// <para><strong>There is exactly one input that is a property of the machine</strong>, and the
+/// title above is written as a rule so that it stays exactly one: free space on the volume holding
+/// the results directory (<c>TRN012</c>, RE-1150). It is injected through <c>Program.Run</c> rather
+/// than read, so no test in this project touches a real volume, and it is one-directional — it can
+/// only add a finding. The last two tests here hold its messages to the same culture rule as every
+/// other, because a number that came from outside the run is still a number this tool formats.</para>
 /// </remarks>
 public class DeterminismTests
 {
@@ -115,6 +121,48 @@ public class DeterminismTests
 
         localised.ExitCode.ShouldBe(invariant.ExitCode);
         localised.Stderr.ShouldBe(invariant.Stderr);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void The_one_machine_dependent_finding_still_reads_the_same_under_any_culture(string culture)
+    {
+        // TRN012 is the exception this class's title admits to: free space is a property of the
+        // box, not of the run. Which is exactly why its message has to be held here — it is the
+        // one finding whose numbers come from outside, and the numbers it prints are large enough
+        // that a culture's group separator would show. The probe is injected, so what varies
+        // between the two runs below is the culture and nothing else.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net8.0", 2301));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 2301);
+
+        ToolRun invariant = repo.RunOnVolume(TestRepo.Full, "check");
+        invariant.ExitCode.ShouldBe(1, invariant.Stdout);
+        invariant.Codes.ShouldBe(["TRN012"]);
+
+        ToolRun localised = InCulture(culture, () => repo.RunOnVolume(TestRepo.Full, "check"));
+
+        localised.ExitCode.ShouldBe(invariant.ExitCode);
+        localised.Stderr.ShouldBe(invariant.Stderr);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void The_space_verdict_line_reads_the_same_under_any_culture(string culture)
+    {
+        // The green half, for the same reason: 65536 formatted under de-DE would be "65.536" if
+        // anything here ever read the current culture.
+        using var repo = TestRepo.Create();
+
+        ToolRun invariant = repo.Run("space");
+        invariant.ExitCode.ShouldBe(0, invariant.Stderr);
+
+        ToolRun localised = InCulture(culture, () => repo.Run("space"));
+
+        localised.ExitCode.ShouldBe(invariant.ExitCode);
+        localised.Stdout.ShouldBe(invariant.Stdout);
     }
 
     /// <summary>

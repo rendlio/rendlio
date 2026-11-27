@@ -14,28 +14,37 @@ have reported. `dotnet test` says whether the tests that ran passed; this says w
 It does **not** run the tests. No `Process.Start`, no network, no clock, no randomness — the
 discipline `src/Rendlio.*` is held to by RENDLIO001/002 and the other tools keep voluntarily. It
 reads what a run left behind, so the same verdict can be re-derived from an archived results
-directory and the suite can drive it in-process.
+directory and the suite can drive it in-process. **One input is not the run** — free space on the
+volume the results were written to, `TRN012`, added by RE-1150 — and it is named rather than
+smuggled in; §"The one thing it asks the machine" is the whole of it.
 
 ## Invocation
 
 ```
-test-gate <check|update> [--results <dir>] [--repo-root <dir>]
+test-gate <check|update|space> [--results <dir>] [--repo-root <dir>] [--min-free-mb <n>]
 ```
 
 | Option | |
 |---|---|
 | `--results` | Where the TRX files are, searched recursively. Defaults to `artifacts/test-results` under the repo root. |
 | `--repo-root` | Otherwise the nearest ancestor of the working directory holding `rendlio.sln`. |
+| `--min-free-mb` | The free-space floor for the volume holding the results directory. Defaults to `1024`; `0` switches the precondition off. |
 
-The two-command gate, locally and in CI:
+The gate, locally and in CI:
 
 ```bash
+rm -rf artifacts/test-results
+dotnet run --project tools/test-gate -- space
 dotnet test rendlio.sln --no-build --logger trx --results-directory artifacts/test-results
 dotnet run --project tools/test-gate -- check
 ```
 
-Run the second one **even when the first exits non-zero** — that is the case where it has the most
+Run `check` **even when `dotnet test` exits non-zero** — that is the case where it has the most
 to say, because it names the assembly that went missing instead of leaving it in the log.
+
+`space` is the same precondition `check` applies, asked before the twenty minutes rather than
+after. It reads no results and needs none, so it runs against the directory the line above it has
+just deleted. Skipping it costs a run, not a verdict.
 
 Two things to know locally, neither of which can arise in CI's fresh workspace:
 
@@ -49,8 +58,8 @@ Two things to know locally, neither of which can arise in CI's fresh workspace:
 
 | Exit | |
 |---|---|
-| 0 | Every declared assembly reported, none aborted, none short, none failed. |
-| 1 | A finding (`TRN001`, `TRN003`–`TRN009`, `TRN011`, and an invalid `TRN010`). |
+| 0 | Every declared assembly reported, none aborted, none short, none failed — and the volume had room. |
+| 1 | A finding (`TRN001`, `TRN003`–`TRN009`, `TRN011`, `TRN012`, and an invalid `TRN010`). |
 | 2 | The manifest or a results file could not be read at all (`TRN002`, an unreadable `TRN010`). |
 | 3 | Usage error. |
 | 4 | Unforeseen; the stack trace goes to stderr. |
@@ -70,9 +79,10 @@ Two things to know locally, neither of which can arise in CI's fresh workspace:
 | `TRN009` | Two results files claim the same assembly, so the directory holds more than one run and no count in it belongs to a single one. |
 | `TRN010` | The manifest is missing, unparseable, empty, unsorted, or has a duplicate or malformed row. |
 | `TRN011` | An assembly that did not run out of a target framework directory — a RID-scoped or re-rooted run. There is no row it can be matched to, so neither command may quietly skip it. |
+| `TRN012` | The volume holding the results directory is below the free-space floor. The one finding about the machine rather than the run; reported first, because a full volume explains `TRN002`, `TRN005` and `TRN006` alike. |
 
-Findings come in reading order: an abort explains a short count and a missing assembly explains
-both, so the cause is met before the symptom.
+Findings come in reading order: a full volume explains an unreadable file, an abort explains a
+short count, and a missing assembly explains both — so the cause is met before the symptom.
 
 ## `spec/test-assemblies.json`
 
@@ -99,6 +109,11 @@ carried a file it cannot turn into a row (`TRN004`, `TRN011`). A floor taken fro
 already lost an assembly would bless the loss permanently, which is the one way this tool could be
 worse than no tool.
 
+It also refuses on `TRN012`, and refuses *before* the write rather than reporting it alongside the
+verdict the way `check` does. `File.WriteAllBytes` truncates the manifest and then writes it, so a
+write that fails partway on a full volume leaves the floors gone — the one irreversible thing this
+tool can do to the tree, on the one condition most likely to cause it.
+
 The last of those was a real defect, found in review: the refusal list and the row-builder were two
 filters that had to agree and did not, so a report the builder dropped but the list did not block was
 recorded as nothing at all — and a directory of them wrote `"assemblies": []` over the committed file
@@ -110,6 +125,60 @@ The row *set* is not maintained by hand either way:
 project referencing `Microsoft.NET.Test.Sdk`, once per TFM — and reddens on any disagreement in
 either direction. A test project added without a row would never be floored, and its later
 disappearance would be invisible because nothing expected it.
+
+## The one thing it asks the machine
+
+Everything above is a property of the run. `TRN012` is not, and it is here because of what a full
+volume does to everything above.
+
+**What was observed** (RE-1150, 2026-11-27, a development box). A 4 KB append failed with
+`No space left on device`; `Get-PSDrive C` then read `Free = 0` *exactly*, against
+`Used = 1022870155264`. It recovered to 4.7 GB minutes later with nothing deliberately deleted —
+another process finished — so the condition is intermittent rather than a one-off, and a run can
+begin on a volume with room and end on one without.
+
+**Why that is this tool's problem.** Every symptom a full volume produces here is a code that
+blames the repository:
+
+| What the volume did | What this tool called it |
+|---|---|
+| truncated a TRX mid-write | `TRN002` — *"could not be read as a TRX"* |
+| never wrote one at all | `TRN005` — *"declared … but produced no results"* |
+| stopped a host early | `TRN006` — *"below the recorded floor … or the floor is stale"* |
+
+None of those three is a fact about the tree, and every one of them reads as one. `TRN005` is the
+worst of them: it is on the **triggering** side of the retry rule, so a full volume sends CI — and
+a contributor following `CONTRIBUTING.md` — to spend a second whole suite writing a second whole results
+directory to the volume that just said it has none. `TRN012` is the finding that says where to
+look, and it blocks the retry for that reason.
+
+**The floor is a chosen margin with a stated derivation, not a measured requirement.** What was
+measured on this repo (2026-11-27): a solution-wide run's `artifacts/test-results` holds 29 files
+and 19.98 MiB, and the largest variant any gate in this tree leaves behind is 34.54 MiB. What was
+*not* measured is how much the suite writes to the volume's temp while it runs, so the default
+1024 MiB is set around thirty times the largest recorded results directory to cover it rather than
+derived from it. The ceiling is CI: a GitHub-hosted `ubuntu-latest` runner has room in the tens of
+gigabytes after checkout, restore and build, so a gibibyte cannot false-red there.
+
+**What it does not claim.** It is a floor on the *recording*, not a guarantee the run had room. The
+RE-1150 shape — above the floor at the start, zero in the middle, recovered by the end — passes
+both ends of the gate path and is invisible to a reader of files. Nothing a post-hoc tool can ask
+answers that; what `space` and `check` do is make the two ends explicit rather than assumed.
+
+**What it costs, in full.** The verdict over a results directory stops being purely a property of
+that directory. Three things bound it:
+
+* It is **one-directional** — it can only add a finding, never remove one. Nothing that read red
+  reads green because of the machine, and `update` records no floor on its say-so; it refuses
+  before the write rather than after, because a manifest rewrite that fails after truncating the
+  file is the one irreversible thing this tool can do to the tree.
+* It is **injected, not read, by the suite.** `Program.Run` takes the probe, `tools/test-gate.Tests`
+  always supplies a fixed one, and `DeterminismTests` holds the whole class to it. A suite whose
+  verdict moved with the free space of the box running it would be this defect wearing the gate's
+  own clothes.
+* Replaying an archived results directory on a box that is itself out of space now reddens.
+  Correctly — such a box cannot be trusted to have read the archive whole either — and
+  `--min-free-mb 0` is how a reader says otherwise, in a line a log keeps.
 
 ## How the crash was reproduced
 
@@ -278,7 +347,7 @@ Which runs qualify is **two** conditions, not one, and the difference matters:
 |---|---|
 | **Triggers a retry** | `TRN003`, `TRN004`, `TRN005` — at least one has to be there. |
 | **May ride along** | `TRN006`. A crash *plus* a short count is the 2026-10-07 crash-that-loses-tests signature, and it is the case most worth re-running — but a short count with no crash to explain it never triggers one. |
-| **Blocks the retry** | `TRN001`, `TRN002`, `TRN007`, `TRN008`, `TRN009`, `TRN010`, `TRN011` — present, and there is no retry, whatever else is in the log. |
+| **Blocks the retry** | `TRN001`, `TRN002`, `TRN007`, `TRN008`, `TRN009`, `TRN010`, `TRN011`, `TRN012` — present, and there is no retry, whatever else is in the log. |
 
 The second condition is the one that is easy to leave out. "Contains `TRN003`" is *also* true of a
 run that crashed **and** failed a test, and retrying that one puts a green tick on a job whose
@@ -287,6 +356,12 @@ retry — its presence cancels one.
 
 `TRN002` sits on the blocking side because nothing has measured a truncated TRX as crash-shaped. If a
 run ever shows one beside a `TRN003`, that is the measurement that moves it.
+
+`TRN012` sits there for a stronger reason than any of the others. The rest are facts about the tree,
+and re-running them is merely useless; a retry under `TRN012` writes a second whole run's results to
+the volume that has just reported it has no room for the first, which is the wrong direction and not
+only a wasted one. It is the single code that cancels a retry while saying nothing about the
+repository at all.
 
 ### The one host in `build.yml` this does not cover
 

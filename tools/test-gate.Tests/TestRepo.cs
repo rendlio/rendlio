@@ -157,21 +157,54 @@ internal sealed class TestRepo : IDisposable
     internal string Absolute(string relativePath) =>
         Path.Combine(Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
 
+    /// <summary>
+    /// The free-space probe every test here gets unless it asks for another one: a volume with
+    /// room, fixed.
+    /// </summary>
+    /// <remarks>
+    /// Injected rather than defaulted to the real one on purpose. <c>FreeSpace.OnVolumeHolding</c>
+    /// reads the machine, and a suite that reached it would answer differently on a box that is
+    /// short of space — the exact property <see cref="DeterminismTests"/> exists to deny. The real
+    /// probe has its own tests, which assert only what is true of any volume.
+    /// </remarks>
+    /// <param name="path">Ignored.</param>
+    /// <returns>64 GiB.</returns>
+    internal static long? RoomToSpare(string path) => 64L * 1024L * 1024L * 1024L;
+
+    /// <summary>A volume with nothing left, for the <c>TRN012</c> shape.</summary>
+    /// <param name="path">Ignored.</param>
+    /// <returns>Zero bytes — what RE-1150 measured on the development box.</returns>
+    internal static long? Full(string path) => 0L;
+
     /// <summary>Runs the tool against this repo with <c>--repo-root</c> already supplied.</summary>
     /// <param name="args">The rest of the command line.</param>
     /// <returns>The invocation result.</returns>
     internal ToolRun Run(params string[] args) => RunRaw([.. args, "--repo-root", Root]);
 
+    /// <summary>
+    /// Runs the tool against this repo on a volume of the test's choosing.
+    /// </summary>
+    /// <param name="available">The free-space probe.</param>
+    /// <param name="args">The rest of the command line.</param>
+    /// <returns>The invocation result.</returns>
+    internal ToolRun RunOnVolume(Func<string, long?> available, params string[] args) =>
+        RunRaw([.. args, "--repo-root", Root], available: available);
+
     /// <summary>Runs the tool with a verbatim argument list.</summary>
     /// <param name="args">The command line.</param>
     /// <param name="currentDirectory">Where the repo-root walk starts; a temp directory by default.</param>
+    /// <param name="available">The free-space probe; a volume with room by default.</param>
     /// <returns>The invocation result.</returns>
-    internal static ToolRun RunRaw(string[] args, string? currentDirectory = null)
+    internal static ToolRun RunRaw(
+        string[] args,
+        string? currentDirectory = null,
+        Func<string, long?>? available = null)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 
-        int exit = Program.Run(args, stdout, stderr, currentDirectory ?? Path.GetTempPath());
+        int exit = Program.Run(
+            args, stdout, stderr, currentDirectory ?? Path.GetTempPath(), available ?? RoomToSpare);
 
         return new ToolRun(exit, Normalise(stdout.ToString()), Normalise(stderr.ToString()));
     }

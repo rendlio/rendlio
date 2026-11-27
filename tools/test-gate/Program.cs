@@ -20,6 +20,11 @@ namespace Rendlio.Tools.TestGate;
 /// no randomness — the discipline <c>src/Rendlio.*</c> is held to by RENDLIO001/002 and the other
 /// tools keep voluntarily. It reads what a run left behind, which is what lets the same verdict be
 /// re-derived from an archived results directory and lets the suite drive it in-process.</para>
+/// <para><strong>One input is not the run: free space</strong> (<see cref="FreeSpace"/>, TRN012).
+/// It is named rather than smuggled in, it is injectable so the suite stays a property of its own
+/// fixtures, and it is one-directional — it can only add a finding, never remove one, and no floor
+/// is ever recorded on its say-so. <c>--min-free-mb 0</c> is how a reader of an archive says the
+/// box under it is not the box that took the run.</para>
 /// </remarks>
 internal static class Program
 {
@@ -65,9 +70,18 @@ internal static class Program
     /// <param name="stdout">Where the verdict goes.</param>
     /// <param name="stderr">Where findings and usage errors go.</param>
     /// <param name="currentDirectory">Starting point for the repo-root walk.</param>
+    /// <param name="available">
+    /// Bytes available on the volume holding a path, or null when it cannot be read. The one seam
+    /// for the one input that is not a property of the run being read; defaults to the real volume.
+    /// </param>
     /// <returns>The process exit code.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    internal static int Run(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
+    internal static int Run(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        string currentDirectory,
+        Func<string, long?>? available = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
@@ -76,7 +90,7 @@ internal static class Program
 
         try
         {
-            return Dispatch(args, stdout, stderr, currentDirectory);
+            return Dispatch(args, stdout, stderr, currentDirectory, available ?? FreeSpace.OnVolumeHolding);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -85,7 +99,19 @@ internal static class Program
         }
     }
 
-    private static int Dispatch(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
+    /// <summary>One parsed command line.</summary>
+    /// <param name="Command">The verb.</param>
+    /// <param name="Results">The <c>--results</c> value, or null for the default.</param>
+    /// <param name="RepoRoot">The <c>--repo-root</c> value, or null to walk for it.</param>
+    /// <param name="FloorMebibytes">The <c>--min-free-mb</c> value, or the default floor.</param>
+    private sealed record Options(string Command, string? Results, string? RepoRoot, long FloorMebibytes);
+
+    private static int Dispatch(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        string currentDirectory,
+        Func<string, long?> available)
     {
         if (args is [] or ["--help" or "-h"])
         {
@@ -93,26 +119,60 @@ internal static class Program
             return args is [] ? ExitUsage : ExitSuccess;
         }
 
-        if (!TryParse(args, out string command, out string? results, out string? repoRootArgument, out string? usageError))
+        if (!TryParse(args, out Options? options, out string? usageError))
         {
             stderr.WriteLine(usageError);
             WriteUsage(stderr);
             return ExitUsage;
         }
 
-        string? repoRoot = repoRootArgument is null
+        string? repoRoot = options!.RepoRoot is null
             ? RepoLocator.Locate(currentDirectory)
-            : Path.GetFullPath(repoRootArgument);
+            : Path.GetFullPath(options.RepoRoot);
         if (repoRoot is null || !Directory.Exists(repoRoot))
         {
             stderr.WriteLine(
                 "usage: could not locate repo root (no " + RepoLocator.Marker + " above "
-                    + (repoRootArgument ?? currentDirectory) + ") — pass --repo-root");
+                    + (options.RepoRoot ?? currentDirectory) + ") — pass --repo-root");
             return ExitUsage;
         }
 
         string resultsDirectory = Path.GetFullPath(
-            results is null ? RepoLocator.Absolute(repoRoot, DefaultResultsDirectory) : results);
+            options.Results is null ? RepoLocator.Absolute(repoRoot, DefaultResultsDirectory) : options.Results);
+        string display = RepoLocator.Display(repoRoot, resultsDirectory);
+
+        // The precondition, before anything is read or written. A full volume explains every code
+        // below it, so it is met first — the same reason an abort is reported before the short
+        // count it causes.
+        string? outOfSpace = FreeSpace.Finding(resultsDirectory, display, options.FloorMebibytes, available);
+
+        if (options.Command is "space")
+        {
+            if (outOfSpace is not null)
+            {
+                stderr.WriteLine(outOfSpace);
+                return ExitFindings;
+            }
+
+            stdout.WriteLine(Message.SpaceVerdict(
+                display, FreeSpace.Mebibytes(resultsDirectory, available), options.FloorMebibytes));
+            return ExitSuccess;
+        }
+
+        if (outOfSpace is not null)
+        {
+            stderr.WriteLine(outOfSpace);
+
+            // `update` stops here rather than carrying on the way `check` does. Its last act is to
+            // truncate and rewrite the committed manifest, and a write that fails after the
+            // truncation leaves no floors at all — the one irreversible thing this tool can do to
+            // the tree, and the one a full volume is most likely to cause.
+            if (options.Command is "update")
+            {
+                stderr.WriteLine("update: refusing to record floors from a volume that cannot hold them.");
+                return ExitFindings;
+            }
+        }
 
         (IReadOnlyList<TrxReport> reports, IReadOnlyList<string> unreadable) = ReadAll(repoRoot, resultsDirectory);
         if (unreadable.Count > 0)
@@ -133,14 +193,15 @@ internal static class Program
             return ExitFindings;
         }
 
-        return command is "update"
+        return options.Command is "update"
             ? Update(repoRoot, reports, stdout, stderr)
-            : CheckCommand(repoRoot, reports, stdout, stderr);
+            : CheckCommand(repoRoot, reports, outOfSpace is not null, stdout, stderr);
     }
 
     private static int CheckCommand(
         string repoRoot,
         IReadOnlyList<TrxReport> reports,
+        bool outOfSpace,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -163,6 +224,13 @@ internal static class Program
                 stderr.WriteLine(finding);
             }
 
+            return ExitFindings;
+        }
+
+        // TRN012 is already on stderr. The green line is the one thing that must not follow it:
+        // the gate step's guard greps a log that merges both streams, and so does a reader.
+        if (outOfSpace)
+        {
             return ExitFindings;
         }
 
@@ -253,19 +321,17 @@ internal static class Program
         return (reports, unreadable);
     }
 
-    private static bool TryParse(
-        string[] args,
-        out string command,
-        out string? results,
-        out string? repoRoot,
-        out string? usageError)
+    private static bool TryParse(string[] args, out Options? options, out string? usageError)
     {
-        command = args[0];
-        results = null;
-        repoRoot = null;
+        options = null;
         usageError = null;
 
-        if (command is not ("check" or "update"))
+        string command = args[0];
+        string? results = null;
+        string? repoRoot = null;
+        long floor = FreeSpace.DefaultFloorMebibytes;
+
+        if (command is not ("check" or "update" or "space"))
         {
             usageError = "usage: unknown command '" + command + "'";
             return false;
@@ -274,7 +340,7 @@ internal static class Program
         for (int index = 1; index < args.Length; index++)
         {
             string option = args[index];
-            if (option is not ("--results" or "--repo-root"))
+            if (option is not ("--results" or "--repo-root" or "--min-free-mb"))
             {
                 usageError = "usage: unknown option '" + option + "'";
                 return false;
@@ -296,28 +362,55 @@ internal static class Program
                 return false;
             }
 
-            if (option is "--results")
+            switch (option)
             {
-                results = value;
-            }
-            else
-            {
-                repoRoot = value;
+                case "--results":
+                    results = value;
+                    break;
+
+                case "--repo-root":
+                    repoRoot = value;
+                    break;
+
+                default:
+                    // NumberStyles.None, so a sign, a separator or surrounding space is a usage
+                    // error rather than a floor nobody meant. Invariant for the same reason every
+                    // count in a finding is: the verdict may not move with the machine's culture.
+                    if (!long.TryParse(
+                        value,
+                        System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out floor))
+                    {
+                        usageError = "usage: --min-free-mb wants a whole number of mebibytes, not '"
+                            + value + "'";
+                        return false;
+                    }
+
+                    break;
             }
         }
 
+        options = new Options(command, results, repoRoot, floor);
         return true;
     }
 
     private static void WriteUsage(TextWriter writer)
     {
-        writer.WriteLine("usage: test-gate <check|update> [--results <dir>] [--repo-root <dir>]");
+        writer.WriteLine(
+            "usage: test-gate <check|update|space> [--results <dir>] [--repo-root <dir>]"
+                + " [--min-free-mb <n>]");
         writer.WriteLine();
         writer.WriteLine("check   Fails when a run aborted, when an assembly " + TestAssemblyManifest.RelativePath);
         writer.WriteLine("        declares produced no results, or when one executed fewer tests than recorded.");
         writer.WriteLine("update  Rewrites the manifest from a run that came back clean.");
+        writer.WriteLine("space   The free-space precondition alone, for before a run (TRN012).");
         writer.WriteLine();
         writer.WriteLine("--results defaults to " + DefaultResultsDirectory + " under the repo root.");
+        writer.WriteLine(
+            "--min-free-mb defaults to "
+                + FreeSpace.DefaultFloorMebibytes.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "; 0 switches the precondition off.");
         writer.WriteLine("Contract: tools/test-gate/README.md.");
     }
 }

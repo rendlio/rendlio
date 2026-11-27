@@ -11,7 +11,7 @@ public class UsageTests
         ToolRun run = TestRepo.RunRaw([]);
 
         run.ExitCode.ShouldBe(3);
-        run.Stderr.ShouldContain("usage: test-gate <check|update>");
+        run.Stderr.ShouldContain("usage: test-gate <check|update|space>");
     }
 
     [Fact]
@@ -20,7 +20,7 @@ public class UsageTests
         ToolRun run = TestRepo.RunRaw(["--help"]);
 
         run.ExitCode.ShouldBe(0);
-        run.Stdout.ShouldContain("usage: test-gate <check|update>");
+        run.Stdout.ShouldContain("usage: test-gate <check|update|space>");
         run.Stderr.ShouldBeEmpty();
     }
 
@@ -54,6 +54,7 @@ public class UsageTests
     [Theory]
     [InlineData("--results")]
     [InlineData("--repo-root")]
+    [InlineData("--min-free-mb")]
     public void An_empty_option_value_is_a_usage_error_not_an_internal_one(string option)
     {
         // An empty value would otherwise reach Path.GetFullPath and come back as a stack trace
@@ -71,6 +72,33 @@ public class UsageTests
 
         run.ExitCode.ShouldBe(3);
         run.Stderr.ShouldContain("could not locate repo root (no rendlio.sln above");
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("1.5")]
+    [InlineData("1gb")]
+    [InlineData("1 024")]
+    public void A_floor_that_is_not_a_whole_number_of_mebibytes_is_a_usage_error(string value)
+    {
+        // NumberStyles.None on purpose. A `-1` that parsed would switch the precondition off
+        // while reading as a floor, and a `1.5` that parsed under one culture and not another
+        // would put the machine back into the verdict by the side door.
+        ToolRun run = TestRepo.RunRaw(["check", "--min-free-mb", value]);
+
+        run.ExitCode.ShouldBe(3);
+        run.Stderr.ShouldContain("--min-free-mb wants a whole number of mebibytes, not '" + value + "'");
+    }
+
+    [Fact]
+    public void The_free_space_floor_is_named_in_the_usage_text()
+    {
+        // The default is a chosen margin, so the one place a reader meets it without opening
+        // FreeSpace.cs has to say what it is.
+        ToolRun run = TestRepo.RunRaw(["--help"]);
+
+        run.ExitCode.ShouldBe(0);
+        run.Stdout.ShouldContain("--min-free-mb defaults to 1024; 0 switches the precondition off.");
     }
 
     [Fact]
