@@ -152,6 +152,17 @@ public sealed class Fs13OracleRigContractTests
         new(@"(?<ticked>[A-Za-z]+) ticked, (?<empty>[A-Za-z]+) empty", RegexOptions.None);
 
     /// <summary>
+    /// The restatements of §3's <em>empty</em> count that live outside §3 — the status banner's
+    /// "the five unticked boxes in §3 are the list" and §1's "the five §3 items that could not be
+    /// completed are unticked". Both are written under their own authority rather than quoted from
+    /// §3, so each is a copy that can rot on its own. Matched over collapsed whitespace, like every
+    /// cardinal here, because both sentences wrap mid-phrase.
+    /// </summary>
+    private static readonly Regex RestatedEmptyBoxes = new(
+        @"(?<word>[A-Za-z]+) (?:unticked boxes in §3|§3 items that could not be completed are unticked)",
+        RegexOptions.None);
+
+    /// <summary>
     /// §4.1's copy of that same count, written as a range — the <c>10</c> of "§2 rules 1–10
     /// configured". The dash is matched loosely because which dash it is is typography; the number
     /// after it is the claim.
@@ -766,16 +777,21 @@ public sealed class Fs13OracleRigContractTests
     [Fact]
     public void The_commissioning_checklist_tallies_the_boxes_it_actually_carries()
     {
-        // §3 closes by counting itself — "Eight ticked, five empty" — and §1's status banner is
-        // written from that sentence rather than from the boxes. A self-count is false the moment
-        // a box moves without it, and here that is the NORMAL shape of the next edit rather than
-        // an unlikely slip: §3 says in terms that items 9 and 12 cannot be completed in one
+        // §3 closes by counting itself — "Eight ticked, five empty". A self-count is false the
+        // moment a box moves without it, and here that is the NORMAL shape of the next edit rather
+        // than an unlikely slip: §3 says in terms that items 9 and 12 cannot be completed in one
         // sitting, so the file is designed to be returned to one box at a time, by whoever is in
         // front of the rig that day.
         //
         // What the drift costs is the reason the tally exists. It is what a reader takes the rig's
         // state from without counting thirteen boxes, and "registered, not qualified" is a claim
         // about exactly which ones are empty.
+        //
+        // The tally is NOT the only copy, which is why this test does not stop at §3. The status
+        // banner and §1 each restate the empty count in their own words, and neither quotes §3 —
+        // so a box that moves silently falsifies three sentences, not one. That is not theoretical:
+        // §1 said "four" from this branch's first commit while the boxes said five, past three
+        // review rounds, because nothing read it.
         string section = Subsection(Doc(Runbook), CommissioningChecklist);
         string[] marks = [.. ChecklistBox.Matches(section).Select(static match => match.Groups["mark"].Value)];
 
@@ -797,12 +813,37 @@ public sealed class Fs13OracleRigContractTests
                 + $"carries. A commissioning step that was completed and not counted understates "
                 + "the rig; one counted and not completed is a step nobody took reading as done.");
 
+        int empty = marks.Length - ticked;
+
         TallyCount(tally, "empty").ShouldBe(
-            marks.Length - ticked,
+            empty,
             $"{Runbook} §3 tallies a different number of empty boxes from the "
-                + $"{marks.Length - ticked} it carries. The empty ones are the list of what a "
+                + $"{empty} it carries. The empty ones are the list of what a "
                 + "registered rig still owes before it is a qualified one, so the count that names "
                 + "them is the one a reader trusts.");
+
+        // And the two copies of that count that live above §3, each in its own words.
+        MatchCollection restated = RestatedEmptyBoxes.Matches(Collapse(Doc(Runbook)));
+
+        restated.Count.ShouldBe(
+            2,
+            $"{Runbook} states §3's empty-box count in two places outside §3 — the status banner "
+                + "and §1's closing paragraph — and this test found a different number of them. If "
+                + "a sentence was reworded, bring it back within reach of this assertion or move "
+                + "the assertion to it; if one was added, add it here too. A restatement nothing "
+                + $"reads is how {Runbook} came to say \"four\" for five boxes across three review "
+                + "rounds.");
+
+        foreach (Match copy in restated)
+        {
+            NumberWord(copy.Groups["word"].Value, "the empty-box count it restates").ShouldBe(
+                empty,
+                $"{Runbook} restates §3's empty-box count as "
+                    + $"\"{copy.Groups["word"].Value}\" where §3 carries {empty} empty boxes: "
+                    + $"\"{copy.Value}\". §3's tally, the status banner and §1 all move in the "
+                    + "commit that ticks or adds a box — a count is the part of a citation that "
+                    + "rots without ever looking wrong.");
+        }
     }
 
     [Fact]
@@ -902,12 +943,17 @@ public sealed class Fs13OracleRigContractTests
     /// <param name="tally">The matched tally sentence.</param>
     /// <param name="group">Which half — <c>ticked</c> or <c>empty</c>.</param>
     /// <returns>The count that half states.</returns>
-    private static int TallyCount(Match tally, string group)
-    {
-        string word = tally.Groups[group].Value;
+    private static int TallyCount(Match tally, string group) =>
+        NumberWord(tally.Groups[group].Value, $"§3's tally of its {group} boxes");
 
-        // Matched case-insensitively against the table's lower-case keys, because whichever half
-        // opens the sentence is capitalised — that is the sentence's punctuation, not a different
+    /// <summary>A count the runbook spells as a word, read back as a number.</summary>
+    /// <param name="word">The word as the document writes it.</param>
+    /// <param name="what">What it counts, for the failure message.</param>
+    /// <returns>The number it spells.</returns>
+    private static int NumberWord(string word, string what)
+    {
+        // Matched case-insensitively against the table's lower-case keys, because a word that
+        // opens a sentence is capitalised — that is the sentence's punctuation, not a different
         // number.
         string[] spellings =
         [
@@ -915,7 +961,7 @@ public sealed class Fs13OracleRigContractTests
         ];
 
         string spelling = spellings.ShouldHaveSingleItem(
-            $"{Runbook} §3 tallies its {group} boxes as \"{word}\", which this test cannot read as "
+            $"{Runbook} writes {what} as \"{word}\", which this test cannot read as "
                 + $"a number. Spell it as one of: {string.Join(", ", NumberWords.Keys)}.");
 
         return NumberWords[spelling];

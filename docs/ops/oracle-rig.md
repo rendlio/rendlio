@@ -85,7 +85,7 @@ edit here.
 
 Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
 record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
-reading taken on this machine on 2026-11-27, and the four §3 items that could not be completed are
+reading taken on this machine on 2026-11-27, and the five §3 items that could not be completed are
 unticked and say why rather than being left to look done.
 
 **Where each value came from.** Machine name, font directory and the two digests: `oracle-runner
@@ -451,7 +451,7 @@ Two things this step needed, both tracked — one of them still outstanding:
   identifies how a baseline was produced. So this is re-authoring tooling, not re-discovering
   behaviour.
 - **RE-44** carried this re-run and the caveat removal, and §6.1 below is its result: the nine
-  were re-run on this registered rig on 2026-11-25, all nine reproduced, and the dev-box
+  were re-run on this registered rig on 2026-11-27, all nine reproduced, and the dev-box
   build-stability caveat is struck from the four FS-01 rows. That does not discharge RE-43 —
   the re-run went through `Rendlio.Harness.OracleRunner` on the nine committed inputs, which is
   a different path from the per-probe drivers RE-43 owes.
