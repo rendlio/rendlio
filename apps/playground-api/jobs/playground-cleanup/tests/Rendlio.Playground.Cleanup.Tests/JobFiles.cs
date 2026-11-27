@@ -32,6 +32,16 @@ internal static class JobFiles
         File.ReadAllText(Path.Combine(RepoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)))
             .Replace("\r\n", "\n", StringComparison.Ordinal);
 
+    /// <summary>Absolute path of a repository-relative file.</summary>
+    /// <param name="relativePath">Path under the repository root.</param>
+    /// <returns>The absolute path.</returns>
+    /// <remarks>
+    /// The image is built from the repository root, so the paths its Dockerfile names resolve
+    /// against <see cref="RepoRoot"/> and not <see cref="JobRoot"/>. Nothing here writes.
+    /// </remarks>
+    internal static string RepoAbsolute(string relativePath) =>
+        Path.Combine(RepoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
+
     /// <summary>Absolute path of a job-relative file.</summary>
     /// <param name="relativePath">Path under the job root.</param>
     /// <returns>The absolute path.</returns>
