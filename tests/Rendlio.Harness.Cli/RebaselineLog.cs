@@ -202,9 +202,8 @@ internal static class RebaselineLog
     /// <remarks>
     /// An unpinned configuration is authorised by having nothing to authorise — the state this
     /// repository was in until RE-1143 registered the rig of FS-13 §2.1 on 2026-11-27, and the state
-    /// any consumer starting from a fresh checkout of the harness is in. What that state may not
-    /// carry is a review reference — a citation with no pin is a record of a move that did not
-    /// happen.
+    /// of any checkout whose config names no build. What that state may not carry is a review
+    /// reference — a citation with no pin is a record of a move that did not happen.
     /// </remarks>
     internal static IReadOnlyList<string> Authorise(string repoRoot, OraclePin pin)
     {
