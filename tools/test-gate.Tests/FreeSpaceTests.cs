@@ -285,11 +285,13 @@ public class FreeSpaceTests
     [Fact]
     public void The_real_probe_resolves_a_volume_for_a_directory_that_exists()
     {
-        // The one test that reads this machine, and it asserts only what is true of any volume on
-        // any platform: that the probe resolved one and came back with a number rather than
-        // throwing. `new DriveInfo(path)` reduces to the drive root on Windows and answers for the
-        // containing mount on Unix (docs/DEVELOPMENT.md §6 row 2), and null here on the Linux
-        // leg would mean the precondition silently never applies on the platform CI runs.
+        // One of the three that read this machine, and the plainest of them: the probe called
+        // directly, on a path that is there, with no tool and so no floor around it. It asserts
+        // only what is true of any volume on any platform — that the probe resolved one and came
+        // back with a number rather than throwing. `new DriveInfo(path)` reduces to the drive root
+        // on Windows and answers for the containing mount on Unix (docs/DEVELOPMENT.md §6
+        // row 2), and null here on the Linux leg would mean the precondition silently never
+        // applies on the platform CI runs.
         long? bytes = FreeSpace.OnVolumeHolding(Path.GetTempPath());
 
         bytes.ShouldNotBeNull();

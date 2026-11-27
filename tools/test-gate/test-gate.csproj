@@ -17,8 +17,10 @@
 
     ONE input is not the run, and it is named rather than smuggled in: free space on the volume
     holding the results directory (FreeSpace.cs, TRN012, RE-1150). It is injected through
-    Program.Run so the suite never reads a real volume, and it is one-directional — it can only
-    add a finding, never remove one — so the sentence above still holds in the direction that
+    Program.Run wherever a verdict could move with it, and read for real only by the three tests
+    that cover the probe and the defaulting to it — none of them under a live floor, and each
+    asserting no more than that a volume resolved at all. It is one-directional besides — it can
+    only add a finding, never remove one — so the sentence above still holds in the direction that
     matters: nothing that read red reads green because of the machine.
   -->
   <PropertyGroup>
