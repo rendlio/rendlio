@@ -405,7 +405,10 @@ public static class WorkbookReader
             // name would have changed printed output: a print name Rendlio cannot read means the
             // sheet paginates from something other than what the file asked for, which is
             // "unsupported" and exit 2. Any other name — a constant, a formula, a dynamic range —
-            // was never going to print, so not using it is "skipped" and stays at exit 1.
+            // was never going to print, so not using it is "skipped" — a status FS-09 §4's
+            // ladder does not list among its disjuncts. It read "and stays at exit 1" until
+            // §4.6's scoping below took W1023 off those names (2026-11-27, RE-1148); with the
+            // warning gone the occurrence is all that is left, and the run exits 0.
             bool print = string.Equals(entry.Name, DefinedName.PrintArea, StringComparison.Ordinal)
                 || string.Equals(entry.Name, DefinedName.PrintTitles, StringComparison.Ordinal);
 

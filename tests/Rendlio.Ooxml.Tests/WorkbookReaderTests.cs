@@ -448,6 +448,33 @@ public sealed class WorkbookReaderTests
     }
 
     [Fact]
+    public void A_print_titles_name_that_fails_the_grammar_is_unsupported_at_exit_2()
+    {
+        WorkbookRunResult result = Read(
+            """<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">OFFSET(S!$1:$1,0,0,1,4)</definedName></definedNames>""",
+            1);
+
+        // §4.6 names *two* print built-ins, and since RE-1148 one `bool print` decides both
+        // halves of the rule for both of them — whether W1023 fires, and `unsupported` versus
+        // `skipped`. Only `_xlnm.Print_Area` was ever read until this test: deleting the
+        // `PrintTitles` arm of that predicate built with 0 warnings and left `Rendlio.Ooxml`,
+        // `Rendlio.Layout` and `Rendlio.Cli` green, so a repeating title row Rendlio cannot
+        // read would have gone from W1023 + exit 2 to silence + exit 0 with nothing to say so.
+        // The warning names the built-in, which is what distinguishes this from the sibling
+        // above rather than the shared code.
+        result.Warning(ParseWarnings.DefinedNameNotReferenceUnion)
+            .Message.ShouldContain(DefinedName.PrintTitles);
+
+        // The sheet paginates without the titles the file asked to repeat, which §7 calls
+        // `unsupported` and exit 2 — the half of the gap that predates the scoping.
+        FeatureEntry entry = result.Feature(Features.F_PARSE_DefinedNames, FeatureStatus.Unsupported);
+        entry.Detail.ShouldNotBeNullOrWhiteSpace();
+        entry.Locations.ShouldHaveSingleItem().Sheet.ShouldBe("S");
+        result.ExitCode.ShouldBe(2);
+        result.Status.ShouldBe(ReportStatus.UnsupportedContent);
+    }
+
+    [Fact]
     public void A_nameless_defined_name_is_dropped_without_an_occurrence()
     {
         WorkbookRunResult result = Read(

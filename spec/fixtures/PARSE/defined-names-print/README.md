@@ -39,9 +39,9 @@ the name was never for print, and the sheet paginates exactly as the file asks. 
 its `F-PARSE-defined-names` `skipped` occurrence and **says nothing at all**, this fixture's
 `warnings` array is **empty**, and the run **exits 0**. It read "W1023, exit 1" until that change.
 
-The `unsupported`/exit-2 branch — W1023 on a `_xlnm.Print_Area` that fails the grammar, which is the
-one shape the code still fires on — is asserted separately in `WorkbookReaderTests`, so that this
-fixture keeps one exit code.
+The `unsupported`/exit-2 branch — W1023 on a **print built-in** that fails the grammar, which is
+`_xlnm.Print_Area` or `_xlnm.Print_Titles`, the *two* shapes the code still fires on — is asserted
+separately in `WorkbookReaderTests`, one test each, so that this fixture keeps one exit code.
 
 ## Provenance
 
