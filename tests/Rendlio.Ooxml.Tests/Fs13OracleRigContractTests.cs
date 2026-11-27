@@ -139,6 +139,19 @@ public sealed class Fs13OracleRigContractTests
         new(@"all (?<count>[a-z]+) rules in §2", RegexOptions.None);
 
     /// <summary>
+    /// One checklist box of §3 and whether it is ticked — <c>- [x] **11. First oracle export**</c>.
+    /// Anchored to the start of a line, so the indented prose under an item cannot contribute one.
+    /// </summary>
+    private static readonly Regex ChecklistBox = new(@"^- \[(?<mark>[ x])\] ", RegexOptions.Multiline);
+
+    /// <summary>
+    /// §3's own tally of those boxes — the "Eight ticked, five empty." that closes the section.
+    /// The first word is matched case-insensitively in shape because it opens a sentence.
+    /// </summary>
+    private static readonly Regex CountedBoxes =
+        new(@"(?<ticked>[A-Za-z]+) ticked, (?<empty>[A-Za-z]+) empty", RegexOptions.None);
+
+    /// <summary>
     /// §4.1's copy of that same count, written as a range — the <c>10</c> of "§2 rules 1–10
     /// configured". The dash is matched loosely because which dash it is is typography; the number
     /// after it is the claim.
@@ -155,12 +168,19 @@ public sealed class Fs13OracleRigContractTests
         new(@"FS-01 (?<open>OPEN-[0-9]+)'s discovery task \(""(?<task>[^""]+)""\)", RegexOptions.Singleline);
 
     /// <summary>
-    /// Number words the checklist may count §2's rules in. Bounded deliberately: a list this far
-    /// past its own length is a different defect, and an unreadable word fails loudly rather than
-    /// being scored zero.
+    /// Number words the runbook counts in — §3 item 2's count of §2's rules, and §3's own tally of
+    /// its boxes. Bounded deliberately at the longer of the two lists: a count this far past what
+    /// it counts is a different defect, and an unreadable word fails loudly rather than being
+    /// scored zero. The tally reaches the low end because a box count may legitimately fall to
+    /// none — that is what a finished checklist says.
     /// </summary>
     private static readonly Dictionary<string, int> NumberWords = new(StringComparer.Ordinal)
     {
+        ["zero"] = 0,
+        ["one"] = 1,
+        ["two"] = 2,
+        ["three"] = 3,
+        ["four"] = 4,
         ["five"] = 5,
         ["six"] = 6,
         ["seven"] = 7,
@@ -169,6 +189,7 @@ public sealed class Fs13OracleRigContractTests
         ["ten"] = 10,
         ["eleven"] = 11,
         ["twelve"] = 12,
+        ["thirteen"] = 13,
     };
 
     [Fact]
@@ -743,6 +764,48 @@ public sealed class Fs13OracleRigContractTests
     }
 
     [Fact]
+    public void The_commissioning_checklist_tallies_the_boxes_it_actually_carries()
+    {
+        // §3 closes by counting itself — "Eight ticked, five empty" — and §1's status banner is
+        // written from that sentence rather than from the boxes. A self-count is false the moment
+        // a box moves without it, and here that is the NORMAL shape of the next edit rather than
+        // an unlikely slip: §3 says in terms that items 9 and 12 cannot be completed in one
+        // sitting, so the file is designed to be returned to one box at a time, by whoever is in
+        // front of the rig that day.
+        //
+        // What the drift costs is the reason the tally exists. It is what a reader takes the rig's
+        // state from without counting thirteen boxes, and "registered, not qualified" is a claim
+        // about exactly which ones are empty.
+        string section = Subsection(Doc(Runbook), CommissioningChecklist);
+        string[] marks = [.. ChecklistBox.Matches(section).Select(static match => match.Groups["mark"].Value)];
+
+        marks.ShouldNotBeEmpty($"{Runbook} §3 no longer holds a checklist to count.");
+
+        Match tally = CountedBoxes.Match(section);
+
+        tally.Success.ShouldBeTrue(
+            $"{Runbook} §3 no longer states its own \"<n> ticked, <n> empty\" tally. Restore it "
+                + "rather than retiring this test with it: a checklist whose state a reader has to "
+                + "reconstruct by counting boxes is one nobody re-counts, and §1's status banner "
+                + "is written from that sentence.");
+
+        int ticked = marks.Count(static mark => mark == "x");
+
+        TallyCount(tally, "ticked").ShouldBe(
+            ticked,
+            $"{Runbook} §3 tallies a different number of ticked boxes from the {ticked} it "
+                + $"carries. A commissioning step that was completed and not counted understates "
+                + "the rig; one counted and not completed is a step nobody took reading as done.");
+
+        TallyCount(tally, "empty").ShouldBe(
+            marks.Length - ticked,
+            $"{Runbook} §3 tallies a different number of empty boxes from the "
+                + $"{marks.Length - ticked} it carries. The empty ones are the list of what a "
+                + "registered rig still owes before it is a qualified one, so the count that names "
+                + "them is the one a reader trusts.");
+    }
+
+    [Fact]
     public void The_soak_preconditions_require_every_run_profile_rule_there_is()
     {
         // §3 item 2 is not the only place the runbook counts §2's rules. §4.1 restates the same
@@ -833,6 +896,29 @@ public sealed class Fs13OracleRigContractTests
                 + "quote was left behind, or the citation was renumbered onto whichever decision "
                 + "holds that id today — a bare OPEN-n that resolves is not evidence it resolves "
                 + "to the right thing.");
+    }
+
+    /// <summary>One half of §3's tally, as a number.</summary>
+    /// <param name="tally">The matched tally sentence.</param>
+    /// <param name="group">Which half — <c>ticked</c> or <c>empty</c>.</param>
+    /// <returns>The count that half states.</returns>
+    private static int TallyCount(Match tally, string group)
+    {
+        string word = tally.Groups[group].Value;
+
+        // Matched case-insensitively against the table's lower-case keys, because whichever half
+        // opens the sentence is capitalised — that is the sentence's punctuation, not a different
+        // number.
+        string[] spellings =
+        [
+            .. NumberWords.Keys.Where(key => string.Equals(key, word, StringComparison.OrdinalIgnoreCase)),
+        ];
+
+        string spelling = spellings.ShouldHaveSingleItem(
+            $"{Runbook} §3 tallies its {group} boxes as \"{word}\", which this test cannot read as "
+                + $"a number. Spell it as one of: {string.Join(", ", NumberWords.Keys)}.");
+
+        return NumberWords[spelling];
     }
 
     /// <summary>
