@@ -200,9 +200,11 @@ internal static class RebaselineLog
     /// <returns>One finding per problem; empty when the pin is authorised, or when there is none.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <remarks>
-    /// An unpinned configuration is authorised by having nothing to authorise, which is the state
-    /// this repository is in: the rig of FS-13 §2.1 is not registered. What that state may not carry
-    /// is a review reference — a citation with no pin is a record of a move that did not happen.
+    /// An unpinned configuration is authorised by having nothing to authorise — the state this
+    /// repository was in until RE-1143 registered the rig of FS-13 §2.1 on 2026-11-27, and the state
+    /// any consumer starting from a fresh checkout of the harness is in. What that state may not
+    /// carry is a review reference — a citation with no pin is a record of a move that did not
+    /// happen.
     /// </remarks>
     internal static IReadOnlyList<string> Authorise(string repoRoot, OraclePin pin)
     {

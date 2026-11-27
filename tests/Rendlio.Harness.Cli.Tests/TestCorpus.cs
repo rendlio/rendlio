@@ -113,9 +113,11 @@ internal sealed class TestCorpus : IDisposable
     /// </param>
     /// <returns>The document's text.</returns>
     /// <remarks>
-    /// The commissioning shape by default: one entry, no previous build, accepted. The committed log
-    /// carries no entry at all, because no rig is registered — so a suite that wants a pinned repo
-    /// has to write this, which is the guard working rather than an inconvenience.
+    /// The commissioning shape by default: one entry, no previous build, accepted — the shape the
+    /// committed log's own first row, <c>RB-0001</c>, was written in when RE-1143 registered the rig
+    /// on 2026-11-27. A suite still writes its own log rather than reading that one: these tests pin
+    /// the resolution rules, and a rule pinned against whatever the repository happens to carry
+    /// moves with it.
     /// </remarks>
     internal static string RebaselineLogText(
         string toBuild,
