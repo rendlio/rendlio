@@ -551,6 +551,67 @@ public sealed class LayoutSeamRecordTests
     }
 
     [Fact]
+    public void RenderOptions_refuses_a_negative_active_sheet_a_selection_stated_twice_and_a_null_range()
+    {
+        // The three guards FS-10's two selection flags and its --range brought with them, and they
+        // are the constructor's whole defence on the FS-14 LIBRARY path: a host that embeds the
+        // engine never goes through ConvertOptionsReader, so the argv-level refusals
+        // (SelectionRefusal, TryReadRanges) answer none of this. The same division the CLI's
+        // --split-sheets guards are split across, one seam down.
+
+        // FS-10 §2 resolves the flag from WorkbookModel.ActiveTab, which is an index — so a
+        // negative one is a wiring fault rather than a selection of nothing, and saying so here is
+        // what keeps it from being resolved against Sheet.Index and silently selecting no sheet.
+        Should.Throw<ArgumentOutOfRangeException>(() =>
+                new RenderOptions(false, default, CultureSpec.EnUs, "in.xlsx", activeSheetIndex: -1))
+            .ParamName.ShouldBe("activeSheetIndex");
+
+        // FS-10 OPEN-24: two selections, and no section says which wins. Stated with a VALID index,
+        // deliberately — with a negative one the guard above would fire first and this row would
+        // assert nothing about the pair.
+        Should.Throw<ArgumentException>(() =>
+                new RenderOptions(
+                    false,
+                    default,
+                    CultureSpec.EnUs,
+                    "in.xlsx",
+                    sheets: ["Summary"],
+                    activeSheetIndex: 0))
+            .ParamName.ShouldBe("activeSheetIndex");
+
+        // An EMPTY selection is still a selection stated: `sheets: []` is not `sheets: null`, and
+        // the row above this one already turns on that distinction.
+        Should.Throw<ArgumentException>(() =>
+                new RenderOptions(false, default, CultureSpec.EnUs, "in.xlsx", sheets: [], activeSheetIndex: 0))
+            .ParamName.ShouldBe("activeSheetIndex");
+
+        // A null RANGE is guarded for the reason a null sheet name is: it would surface nowhere.
+        // FS-03 §4.1 asks each selected sheet whether an override names it, so a null entry would
+        // quietly leave that sheet on its stored _xlnm.Print_Area — the file's rectangle printed
+        // for a run that asked for another one, with nothing in the report saying so.
+        Should.Throw<ArgumentNullException>(() =>
+                new RenderOptions(
+                    false,
+                    default,
+                    CultureSpec.EnUs,
+                    "in.xlsx",
+                    printRanges:
+                    [
+                        new NameArea("Data", NameAreaKind.Rectangle, new CellRange(new CellRef(1, 1), new CellRef(2, 2))),
+                        null!,
+                    ]))
+            .ParamName.ShouldBe("printRanges");
+
+        // The documented defaults, which must construct: index 0 is a real sheet, a null range list
+        // is "no --range" rather than a missing value, and both arrive that way from every caller
+        // that passes neither flag.
+        new RenderOptions(false, default, CultureSpec.EnUs, "in.xlsx", activeSheetIndex: 0)
+            .ActiveSheetIndex.ShouldBe(0);
+        new RenderOptions(false, default, CultureSpec.EnUs, "in.xlsx", printRanges: null)
+            .PrintRanges.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void RenderOptions_equality_covers_all_nine_of_its_members()
     {
         // The perturbation sweep above names RenderOptions as one of its two exclusions, because it
