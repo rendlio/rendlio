@@ -36,7 +36,7 @@ namespace Rendlio.Text;
 /// </para>
 /// <para>
 /// <b>Why it lives in this assembly.</b> Everything §9 steps 2–3 name is here and is internal to
-/// here: the eight bundled faces (FS-06 §2), the one place a face is opened for shaping
+/// here: the twenty-six bundled faces (FS-06 §2), the one place a face is opened for shaping
 /// (<see cref="ShapingFont"/>), the script itemizer §6.2 owns, and SkiaSharp. Composing it beside
 /// the append site instead would mean a second face-opening path in the engine — two answers to
 /// "how is text shaped" in a tree whose determinism claim rests on there being one. The op it

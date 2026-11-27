@@ -12,7 +12,7 @@ namespace Rendlio.Layout.Tests;
 /// <b>Why it has to be built rather than found.</b> FS-06 §4's formula is
 /// <c>ceil(advance / upem × sizePt × 96 / 72)</c>, and the ceiling of any positive number is at
 /// least 1 — so no size, however small, reaches zero from a face whose digits carry a real advance.
-/// All eight bundled faces do. Zero is reachable only from a font whose digit advances are
+/// All twenty-six bundled faces do. Zero is reachable only from a font whose digit advances are
 /// themselves zero, and the FS's floor is the line that stops that font dividing by zero in §2.2's
 /// <c>Truncate(128 / MDW)</c>.
 /// </para>

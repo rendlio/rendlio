@@ -15,10 +15,10 @@ assembly, joining ADR-011's ten:
 
 | File | Role in FS-06 |
 |---|---|
-| `Fonts/LiberationSans-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Arial/Helvetica and Arial Black metric substitute |
+| `Fonts/LiberationSans-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Arial/Helvetica metric substitute; Arial Black's nearest-weight `missing-default` substitute; §1 step 5b's **sans** class |
 | `Fonts/LiberationSerif-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Times New Roman metric substitute; §1 step 5b's **serif** class |
 | `Fonts/LiberationMono-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Courier New metric substitute; §1 step 5b's **monospace** class |
-| `Fonts/Selawik-{Regular,Bold}.ttf` | §3 Segoe UI and Segoe UI Semibold metric substitute |
+| `Fonts/Selawik-{Regular,Bold}.ttf` | §3 Segoe UI metric substitute; Segoe UI Semibold's nearest-weight `missing-default` substitute |
 | `Fonts/Gelasio-{Regular,Bold,Italic,BoldItalic}.ttf` | §3 Georgia metric substitute |
 | `Licenses/{Liberation,Selawik,Gelasio}-OFL.txt` | §2 "the full OFL 1.1 texts … ship inside every distribution" |
 
@@ -174,6 +174,28 @@ rather than the word "Liberation", so neither section can stand in for the other
   counted the way ADR-011 counted it (every file under `Assets/`, plus `manifest.json` itself).
   Liberation is 4,363,578 of the increase, Gelasio 621,419 and Selawik 92,801. Paid once in every
   distribution and, because §11 subsets, **not** per produced PDF.
+- **The bundle is also scanned once per conversion, and that cost scales with throughput rather
+  than with the download — so it is measured here beside the distribution one.** `FontResolver`'s
+  `BundledFaces()` is memoised per resolver and a resolver is per conversion (§1), so on the first
+  request that reaches step 3 — which is effectively every conversion — every bundled face is read
+  out of its `EmbeddedResource` and parsed far enough to know its family and style. Measured
+  2026-11-27 on win-x64, Debug, over nine rounds after a warm-up:
+
+  | bundle | font bytes | median scan | allocated per scan |
+  |---|---|---|---|
+  | ADR-011's eight faces | 3,067,472 | 0.86 ms | 3,075,640 B |
+  | ADR-018's twenty-six | 8,131,960 | 1.71 ms | 8,158,752 B |
+
+  So a workbook whose only family is Calibri now pays about **+0.85 ms and +5.08 MB of transient
+  allocation** for faces it will not use. **Transient is the operative word**: `FontCandidate.Read`
+  parses and lets the bytes go — its own remarks say why, and a fonts directory or a platform font
+  set is what that design was for — so what a conversion *retains* is twenty-six small candidates
+  plus the bytes of the faces the IR actually carries, and the 8.16 MB is a gen-0 allocation and not
+  a working-set increase. Against FS-12 §5's memory cap that is noise; against a worker's throughput
+  it is a millisecond a conversion. Recorded rather than optimised: making the scan lazy would mean
+  matching family and style from `manifest.json` instead of from each face's own `name` and `OS/2`
+  tables, which changes what FS-06 §1 matches on — a face's every `name` ID 16/1 spelling, not the
+  manifest's one canonical string — and that is an FS-06 §1 change rather than a packaging one.
 - **Row heights move, and they move onto the number FS-06 OPEN-2 measured off the real faces.**
   This is the consequence that reaches the page rather than the report, and it is arithmetic rather
   than a claim. FS-06 §5 derives a line height from the *resolved* face, so before this change an
@@ -207,10 +229,29 @@ rather than the word "Liberation", so neither section can stand in for the other
   substitute family covered all four styles, so §1's style-preference order was unreachable from
   step 4; an italic Segoe UI request now exercises it, and the FS-06 fixtures table gains
   `TXT/resolve-selawik-gelasio` to pin it.
-- **Every per-face census in `tests/Rendlio.Text.Tests` grew from eight rows to twenty-six** —
-  `FontMetricsTests`, `MaxDigitWidthTests`, `GlyphOutlineTests` and the whole-face sweep in
-  `ContourDecoderAgreementTests`. Those pins are measurements, so each new row is a value read off
-  the committed bytes, and re-vendoring any face moves one.
+- **Every per-face census in the tree grew from eight rows to twenty-six** — in
+  `tests/Rendlio.Text.Tests`, `FontMetricsTests`, `MaxDigitWidthTests`, `GlyphOutlineTests`,
+  `SfntFontTests` and the whole-face sweep in `ContourDecoderAgreementTests`; and in
+  `tests/Rendlio.Render.Png.Tests`, `VendoredFaces` and so the outline-agreement, gid-0,
+  face-digest and scaler-comparison guards over it. Those pins are measurements, so each new row is
+  a value read off the committed bytes, and re-vendoring any face moves one.
+- **Widening the Png-side census found three facts eight faces had hidden, and all three are
+  properties of the new records rather than defects this change introduced.** They are recorded
+  where they can fail rather than left to be met by a reader. (a) **Eight of the twenty-six ship an
+  empty `.notdef`** — Liberation Sans's italic pair, all four Liberation Serif, and both Selawik —
+  so gid 0 draws nothing in either back-end. FS-06 §6 step 7 draws a missing glyph from the
+  *last-resort* face and Carlito Regular is not among them, so what a reader sees is unchanged; what
+  the eight reach is FS-07 §7 row 5's W7004-and-`unsupported` branch, which `PdfContentWriter`
+  already carried. `VendoredFaces.EmptyNotdef` is the census, asserted in both directions.
+  (b) **Six of them have a trailing-advance run** — Liberation Mono's italic pair and all four
+  Gelasio end two glyphs past `hhea.numberOfHMetrics` — which retires the "no bundled face has one"
+  that `SyntheticSfnt` and `FontSubsetterTests` reasoned from; `SfntFontTests.WithTrailingAdvanceRun`
+  replaces it. (c) **Selawik's gid 281 is the first bundled glyph whose `hmtx.leftSideBearing`
+  disagrees with its `glyf.xMin`**, by −321 design units in the Regular and −443 in the Bold, and
+  the platform scalers translate an outline for that where this tree's reader does not — DirectWrite
+  and FreeType by the same number, which the Linux leg is what established. No rule in FS-07 or
+  FS-06 says whether the reader should; **FS-07 OPEN-21** is the row, and the shift is pinned at its
+  measured value rather than absorbed into a widened tolerance.
 - **Updating a font stays an ADR-touching change**, exactly as ADR-011 made it: the manifest row,
   the hash, the archive or commit pin and the per-face censuses all move together, and the tests
   fail until they agree.

@@ -137,7 +137,7 @@ public sealed partial class MetricSubstitutionTableTests
                 entry.Detail.ShouldNotBeNullOrWhiteSpace();
 
                 // FS-06 §1 gives fonts.missing[] to families "resolved only by step 5/6". Step 4
-                // found a substitute — including for the two missing-default rows, whose reason
+                // found a substitute — including for the four missing-default rows, whose reason
                 // describes the request and not the chain.
                 run.Report.Fonts.Missing.ShouldBeEmpty(requested);
             }
@@ -235,6 +235,26 @@ public sealed partial class MetricSubstitutionTableTests
         regular.UsedFamily.ShouldBe(used);
         regular.UsedBold.ShouldBeTrue($"{requested} regular -> {used} bold");
         regular.UsedItalic.ShouldBeFalse(requested);
+
+        // The face is the nearest available; it is not a metric clone, and the report says which.
+        // Liberation Sans clones Arial and Selawik clones Segoe UI — neither upstream publishes a
+        // clone of the heavier NAMED WEIGHT, whose advances are its own — so these two rows are
+        // `missing-default` and raise W5001 at warn, exactly as Aptos does one row up. W5002's
+        // "substituted by metric-compatible", at info, would be the false sentence here, and this
+        // is the assertion that makes choosing the bold face and claiming compatibility for it two
+        // separate decisions rather than one (FS-06 §3).
+        regular.SubstitutionReason.ShouldBe(FontSubstitutionReason.MissingDefault.ToToken(), requested);
+        run.Report.Fonts.Substitutions.ShouldBe(
+            [new FontSubstitution(requested, used, FontSubstitutionReason.MissingDefault)],
+            requested);
+        ReportWarning drift = run.Warnings(TextWarnings.NoMetricCompatibleSubstitute)
+            .ShouldHaveSingleItem(requested);
+        drift.Severity.ShouldBe(WarningSeverity.Warn, requested);
+        drift.Message.ShouldBe(
+            $"Font '{requested}' has no metric-compatible substitute; used '{used}'. Column widths "
+            + "and line breaks may drift from Excel.",
+            requested);
+        run.Warnings(TextWarnings.MetricCompatibleSubstitution).ShouldBeEmpty(requested);
 
         // And the weight moves the request, it does not replace §1's style rule. Asking for the
         // italic of a nearest-weight family asks step 3 for the substitute's BoldItalic face, and

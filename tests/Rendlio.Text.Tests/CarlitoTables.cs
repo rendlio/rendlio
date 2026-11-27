@@ -194,7 +194,7 @@ internal static class CarlitoTables
     /// <remarks>
     /// Read out of the vendored file's own <c>post</c> table (version 3.0, so the two fields sit at
     /// offsets 8 and 10), in the stance this whole class takes. <c>FontMetricsTests.Vendored</c>
-    /// records the same four numbers for all eight bundled faces and holds
+    /// records the same four numbers for all twenty-six bundled faces and holds
     /// <c>FontMeasurement.ReadMetrics</c> to them; these four are here because FS-06 §8's fixture
     /// needs Carlito Regular's in an expression rather than in a theory row.
     /// </remarks>

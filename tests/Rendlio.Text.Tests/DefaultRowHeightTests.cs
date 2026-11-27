@@ -846,7 +846,7 @@ public sealed class DefaultRowHeightTests
         throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
     }
 
-    /// <summary>One of the eight bundled faces, as FS-06 §1 would have resolved it.</summary>
+    /// <summary>One of the twenty-six bundled faces, as FS-06 §1 would have resolved it.</summary>
     /// <param name="file">The face's file name under <c>Assets/Fonts</c>.</param>
     /// <returns>The resolved font.</returns>
     private static ResolvedFont Resolved(string file)

@@ -16,7 +16,7 @@ namespace Rendlio.Text.Tests;
 /// <para>
 /// The bundled Carlito carries the golden path — its <c>fi</c> ligature is composite over three
 /// glyphs no shaped run names, which is what makes §11.3's closure falsifiable on a real face — and
-/// <see cref="SubsetFaces"/> reaches the three claims the eight vendored faces cannot: a format 12
+/// <see cref="SubsetFaces"/> reaches the three claims the twenty-six vendored faces cannot: a format 12
 /// <c>cmap</c>, a CFF flavour, and a <c>name</c> table with records outside the retained ids.
 /// </para>
 /// <para>
@@ -889,8 +889,9 @@ public sealed class FontSubsetterTests
         // hmtx is numberOfHMetrics (advance, bearing) pairs followed by bearings alone, and a glyph
         // past the count repeats the last pair's advance. Read as a flat array it yields a left
         // side bearing instead — zero on this face — so a /W array built that way would tell a
-        // viewer that every glyph of a monospaced tail is zero-wide. No bundled face has such a
-        // run (SfntFontTests asserts that of all eight), so only a synthetic one reaches it.
+        // viewer that every glyph of a monospaced tail is zero-wide. Six bundled faces have such a
+        // run since ADR-018 (SfntFontTests.WithTrailingAdvanceRun), but their trailing glyphs are
+        // ones no shaped run names, so a synthetic face is what puts named advances in the tail.
         FontSubset subset = SubsetFace(
             SubsetFaces.TrueTypeWithTrailingAdvanceRun(),
             [0, SubsetFaces.FirstComponentGid, SubsetFaces.SimpleGid, SubsetFaces.UnusedGid]);
@@ -942,7 +943,7 @@ public sealed class FontSubsetterTests
     }
 
     /// <summary>
-    /// FS-06 §11.6's advance map, produced on each of §2's eight faces rather than on the one a
+    /// FS-06 §11.6's advance map, produced on each of §2's twenty-six faces rather than on the one a
     /// shaped run reaches.
     /// </summary>
     /// <param name="file">The face's file name.</param>
@@ -1376,7 +1377,7 @@ public sealed class FontSubsetterTests
         // it did not have, and the thing a new bound must not do is refuse a well-formed record —
         // which every other subset in this suite is too narrow to say, because it retains a handful
         // of gids whose closure reaches a few dozen composites. Here every glyph each face defines
-        // is retained, so every composite record in FS-06 §2's eight bundled faces is walked,
+        // is retained, so every composite record in FS-06 §2's twenty-six bundled faces is walked,
         // measured and written.
         //
         // The counts are pinned per face because "nothing threw" is equally what a sweep that walked

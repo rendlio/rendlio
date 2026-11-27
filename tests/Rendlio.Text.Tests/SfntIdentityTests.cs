@@ -6,7 +6,7 @@ namespace Rendlio.Text.Tests;
 /// </summary>
 /// <remarks>
 /// Written faces rather than the bundled ones, for the reason <see cref="SyntheticSfnt"/> exists:
-/// all eight vendored faces carry a full Windows <c>name</c> table and an <c>OS/2</c> table, so the
+/// all twenty-six vendored faces carry a full Windows <c>name</c> table and an <c>OS/2</c> table, so the
 /// branches that read a Macintosh record, decline an encoding, or fall back to <c>head.macStyle</c>
 /// are unreachable from them.
 /// </remarks>

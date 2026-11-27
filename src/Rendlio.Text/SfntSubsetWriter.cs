@@ -210,7 +210,7 @@ internal static class SfntSubsetWriter
         // FS-06 §11.2 lists these among the retained tables, and "retained" is about a table the
         // source has: a face carrying no 'name' or no 'OS/2' has nothing to retain, and writing one
         // would be inventing strings and metrics no table was read for. Every one of FS-06 §2's
-        // eight bundled faces carries both.
+        // twenty-six bundled faces carries both.
         if (source.TryGetTable(SfntFont.NameTag, out _))
         {
             tables.Add((SfntFont.NameTag, WriteName(source)));

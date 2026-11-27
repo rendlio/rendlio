@@ -155,8 +155,9 @@ public sealed class VendoredAssetTests
     public void A_row_belonging_to_another_component_is_not_this_entrys_row()
     {
         // Rows are matched to entries by the manifest's `name` column, which is the entry id. One
-        // manifest describing two components (the committed one describes Carlito and Caladea) must
-        // not let either component's rows satisfy the other's declarations.
+        // manifest describing several components (the committed one describes Carlito, Caladea and
+        // ADR-018's LiberationBundled, Selawik and Gelasio) must not let one component's rows
+        // satisfy another's declarations.
         Codes(Evaluate(
             Policy(Asset("Contoso", "OFL-1.1", Ttf)),
             Inventory([Ttf], [Row("Fabrikam", Ttf, "OFL-1.1")], [Ttf]))).ShouldBe(["DEP016", "DEP016"]);

@@ -7,7 +7,7 @@ namespace Rendlio.Text.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Two halves, and they check different things. Against the eight vendored faces, every pinned
+/// Two halves, and they check different things. Against the twenty-six vendored faces, every pinned
 /// number below was read out of the binaries' own tables — <c>head</c> offset 18, <c>maxp</c>
 /// offset 4, <c>hhea</c> offset 34, and the <c>cmap</c> walk — so the ground truth is the font, not
 /// an observation of any other renderer. Against synthetic faces (<see cref="SyntheticSfnt"/>),
@@ -46,7 +46,7 @@ public sealed class SfntFontTests
         ushort[] DigitAdvances);
 
     /// <summary>
-    /// The eight faces of FS-06 §2.
+    /// The twenty-six faces of FS-06 §2.
     /// <para>
     /// Carlito is a Calibri metric substitute and gives all ten digits one advance — tabular
     /// figures — while its glyph ids are not contiguous: '6' and '8' sit at 1141 and 1142, far from
@@ -90,9 +90,108 @@ public sealed class SfntFontTests
             "Caladea-BoldItalic.ttf", 1000, 459, 459,
             [336, 337, 338, 339, 340, 341, 342, 343, 344, 345],
             [541, 438, 506, 510, 558, 522, 529, 513, 550, 529]),
+        new(
+            "LiberationSans-Regular.ttf", 2048, 2620, 2620,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139]),
+        new(
+            "LiberationSans-Bold.ttf", 2048, 2620, 2620,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139]),
+        new(
+            "LiberationSans-Italic.ttf", 2048, 2622, 2622,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139]),
+        new(
+            "LiberationSans-BoldItalic.ttf", 2048, 2622, 2622,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139, 1139]),
+        new(
+            "LiberationSerif-Regular.ttf", 2048, 2602, 2602,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024]),
+        new(
+            "LiberationSerif-Bold.ttf", 2048, 2602, 2602,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024]),
+        new(
+            "LiberationSerif-Italic.ttf", 2048, 2610, 2610,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024]),
+        new(
+            "LiberationSerif-BoldItalic.ttf", 2048, 2605, 2605,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024]),
+        new(
+            "LiberationMono-Regular.ttf", 2048, 2423, 2423,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229]),
+        new(
+            "LiberationMono-Bold.ttf", 2048, 2423, 2423,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229]),
+        new(
+            "LiberationMono-Italic.ttf", 2048, 2425, 2423,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229]),
+        new(
+            "LiberationMono-BoldItalic.ttf", 2048, 2425, 2423,
+            [19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            [1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229]),
+        new(
+            "Selawik-Regular.ttf", 2048, 352, 352,
+            [233, 234, 235, 236, 237, 238, 239, 240, 241, 242],
+            [1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104]),
+        new(
+            "Selawik-Bold.ttf", 2048, 352, 352,
+            [233, 234, 235, 236, 237, 238, 239, 240, 241, 242],
+            [1178, 1178, 1178, 1178, 1178, 1178, 1178, 1178, 1178, 1178]),
+        new(
+            "Gelasio-Regular.ttf", 2048, 1070, 1068,
+            [682, 683, 684, 685, 686, 687, 688, 689, 690, 691],
+            [1257, 880, 1144, 1130, 1157, 1082, 1159, 1029, 1221, 1159]),
+        new(
+            "Gelasio-Bold.ttf", 2048, 1070, 1068,
+            [682, 683, 684, 685, 686, 687, 688, 689, 690, 691],
+            [1436, 1003, 1283, 1279, 1330, 1227, 1327, 1135, 1385, 1327]),
+        new(
+            "Gelasio-Italic.ttf", 2048, 1069, 1067,
+            [682, 683, 684, 685, 686, 687, 688, 689, 690, 691],
+            [1257, 880, 1144, 1130, 1157, 1082, 1159, 1017, 1221, 1159]),
+        new(
+            "Gelasio-BoldItalic.ttf", 2048, 1069, 1067,
+            [682, 683, 684, 685, 686, 687, 688, 689, 690, 691],
+            [1436, 1003, 1283, 1279, 1330, 1227, 1327, 1160, 1385, 1327]),
     ];
 
-    /// <summary>The eight faces, by file name.</summary>
+    /// <summary>
+    /// The six bundled faces whose <c>hhea.numberOfHMetrics</c> is below their <c>maxp.numGlyphs</c>,
+    /// so that their last glyphs take the trailing-advance run's repeated advance.
+    /// </summary>
+    /// <remarks>
+    /// <b>Until ADR-018 there were none, and several suites said so.</b> Carlito and Caladea give
+    /// every glyph its own <c>hmtx</c> pair, so the run was reachable only from a face
+    /// <see cref="SyntheticSfnt"/> wrote — which is what <c>SubsetFaces.TrueTypeWithTrailingAdvanceRun</c>
+    /// exists for and what <c>FontSubsetterTests</c> says it is for. Liberation Mono's Italic pair
+    /// and all four Gelasio faces end two glyphs past their metric count, so the run is now a real
+    /// face's shape as well as a written one. The synthetic face is not redundant — it is the one
+    /// whose advances a test can name, and the bundled six end on glyphs no shaped run reaches —
+    /// but the sentence "no bundled face has such a run" is retired, and this list is what replaces
+    /// it. Read out of the binaries' own <c>hhea</c> and <c>maxp</c> and pinned by
+    /// <see cref="The_vendored_face_reports_the_em_square_glyph_count_and_metric_count_its_tables_carry"/>,
+    /// which asserts it in both directions.
+    /// </remarks>
+    private static readonly string[] WithTrailingAdvanceRun =
+    [
+        "LiberationMono-Italic.ttf",
+        "LiberationMono-BoldItalic.ttf",
+        "Gelasio-Regular.ttf",
+        "Gelasio-Bold.ttf",
+        "Gelasio-Italic.ttf",
+        "Gelasio-BoldItalic.ttf",
+    ];
+
+    /// <summary>The twenty-six faces, by file name.</summary>
     /// <returns>One row per face.</returns>
     public static TheoryData<string> VendoredFaces()
     {
@@ -126,13 +225,20 @@ public sealed class SfntFontTests
         metrics.GlyphCount.ShouldBe(facts.GlyphCount);
         metrics.HorizontalMetricCount.ShouldBe(facts.HorizontalMetricCount);
 
-        // The premise SyntheticSfnt is built on: all eight faces give every glyph its own advance,
-        // so none of them can exercise the trailing-advance run and a synthetic face has to.
-        metrics.HorizontalMetricCount.ShouldBe(
-            metrics.GlyphCount,
+        // Which faces have a trailing-advance run, in both directions. ADR-018 turned this from a
+        // universal negative — "no bundled face has one, so a synthetic face has to" — into a census
+        // of six, and the two directions are why: a seventh face acquiring one silently would leave
+        // the suites that still reason from the negative unaware, and one of the six losing it would
+        // quietly drop the only real-font coverage of FS-06 §4's "glyphs at or above that count take
+        // the last entry's advance".
+        bool expected = WithTrailingAdvanceRun.Contains(file, StringComparer.Ordinal);
+        (metrics.HorizontalMetricCount < metrics.GlyphCount).ShouldBe(
+            expected,
             customMessage:
-                $"'{file}' now has a trailing-advance run (numberOfHMetrics {metrics.HorizontalMetricCount} "
-                + $"< numGlyphs {metrics.GlyphCount}). SyntheticSfnt's remarks say no bundled face does.");
+                $"'{file}' has numberOfHMetrics {metrics.HorizontalMetricCount} against numGlyphs "
+                + $"{metrics.GlyphCount}, so it {(expected ? "no longer has" : "now has")} a "
+                + "trailing-advance run. SfntFontTests.WithTrailingAdvanceRun is the census and names "
+                + "what depends on it.");
     }
 
     [Theory]

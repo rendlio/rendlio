@@ -6,7 +6,7 @@ namespace Rendlio.Render.Png.Tests;
 /// The platform scaler's outline for a glyph, normalised to the spelling and — for a 2048-unit em —
 /// the grid <see cref="TrueTypeFace"/> produces: the oracle the reader is held exactly equal to,
 /// pixel for pixel, over every glyph of the Carlito faces, and — unsnapped — coordinate for
-/// coordinate within the scaler's own rounding over every glyph of all eight.
+/// coordinate within the scaler's own rounding over every glyph of all twenty-six.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,8 +58,8 @@ internal static class ScalerOracle
     /// <summary>
     /// How far, in grid steps, each of a cubic's two quadratic estimates may sit from the grid point
     /// they agree on and still be read as DirectWrite's spelling of that quadratic. Measured: the
-    /// estimates land within 5.3e-4 of a step over every cubic of the eight vendored faces, and a
-    /// cubic that is not a raised quadratic shows as a third of a step.
+    /// estimates land within 5.3e-4 of a step over every cubic of the twenty-six vendored faces, and
+    /// a cubic that is not a raised quadratic shows as a third of a step.
     /// </summary>
     internal const double RecoveryToleranceSteps = 1.0 / 256.0;
 

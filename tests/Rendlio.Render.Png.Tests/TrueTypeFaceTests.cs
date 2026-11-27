@@ -66,6 +66,15 @@ public sealed class TrueTypeFaceTests
     /// coordinate beyond the bound, or a verb the two spell differently, is a decoding defect in
     /// one of the two, not scaler noise.
     /// </summary>
+    /// <remarks>
+    /// The split is by em rather than by family because that is what the argument above turns on,
+    /// and ADR-018's five new families settled it: Liberation Sans, Serif and Mono, Selawik and
+    /// Gelasio are all 2048-unit ems, and every one of their coordinates lands within the same
+    /// 2.44e-4 — re-measured 2026-11-27 on win-x64 over all twenty-six faces, the worst being
+    /// exactly 0.00024414 on eighteen of them. So one bound covers the 2048 em and no family needs
+    /// its own. The two things the wider bundle did add are spellings rather than numbers and have
+    /// their own tables: <see cref="DuplicatePointGlyphs"/> and <see cref="ScalerLsbShift"/>.
+    /// </remarks>
     private const double CarlitoScalerRoundingUnits = 0.00025;
 
     private const double CaladeaScalerRoundingUnits = 0.3711;
@@ -86,7 +95,96 @@ public sealed class TrueTypeFaceTests
         ["Caladea-Bold"] = "9b4636d2d2799a14ab20f3648c26cde8f1b79cb376cd3918554393e095c48655",
         ["Caladea-Italic"] = "bc691a615b22553591b38ff4d86e5dfee08a5cbe97512720335c4ee38aa649d4",
         ["Caladea-BoldItalic"] = "bbc047d622594b077f092a04b1e1a825e22b2dd7cfbce2d91968e80660de9f60",
+        ["LiberationSans-Regular"] = "cdab4be59f85914cf762b282b4782c5af70d9d1fd5b0e5adabd63dba728b425e",
+        ["LiberationSans-Bold"] = "2b0b9657b6f4ace91ad60814f6534712d375830959e6299445d35383238a91a0",
+        ["LiberationSans-Italic"] = "d0564c90436c67d843a73847642fc92d57b9accebb41c32849707953c2546a78",
+        ["LiberationSans-BoldItalic"] = "1c1779b67ec76488b2c204d83e5756bf5e3eb1f14e78bdfb2ed64e941120b6cb",
+        ["LiberationSerif-Regular"] = "eaac8a66a64a13d4acd33441f740132f20af22902c640ead9fcc0363ab6d3bdb",
+        ["LiberationSerif-Bold"] = "21faf66e9d3bcd29a517f7a2805dccd8b7d14b881a96ceb2fcd70c179ed9bdb0",
+        ["LiberationSerif-Italic"] = "06d61877ba743136f994d9f84d35c5e60da67b52402bbfccc955e8329ae0bb1e",
+        ["LiberationSerif-BoldItalic"] = "1289182014f0b354ffd063b095413b06002a1c8108b925e8833b590f3fbcc6e7",
+        ["LiberationMono-Regular"] = "e67b8d18355f21f191991143c53bb874a65c1c8d3fc1e8331d1d324071827fa8",
+        ["LiberationMono-Bold"] = "a344ff167d703f8272054415c205630cdade0f2d81b0c476fbd0c6e8ea07435b",
+        ["LiberationMono-Italic"] = "6b087dc848859b80a02fa9f5f5369c8247b4be98bba375c93c92196771bc597f",
+        ["LiberationMono-BoldItalic"] = "cdb5c31b3b70d3648ea4fde8ea108480abac9207181ca4314f49954a9346c10c",
+        ["Selawik-Regular"] = "6639750cc90d23a1aa59ef7b40900b3b79d201e6d24e06fbfd0ba282d2a4908b",
+        ["Selawik-Bold"] = "25b4ecd706a096fcd130c94ea06b0f3132a7b0c54881ec7bfe03ae6cefedb29f",
+        ["Gelasio-Regular"] = "aa763339e5d1a20d3b9f6b3b53ea29d94e00022cca5471f606193715ae6a2331",
+        ["Gelasio-Bold"] = "c5654065939b501e6f638c89bf609aec5dae48bfc1249a250b8921cdb09b913f",
+        ["Gelasio-Italic"] = "36950691640efb042ee5822d9d10bbb04f57b288081b63c1b13f399b3da91bb2",
+        ["Gelasio-BoldItalic"] = "65ca45873221d08fa39442a6e605719de44ab2f731afebe264997bc9bab9767e",
     };
+
+    /// <summary>
+    /// The <c>glyf</c> records in FS-06 §2's bundle that carry a <b>duplicate consecutive on-curve
+    /// point</b>, and so reach Skia as a zero-length <c>LineTo</c> that the platform scalers elide.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Two glyphs of the twenty-six faces, both from families ADR-018 added. It is a property of the
+    /// record and not of either decoder: <c>LiberationSans-BoldItalic</c> gid 100 repeats the point
+    /// <c>(6.09375, 0.453125)</c> mid-contour, and <c>Gelasio-Italic</c> gid 897 repeats its
+    /// contour's first point immediately after it. The reader emits the segment the record spells;
+    /// DirectWrite and FreeType both drop it.
+    /// </para>
+    /// <para>
+    /// <b>The comparison elides zero-length lines from both sides rather than expecting one of
+    /// them.</b> A zero-length line fills nothing, so the two outlines are one geometry and the
+    /// difference is spelling — the class <see cref="ScalerOracle"/> already normalises for the
+    /// closing edge. What it is not is nothing: <c>SkScan::AntiFillPath</c> picks its anti-aliaser
+    /// by a path's point count (FS-07 §11), so the extra point can move pixels, and the reader's
+    /// spelling is the one that reaches the canvas on every platform — which is why this list is
+    /// pinned in both directions below rather than left as a tolerance. Asking the reader to drop
+    /// the segment instead would be asking it to second-guess the record, and FS-07 OPEN-14's
+    /// "one spelling for every contour" is the reader's own, not a scaler's.
+    /// </para>
+    /// </remarks>
+    private static readonly (string Face, int Gid)[] DuplicatePointGlyphs =
+    [
+        ("LiberationSans-BoldItalic", 100),
+        ("Gelasio-Italic", 897),
+    ];
+
+    /// <summary>
+    /// The <c>glyf</c> records in FS-06 §2's bundle whose <c>hmtx.leftSideBearing</c> disagrees with
+    /// their <c>glyf.xMin</c>, with the shift — in design units on x — the platform scalers apply
+    /// for it and the reader does not.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>One glyph of the bundle, in two faces, and it is FS-07 OPEN-21.</b> TrueType says a
+    /// glyph's <c>xMin</c> should equal its <c>hmtx</c> left side bearing, and both platform
+    /// scalers translate the outline by <c>lsb − xMin</c> when a font breaks that. Selawik's gid
+    /// 281 does: a composite placing gid 254 twice, at <c>(321, 0)</c> and <c>(0, 0)</c> in the
+    /// Regular and <c>(463, 0)</c> and <c>(20, 0)</c> in the Bold, under a stale record bbox whose
+    /// <c>xMin</c> covers only the first component. <c>lsb − xMin</c> is then exactly −321 and −443,
+    /// and that is exactly what separates the two outlines. Every other glyph of all twenty-six
+    /// faces has <c>lsb == xMin</c>, which is why no earlier round of OPEN-14 could see this.
+    /// </para>
+    /// <para>
+    /// <b>Both scalers apply it, and the same amount</b> — this table is asserted on win-x64 against
+    /// DirectWrite and on linux-x64 against FreeType, and one constant satisfies both. Two
+    /// independent implementations agreeing on the number is what makes <c>lsb − xMin</c> a reading
+    /// of the format rather than one vendor's convention, which is the half of OPEN-21 a single
+    /// platform could not have answered.
+    /// </para>
+    /// <para>
+    /// <b>Pinned as the measured shift, not waved through by a widened bound.</b> The comparison
+    /// below translates the scaler's outline back by this amount and then holds the reader to the
+    /// family's ordinary rounding bound — so the reader's geometry is still asserted coordinate for
+    /// coordinate, and the one thing allowed to differ is the alignment named here. Whether the
+    /// reader owes that alignment is FS-07 OPEN-21's question and no rule in the FS answers it
+    /// today; the row's documented fallback is what this table records. A reader that started
+    /// applying it would redden this table, which is correct: that is an OPEN-21 decision to be
+    /// re-blessed, not a silent move.
+    /// </para>
+    /// </remarks>
+    private static readonly Dictionary<string, (int Gid, double ShiftUnits)> ScalerLsbShift =
+        new(StringComparer.Ordinal)
+        {
+            ["Selawik-Regular"] = (281, -321.0),
+            ["Selawik-Bold"] = (281, -443.0),
+        };
 
     /// <summary>A 100-unit square, on-curve, counter-clockwise in the format's y-up frame.</summary>
     private static readonly SyntheticGlyf.Point[] Square =
@@ -675,10 +773,19 @@ public sealed class TrueTypeFaceTests
         // hundred levels (Caladea-Regular gid 413, measured 2026-11-12 on linux-x64: 123 of 255).
         // A decoding defect is a different shape: a verb the two spell differently, or a coordinate
         // off by whole design units.
+        //
+        // Two things the twenty-six-face bundle put in the way of that, both of them properties of
+        // a record rather than of either decoder, and both named rather than absorbed into the
+        // bound: a zero-length line the record spells and the scalers elide (DuplicatePointGlyphs,
+        // dropped from BOTH sides here because it is not geometry), and the lsb/xMin alignment the
+        // scalers apply and the reader does not (ScalerLsbShift, FS-07 OPEN-21, translated back by
+        // the measured amount so that the rest of the glyph is still compared exactly).
         VendoredFaces.Face face = VendoredFaces.Named(name);
         TrueTypeFace read = Read(face.Bytes);
         double bound = face.UnitsPerEm == 2048 ? CarlitoScalerRoundingUnits : CaladeaScalerRoundingUnits;
         double unitsPerPt = face.UnitsPerEm / SizePt;
+        bool faceIsAligned = ScalerLsbShift.TryGetValue(name, out (int Gid, double ShiftUnits) aligned);
+        double shiftPt = faceIsAligned ? aligned.ShiftUnits / unitsPerPt : 0.0;
 
         using var data = SKData.CreateCopy(face.Bytes);
         using var typeface = SKTypeface.FromData(data, 0);
@@ -686,6 +793,7 @@ public sealed class TrueTypeFaceTests
         using SKPath normalised = new();
 
         List<string> misspelled = [];
+        List<int> duplicatePoints = [];
         double worst = 0.0;
         int worstGid = -1;
         int compared = 0;
@@ -703,6 +811,12 @@ public sealed class TrueTypeFaceTests
             ScalerOracle.Normalise(scaler, normalised, face.UnitsPerEm, SizePt, snap: false);
             List<(SKPathVerb Verb, SKPoint[] Points)> mine = Segments(decoded);
             List<(SKPathVerb Verb, SKPoint[] Points)> theirs = Segments(normalised);
+            if (WithoutZeroLengthLines(mine) is { } trimmed)
+            {
+                duplicatePoints.Add(gid);
+                mine = trimmed;
+            }
+
             if (!mine.Select(static segment => segment.Verb).SequenceEqual(theirs.Select(static segment => segment.Verb)))
             {
                 if (misspelled.Count < 12)
@@ -713,6 +827,10 @@ public sealed class TrueTypeFaceTests
                 continue;
             }
 
+            // x only: the shift the scalers apply for lsb ≠ xMin is a horizontal one by definition.
+            // Spelled against faceIsAligned rather than against a zero shift, so that a face absent
+            // from the table cannot take this branch at gid 0 by way of a default-valued tuple.
+            double dx = faceIsAligned && gid == aligned.Gid ? shiftPt : 0.0;
             for (int segment = 0; segment < mine.Count; segment++)
             {
                 SKPoint[] ours = NewPoints(mine[segment].Verb, mine[segment].Points);
@@ -721,7 +839,7 @@ public sealed class TrueTypeFaceTests
                 {
                     coordinates++;
                     double distance = Math.Max(
-                        Math.Abs((double)ours[point].X - scalers[point].X),
+                        Math.Abs((double)ours[point].X - (scalers[point].X - dx)),
                         Math.Abs((double)ours[point].Y - scalers[point].Y)) * unitsPerPt;
                     if (distance > worst)
                     {
@@ -731,6 +849,13 @@ public sealed class TrueTypeFaceTests
                 }
             }
         }
+
+        // Both directions, so the two tables are a census and not a skip list: a glyph that gained a
+        // duplicate point, or one that lost the one it had, is a re-vendoring worth reading about.
+        Assert.Equal(
+            DuplicatePointGlyphs.Where(row => string.Equals(row.Face, name, StringComparison.Ordinal))
+                .Select(static row => row.Gid),
+            duplicatePoints);
 
         Assert.True(compared >= read.GlyphCount / 2, $"{name}: only {compared} of {read.GlyphCount} glyphs were compared.");
         Assert.True(
@@ -794,6 +919,31 @@ public sealed class TrueTypeFaceTests
     /// <summary>A path's verbs as one string of letters, for a message that names a spelling.</summary>
     private static string Verbs(List<(SKPathVerb Verb, SKPoint[] Points)> segments) =>
         string.Concat(segments.Select(static segment => Letter(segment.Verb)));
+
+    /// <summary>
+    /// The same segments with every zero-length <c>Line</c> dropped, or <see langword="null"/> when
+    /// there was none — so a caller can both use the trimmed list and know that it trimmed.
+    /// </summary>
+    /// <remarks>
+    /// A line from a point to itself fills nothing, so a record that spells one and a scaler that
+    /// elides it describe one geometry. Only <c>Line</c>: a quadratic whose three points coincide
+    /// would be the same argument, and no record in the bundle spells one, so it is left to fail
+    /// loudly rather than quietly accommodated (<see cref="DuplicatePointGlyphs"/>).
+    /// </remarks>
+    /// <param name="segments">The segments, as <see cref="Segments"/> walked them.</param>
+    /// <returns>The trimmed list, or <see langword="null"/> when nothing was dropped.</returns>
+    private static List<(SKPathVerb Verb, SKPoint[] Points)>? WithoutZeroLengthLines(
+        List<(SKPathVerb Verb, SKPoint[] Points)> segments)
+    {
+        if (!segments.Any(static segment =>
+            segment.Verb == SKPathVerb.Line && segment.Points[0] == segment.Points[1]))
+        {
+            return null;
+        }
+
+        return [.. segments.Where(static segment =>
+            segment.Verb != SKPathVerb.Line || segment.Points[0] != segment.Points[1])];
+    }
 
     private static char Letter(SKPathVerb verb) => verb switch
     {

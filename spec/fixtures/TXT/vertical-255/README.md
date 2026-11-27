@@ -98,7 +98,7 @@ still draws `e` + U+0301 as one composed glyph. It is the same case FS-06 §6.4'
 explain why coverage is asked of shaped clusters rather than of characters.
 
 **The metrics: `Carlito-Regular.ttf`'s `hhea`,** `unitsPerEm` 2048, `ascender` 1950, `descender`
-−550, `lineGap` 0 — pinned independently in `FontMetricsTests` against all eight vendored faces.
+−550, `lineGap` 0 — pinned independently in `FontMetricsTests` against all twenty-six vendored faces.
 
 | §9 term | formula | value |
 |---|---|---|

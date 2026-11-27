@@ -121,7 +121,7 @@ Two independent sources, and neither is this pipeline.
 `src/Rendlio.Text/Assets/Fonts/Carlito-Regular.ttf` (Carlito 1.104, digest `f6418f70…` per
 `src/Rendlio.Text/Assets/manifest.json`) with a throwaway table reader — `post` (version 3.0) for the
 underline pair and `OS/2` for the strikeout pair. `FontMetricsTests.Vendored` records the same four
-numbers for all eight bundled faces and holds `FontMeasurement.ReadMetrics` to them. An oracle taken
+numbers for all twenty-six bundled faces and holds `FontMeasurement.ReadMetrics` to them. An oracle taken
 from the code under test would prove only that the code agrees with itself.
 
 `head.unitsPerEm` = **2048**.
