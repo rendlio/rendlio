@@ -253,17 +253,45 @@ internal static class SparklinePlot
     {
         private Scale(double low, double high)
         {
-            Low = low;
+            DataMin = low;
+            DataMax = high;
 
-            // §9.4's guard, the same one §5.9 applies to a data bar: `hi ≤ lo → hi = lo + 1`. It is
-            // reached by a sparkline whose values are all equal, where every other expression here
-            // would divide by zero.
-            High = high <= low ? low + 1d : high;
+            if (high > low)
+            {
+                Low = low;
+                High = high;
+                return;
+            }
+
+            // §9.4's zero-span rule, MEASURED (probe §4.4) rather than the nominal `hi = lo + 1`
+            // §5.9 gives a data bar: a sparkline whose points are all equal is drawn against the
+            // axis that takes in ZERO. A constant positive is six full-height columns and a line
+            // across the plot's top, a constant negative the mirror of both — which `[min(c,0),
+            // max(c,0)]` gives and `lo + 1` gets backwards on one sign each.
+            Low = Math.Min(low, 0d);
+            High = Math.Max(high, 0d);
+            if (High > Low)
+            {
+                return;
+            }
+
+            // A constant ZERO leaves even that degenerate, and is measured at the plot's middle —
+            // which every interval symmetric about zero gives, since only the ratio is ever read.
+            Low = -1d;
+            High = 1d;
         }
 
+        /// <summary>§9.4's resolved <c>lo</c>: the data's own minimum, except where the span is zero.</summary>
         private double Low { get; }
 
+        /// <summary>§9.4's resolved <c>hi</c>: the data's own maximum, except where the span is zero.</summary>
         private double High { get; }
+
+        /// <summary>The smallest value the sparkline actually holds, for §9.5's <c>@low</c>.</summary>
+        private double DataMin { get; }
+
+        /// <summary>The largest value the sparkline actually holds, for §9.5's <c>@high</c>.</summary>
+        private double DataMax { get; }
 
         /// <summary>Whether §9.4's data-spans-zero branch applies.</summary>
         private bool SpansZero => Low < 0d && High > 0d;
@@ -318,10 +346,18 @@ internal static class SparklinePlot
 
             // The one-sign branch. `m` is the distance from the value AT the baseline, so it runs
             // the same way whichever edge the baseline is — `lo` at the bottom, `hi` at the top.
+            // Both arms are measured (probe §4.3 for `lo ≥ 0`, §4.4 for `hi ≤ 0`): the all-negative
+            // row −100 … −10 drew 166, 120, 75, 30, 3 px against this expression's 166, 120.7,
+            // 75.4, 30.2, 3, and against a `(v − lo)/(hi − lo)` that predicts every one of them
+            // reversed.
             double span = High - Low;
             double m = Low >= 0d ? (value - Low) / span : (High - value) / span;
             double length = SparklineBox.MinColumnPt
                 + (m * Math.Max(0d, height - SparklineBox.MinColumnPt));
+            // Geometry, not a reading of Excel: reachable only where the plot area is shorter than
+            // MinColumnPt itself, and the alternative there is a mark drawn outside its own plot
+            // area. §9.4 states no clamp because no cell Excel can host a sparkline in is that
+            // short — this keeps the ops inside the box on one that is.
             length = Math.Min(length, height);
 
             return Low >= 0d
@@ -339,8 +375,8 @@ internal static class SparklinePlot
         /// <summary>§9.5: whether point <paramref name="at"/> carries a marker.</summary>
         internal bool IsMarked(SparklineGroup group, double?[] points, int at) =>
             group.ShowMarkers
-            || (group.ShowHigh && IsExtreme(points, at, High))
-            || (group.ShowLow && IsExtreme(points, at, Low))
+            || (group.ShowHigh && IsExtreme(points, at, DataMax))
+            || (group.ShowLow && IsExtreme(points, at, DataMin))
             || (group.ShowFirst && at == FirstNumeric(points))
             || (group.ShowLast && at == LastNumeric(points));
 
@@ -353,12 +389,12 @@ internal static class SparklinePlot
                 return group.Colors.Negative ?? DefaultPointMark;
             }
 
-            if (group.ShowLow && IsExtreme(points, at, Low))
+            if (group.ShowLow && IsExtreme(points, at, DataMin))
             {
                 return group.Colors.Low ?? DefaultPointMark;
             }
 
-            if (group.ShowHigh && IsExtreme(points, at, High))
+            if (group.ShowHigh && IsExtreme(points, at, DataMax))
             {
                 return group.Colors.High ?? DefaultPointMark;
             }
@@ -381,11 +417,12 @@ internal static class SparklinePlot
         /// first — a reading, recorded with the ladder itself under FS-04 Open 40.
         /// </summary>
         /// <remarks>
-        /// Compared against the resolved <see cref="High"/>/<see cref="Low"/> rather than recomputed,
-        /// which also means the all-equal guard cannot make a point "the maximum" that is not: the
-        /// guard moves <see cref="High"/> to <c>lo + 1</c>, a value no point holds, so an all-equal
-        /// sparkline has a low and no high. That is the arithmetic's own answer and §9.5 states no
-        /// other.
+        /// Compared against <see cref="DataMin"/>/<see cref="DataMax"/> and <b>not</b> against
+        /// <see cref="Low"/>/<see cref="High"/>: those two are §9.4's <em>axis</em>, which the
+        /// zero-span rule above moves to an end no point holds, and an axis is not a statement
+        /// about which point is the largest. So an all-equal sparkline has every point at both
+        /// extremes — §9.5's tie rule ("marks every point equal to it") taken to its limit, which
+        /// is the same reading and the same Open 40 row.
         /// </remarks>
         private static bool IsExtreme(double?[] points, int at, double extreme) =>
             points[at] is double value && value == extreme;

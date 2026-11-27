@@ -186,6 +186,38 @@ function Invoke-Geometry {
                 @{ Row = 5; Kind = $XlSparkLine;   Values = @(0, 25, 50, 75, 100, 50); Markers = $true }
             )
         }
+        # The third workbook is the SIGN of the data, at a fixed n = 6 so every row is directly
+        # comparable with `geom-data`'s. `geom-data` varied the data only over min > 0 and over a
+        # span containing zero, which leaves the all-negative arm of §9.4's one-sign bullet — the
+        # arm where the baseline is the plot's TOP edge — asserted by nothing. Rows 1-3 export it
+        # for each type; rows 4 and 5 are the constant-data guard (`hi <= lo`) on each sign, which
+        # §9.4 states as a rule and no cell of the first two workbooks reaches.
+        @{
+            Name = 'geom-sign'
+            Rows = @(
+                @{ Row = 1; Kind = $XlSparkColumn;           Values = @(-100, -75, -50, -25, -10, -50) }
+                @{ Row = 2; Kind = $XlSparkLine;             Values = @(-100, -75, -50, -25, -10, -50) }
+                @{ Row = 3; Kind = $XlSparkColumnStacked100; Values = @(-1, -2, -1, -3, -1, -2) }
+                @{ Row = 4; Kind = $XlSparkColumn;           Values = @(-30, -30, -30, -30, -30, -30) }
+                @{ Row = 5; Kind = $XlSparkColumn;           Values = @(30, 30, 30, 30, 30, 30) }
+            )
+        }
+        # The fourth finishes the constant-data guard that `geom-sign` rows 4-5 opened for `column`:
+        # what a `line` does with a span of zero, and what BOTH types do when the constant is zero
+        # itself, where §9.4's "a value of exactly zero draws no column" meets the guard. Row 5 is
+        # the direction control for the all-negative line — `geom-sign` row 2 is one ink run, and
+        # only markers separate "the minimum is at the bottom" from the mirror, exactly as
+        # `geom-count` row 5 did for the all-positive line.
+        @{
+            Name = 'geom-flat'
+            Rows = @(
+                @{ Row = 1; Kind = $XlSparkLine;   Values = @(30, 30, 30, 30, 30, 30) }
+                @{ Row = 2; Kind = $XlSparkLine;   Values = @(-30, -30, -30, -30, -30, -30) }
+                @{ Row = 3; Kind = $XlSparkColumn; Values = @(0, 0, 0, 0, 0, 0) }
+                @{ Row = 4; Kind = $XlSparkLine;   Values = @(0, 0, 0, 0, 0, 0) }
+                @{ Row = 5; Kind = $XlSparkLine;   Values = @(-100, -75, -50, -25, -10, -50); Markers = $true }
+            )
+        }
     )
 
     foreach ($plan in $plans) {

@@ -161,6 +161,73 @@ public sealed class SparklineReaderTests
         Groups(CfFixtures.SparklineColumn).ShouldAllBe(group => !group.StatesUnreadOptions);
     }
 
+    [Theory]
+    [InlineData("rightToLeft")]
+    [InlineData("dateAxis")]
+    public void An_unread_flag_stated_in_a_spelling_xsd_boolean_does_not_admit_refuses_the_group(string attribute)
+    {
+        // §9.1: "a value this reader cannot read counts as stated". `yes` is not one of xsd:boolean's
+        // four spellings, and the engine cannot tell whether it asks for the behaviour §9.1 does not
+        // implement — so the group is unread, and §9.6 refuses it rather than drawing a sparkline
+        // against a direction or an axis the file states and the geometry ignores.
+        WorksheetRunResult run = WorksheetRun.Build(Synthetic($""" {attribute}="yes" """.TrimEnd()));
+
+        run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().StatesUnreadOptions.ShouldBeTrue();
+
+        // And it is W2010 on top, the same entry every other out-of-set attribute in this reader
+        // raises (FS-01 OPEN-19) — a refusal with no warning would leave the reader guessing which
+        // of the group's attributes the engine could not read.
+        run.Report.Warnings
+            .ShouldHaveSingleItem()
+            .Code.ShouldBe(ParseWarnings.UnknownEnumValue);
+    }
+
+    [Theory]
+    [InlineData("rightToLeft", "0")]
+    [InlineData("rightToLeft", "false")]
+    [InlineData("dateAxis", "0")]
+    [InlineData("dateAxis", "false")]
+    public void An_unread_flag_stated_off_costs_the_group_nothing(string attribute, string value)
+    {
+        // The other half of the same sentence, and the one that keeps the rule from being "any
+        // mention refuses": a file that writes the attribute out as OFF has asked for nothing this
+        // module does not do, so the group is drawn and nothing is reported about it.
+        WorksheetRunResult run = WorksheetRun.Build(Synthetic($""" {attribute}="{value}" """.TrimEnd()));
+
+        run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().StatesUnreadOptions.ShouldBeFalse();
+        run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""manualMin="5" rightToLeft="yes" """)]
+    [InlineData("""minAxisType="group" dateAxis="yes" """)]
+    public void A_malformed_flag_is_still_reported_when_another_attribute_already_refuses(string attributes)
+    {
+        // The group is unread twice over, and the W2010 belongs to the reader either way: a refusal
+        // says only that the group was not drawn, and the warning is the one entry naming the value
+        // this reader could not read. Both rows state the OTHER refusal first, which is what would
+        // short-circuit past the malformed one — so the warning here is what says the two flags are
+        // read before the chain and not inside it.
+        WorksheetRunResult run = WorksheetRun.Build(Synthetic(" " + attributes.TrimEnd()));
+
+        run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().StatesUnreadOptions.ShouldBeTrue();
+        run.Report.Warnings
+            .ShouldHaveSingleItem()
+            .Code.ShouldBe(ParseWarnings.UnknownEnumValue);
+    }
+
+    /// <summary>A one-group worksheet whose <c>x14:sparklineGroup</c> carries <paramref name="attributes"/>.</summary>
+    /// <remarks>
+    /// Built here rather than added to <c>CF/sparkline-unsupported</c>: a malformed attribute is a
+    /// statement about what this reader does with bytes Excel would never write, and a committed
+    /// workbook under <c>spec/</c> owes an observed Excel verdict (FS-00 §11) that such a file
+    /// cannot honestly carry.
+    /// </remarks>
+    /// <param name="attributes">The attribute text, leading space included.</param>
+    /// <returns>The container bytes.</returns>
+    private static byte[] Synthetic(string attributes) => TestPackage.WithWorksheetBody(
+        $"""<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData><extLst><ext uri="{SparklineReader.X14SparklineUri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><x14:sparklineGroups><x14:sparklineGroup{attributes}><x14:sparklines><x14:sparkline><xm:f>A1:B1</xm:f><xm:sqref>H1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>""");
+
     [Fact]
     public void A_sparkline_ext_is_not_claimed_by_the_conditional_formatting_reader()
     {

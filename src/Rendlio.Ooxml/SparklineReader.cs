@@ -147,16 +147,26 @@ internal sealed class SparklineReader
         bool negative = Flag(reader, "negative", path, location);
         bool axis = Flag(reader, "displayXAxis", path, location);
 
+        // Read BEFORE the `||` chain below, like the seven `Flag` lines above and for a stronger
+        // reason: UnreadFlag raises the W2010, so leaving it inside a short-circuit would make that
+        // warning depend on which OTHER attribute the group happens to state — a group written
+        // `manualMin="5" rightToLeft="yes"` would be refused with no word about the value the
+        // reader could not read. A refusal says the group was not drawn; only the W2010 says which
+        // attribute did it.
+        bool dateAxis = UnreadFlag(reader, "dateAxis", path, location);
+        bool rightToLeft = UnreadFlag(reader, "rightToLeft", path, location);
+
         // §9.1's four unread families, collapsed to the one bit §9.6 acts on. `individual` is the
         // default AND the reading §9.4 implements, so a group stating it by name is not unread —
         // any other spelling is, malformed included, because the engine cannot tell which axis a
-        // value it does not understand asks for.
+        // value it does not understand asks for. UnreadFlag applies that same rule to the two
+        // booleans, which is §9.1's "a value this reader cannot read counts as stated".
         bool unread = Unread(reader.GetAttribute("minAxisType"))
             || Unread(reader.GetAttribute("maxAxisType"))
             || reader.GetAttribute("manualMin") is not null
             || reader.GetAttribute("manualMax") is not null
-            || Set(reader.GetAttribute("dateAxis"))
-            || Set(reader.GetAttribute("rightToLeft"));
+            || dateAxis
+            || rightToLeft;
 
         Rgba? series = null;
         Rgba? negativeColor = null;
@@ -340,9 +350,29 @@ internal sealed class SparklineReader
     private static bool Unread(string? value) =>
         value is not null && !string.Equals(value, "individual", StringComparison.Ordinal);
 
-    /// <summary>Whether an unread flag is switched on. A flag stated as off costs nothing.</summary>
-    private static bool Set(string? value) =>
-        value is "1" or "true";
+    /// <summary>
+    /// Whether one of §9.1's unread flags is stated in a way that refuses the group: switched on,
+    /// or stated at all in a spelling <c>xsd:boolean</c> does not admit.
+    /// </summary>
+    /// <param name="reader">The reader, positioned on the <c>x14:sparklineGroup</c>.</param>
+    /// <param name="name">The attribute's local name.</param>
+    /// <param name="path">The element path for the W2010 message.</param>
+    /// <param name="location">The sheet the group was read from.</param>
+    /// <returns><see langword="true"/> when §9.6 must refuse the group over this attribute.</returns>
+    /// <remarks>
+    /// The same reading <see cref="Unread"/> takes for the axis types, and for its reason: the
+    /// engine cannot tell whether a value it does not understand asks for the behaviour §9.1 does
+    /// not implement, so <c>&lt;x14:sparklineGroup rightToLeft="yes"&gt;</c> is `unsupported` rather
+    /// than a sparkline drawn left-to-right against a direction the file states — the one outcome
+    /// Opens 36 and 37's fallbacks exist to prevent. A flag stated <b>off</b> costs nothing and an
+    /// <b>absent</b> one is not a statement at all; both leave the group drawable. A malformed one
+    /// is W2010 on top, raised by the same helper every other attribute here reads through, which
+    /// is why this asks <see cref="XmlAttributes.ReadOptionalBoolean"/> rather than matching the
+    /// two on-spellings itself.
+    /// </remarks>
+    private bool UnreadFlag(XmlReader reader, string name, string path, ReportLocation location) =>
+        reader.GetAttribute(name) is { } value
+        && XmlAttributes.ReadOptionalBoolean(value, path + "/@" + name, _report, location) is not false;
 
     private static bool Named(XmlReader reader, string localName) =>
         string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMlX14, StringComparison.Ordinal)
