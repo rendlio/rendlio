@@ -2,8 +2,9 @@
 
 **Exercises:** FS-01 §4.6 — the defined-name reference grammar, `_xlnm.Print_Area` as a union of
 rectangles, `_xlnm.Print_Titles` as at most one row range and one column range in either order,
-`_xlnm._FilterDatabase` recorded and ignored, and **W1023** for a name that is not a literal
-reference union.
+`_xlnm._FilterDatabase` recorded and ignored, and — since RE-1148 — **the scoping of W1023**: a
+name that is not a literal reference union is recorded either way, and only a print built-in is
+warned about.
 
 **Registered under:** `F-PARSE-defined-names` (FS-01 — "Print_Area / Print_Titles /
 defined-name model").
@@ -26,14 +27,21 @@ Six defined names, each carrying one thing §4.6 states:
 | `_xlnm.Print_Titles` | 0 | `Sheet1!$1:$2,Sheet1!$A:$B` | rows **then** columns |
 | `_xlnm.Print_Area` | 1 | `'Data Sheet'!$B$2:D10` | a quoted sheet name; `$` optional on one corner |
 | `_xlnm.Print_Titles` | 2 | `'It''s Here'!$A:$A,'It''s Here'!$3:$3` | columns **then** rows; `''` unescaped to `'` |
-| `Dynamic` | — | `OFFSET(Sheet1!$A$1,0,0,10,3)` | not a literal reference union → **W1023** |
+| `Dynamic` | — | `OFFSET(Sheet1!$A$1,0,0,10,3)` | not a literal reference union → occurrence only, **no warning** |
 | `_xlnm._FilterDatabase` | 1 | `'Data Sheet'!$B$2:$D$10` | recorded and ignored |
 
-`Dynamic` is deliberately an **ordinary** name rather than a print built-in. FS-01 §7's status
-policy turns on whether a name would have changed printed output: a name that was never going to
-print has no visual impact, so W1023 pairs with `skipped` and the run stays at **exit 1**. The
-`unsupported`/exit-2 branch — the same W1023 on a `_xlnm.Print_Area` that fails the grammar — is
-asserted separately in `WorkbookReaderTests`, so that this fixture keeps one exit code.
+`Dynamic` is deliberately an **ordinary** name rather than a print built-in, and that choice is
+what this fixture now turns on. FS-01 §7's status policy keys on whether a name would have changed
+printed output: a name that was never going to print has no visual impact, so it takes `skipped`.
+§4.6 since **2026-11-27 (RE-1148)** draws the same line through the *warning*: W1023's sentence is
+"ignored for print", and about `Dynamic` that is not merely noisy but false — nothing was ignored,
+the name was never for print, and the sheet paginates exactly as the file asks. So `Dynamic` records
+its `F-PARSE-defined-names` `skipped` occurrence and **says nothing at all**, this fixture's
+`warnings` array is **empty**, and the run **exits 0**. It read "W1023, exit 1" until that change.
+
+The `unsupported`/exit-2 branch — W1023 on a `_xlnm.Print_Area` that fails the grammar, which is the
+one shape the code still fires on — is asserted separately in `WorkbookReaderTests`, so that this
+fixture keeps one exit code.
 
 ## Provenance
 
@@ -74,9 +82,10 @@ set is **OPEN-19**.
 3. Sheet 2's print titles resolve to the same two slots with the **column** range written first.
 4. `'Data Sheet'` and `'It''s Here'` come back as `Data Sheet` and `It's Here`.
 5. `$B$2:D10` parses as `B2:D10` — `$` markers are accepted and discarded.
-6. `Dynamic` raises **exactly one** W1023 with the FS's wording, is recorded on the model with
-   `Areas` empty and its text intact, and carries a `skipped` occurrence of
-   `F-PARSE-defined-names`. The run exits **1** and no occurrence is `unsupported`.
+6. `Dynamic` raises **no warning**, is recorded on the model with `Areas` empty and its text
+   intact, and carries a `skipped` occurrence of `F-PARSE-defined-names` whose `objectId` is the
+   name — which is where the record went when W1023 was scoped. The run's `warnings` array is
+   empty, it exits **0**, and no occurrence is `unsupported`.
 7. `_xlnm._FilterDatabase` is recorded with its area and contributes to neither the print area
    nor the titles of the sheet it is scoped to.
 8. All six names are on the model in document order, with their `@localSheetId` as written.
