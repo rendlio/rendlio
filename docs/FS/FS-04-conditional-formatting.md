@@ -330,6 +330,15 @@ from the schema alone.
   | `@dateAxis` | bool | 0 | **no — Open 36** |
   | `@rightToLeft` | bool | 0 | **no — Open 37** |
 
+  **A "no" row refuses the group when the file states it, and a value this reader cannot read
+  counts as stated.** `@minAxisType`/`@maxAxisType` are unread under any spelling but `individual`,
+  malformed included; `@dateAxis` and `@rightToLeft` refuse the group when set, and equally when
+  their value is none of `xsd:boolean`'s four spellings — which is W2010 (FS-01 OPEN-19) and then
+  §9.6's `unsupported`. The engine cannot tell whether a value it does not understand asks for the
+  behaviour it does not implement, and drawing on that guess is the one outcome Opens 35–37's
+  fallbacks exist to prevent. A flag stated **off** costs nothing and an **absent** attribute is not
+  a statement at all; both leave the group drawable.
+
   `@displayEmptyCellsAs`'s default is `zero` and not `gap`, and that is **measured on both sides**
   (probe §5): `zero` is the one value Excel's own writer omits, and an absent attribute is what its
   own reader resolves to `zero`. The `gap` Excel writes on every group it authors is its *UI's*
@@ -444,27 +453,45 @@ left edge.
 - `column` and `stacked`: the mark is `slot / 1.4` wide, centred in its slot — a 40 % gap width.
   Measured at n = 3, 4, 6 and 10, to within the one pixel of anti-aliased edge (probe §4.3).
 
-**Vertical, `line` and `column`.** Let `V` be the numeric values, `lo = min(V)`, `hi = max(V)`, and
-guard `hi ≤ lo → hi = lo + 1`. Let `u(v) = (v − lo)/(hi − lo)`.
+**Vertical, `line` and `column`.** Let `V` be the numeric values, `lo = min(V)` and `hi = max(V)`.
+
+**Where the span is zero** — every point equal to some `c` — the axis is **`lo = min(c, 0)`,
+`hi = max(c, 0)`**, and where that is degenerate too (`c = 0`) it is any interval symmetric about
+zero, since only the ratio below is read. This is **measured** (probe §4.4) and it is *not* the
+nominal `hi = lo + 1` §5.9 gives a data bar: Excel widens a flat sparkline's axis to take in zero,
+so a constant positive is full-height columns and a line across the plot's top, a constant negative
+is the mirror of both, and a constant zero is a line across the plot's middle and no columns at all.
+`lo + 1` gets one sign backwards for each type. Let `u(v) = (v − lo)/(hi − lo)`.
 
 - *Data of one sign* (`lo ≥ 0` or `hi ≤ 0`): the baseline is the plot area's bottom edge when
-  `lo ≥ 0` and its top edge when `hi ≤ 0`. A `column` mark runs from the baseline for
-  `h(v) = MinColumnPt + u(v) × (H − MinColumnPt)` where `MinColumnPt` = **1.08 pt** (probe's 3 px).
-  That floor is **not a clamp**: the span is compressed to make room for it, which is what the
-  measurement distinguishes — `max(floor, u×H)` predicts 18.4 px where 21 was measured (probe §4.3).
+  `lo ≥ 0` and its top edge when `hi ≤ 0`, and a `column` mark runs from that baseline for
+  `h(v) = MinColumnPt + m(v) × (H − MinColumnPt)` where `MinColumnPt` = **1.08 pt** (probe's 3 px).
+  **`m` is measured from the value AT the baseline**, so it runs the same way whichever edge the
+  baseline is: `m(v) = u(v)` when `lo ≥ 0`, and `m(v) = 1 − u(v) = (hi − v)/(hi − lo)` when
+  `hi ≤ 0`. Both arms are measured — the all-negative row `−100 … −10` drew 166, 120, 75, 30, 3 px
+  against this expression's 166, 120.7, 75.4, 30.2, 3 (probe §4.4), and every one of them reversed
+  under a single `u`. That floor is **not a clamp**: the span is compressed to make room for it,
+  which is what the measurement distinguishes — `max(floor, u×H)` predicts 18.4 px where 21 was
+  measured (probe §4.3).
 - *Data spanning zero* (`lo < 0 < hi`): the baseline is the position of zero,
   `y₀ = H × (hi − 0)/(hi − lo)` below the plot area's top, and a `column` mark runs from `y₀` to
   the position of `v` with **no floor** — `h(v) = |v| / (hi − lo) × H`. Measured, and the two cases
   genuinely differ: compressing this one would predict 43 px where 41 was measured.
-- **A value of exactly zero draws no column**, in both cases. Measured twice, on the 0 … 100 row and
-  on the −100 … 100 row (probe §4.1): five runs for six values, and four for six.
-- `line` takes no floor and no zero rule: `y(v) = H × (1 − u(v))` below the plot area's top, for
-  every value including zero.
+- **A value of exactly zero draws no column**, in every case. Measured three times: on the 0 … 100
+  row and the −100 … 100 row (probe §4.1), five runs for six values and four for six, and on an
+  all-zero row (probe §4.4), which draws **nothing at all** — the one raster in the whole probe with
+  no ink in it.
+- `line` takes no floor, no zero rule and **no sign case**: `y(v) = H × (1 − u(v))` below the plot
+  area's top, for every value including zero, so the minimum is at the bottom and the maximum at the
+  top whatever sign the data carries. Measured on the all-negative row's six marker centres, whose
+  spacing tracks `u` to within a marker's own anti-aliased edge (probe §4.4) — a single ink run
+  cannot separate that from its mirror, which is why the control carries markers.
 
 **Vertical, `stacked`.** Every mark is exactly `H/2` tall, whatever its magnitude: a positive value
 fills the plot area's upper half, a negative one the lower half, and a zero draws nothing. Measured
-on all six points of the win/loss row (probe §4.3). `stacked` therefore reads only each value's
-**sign**, which is what "win/loss" means, and `lo`/`hi` never enter it.
+on all six points of the win/loss row (probe §4.3) and again on an all-negative one, whose six marks
+are all in the lower half (probe §4.4). `stacked` therefore reads only each value's **sign**, which
+is what "win/loss" means, and `lo`/`hi` never enter it.
 
 **The x axis.** `@displayXAxis` set draws a horizontal `Line` across the plot area's full width at
 the baseline the two bullets above place — the bottom edge, the top edge, or `y₀` — in `Axis`
@@ -490,11 +517,15 @@ Each rung applies only when its flag is set. **Ties take every point**: where tw
 minimum, `@low` marks both, and the same for `@high`. Neither the order nor the tie rule is measured;
 both are this section's, recorded together as **Open 40** with a stated discovery task.
 
-The high and low points are the ones equal to the `hi` and `lo` §9.4 resolved, which has one
-consequence worth stating rather than leaving to be discovered: after §9.4's `hi ≤ lo → hi = lo + 1`
-guard, a sparkline whose values are all equal has a low point and **no** high point, because no point
-holds the value `hi` was moved to. That is the arithmetic's own answer and this section states no
-other.
+The high and low points are the ones equal to the **data's own** maximum and minimum, and explicitly
+**not** to the `hi`/`lo` §9.4 resolved: those two are an *axis*, which §9.4's zero-span rule moves to
+an end no point need hold, and where a plot is drawn is not a statement about which point is the
+largest. The distinction is only visible on the case that separates them, and it is worth stating
+rather than leaving to be discovered: a sparkline whose values are all equal has **every** point at
+both extremes — the tie rule above taken to its limit — so `@low` and `@high` both select all of
+them, and the ladder's `Low` rung wins. Reading the axis instead would mark **none** of them, since
+no point holds either end of `[min(c, 0), max(c, 0)]`. That is this section's reading and is recorded
+with the ladder itself under **Open 40**.
 
 A `line` group's points are marked when **any** of `@markers`, `@high`, `@low`, `@first` or `@last`
 is set — a marker is drawn at a vertex the flags select, in that vertex's colour from the ladder
@@ -702,7 +733,7 @@ the driver is `tools/oracle-probe/fs04-open-1-8.ps1`.
 | 32 | **§5.10 requires n cfvos for n icons and states nothing about a rule that writes a different number.** Its `idx` walk ranges over `[0, n−1]` and reads `t_i` for `i = 1..n−1`, so `n` has to be one number; a `3TrafficLights1` rule stating four cfvos, or two, leaves the walk with an index it cannot both bound and dereference. There is no way to read one of the two counts as authoritative that the section supports: taking the icon count drops or invents a threshold, and taking the cfvo count asks the set for a glyph it does not have. **Documented fallback, stated in §5.10 and in force now:** the rule is **not applied** — it matches no cell, claims no facet and takes no §3 step 5 slot, so a well-formed `iconSet` rule below it still wins the cell — and it is counted `unsupported` against `F-CF-icon-set` with a detail naming the count it stated and the count its set takes. **No warning code**, on Open 16's precedent: the Warning-codes table has no row for the shape and §5's ban on inventing a W25xx is absolute, so the report carries the feature occurrence alone, which is still a `ReportBuilder` entry at the moment of decision (FS-09) and still moves the run to exit 2. Pinned by `CfIconSelectionTests` and, end to end, by the `4Rating`-with-three-cfvos rule of `CF/icon-sets-all`. | Dev-box observable, same class as Open 18 and 19 and no rig needed. Author one workbook holding three `iconSet` rules over identical columns: a `3TrafficLights1` with **four** cfvos, a `4Rating` with **three**, and a correct control — the control is load-bearing for the same reason Open 2's is, because "no icons drawn" is this fallback's answer *and* what a rule Excel declined to load looks like. Open it in desktop Excel and export to PDF; read each column's placed image XObjects the way Open 7's driver does. Four outcomes are worth separating and the export distinguishes all of them: the rule dropped, the extra cfvo ignored, the missing threshold defaulted, and the file repaired on load (which `fixture-verdicts probe` reports separately from a clean open). Encode the answer in §5.10 and delete this row. |
 | 33 | **W2509's cadence is unstated, and its "when" column and its own template disagree.** The Warning-codes table gives the row `when: sqref covers full rows/columns` — a property of the `@sqref` alone, true of a rule before anything is decided about it — while the message it publishes says the range was *"evaluated* over rendered cells only", which presupposes that the rule was evaluated. The two come apart for a rule this module does not apply: §4's two cfvo refusals (W2501, W2505) and §5.10's two (W2508, Open 32) leave a rule matching no cell at all, and §8's caps take a rule out of the run before any cell. Nothing in §7 or §8 says whether such a rule's whole-column `@sqref` still owes the report a W2509. **Documented fallback, implemented in `Rendlio.Layout.CfRuleCollection.ReportWholeColumnRange`: only for a rule the module applies** — raised beside the per-type reporting and after the refusal `continue`, so a rule already recorded `unsupported` gains no second entry describing a walk that did not happen. The other half of the cadence is settled and is not this row's: **once per rule**, the cadence W2503 and W2504 already use, because which rows and columns a `@sqref` covers is a fact about the rule and a range of a million cells owes the report one entry rather than a million. No feature occurrence either way — W2509 is `info` and describes the range a rule was evaluated over, not a deviation in how the printed cells were rendered, and the rule's own type has already recorded what it did with them. Pinned by `CfWholeColumnRangeTests`. | **Not an Excel-behaviour question — no oracle probe.** A specification decision about this module's own report: state the cadence in the Warning-codes table's `when` column, in the words the other rows use for it (W2502's "once per rule, raised when the sheet's rules are collected, so a rule covering no rendered cell is still reported" is the nearest precedent and reads the *other* way — it reports a rule that was not applied). Either wording is defensible; what is not is leaving the code to choose. If the answer is "whatever the sqref says", the call moves above the refusal `continue` in `CollectRules` and `A_rule_the_module_does_not_apply_raises_nothing_which_is_Open_33s_documented_fallback` inverts. Then delete this row. |
 | 34 | **§9.3 gives `span` a meaning for `line` and states that `column`/`stacked` treat it as `gap`, which is a reading rather than a measurement.** `span` interpolates across an empty point, and a column chart has no segment to interpolate along — so the section says the two collapse. Nothing in the probe varied `@displayEmptyCellsAs` at all, and ECMA-376 states no per-type rule, so the equivalence is this module's. **Documented fallback: `span` renders as `gap` for `column` and `stacked`.** | Extend `tools/oracle-probe/fs04-sparklines.ps1`'s `geometry` verb with a row per (`type`, `@displayEmptyCellsAs`) pair over data holding one blank, and read the rasters: a `column` group whose middle slot is empty answers it outright. |
-| 35 | **§9.1 does not read `@minAxisType`/`@maxAxisType` or `@manualMin`/`@manualMax`, and §9.4 resolves `lo`/`hi` from the data alone.** That is `individual` — each sparkline's own min and max — and it is the default, so an ordinary group renders correctly; a group stating `group` (one axis across every sparkline in the group) or `custom` (the manual pair) does not. **Documented fallback: the sparkline is `unsupported` (§9.6) rather than drawn against the wrong axis.** The `individual` reading itself is also unconfirmed: every probe cell left the attribute absent, so what a *stated* `individual` does is unmeasured too. | One workbook per axis type at each end, over two sparklines in one group whose data ranges differ in min and max — `group` and `individual` are distinguishable only when they do. Then the same for `custom` against a `@manualMin` inside and outside the data's own span. |
+| 35 | **§9.1 does not read `@minAxisType`/`@maxAxisType` or `@manualMin`/`@manualMax`, and §9.4 resolves `lo`/`hi` from the data itself, consulting no attribute.** That is `individual` — each sparkline's own min and max — and it is the default, so an ordinary group renders correctly; a group stating `group` (one axis across every sparkline in the group) or `custom` (the manual pair) does not. **Documented fallback: the sparkline is `unsupported` (§9.6) rather than drawn against the wrong axis.** The `individual` reading itself is also unconfirmed: every probe cell left the attribute absent, so what a *stated* `individual` does is unmeasured too. | One workbook per axis type at each end, over two sparklines in one group whose data ranges differ in min and max — `group` and `individual` are distinguishable only when they do. Then the same for `custom` against a `@manualMin` inside and outside the data's own span. |
 | 36 | **`@dateAxis` is not read.** It re-spaces the points by a date column rather than evenly, so §9.4's `slot = W/n` is wrong for a group that states it. The attribute also implies a second range the group keeps elsewhere, which §9.1 does not model either. **Documented fallback: `unsupported`.** | Author a group over dates with irregular gaps, export, and measure the slot edges against the even spacing §9.4 predicts; and dump the markup to find where the date range is stated. |
 | 37 | **`@rightToLeft` is not read**, and §9.4 measures every x from the plot area's left edge. This is the same restriction §5.9 states for a data bar's `direction` ("LTR at M1, RTL M5") and is taken for the same reason, but §5.9's is a *milestone* decision and this one is an unmeasured branch: nothing establishes that a right-to-left sparkline is the mirror of a left-to-right one rather than, say, a reversed value order. **Documented fallback: `unsupported`.** | Export one group twice, `@rightToLeft` clear and set, over asymmetric data, and compare the two rasters column by column. |
 | 38 | **§9.4's plot box is FS-03's cell interior by decision, not by measurement.** Excel's exporter rasterises a sparkline into a box 1.2 % wider and 4.4 % taller than the host cell, with the two scale factors differing — so the raster is not the cell, and the mapping between them is unpinned. Every *proportional* rule in §9.4 is measured and unaffected; the two absolute insets (`SparklineInsetPt`) inherit the whole of this uncertainty, and §9.6 is `approximated` for exactly this reason. **Documented fallback: the interior rectangle FS-03 §8.1 already computes, which is the box §5.9 measures a data bar in.** | Vary the host cell's width and height across several values in one export and fit the placed box's size against them — two unknowns, so three cell sizes settle it. The residual tells whether the raster box is the cell plus a constant, the cell times a constant, or neither. |

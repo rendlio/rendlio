@@ -420,6 +420,15 @@ public sealed class LayoutEngine : ILayoutEngine
                 continue;
             }
 
+            // FS-04 §9.6, before the sheet is cut into pages and whether or not it ever is: the
+            // decision to draw a sparkline or refuse it is made from its group and its values
+            // alone, so the occurrence is owed here and not from a paint site (FS-00 §3 R2). The
+            // drawable list IS discarded — FS-03 §12's layer 4 is empty, so there is no paint site
+            // to hand it to yet — and that is the whole of what layer 4 will change: the report a
+            // reader gets for a sparkline does not depend on whether a page happened to hold its
+            // cell, and must not start to.
+            _ = SparklineLayer.Plan(sheet, model.Sheets, report);
+
             SheetPages paginatedSheet = SheetPaginator.Paginate(
                 sheet,
                 model.DefinedNames,

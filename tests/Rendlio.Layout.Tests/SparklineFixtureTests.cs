@@ -143,6 +143,17 @@ public sealed class SparklineFixtureTests
         // floor. A reader that took `m = (v − lo)/(hi − lo)` unreflected would have these reversed.
         marks[0].Rect.H.ShouldBe(PlotH, Tolerance);
         marks[5].Rect.H.ShouldBe(SparklineBox.MinColumnPt, Tolerance);
+
+        // And the intermediate marks, because the two ends alone are also what a `1 − u` that was
+        // right by luck would give. `m = (hi − v)/(hi − lo)` over −100 … −10 is the ratio Excel drew
+        // — 166, 120, 75, 30, 3 px of a 166 px plot (probe §4.4) — so each mark is checked against
+        // the fraction of THIS plot height the measurement puts it at.
+        double floor = SparklineBox.MinColumnPt;
+        foreach ((int at, double value) in new[] { (1, -50d), (2, -30d), (3, -20d), (4, -15d) })
+        {
+            double m = (-10d - value) / (-10d - -100d);
+            marks[at].Rect.H.ShouldBe(floor + (m * (PlotH - floor)), Tolerance);
+        }
     }
 
     [Fact]
