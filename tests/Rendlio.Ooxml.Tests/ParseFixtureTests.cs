@@ -407,24 +407,24 @@ public sealed class ParseFixtureTests
         cells.SelectMany(CellText.Of).ShouldNotContain(ParseFixtures.RejectedChoiceText);
         cells.SelectMany(CellText.Of).ShouldNotContain(ParseFixtures.UnusedFallbackText);
 
-        // §2.3's report side survives the longer composition unchanged.
-        run.Count(ParseWarnings.AlternateContentSkipped).ShouldBe(1);
+        // §2.3's report side survives the longer composition unchanged: the occurrence is what
+        // records the skip since RE-1148, and it is the same one the filter-only reading above
+        // produced, reached through the whole parse rather than through the filter alone.
+        run.Count(ParseWarnings.AlternateContentSkipped).ShouldBe(0);
         run.Feature(Features.F_PARSE_McCompat, FeatureStatus.Skipped).Count.ShouldBe(1);
-        run.ExitCode.ShouldBe(1);
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]
-    public void The_fixture_raises_W1029_once()
+    public void The_fixture_raises_no_warning_at_all()
     {
         Read read = ReadAlternateContentFixture();
 
-        read.Warnings.Count(static warning =>
-                string.Equals(warning.Code, ParseWarnings.AlternateContentSkipped, StringComparison.Ordinal))
-            .ShouldBe(1);
-
-        // The ignorable x14ac attribute on row 4 must not have added anything: honouring
-        // mc:Ignorable is observable exactly as silence.
-        read.Warnings.ShouldHaveSingleItem().Severity.ShouldBe(WarningSeverity.Info);
+        // W1029 fired once here until RE-1148 made §2.3's skip an occurrence and nothing else.
+        // The whole array, because two claims ride on it: the skipped element says nothing, and
+        // the ignorable x14ac attribute on row 4 added nothing either — honouring mc:Ignorable is
+        // observable exactly as silence, and silence is now what the whole part produces.
+        read.Warnings.ShouldBeEmpty();
     }
 
     [Fact]
@@ -442,12 +442,16 @@ public sealed class ParseFixtureTests
     }
 
     [Fact]
-    public void The_fixture_exits_with_warnings()
+    public void The_fixture_exits_clean_with_its_skip_recorded()
     {
         Read read = ReadAlternateContentFixture();
 
-        read.Status.ShouldBe(ReportStatus.Warnings);
-        read.ExitCode.ShouldBe(1);
+        // Exit 0 since RE-1148. The skip is still on the record — the occurrence above is
+        // `skipped` with a count — and `skipped` is not one of FS-09 §4's disjuncts, so a part
+        // whose dropped element changes no printed mark leaves the verdict alone.
+        read.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Skipped);
+        read.Status.ShouldBe(ReportStatus.Success);
+        read.ExitCode.ShouldBe(0);
     }
 
     /// <summary>What reading the AlternateContent fixture's worksheet produced.</summary>

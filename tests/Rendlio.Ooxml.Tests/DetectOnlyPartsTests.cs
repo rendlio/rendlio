@@ -19,8 +19,13 @@ public sealed class DetectOnlyPartsTests
     private const string VbaProjectType =
         "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
 
-    /// <summary>Every §2.2 row that warns: relationship type, target, code, severity, id, status.</summary>
-    public static TheoryData<string, string, string, WarningSeverity, string, FeatureStatus> Rows => new()
+    /// <summary>
+    /// Every §2.2 row that records something: relationship type, target, code, severity, id,
+    /// status. A <see langword="null"/> code is a row whose detection is an occurrence and
+    /// nothing else — §2.2's W1012 family, where "{kind} present; ignored." said nothing the
+    /// occurrence does not and charged an exit 1 for a part on no path to a printed page.
+    /// </summary>
+    public static TheoryData<string, string, string?, WarningSeverity?, string, FeatureStatus> Rows => new()
     {
         {
             VbaProjectType,
@@ -41,24 +46,24 @@ public sealed class DetectOnlyPartsTests
         {
             Office("connections"),
             "xl/connections.xml",
-            ParseWarnings.IgnoredPart,
-            WarningSeverity.Warn,
+            null,
+            null,
             Features.F_PARSE_PivotRefresh,
             FeatureStatus.Skipped
         },
         {
             Office("pivotCacheDefinition"),
             "xl/pivotCache/pivotCacheDefinition1.xml",
-            ParseWarnings.IgnoredPart,
-            WarningSeverity.Warn,
+            null,
+            null,
             Features.F_PARSE_PivotRefresh,
             FeatureStatus.Skipped
         },
         {
             Office("customXml"),
             "customXml/item1.xml",
-            ParseWarnings.IgnoredPart,
-            WarningSeverity.Warn,
+            null,
+            null,
             Features.F_PARSE_PivotRefresh,
             FeatureStatus.Skipped
         },
@@ -120,15 +125,24 @@ public sealed class DetectOnlyPartsTests
     public void Each_row_of_the_part_table_warns_and_records_its_status(
         string relationshipType,
         string target,
-        string code,
-        WarningSeverity severity,
+        string? code,
+        WarningSeverity? severity,
         string featureId,
         FeatureStatus status)
     {
         WorksheetRunResult run = Read(relationshipType, target);
 
-        ReportWarning warning = run.Warning(code);
-        warning.Severity.ShouldBe(severity);
+        if (code is null)
+        {
+            // The occurrence-only rows. Empty rather than "some other warning": the point of the
+            // row is that detecting this part says nothing at all in `warnings`, which an
+            // assertion about one absent code would not establish.
+            run.Warnings.ShouldBeEmpty();
+        }
+        else
+        {
+            run.Warning(code).Severity.ShouldBe(severity!.Value);
+        }
 
         FeatureEntry entry = run.Feature(featureId, status);
         entry.Count.ShouldBe(1);
@@ -138,23 +152,44 @@ public sealed class DetectOnlyPartsTests
         // reading OPEN-12 records for W1008 and the only field that can hold one.
         entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(target);
 
-        // FS-09 §4's ladder, applied to the one distinction §2.2's status column draws: a
-        // detection with no visual impact stays at exit 1, and one that would have changed the
-        // printed output is exit 2. Asserted alongside the status rather than in a theory of its
-        // own, because it is that status read through the ladder and nothing else.
-        bool unsupported = status == FeatureStatus.Unsupported;
-        run.ExitCode.ShouldBe(unsupported ? 2 : 1);
-        run.Status.ShouldBe(unsupported ? ReportStatus.UnsupportedContent : ReportStatus.Warnings);
+        // FS-09 §4's ladder, read off this row's own two columns rather than restated. Exit 2
+        // when the status is `unsupported`; otherwise exit 1 only if the row says something at
+        // `warn` or above, because §4's severity floor is what separates "we changed nothing and
+        // are telling you so" from "check this". So the three shapes §2.2 now has — a warn row, an
+        // info row, an occurrence-only row — reach 1, 0 and 0, and no row's verdict is a constant
+        // this test supplies.
+        int expected = status == FeatureStatus.Unsupported ? 2
+            : severity >= WarningSeverity.Warn ? 1
+            : 0;
+
+        run.ExitCode.ShouldBe(expected);
+        run.Status.ShouldBe(expected switch
+        {
+            2 => ReportStatus.UnsupportedContent,
+            1 => ReportStatus.Warnings,
+            _ => ReportStatus.Success,
+        });
     }
 
     [Fact]
     public void The_calc_chain_part_raises_nothing_at_all()
     {
-        // §2.2's last row is the only part row with no warning and no status. The graph still
-        // holds it, so this is silence rather than an absent detection.
+        // §2.2's last row is the only part row with no warning and no status at all — the W1012
+        // family lost its warning but kept its occurrence, so calcChain is still alone in being
+        // absent from both arrays. The graph still holds it, so this is silence rather than an
+        // absent detection.
         WorksheetRunResult run = Read(Office("calcChain"), "xl/calcChain.xml");
 
         run.Warnings.ShouldBeEmpty();
+
+        // And no occurrence names the part either. Scoped to the part rather than asserted as an
+        // empty array, because the harness runs in diagnose mode and the two faithful-parse
+        // entries (F-PARSE-workbook, F-PARSE-worksheet, both `rendered`) are there for every
+        // package this class reads.
+        run.Features.ShouldAllBe(entry => entry.Status == FeatureStatus.Rendered);
+        run.Features.SelectMany(static entry => entry.Locations)
+            .ShouldNotContain(static location => location.ObjectId == "xl/calcChain.xml");
+
         run.ExitCode.ShouldBe(0);
     }
 

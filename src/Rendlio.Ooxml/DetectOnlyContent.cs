@@ -242,17 +242,13 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     {
         var location = ReportLocation.ForSheet(sheetName);
 
-        if (_validations > 0)
-        {
-            // One warning for the sheet carrying the count, because that is what W1015's template
-            // asks for; the per-rule occurrences went in as the rules were read.
-            report.Warn(
-                ParseWarnings.DataValidationSkipped,
-                WarningSeverity.Warn,
-                [_validations],
-                location);
-        }
-
+        // No W1015. §4.9 makes a data-validation rule an occurrence and nothing else: validation
+        // constrains what a user may *type*, and Excel prints a validated cell exactly as it
+        // prints an unvalidated one — so "36 data-validation rules skipped" named a count of
+        // rules whose skipping changed not one mark on the page, and charged an exit 1 for it.
+        // The per-rule `F-PARSE-data-validation` `skipped` occurrences, each carrying its own
+        // @sqref, went in as the rules were read and are unchanged; a consumer that wants the
+        // count reads their `count`, which is the same number the warning used to state.
         if (_phonetic)
         {
             // §4.9's escalation: info + skipped while the markup is merely present, warn +

@@ -9,7 +9,9 @@ public enum PartRole
 {
     /// <summary>
     /// A relationship type FS-01 §2 does not list. Its target is not read and W1009 is raised;
-    /// this is the only role that warns by existing.
+    /// this is the only role that warns by existing. §2.4 reserves it for a type nobody has
+    /// seen — everything Excel routinely writes has a row, so W1009 in a report means the file
+    /// points somewhere FS-01 has never measured.
     /// </summary>
     Unknown,
 
@@ -75,6 +77,27 @@ public enum PartRole
 
     /// <summary>The calculation chain (§2.2). Ignored silently: it carries no fidelity.</summary>
     CalcChain,
+
+    /// <summary>
+    /// §2.4 housekeeping: a part the package keeps for its own bookkeeping, which carries
+    /// nothing a page renders from. Recorded in the graph so the walk still accounts for every
+    /// relationship, never opened, and never warned about — <c>docProps/app.xml</c>, custom
+    /// properties, <c>printerSettings</c>, the sensitivity label, the thumbnail, sheet metadata,
+    /// XML maps, query tables, slicer caches, the threaded-comment author list, the Data Model
+    /// and add-in task panes all land here. The <see cref="CalcChain"/> row of §2.2 is the
+    /// precedent: a part whose absence from the output costs the user nothing owes the report no
+    /// sentence.
+    /// </summary>
+    Housekeeping,
+
+    /// <summary>
+    /// §2.4: a part a later milestone will read, recorded now under the module that will own
+    /// it. It is not housekeeping — a pivot table's layout and a SmartArt diagram's shapes do
+    /// change what prints — but it is not <see cref="Unknown"/> either, and warning W1009 about
+    /// it would say "FS-01 has never seen this" about a construct FS-01 has a milestone for.
+    /// The report entry is the owning module's to make when it lands.
+    /// </summary>
+    DeferredToModule,
 }
 
 /// <summary>

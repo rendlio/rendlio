@@ -401,12 +401,6 @@ public static class WorkbookReader
                 continue;
             }
 
-            report.Warn(
-                ParseWarnings.DefinedNameNotReferenceUnion,
-                WarningSeverity.Warn,
-                [entry.Name],
-                location);
-
             // §7's status policy decides which of the two this is, and it turns on whether the
             // name would have changed printed output: a print name Rendlio cannot read means the
             // sheet paginates from something other than what the file asked for, which is
@@ -414,6 +408,24 @@ public static class WorkbookReader
             // was never going to print, so not using it is "skipped" and stays at exit 1.
             bool print = string.Equals(entry.Name, DefinedName.PrintArea, StringComparison.Ordinal)
                 || string.Equals(entry.Name, DefinedName.PrintTitles, StringComparison.Ordinal);
+
+            // §4.6 scopes W1023 to the two print built-ins (FS-01 OPEN-18(c), settled). The code
+            // reads "ignored for print", and about `TaxRate = 0.19` that sentence is not merely
+            // noisy but false: the name was never for print, nothing was ignored, and the
+            // workbook renders exactly as the file asks. Every ordinary workbook carrying a
+            // constant or a formula name took the warning, so the warning said nothing about the
+            // workbooks that actually lost a print area. Scoped, W1023 means one thing again. A
+            // non-print name still records its `F-PARSE-defined-names` `skipped` occurrence
+            // below, so nothing became silent — only the sentence that was wrong went away.
+            if (print)
+            {
+                report.Warn(
+                    ParseWarnings.DefinedNameNotReferenceUnion,
+                    WarningSeverity.Warn,
+                    [entry.Name],
+                    location);
+            }
+
             report.Add(
                 Features.F_PARSE_DefinedNames,
                 print ? FeatureStatus.Unsupported : FeatureStatus.Skipped,

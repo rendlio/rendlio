@@ -92,11 +92,16 @@ if internal bug                          → error / 5
 elif resource limit hit                  → resource-limit / 4   (outputs deleted)
 elif input invalid (not xlsx, encrypted) → invalid-input / 3
 elif any feature status == unsupported   → unsupported-content / 2
-elif any warning OR any approximated     → warnings / 1
+elif any warn/error warning
+     OR any approximated                 → warnings / 1
 else                                     → success / 0
 ```
 
-**Severity is not an input to this ladder.** "Any warning" means any entry in the `warnings` array, whatever its `severity` — an `info` warning alone is `warnings` / 1, and FS-10 §4 defines exit 0 as "no warnings", literally. Severity is a *presentation* key (§6 sorts by it, FS-10 §6 prints by it) and a consumer who wants to ignore `info` reads the array; the verdict answers whether a deviation was recorded at all. No module exempts its own code from this — FS-11 **OPEN-8** is the one that tried, and was resolved here.
+**Severity enters this ladder once, as a floor.** An entry in the `warnings` array whose `severity` is `warn` or `error` reaches the second disjunct; an **`info` entry never does**. `info` is defined in §2 as "no fidelity impact", and a report carrying nothing but `info` entries is therefore a report of a faithful conversion — the run has facts worth printing (a font substituted with metric-compatible metrics, a built-in number format resolved to its canonical code, a `mc:AlternateContent` element whose fallback was taken) and no deviation to charge. Those facts stay in the array, stay sorted by §6 and stay printed by FS-10 §6; what they stop doing is deciding the verdict. FS-10 §4's exit-0 row reads "no `warn`/`error` warnings, nothing `approximated`/`unsupported`" and is the same sentence.
+
+**The floor is a property of the ladder, not a permission slip.** It is stated here, once, and it applies to every code in every module identically — no module exempts *its own* code, and "this warning should not gate the exit" is never an argument about the ladder: it is an argument that the code's severity should be `info`, settled in the module's own warning table where the rest of the severities live. FS-11 **OPEN-8** asked for a per-code exemption and is still refused; what changed is that its W6002 now has the ordinary route open to it, and whether staleness detection is a fidelity impact is FS-11 §2.3's question to answer.
+
+**Why this reverses the earlier reading.** The ladder was previously blind to severity and "any warning" was literal. Measured against real files, that made exit 0 unreachable rather than strict: every workbook with a date takes **W2112** (`info` — FS-02 §16.3, a machine-composed built-in format id pinned to its canonical code) and every workbook set in Calibri takes **W5002** (`info` — FS-06, the metric substitute), so the two codes between them held every ordinary spreadsheet at exit 1 permanently, and a consumer's "did this convert cleanly?" could only ever be answered `no`. A verdict that is always the same answers nothing. The floor restores the question.
 
 `diagnose` mode uses the same ladder but never writes documents; exit 2 means "this file contains content Rendlio Sheets would not fully render".
 

@@ -82,14 +82,12 @@ public sealed class ReportStatusLadderTests
     [Theory]
     [InlineData(WarningSeverity.Error)]
     [InlineData(WarningSeverity.Warn)]
-    [InlineData(WarningSeverity.Info)]
-    public void Any_severity_of_warning_alone_is_exit_one(WarningSeverity severity)
+    public void A_blocking_severity_of_warning_alone_is_exit_one(WarningSeverity severity)
     {
-        // §4's second disjunct is "any warning", with no severity in it, and the `info` row is the
-        // one that has been read the other way: FS-11 §2.3 once promised that its own info-only
-        // W6002 left the exit code alone (FS-11 OPEN-8, resolved in this ladder's favour). Three
-        // rows rather than one because "info gates too" only means something beside the severities
-        // nobody disputed.
+        // §4's second disjunct is "any warn/error warning". Two rows rather than one because the
+        // floor sits between `info` and `warn`, so `warn` is the side of it that has to be shown
+        // still gating — a floor set one step too high would take `warn` with it and this row is
+        // what refuses that.
         ReportBuilder builder = ReportFactory.Builder();
         builder.Warn("W1011", severity, []);
 
@@ -100,12 +98,48 @@ public sealed class ReportStatusLadderTests
     }
 
     [Fact]
-    public void Severity_is_a_presentation_key_and_reaches_the_verdict_only_as_a_count()
+    public void An_info_warning_alone_is_exit_zero()
     {
-        // The structural half of the row above. A severity filter added to `Resolve` would be
-        // caught there by three assertions; this one says why there is no argument to add it to —
-        // the ladder is handed a bool, so the report's severities are not in scope at all, and
-        // reintroducing the filter is a signature change and a review, not an edit.
+        // §4's severity floor, and the row this class used to assert the other way. `info` is
+        // defined in §2 as "no fidelity impact", so a report carrying nothing else is a report of
+        // a faithful conversion and the verdict says so. Read against the two rows above: the
+        // floor lets `info` through and stops at `warn`.
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Warn("W1011", WarningSeverity.Info, []);
+
+        CompatibilityReport report = builder.Build(ReportFactory.Envelope());
+
+        // The entry is still in the array — the floor changes the verdict, not the record.
+        report.Warnings.ShouldHaveSingleItem().Severity.ShouldBe(WarningSeverity.Info);
+        report.Result.Status.ShouldBe(ReportStatus.Success);
+        report.Result.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_info_warning_beside_a_blocking_one_does_not_lower_the_verdict()
+    {
+        // The floor is a floor and not a vote: one `warn` among any number of `info` entries is
+        // still exit 1. Stated because the natural wrong implementation — resolving from the
+        // *first* warning, or from a majority — passes both rows above and fails here.
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Warn("W3001", WarningSeverity.Info, ["Sheet1"]);
+        builder.Warn("W1011", WarningSeverity.Warn, []);
+        builder.Warn("W3001", WarningSeverity.Info, ["Sheet2"]);
+
+        CompatibilityReport report = builder.Build(ReportFactory.Envelope());
+
+        report.Warnings.Count.ShouldBe(3);
+        report.Result.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Severity_reaches_the_verdict_only_through_the_floor()
+    {
+        // The structural half of the rows above. The ladder is handed one bool and cannot see the
+        // report's severities at all: `hasBlockingWarnings` is computed by ReportBuilder from
+        // `severity >= Warn` and the ladder just believes it. So the floor is in exactly one
+        // place, and moving it is an edit to one expression rather than to a ladder that would
+        // have to be re-read.
         ReportStatusLadder.Resolve(TerminalCondition.None, false, false, true)
             .ShouldBe(ReportStatus.Warnings);
         ReportStatusLadder.Resolve(TerminalCondition.None, false, false, false)

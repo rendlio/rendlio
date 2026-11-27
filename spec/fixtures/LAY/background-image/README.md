@@ -120,8 +120,17 @@ then review the diff and commit. Changing the bytes without refreshing
 
 ## Expectation at this milestone
 
-Exit **1**, and one warning: a single `W3015` on `Background`, `info` per FS-03's own severity
-column — and still exit 1, because FS-09 §4 counts any warning at all and says so explicitly
-("severity is not an input to this ladder"). The `skipped` status keeps the run off FS-10 §4's
-exit-2 ladder, which is precisely why §10 chose it over `unsupported` for a construct that changes
-no pixel. `NoBackground` contributes nothing.
+One warning: a single `W3015` on `Background`, `info` per FS-03's own severity column. **The
+background contributes nothing to the exit code**, at either end — the `skipped` status keeps the
+run off FS-10 §4's exit-2 rung (precisely why §10 chose it over `unsupported` for a construct that
+changes no pixel), and since 2026-11-27 (RE-1148) FS-09 §4's floor at `warn` keeps the `info`
+warning off the exit-1 rung. The two halves of §10's choice now agree: a construct that changes no
+pixel costs neither the status nor the exit code, and §10's own message already said the omission
+*matches Excel*. `PageSetupResolutionTests.A_sheet_background_is_section_10s_one_exception_and_takes_skipped`
+is where that is pinned, on a resolver run whose only entry is this one — **exit 0**.
+
+The whole fixture is exit **1**, and for reasons that are not the background's: measured through
+the CLI on 2026-11-27 it also records `F-LAY-spill` `approximated` for its overflowing cells and
+`F-TXT-metric-subst`/`F-TXT-resolution` for the Calibri → Carlito substitution every LAY fixture
+takes, and `approximated` is FS-09 §4's other disjunct — the one the floor does not reach.
+`NoBackground` contributes nothing.

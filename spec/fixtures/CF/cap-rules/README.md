@@ -112,9 +112,10 @@ question: §8's cap is Rendlio's own resource limit, stated by the FS, and its s
 ## Exit code — FS-04 Open 29
 
 §8's sentence ends "exit code ≥ 2". This run exits **1**, and that is a recorded conflict rather
-than a defect in the implementation: FS-09 §4 is normative that **severity is not an input to the
-ladder**, so a W2512 at `error` reaches `warnings` / 1, and exit 2 needs an `unsupported`
-occurrence where §8 says `skipped`. FS-09 §4 also settles the general case against the module ("no
+than a defect in the implementation: FS-09 §4's second disjunct is **`warnings` / 1 for any
+`warn` or `error` warning**, so a W2512 at `error` reaches 1 and no further, and exit 2 needs an
+`unsupported` occurrence where §8 says `skipped`. (The floor RE-1148 added to §4 changes nothing
+here — it sits between `info` and `warn`, and W2512 is `error`.) FS-09 §4 also settles the general case against the module ("no
 module exempts its own code from this"), so FS-04 cannot raise its own exit. The row is FS-04
 **Open 29**, and `A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it` pins what the ladder returns
 today for all three cap fixtures — so settling the row reddens that test rather than letting this

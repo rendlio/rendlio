@@ -208,8 +208,11 @@ golden when its child lands — which is the point at which the *slot* assertion
 
 Exit **1**, and two `info` warnings: the `W3017` above, and the one `W5002` every LAY fixture raises
 because each declares Calibri, which is not bundled and which FS-06 §3's table maps to the bundled
-Carlito. Still exit 1 — FS-09 §4 counts any warning at all and says so explicitly ("severity is not
-an input to this ladder").
+Carlito. **Neither warning earns that 1 any more** — since 2026-11-27 (RE-1148) FS-09 §4 has a
+floor at `warn` and an `info` entry does not reach the verdict. What earns it is the
+`approximated` occurrences beside them, measured through the CLI on the same day:
+`F-TXT-metric-subst` and `F-TXT-resolution` for the substitution, and `F-LAY-spill` for this
+sheet's overflowing cells. The number did not move; what it is attributable to did.
 
 No occurrence is recorded for layer 3 itself. The layer paints what FS-01 §6.5 resolved, and which
 `fills/fill` records are faithful and which are the M1 approximation is decided and recorded by the

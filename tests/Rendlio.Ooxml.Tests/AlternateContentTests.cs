@@ -24,8 +24,18 @@ public sealed class AlternateContentTests
     {
         internal string Text => string.Concat(Texts);
 
-        internal int Skips => Warnings.Count(warning =>
-            string.Equals(warning.Code, ParseWarnings.AlternateContentSkipped, StringComparison.Ordinal));
+        /// <summary>
+        /// How many <c>mc:AlternateContent</c> elements this pass dropped, read off the
+        /// <c>F-PARSE-mc-compat</c> occurrence. It was W1029's count until RE-1148 retired the
+        /// warning; the occurrence carried the same number all along and is now the only record,
+        /// which is the whole of what §2.3 changed.
+        /// </summary>
+        internal int Skips => Features
+            .Where(static entry => string.Equals(
+                entry.Id,
+                Rendlio.Report.Features.F_PARSE_McCompat,
+                StringComparison.Ordinal))
+            .Sum(static entry => entry.Count);
     }
 
     public static TheoryData<string> UnderstoodNamespaces => new()
@@ -124,12 +134,14 @@ public sealed class AlternateContentTests
         filtered.Elements.ShouldBe(["root@0"]);
         filtered.Skips.ShouldBe(1);
 
-        ReportWarning warning = filtered.Warnings.ShouldHaveSingleItem();
-        warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Message.ShouldBe("AlternateContent element skipped (no understood Choice, no Fallback).");
+        // No warning at all. §2.3 since RE-1148 makes the skip an occurrence and nothing else:
+        // W1029 stated the same fact about the same part with no count and no location the entry
+        // lacks, so it was one thing said twice. Asserted as an empty array rather than as an
+        // absent W1029, because "this skip says nothing in `warnings`" is the claim.
+        filtered.Warnings.ShouldBeEmpty();
 
-        // The warning is paired with an occurrence, so the drop shows up in the report's
-        // features array and not only in its warning list (FS-00 §3).
+        // The occurrence is what carries the drop now, and FS-00 §3 requires exactly this: the
+        // record at the moment of decision, in the array a consumer checking statuses reads.
         FeatureEntry entry = filtered.Features.ShouldHaveSingleItem();
         entry.Id.ShouldBe(Features.F_PARSE_McCompat);
         entry.Status.ShouldBe(FeatureStatus.Skipped);

@@ -12,7 +12,8 @@ namespace Rendlio.Ooxml.Tests;
 /// <para>§7's sentence: "W1001/W1002/W1003/W1004 → <c>invalid-input</c>, exit 3. FS-12 W8xxx
 /// breaches map per FS-12 §5 (quantitative → <c>resource-limit</c>, exit 4; structural →
 /// <c>invalid-input</c>, exit 3). Any feature occurrence with status <c>unsupported</c> … →
-/// <c>unsupported-content</c>, exit 2. Otherwise warnings present → exit 1, clean → exit 0.
+/// <c>unsupported-content</c>, exit 2. Otherwise a `warn` or `error` warning present → exit 1,
+/// clean → exit 0 — FS-09 §4's floor, so an `info` warning alone … leaves the run at exit 0.
 /// Unhandled exceptions → exit 5 (<c>error</c>)."</para>
 /// <para><b>Driven, not restated.</b> <c>Rendlio.Report.Tests.ReportStatusLadderTests</c> already
 /// covers the ladder as a function of its four arguments. What that cannot show is that the front's

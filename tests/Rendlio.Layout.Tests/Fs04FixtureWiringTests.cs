@@ -715,9 +715,10 @@ public sealed class Fs04FixtureWiringTests
         // §8 states one sentence of consequence and leaves two cadences and one cross-module
         // conflict inside it. The cadences are documented fallbacks, which is what this row makes
         // them rather than implementation details; the conflict is FS-00's "file it" case, because
-        // §8's "exit code ≥ 2" and FS-09 §4's ladder cannot both be honoured — §4 is normative that
-        // severity is not an input and that no module exempts its own code, so a W2512 at `error`
-        // beside `skipped` occurrences reaches exit 1. A row that quietly disappeared would leave
+        // §8's "exit code ≥ 2" and FS-09 §4's ladder cannot both be honoured — §4's second
+        // disjunct stops at `warnings` / 1 for a `warn` or `error` warning, and it is normative
+        // that no module exempts its own code, so a W2512 at `error` beside `skipped` occurrences
+        // reaches exit 1. A row that quietly disappeared would leave
         // CfCaps answering an open question in silence and the two documents drifting apart.
         //
         // Found by the marker its own text carries rather than by its number, for the reason

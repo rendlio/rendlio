@@ -115,6 +115,9 @@ then review the diff and commit. Changing the bytes without refreshing
 ## Expectation at this milestone
 
 Exit **1**, and two warnings: one `W3002` on `TooLarge` and one on `TooSmall`, both `info` per
-FS-03's own severity column — and still exit 1, because FS-09 §4 counts any warning at all and says
-so explicitly ("severity is not an input to this ladder"). `InRange` and `FitMode` contribute
-nothing.
+FS-03's own severity column. **The 1 is the `F-LAY-scale` `approximated` occurrence's, not the
+warnings'** — measured through the CLI on 2026-11-27: since RE-1148 FS-09 §4 has a floor at `warn`
+and neither `info` entry reaches the verdict, while `approximated` is §4's other disjunct and is
+untouched by the floor. Before RE-1148 the warnings would have earned the same 1 on their own, so
+the exit code stopped being attributable to them and started being attributable to the occurrence;
+the number did not move. `InRange` and `FitMode` contribute nothing.

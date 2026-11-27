@@ -45,15 +45,17 @@ public readonly record struct StalenessCheck(
 /// <c>skipped</c> would claim a deviation this file does not have, so the status follows §2.3's
 /// silence rather than inventing one. FS-09 §3 shows <c>rendered</c> entries in diagnose mode
 /// only, which is where a "what did you find in this file" answer belongs.</para>
-/// <para><b>The exit code does move.</b> FS-09 §4's ladder gates on a warning being
-/// <em>present</em>, not on its severity, so a workbook whose only deviation is staleness is
-/// <c>rendered-with-warnings</c> and exits 1 — the <c>rendered</c> occurrence contributes nothing
-/// to that verdict, the warning does. §2.3 used to read "does not change rendering, statuses, or
-/// the exit code"; that clause was withdrawn in FS-11 <b>OPEN-8</b> in FS-09 §4's favour, and
-/// nothing here changed with it — this emitter never consulted the ladder. Do not reintroduce a
-/// severity filter in <c>ReportStatusLadder</c> on this warning's behalf: FS-01 §7's status
-/// policy and its <c>PARSE/detect-only-parts</c> fixture already pin info-only runs at exit 1 for
-/// codes that are not W6002.</para>
+/// <para><b>The exit code does not move.</b> FS-09 §4's ladder has a floor at <c>warn</c>, and
+/// W6002 is <c>info</c> in FS-11 §5's table, so a workbook whose only entry is staleness is
+/// <c>success</c> and exits 0 — the <c>rendered</c> occurrence is not one of §4's disjuncts and
+/// the <c>info</c> warning does not reach the one it would have. This emitter is unchanged by
+/// that and always has been: it never consulted the ladder, which is the point. §2.3 once read
+/// "does not change rendering, statuses, or the exit code", a clause FS-11 <b>OPEN-8</b> withdrew
+/// in FS-09 §4's favour; §4 then gained its floor (RE-1148) and the outcome the clause claimed is
+/// what the ladder now produces — <em>by the ladder</em>, which is the distinction OPEN-8 was
+/// about and which survives. <b>Nothing here may re-derive that:</b> a per-code exemption in
+/// <c>ReportStatusLadder</c> is still refused, and the only argument available about W6002's
+/// effect on a verdict is an argument about its severity, settled in FS-11 §5's table.</para>
 /// <para>Reading <c>xl/calcChain.xml</c> here does not contradict FS-01 §2.2's "ignored silently
 /// (no fidelity impact)": that row governs the part's <em>presence</em>, which raises no warning
 /// and never will. §2.3 reads its content for this one check and nothing else — no cell order, no

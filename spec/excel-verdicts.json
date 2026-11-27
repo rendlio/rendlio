@@ -922,6 +922,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/plain-excel-exit-0/input.xlsx",
+      "sha256": "5259cac80aa8b89c719bf231201e8e0bae67c54802298849992d69ddbed6e3b6",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/plain-excel-exit-0/README.md §Ground truth — probed on desktop Excel 16.0 (build 20326) while authoring the fixture: the package opens and reads back one sheet Report, one defined name TaxRate = =0.19, one connection, A1 = 42, A2 formatted dd/mm/yyyy, normal font Calibri and a list validation on A1. Openability is the fixture's premise rather than a by-product — it claims to be the shape of an ordinary Excel save — and the README's same section records the three details bisection showed Excel requires.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/print-settings/input.xlsx",
       "sha256": "08f02453bdcd93ac8792ce6d71debf66a291d183cb24cda00d337db86ac840d0",
       "verdict": "refuses-by-design",

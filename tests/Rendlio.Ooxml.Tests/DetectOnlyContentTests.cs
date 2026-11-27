@@ -14,14 +14,10 @@ public sealed class DetectOnlyContentTests
     private const string Sheet = "Sheet1";
 
     [Fact]
-    public void Data_validation_rules_are_counted_warned_and_skipped()
+    public void Data_validation_rules_are_counted_and_skipped_with_no_warning()
     {
         WorksheetRunResult run = Read(
             """<dataValidations count="2"><dataValidation type="list" sqref="A1:A4"><formula1>"a,b"</formula1></dataValidation><dataValidation type="whole" sqref="C7"/></dataValidations>""");
-
-        ReportWarning warning = run.Warning(ParseWarnings.DataValidationSkipped);
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("2 data-validation rules skipped.");
 
         // One occurrence per rule, located at the range the rule guards — a reference, never a
         // value, so the FS-09 §5 privacy rule is kept while the report still says where.
@@ -30,7 +26,17 @@ public sealed class DetectOnlyContentTests
         entry.Locations.Select(static location => location.Ref).ShouldBe(["A1:A4", "C7"], ignoreOrder: true);
 
         run.Only.Sheet.Detections.DataValidations.ShouldBe(2);
-        run.ExitCode.ShouldBe(1);
+
+        // §4.9, changed by RE-1148: the occurrences are the whole record and W1015 is not
+        // emitted. Asserted as an empty array rather than as one absent code, because the claim
+        // is that a sheet whose only detection is validation says nothing at all in `warnings` —
+        // which an assertion about W1015 alone would not establish.
+        run.Warnings.ShouldBeEmpty();
+
+        // And therefore exit 0. A validated cell prints exactly as an unvalidated one, so there
+        // is no deviation here for a verdict to report; this is the smallest end-to-end statement
+        // of what RE-1148 was for, and it fails the moment W1015 comes back.
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]
@@ -81,7 +87,13 @@ public sealed class DetectOnlyContentTests
         // Nothing but the faithful-parse entries, which are `rendered` and only visible because
         // the harness runs in diagnose mode.
         run.Features.ShouldAllBe(entry => entry.Status == FeatureStatus.Rendered);
-        run.ExitCode.ShouldBe(1);
+
+        // Exit 0, not 1, since RE-1148: FS-09 §4's floor lets an `info` warning through, and
+        // §4.9's own words for this one are "no rendering effect". The warning is still the whole
+        // record — it is in the array, and this row is the reason the floor cannot be implemented
+        // as a display filter that drops it.
+        run.Warnings.ShouldHaveSingleItem();
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]
@@ -237,7 +249,11 @@ public sealed class DetectOnlyContentTests
 
         run.Feature(Features.F_PARSE_Phonetic, FeatureStatus.Skipped).Count.ShouldBe(1);
         run.Only.Sheet.Detections.Phonetic.ShouldBeTrue();
-        run.ExitCode.ShouldBe(1);
+
+        // Exit 0 since RE-1148, and the pair with the escalated case below is what makes the
+        // distinction visible end to end: present-but-not-displayed is an `info` the floor lets
+        // through, displayed is `warn` + `unsupported` and exit 2.
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]
@@ -483,15 +499,18 @@ public sealed class DetectOnlyContentTests
     public void The_validation_count_is_the_rules_read_not_the_count_attribute()
     {
         // §4.9 says "counted", and @count is the producer's own claim about its markup rather
-        // than a fact about it. W1015's whole content is that number, and FS-09 §6 takes the
-        // sentence verbatim — so a reader quoting the attribute would state a count the file
-        // does not contain and nothing downstream could correct it.
+        // than a fact about it. The occurrence's `count` is now the whole content of that number
+        // — so a reader quoting the attribute would state a count the file does not contain and
+        // nothing downstream could correct it.
         WorksheetRunResult run = Read(
             """<dataValidations count="99"><dataValidation type="list" sqref="A1"/><dataValidation type="whole" sqref="B1"/></dataValidations>""");
 
-        run.Warning(ParseWarnings.DataValidationSkipped).Message.ShouldBe("2 data-validation rules skipped.");
+        // The count moved from W1015's message to the occurrence when RE-1148 retired the
+        // warning; it is the same number, read from the same place, and @count still does not
+        // reach it.
         run.Feature(Features.F_PARSE_DataValidation, FeatureStatus.Skipped).Count.ShouldBe(2);
         run.Only.Sheet.Detections.DataValidations.ShouldBe(2);
+        run.Has(ParseWarnings.DataValidationSkipped).ShouldBeFalse();
     }
 
     [Fact]
@@ -555,16 +574,19 @@ public sealed class DetectOnlyContentTests
         Sheet first = run.Contents[0].Sheet;
         Sheet second = run.Contents[1].Sheet;
 
-        // W1015 once per sheet, each quoting its own rule count and located on its own sheet.
-        run.Warnings
-            .Where(static warning =>
-                string.Equals(warning.Code, ParseWarnings.DataValidationSkipped, StringComparison.Ordinal))
-            .Select(static warning => (warning.Location?.Sheet, warning.Message))
+        // The validation occurrences, once per rule and each located on the sheet that holds
+        // it. This is where W1015's per-sheet count went when RE-1148 retired it: three rules
+        // across two sheets, and the sheet names are what say the binding is per-sheet.
+        run.Feature(Features.F_PARSE_DataValidation, FeatureStatus.Skipped)
+            .Locations
+            .Select(static location => (location.Sheet, location.Ref))
             .ShouldBe(
                 [
-                    ("First", "2 data-validation rules skipped."),
-                    ("Second", "1 data-validation rules skipped."),
-                ]);
+                    ("First", "A1"),
+                    ("First", "B1"),
+                    ("Second", "C3"),
+                ],
+                ignoreOrder: true);
 
         first.Detections.DataValidations.ShouldBe(2);
         second.Detections.DataValidations.ShouldBe(1);
@@ -592,8 +614,8 @@ public sealed class DetectOnlyContentTests
         //   • a hyperlink @ref on column I and its lowercase twin — under tr-TR a
         //     culture-sensitive case fold maps 'i' to 'İ', which is not one of §4.2's A–Z
         //     letters, so the two refs would stop agreeing about which one names a cell;
-        //   • a dataValidation @sqref and a W1015 count, which is the one number this reader
-        //     puts into a message.
+        //   • a dataValidation @sqref and the rule count behind it, which is the one number
+        //     this reader derives rather than copies.
         const string body =
             """<cols><col min="1" max="9" width="14.5" phonetic="1"/></cols><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><dataValidations count="2"><dataValidation type="list" sqref="I1:I9"/><dataValidation type="whole" sqref="B1"/></dataValidations><hyperlinks><hyperlink ref="I9" location="Sheet1!I1"/><hyperlink ref="i9" location="Sheet1!A1"/></hyperlinks>""";
 

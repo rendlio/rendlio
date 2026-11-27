@@ -215,7 +215,7 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
             TerminalCondition.None,
             hasUnsupported: false,
             hasApproximated: false,
-            hasWarnings: true);
+            hasBlockingWarnings: true);
 
         Assert.Equal(expected, report.Result.Status);
         Assert.Equal(expected.ToExitCode(), report.Result.ExitCode);
@@ -232,7 +232,7 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
             TerminalCondition.None,
             hasUnsupported: false,
             hasApproximated: false,
-            hasWarnings: false);
+            hasBlockingWarnings: false);
 
         Assert.Equal(expected, report.Result.Status);
         Assert.Equal(expected.ToExitCode(), report.Result.ExitCode);
@@ -268,7 +268,7 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
             TerminalCondition.None,
             hasUnsupported: false,
             hasApproximated: false,
-            hasWarnings: true);
+            hasBlockingWarnings: true);
 
         Assert.Equal(expected, report.Result.Status);
         Assert.Equal(expected.ToExitCode(), report.Result.ExitCode);

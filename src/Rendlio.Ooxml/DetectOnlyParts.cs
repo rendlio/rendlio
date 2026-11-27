@@ -33,13 +33,23 @@ namespace Rendlio.Ooxml;
 /// </remarks>
 public static class DetectOnlyParts
 {
-    /// <summary>W1012's <c>{kind}</c> for a <c>connections</c> part.</summary>
+    /// <summary>
+    /// W1012's <c>{kind}</c> for a <c>connections</c> part. <b>No longer emitted since
+    /// 2026-11-27</b> — §2.2 makes the detection an occurrence only. Kept because W1012 stays
+    /// allocated and its template still takes this argument; nothing composes it.
+    /// </summary>
     public const string ConnectionsKind = "Data connections";
 
-    /// <summary>W1012's <c>{kind}</c> for a <c>pivotCacheDefinition</c> part.</summary>
+    /// <summary>
+    /// W1012's <c>{kind}</c> for a <c>pivotCacheDefinition</c> part. <b>No longer emitted since
+    /// 2026-11-27</b> — see <see cref="ConnectionsKind"/>.
+    /// </summary>
     public const string PivotCacheKind = "Pivot cache";
 
-    /// <summary>W1012's <c>{kind}</c> for a <c>customXml</c> part.</summary>
+    /// <summary>
+    /// W1012's <c>{kind}</c> for a <c>customXml</c> part. <b>No longer emitted since
+    /// 2026-11-27</b> — see <see cref="ConnectionsKind"/>.
+    /// </summary>
     public const string CustomXmlKind = "Custom XML";
 
     private const string MacrosDetail =
@@ -146,15 +156,9 @@ public static class DetectOnlyParts
                 break;
 
             case PartRole.Connections:
-                Ignored(report, said, where, ConnectionsKind);
-                break;
-
             case PartRole.PivotCacheDefinition:
-                Ignored(report, said, where, PivotCacheKind);
-                break;
-
             case PartRole.CustomXml:
-                Ignored(report, said, where, CustomXmlKind);
+                Ignored(report, where);
                 break;
 
             case PartRole.Comments:
@@ -205,6 +209,16 @@ public static class DetectOnlyParts
                 // record as a decision the FS made rather than one this switch forgot.
                 break;
 
+            case PartRole.Housekeeping:
+            case PartRole.DeferredToModule:
+                // §2.4's two roles, named here for the same reason calcChain is: their silence is
+                // a decision and not an omission. Housekeeping carries nothing a page renders
+                // from, so there is no deviation to report; a deferred part does change what
+                // prints, and the module that will render it owns the sentence — saying anything
+                // here would put FS-01's name on a gap that is the drawing or pivot layer's to
+                // close. Neither is PartRole.Unknown, so neither reaches W1009.
+                break;
+
             default:
                 // Everything §2.1 reads into the model, and PartRole.Unknown, whose W1009 the
                 // graph already raised.
@@ -212,15 +226,16 @@ public static class DetectOnlyParts
         }
     }
 
-    private static void Ignored(
-        ReportBuilder report,
-        HashSet<string> said,
-        ReportLocation where,
-        string kind)
-    {
-        Once(report, said, ParseWarnings.IgnoredPart, WarningSeverity.Warn, kind);
+    // §2.2: the occurrence is the whole of the record. W1012 said "{kind} present; ignored." of
+    // a connections, pivot-cache or custom-XML part — none of which is on any path to a printed
+    // page — so the sentence charged an exit 1 for a part whose absence from the output costs
+    // the reader nothing. FS-09 §4's severity floor does not reach it: the fix is not a quieter
+    // warning but no warning, because there is nothing for a consumer to check. What the
+    // consumer can still read is the `F-PARSE-pivot-refresh` `skipped` occurrence, which names
+    // the part and survives unchanged — including for FS-13's HonestFlaggingPolicy, whose input
+    // is `features[]` rather than `warnings[]`.
+    private static void Ignored(ReportBuilder report, ReportLocation where) =>
         report.Add(Features.F_PARSE_PivotRefresh, FeatureStatus.Skipped, where, IgnoredDetail);
-    }
 
     /// <summary>Emits a warning the first time its sentence is produced.</summary>
     /// <param name="report">The run accumulator.</param>

@@ -13,7 +13,8 @@ namespace Rendlio.CliConformance.Tests;
 /// elif resource limit hit                  → resource-limit / 4   (outputs deleted)
 /// elif input invalid (not xlsx, encrypted) → invalid-input / 3
 /// elif any feature status == unsupported   → unsupported-content / 2
-/// elif any warning OR any approximated     → warnings / 1
+/// elif any warn/error warning
+///      OR any approximated                 → warnings / 1
 /// else                                     → success / 0
 /// </code>
 /// <para>Held centrally rather than per row because assertion 2 is a <em>standing</em> assertion:

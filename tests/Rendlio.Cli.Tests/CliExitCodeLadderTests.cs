@@ -21,11 +21,9 @@ namespace Rendlio.Cli.Tests;
 /// The fixture's README carries the whole ladder, one row per code 0–4, and every row is driven
 /// here. Rows 1, 2 and 3 differ only in what the workbook contains — a metric font substitution, a
 /// chart part, or bytes that are not a package at all — and row 4 puts a one-byte memory cap over
-/// the same clean workbook row 0 uses. <b>Row 0 is the one row this build cannot reach literally</b>,
-/// and not for want of a workbook: an unlicensed run records W9001 (FS-15 §5 step 1) and FS-09 §4
-/// puts any warnings-array entry above <c>success</c>, so what is asserted is the arithmetic —
-/// exactly <c>[W9001]</c>, nothing approximated, nothing unsupported, a document written, exit 1.
-/// Subtract the watermark and that run is a 0 by the ladder's own last line.
+/// the same clean workbook row 0 uses. <b>Row 1 is the one row this build does not reach</b>: its
+/// input's only warning, W5002, is severity <c>info</c>, which FS-09 §4's floor does not let
+/// through to the verdict, so that workbook now exits 0 and the row needs an input that earns the 1.
 /// <see cref="The_tables_state_column_says_which_rows_are_live_and_what_row_0_waits_on"/> holds the
 /// README's table to that, so the row and its stated reason cannot move apart.
 /// </para>
@@ -183,11 +181,13 @@ public sealed partial class CliExitCodeLadderTests
     [Fact]
     public void The_exit_0_row_is_the_clean_run_one_W9001_short_of_success()
     {
-        // Row 0, at the value this build can reach. FS-09 §4's ladder ends `elif any warning OR any
-        // approximated → warnings / 1; else → success / 0`, so what separates this run from a 0 is
-        // the contents of two arrays — and all three of the absences are asserted, not just the
-        // exit code. A run that gained a second warning, or an `approximated` font entry, would
-        // still be exit 1 and would no longer be one subtraction away from 0.
+        // Row 0, at the value this build can reach. FS-09 §4's ladder ends `elif any warn/error
+        // warning OR any approximated → warnings / 1; else → success / 0`, so what separates this
+        // run from a 0 is the contents of two arrays — and all three of the absences are asserted,
+        // not just the exit code. A run that gained a second `warn`, or an `approximated` font
+        // entry, would still be exit 1 and would no longer be one subtraction away from 0. An
+        // `info` entry would not: since RE-1148 the floor lets those through, which is why the
+        // warnings assertion below is the whole array and not "no warning but W9001".
         using var output = new LadderOutput();
         BinaryRun run = Convert(output, CleanWorkbook, report: true);
 
@@ -205,8 +205,9 @@ public sealed partial class CliExitCodeLadderTests
 
         FeatureStatuses(report).ShouldNotContain(
             FeatureStatus.Approximated.ToToken(),
-            "FS-09 §4 reads `any warning OR any approximated`, so an approximated entry would be a "
-            + "second reason for the 1 and the row would stop being arithmetic on one warning.");
+            "FS-09 §4 reads `any warn/error warning OR any approximated`, so an approximated entry "
+            + "would be a second reason for the 1 — one the floor cannot remove — and the row would "
+            + "stop being arithmetic on one warning.");
 
         FeatureStatuses(report).ShouldNotContain(FeatureStatus.Unsupported.ToToken());
 
@@ -251,12 +252,11 @@ public sealed partial class CliExitCodeLadderTests
     [Fact]
     public void The_exit_1_row_returns_1_with_a_document_and_exactly_the_substitution_and_the_watermark()
     {
-        // Row 1, and the row that says severity is not an input to the ladder. W5002 is severity
-        // `info` (FS-06 §3, FS-09 §14's table) and W9001 is `warn`; FS-09 §4 states it outright —
-        // "any warning means any entry in the warnings array, whatever its severity" — so the info
-        // entry would have earned this 1 on its own. Asserted as the whole array rather than as a
-        // membership test, because what makes the row a statement about severity is that these two
-        // are all there is.
+        // Row 1, and the row that says where FS-09 §4's floor sits. W5002 is severity `info`
+        // (FS-06 §3, FS-09 §14's table), and since RE-1148 an `info` entry does not earn the 1:
+        // a metric-compatible substitution is a fact about the run and not a deviation, so this
+        // workbook is a 0 and the row is pending in the README until an input earns the 1. The
+        // array is asserted whole rather than by membership: W5002 is all there is.
         using var output = new LadderOutput();
         BinaryRun run = Convert(output, CalibriWorkbook, report: true);
 
@@ -294,8 +294,10 @@ public sealed partial class CliExitCodeLadderTests
     public void The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported()
     {
         // Row 2. FS-05 §12 records every F-CHT-* id `unsupported` for a package carrying chart
-        // parts, and FS-09 §4 puts one such entry above every warning there is — so the W9001 this
-        // run also carries changes nothing, which is the ordering half of the row.
+        // parts, and FS-09 §4 puts one such entry above every warning of any severity — so the
+        // W9001 this run also carries changes nothing, which is the ordering half of the row. The
+        // floor RE-1148 added is below this disjunct entirely: it is about which warnings reach
+        // `warnings / 1`, and `unsupported` is a rung above that.
         using var output = new LadderOutput();
         BinaryRun run = Convert(output, ChartsWorkbook, report: true);
 
@@ -484,9 +486,11 @@ public sealed partial class CliExitCodeLadderTests
     public void An_unlicensed_run_carries_W9001_with_severity_warn_and_echoes_evaluation()
     {
         // FS-15 §12's half of the ladder, and the reason the exit-0 row cannot be reached literally
-        // by an unlicensed run at all: W9001 is severity `warn`, FS-09 §4 puts *any* warnings-array
-        // entry above `success`, so a watermarked conversion "exits 1 at best, never 0 —
-        // deliberate, so pipelines notice they are unlicensed". Asserted on the exit-3 row because
+        // by an unlicensed run at all: W9001 is severity `warn`, which is exactly the severity
+        // FS-09 §4's floor admits, so a watermarked conversion "exits 1 at best, never 0 —
+        // deliberate, so pipelines notice they are unlicensed". The severity is load-bearing since
+        // RE-1148 rather than incidental: at `info` this warning would stop gating, and FS-15's
+        // whole point is that it must not. Asserted on the exit-3 row because
         // the claim is about the resolution rather than about the workbook, and that row reaches it
         // without converting anything.
         using var output = new LadderOutput();
