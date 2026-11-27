@@ -101,11 +101,26 @@ public sealed partial class ApiImageTests
     {
         // A renamed AssemblyName that left the ENTRYPOINT behind would build, publish, push, and
         // then fail on the revision's first start.
+        //
+        // Read off the ENTRYPOINT LINE rather than the file, and the difference is luck rather than
+        // nothing: measured, the dll's name appears in this Dockerfile exactly once — on that line —
+        // so a whole-file search reads the same string today. But the header already names the
+        // PROJECT in prose, and one comment that added the extension would leave a whole-file
+        // search green while the instruction named something else.
         string assembly = typeof(PlaygroundApiHost).Assembly.GetName().Name
             ?? throw new InvalidOperationException("the assembly under test has no simple name");
 
-        LaneFiles.ReadText(LaneFiles.DockerfileRelativePath)
-            .ShouldContain(assembly + ".dll", Case.Sensitive);
+        string entrypoint = LaneFiles.ReadText(LaneFiles.DockerfileRelativePath)
+            .Split('\n')
+            .Select(static line => line.Trim())
+            .Where(static line => line.StartsWith("ENTRYPOINT ", StringComparison.Ordinal))
+            .ToArray()
+            .ShouldHaveSingleItem(
+                "the image should declare exactly one ENTRYPOINT — none means it inherits the base "
+                + "image's, and two means this fact reads one of them and says nothing about the "
+                + "one that wins");
+
+        entrypoint.ShouldContain(assembly + ".dll", Case.Sensitive);
     }
 
     [Fact]
@@ -346,7 +361,20 @@ public sealed partial class ApiImageTests
     /// <returns>The job's whole text, from its key line to the next job's.</returns>
     private static string PublishJob()
     {
-        string[] lines = Workflow().Split('\n');
+        string[] all = Workflow().Split('\n');
+
+        // From `jobs:` onward, and not before it: `on:`'s own `push:` and `workflow_dispatch:` keys
+        // sit at the same indent as a job key and match the same shape, so a reader that scanned the
+        // whole file would split the trigger block into two pseudo-jobs and then look for a
+        // Dockerfile in them. Neither contains one today, which is why this is a hazard closed
+        // rather than a defect fixed — and why it is closed the same way in the sibling class.
+        int mapping = Array.FindIndex(all, static line => line.TrimEnd() == "jobs:");
+
+        mapping.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{PublishWorkflowRepoPath} declares no `jobs:` mapping, so nothing here was read");
+
+        string[] lines = all[mapping..];
 
         int[] starts =
             [.. Enumerable
