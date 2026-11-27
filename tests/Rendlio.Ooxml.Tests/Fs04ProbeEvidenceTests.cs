@@ -69,6 +69,13 @@ public sealed class Fs04ProbeEvidenceTests
     private const string NotCommissioned =
         "**Status: not commissioned.** No rig has been registered.";
 
+    /// <summary>
+    /// The note <see cref="QueuedRecord"/> carries above its §1 now that FS-13 §2.1's rig exists.
+    /// The refusal recorded below it was real and stays on record; what this says is that its
+    /// premise is history, so a reader does not mistake a dated refusal for a standing one.
+    /// </summary>
+    private const string BlockerLifted = "Blocker lifted 2026-11-27 (RE-1143)";
+
     /// <summary>The value a late-bound PowerShell call passes for a parameter it leaves alone.</summary>
     private const string Missing = "[Type]::Missing";
 
@@ -542,7 +549,7 @@ public sealed class Fs04ProbeEvidenceTests
     }
 
     [Fact]
-    public void The_refusal_still_rests_on_a_rig_that_is_not_commissioned()
+    public void The_record_says_the_blocker_lifted_rather_than_reading_as_a_standing_refusal()
     {
         // The one drift on this front that every assertion above is blind to, by construction. They
         // hold the three rows to SAYING they are queued and to citing the refusal; not one of them
@@ -552,24 +559,43 @@ public sealed class Fs04ProbeEvidenceTests
         // rows still read "refused, 2026-11-02", this class is still green, and the next contributor reads
         // a dated refusal as a standing one. That is the "sit forever" the queue exists to prevent,
         // arriving through the record written to prevent it.
-        Doc(Runbook).ShouldContain(
+        // It DID change, on 2026-11-27: the rig was commissioned (RE-1143). So the assertion is
+        // inverted rather than deleted — it now holds the record to saying so. The drift it guards
+        // against is the same one in the opposite direction: a record whose §1 reads as a live
+        // blocker while the thing it blocks on exists, which is how a dated refusal becomes a
+        // standing one.
+        Doc(Runbook).ShouldNotContain(
             NotCommissioned,
             Case.Sensitive,
-            $"{Runbook} no longer carries its uncommissioned banner, so the refusal recorded in "
-                + $"{QueuedRecord} can no longer be assumed to hold. If the rig was commissioned, "
-                + "FS-04 Opens 3, 11 and 17 are RUNNABLE: take them on the rig (Open 17 needs its "
-                + "input authored first), then strike the rows and this assertion together. If the "
-                + "banner was merely reworded, re-quote it here and in that record's §1. Either "
-                + "way, do not settle any of the three on a dev box — that is the RE-34 precedent.");
+            $"{Runbook} carries its uncommissioned banner again, so the rig was de-registered or "
+                + "the record was reverted. Re-derive this front's state from the runbook rather "
+                + "than from this assertion.");
 
-        // Source 1 of the refusal quotes that line verbatim, and is held to the runbook's spelling of
-        // it: a reworded status line would otherwise leave the record quoting text that no document
-        // in the tree contains, which is indistinguishable, to anyone auditing the refusal, from a
-        // citation that was never taken.
-        Doc(QueuedRecord).ShouldContain(
+        string record = Doc(QueuedRecord);
+
+        record.ShouldContain(
+            BlockerLifted,
+            Case.Sensitive,
+            $"{QueuedRecord} does not record that the rig was commissioned, so its §1 still reads "
+                + "as a live blocker. FS-04 Opens 3, 11 and 17 are RUNNABLE now — take them on the "
+                + "rig (Open 17 needs its §4 defect fixed and its input authored first), then "
+                + "strike the rows and this assertion together. Do not settle any of the three on "
+                + "a dev box: that is the RE-34 precedent, and it is unchanged by there being a "
+                + "registered rig.");
+
+        // And §1 is marked as the history it now is. Quoting the old banner is still correct there —
+        // that is what the runbook said — but a reader arriving at §1 has to be told so before the
+        // four sources, not after them.
+        record.ShouldContain(
             NotCommissioned,
             Case.Sensitive,
-            $"{QueuedRecord} §1 must quote {Runbook}'s status line as {Runbook} spells it");
+            $"{QueuedRecord} §1 no longer quotes the status line {Runbook} carried when the attempt "
+                + "was refused, so the record of the refusal has lost the thing it rested on.");
+
+        record.IndexOf("## 1.", StringComparison.Ordinal).ShouldBeGreaterThan(
+            record.IndexOf(BlockerLifted, StringComparison.Ordinal),
+            $"{QueuedRecord} records the lift below §1, so a reader meets the four blocker sources "
+                + "before they are told the blocker is gone.");
     }
 
     [Fact]
@@ -606,12 +632,22 @@ public sealed class Fs04ProbeEvidenceTests
             .. items.Where(static item => !item.StartsWith("- [ ]", StringComparison.Ordinal)),
         ];
 
-        ticked.ShouldBeEmpty(
-            $"{Runbook} §3 has ticked commissioning items while {QueuedRecord} §1 states that all "
-                + "of them are unticked. Commissioning has started, so the three queued rows are "
-                + "closer to runnable than that record says.");
+        // Commissioning HAS started — it happened on 2026-11-27 — so this no longer asserts that
+        // nothing is ticked. What it asserts instead is that the record says so where a reader will
+        // meet it: §1's transcription is of a state that has moved, and a transcription of a moved
+        // state is only safe while it is labelled as history.
+        ticked.ShouldNotBeEmpty(
+            $"{Runbook} §3 has no ticked commissioning item, so the rig is back to uncommissioned "
+                + $"and {QueuedRecord} §1's transcription is live again rather than history.");
 
         string refused = Doc(QueuedRecord);
+
+        refused.ShouldContain(
+            BlockerLifted,
+            Case.Sensitive,
+            $"{Runbook} §3 has ticked commissioning items while {QueuedRecord} does not record that "
+                + "the rig was commissioned. Its §1 then reads as a live count of a blank record, "
+                + "and the three queued rows are closer to runnable than it says.");
 
         refused.ShouldContain(
             $"**{Cardinal(rows.Length - 1)}** field rows",

@@ -35,6 +35,17 @@ precisely so that a font set nobody checked cannot produce a score. A run under 
 infrastructure error (§4.2 exit 2), which is the correct state for a rig that has not been
 commissioned.
 
+**It is still unregistered after commissioning, and that is now a measurement.** The rig was
+commissioned on 2026-11-25 (`docs/ops/oracle-rig.md` §1) and the `record` command below was run on
+it. It refused: **`FNT007` — the machine has no `Aptos`**, one of the six families this profile
+requires, and the command writes nothing rather than locking a set that is short of one. That is
+the refusal working as designed; a rig missing a required family would substitute for it in every
+score, and the substitution would be read as an engine result. Registering this profile therefore
+needs the family installed first, and then a re-run of `record` — see `ms-fonts/README.md`. Nothing
+about the rig's own registration depends on it: FS-13 §2.1's font-list hash is over the machine's
+font *directory* and is recorded in `docs/ops/oracle-rig.md` §1, which is a different artefact from
+this per-file lock.
+
 **Moving anything here is a procedure, not an edit.** A new face, a re-vendored one, a moved
 upstream pin: re-record on the machine that has the bytes, re-run the fetch, and let the tests say
 whether the records still agree with each other. `docs/adr/014-ofl-only-font-profile-locked-fetch.md`

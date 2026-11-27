@@ -9,9 +9,10 @@ This file is both halves of that: the **record** reviewers write at each re-base
 **register** the harness resolves `oracle.reviewRef` against. It is not a diary — an entry here is a
 load-bearing artefact, and a pin citing an entry that is not below stops every `harness` verb.
 
-**Status: no re-baseline has happened.** The rig of FS-13 §2.1 is not commissioned, no build is
-pinned, and the table in [§Entries](#entries) is empty. A blank is a blank: nothing here may be
-inferred, and no row may be written for a build nobody exported.
+**Status: commissioned, no re-baseline yet.** The rig of FS-13 §2.1 was registered on 2026-11-25
+(RE-1143) and its first pin is [RB-0001](#entries) below — the commissioning row, not a re-baseline.
+No build has moved since, so no §2.4 review has been carried out. A blank is still a blank: nothing
+here may be inferred, and no row may be written for a build nobody exported.
 
 ## 0. Precedence
 
@@ -110,10 +111,32 @@ Deleting a tree is a manual act. Nothing in the harness removes one.
 
 | Entry | Date | From build | To build | Files reviewed | Outcome | Reviewers | Tracker |
 |---|---|---|---|---|---|---|---|
-
-<!-- No entries: the rig is not commissioned and no build is pinned. The first row written here will
-     be the commissioning row (§3), with `—` in `From build`. -->
+| RB-0001 | 2026-11-25 | — | 16.0.20326.20132-CC | 1 | accepted | Dimitrie Vatra | RE-1143 |
 
 ## Reviews
 
-None yet.
+### RB-0001 — commissioning
+
+The rig's first pin. There is no diff to classify and no `review.md`: §3's commissioning row is
+FS-13 §2.1's registration, and nothing precedes it. What was reviewed instead is the export the
+registration rests on — `docs/ops/oracle-rig.md` §7.3, the first-export smoke — which is the one file
+in the `Files reviewed` column.
+
+- **Build.** `16.0.20326.20132`, the registry's `VersionToReport` under
+  `HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration` for `O365BusinessRetail`, agreeing
+  component-for-component with Excel's own `Application.Version` + `Application.Build` (`16.0.20326`)
+  read over COM by the runner before it exported anything (FS-13 §2.2 rule 3).
+- **Channel.** `CC` — Current Channel. FS-13 OPEN-2 is unmeasured, so `docs/ops/oracle-rig.md` §5.1's
+  documented fallback applies: the pin is the channel the rig was on at registration. This is a
+  fallback, not a resolution; no churn has been measured on any channel.
+- **Outcome `accepted`.** The smoke exported, the PDF was read against its workbook, and the
+  sidecar's `machine`, `fontListHash` and `resolvedPaletteHash` agreed with §1 — which is what
+  §7.2 step 4 asks of a first export. §6's nine-input probe re-run reproduced every recorded
+  verdict on the same build; it is recorded in `docs/ops/oracle-rig.md` §6.1, not counted here,
+  because those nine inputs are probe inputs rather than corpus files and no oracle was written for
+  them.
+- **What this row does NOT certify.** The rig is *registered, not qualified* in §3's own words:
+  the 72-hour soak (FS-13 OPEN-8, §4.4) has not been run, and in-app update suppression (§2 rule 7)
+  is an operator act still owed. Current Channel publishes new builds; when one lands, the runner
+  refuses it as HRN003 rather than scoring under it, and the move is a §2.4 re-baseline with an
+  entry of its own.

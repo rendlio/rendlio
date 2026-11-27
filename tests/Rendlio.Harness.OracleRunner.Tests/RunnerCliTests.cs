@@ -318,18 +318,27 @@ public sealed class RunnerCliTests
     }
 
     [Fact]
-    public void The_committed_repo_pins_no_build_today_so_the_runner_says_so()
+    public void The_committed_repo_resolves_its_pin_and_stops_at_the_corpus_it_does_not_have()
     {
-        // The one test here that reads the real repo. spec/harness-config.yaml deliberately pins
-        // nothing because FS-13 §2.1's rig is not registered, and this is the message an operator
-        // actually meets today. When the rig IS registered this test changes to assert a queue.
+        // The one test here that reads the real repo. Until 2026-11-27 spec/harness-config.yaml
+        // deliberately pinned nothing, because FS-13 §2.1's rig was not registered, and the message
+        // an operator met was "pins no oracle build". RE-1143 registered it; the runner now gets
+        // past the pin to the corpus, which is not in this repository and is fetched rather than
+        // committed (FS-13 §1.1).
+        //
+        // Same exit code, stronger assertion: reaching the corpus check means the config loaded and
+        // the build parsed into a <build>-<channelCode> the runner could name a tree with.
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 
         int exit = Program.Run(["plan"], stdout, stderr, RealRepoRoot(), UnusedRig, null);
 
         exit.ShouldBe(Program.ExitInfrastructure);
-        stderr.ToString().ShouldContain("pins no oracle build");
+        stderr.ToString().ShouldNotContain(
+            "pins no oracle build",
+            customMessage: "the committed config pins a build since the rig was registered; this "
+                + "message means the pin was dropped rather than that the corpus is absent.");
+        stderr.ToString().ShouldContain("no corpus at");
     }
 
     [Fact]

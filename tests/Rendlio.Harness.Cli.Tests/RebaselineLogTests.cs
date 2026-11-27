@@ -24,26 +24,58 @@ public sealed class RebaselineLogTests
     private const string Pinned = Build + "-" + Channel;
 
     [Fact]
-    public void The_committed_log_reads_and_declares_no_entry()
+    public void The_committed_log_declares_the_commissioning_entry_and_nothing_before_it()
     {
-        // The state of this repository: FS-13 §2.1's rig is not commissioned, nothing is pinned, and
-        // the register is empty. Not a test to delete when the first entry lands — it is the one that
-        // says which state the repo is in, the way ConfigTests' unpinned-oracle row does.
+        // The state of this repository. FS-13 §2.1's rig was commissioned on 2026-11-27 (RE-1143),
+        // so the register holds exactly one row: the commissioning entry of §3, which is not a §2.4
+        // re-baseline and says so by writing `—` in `From build`. This is the assertion that says
+        // which state the repo is in — the counterpart of ConfigTests' pinned-oracle row — and it
+        // was the empty-register form of the same test until that day.
         RebaselineLog.Result log = RebaselineLog.Load(TestCorpus.RepoRoot);
 
         log.Findings.ShouldBeEmpty();
-        log.Entries.ShouldNotBeNull().ShouldBeEmpty(
-            RebaselineLog.RelativePath + " has an entry, so a build has been reviewed — pin it in "
-                + RepoLocator.ConfigRelativePath + " and update this assertion.");
+
+        RebaselineLogEntry entry = log.Entries.ShouldNotBeNull().ShouldHaveSingleItem(
+            RebaselineLog.RelativePath + " declares other than the one commissioning entry. A "
+                + "second row means a build was re-baselined — move the pin in "
+                + RepoLocator.ConfigRelativePath + " onto it and update this assertion.");
+
+        entry.FromBuild.ShouldBeNull(
+            "the first row a register ever has is the commissioning entry, and nothing precedes it, "
+                + "so its `From build` is the em dash this reader parses as null.");
+        entry.Outcome.ShouldBe(RebaselineLog.Accepted);
     }
 
     [Fact]
-    public void The_committed_config_pins_nothing_and_cites_nothing()
+    public void The_committed_config_cites_the_entry_that_reviewed_the_build_it_pins()
     {
+        // FS-13 §2.4 step 5 made mechanical: the pin and its authorisation move in one commit or
+        // not at all. So the committed config's citation has to resolve, in the committed register,
+        // to an accepted entry FOR THE BUILD THE CONFIG PINS — which is the one relation a pin move
+        // that forgot its citation would break, and the reason the reader resolves it on every run.
         HarnessConfigReader.Result loaded = HarnessConfigReader.Load(TestCorpus.RepoRoot);
 
         loaded.Findings.ShouldBeEmpty();
-        loaded.Config.ShouldNotBeNull().Oracle.ReviewRef.ShouldBeNull();
+
+        HarnessConfig config = loaded.Config.ShouldNotBeNull();
+        string cited = config.Oracle.ReviewRef.ShouldNotBeNull(
+            "the committed config pins a build, and a pinned build with no "
+                + RebaselineLog.ConfigKey + " is refused (FS-13 §2.4 step 5).");
+
+        RebaselineLogEntry entry = RebaselineLog.Load(TestCorpus.RepoRoot)
+            .Entries.ShouldNotBeNull()
+            .Where(candidate => string.Equals(candidate.Id, cited, StringComparison.Ordinal))
+            .ToArray()
+            .ShouldHaveSingleItem(
+                $"{RebaselineLog.RelativePath} does not declare exactly one entry '{cited}', which "
+                    + $"is what {RepoLocator.ConfigRelativePath} cites.");
+
+        entry.ToBuild.Directory.ShouldBe(
+            config.Oracle.BaselineDirectory,
+            $"entry '{cited}' reviewed a different build from the one the config pins — the "
+                + "commonest silent move, where the build is edited and the citation is left "
+                + "pointing at the review before it.");
+        entry.Outcome.ShouldBe(RebaselineLog.Accepted);
     }
 
     [Fact]

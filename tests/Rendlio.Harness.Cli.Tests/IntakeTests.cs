@@ -331,11 +331,13 @@ public sealed class IntakeTests
     }
 
     [Fact]
-    public void Every_admitted_id_is_queued_for_oracle_export_while_the_build_is_unpinned()
+    public void Every_admitted_id_with_no_baseline_is_queued_and_named_by_HRN002()
     {
-        // FS-13 §2.3's pin is null in the committed config and says at length why. HRN002 names a
-        // build, so none is emitted — but the queue is still the queue, and it is what the
-        // scoreboard's oracle-backlog row reads.
+        // An admitted id with no oracle under the pinned build is queued, and — since RE-1143
+        // registered the rig and FS-13 §2.3's pin became real — the queueing is also announced,
+        // because HRN002's message names the build a baseline is missing UNDER and there is now one
+        // to name. While the pin was null the queue was identical and the diagnostic was withheld,
+        // rather than rendered with an invented build token no rig had produced.
         using var corpus = new TestCorpus();
         corpus.WriteValidPublicEntry("PUB-0001", HostileFileFactory.BuildBenign());
 
@@ -343,7 +345,7 @@ public sealed class IntakeTests
 
         run.ExitCode.ShouldBe(Program.ExitPass);
         run.Stdout.ShouldContain("1 queued for oracle export");
-        run.Codes.ShouldNotContain("HRN002");
+        run.Codes.ShouldContain("HRN002");
         corpus.Report().ShouldContain("\"oracleQueue\": [\n    \"PUB-0001\"\n  ]");
     }
 
