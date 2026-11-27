@@ -79,15 +79,26 @@ counts:
 
 ```bash
 rm -rf artifacts/test-results     # dotnet test adds to this directory, it does not clear it
+dotnet run --project tools/test-gate -- space        # the volume has room to record the run
 dotnet test rendlio.sln --no-build --logger trx --results-directory artifacts/test-results
 dotnet run --project tools/test-gate -- check        # nothing aborted, nothing missing, nothing short
 ```
 
-Run the second **even when the first exits non-zero** — that is when it has the most to say, because
+Run `check` **even when `dotnet test` exits non-zero** — that is when it has the most to say, because
 it names the assembly that aborted or went missing. It cross-checks the run against
 `spec/test-assemblies.json`; `tools/test-gate/README.md` has the finding codes and the reproduction.
 Removing or skipping a test lowers a floor: refresh it with `test-gate update` from a clean run, in
 the same commit.
+
+**`space` is the free-space precondition** (`TRN012`, RE-1150), and `check` applies the same one —
+`space` only asks it before the twenty minutes rather than after. `C:` on this box has been measured
+at *exactly* zero bytes free mid-gate, recovering minutes later with nothing deleted, and a full
+volume does not announce itself: it truncates a TRX (`TRN002`), loses one entirely (`TRN005`) or
+stops a host short (`TRN006`), and all three read as facts about the tree. `TRN012` is the one code
+that names the box, and it **cancels the re-run below** — a retry writes a second whole results
+directory to the volume that just said it has no room for the first. Reclaim space and start again;
+do not re-run into it. `--min-free-mb 0` switches the floor off for reading an archived results
+directory on a box whose free space says nothing about the run that produced it.
 
 **`TRN003` / `TRN004` / `TRN005`: re-run the WHOLE solution once, into a fresh directory.** Those
 three mean a test host stopped, and it stops inside the test platform's own PDB reader, on a
@@ -107,9 +118,11 @@ together are `TRN009`. If the retry reddens the same way, it is not the flake �
 
 **A crash code has to be there, and nothing else may be.** `TRN006` alongside one of the three is
 the crash-that-lost-tests case and is re-run with them; `TRN006` on its own is not. Anything else in
-the log — above all `TRN008` — cancels the re-run even when a `TRN003` is sitting next to it: a
-short count and a failing test are facts about the tree, and a run that crashed *and* failed a test
-is still a run that failed a test. `build.yml` does this for you in CI, once, under the same rule.
+the log — above all `TRN008` and `TRN012` — cancels the re-run even when a `TRN003` is sitting next
+to it: a short count and a failing test are facts about the tree, and a run that crashed *and*
+failed a test is still a run that failed a test. `TRN012` cancels it for the opposite reason — the
+fault is the box, and asking a full volume a second time is the wrong direction, not just a wasted
+one. `build.yml` does this for you in CI, once, under the same rule.
 
 `dotnet format rendlio.sln` (without `--verify-no-changes`) fixes what the gate reports.
 The build enforces the code-style analyzers; the format gate additionally enforces the

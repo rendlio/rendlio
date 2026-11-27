@@ -14,6 +14,12 @@
     no network, no randomness, no clock — and, unlike a wrapper script, no Process.Start either.
     It does not run the tests; it reads what a run left behind, which is what makes it testable
     and what keeps the same verdict derivable from an archived results directory.
+
+    ONE input is not the run, and it is named rather than smuggled in: free space on the volume
+    holding the results directory (FreeSpace.cs, TRN012, RE-1150). It is injected through
+    Program.Run so the suite never reads a real volume, and it is one-directional — it can only
+    add a finding, never remove one — so the sentence above still holds in the direction that
+    matters: nothing that read red reads green because of the machine.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

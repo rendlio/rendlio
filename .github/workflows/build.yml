@@ -250,11 +250,15 @@ jobs:
       #     failed a test, and retrying that one would let TRN008 through on a green job. TRN006
       #     (short) rides along — a crash plus a short count is the 2026-10-07 crash-that-LOSES-tests
       #     signature and is the case most worth retrying — but never triggers a retry by itself.
-      #   * everything else blocks: TRN001, TRN002, TRN007, TRN008, TRN009, TRN010, TRN011. Those are
-      #     facts about the tree; asking again until they go away is how a flaky suite becomes a
-      #     green one. TRN002 is on this side because nothing has measured a truncated TRX as
-      #     crash-shaped — if a run ever shows one beside a TRN003, that is the measurement that
-      #     moves it.
+      #   * everything else blocks: TRN001, TRN002, TRN007, TRN008, TRN009, TRN010, TRN011, TRN012.
+      #     Those are facts about the tree; asking again until they go away is how a flaky suite
+      #     becomes a green one. TRN002 is on this side because nothing has measured a truncated TRX
+      #     as crash-shaped — if a run ever shows one beside a TRN003, that is the measurement that
+      #     moves it. TRN012 is on it for a stronger reason than any of the others: a retry writes a
+      #     second whole run's results to the volume that just said it has no room, so the one code
+      #     that names the box is the one where asking again is not merely useless but the wrong
+      #     direction. It is a fact about the runner rather than the tree, and it blocks all the
+      #     same — the retry's only defensible trigger is a crash with nothing else beside it.
       # The two patterns are a single ERE each so that CiRetryTests can lift them out of this file
       # and run them against real multi-code log bodies, rather than assert how they are spelled.
       # `::warning::` so the retry can never be silent. A suite that starts needing it every run is
@@ -282,7 +286,7 @@ jobs:
             exit 0
           fi
           if ! grep -qE '^TRN(003|004|005):' artifacts/test-gate-first.log \
-            || grep -qE '^TRN(001|002|007|008|009|010|011):' artifacts/test-gate-first.log; then
+            || grep -qE '^TRN(001|002|007|008|009|010|011|012):' artifacts/test-gate-first.log; then
             echo "::error::the gate is red for something a re-run cannot change; not retrying."
             exit 1
           fi
