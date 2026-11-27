@@ -163,9 +163,11 @@ internal sealed class TestRepo : IDisposable
     /// </summary>
     /// <remarks>
     /// Injected rather than defaulted to the real one on purpose. <c>FreeSpace.OnVolumeHolding</c>
-    /// reads the machine, and a suite that reached it would answer differently on a box that is
-    /// short of space — the exact property <see cref="DeterminismTests"/> exists to deny. The real
-    /// probe has its own tests, which assert only what is true of any volume.
+    /// reads the machine, and a suite whose verdict reached it would answer differently on a box
+    /// that is short of space — the exact property <see cref="DeterminismTests"/> exists to deny.
+    /// The real probe is reached deliberately in three places and nowhere else: its own two tests,
+    /// and <see cref="RunOnTheRealVolume"/>, which covers the wiring. All three assert only what is
+    /// true of any readable volume, so none of them can move with the free space of this box.
     /// </remarks>
     /// <param name="path">Ignored.</param>
     /// <returns>64 GiB.</returns>
@@ -190,6 +192,24 @@ internal sealed class TestRepo : IDisposable
     internal ToolRun RunOnVolume(Func<string, long?> available, params string[] args) =>
         RunRaw([.. args, "--repo-root", Root], available: available);
 
+    /// <summary>
+    /// Runs the tool against this repo with no probe argument at all — the wiring a real
+    /// invocation uses.
+    /// </summary>
+    /// <remarks>
+    /// The one path here that omits <c>Program.Run</c>'s probe, and so the only one that reaches
+    /// its default, <c>FreeSpace.OnVolumeHolding</c>. Every other run injects a fixed volume (see
+    /// <see cref="RoomToSpare"/>), which would leave that default — the single expression deciding
+    /// whether <c>TRN012</c> can fire on any real box — covered by nothing at all. A caller owes
+    /// the bargain that buys it: assert only what is true of any readable volume, and put the floor
+    /// out of the way with <c>--min-free-mb 0</c>, so that a box genuinely short of space still
+    /// cannot move this suite's verdict.
+    /// </remarks>
+    /// <param name="args">The rest of the command line.</param>
+    /// <returns>The invocation result.</returns>
+    internal ToolRun RunOnTheRealVolume(params string[] args) =>
+        Invoke([.. args, "--repo-root", Root], currentDirectory: null, available: null);
+
     /// <summary>Runs the tool with a verbatim argument list.</summary>
     /// <param name="args">The command line.</param>
     /// <param name="currentDirectory">Where the repo-root walk starts; a temp directory by default.</param>
@@ -198,13 +218,26 @@ internal sealed class TestRepo : IDisposable
     internal static ToolRun RunRaw(
         string[] args,
         string? currentDirectory = null,
-        Func<string, long?>? available = null)
+        Func<string, long?>? available = null) =>
+        Invoke(args, currentDirectory, available ?? RoomToSpare);
+
+    /// <summary>Drives the tool in-process and captures both streams.</summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="currentDirectory">Where the repo-root walk starts; a temp directory by default.</param>
+    /// <param name="available">The probe, or null to let the tool supply its own.</param>
+    /// <returns>The invocation result.</returns>
+    private static ToolRun Invoke(string[] args, string? currentDirectory, Func<string, long?>? available)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
+        string directory = currentDirectory ?? Path.GetTempPath();
 
-        int exit = Program.Run(
-            args, stdout, stderr, currentDirectory ?? Path.GetTempPath(), available ?? RoomToSpare);
+        // The two calls differ in one thing: whether the probe argument is present. Omitting it is
+        // what the entry point does, and writing it out that way rather than passing a null is what
+        // makes the default visible here as the thing under test.
+        int exit = available is null
+            ? Program.Run(args, stdout, stderr, directory)
+            : Program.Run(args, stdout, stderr, directory, available);
 
         return new ToolRun(exit, Normalise(stdout.ToString()), Normalise(stderr.ToString()));
     }

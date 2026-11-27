@@ -172,10 +172,13 @@ that directory. Three things bound it:
   reads green because of the machine, and `update` records no floor on its say-so; it refuses
   before the write rather than after, because a manifest rewrite that fails after truncating the
   file is the one irreversible thing this tool can do to the tree.
-* It is **injected, not read, by the suite.** `Program.Run` takes the probe, `tools/test-gate.Tests`
-  always supplies a fixed one, and `DeterminismTests` holds the whole class to it. A suite whose
-  verdict moved with the free space of the box running it would be this defect wearing the gate's
-  own clothes.
+* It is **injected, not read, by the suite.** `Program.Run` takes the probe and
+  `tools/test-gate.Tests` supplies a fixed one everywhere a verdict is under test, with
+  `DeterminismTests` holding the class to it — a suite whose verdict moved with the free space of
+  the box running it would be this defect wearing the gate's own clothes. Three tests do read the
+  real volume, because the probe and the defaulting to it are what no injection can cover: they
+  assert only that a volume resolved and a number came back, with the floor switched off, so a box
+  genuinely short of space still cannot redden them.
 * Replaying an archived results directory on a box that is itself out of space now reddens.
   Correctly — such a box cannot be trusted to have read the archive whole either — and
   `--min-free-mb 0` is how a reader says otherwise, in a line a log keeps.

@@ -103,40 +103,20 @@ internal static class FreeSpace
     }
 
     /// <summary>
-    /// Applies the floor to one volume.
+    /// Mebibytes available on the volume holding <paramref name="path"/>, or
+    /// <see langword="null"/> when it cannot be read. The measurement, taken once.
     /// </summary>
+    /// <remarks>
+    /// <para>Truncating division, so a volume holding 1023.9 MiB against a 1024 MiB floor reads as
+    /// 1023 and fails: neither the floor nor the line reporting it may round a short volume up
+    /// into a passing number.</para>
+    /// <para>Once per invocation, and the same number then answers both questions. Free space is
+    /// ambient — two consecutive probes of one volume differ, measured at 33075 then 33078 MiB on
+    /// the box this was written on — so a caller that probed again for the verdict line could
+    /// print a number the floor was never applied to, or pass a volume the floor never saw.</para>
+    /// </remarks>
     /// <param name="path">The path whose volume is measured.</param>
-    /// <param name="display">How that path is named in the finding — repo-relative.</param>
-    /// <param name="floorMebibytes">The floor; <c>0</c> passes everything.</param>
     /// <param name="available">The probe, so the suite can drive a volume it does not have.</param>
-    /// <returns>The <c>TRN012</c> finding, or null when the volume is above the floor or unreadable.</returns>
-    /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
-    internal static string? Finding(string path, string display, long floorMebibytes, Func<string, long?> available)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        ArgumentNullException.ThrowIfNull(display);
-        ArgumentNullException.ThrowIfNull(available);
-
-        if (floorMebibytes <= 0)
-        {
-            return null;
-        }
-
-        long? bytes = available(path);
-        if (bytes is null)
-        {
-            return null;
-        }
-
-        // Truncating division, so a volume holding 1023.9 MiB against a 1024 MiB floor reads as
-        // 1023 and fails. The finding must never round a short volume up into a passing number.
-        long mebibytes = bytes.Value / BytesPerMebibyte;
-        return mebibytes < floorMebibytes ? Message.OutOfSpace(display, mebibytes, floorMebibytes) : null;
-    }
-
-    /// <summary>Mebibytes available, for the line <c>space</c> prints when it passes.</summary>
-    /// <param name="path">The path whose volume is measured.</param>
-    /// <param name="available">The probe.</param>
     /// <returns>Mebibytes available, or null when the volume cannot be read.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static long? Mebibytes(string path, Func<string, long?> available)
@@ -145,5 +125,32 @@ internal static class FreeSpace
         ArgumentNullException.ThrowIfNull(available);
 
         return available(path) / BytesPerMebibyte;
+    }
+
+    /// <summary>
+    /// Applies the floor to one measurement.
+    /// </summary>
+    /// <remarks>
+    /// Takes the number rather than the probe, so that the finding and the line <c>space</c> prints
+    /// when it passes are about one reading of one volume. <c>0</c> switches the floor off, not the
+    /// measurement: <c>space --min-free-mb 0</c> still reports what it read, and says so.
+    /// </remarks>
+    /// <param name="display">How the measured path is named in the finding — repo-relative.</param>
+    /// <param name="mebibytes">What <see cref="Mebibytes"/> read, or null when it read nothing.</param>
+    /// <param name="floorMebibytes">The floor; <c>0</c> passes everything.</param>
+    /// <returns>The <c>TRN012</c> finding, or null when the volume is above the floor or unreadable.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="display"/> is null.</exception>
+    internal static string? Finding(string display, long? mebibytes, long floorMebibytes)
+    {
+        ArgumentNullException.ThrowIfNull(display);
+
+        if (floorMebibytes <= 0 || mebibytes is null)
+        {
+            return null;
+        }
+
+        return mebibytes.Value < floorMebibytes
+            ? Message.OutOfSpace(display, mebibytes.Value, floorMebibytes)
+            : null;
     }
 }

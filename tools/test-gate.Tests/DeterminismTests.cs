@@ -28,9 +28,12 @@ namespace TestGate.Tests;
 /// <para><strong>There is exactly one input that is a property of the machine</strong>, and the
 /// title above is written as a rule so that it stays exactly one: free space on the volume holding
 /// the results directory (<c>TRN012</c>, RE-1150). It is injected through <c>Program.Run</c> rather
-/// than read, so no test in this project touches a real volume, and it is one-directional — it can
-/// only add a finding. The last two tests here hold its messages to the same culture rule as every
-/// other, because a number that came from outside the run is still a number this tool formats.</para>
+/// than read, so no test whose verdict could move with it touches a real volume, and it is
+/// one-directional — it can only add a finding. Three tests in <c>FreeSpaceTests</c> do read this
+/// box, deliberately: the probe and the wiring to it are the one thing no injection can cover, and
+/// each of the three asserts only that a volume resolved at all, with the floor switched off. The
+/// last two tests here hold the messages to the same culture rule as every other, because a number
+/// that came from outside the run is still a number this tool formats.</para>
 /// </remarks>
 public class DeterminismTests
 {

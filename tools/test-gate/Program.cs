@@ -143,8 +143,11 @@ internal static class Program
 
         // The precondition, before anything is read or written. A full volume explains every code
         // below it, so it is met first — the same reason an abort is reported before the short
-        // count it causes.
-        string? outOfSpace = FreeSpace.Finding(resultsDirectory, display, options.FloorMebibytes, available);
+        // count it causes. The volume is read once and both sentences below are about that one
+        // reading: free space moves between two consecutive probes, and the one tool here whose
+        // whole product is not printing untrue sentences must not report a number it never checked.
+        long? freeMebibytes = FreeSpace.Mebibytes(resultsDirectory, available);
+        string? outOfSpace = FreeSpace.Finding(display, freeMebibytes, options.FloorMebibytes);
 
         if (options.Command is "space")
         {
@@ -154,8 +157,7 @@ internal static class Program
                 return ExitFindings;
             }
 
-            stdout.WriteLine(Message.SpaceVerdict(
-                display, FreeSpace.Mebibytes(resultsDirectory, available), options.FloorMebibytes));
+            stdout.WriteLine(Message.SpaceVerdict(display, freeMebibytes, options.FloorMebibytes));
             return ExitSuccess;
         }
 
@@ -372,7 +374,7 @@ internal static class Program
                     repoRoot = value;
                     break;
 
-                default:
+                case "--min-free-mb":
                     // NumberStyles.None, so a sign, a separator or surrounding space is a usage
                     // error rather than a floor nobody meant. Invariant for the same reason every
                     // count in a finding is: the verdict may not move with the machine's culture.
@@ -388,6 +390,15 @@ internal static class Program
                     }
 
                     break;
+
+                default:
+                    // Unreachable: the guard above admits exactly the three options named here.
+                    // Named rather than left as the fall-through, because otherwise this switch and
+                    // that guard are two lists that must agree — a fourth option added to one and
+                    // not the other would be parsed as a mebibyte floor and refused under a name
+                    // the caller never typed. A broken tool says so; it does not misread an option.
+                    throw new InvalidOperationException(
+                        "option '" + option + "' is accepted but not parsed");
             }
         }
 

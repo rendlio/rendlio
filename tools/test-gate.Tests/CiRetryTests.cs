@@ -82,10 +82,12 @@ public sealed partial class CiRetryTests
     [InlineData(false, "TRN008", "TRN003")]
     [InlineData(false, "TRN003", "TRN001")]
     [InlineData(false, "TRN004", "TRN011")]
-    // A crash on a full volume (RE-1150). The crash code is there and the shape is exactly the one
-    // the retry exists for — and the retry is still wrong, because it writes a second whole run's
-    // results to the volume that just reported it has no room for the first. The one case where
-    // asking again is not merely useless but the wrong direction.
+    // A full volume (RE-1150) — the one code here that is a fact about the BOX rather than the
+    // tree, and it blocks in every shape. Alone there is nothing to re-run for; alongside a crash
+    // code the shape is exactly the one the retry exists for, and the retry is still wrong, because
+    // it writes a second whole run's results to the volume that just reported it has no room for
+    // the first. The one case where asking again is not merely useless but the wrong direction.
+    [InlineData(false, "TRN012")]
     [InlineData(false, "TRN003", "TRN012")]
     [InlineData(false, "TRN012", "TRN005", "TRN006")]
     // Facts about the tree, with no crash to explain them.
@@ -93,7 +95,6 @@ public sealed partial class CiRetryTests
     [InlineData(false, "TRN008")]
     [InlineData(false, "TRN001")]
     [InlineData(false, "TRN009")]
-    [InlineData(false, "TRN012")]
     public void A_run_is_retried_only_when_every_finding_is_one_a_re_run_could_change(
         bool retried,
         params string[] codes)
