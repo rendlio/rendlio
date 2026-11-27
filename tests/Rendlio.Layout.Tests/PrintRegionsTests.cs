@@ -696,6 +696,143 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
+    public void A_whole_column_area_over_a_sheet_with_nothing_on_it_prints_nothing_and_says_so()
+    {
+        // §4.1's whole-axis rule at its one reporting arm (OPEN-48). A column range is met with
+        // FS-01 §3's used range on its rows, and a sheet with no cell has no used range — so the
+        // intersection is empty, the member yields no rectangle, and the sheet takes §4.2's own
+        // zero-page path. No committed fixture reaches this: LAY/print-area-whole-column's two
+        // sheets both hold cells, and a workbook that did not would have no golden to write.
+        //
+        // It is the exact opposite of the rectangle above, which is the point of putting the two
+        // side by side: `$A$1:$F$40` over the same empty sheet prints forty blank rows, because
+        // those rows are what the producer wrote. `$A:$H` over it prints nothing, because they are
+        // not.
+        DefinedName[] names = [WholeColumnArea("Sheet1!$A:$H", first: 1, last: 8)];
+
+        ReportBuilder builder = LayoutReport.Builder();
+        SheetPrintRegions regions = Run(Of([], name: "Bare"), builder, names);
+
+        regions.Source.ShouldBe(PrintRegionSource.PrintArea);
+        regions.Areas.ShouldBeEmpty();
+        regions.Printed.ShouldBeFalse();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+
+        // W3021, once, at the sheet — the state it already describes, reached because the sheet has
+        // no cells for the filled-in axis to meet rather than none §4.2 counts as significant.
+        ReportWarning warning = report.Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Sheet 'Bare' has no printable content; skipped");
+        warning.Location.ShouldBe(ReportLocation.ForSheet("Bare"));
+
+        // And the occurrence, which is FS-00 §3 R2's: the file declared a printable area and the
+        // page got none of it, so the deviation is recorded where it was decided. `approximated`
+        // rather than `rendered`, at the SHEET rather than at a rectangle there is none of, with the
+        // detail naming the row that owns the rule.
+        FeatureEntry entry = report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldBe([ReportLocation.ForSheet("Bare")]);
+        entry.Detail.ShouldBe(PrintRegions.WholeAxisEmptyDetail);
+        PrintRegions.WholeAxisEmptyDetail.ShouldContain("OPEN-48", Case.Sensitive);
+
+        // §4.2 was not reached, so its own entry is absent: the sheet printed nothing under §4.1's
+        // rule and not because a used-range trim came back empty.
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered).ShouldBeNull();
+        report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Every_member_of_a_union_that_intersects_away_is_recorded_and_the_sheet_warns_once()
+    {
+        // The count is per member and the warning is per sheet, which is the pair a single-member
+        // case cannot separate: a warning raised inside the loop would be three here, and an
+        // occurrence raised outside it would be one.
+        DefinedName name = WholeColumnArea("Sheet1!$A:$A,Sheet1!$B:$B,Sheet1!$C:$C", first: 1, last: 1) with
+        {
+            Areas =
+            [
+                new NameArea("Sheet1", NameAreaKind.ColumnRange, Range("A1", "A1048576")),
+                new NameArea("Sheet1", NameAreaKind.ColumnRange, Range("B1", "B1048576")),
+                new NameArea("Sheet1", NameAreaKind.RowRange, Range("A3", "XFD9")),
+            ],
+        };
+
+        ReportBuilder builder = LayoutReport.Builder();
+        Run(Of([], name: "Bare"), builder, [name]).Printed.ShouldBeFalse();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated)!.Count.ShouldBe(3);
+        report.Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void A_surviving_member_keeps_the_sheet_printing_and_the_empty_one_still_records()
+    {
+        // The mixed union, which is the only shape that separates "this member printed nothing" from
+        // "this sheet printed nothing". A rectangle is never met with the used range, so it survives
+        // on a sheet where every whole-column member dies — and then W3021 must NOT be raised, while
+        // the dead member's occurrence must still be.
+        var name = new DefinedName(
+            DefinedName.PrintArea,
+            LocalSheetId: 0,
+            "Sheet1!$A:$H,Sheet1!$A$1:$B$2",
+            [
+                new NameArea("Sheet1", NameAreaKind.ColumnRange, Range("A1", "H1048576")),
+                new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "B2")),
+            ]);
+
+        ReportBuilder builder = LayoutReport.Builder();
+        SheetPrintRegions regions = Run(Of([], name: "Bare"), builder, [name]);
+
+        regions.Printed.ShouldBeTrue();
+        regions.Areas.ShouldBe([Range("A1", "B2")]);
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Warnings.ShouldBeEmpty("the sheet prints, so W3021's sentence is false of it");
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated)!.Count.ShouldBe(1);
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations
+            .ShouldBe([ReportLocation.ForCell("Bare", "A1:B2")]);
+    }
+
+    [Theory]
+    [InlineData(1, 3, "A4:C43")]
+    [InlineData(2, 2, "B4:B43")]
+    [InlineData(20, 26, "T4:Z43")]
+    public void A_column_ranges_own_columns_are_kept_whatever_the_used_range_holds(int first, int last, string expected)
+    {
+        // §4.1's "not trimmed" survives on the axis the reference states, at three positions
+        // relative to the sheet's content: overlapping it, inside it, and entirely past it. The last
+        // row is the one that would fail an implementation intersecting both axes — columns T to Z
+        // hold nothing at all, and the area still prints them.
+        ReportBuilder builder = LayoutReport.Builder();
+        SheetPrintRegions regions = Run(
+            Of([PlainRow(4, TestSheets.Text("B4", "x")), PlainRow(43, TestSheets.Text("C43", "x"))]),
+            builder,
+            [WholeColumnArea("Sheet1!$A:$Z", first, last)]);
+
+        regions.Areas.ShouldHaveSingleItem().ShouldBe(Range(expected.Split(':')[0], expected.Split(':')[1]));
+
+        // The rows are the used range's on every row of the theory, top corner included — the
+        // sheet's cells begin at row 4 and the reference began at row 1.
+        regions.Areas[0].From.Row1.ShouldBe(4);
+        regions.Areas[0].To.Row1.ShouldBe(43);
+        LayoutReport.Seal(builder).Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>A sheet-scoped <c>_xlnm.Print_Area</c> of one whole-column member, as FS-01 §4.6 resolves it.</summary>
+    private static DefinedName WholeColumnArea(string text, int first, int last) => new(
+        DefinedName.PrintArea,
+        LocalSheetId: 0,
+        text,
+        [
+            new NameArea(
+                "Sheet1",
+                NameAreaKind.ColumnRange,
+                new CellRange(new CellRef(1, first), new CellRef(CellRef.MaxRow, last))),
+        ]);
+
+    [Fact]
     public void A_one_cell_rectangle_is_reported_as_a_single_reference()
     {
         // FS-09 §2's `ref`: `B7` for one cell, `A1:C30` otherwise. Nothing else on this class reads
@@ -816,16 +953,22 @@ public sealed class PrintRegionsTests
 
         foreach (string fixture in LayoutFixtures.All)
         {
-            SheetPrintRegions regions = PrintRegions.For(
-                LayoutFixtures.Worksheet(fixture),
-                LayoutFixtures.DefinedNames(fixture),
-                LayoutFixtures.Styles(),
-                NoConditionalFormatFacets.Instance,
-                report);
+            // Every sheet of every fixture, because LAY/print-area-whole-column declares two and its
+            // second one is the §4.1 arm the first cannot reach — a row range, whose columns are the
+            // ones the used range decides.
+            foreach (Sheet sheet in LayoutFixtures.Worksheets(fixture))
+            {
+                SheetPrintRegions regions = PrintRegions.For(
+                    sheet,
+                    LayoutFixtures.DefinedNames(fixture),
+                    LayoutFixtures.Styles(),
+                    NoConditionalFormatFacets.Instance,
+                    report);
 
-            decided.Add($"{fixture} {regions.Source} " + string.Join(
-                ",",
-                regions.Areas.Select(static area => area.From.ToA1() + ":" + area.To.ToA1())));
+                decided.Add($"{fixture} {sheet.Name} {regions.Source} " + string.Join(
+                    ",",
+                    regions.Areas.Select(static area => area.From.ToA1() + ":" + area.To.ToA1())));
+            }
         }
 
         DefinedName[] broken =

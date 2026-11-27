@@ -85,22 +85,28 @@ public sealed class LayoutFixtureRegeneration
         List<string> seen = [];
         foreach (string fixture in LayoutFixtures.All)
         {
-            Sheet sheet = LayoutFixtures.Worksheet(fixture);
-            foreach (Row row in sheet.Rows)
+            foreach (Sheet sheet in LayoutFixtures.Worksheets(fixture))
             {
-                foreach (Cell cell in row.Cells)
+                foreach (Row row in sheet.Rows)
                 {
-                    string a1 = cell.Ref.ToA1();
-                    TestSheets.Ref(a1).ShouldBe(cell.Ref, a1);
-                    seen.Add(a1);
+                    foreach (Cell cell in row.Cells)
+                    {
+                        string a1 = cell.Ref.ToA1();
+                        TestSheets.Ref(a1).ShouldBe(cell.Ref, a1);
+                        seen.Add(a1);
+                    }
                 }
             }
         }
 
         // The sweep is only worth having if it swept something, and a fixture whose cells all
         // vanished would otherwise pass it in silence.
-        seen.Count.ShouldBe(20);
+        seen.Count.ShouldBe(28);
         seen.ShouldContain("K3");
         seen.ShouldContain("E6");
+
+        // The two-digit row of LAY/print-area-whole-column: bijective base-26 is the half the
+        // round-trip exercises on a column letter, and a row number past nine is the other half.
+        seen.ShouldContain("B43");
     }
 }

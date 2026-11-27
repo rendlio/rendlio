@@ -61,8 +61,21 @@ internal static class LayoutFixtures
     /// </summary>
     internal const string UsedRangeCf = "LAY/used-range-cf";
 
+    /// <summary>
+    /// FS-03 §4.1's whole-axis rule (OPEN-48) — a whole-column and a whole-row print area, each met
+    /// with FS-01 §3's used range on the axis its reference left unstated and neither trimmed on the
+    /// axis it states.
+    /// </summary>
+    internal const string PrintAreaWholeColumn = "LAY/print-area-whole-column";
+
     /// <summary>The one sheet of <see cref="PrintAreaMulti"/>.</summary>
     internal const string PrintAreaSheetName = "Areas";
+
+    /// <summary><see cref="PrintAreaWholeColumn"/>'s first sheet: the column-range arm.</summary>
+    internal const string WholeColumnSheetName = "Columns";
+
+    /// <summary><see cref="PrintAreaWholeColumn"/>'s second sheet: the row-range arm.</summary>
+    internal const string WholeRowSheetName = "Rows";
 
     /// <summary>The one sheet of <see cref="UsedRangeTrim"/>.</summary>
     internal const string UsedRangeSheetName = "Used";
@@ -81,6 +94,28 @@ internal static class LayoutFixtures
     /// This one can.
     /// </remarks>
     internal const string PrintAreaText = "Areas!$H$1:$M$40,Areas!$A$1:$F$40";
+
+    /// <summary>
+    /// <see cref="PrintAreaWholeColumn"/>'s <c>_xlnm.Print_Area</c> on <see cref="WholeColumnSheetName"/>
+    /// — eight whole columns, as the workbook writes it.
+    /// </summary>
+    /// <remarks>
+    /// Eight columns and not three: the sheet's cells occupy <c>B</c> to <c>D</c>, so <c>A</c> and
+    /// <c>E</c>–<c>H</c> are inside the area and outside the used range. §4.1 does not trim the axis
+    /// the reference states, so all eight print — and an implementation that intersected both axes
+    /// would lose five columns here rather than pass unnoticed.
+    /// </remarks>
+    internal const string WholeColumnAreaText = WholeColumnSheetName + "!$A:$H";
+
+    /// <summary>
+    /// <see cref="PrintAreaWholeColumn"/>'s <c>_xlnm.Print_Area</c> on <see cref="WholeRowSheetName"/>
+    /// — seven whole rows, the transposed arm.
+    /// </summary>
+    /// <remarks>
+    /// The sheet's cells occupy rows 5 and 6, so rows 3, 4 and 7–9 are inside the area and outside the
+    /// used range, and print for the same reason the empty columns above do.
+    /// </remarks>
+    internal const string WholeRowAreaText = WholeRowSheetName + "!$3:$9";
 
     /// <summary>The <c>cellXfs</c> entry whose only non-default property is its font (§4.2(b)).</summary>
     internal const int FontOnlyXf = 1;
@@ -290,7 +325,8 @@ internal static class LayoutFixtures
     ];
 
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
-    internal static IReadOnlyList<string> All => [PrintAreaMulti, UsedRangeCf, UsedRangeTrim];
+    internal static IReadOnlyList<string> All =>
+        [PrintAreaMulti, PrintAreaWholeColumn, UsedRangeCf, UsedRangeTrim];
 
     /// <summary>
     /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>C4:G10</c>.
@@ -313,6 +349,40 @@ internal static class LayoutFixtures
     [
         new(new CellRef(Row1: 1, Col1: 8), new CellRef(Row1: 40, Col1: 13)),
         new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 40, Col1: 6)),
+    ];
+
+    /// <summary>
+    /// §4.1's answer for <see cref="PrintAreaWholeColumn"/>'s column-range sheet: <c>A4:H43</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Both corners of the clipped axis move.</b> The sheet's cells span rows 4 to 43, so the rows
+    /// <c>$A:$H</c> never named are met at the top as well as at the bottom — an implementation that
+    /// cut only the bottom would answer <c>A1:H43</c> and pay a page for three empty rows. The
+    /// columns are the reference's own and are not trimmed, which is the other half: the cells stop
+    /// at <c>D</c> and the area still runs to <c>H</c>.
+    /// </remarks>
+    internal static CellRange WholeColumnExpected { get; } =
+        new(new CellRef(Row1: 4, Col1: 1), new CellRef(Row1: 43, Col1: 8));
+
+    /// <summary>
+    /// §4.1's answer for <see cref="PrintAreaWholeColumn"/>'s row-range sheet: <c>C3:F9</c>.
+    /// </summary>
+    /// <remarks>
+    /// The same rule transposed. The cells span columns C to F, so the columns <c>$3:$9</c> never
+    /// named are met on both sides; rows 3 to 9 are the reference's own and stand whether or not a
+    /// cell sits on them, which is why rows 3, 4 and 7–9 are empty here.
+    /// </remarks>
+    internal static CellRange WholeRowExpected { get; } =
+        new(new CellRef(Row1: 3, Col1: 3), new CellRef(Row1: 9, Col1: 6));
+
+    /// <summary>
+    /// FS-01 §3's used range of <see cref="PrintAreaWholeColumn"/>'s two sheets, in sheet order —
+    /// what the clip above is taken against, and deliberately smaller than either area on both axes.
+    /// </summary>
+    internal static IReadOnlyList<CellRange> WholeAxisUsedRanges { get; } =
+    [
+        new(new CellRef(Row1: 4, Col1: 2), new CellRef(Row1: 43, Col1: 4)),
+        new(new CellRef(Row1: 5, Col1: 3), new CellRef(Row1: 6, Col1: 6)),
     ];
 
     /// <summary>
@@ -344,11 +414,23 @@ internal static class LayoutFixtures
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The sheet, as FS-01 would build it from this fixture's <c>input.xlsx</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
-    internal static Sheet Worksheet(string fixture) => fixture switch
+    internal static Sheet Worksheet(string fixture) => Worksheets(fixture).Count == 1
+        ? Worksheets(fixture)[0]
+        : throw new ArgumentOutOfRangeException(
+            nameof(fixture),
+            fixture,
+            "This LAY fixture declares more than one sheet; ask Worksheets for them.");
+
+    /// <summary>The sheets a fixture declares, in workbook order.</summary>
+    /// <param name="fixture">One of <see cref="All"/>.</param>
+    /// <returns>The sheets, as FS-01 would build them from this fixture's <c>input.xlsx</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
+    internal static IReadOnlyList<Sheet> Worksheets(string fixture) => fixture switch
     {
-        PrintAreaMulti => PrintAreaWorksheet(),
-        UsedRangeTrim => UsedRangeWorksheet(),
-        UsedRangeCf => CfUsedWorksheet(),
+        PrintAreaMulti => [PrintAreaWorksheet()],
+        PrintAreaWholeColumn => [WholeColumnWorksheet(), WholeRowWorksheet()],
+        UsedRangeTrim => [UsedRangeWorksheet()],
+        UsedRangeCf => [CfUsedWorksheet()],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
 
@@ -369,6 +451,32 @@ internal static class LayoutFixtures
                     new NameArea(PrintAreaSheetName, NameAreaKind.Rectangle, PrintAreaMultiExpected[1]),
                 ]),
         ],
+        PrintAreaWholeColumn =>
+        [
+            // Each sheet carries its own name, scoped by @localSheetId — which is also what makes
+            // the pair one workbook rather than two: §4.1 selects by that attribute, so the row-range
+            // sheet cannot be answered by the column-range sheet's name however the clip is written.
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                WholeColumnAreaText,
+                [
+                    new NameArea(
+                        WholeColumnSheetName,
+                        NameAreaKind.ColumnRange,
+                        new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, 8))),
+                ]),
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 1,
+                WholeRowAreaText,
+                [
+                    new NameArea(
+                        WholeRowSheetName,
+                        NameAreaKind.RowRange,
+                        new CellRange(new CellRef(3, 1), new CellRef(9, CellRef.MaxColumn))),
+                ]),
+        ],
         UsedRangeTrim => [],
         UsedRangeCf => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
@@ -387,7 +495,7 @@ internal static class LayoutFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static StyleTable Styles(string fixture) => fixture switch
     {
-        PrintAreaMulti or UsedRangeTrim => Styles(),
+        PrintAreaMulti or PrintAreaWholeColumn or UsedRangeTrim => Styles(),
         UsedRangeCf => Table([.. Dxfs.Select(static entry => entry.Record)]),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
@@ -398,14 +506,24 @@ internal static class LayoutFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static byte[] Workbook(string fixture)
     {
-        Sheet sheet = Worksheet(fixture);
-        return ZipBuilder.BuildStored(
-            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
+        IReadOnlyList<Sheet> sheets = Worksheets(fixture);
+        List<ZipEntrySpec> entries =
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets.Count)),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
-            ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheet, DefinedNames(fixture))),
-            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", WorksheetPart(sheet)),
-            ZipEntrySpec.Text("xl/styles.xml", StylesPart(fixture)));
+            ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheets, DefinedNames(fixture))),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(sheets.Count)),
+        ];
+
+        for (int at = 0; at < sheets.Count; at++)
+        {
+            entries.Add(ZipEntrySpec.Text(
+                string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{at + 1}.xml"),
+                WorksheetPart(sheets[at])));
+        }
+
+        entries.Add(ZipEntrySpec.Text("xl/styles.xml", StylesPart(fixture)));
+        return ZipBuilder.BuildStored([.. entries]);
     }
 
     private static StyleTable Table(IReadOnlyList<DxfRecord> differentialFormats) => new(
@@ -438,6 +556,79 @@ internal static class LayoutFixtures
         [
             PlainRow(1, TestSheets.Text("A1", "Left block"), TestSheets.Text("H1", "Right block")),
             PlainRow(2, Number("B2", 7)),
+        ],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        Print: null,
+        Detections: SheetDetections.None);
+
+    /// <summary>
+    /// <see cref="PrintAreaWholeColumn"/>'s column-range sheet: forty used rows, three used columns,
+    /// and an eight-column whole-column print area over both.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Nothing is on row 1, 2 or 3, on purpose.</b> The rows a <c>$A:$H</c> reference never named
+    /// run from 1, so a clip that met only the bottom of the used range would answer <c>A1:H43</c>
+    /// and this sheet is where the difference shows: three empty rows at the top of the first page.
+    /// </para>
+    /// <para>
+    /// <b>And nothing is in A, or in E through H.</b> Those five columns are the reference's own
+    /// words, so §4.1 does not trim them — the area is eight columns wide over three used ones, and
+    /// an implementation that intersected the stated axis too would answer <c>B4:D43</c>.
+    /// </para>
+    /// <para>
+    /// <b>Row 43 is the fortieth used row and carries a cell of its own.</b> Without it the used
+    /// range would end at whatever the last populated row happened to be, and the fixture would be
+    /// asserting a number nothing in the workbook states.
+    /// </para>
+    /// </remarks>
+    private static Sheet WholeColumnWorksheet() => new(
+        Index: 0,
+        SheetId: 1,
+        Name: WholeColumnSheetName,
+        Kind: SheetKind.Worksheet,
+        Visibility: SheetVisibility.Visible,
+        RightToLeft: false,
+        Format: SheetFormat.Unspecified,
+        Columns: [],
+        Rows:
+        [
+            PlainRow(4, TestSheets.Text("B4", "First used row"), Number("D4", 1)),
+            PlainRow(20, TestSheets.Text("C20", "Middle")),
+            PlainRow(43, TestSheets.Text("B43", "Last used row"), Number("D43", 2)),
+        ],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        Print: null,
+        Detections: SheetDetections.None);
+
+    /// <summary>
+    /// <see cref="PrintAreaWholeColumn"/>'s row-range sheet: the same rule transposed, so that a
+    /// clip written for one axis alone cannot satisfy the fixture.
+    /// </summary>
+    /// <remarks>
+    /// Cells in columns C to F and in rows 5 and 6 only. The area states rows 3 to 9 and no columns,
+    /// so the rows stand as written — rows 3, 4 and 7 to 9 print empty — and the columns are met with
+    /// the used range: A and B fall away, and so does everything past F.
+    /// </remarks>
+    private static Sheet WholeRowWorksheet() => new(
+        Index: 1,
+        SheetId: 2,
+        Name: WholeRowSheetName,
+        Kind: SheetKind.Worksheet,
+        Visibility: SheetVisibility.Visible,
+        RightToLeft: false,
+        Format: SheetFormat.Unspecified,
+        Columns: [],
+        Rows:
+        [
+            PlainRow(5, TestSheets.Text("C5", "Row band"), Number("F5", 7)),
+            PlainRow(6, TestSheets.Text("D6", "Second")),
         ],
         Merges: [],
         Hyperlinks: [],
@@ -594,7 +785,7 @@ internal static class LayoutFixtures
         IconSet: null,
         TwinId: null);
 
-    private static string ContentTypes()
+    private static string ContentTypes(int sheets)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
@@ -602,14 +793,23 @@ internal static class LayoutFixtures
         xml.Append(
             """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
         xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
-        foreach ((string part, string type) in ((string, string)[])
-            [("/xl/workbook.xml", WorkbookType),
-             ("/xl/worksheets/sheet1.xml", WorksheetType),
-             ("/xl/styles.xml", StylesType)])
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<Override PartName="/xl/workbook.xml" ContentType="{WorkbookType}"/>""");
+
+        // One per worksheet, in sheet order. A one-sheet package therefore writes exactly the three
+        // Override elements it always did, in the order it always did, which is what keeps the three
+        // fixtures that predate the second sheet byte-identical.
+        for (int at = 1; at <= sheets; at++)
         {
-            xml.Append(CultureInfo.InvariantCulture, $"""<Override PartName="{part}" ContentType="{type}"/>""");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Override PartName="/xl/worksheets/sheet{at}.xml" ContentType="{WorksheetType}"/>""");
         }
 
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<Override PartName="/xl/styles.xml" ContentType="{StylesType}"/>""");
         xml.Append("</Types>");
         return xml.ToString();
     }
@@ -617,17 +817,46 @@ internal static class LayoutFixtures
     private static string PackageRels() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
 
-    private static string WorkbookRels() =>
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{Relationships}/styles" Target="styles.xml"/></Relationships>""";
+    /// <summary>
+    /// The workbook part's relationships: one per worksheet in sheet order, then the style table.
+    /// </summary>
+    /// <remarks>
+    /// The ids are positional — <c>rId1</c> is the first sheet and the styles relationship is
+    /// <c>rId(n+1)</c> — which is what <see cref="WorkbookPart"/>'s <c>@r:id</c> attributes name.
+    /// </remarks>
+    private static string WorkbookRels(int sheets)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Relationships xmlns="{PackageRelationships}">""");
+        for (int at = 1; at <= sheets; at++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Relationship Id="rId{at}" Type="{Relationships}/worksheet" Target="worksheets/sheet{at}.xml"/>""");
+        }
 
-    private static string WorkbookPart(Sheet sheet, IReadOnlyList<DefinedName> names)
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<Relationship Id="rId{sheets + 1}" Type="{Relationships}/styles" Target="styles.xml"/>""");
+        xml.Append("</Relationships>");
+        return xml.ToString();
+    }
+
+    private static string WorkbookPart(IReadOnlyList<Sheet> sheets, IReadOnlyList<DefinedName> names)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append(CultureInfo.InvariantCulture, $"""<workbook xmlns="{Main}" xmlns:r="{Relationships}">""");
-        xml.Append(
-            CultureInfo.InvariantCulture,
-            $"""<sheets><sheet name="{Escape(sheet.Name)}" sheetId="1" r:id="rId1"/></sheets>""");
+        xml.Append("<sheets>");
+        for (int at = 0; at < sheets.Count; at++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<sheet name="{Escape(sheets[at].Name)}" sheetId="{at + 1}" r:id="rId{at + 1}"/>""");
+        }
+
+        xml.Append("</sheets>");
 
         // CT_Workbook's sequence puts definedNames after sheets; a name written before them is a
         // package Excel repairs rather than opens.

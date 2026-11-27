@@ -728,7 +728,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// set that was measured and came back empty; here it is a set measured over a document read
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, and the measurement is why this row is not closed.</strong>
-    /// Of 190 workbooks under <c>spec/fixtures/</c>, 182 open as packages and <strong>eight</strong>
+    /// Of 191 workbooks under <c>spec/fixtures/</c>, 183 open as packages and <strong>eight</strong>
     /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). All eight carry an
     /// <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a
     /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in

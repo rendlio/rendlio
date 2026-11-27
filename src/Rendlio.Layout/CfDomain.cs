@@ -18,16 +18,12 @@ namespace Rendlio.Layout;
 /// of that column's slice of the extent rather than 1 048 576 cells. FS-03 §4.2's *trimmed* range is
 /// a different set — its clause (d) counts a cell as significant when an evaluated CF rule formats
 /// it, so a statistics domain defined against it would be defined in terms of its own output. §4
-/// cites neither by name; FS-01 §3's is the one that is a function of the input alone.</para>
-/// <para><b>Derived from the rows' ends, not from every cell.</b> FS-01 §4.1 makes each row's cells
-/// sparse and <em>ascending by column</em> — the reader normalises a file that states them otherwise
-/// (FS-01 §3) — and a cell's row is the <c>row</c> element that contains it (FS-01 OPEN-23 (c)). So
-/// a row's leftmost and rightmost cells are its first and last, and the extent is the min and max of
-/// those over the rows that hold one: the same rectangle the reader's own <c>Extend</c> grows a cell
-/// at a time, reached in a pass over the <em>rows</em> and without reading a value. The rows' own
-/// order is not relied on here — every corner is a min or a max — though the bounded walk in
-/// <see cref="CfRangeStatistics.Compute"/> does rely on it, as §3's per-cell lookup already
-/// does.</para>
+/// cites neither by name; FS-01 §3's is the one that is a function of the input alone. It is derived
+/// by <see cref="SheetExtent"/>, which FS-03 §4.1 clips a whole-column print area to for the same
+/// reason (<b>OPEN-48</b>) — one rectangle, one derivation, so the two clips cannot drift.</para>
+/// <para>The rows' own order is not relied on by that derivation — every corner is a min or a max —
+/// though the bounded walk in <see cref="CfRangeStatistics.Compute"/> does rely on it, as §3's
+/// per-cell lookup already does.</para>
 /// <para><b>A domain size costs no cached value.</b> §8 caps "cells in one rule's statistics
 /// domain", and <see cref="CellsFor"/> answers that from the rule's ranges and the used range alone.
 /// The cap is therefore measurable <em>before</em> the walk it exists to prevent — which it would
@@ -47,7 +43,7 @@ internal sealed class CfDomain
         ArgumentNullException.ThrowIfNull(sheet);
 
         _sheet = sheet;
-        _usedRange = new Lazy<CellRange?>(() => UsedRangeOf(sheet));
+        _usedRange = new Lazy<CellRange?>(() => SheetExtent.Of(sheet));
     }
 
     /// <summary>
@@ -84,50 +80,6 @@ internal sealed class CfDomain
     /// <exception cref="ArgumentNullException"><paramref name="ranges"/> is null.</exception>
     internal CfRangeStatistics StatisticsFor(IReadOnlyList<CellRange> ranges) =>
         CfRangeStatistics.Compute(_sheet, ranges, CellsFor(ranges));
-
-    /// <summary>FS-01 §3's used range: the bounding box over the sheet's cells.</summary>
-    private static CellRange? UsedRangeOf(Sheet sheet)
-    {
-        bool any = false;
-        int top = 0;
-        int bottom = 0;
-        int left = 0;
-        int right = 0;
-
-        IReadOnlyList<Row> rows = sheet.Rows;
-        for (int at = 0; at < rows.Count; at++)
-        {
-            Row row = rows[at];
-            IReadOnlyList<Cell> cells = row.Cells;
-            if (cells.Count == 0)
-            {
-                // A `row` element carrying only a height or a style extends nothing: FS-01 §3 grows
-                // the extent per accepted *cell*, so an empty row between two populated ones is
-                // inside the used range and an empty row past the last one is not.
-                continue;
-            }
-
-            int first = cells[0].Ref.Col1;
-            int last = cells[cells.Count - 1].Ref.Col1;
-
-            if (any)
-            {
-                top = Math.Min(top, row.Index1);
-                bottom = Math.Max(bottom, row.Index1);
-                left = Math.Min(left, first);
-                right = Math.Max(right, last);
-            }
-            else
-            {
-                top = bottom = row.Index1;
-                left = first;
-                right = last;
-                any = true;
-            }
-        }
-
-        return any ? new CellRange(new CellRef(top, left), new CellRef(bottom, right)) : null;
-    }
 
     /// <summary>
     /// How many cells the union of <paramref name="ranges"/> covers inside <paramref name="used"/>.

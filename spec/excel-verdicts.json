@@ -466,6 +466,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/print-area-whole-column/input.xlsx",
+      "sha256": "174a9100579d68878c96651dc33d5e32a2c4e6691cd850beb038e2d88232d0c9",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/print-area-whole-column/README.md §\"Excel verdict\" — two ordinary worksheets of five and three cells, and two sheet-scoped `_xlnm.Print_Area` entries in CT_Workbook's own sequence position (definedNames after sheets), one written as $-anchored whole columns (`Columns!$A:$H`) and one as $-anchored whole rows (`Rows!$3:$9`) — the shape Excel itself writes when a user selects whole columns or rows as a print area. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what makes the fixture's subject a pair of names a spreadsheet could really contain. The RECTANGLES the fixture expects come from FS-03 §4.1 and not from Excel, and neither sheet's page count has been through the FS-13 §2 rig: FS-03 OPEN-48 carries the one measurement there is (the Vertex42 Milestone template, 3 pages) and the discovery task for these two arms.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/rotation-45/input.xlsx",
       "sha256": "e01991a2f03e3592502a5b5d012b724ebb8c25e40a5e708ac0c68fa5b0de636a",
       "verdict": "opens",

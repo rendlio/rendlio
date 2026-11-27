@@ -61,11 +61,16 @@ public sealed class GridExplosionFixtureTests
 
         JsonObject parameters = gen["parameters"]!.AsObject();
         parameters.Select(static pair => pair.Key).Order(StringComparer.Ordinal)
-            .ShouldBe(["areaColumns", "areaCount", "areaRows", "defaultRowHeightPt", "printArea", "zeroHeight"]);
+            .ShouldBe(
+            [
+                "areaColumns", "areaCount", "areaRows", "defaultRowHeightPt", "lastUsedRow",
+                "printArea", "zeroHeight",
+            ]);
         parameters["printArea"]!.GetValue<string>().ShouldBe(GridExplosionFixture.Area);
         parameters["areaCount"]!.GetValue<int>().ShouldBe(GridExplosionFixture.AreaCount);
         parameters["areaRows"]!.GetValue<int>().ShouldBe(GridExplosionFixture.AreaRows);
         parameters["areaColumns"]!.GetValue<int>().ShouldBe(GridExplosionFixture.AreaColumns);
+        parameters["lastUsedRow"]!.GetValue<int>().ShouldBe(GridExplosionFixture.LastUsedRow);
         parameters["zeroHeight"]!.GetValue<bool>().ShouldBeTrue();
         parameters["defaultRowHeightPt"]!.GetValue<double>().ShouldBe(GridExplosionFixture.DefaultRowHeightPt);
 
@@ -96,7 +101,14 @@ public sealed class GridExplosionFixtureTests
 
         Sheet sheet = parse.Workbook.Sheets.ShouldHaveSingleItem();
         sheet.Name.ShouldBe(GridExplosionFixture.SheetName);
-        sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem().Ref.ShouldBe(new CellRef(1, 1));
+
+        // Two cells, at the two ends of column A — the shape RE-1146 made load-bearing. FS-01 §3's
+        // used range is therefore the whole column, which is what leaves FS-03 §4.1's whole-axis clip
+        // nothing to take off a member. On the one-cell sheet this fixture used to carry, every member
+        // would clip to A1:A1 and the union would cost 5 000 grid entries instead of 2.6 billion.
+        sheet.Rows.Select(static row => row.Cells.ShouldHaveSingleItem().Ref)
+            .ShouldBe([new CellRef(1, 1), new CellRef(CellRef.MaxRow, 1)]);
+        SheetExtent.Of(sheet).ShouldBe(MemberRange);
         sheet.Format.ZeroHeight.ShouldBeTrue();
         sheet.Format.DefaultRowHeightPt.ShouldBe(GridExplosionFixture.DefaultRowHeightPt);
 
@@ -135,7 +147,7 @@ public sealed class GridExplosionFixtureTests
         result.Ir.Pages.Count.ShouldBe(1);
         result.PageMaps.ShouldBe([new SheetPageMap(0, GridExplosionFixture.SheetName, Printed: true, PageCount: 1)]);
         LayoutReport.Seal(builder).Feature(Features.F_LAY_RowHidden, FeatureStatus.Rendered)!.Count
-            .ShouldBe(GridExplosionFixture.AreaRows - 1);
+            .ShouldBe(GridExplosionFixture.AreaRows - 2);
 
         (GridExplosionFixture.AreaCount * result.Ir.Pages.Count)
             .ShouldBeLessThanOrEqualTo(ResourceLimits.Defaults.MaxPages);

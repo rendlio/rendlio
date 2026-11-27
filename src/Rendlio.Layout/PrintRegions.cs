@@ -90,6 +90,16 @@ internal static class PrintRegions
         "The sheet's print area could not be read; its used range was printed instead.";
 
     /// <summary>
+    /// The <c>detail</c> beside a <c>F-LAY-print-area</c> <c>approximated</c> occurrence whose
+    /// whole-column or whole-row area met a sheet with no cells (§4.1).
+    /// </summary>
+    internal const string WholeAxisEmptyDetail =
+        "The sheet's print area names whole columns or whole rows, and §4.1 meets the extent the "
+        + "reference left unstated with the sheet's used range (FS-01 §3). This sheet holds no "
+        + "cell, so that intersection is empty and the area printed nothing. FS-03 OPEN-48 owns "
+        + "the rule and names the probe that would close it.";
+
+    /// <summary>
     /// Decides what one sheet prints (§4.1, §4.2, §4.3).
     /// </summary>
     /// <param name="sheet">The sheet, as FS-10's selection handed it over.</param>
@@ -176,12 +186,21 @@ internal static class PrintRegions
         return UsedRange(sheet, styles, facets, report);
     }
 
-    /// <summary>§4.1 — the sheet's own print area, clamped, in the order the name listed.</summary>
+    /// <summary>
+    /// §4.1 — the sheet's own print area, clamped, whole-axis members intersected with FS-01 §3's
+    /// used range, in the order the name listed.
+    /// </summary>
     private static SheetPrintRegions ExplicitAreas(
         Sheet sheet,
         IReadOnlyList<NameArea> declared,
         ReportBuilder report)
     {
+        // Derived at most once and only when a whole-axis member asks: a name of ordinary rectangles
+        // — which is most of them — walks the sheet's rows not at all, and T18's union of 2 500
+        // whole-column members walks them once rather than 2 500 times.
+        CellRange? used = null;
+        bool extentTaken = false;
+
         List<CellRange> areas = new(declared.Count);
         foreach (NameArea area in declared)
         {
@@ -191,9 +210,9 @@ internal static class PrintRegions
             // is here because §4.1 asks this module for it, and because a NameArea can also be
             // constructed by a caller that is not the parser.
             //
-            // Nothing else is done to them: "Explicit print areas are not trimmed", so an area over
-            // empty cells keeps its full extent and pages out blank, and a union that repeats or
-            // overlaps a rectangle keeps both — §4.1 paginates each separately.
+            // Nothing else is done to a *rectangle*: "Explicit print areas are not trimmed", so an
+            // area over empty cells keeps its full extent and pages out blank, and a union that
+            // repeats or overlaps a rectangle keeps both — §4.1 paginates each separately.
             //
             // FS-03 OPEN-21 — NameArea.Sheet is not read. FS-01 §4.6 parses the sheet qualifier and
             // declines to match it ("resolution belongs to the module that consumes the name",
@@ -204,14 +223,98 @@ internal static class PrintRegions
             // than nothing, and is the only arm that needs no rule §4.1 does not state. The row's
             // discovery task is in FS-03's Open-decisions table.
             CellRange clamped = Clamp(area.Range);
-            areas.Add(clamped);
+
+            if (area.Kind is not (NameAreaKind.ColumnRange or NameAreaKind.RowRange))
+            {
+                areas.Add(clamped);
+                report.Add(
+                    Features.F_LAY_PrintArea,
+                    FeatureStatus.Rendered,
+                    ReportLocation.ForCell(sheet.Name, Describe(clamped)));
+                continue;
+            }
+
+            // §4.1's whole-axis rule (FS-03 OPEN-48). `$A:$H` states eight columns and no rows at
+            // all, and FS-01 §4.6 filled the silence with the grid's own height — so those
+            // 1 048 576 rows are the format's and not the workbook's, and meeting them with FS-01
+            // §3's used range removes nothing the file asked for. The *stated* axis is untouched:
+            // §4.1's "not trimmed" governs what the producer wrote, which is why an eight-column
+            // area over two used columns still pages out its eight.
+            if (!extentTaken)
+            {
+                used = SheetExtent.Of(sheet);
+                extentTaken = true;
+            }
+
+            if (WholeAxisIntersection(clamped, area.Kind, used) is not CellRange kept)
+            {
+                // The intersection is empty exactly when the sheet holds no cell at all, so there
+                // is no extent for the filled-in axis to meet. The member yields no rectangle, and
+                // when no member of the union leaves one the sheet takes the zero-page path below.
+                // `approximated` rather than `rendered`: an area the file declared came to nothing,
+                // which is a deviation this rule causes and FS-00 §3 R2 obliges the entry.
+                report.Add(
+                    Features.F_LAY_PrintArea,
+                    FeatureStatus.Approximated,
+                    ReportLocation.ForSheet(sheet.Name),
+                    WholeAxisEmptyDetail);
+                continue;
+            }
+
+            areas.Add(kept);
             report.Add(
                 Features.F_LAY_PrintArea,
                 FeatureStatus.Rendered,
-                ReportLocation.ForCell(sheet.Name, Describe(clamped)));
+                ReportLocation.ForCell(sheet.Name, Describe(kept)));
+        }
+
+        if (areas.Count == 0)
+        {
+            // Every member intersected away. The sheet prints nothing, which is the state W3021
+            // already describes — "No significant cells → the sheet emits zero pages,
+            // sheets[].printed=false, W3021" — reached here because the sheet has no cells for the
+            // whole-axis members to meet rather than none §4.2 counts as significant. One warning
+            // for the sheet however many members produced it.
+            Warn(
+                report,
+                LayoutWarnings.SheetHasNoPrintableContent,
+                [sheet.Name],
+                ReportLocation.ForSheet(sheet.Name));
         }
 
         return new SheetPrintRegions(areas, PrintRegionSource.PrintArea);
+    }
+
+    /// <summary>
+    /// §4.1's whole-axis clip: the axis FS-01 §4.6 filled in, met with FS-01 §3's used range.
+    /// </summary>
+    /// <param name="area">The clamped area.</param>
+    /// <param name="kind">Which of the two whole-axis productions the name was written as.</param>
+    /// <param name="used">FS-01 §3's used range, or <see langword="null"/> for a sheet with no cell.</param>
+    /// <returns>The rectangle to paginate, or <see langword="null"/> when nothing is left of it.</returns>
+    /// <remarks>
+    /// A column range's <em>rows</em> and a row range's <em>columns</em>, and never the other axis:
+    /// the other axis is what the name says, and §4.1 does not trim what the name says. The stated
+    /// axis is therefore not even compared — an area at <c>$J:$K</c> on a sheet whose cells stop at
+    /// column C keeps both columns and pages out blank, exactly as the rectangle <c>$J$1:$K$40</c>
+    /// would. Both corners of the clipped axis move, so a used range that begins at row 4 begins the
+    /// area at row 4: FS-01 §3's extent is trimmed at the top as well as the bottom, and §4.1 has no
+    /// reason to keep the three empty rows above it that a whole-column reference never named.
+    /// </remarks>
+    private static CellRange? WholeAxisIntersection(CellRange area, NameAreaKind kind, CellRange? used)
+    {
+        if (used is not { } extent)
+        {
+            return null;
+        }
+
+        return kind == NameAreaKind.ColumnRange
+            ? new CellRange(
+                new CellRef(Math.Max(area.From.Row1, extent.From.Row1), area.From.Col1),
+                new CellRef(Math.Min(area.To.Row1, extent.To.Row1), area.To.Col1))
+            : new CellRange(
+                new CellRef(area.From.Row1, Math.Max(area.From.Col1, extent.From.Col1)),
+                new CellRef(area.To.Row1, Math.Min(area.To.Col1, extent.To.Col1)));
     }
 
     /// <summary>§4.2 — the tight bounding rectangle of the sheet's significant cells.</summary>
