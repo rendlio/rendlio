@@ -208,6 +208,24 @@ internal static class SheetExportFixtures
     internal static byte[] BuildWithDroppedSheetElement(int activeTab) =>
         Package(ActiveSheets, activeTab, droppedSheetElement: true);
 
+    /// <summary>
+    /// A workbook over a sheet list the caller states — the packages whose subject is a sheet's
+    /// <em>name</em> rather than its content.
+    /// </summary>
+    /// <param name="sheets">The sheets the workbook declares, in workbook order.</param>
+    /// <returns>The package.</returns>
+    /// <remarks>
+    /// Built in the test and not committed, for <see cref="BuildWithActiveTab"/>'s reason and one
+    /// more: FS-10 §2's <c>--split-sheets</c> name rule is stated over nine characters and the
+    /// control range, and Excel's own sheet-name rule admits only four of the nine
+    /// (<c>" &lt; &gt; |</c>) — so a package exercising the whole rule is one Excel would not have
+    /// written, and <c>spec/fixtures/README.md</c> §4 wants an observed verdict from every workbook
+    /// that is committed. The rows about the four Excel <em>does</em> admit are the same shape and
+    /// share this entry point rather than splitting the clause across two kinds of fixture.
+    /// </remarks>
+    internal static byte[] BuildWithSheets(IReadOnlyList<ExportSheet> sheets) =>
+        Package(sheets, activeTab: null, droppedSheetElement: false);
+
     /// <summary>The package for a sheet list, with or without OPEN-20's dropped element.</summary>
     /// <param name="sheets">The sheets the workbook declares by name.</param>
     /// <param name="activeTab">The <c>@activeTab</c> to state, or <see langword="null"/> to omit <c>bookViews</c>.</param>
@@ -414,11 +432,24 @@ internal static class SheetExportFixtures
     private static string StylesPart() =>
         $"""{Declaration}<styleSheet xmlns="{Main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""";
 
+    /// <summary>XML text, for a sheet name that may carry any of it.</summary>
+    /// <param name="text">The name as the model will hold it.</param>
+    /// <returns>The escaped text.</returns>
+    /// <remarks>
+    /// <b>The tab is a character reference and not a literal</b>, which is not decoration: XML 1.0
+    /// §3.3.3 normalises a literal <c>#x9</c> in an <em>attribute</em> value to a space, so a sheet
+    /// name written with a real tab would reach the reader as one carrying a space and FS-10 §2's
+    /// "each character below U+0020" clause would be asserted against a character that is not below
+    /// U+0020. A character reference is replaced by the character itself and normalised no further,
+    /// so it survives. The other control characters have no escape at all in XML 1.0 and are
+    /// therefore not reachable from a well-formed package.
+    /// </remarks>
     private static string Escape(string text) => text
         .Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("<", "&lt;", StringComparison.Ordinal)
         .Replace(">", "&gt;", StringComparison.Ordinal)
-        .Replace("\"", "&quot;", StringComparison.Ordinal);
+        .Replace("\"", "&quot;", StringComparison.Ordinal)
+        .Replace("\t", "&#9;", StringComparison.Ordinal);
 
     private const string Declaration = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""";
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
