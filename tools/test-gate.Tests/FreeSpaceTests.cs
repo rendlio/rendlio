@@ -13,10 +13,13 @@ namespace TestGate.Tests;
 /// written, <c>TRN006</c> for one that stopped early — and <c>TRN005</c> is on the side of
 /// <c>build.yml</c>'s retry rule that spends a second whole suite asking the same full box again.
 /// </para>
-/// <para>Every test here drives an injected probe. The real one is
-/// <see cref="FreeSpace.OnVolumeHolding"/> and has its own two tests at the bottom, which assert
-/// only what is true of any volume — a suite whose verdict moved with the free space of the box
-/// running it would be the defect this code exists to catch, wearing the gate's own clothes.</para>
+/// <para>Every test whose verdict is about a volume drives an injected probe. The real one is
+/// <see cref="FreeSpace.OnVolumeHolding"/>, and the three tests at the bottom are the whole of
+/// what reaches it: two that call it directly, and one that drives the tool with no probe at all
+/// so that the production wiring is covered by something. All three assert only what is true of
+/// any readable volume and hold the floor out of the way, because a suite whose verdict moved with
+/// the free space of the box running it would be the defect this code exists to catch, wearing the
+/// gate's own clothes.</para>
 /// </remarks>
 public class FreeSpaceTests
 {
@@ -140,6 +143,36 @@ public class FreeSpaceTests
         run.Stdout.ShouldContain("above the 1024 MiB floor");
     }
 
+    [Theory]
+    [InlineData("space")]
+    [InlineData("check")]
+    [InlineData("update")]
+    public void The_volume_is_read_once_per_invocation(string command)
+    {
+        // Free space is ambient and moves — two consecutive probes of the box this was written on
+        // read 33075 then 33078 MiB. A tool that measured twice could therefore apply the floor to
+        // one number and print the other: "<N> MiB free … at or above the <M> MiB floor" with N
+        // below M, from the one tool here whose entire product is not printing sentences that are
+        // untrue. The sharper shape is a false green — the first read fails, so no finding is
+        // raised, and the second comes back short and is printed as a pass. One reading per
+        // invocation closes both, and nothing else would notice if a second one came back.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net8.0", 2301));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 2301);
+        int probes = 0;
+
+        ToolRun run = repo.RunOnVolume(
+            path =>
+            {
+                probes++;
+                return TestRepo.RoomToSpare(path);
+            },
+            command);
+
+        run.ExitCode.ShouldBe(0, run.Stderr);
+        probes.ShouldBe(1, "the floor and the line reporting it have to be about one reading");
+    }
+
     [Fact]
     public void Space_needs_no_results_directory_at_all()
     {
@@ -261,6 +294,30 @@ public class FreeSpaceTests
 
         bytes.ShouldNotBeNull();
         bytes.Value.ShouldBeGreaterThanOrEqualTo(0);
+    }
+
+    [Fact]
+    public void The_tool_measures_a_real_volume_when_no_probe_is_supplied()
+    {
+        // The production wiring — `available ?? FreeSpace.OnVolumeHolding` — which every other test
+        // in this project routes around by injecting a volume, and which the two tests either side
+        // of this one miss from the other direction by calling the probe directly. Between them a
+        // refactor that dropped that default, or replaced it with one that measures nothing (the
+        // same shape as the legitimate "volume cannot be read" path, and so not obviously wrong to
+        // read), would leave this suite entirely green while `check`, `space`, README §"What it
+        // costs, in full" and build.yml's blocking pattern all went on promising a precondition
+        // that never applies on any real box. That is this item's own defect wearing the gate's
+        // clothes, and it is the class CiRetryTests already guards against for the retry rule.
+        //
+        // The bargain: the floor is put out of the way, so what is asserted is only that a number
+        // was measured at all — true of any readable volume, and not of a tool that stopped asking.
+        using var repo = TestRepo.Create();
+
+        ToolRun run = repo.RunOnTheRealVolume("space", "--min-free-mb", "0");
+
+        run.ExitCode.ShouldBe(0, run.Stderr);
+        run.Stdout.ShouldContain("MiB free");
+        run.Stdout.ShouldNotContain("could not be measured");
     }
 
     [Fact]
