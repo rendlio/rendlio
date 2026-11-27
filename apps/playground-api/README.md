@@ -46,6 +46,8 @@ apps/playground-api/
                                          #   and the Azure adapters behind them
   tests/Rendlio.Playground.Api.Tests/    # the fixture suite (§13 rows)
   jobs/playground-cleanup/               # the §6 retention enforcer — its own README
+  Dockerfile                             # ghcr.io/rendlio/playground-api — see "The image"
+  Dockerfile.dockerignore                # so the repo-root build context stays seven paths
   README.md                              # this file
 ```
 
@@ -270,6 +272,59 @@ public API.
 
 There is no `appsettings.json`, and there is not meant to be one: every setting is an environment
 variable, which is what an ACA revision actually supplies.
+
+---
+
+## The image — `ghcr.io/rendlio/playground-api`
+
+The revision runs this app out of a container, and `apps/playground-api/Dockerfile` is what builds
+it. Internal images are named after the app (FS-16 §1, FS-00 §2); the product image is
+`ghcr.io/rendlio/sheets` and is not built here. GHCR is the registry of record.
+
+**The build context is the repository root**, not this directory, and it has to be: central package
+management puts the pins in the root `Directory.Packages.props` and the SDK in the root
+`global.json`, and this project's `ProjectReference` reaches into a sibling lane directory
+(`apps/playground-telemetry/`) that a context rooted here could not see at all.
+`Dockerfile.dockerignore` beside the Dockerfile is what keeps that context to the seven paths the
+build actually copies — BuildKit prefers `<dockerfile>.dockerignore` over the context root's, which
+is how a lane keeps its ignore rules in its own tree.
+
+```bash
+# From the repository root.
+docker build -f apps/playground-api/Dockerfile -t ghcr.io/rendlio/playground-api:dev .
+
+# uid 10001, and the probe the platform will use, from outside the container.
+docker run --rm --entrypoint sh ghcr.io/rendlio/playground-api:dev -c 'id -u'   # 10001
+docker run -d --read-only --name api -p 127.0.0.1:18080:8080 ghcr.io/rendlio/playground-api:dev
+curl -s http://127.0.0.1:18080/health
+# {"status":"ok","service":"playground-api","version":"1.0.0"}
+docker rm -f api
+```
+
+Four properties of the image are worth stating because each is load-bearing:
+
+- **Both bases are pinned by digest**, and they are the same two
+  `apps/converter-worker/Dockerfile` pins. A floating tag would make "the same commit produces the
+  same image" untrue on the day Microsoft republishes `10.0`.
+- **`USER 10001:10001`, and `EXPOSE 8080`.** The uid is what the Container Apps resource names as
+  `runAsUser`, and 8080 is `PlaygroundApiHost.DefaultUrls` and the Bicep seed's `targetPort` —
+  a disagreement there is an ingress that answers nothing.
+- **It starts with no configuration at all.** Nothing is baked in, and nothing needs to be: with no
+  storage setting the two POST ladders answer `501` and `GET /health` still answers `200`, which is
+  what the publish workflow's smoke asserts. The ASP.NET base image sets `ASPNETCORE_HTTP_PORTS` to
+  the same 8080, so a start logs one framework `warn` line about preferring the app's own URL — the
+  binding is identical either way.
+- **It needs no writable path**, so the `--read-only` above is not a trick: FS-16 §5 asks for
+  `readOnlyRootFilesystem`, ACA exposes no `securityContext` for it, and the measured answer is that
+  closing that gap here would cost this app nothing.
+
+`.github/workflows/apps-publish.yml`'s `playground-api-image` job builds it, runs that same smoke,
+and only then pushes `ghcr.io/rendlio/playground-api` — `:<sha>` on every run of that workflow, and
+the moving `:main` tag only from `main`, which is the tag the ops repo's `apiImage` parameter
+defaults to. The push uses the built-in `GITHUB_TOKEN` and `packages: write`; there is no secret to
+provision. `ApiImageTests` holds the Dockerfile and that job to everything in this section.
+**Publishing an image is not deploying**: the ACA app resource, its ingress and its identity are
+ops-repo Bicep, and nothing in this repository reaches a subscription.
 
 ---
 

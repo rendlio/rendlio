@@ -1,9 +1,23 @@
-# apps-publish.yml — builds, gates and publishes the FS-16 worker image
+# apps-publish.yml — builds, gates and publishes the FS-16 container images
+#
+# Three of them: `converter-worker` (§4/§5, the queue consumer plus the `rendlio` CLI),
+# `playground-api` (§3, the HTTP surface) and `playground-cleanup` (§6, the retention job). One job
+# each, one registry, one set of rules — stated once here and then not repeated in each job.
 #
 # Separate from apps-ci.yml on purpose. That workflow is the PR gate for the apps/ tree and runs on
 # every pull request; this one runs only after something has landed on main (or when an operator
 # dispatches it), because it is the workflow that pushes an artefact to a registry. Keeping the two
 # apart means a PR can never publish, and the publish can never be the thing that makes a PR red.
+#
+# WHY THE API AND CLEANUP IMAGES ARE HERE AND NOT BESIDE `playground-email-image` (RE-1140). The
+# `playground-email` image publishes from apps-ci.yml, and that is the nearer precedent — but that
+# workflow's own header rules it out as one: it introduces its publishing job as the one thing
+# sitting just inside the no-credentials line, "spelled out so it cannot be read as a precedent for
+# anything else". Adding two more publishing jobs there is exactly that reading. The rest follows
+# this file: `packages: write` is already granted workflow-wide, the trigger is already a push to
+# main or an operator dispatch so a pull request can never publish, and the ordering rule below is
+# already the house rule for a registry push. The email image is not moved here — moving a live
+# publish is a separate change with its own way of going wrong, and nothing about it is blocking.
 #
 # NO SECRET IS USED OR NEEDED. GHCR authenticates with the built-in GITHUB_TOKEN and the
 # `packages: write` permission below (SECRETS-INVENTORY §2). There is no Azure login here and there
@@ -19,6 +33,15 @@
 # scan, the binary-identity check and the whole CLI conformance suite executed against the image's
 # own /opt/rendlio. A red gate leaves the registry untouched — so no step here may carry
 # `continue-on-error`, and the push may not carry an `if:`. WorkerImageTests asserts both.
+#
+# THE SAME RULE GOVERNS THE OTHER TWO JOBS, and their pushes are written the same way for it: no
+# step-level `if:` anywhere, so GitHub's default — run only when everything before me passed — is
+# what decides whether the push happens. What is conditional is the MOVING tag: `:<sha>` is pushed
+# on every run of this workflow, and `:main` is re-pointed only when the ref is main, so an operator
+# dispatch from a branch produces a pullable image without moving the tag the ops repo's Bicep
+# defaults to (`apiImage`/`cleanupImage`). `converter-worker` has done it that way since it landed;
+# the two jobs below only differ in spelling the moving tag `:main` rather than `:latest`, because
+# `:main` is the tag those parameters name.
 
 name: apps-publish
 
@@ -64,12 +87,22 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The published name. `converter-worker` is deliberate: internal images are named after the app
-  # (FS-16 §1, FS-00 §2). Product-scoped names were considered and rejected as gold-plating.
+  # The published names. Each is the app's own (FS-16 §1, FS-00 §2); product-scoped names were
+  # considered and rejected as gold-plating. The owner segment is a lower-case literal rather than
+  # `github.repository_owner`, which GHCR would refuse for its capital: these three strings are what
+  # the ops repo's Bicep pins (`apiImage`, `cleanupImage` and the worker's revision), so they are
+  # greppable here rather than assembled at run time.
+  #
+  # IMAGE and WORKER_TAG are the worker's, and keep their unqualified names because
+  # WorkerImageTests reads the push line that spells them.
   IMAGE: ghcr.io/rendlio/converter-worker
+  API_IMAGE: ghcr.io/rendlio/playground-api
+  CLEANUP_IMAGE: ghcr.io/rendlio/playground-cleanup
   # The local tags the gates run against. Nothing is pushed under these.
   WORKER_TAG: rendlio-converter-worker:ci
   CONFORMANCE_TAG: rendlio-converter-worker-conformance:ci
+  API_TAG: rendlio-playground-api:ci
+  CLEANUP_TAG: rendlio-playground-cleanup:ci
 
 jobs:
   worker-image:
@@ -428,6 +461,206 @@ jobs:
             echo "pushed $IMAGE:latest"
           else
             echo "not on main — :latest left where it is"
+          fi
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+
+  # ghcr.io/rendlio/playground-api — the FS-16 §3 HTTP surface (RE-1140).
+  #
+  # A job of its own rather than steps in `worker-image`, so the check list says which image went
+  # wrong and so a red worker gate does not withhold an API image that is fine. It shares nothing
+  # with that job but this file's rules.
+  #
+  # WHAT ITS SMOKE ASSERTS, AND WHY IT IS A REQUEST RATHER THAN A REFUSAL. `playground-email`'s
+  # image is smoked by running it with nothing configured and requiring a clean refusal, because
+  # that job cannot start without its Postmark token. This app can: measured with no PLAY_* value
+  # set at all, it binds 8080, answers `GET /health` 200 with
+  # {"status":"ok","service":"playground-api","version":"…"} and leaves the §3.1/§3.4 ladders
+  # answering 501 — which is the documented shape (apps/playground-api/README.md, "With no storage
+  # account, the route answers 501"). So the request IS the smoke: it proves the app got far enough
+  # to read its settings, compose its pipeline and bind the port the ingress and the probe both
+  # name, on the read-only root filesystem FS-16 §5 asks for.
+  #
+  # THE REQUEST IS MADE FROM THE RUNNER, THROUGH A PUBLISHED PORT, and that is the platform's own
+  # vantage point rather than a shortcut: what the ACA probe does is exactly this, from outside. The
+  # ASP.NET base image ships no HTTP client, so an in-container probe would mean either installing
+  # one into an image whose whole point is to carry nothing spare, or a second container on the
+  # first one's network namespace — more moving parts asking the same question. What is asserted
+  # either way is the CONTAINER's port 8080; the runner-side number is just the near end of the map.
+  playground-api-image:
+    name: playground-api image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Context at the repository ROOT, because central package management puts the pins there and
+      # this project's ProjectReference reaches into a sibling lane directory. The Dockerfile's
+      # header says it; Dockerfile.dockerignore beside it is what keeps the context small.
+      - name: Build the playground-api image
+        run: docker build -f apps/playground-api/Dockerfile -t "$API_TAG" .
+
+      # Every capture is `x=$(…) || { echo "::error::…"; exit 1; }` and never a bare `x=$(…)`: the
+      # default shell here is `bash -e`, under which a failing command substitution aborts the step
+      # BEFORE the line meant to explain it — leaving a red step whose log says nothing.
+      - name: Smoke the image — uid 10001, and GET /health on 8080
+        run: |
+          uid=$(docker run --rm --entrypoint sh "$API_TAG" -c 'id -u') \
+            || { echo "::error::the image could not be run at all — see the docker output above"; exit 1; }
+          if [ "$uid" != "10001" ]; then
+            echo "::error::the image runs as uid $uid, not 10001 (B2-OPEN-2 fallback: non-root is enforced in-image)"
+            exit 1
+          fi
+
+          declared=$(docker inspect --format '{{.Config.User}}' "$API_TAG") \
+            || { echo "::error::the image has no inspectable config"; exit 1; }
+          if [ "$declared" != "10001:10001" ]; then
+            echo "::error::the image config declares USER '$declared', not 10001:10001"
+            exit 1
+          fi
+
+          # Removed however this step ends. A container left running would hold the port for
+          # nothing, and on a failure path the `exit 1` below would otherwise skip the teardown.
+          trap 'docker rm -f playground-api-smoke > /dev/null 2>&1 || true' EXIT
+
+          # --read-only IS readOnlyRootFilesystem at the OCI level, which is what FS-16 §5 asks for
+          # and what ACA exposes no securityContext to set (B2-OPEN-2). Measured: this app needs no
+          # writable path at all, so the fallback costs it nothing.
+          #
+          # The container port is 8080 — PlaygroundApiHost.DefaultUrls, and the Bicep seed's
+          # targetPort. The runner-side port is deliberately NOT 8080: nothing else should be
+          # holding it on a hosted runner, and a probe that silently answered from something that
+          # was would be the one failure this step cannot report.
+          docker run -d --read-only --name playground-api-smoke \
+            -p 127.0.0.1:18080:8080 "$API_TAG" > /dev/null \
+            || { echo "::error::the image did not start"; exit 1; }
+
+          # A start-up refusal exits the container, so a dead container is an answer and not a
+          # reason to keep waiting: the loop stops for it and the log below says what it refused.
+          health=
+          for attempt in $(seq 1 30); do
+            if health=$(curl -fs -m 2 http://127.0.0.1:18080/health); then
+              echo "answered on attempt $attempt"
+              break
+            fi
+            health=
+            running=$(docker inspect --format '{{.State.Running}}' playground-api-smoke 2>/dev/null || echo false)
+            if [ "$running" != "true" ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          docker logs playground-api-smoke 2>&1 | head -40
+
+          if [ -z "$health" ]; then
+            echo "::error::GET /health did not answer 200 on the container's port 8080 — the app either never bound it or refused a setting the image should not need. The container log is above."
+            exit 1
+          fi
+          echo "health: $health"
+
+          # The body, not only the status: a 200 from something else that had the port is a green
+          # smoke about the wrong process. HealthEndpoint pins both of these fields.
+          printf '%s' "$health" | grep -q '"service":"playground-api"' \
+            || { echo "::error::the body on /health does not name this service"; exit 1; }
+          printf '%s' "$health" | grep -q '"status":"ok"' \
+            || { echo "::error::the body on /health does not report status ok"; exit 1; }
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push
+        run: |
+          docker tag "$API_TAG" "$API_IMAGE:$GITHUB_SHA"
+          docker push "$API_IMAGE:$GITHUB_SHA"
+          echo "pushed $API_IMAGE:$GITHUB_SHA"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            docker tag "$API_TAG" "$API_IMAGE:main"
+            docker push "$API_IMAGE:main"
+            echo "pushed $API_IMAGE:main"
+          else
+            echo "not on main — :main left where it is"
+          fi
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+
+  # ghcr.io/rendlio/playground-cleanup — the FS-16 §6 retention job (RE-1140).
+  #
+  # The image has shipped in the tree since the job landed and nothing published it, which its own
+  # README said in so many words. This is that job.
+  #
+  # ITS SMOKE IS A REFUSAL, the way `playground-email`'s is: this job has no storage to sweep
+  # without a setting, so an unconfigured run is the one thing it can be asked in an image with no
+  # account and no emulator. Exit 2 is the documented configuration code (the README's exit-code
+  # table), and the line names both settings — measured, because a job that ended on an unhandled
+  # exception would look identical to a schedule and an operator would read a stack trace.
+  playground-cleanup-image:
+    name: playground-cleanup image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the playground-cleanup image
+        run: docker build -f apps/playground-api/jobs/playground-cleanup/Dockerfile -t "$CLEANUP_TAG" .
+
+      - name: Smoke the image — uid 10001, and a clean refusal with no storage configured
+        run: |
+          uid=$(docker run --rm --entrypoint sh "$CLEANUP_TAG" -c 'id -u') \
+            || { echo "::error::the image could not be run at all — see the docker output above"; exit 1; }
+          if [ "$uid" != "10001" ]; then
+            echo "::error::the image runs as uid $uid, not 10001"
+            exit 1
+          fi
+
+          declared=$(docker inspect --format '{{.Config.User}}' "$CLEANUP_TAG") \
+            || { echo "::error::the image has no inspectable config"; exit 1; }
+          if [ "$declared" != "10001" ]; then
+            echo "::error::the image config declares USER '$declared', not 10001"
+            exit 1
+          fi
+
+          # Three claims in one run: the runtime base carries what the job needs (it got far enough
+          # to read settings), the read-only root filesystem is enough for it, and a configuration
+          # refusal is an EXIT with the documented code rather than a signal.
+          set +e
+          output=$(docker run --rm --read-only "$CLEANUP_TAG" 2>&1)
+          code=$?
+          set -e
+          echo "$output"
+          test "$code" = "2" || {
+            echo "::error::expected exit 2 — the job's configuration code — from a run with no storage setting, got $code"
+            exit 1
+          }
+          echo "$output" | grep -q "PLAY_STORAGE_ACCOUNT" || {
+            echo "::error::the refusal did not name the deployed-shape setting it is refusing"
+            exit 1
+          }
+          echo "$output" | grep -q "PLAY_STORAGE_CONNECTION" || {
+            echo "::error::the refusal did not name the developer-loop setting it is refusing"
+            exit 1
+          }
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push
+        run: |
+          docker tag "$CLEANUP_TAG" "$CLEANUP_IMAGE:$GITHUB_SHA"
+          docker push "$CLEANUP_IMAGE:$GITHUB_SHA"
+          echo "pushed $CLEANUP_IMAGE:$GITHUB_SHA"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            docker tag "$CLEANUP_TAG" "$CLEANUP_IMAGE:main"
+            docker push "$CLEANUP_IMAGE:main"
+            echo "pushed $CLEANUP_IMAGE:main"
+          else
+            echo "not on main — :main left where it is"
           fi
 
       - name: Log out of GHCR

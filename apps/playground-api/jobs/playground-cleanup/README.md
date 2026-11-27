@@ -219,6 +219,13 @@ management puts the pins there:
 ```bash
 docker build -f apps/playground-api/jobs/playground-cleanup/Dockerfile \
     -t ghcr.io/rendlio/playground-cleanup:dev .
+
+# What the publish then asks of it: uid 10001, and a refusal it can name.
+docker run --rm --entrypoint sh ghcr.io/rendlio/playground-cleanup:dev -c 'id -u'   # 10001
+docker run --rm --read-only ghcr.io/rendlio/playground-cleanup:dev; echo "exit $?"
+# playground-cleanup: configuration rejected: neither PLAY_STORAGE_ACCOUNT nor
+# PLAY_STORAGE_CONNECTION is set, so there is no storage to sweep. …
+# exit 2
 ```
 
 **On a box whose TLS is intercepted that build fails, and not because of anything in it.** The
@@ -277,7 +284,30 @@ consequences worth knowing before adding a row:
 
 ---
 
-## Two things this work item could not finish, stated rather than left to be discovered
+## Where the image is published
+
+`.github/workflows/apps-publish.yml`'s `playground-cleanup-image` job builds this Dockerfile from
+the repository root, runs the smoke above against what it built, and only then pushes
+`ghcr.io/rendlio/playground-cleanup` — GHCR is the registry of record (FS-00 §2). Two tags:
+`:<sha>` on every run of that workflow, and the moving `:main` tag only when the run is on `main`,
+which is the tag the ops repo's `cleanupImage` parameter defaults to. The push authenticates with
+the built-in `GITHUB_TOKEN` and the workflow's `packages: write` permission; **there is no secret to
+provision and none is coming.**
+
+The order is the point, and it is this workflow's standing rule: everything that can say "this image
+is wrong" runs before the push, so a red smoke leaves the registry untouched. The smoke is the
+unconfigured run — the only question an image with no account and no emulator can be asked — and it
+requires the documented exit code and a refusal that names both connection settings, not merely a
+non-zero exit. `JobImagePublishTests` holds the job to all of that, and finds it by the Dockerfile
+it builds rather than by its name, so a rename cannot quietly un-pin it.
+
+**Publishing an image is not deploying.** The ACA Job resource, its cron, its managed identity and
+its role assignment are ops-repo Bicep; nothing in this repository reaches a subscription, and the
+image is inert until a job resource points at it.
+
+---
+
+## What this job's original item could not finish, stated rather than left to be discovered
 
 ### The licence gate
 
@@ -319,13 +349,12 @@ apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tes
 to the `projects` list of every row those two lock files name, and updates the two directory lists in
 `apps/README.md` and ADR-010 §Containment with them.
 
-### GHCR publish
+### GHCR publish — **done**, at RE-1140
 
-The work item says to publish via "the apps-publish workflow pattern (B2-06) if present, else add
-the job image to that workflow when it exists". **It does not exist**: `.github/workflows/` holds
-`apps-ci.yml`, `build.yml`, `corpus-nightly.yml`, `fuzz-nightly.yml`, `release.yml` and
-`security-status.yml`, and none of them builds an image. Inventing a publish workflow here would be
-inventing the pattern B2-06 exists to decide — the tag scheme, the registry login, the attestation —
-so this job ships the `Dockerfile` and the build command above, and B2-06 adds the job image to the
-workflow it creates. `ghcr.io/rendlio/playground-cleanup` is the image name it should use (GHCR is
-the registry of record, FS-00 §2).
+Kept as a row rather than deleted, because the reason it was open is the reason it took a second
+item. That item asked for the publish "via the apps-publish workflow pattern (B2-06) if present,
+else add the job image to that workflow when it exists", and when this job landed it did not exist:
+`.github/workflows/` held no workflow that built an image at all. Inventing one here would have been
+inventing the pattern B2-06 existed to decide — the tag scheme, the registry login, the gate order —
+so this job shipped the `Dockerfile` and the build command and left the publish to whoever settled
+that. B2-06 settled it, and RE-1140 added the job: see "Where the image is published" above.
