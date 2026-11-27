@@ -22,6 +22,15 @@ public sealed class ConfigTests
     /// <summary>The channel code pinned beside it — FS-13 §2.3's <c>&lt;channelCode&gt;</c>.</summary>
     private const string PinnedChannel = "CC";
 
+    /// <summary><see cref="RigRecord"/>'s heading for the first export's result.</summary>
+    private const string FirstExportResult = "### 7.3 Result";
+
+    /// <summary>
+    /// The phrase that record writes while a measurement is still outstanding — the same one its
+    /// §4.4 uses for the unrun soak.
+    /// </summary>
+    private const string NotYetRun = "Not yet run";
+
     private static HarnessConfig Committed
     {
         get
@@ -73,6 +82,56 @@ public sealed class ConfigTests
         RegistrationValue("Machine name").ShouldNotBeNullOrWhiteSpace();
         RegistrationValue("Font-list hash").ShouldNotBeNullOrWhiteSpace();
         RegistrationValue("Resolved system palette hash").ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void The_pin_and_the_first_export_it_rests_on_stand_or_fall_together()
+    {
+        // The test above holds the pin to §1's registration table — to what the machine IS. This
+        // one holds it to the single thing §1 cannot vouch for: that the machine it registers has
+        // actually printed a PDF. docs/ops/oracle-rig.md §7.1 makes the pin a PRECONDITION of that
+        // first export and §7.3 records its outcome, so of the four combinations of "a build is
+        // pinned" and "an export has been run" exactly one is a state this repository may be in.
+        //
+        // Both of the other two are quiet. A pin left standing over a §7.3 that says nothing was
+        // ever exported names oracle/<build>-<channelCode>/ as the tree every published score is
+        // measured against while the record underneath says no run ever produced one — which is
+        // the state this repository was in for its whole life before 2026-11-27, and the state a
+        // revert of that record alone would put it back into without touching a single pin. A §7.3
+        // reporting a passing export with no pin behind it is the mirror: §7.1's preconditions say
+        // the run could not have started, so the result came from somewhere else.
+        bool pinned = Committed.Oracle.IsPinned;
+        string result = RigSection(FirstExportResult);
+        bool exported = !result.Contains(NotYetRun, StringComparison.Ordinal);
+
+        exported.ShouldBe(
+            pinned,
+            pinned
+                ? $"{RigRecord} §7.3 still reads \"{NotYetRun}\" while "
+                    + RepoLocator.ConfigRelativePath + " pins a build. The pin names a baseline "
+                    + "tree, §7.1 makes the pin a precondition of the export that fills it, and "
+                    + "§7.3 is where that export's outcome is recorded — so a pin over an unrun "
+                    + "§7.3 publishes scores against a rig its own record says never exported."
+                : $"{RigRecord} §7.3 records a first export while "
+                    + RepoLocator.ConfigRelativePath + " pins no build. §7.1 lists the pin among "
+                    + "the preconditions of that run, so either the result was produced somewhere "
+                    + "the preconditions did not hold, or the pin was removed and the record it "
+                    + "rested on was left behind.");
+
+        if (!pinned)
+        {
+            return;
+        }
+
+        // Positive evidence, not merely the absence of the phrase: an emptied §7.3 contains no
+        // "Not yet run" either, and would otherwise read as a recorded export.
+        result.ShouldContain(
+            Committed.Oracle.BaselineDirectory.ShouldNotBeNull(),
+            Case.Sensitive,
+            $"{RigRecord} §7.3 reports an export but never names the baseline tree "
+                + RepoLocator.ConfigRelativePath + " pins, so what it reports cannot be shown to "
+                + "be an export into it. §7.2 step 2 writes that directory and §7.3's own table "
+                + "carries it in the \"Baseline tree written\" row.");
     }
 
     [Fact]
@@ -363,6 +422,38 @@ public sealed class ConfigTests
                 + "these cases are built from was never made.");
 
         return half;
+    }
+
+    /// <summary>
+    /// One section of <c>docs/ops/oracle-rig.md</c>, sliced by heading and closing on the next
+    /// heading at any level.
+    /// </summary>
+    /// <param name="heading">The section's heading line, exactly as the record writes it.</param>
+    /// <returns>The section including its heading.</returns>
+    /// <remarks>
+    /// Self-checked on both ends. A heading that has moved fails by name rather than by returning
+    /// nothing, and a section with no body fails too — a passage that says nothing agrees with
+    /// every claim made about what it says.
+    /// </remarks>
+    private static string RigSection(string heading)
+    {
+        string document = File.ReadAllText(Absolute(RigRecord))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        int start = document.IndexOf(heading, StringComparison.Ordinal);
+
+        start.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{RigRecord} no longer holds a \"{heading}\" heading, so the passage this reads is "
+                + "not the one the record keeps that state in any more.");
+
+        int next = document.IndexOf("\n#", start + heading.Length, StringComparison.Ordinal);
+        string section = next < 0 ? document[start..] : document[start..next];
+
+        section[heading.Length..].ShouldNotBeNullOrWhiteSpace(
+            $"{RigRecord}'s \"{heading}\" section is a heading with nothing under it.");
+
+        return section;
     }
 
     /// <summary>
