@@ -146,10 +146,15 @@ public sealed class WorkbookFixtureTests
         WorkbookRunResult result = Names();
 
         // `Dynamic` is an ordinary workbook name, so RE-1148's §4.6 scoping leaves it to the
-        // occurrence: the fixture's W1023 belongs to its print built-in, and this one has none.
-        result.Count(ParseWarnings.DefinedNameNotReferenceUnion)
-            .ShouldBe(result.Warnings.Count(static warning => warning.Location?.ObjectId
-                is DefinedName.PrintArea or DefinedName.PrintTitles));
+        // occurrence. Asserted as the whole empty array rather than as an absent W1023, and not —
+        // as this first read — by comparing the W1023 count to the number of failing print
+        // built-ins in the fixture: there are none, so that comparison was 0 == 0 whatever the
+        // reader did, and it would have passed with the scoping reverted. The fixture README's
+        // §Intent states this same emptiness, and this is the assertion that holds it.
+        result.Warnings.ShouldBeEmpty(
+            "PARSE/defined-names-print carries five names that parse and one ordinary name that "
+            + "does not; since RE-1148 none of the six earns a sentence, because W1023 is the two "
+            + "print built-ins' and this fixture's Print_Area parses.");
 
         DefinedName dynamic = result.Workbook.ShouldNotBeNull().DefinedNames
             .Single(static name => string.Equals(name.Name, "Dynamic", StringComparison.Ordinal));

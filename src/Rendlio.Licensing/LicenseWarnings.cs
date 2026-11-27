@@ -95,10 +95,15 @@ public static class LicenseWarnings
     /// <para>
     /// W9004 is <see cref="WarningSeverity.Error"/> in both the cases it accompanies, including the
     /// discovered-file one that §5 step 9 says must not hard-fail a pipeline. There is no
-    /// contradiction: severity is not what decides a run's status —
-    /// <see cref="ReportStatusLadder.Resolve"/> counts warnings and does not weigh them — and the
-    /// asymmetry lives in the outcome, where §5 step 9 puts it. The claim really is invalid in both
-    /// cases; what differs is whether that stops the run.
+    /// contradiction, and the reason is the outcome rather than the verdict: FS-09 §4 has a floor
+    /// at <see cref="WarningSeverity.Warn"/>, so an <c>error</c> clears it in both cases and the
+    /// ladder answers the same either way — the asymmetry lives where §5 step 9 puts it. The claim
+    /// really is invalid in both cases; what differs is whether that stops the run.</para>
+    /// <para>
+    /// That paragraph read "severity is not what decides a run's status — <c>Resolve</c> counts
+    /// warnings and does not weigh them" until RE-1148, which gave <c>Resolve</c> the floor. The
+    /// conclusion was right and the premise is now false, which is the worse of the two ways to be
+    /// stale: it survives a sweep for the sentence it paraphrases.
     /// </para>
     /// <para>
     /// W9001 is <see cref="WarningSeverity.Warn"/> because §12 turns on its being one: a

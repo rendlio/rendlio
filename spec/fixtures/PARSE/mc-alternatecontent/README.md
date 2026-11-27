@@ -1,14 +1,20 @@
 # PARSE/mc-alternatecontent
 
 **Exercises:** FS-01 §2.3 — the `mc:AlternateContent` rule: the understood-namespace set, the
-first satisfiable `mc:Choice`, the `mc:Fallback` when none is satisfiable, **W1029** when there
-is neither, and `mc:Ignorable`.
+first satisfiable `mc:Choice`, the `mc:Fallback` when none is satisfiable, the
+`F-PARSE-mc-compat` occurrence when there is neither, and `mc:Ignorable`.
 
 **Registered under:** `F-PARSE-mc-compat` (FS-01 — "mc:AlternateContent Choice/Fallback
 selection").
 
-**Expected outcome:** the surviving branches are parsed; **W1029** (info) once, for the one
-element with no usable branch; `result.status = "warnings"`, **exit 1**.
+**Expected outcome:** the surviving branches are parsed; **one `F-PARSE-mc-compat` `skipped`
+occurrence**, for the one element with no usable branch; `warnings` is **empty**;
+`result.status = "success"`, **exit 0**.
+
+It read "**W1029** (info) once … `warnings`, **exit 1**" until **2026-11-27 (RE-1148)**, which
+retired W1029: the warning said what the occurrence says — same fact, same part, and no count or
+location the entry lacks — so the skip is stated once rather than twice. The record did not shrink;
+the sentence did.
 
 ## Intent
 
@@ -19,7 +25,7 @@ them:
 | `<sheetData>` child | markup | §2.3 outcome |
 |---|---|---|
 | 1 | `mc:Choice Requires="un"` + `mc:Fallback` | `un` resolves outside the understood set, so the **Fallback** is read: `from-fallback`, never `from-rejected-choice` |
-| 2 | `mc:Choice Requires="un"` only | no satisfiable Choice and no Fallback → element **skipped**, **W1029** |
+| 2 | `mc:Choice Requires="un"` only | no satisfiable Choice and no Fallback → element **skipped**, one `F-PARSE-mc-compat` occurrence, **no warning** |
 | 3 | `mc:Choice Requires="x14ac"` + `mc:Fallback` | `x14ac` **is** in the §2.3 set, so the **Choice** wins over its own Fallback: `from-understood-choice`, never `from-unused-fallback` |
 | 4 | `<row x14ac:dyDescent="0.25">` under `mc:Ignorable="x14ac"` | ignorable markup passes **silently** — no warning of any kind |
 
@@ -27,9 +33,12 @@ Row 3 is the case a naive implementation gets wrong in the expensive direction. 
 the Fallback whenever a Choice exists looks correct on rows 1 and 2 and silently discards the
 richer content on row 3, which is the branch a real producer meant to be used.
 
-Row 4 pins the converse of W1029: content Rendlio does not consume must not become a warning
-just for being unfamiliar. FS-01 gives no code for unknown markup *inside* a part — W1009 is
-about unknown *parts* — so "honouring `mc:Ignorable`" is observable precisely as silence.
+Row 4 pins something this part now says twice over: content Rendlio does not consume must not
+become a warning just for being unfamiliar. FS-01 gives no code for unknown markup *inside* a part
+— W1009 is about unknown *parts* — so "honouring `mc:Ignorable`" is observable precisely as
+silence. Since RE-1148 that is the *general* rule here rather than row 4's exception: the whole
+part is silent, and row 4's claim is now that it contributes nothing to `features[]` either, which
+is what separates it from row 2.
 
 The unsatisfiable namespace is `http://example.invalid/not-understood`. `.invalid` is reserved
 by RFC 2606 §2 and can never resolve, so the fixture cannot turn into a network dependency even
@@ -65,12 +74,15 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
   `A3` = `from-understood-choice`, `A4` = `plain`, **no cell at `A2`**, and neither rejected branch
   anywhere in the model. The pair is the rule and its consequence — a filter splicing content at
   the wrong depth would satisfy the reading above and fail this one.
-- `The_fixture_raises_W1029_once` — one info warning, for child 2 alone.
+- `The_fixture_raises_no_warning_at_all` — the whole `warnings` array, empty. Two claims ride
+  on it: child 2's skip says nothing, and row 4's ignorable markup added nothing either.
 - `The_fixture_records_the_skipped_element_as_a_feature_occurrence` — one
   `F-PARSE-mc-compat` entry, status `skipped`, count 1. FS-00 §3 requires every deviation from
   faithful rendering to be a `ReportBuilder` entry, so the drop has to be visible in `features`
   and not only in the warning list. The status itself is FS-01 OPEN-15.
-- `The_fixture_exits_with_warnings` — exit 1, `warnings` (`skipped` does not escalate).
+- `The_fixture_exits_clean_with_its_skip_recorded` — exit 0, `success`, with the `skipped`
+  occurrence still there: `skipped` is not one of FS-09 §4's disjuncts, so a part whose dropped
+  element changes no printed mark leaves the verdict alone.
 - `The_committed_fixture_still_matches_its_generator`.
 
 `tests/Rendlio.Ooxml.Tests/AlternateContentTests.cs` covers the rule itself at unit level:
