@@ -960,8 +960,8 @@ public sealed class WorkbookProbeReaderTests
         // has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        census.Workbooks.ShouldBe(190, RefreshTheProse);
-        census.Packages.ShouldBe(182, RefreshTheProse);
+        census.Workbooks.ShouldBe(191, RefreshTheProse);
+        census.Packages.ShouldBe(183, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(8, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice

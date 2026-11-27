@@ -8,6 +8,7 @@
     "areaCount": 2500,
     "areaRows": 1048576,
     "areaColumns": 1,
+    "lastUsedRow": 1048576,
     "zeroHeight": true,
     "defaultRowHeightPt": 15
   },

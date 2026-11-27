@@ -15,9 +15,9 @@ a reader. See *Why generated* below.
 
 ## Intent
 
-A structurally sound OPC package whose only worksheet holds **one cell** and states
-`sheetFormatPr/@zeroHeight="1"`, with a sheet-scoped `_xlnm.Print_Area` that is a **union of 2,500
-full-height areas** — the same whole column, listed 2,500 times:
+A structurally sound OPC package whose only worksheet holds **two cells, `A1` and `A1048576`**, and
+states `sheetFormatPr/@zeroHeight="1"`, with a sheet-scoped `_xlnm.Print_Area` that is a **union of
+2,500 full-height areas** — the same whole column, listed 2,500 times:
 
 ```xml
 <sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>
@@ -32,8 +32,11 @@ Three FS-03 rules make it hostile, and none of them is wrong on its own:
 - §4.1: a print area "may be a comma-separated union", "each range is paginated separately, in the
   order listed", and "explicit print areas are not trimmed". FS-01 §4.6 reads `$A:$A` as rows 1 to
   1,048,576 of column A.
-- §3.1: with `zeroHeight="1"`, "rows without an explicit `row` entry have height 0". Row 1 is stated
-  (the cell), so it is 15 pt; rows 2–1,048,576 are not, so each is 0 pt.
+- §3.1: with `zeroHeight="1"`, "rows without an explicit `row` entry have height 0". Rows 1 and
+  1,048,576 are stated (the two cells), so each is 15 pt; rows 2–1,048,575 are not, so each is 0 pt.
+- §4.1's whole-axis clip (RE-1146): a `$A:$A` area is met with FS-01 §3's used range before it is
+  paginated, and this sheet's used range **is** the whole of column A — which is why the two cells sit
+  at its ends. The clip takes nothing off a member here, and that is the point: see *Why two cells*.
 - §6.3 step 1 paginates "including width-0 (hidden) columns, which simply add 0", and rows the same
   way: `used + 0 > avail` is never true, so the band never closes. One column is one strip. **Each
   member is exactly one page.**
@@ -55,7 +58,7 @@ heap records and as many `F-LAY-row-hidden` report calls — and the union asks 
 At the forty-odd bytes a `RowMetric` occupies, the union is on the order of 100 GB of records, all of
 one sheet and therefore all retained at once (`SheetPages` holds every area's grid of a sheet until
 that sheet's pages are built) — asked of a file of a few kilobytes. Nothing else in FS-12 §5 sees it:
-`RENDLIO_MAX_PAGES` counts 2,500, `RENDLIO_MAX_CELLS` counts one, `RENDLIO_MAX_MEMORY` is unset by
+`RENDLIO_MAX_PAGES` counts 2,500, `RENDLIO_MAX_CELLS` counts two, `RENDLIO_MAX_MEMORY` is unset by
 default and not consulted inside the layout stage, and `RENDLIO_TIMEOUT` reaches it only as §8's
 process-termination backstop, by which time tens of gigabytes are committed. That is the whole threat,
 and it is T17's shape reached by a different door: a tiny file asking for an enormous amount of work,
@@ -69,6 +72,34 @@ every generated fixture, so the bytes are a function of their content and not of
 packed them), depth-5 XML — is ordinary. A workbook hostile in a second way would be refused for the
 other reason, and the assertion would be about the wrong guard. In particular the union is sized to
 stay **under** the page cap, because the page cap is the guard this workbook walks past.
+
+## Why two cells
+
+Until RE-1146 this worksheet held **one** cell, at `A1`, and the union was hostile anyway: FS-03 §4.1
+paginated every `$A:$A` member at its stated 1,048,576 rows whatever the sheet contained, because
+"explicit print areas are not trimmed" was applied to the rows FS-01 §4.6 had filled in as well as to
+the columns the producer wrote.
+
+RE-1146 ended that. §4.1 now meets the axis a whole-column or whole-row reference left unstated with
+FS-01 §3's used range before anything is paginated (**FS-03 OPEN-48**), because a real workbook — the
+one that filed the bug — declared `Timeline!$A:$H` over forty-six used rows and paginated to 29,960
+pages where Excel prints three. **The intersection does not rescue this fixture, and it would have.**
+On the old one-cell sheet the used range is `A1:A1`, so every member would clip to `A1:A1`, each
+member would cost 2 grid entries instead of 1,048,577, the total would be 5,000 against a cap of
+10,000,000, and the workbook would convert. That is not a smaller threat — it is the correct
+rendering of that file, and Excel prints it on one page too.
+
+So the input was re-authored rather than the expectation: a second number at **`A1048576`** puts
+FS-01 §3's used range back at the whole of column A, which is the only shape in which a whole-column
+print area really does cost a million records per member. The threat T18 describes is unchanged and
+the arithmetic below is unchanged; what changed is that the workbook now *earns* it. A sheet that
+does not span its own print area is no longer expensive, which is the fix, and a fixture that relied
+on it would have been measuring the defect rather than the guard.
+
+The two cells sit at the **ends** of the column rather than anywhere else, and the generator derives
+the second row from `AreaRows` rather than repeating the literal: §4.1's clip is
+`min(member, used range)`, so an extent one row short would silently shorten every member and this
+fixture would meter a smaller workbook than the one T18 names.
 
 ## Why generated
 
@@ -108,10 +139,11 @@ dotnet test tests/Rendlio.Layout.Tests --filter FullyQualifiedName~GridExplosion
   generator's own constants; the member's extent is ECMA-376's (`CellRef.MaxRow`); and the union's text
   fits `RENDLIO_MAX_STRING_LENGTH`.
 - `The_generated_workbook_parses_clean_and_its_print_area_is_the_union` — through the real FS-01 front
-  and the real FS-12 guards: no warning of any severity, one cell, `zeroHeight` read, and the defined
-  name resolved to 2,500 column ranges from `A1` to `A1048576`. Hostile in exactly one way.
+  and the real FS-12 guards: no warning of any severity, the two cells at the ends of column A,
+  `zeroHeight` read, and the defined name resolved to 2,500 column ranges from `A1` to `A1048576`.
+  Hostile in exactly one way.
 - `One_member_alone_is_one_page_so_the_page_cap_admits_the_whole_union` — the premise, measured: the
-  parsed workbook with the union cut to its first member lays out to **one page** with 1,048,575
+  parsed workbook with the union cut to its first member lays out to **one page** with 1,048,574
   hidden rows behind it, so 2,500 members are inside `RENDLIO_MAX_PAGES`.
 - `The_fixture_is_refused_with_W8114_at_exit_4_before_a_grid_exists` — the trip itself, through
   `LayoutEngine` at the published cap: `ResourceLimitException` with `LimitKind.GridEntries`, **W8114**

@@ -70,19 +70,19 @@ public sealed class GridCapTests
         var grids = new GridBudget(long.MaxValue);
         ReportBuilder builder = LayoutReport.Builder();
 
-        SheetPages pages = Paginate(OneCell("Sheet1", 0, ZeroHeightRows), [FullColumnUnion(sheetIndex: 0, members: 1)], builder, grids);
+        SheetPages pages = Paginate(WholeColumn("Sheet1", 0, ZeroHeightRows), [FullColumnUnion(sheetIndex: 0, members: 1)], builder, grids);
 
         pages.PageCount.ShouldBe(1);
         AreaPages area = pages.Areas.ShouldHaveSingleItem();
         area.Grid.Cols.Count.ShouldBe(1);
         area.Grid.Rows.Count.ShouldBe(CellRef.MaxRow);
-        area.Grid.Rows.Count(static row => row.Hidden).ShouldBe(CellRef.MaxRow - 1);
+        area.Grid.Rows.Count(static row => row.Hidden).ShouldBe(CellRef.MaxRow - 2);
         grids.Committed.ShouldBe(FullColumnEntries);
 
         // The report says the same — a million hidden rows behind one page — which is also the cost
         // of the report calls the grid cap spares a refused sheet.
         LayoutReport.Seal(builder).Feature(Features.F_LAY_RowHidden, FeatureStatus.Rendered)!.Count
-            .ShouldBe(CellRef.MaxRow - 1);
+            .ShouldBe(CellRef.MaxRow - 2);
 
         // And under the published page cap, T18's whole union is admitted by the page row alone.
         (UnionMembers * pages.PageCount).ShouldBeLessThanOrEqualTo(ResourceLimits.Defaults.MaxPages);
@@ -93,7 +93,7 @@ public sealed class GridCapTests
     {
         WorkbookModel model = Model(
             [FullColumnUnion(sheetIndex: 0, members: UnionMembers)],
-            OneCell("Sheet1", 0, ZeroHeightRows));
+            WholeColumn("Sheet1", 0, ZeroHeightRows));
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create();
 
@@ -133,7 +133,7 @@ public sealed class GridCapTests
         // build two grids — two million records — and refuse the third; the charge is the sheet's
         // sum, taken before the first grid, so none is built. That is the property that makes T18
         // cost nothing to refuse, pinned on a case small enough to tell the two shapes apart.
-        WorkbookModel model = Model([FullColumnUnion(sheetIndex: 0, members: 3)], OneCell("Sheet1", 0, ZeroHeightRows));
+        WorkbookModel model = Model([FullColumnUnion(sheetIndex: 0, members: 3)], WholeColumn("Sheet1", 0, ZeroHeightRows));
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create();
 
@@ -277,7 +277,7 @@ public sealed class GridCapTests
         WorkbookModel model = Model(
             [FullColumnUnion(sheetIndex: 1, members: UnionMembers)],
             TenRows("Shown", 0),
-            OneCell("Hidden", 1, ZeroHeightRows) with { Visibility = SheetVisibility.Hidden },
+            WholeColumn("Hidden", 1, ZeroHeightRows) with { Visibility = SheetVisibility.Hidden },
             Of(kind: SheetKind.Chartsheet, name: "Chart", index: 2));
 
         using var text = TextStage.Create();
@@ -300,7 +300,7 @@ public sealed class GridCapTests
         // past — raising it past the sum would build the grids the cap exists to refuse.
         WorkbookModel model = Model(
             [FullColumnUnion(sheetIndex: 0, members: UnionMembers)],
-            OneCell("Sheet1", 0, ZeroHeightRows));
+            WholeColumn("Sheet1", 0, ZeroHeightRows));
 
         using var text = TextStage.Create();
 
@@ -315,6 +315,26 @@ public sealed class GridCapTests
 
     private static Sheet OneCell(string name, int index, SheetFormat format) =>
         Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: name, index: index) with { Format = format };
+
+    /// <summary>
+    /// T18's worksheet: a cell at each end of column A, so FS-01 §3's used range is the whole column
+    /// and FS-03 §4.1's whole-axis clip takes nothing off a <c>$A:$A</c> member.
+    /// </summary>
+    /// <remarks>
+    /// The shape <c>GridExplosionFixture</c> packs, spelled here as a model because these cases
+    /// build one directly. It is not decoration: on the one-cell sheet these cases used to run
+    /// against, §4.1 would clip every member to <c>A1:A1</c> and the union would cost 2 entries a
+    /// member rather than 1 048 577 — the threat would evaporate, correctly, and the assertions
+    /// would be measuring an unclipped grammar rather than the cap.
+    /// </remarks>
+    private static Sheet WholeColumn(string name, int index, SheetFormat format) =>
+        Of(
+            [PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(CellRef.MaxRow, TestSheets.Text("A1048576", "y"))],
+            name: name,
+            index: index) with
+        {
+            Format = format,
+        };
 
     /// <summary>Rows 1 and 10 populated at 15 pt: a ten-row, one-column used range — eleven grid entries and one page.</summary>
     private static Sheet TenRows(string name, int index) =>

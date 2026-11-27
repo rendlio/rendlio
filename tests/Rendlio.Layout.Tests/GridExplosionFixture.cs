@@ -22,9 +22,16 @@ namespace Rendlio.Layout.Tests;
 /// <c>ResourceLimitRegistry</c> at assertion time, so the generator cannot be tuned to the limit
 /// it is meant to breach. Written over <c>Rendlio.Harness.ZipBuilder</c> and packed stored, like
 /// every generated fixture in the tree (<c>spec/fixtures/README.md</c>).</para>
-/// <para><b>Everything else about the package is ordinary, deliberately.</b> One number at A1, so
-/// FS-01 §3's used range is one cell; <c>defaultRowHeight="15"</c>, so the one row the file states
-/// is 15 pt and a member's page count is derived from the file rather than from a font metric; no
+/// <para><b>The sheet really does use the whole column, and since RE-1146 that is load-bearing.</b>
+/// FS-03 §4.1 meets a whole-column print area with FS-01 §3's used range before it paginates
+/// — the rows a <c>$A:$A</c> reference never stated are the format's and not the workbook's — so a
+/// one-cell sheet would clip every member of this union to <c>A1:A1</c> and the vector would
+/// evaporate. Two numbers, at <b>A1 and A1048576</b>, put the extent back where the threat needs it:
+/// each member resolves to the whole column because the sheet spans the whole column, which is the
+/// only shape in which T18 is a real file rather than an artefact of an unclipped grammar.</para>
+/// <para><b>Everything else about the package is ordinary, deliberately.</b>
+/// <c>defaultRowHeight="15"</c>, so the two rows the file states are 15 pt each and a member's page
+/// count is derived from the file rather than from a font metric; no
 /// <c>cols</c> and no <c>pageSetup</c>. A workbook hostile in a second way would be refused for
 /// the other reason, and the assertion would be about the wrong guard. In particular the union
 /// stays under <c>RENDLIO_MAX_PAGES</c> — 2 500 members are 2 500 pages — because that is the
@@ -56,6 +63,18 @@ internal static class GridExplosionFixture
 
     /// <summary>Columns one member spans: A alone.</summary>
     internal const int AreaColumns = 1;
+
+    /// <summary>
+    /// The row the sheet's second cell sits on — <see cref="AreaRows"/>, the last of the grid, so
+    /// FS-01 §3's used range is the whole of column A and FS-03 §4.1's clip takes nothing off a
+    /// member.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately the same number the member spans rather than a second literal: the clip §4.1
+    /// applies is <c>min(member, used range)</c>, so an extent one row short would quietly shorten
+    /// every member and this fixture would measure a smaller workbook than the one T18 describes.
+    /// </remarks>
+    internal const int LastUsedRow = AreaRows;
 
     /// <summary>The <c>sheetFormatPr/@defaultRowHeight</c> the worksheet states, in points.</summary>
     internal const double DefaultRowHeightPt = 15.0;
@@ -131,13 +150,15 @@ internal static class GridExplosionFixture
 
     /// <summary>
     /// The worksheet part, in CT_Worksheet's element order — <c>sheetViews</c>, <c>sheetFormatPr</c>,
-    /// <c>sheetData</c> — with one number at A1 and no <c>dimension</c> (FS-01 §3 ignores it). The
-    /// <c>zeroHeight="1"</c> is the other half of the hostility: FS-03 §3.1 makes every row the file
-    /// does not state a zero-height row, so a member's 1 048 576 rows are one band and one page.
+    /// <c>sheetData</c> — with a number at each end of column A and no <c>dimension</c> (FS-01 §3
+    /// ignores it, and computes the used range from the cells instead — which is what makes those two
+    /// cells the whole column). The <c>zeroHeight="1"</c> is the other half of the hostility: FS-03
+    /// §3.1 makes every row the file does not state a zero-height row, so a member's 1 048 576 rows
+    /// are 30 pt of stated rows and one band, and one page.
     /// </summary>
     private static string WorksheetPart() => string.Create(
         CultureInfo.InvariantCulture,
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="{DefaultRowHeightPt}" zeroHeight="1"/><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>""");
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="{DefaultRowHeightPt}" zeroHeight="1"/><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="{LastUsedRow}"><c r="A{LastUsedRow}"><v>2</v></c></row></sheetData></worksheet>""");
 
     /// <summary>
     /// The smallest <c>styleSheet</c> that is a complete one: one font, the two fills every writer
