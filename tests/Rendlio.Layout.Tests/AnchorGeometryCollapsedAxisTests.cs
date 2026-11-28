@@ -33,7 +33,7 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>What the first three assert, and what they leave open.</b> When they were written neither
 /// FS-03 §4.2(e) nor §14 stated an answer for a collapsed axis. The silence is now FS-03
-/// <b>OPEN-51</b> — implemented as "the clamps name the outermost column that has width and row
+/// <b>OPEN-52</b> — implemented as "the clamps name the outermost column that has width and row
 /// that has height, and an axis with no extent at all is covered by nothing" — and these three
 /// still pin none of it: a contribution of <see langword="null"/>, of the first cell, or of the
 /// last cell that has any extent all pass, so they survive that row being answered the other way.
@@ -41,7 +41,7 @@ namespace Rendlio.Layout.Tests;
 /// that a frame at the sheet origin begins at the <em>last</em> addressable index.
 /// </para>
 /// <para>
-/// <b>The five that follow pin the arm OPEN-51 records</b>, a branch each: the far clamp on both
+/// <b>The five that follow pin the arm OPEN-52 records</b>, a branch each: the far clamp on both
 /// axes, the near clamp where a hidden column <c>A</c> or row 1 separates the two readings, the axis
 /// that has nothing to clamp to, and the printed extent §4.2(e) then produces — against the same
 /// sheet with its frame taken off, which is the answer this clause had before it was wired.
@@ -189,7 +189,7 @@ public sealed class AnchorGeometryCollapsedAxisTests
     }
 
     /// <summary>
-    /// FS-03 OPEN-51's far clamp on the row axis: a frame hanging off the bottom of a
+    /// FS-03 OPEN-52's far clamp on the row axis: a frame hanging off the bottom of a
     /// <c>zeroHeight</c> sheet stops at the last row that has height.
     /// </summary>
     /// <remarks>
@@ -221,7 +221,7 @@ public sealed class AnchorGeometryCollapsedAxisTests
     }
 
     /// <summary>
-    /// OPEN-51's near clamp: a frame off the near edge starts at the first entry that has extent,
+    /// OPEN-52's near clamp: a frame off the near edge starts at the first entry that has extent,
     /// which on a sheet whose column <c>A</c> or row 1 is hidden is the second.
     /// </summary>
     /// <remarks>
@@ -249,7 +249,7 @@ public sealed class AnchorGeometryCollapsedAxisTests
     }
 
     /// <summary>
-    /// OPEN-51's other arm: an axis no entry of which has any extent offers no cell to clamp to,
+    /// OPEN-52's other arm: an axis no entry of which has any extent offers no cell to clamp to,
     /// and the frame covers none.
     /// </summary>
     /// <remarks>

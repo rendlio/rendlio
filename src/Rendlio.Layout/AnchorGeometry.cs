@@ -109,7 +109,7 @@ internal static class AnchorGeometry
     /// </para>
     /// <para>
     /// <b>Clamped, not dropped, past the sheet's edges — and clamped to the outermost column and
-    /// row that have any extent (FS-03 OPEN-51).</b> §4.1 clamps a rectangle to XFD / 1 048 576 and
+    /// row that have any extent (FS-03 OPEN-52).</b> §4.1 clamps a rectangle to XFD / 1 048 576 and
     /// this is the same answer for almost the same reason: the grid ends there, so a frame hanging
     /// past it covers the last column and row and nothing beyond — except that the last column and
     /// row of a sheet may have no extent of their own, and the paragraph above says a frame covers
