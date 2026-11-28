@@ -17,7 +17,7 @@ update suppression (§2 rule 7) has not been applied, the ja-JP proofing pack is
 item 5), the `ms-fonts` profile could not be locked because the machine has no `Aptos`
 (`spec/font-profiles/ms-fonts/README.md`), and profile isolation (§2 rule 4) is met by an exclusive
 lock rather than by a separate profile.
-Every one of those is recorded where it belongs rather than waived, and the five unticked boxes in
+Every one of those is recorded where it belongs rather than waived, and the six unticked boxes in
 §3 are the list.
 
 **§1 gained ten rows on 2026-11-27 (RE-1145): the machine's regional settings.** FS-13 §2.1 registers
@@ -102,7 +102,7 @@ edit here.
 
 Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
 record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
-reading taken on this machine on 2026-11-27, and the five §3 items that could not be completed are
+reading taken on this machine on 2026-11-27, and the six §3 items that could not be completed are
 unticked and say why rather than being left to look done.
 
 **Where each value came from.** Machine name, font directory and the two digests: `oracle-runner
@@ -312,9 +312,9 @@ Items 9 and 12 are the two that cannot be completed in a single sitting: item 9 
 wall-clock, and item 12 is nine exports plus a three-state theme reading. Both are still
 commissioning steps — a rig that has not passed them is registered, not qualified.
 
-**Where this rig stands on 2026-11-27.** Eight ticked, five empty. The five are items 1 and 2 (the
-§1 workstation ruling), item 5 (the CJK proofing pack is not installed), item 9 (no soak) and item
-12 (no three-state theme reading). Each says above what is missing and what stands in for it
+**Where this rig stands on 2026-11-27.** Eight ticked, six empty. The six are items 1 and 2 (the
+§1 workstation ruling), item 5 (the CJK proofing pack is not installed), item 7a (the regional block
+has not been read off the machine), item 9 (no soak) and item 12 (no three-state theme reading). Each says above what is missing and what stands in for it
 meanwhile. Nothing here was ticked from memory, from another machine's reading, or from a
 reading this document does not print.
 
