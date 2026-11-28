@@ -139,6 +139,18 @@ happened, and the **Reason** column is the discriminator — for both ids that r
 - `missing-default` and `fallback` — the substitute states different advances, so that geometry
   moves. **`approximated`**, with the `detail` FS-09 §3 requires of a deviation.
 
+**The grade is over the family, and the `detail` that carries it says so.** Both bullets compare the
+substitute *family*'s advances with the requested *family*'s; neither says anything about the style
+face, because §1's style-preference order is a separate rule with an id of its own. A
+`metric-substitute` row whose substitute ships no face at the requested style is served by another
+face of that family — §2 gives Selawik an upright weight pair and no italic, so an *italic* Segoe UI
+request is exactly that — and the advances that reach the page are then not the request's. That
+deviation is `F-TXT-synthetic-style`'s `approximated` occurrence, on both ids' `rendered` paths and
+on §1's honoured one alike. So the `detail` of a `rendered` entry graded here states the family claim
+and names that id for the rest: FS-09 §6 makes `detail` the rule that fired, and a sentence claiming
+the page is the requested one outright would be false of every downgraded occurrence it covers and
+would contradict the entry standing beside it in the same report.
+
 It is a rule over the reason and not a list of faces, and **that has already been tested once**: this
 subsection was written against a six-row table when OPEN-1 was still open, and ADR-018 then resolved
 OPEN-1, bundled five metric clones and moved Arial, Helvetica, Times New Roman, Courier New, Segoe
@@ -179,8 +191,8 @@ it is reported — three times, in the places a reader looks: `fonts.substitutio
 requested/used pair in **both** modes and under no filter, W5002 states it in prose, and the IR's
 `fonts[]` names the used family and the SHA-256 of the exact face the bytes came from. What it is not
 is a deviation *this conversion* took, because there is no other outline this pipeline could have
-drawn: §2 bundles what may be redistributed, and none of the seven families these rows answer for
-may be — on any machine, under any option, at any milestone. Grading it `approximated` makes the
+drawn: §2 bundles what may be redistributed, and none of the eight families these seven rows answer
+for may be — on any machine, under any option, at any milestone. Grading it `approximated` makes the
 entry a constant, present in the default conversion of very nearly every real workbook and carrying
 the same sentence every time, and `features[]` in convert mode is the list of what a reader must
 look at. An entry that is always there is not a finding.

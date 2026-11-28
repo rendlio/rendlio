@@ -84,12 +84,26 @@ public sealed class FontResolver
     /// and a substitution contributes one — and §3's own id, <c>F-TXT-metric-subst</c>, is recorded
     /// on the substitution path alone.
     /// </para>
+    /// <para>
+    /// <b>It stops at the family, because that is where the rule stops (FS-06 §3.1).</b> Each of the
+    /// two paths is itself two: the family is answered, and then FS-06 §1's style-preference order
+    /// picks a face of it, which is the <em>exact</em> face or the first available one. A regular
+    /// face standing in for a bold request states different advances, so a sentence claiming the
+    /// page is the request's <em>tout court</em> would be false on every downgraded occurrence — and
+    /// would contradict the <c>F-TXT-synthetic-style</c> <c>approximated</c> entry
+    /// <see cref="ReportStyleDowngrade"/> records for the same run, which FS-09 §6 forbids of one
+    /// report. So the wording claims the family's geometry, names the id that carries the rest, and
+    /// is true of all of its occurrences.
+    /// </para>
     /// </remarks>
     private const string FaithfulResolutionDetail =
         "Resolution delivered the requested family's geometry: either the family itself was found, "
         + "or FS-06 §3 answered it with a metric-compatible substitute stating the same advances, "
-        + "so every width, break and page is the one the request would have produced and at most "
-        + "the outlines differ; fonts.substitutions[] names any requested/used pair (FS-06 §1, §3.1).";
+        + "so no width, break or page moved for want of the requested family and at most the "
+        + "outlines differ. The style face is a separate claim this one does not make: where the "
+        + "requested style was absent, FS-06 §1's preference order answered with another face of "
+        + "the same family and " + Features.F_TXT_SyntheticStyle + " carries that deviation. "
+        + "fonts.substitutions[] names any requested/used pair (FS-06 §1, §3.1).";
 
     /// <summary>
     /// The detail carried by every <c>F-TXT-metric-subst</c> <c>approximated</c> occurrence. Static
@@ -106,10 +120,21 @@ public sealed class FontResolver
     /// <c>metric-substitute</c> rows, which §3.1 grades on what they change rather than on the fact
     /// that they fired.
     /// </summary>
+    /// <remarks>
+    /// Bounded to the mapping for the reason <see cref="FaithfulResolutionDetail"/> is bounded to
+    /// the family, and the case is reachable with the bundled set alone: §2 gives Selawik an upright
+    /// weight pair and no italic, so an <em>italic</em> Segoe UI request takes a
+    /// <c>metric-substitute</c> row and is then served by Selawik Regular. The advances that reach
+    /// the page are not the request's, and what moved them was FS-06 §1's style-preference order and
+    /// not §3's table.
+    /// </remarks>
     private const string MetricCompatibleSubstitutionDetail =
         "FS-06 §3's table mapped a requested family onto its metric-compatible bundled substitute, "
-        + "which states the same advances, so no width, break or page moved and only the outlines "
-        + "differ; fonts.substitutions[] names each requested/used pair (FS-06 §3, §3.1).";
+        + "which states the same advances, so the mapping moved no width, break or page and only "
+        + "the outlines differ. Where the substitute ships no face at the requested style, FS-06 "
+        + "§1's preference order answered with another of its own and "
+        + Features.F_TXT_SyntheticStyle + " carries that deviation. fonts.substitutions[] names "
+        + "each requested/used pair (FS-06 §3, §3.1).";
 
     /// <summary>The detail carried by every <c>F-TXT-synthetic-style</c> occurrence.</summary>
     private const string SyntheticStyleDetail =
@@ -1101,7 +1126,10 @@ public sealed class FontResolver
     /// <c>F-TXT-resolution</c> is <c>rendered</c> here even when the style-preference order fired:
     /// FS-06 §1 says the family was honoured and the reason stays null, so nothing was substituted,
     /// and the deviation the downgrade does carry is <c>F-TXT-synthetic-style</c>'s entry in
-    /// <see cref="ReportStyleDowngrade"/>. <c>F-TXT-bundled</c> is deliberately not recorded for a
+    /// <see cref="ReportStyleDowngrade"/>. That is also why the <c>detail</c> below claims the
+    /// <em>family's</em> geometry and no more — this method serves the downgraded resolution and
+    /// the exact one alike, and a sentence true of only the second would contradict the entry
+    /// recorded beside it. <c>F-TXT-bundled</c> is deliberately not recorded for a
     /// step-3 hit: that id belongs to FS-06 §2's own change, which owns its registry line and its
     /// fixture.
     /// </para>

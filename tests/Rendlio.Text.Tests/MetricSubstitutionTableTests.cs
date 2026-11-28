@@ -196,6 +196,11 @@ public sealed partial class MetricSubstitutionTableTests
         // resolution happened to come first: FS-09 §6 makes `detail` the rule that fired, and a
         // detail true of half its own occurrences is not one.
         //
+        // THREE occurrences and not two, because one of the writers is itself two paths: Honoured
+        // serves the exact face and the style-preference order's alike, and the second of those
+        // moves advances the first does not. The one sentence has to be true of each — which is
+        // what bounds it to the family and sends the face to F-TXT-synthetic-style (FS-06 §3.1).
+        //
         // Ordinary rather than exotic — one style record naming a bundled family and another naming
         // Calibri is an everyday workbook — and invisible to the per-family arms next door, which
         // use one ResolverRun each and so never let the two writers meet.
@@ -204,9 +209,21 @@ public sealed partial class MetricSubstitutionTableTests
         run.Resolve(FontResolver.LastResortFamily).Source.ShouldBe(FontSource.Bundled);
         run.Resolve(TextFixtures.CalibriFamily).Source.ShouldBe(FontSource.MetricSubstitute);
 
+        // A third occurrence, because the honoured path is itself two and the aggregate holds both:
+        // FS-06 §1's style-preference order answers a request whose style face the family does not
+        // ship, and the resolution stays `rendered` — the family WAS honoured. Selawik ships an
+        // upright weight pair and no italic (§2), so this is that path with the bundled set alone,
+        // and the assertion on the face is what keeps the arm from going vacuous if §2 ever gains
+        // a Selawik italic.
+        run.Resolve(TextFixtures.SelawikFamily, italic: true).UsedItalic.ShouldBeFalse(
+            "Selawik ships no italic, so §1's preference order is what answered this request");
+
         FeatureEntry entry = run.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered)
             .ShouldNotBeNull();
-        entry.Count.ShouldBe(2, "one honoured resolution and one metric substitution, one aggregate");
+        entry.Count.ShouldBe(
+            3,
+            "two honoured resolutions — one exact, one through the style-preference order — and one "
+            + "metric substitution, all in one aggregate");
         run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldBeNull();
 
         // Both orders, because "the first non-null wins" means the defect is order-dependent and a
@@ -222,16 +239,80 @@ public sealed partial class MetricSubstitutionTableTests
                 "the two writers must agree on the wording, or the aggregate's sentence depends on "
                 + "which family a workbook happened to name first.");
 
-        // And the sentence has to be true of both occurrences, not of one. Pinned on the claim it
-        // must not make — that a substitution happened — rather than on its exact words: the
+        // And the sentence has to be true of all three occurrences, not of one. Pinned on the claim
+        // it must not make — that a substitution happened — rather than on its exact words: the
         // honoured half of this aggregate substituted nothing, and fonts.substitutions[] is where
         // FS-06 §1 puts which families did.
         detail.ShouldContain("either the family itself was found");
         run.Report.Fonts.Substitutions.ShouldHaveSingleItem()
             .Requested.ShouldBe(TextFixtures.CalibriFamily);
 
+        // The third occurrence is what bounds the sentence: a regular face serving an italic request
+        // states different advances, so a detail claiming the page is the REQUEST's would be false
+        // of it — and would contradict the entry recorded beside it in this same report, which
+        // FS-09 §6 forbids. FS-06 §3.1 puts the geometry claim at the family and leaves the face to
+        // F-TXT-synthetic-style; the detail has to name that id rather than swallow its deviation.
+        detail.ShouldContain(
+            Features.F_TXT_SyntheticStyle,
+            customMessage: "the downgraded occurrence's deviation belongs to that id, and the one "
+                + "sentence covering all three has to say so rather than claim the page is the "
+                + "request's");
+        run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated)
+            .ShouldNotBeNull("the entry the detail names, from the third resolution above")
+            .Count.ShouldBe(1);
+
         // §3's own id separates them, which is why one shared sentence costs the reader nothing.
         run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_metric_compatible_row_served_at_another_style_says_what_the_mapping_did_and_no_more()
+    {
+        // FS-06 §3.1's boundary, on §3's own id. A `metric-substitute` row is `rendered` because the
+        // substitute states the requested family's advances — and then §1's style rule picks the
+        // FACE from what that family ships. §2 gives Selawik an upright weight pair and no italic,
+        // so an italic Segoe UI request is answered by Selawik Regular: the advances reaching the
+        // page are not the request's, and what moved them is §1's downgrade and not §3's mapping.
+        // The report says that with F-TXT-synthetic-style `approximated`, so the two `rendered`
+        // details have to leave the face to that entry — a sentence claiming the page is the
+        // request's would put two contradicting entries in one report, which FS-09 §6 forbids.
+        //
+        // Reachable with the bundled set alone: no --fonts-dir, no system fonts, one everyday
+        // request. FontResolverTests covers the same downgrade on the honoured path; this is the
+        // one that reaches it THROUGH the substitution, where both rendered details are in play.
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont resolved = run.Resolve(TextFixtures.SegoeUiFamily, italic: true);
+
+        resolved.Source.ShouldBe(FontSource.MetricSubstitute);
+        resolved.UsedFamily.ShouldBe(TextFixtures.SelawikFamily);
+        resolved.UsedItalic.ShouldBeFalse("Selawik ships no italic (FS-06 §2), so §1's order answered");
+
+        run.FeatureEntries.ShouldBe(
+        [
+            (Features.F_TXT_MetricSubst, FeatureStatus.Rendered),
+            (Features.F_TXT_Resolution, FeatureStatus.Rendered),
+            (Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated),
+        ]);
+
+        foreach (string id in new[] { Features.F_TXT_MetricSubst, Features.F_TXT_Resolution })
+        {
+            run.Feature(id, FeatureStatus.Rendered).ShouldNotBeNull(id).Detail.ShouldNotBeNull(id)
+                .ShouldContain(
+                    Features.F_TXT_SyntheticStyle,
+                    customMessage: $"{id} rendered must name the id carrying the style deviation "
+                        + "rather than claim the page is the request's");
+        }
+
+        // Both prose accounts, both at `info`: §3's mapping happened and §1's face was not there.
+        // The downgrade names the SUBSTITUTE's family, because that is the family whose faces were
+        // searched — FS-06 §3's substitute is matched by §1's own rules.
+        run.Warnings(TextWarnings.MetricCompatibleSubstitution).ShouldHaveSingleItem()
+            .Severity.ShouldBe(WarningSeverity.Info);
+        ReportWarning downgrade = run.Warnings(TextWarnings.StyleFaceMissing).ShouldHaveSingleItem();
+        downgrade.Severity.ShouldBe(WarningSeverity.Info);
+        downgrade.Message.ShouldBe(
+            $"Style italic of '{TextFixtures.SelawikFamily}' not available; used 'regular'.");
     }
 
     [Fact]

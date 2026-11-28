@@ -705,6 +705,18 @@ public sealed class FontResolverTests
             (Features.F_TXT_Resolution, FeatureStatus.Rendered),
             (Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated),
         ]);
+
+        // And it claims only what it did. The face that ran here is regular where the request was
+        // bold, so its advances are not the request's — a `rendered` detail saying the page is the
+        // one the request would have produced would contradict the `approximated` entry above it in
+        // the same report. FS-06 §3.1 puts the geometry claim at the family and names this id for
+        // the face; the entry list alone cannot see that, which is why the sentence is read here.
+        run.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered).ShouldNotBeNull()
+            .Detail.ShouldNotBeNull()
+            .ShouldContain(
+                Features.F_TXT_SyntheticStyle,
+                customMessage: "the resolution detail covers downgraded occurrences too, so it must "
+                    + "name the id that carries the style deviation");
     }
 
     [Fact]
