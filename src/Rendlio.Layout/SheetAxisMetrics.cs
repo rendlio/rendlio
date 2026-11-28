@@ -128,7 +128,7 @@ internal sealed class SheetAxisMetrics
     /// being a case.
     /// </para>
     /// <para>
-    /// <b>Which is what the two clamps have to name as well — FS-03 OPEN-51.</b> Past the far edge
+    /// <b>Which is what the two clamps have to name as well — FS-03 OPEN-52.</b> Past the far edge
     /// of the sheet's width the answer is the last column that has width and not <c>XFD</c>, and
     /// below the near edge the first that has width and not <c>A</c>: a sheet whose trailing
     /// columns are hidden would otherwise put every frame that hangs off it in a column it overlaps
@@ -387,7 +387,7 @@ internal sealed class SheetAxisMetrics
 
     /// <summary>
     /// The outermost entries of one axis that have any extent — what <see cref="ColumnAt"/>'s and
-    /// <see cref="RowAt"/>'s clamps name (FS-03 OPEN-51).
+    /// <see cref="RowAt"/>'s clamps name (FS-03 OPEN-52).
     /// </summary>
     /// <param name="First">The first entry of non-zero extent, 1-based; 0 when the axis has none.</param>
     /// <param name="Last">The last entry of non-zero extent, 1-based; 0 when the axis has none.</param>
