@@ -46,6 +46,13 @@ internal sealed record ExportRunResult(
 /// <para><strong>The sidecar is written last and only on success.</strong> A sidecar beside a PDF is
 /// what makes the pair a baseline (§2.2 rule 3), so writing one for an export that did not happen
 /// would make the backlog report the file as done forever.</para>
+/// <para><strong>A v2 sidecar's two new members come from two different places, and only one of
+/// them is per-file.</strong> <c>sheetPages</c> is read from the workbook the rig has just exported
+/// (<see cref="IOracleRig.LastSheetPages"/>); <c>regional</c> is a property of the machine, read
+/// once per run with the font list and the palette, for the reason <see cref="RigState"/> gives. A
+/// rig that could not answer the per-sheet question writes a v1 sidecar rather than a v2 with an
+/// empty list — the export still produced a baseline, and FS-13 §3 step 3 says what a baseline with
+/// no per-sheet reading costs.</para>
 /// </remarks>
 internal static class ExportRun
 {
@@ -201,7 +208,9 @@ internal static class ExportRun
                 state.MachineName,
                 Sha256(item.PdfPath),
                 state.FontListHash,
-                state.ResolvedPaletteHash);
+                state.ResolvedPaletteHash,
+                rig.LastSheetPages,
+                state.Regional);
 
             // No BOM and LF, like every other file this repo writes; File.WriteAllText would emit
             // the platform's newline for a string that already carries its own.

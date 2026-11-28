@@ -165,6 +165,7 @@ internal static class Program
             Verbs.OracleExportVerb => OracleExport(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.RebaselineVerb => Rebaseline(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.PageCountVerb => PageCount(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.RunVerb => Run(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.CompetitorsVerb => Competitors(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.ExportBenchmarksVerb =>
@@ -450,6 +451,53 @@ internal static class Program
             .GetResult()
             .ExitCode;
     }
+
+    /// <summary>
+    /// FS-13 §7's <c>pagecount</c>: step 1 and step 3's per-sheet half over the files a run names.
+    /// </summary>
+    /// <remarks>
+    /// Joined for <see cref="Score"/>'s reason and by the same route — the work is
+    /// <see cref="PageCountRun"/>'s, and it is asynchronous because a candidate render is a process
+    /// it waits for. <c>--profile</c> is optional on this verb, so the default is applied here
+    /// rather than refused by the parser: FS-13 §7's row names <c>ms-fonts</c>, which is the profile
+    /// a page count is least likely to be a measurement of, since a substitution that changed a
+    /// line count is exactly what the other profile would add.
+    /// </remarks>
+    private static int PageCount(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        {
+            return ExitInfrastructure;
+        }
+
+        IReadOnlyList<string>? ids =
+            invocation.Values.TryGetValue(Verbs.IdsOption, out IReadOnlyList<string>? named)
+                ? named
+                : null;
+
+        return PageCountRun
+            .ExecuteAsync(
+                repoRoot,
+                config,
+                corpus.Root,
+                corpus.Name,
+                new PageCountRun.Options(
+                    invocation.Value(Verbs.ProfileOption) ?? DefaultPageCountProfile,
+                    ids),
+                stdout,
+                stderr)
+            .GetAwaiter()
+            .GetResult()
+            .ExitCode;
+    }
+
+    /// <summary>FS-13 §7's default for <c>pagecount --profile</c>.</summary>
+    private const string DefaultPageCountProfile = "ms-fonts";
 
     /// <summary>
     /// FS-13 §7's <c>run (--nightly | --smoke)</c>: §4.2's nightly gate and §4.1 rule 2's smoke gate.

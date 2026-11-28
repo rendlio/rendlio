@@ -151,6 +151,18 @@ internal sealed class SyntheticRepo : IDisposable
     internal Dictionary<string, CompatReportFacts?> ReportOf { get; } =
         new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// What one entry's oracle sidecar records for <c>sheetPages</c>, keyed by corpus id.
+    /// </summary>
+    /// <remarks>
+    /// Absent means a <strong>v1</strong> sidecar — the shape FS-13 §2.2 rule 3's amendment keeps
+    /// readable — which is the default here because most rows over this repository are about
+    /// something else, and a fabricated per-sheet reading on every entry would make the one row
+    /// that is about a v1 indistinguishable from a bug.
+    /// </remarks>
+    internal Dictionary<string, IReadOnlyList<OracleSheetPages>> SheetPagesOf { get; } =
+        new(StringComparer.Ordinal);
+
     /// <summary>Its corpus root.</summary>
     internal string CorpusRoot => Path.Combine(Root, "corpus");
 
@@ -254,7 +266,10 @@ internal sealed class SyntheticRepo : IDisposable
                 "synthetic-rig",
                 TestCorpus.Hash(pdf),
                 TestCorpus.Hash([1]),
-                TestCorpus.Hash([2])).ToJson());
+                TestCorpus.Hash([2]),
+                SheetPagesOf.TryGetValue(id, out IReadOnlyList<OracleSheetPages>? sheets)
+                    ? sheets
+                    : null).ToJson());
     }
 
     /// <summary>Replaces the copied registry with a document the loader cannot parse.</summary>
@@ -304,6 +319,26 @@ internal sealed class SyntheticRepo : IDisposable
             CorpusRoot,
             "corpus",
             new ScoreRun.Options(Profile, null),
+            stdout,
+            stderr,
+            Adapter);
+
+        return (outcome.ExitCode, Normalise(stdout), Normalise(stderr));
+    }
+
+    /// <summary>Runs <c>harness pagecount</c> over this repository with the pair adapter.</summary>
+    /// <returns>The exit code and both streams, LF-normalised.</returns>
+    internal async Task<(int Exit, string Stdout, string Stderr)> PageCount()
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        PageCountRun.Outcome outcome = await PageCountRun.ExecuteAsync(
+            Root,
+            Config(),
+            CorpusRoot,
+            "corpus",
+            new PageCountRun.Options(Profile, null),
             stdout,
             stderr,
             Adapter);

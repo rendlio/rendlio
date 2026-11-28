@@ -882,20 +882,25 @@ internal static class ScoreSchema
             return null;
         }
 
+        // Either of step 3's two codes. The per-sheet one (FS-13 §3 step 3, amended 2026-11-27) is
+        // the stop a run takes when the totals agree and a sheet's counts do not — so a document
+        // carrying it and an empty ssimPerPage is a stopped run, not a lost measurement, and a
+        // predicate reading only C-PAGE-COUNT would refuse exactly the file the amendment exists to
+        // report.
         bool stopped = root.GetProperty("findings").EnumerateArray().Any(static finding =>
-            string.Equals(
-                finding.GetProperty("code").GetString(),
-                FindingCodes.PageCount,
-                StringComparison.Ordinal));
+            finding.GetProperty("code").GetString() is { } code
+            && (string.Equals(code, FindingCodes.PageCount, StringComparison.Ordinal)
+                || string.Equals(code, FindingCodes.SheetPageCount, StringComparison.Ordinal)));
 
         return stopped
             ? null
             : "ssimPerPage is empty for a file that counted "
                 + candidatePages.ToString(CultureInfo.InvariantCulture)
-                + " candidate page(s) and carries no " + FindingCodes.PageCount
+                + " candidate page(s) and carries neither a " + FindingCodes.PageCount
+                + " nor a " + FindingCodes.SheetPageCount
                 + " finding: FS-13 §3.1's empty list is the shape of a run that stopped before"
-                + " step 4, the only such stop that counts pages is step 3's, and it records that"
-                + " code (OPEN-24)";
+                + " step 4, the only such stop that counts pages is step 3's, and it records one of"
+                + " those two codes (OPEN-24)";
     }
 
     /// <summary>A rectangle's shape, or null when it is absent or well formed.</summary>

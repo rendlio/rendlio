@@ -613,6 +613,32 @@ public sealed class WorkbookConversionTests
     }
 
     [Fact]
+    public void Every_sheet_carries_the_page_count_layout_measured_for_it()
+    {
+        // FS-09 §2's `sheets[].pages`, added 2026-11-27 (RE-1145). The addends are what FS-13 §3
+        // step 3 compares against Excel per sheet, and only pagination knows them — so a run that
+        // reported `printed` and dropped the count would leave the comparison with nothing on the
+        // candidate side.
+        using ConversionRunResult run = ConversionRun.Run(
+            ConversionRun.Options(),
+            path: Path.Combine(RepoPaths.Fixture(MultiSheetWorkbook), "input.xlsx"));
+
+        run.Outcome.Failure.ShouldBeNull();
+
+        // Every sheet LAYOUT considered has a number, and it is a number rather than null: this run
+        // paginated, so every sheet has a measurement.
+        run.Report.Sheets.ShouldAllBe(sheet => sheet.Pages != null);
+
+        // The invariant FS-03 §13 states and FS-09 §2's amendment repeats: 0 exactly when the sheet
+        // did not print.
+        run.Report.Sheets.ShouldAllBe(sheet => sheet.Printed == (sheet.Pages > 0));
+
+        // And the document total is the sum over the sheets, which is the claim a reader of the two
+        // fields would make and nothing else in the suite checks.
+        run.Report.Sheets.Sum(static sheet => sheet.Pages ?? 0).ShouldBe(run.Report.PageCount);
+    }
+
+    [Fact]
     public void Printed_follows_the_page_maps_sheet_index_and_not_their_position()
     {
         // The trap Printed's own remarks name: FS-03 §13 makes PageMaps the SELECTION's order and

@@ -227,6 +227,18 @@ internal static class Program
         stdout.WriteLine("fontDirectory\t" + state.FontDirectory);
         stdout.WriteLine("fontListHash\t" + state.FontListHash);
         stdout.WriteLine("resolvedPaletteHash\t" + state.ResolvedPaletteHash);
+
+        // The ten regional rows, one per line in the same TAB-separated shape and prefixed so a
+        // reader copying them into docs/ops/oracle-rig.md §1 cannot confuse `regional.shortDate`
+        // with a field of the machine. Printed here rather than hashed, because §1 registers the
+        // VALUES: a digest would say the locale moved without saying to what, and the point of the
+        // rows is that FS-02 §16.3's format ids can be read off them.
+        for (int index = 0; index < OracleRegionalSettings.Fields.Length; index++)
+        {
+            stdout.WriteLine(
+                OracleRecord.RegionalField + "." + OracleRegionalSettings.Fields[index]
+                    + "\t" + state.Regional.Values[index]);
+        }
         return ExitPass;
     }
 

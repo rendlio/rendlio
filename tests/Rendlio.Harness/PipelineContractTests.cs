@@ -277,7 +277,7 @@ public sealed class PipelineContractTests
                 .Select(static match => match.Groups[1].Value),
         ];
 
-        codes.Count.ShouldBe(18, "FS-13 §3.1's closed set lists eighteen codes");
+        codes.Count.ShouldBe(19, "FS-13 §3.1's closed set lists nineteen codes");
 
         return codes;
     }

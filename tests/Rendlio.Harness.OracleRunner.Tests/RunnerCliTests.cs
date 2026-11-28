@@ -471,13 +471,26 @@ public sealed class RunnerCliTests
             Path.GetTempPath(),
             UnusedRig,
             null,
-            () => new RigMachineState("RIG-01", @"C:\Windows\Fonts", "aa", "bb"));
+            () => new RigMachineState("RIG-01", @"C:\Windows\Fonts", "aa", "bb", TestRepo.Regional));
 
         exit.ShouldBe(Program.ExitPass);
         stderr.ToString().ShouldBeEmpty();
+
+        // Whole output, not a Contains: the block docs/ops/oracle-rig.md §1 is filled from is these
+        // lines and nothing else, so a row that stopped being printed has to redden here.
         stdout.ToString().Replace("\r\n", "\n", StringComparison.Ordinal).ShouldBe(
             "machine\tRIG-01\nfontDirectory\tC:\\Windows\\Fonts\nfontListHash\taa\n"
-                + "resolvedPaletteHash\tbb\n");
+                + "resolvedPaletteHash\tbb\n"
+                + "regional.shortDate\tM-d-yy\n"
+                + "regional.longDate\tdddd, MMMM d, yyyy\n"
+                + "regional.shortTime\th:mm tt\n"
+                + "regional.dateSeparator\t-\n"
+                + "regional.timeSeparator\t:\n"
+                + "regional.listSeparator\t,\n"
+                + "regional.currencySymbol\t$\n"
+                + "regional.decimalSeparator\t.\n"
+                + "regional.groupSeparator\t,\n"
+                + "regional.lcid\t00000409\n");
     }
 
     [Fact]
@@ -497,7 +510,7 @@ public sealed class RunnerCliTests
             Path.GetTempPath(),
             UnusedRig,
             null,
-            () => new RigMachineState("RIG-01", "F", "aa", "bb"));
+            () => new RigMachineState("RIG-01", "F", "aa", "bb", TestRepo.Regional));
 
         exit.ShouldBe(Program.ExitPass);
         stderr.ToString().ShouldNotContain("repo root");

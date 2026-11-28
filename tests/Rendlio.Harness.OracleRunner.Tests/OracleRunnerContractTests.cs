@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Rendlio.Harness.Cli;
+using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.OracleRunner.Tests;
 
@@ -108,7 +109,8 @@ public sealed class OracleRunnerContractTests : IDisposable
             Machine,
             @"C:\Windows\Fonts",
             TestRepo.State.FontListHash,
-            TestRepo.State.ResolvedPaletteHash));
+            TestRepo.State.ResolvedPaletteHash,
+            TestRepo.Regional));
         using var rig = new FakeRig(state, ScriptedAttempt.Exported);
 
         ExportRun.Execute([Item(Id)], rig, TestRepo.Baseline, Clock, Budget)
@@ -298,6 +300,9 @@ internal sealed class ExplodingRig : IOracleRig
     /// <inheritdoc/>
     public ExportAttempt Export(string workbookPath, string pdfPath, TimeSpan timeout) =>
         throw new InvalidOperationException("the rig blew up mid-export");
+
+    /// <inheritdoc/>
+    public IReadOnlyList<OracleSheetPages>? LastSheetPages => null;
 
     /// <inheritdoc/>
     public string? Restart() => null;

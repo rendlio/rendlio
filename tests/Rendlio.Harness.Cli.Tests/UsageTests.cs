@@ -18,6 +18,7 @@ public sealed class UsageTests
         "oracle-export",
         "rebaseline",
         "score",
+        "pagecount",
         "run",
         "competitors",
         "export-benchmarks",
@@ -25,7 +26,7 @@ public sealed class UsageTests
 
     /// <summary>Number words as README §2 spells them, over the range a verb count can take.</summary>
     private static readonly string[] Cardinals =
-        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
     /// <summary>The same nine, one per theory case.</summary>
     public static TheoryData<string> Fs13Verbs
@@ -43,11 +44,11 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void The_verb_table_is_exactly_the_nine_verbs_fs13_names()
+    public void The_verb_table_is_exactly_the_ten_verbs_fs13_names()
     {
-        // The grammar is settled in FS-13 §7. A tenth verb, or a renamed one, is an edit to that
+        // The grammar is settled in FS-13 §7. An eleventh verb, or a renamed one, is an edit to that
         // table and has to redden this before it can be typed anywhere else — which is exactly the
-        // route `intake` took to become the ninth.
+        // route `intake` took to become the ninth and `pagecount` the tenth.
         Verbs.All.Select(verb => verb.Name).ShouldBe(Fs13VerbOrder, ignoreOrder: false);
     }
 
@@ -91,9 +92,9 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Nine_verbs_are_implemented_in_this_build()
+    public void Ten_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which nine is the fact a reader wants, and a count would stay
+        // Named rather than counted: which ten is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
         // that flipping `Implemented` is a diff a reviewer sees.
         //
@@ -111,7 +112,7 @@ public sealed class UsageTests
         // none is needed: FS-13 §7 settles the grammar and lets a verb enter its table "only by an
         // edit to this table in the change that implements it", so a tenth verb arrives already
         // implemented and `Implemented: false` cannot recur without that FS edit. The table itself
-        // is pinned by The_verb_table_is_exactly_the_nine_verbs_fs13_names above.
+        // is pinned by The_verb_table_is_exactly_the_ten_verbs_fs13_names above.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
             .ShouldBe(
                 [
@@ -121,6 +122,7 @@ public sealed class UsageTests
                     "oracle-export",
                     "rebaseline",
                     "score",
+                    "pagecount",
                     "run",
                     "competitors",
                     "export-benchmarks",

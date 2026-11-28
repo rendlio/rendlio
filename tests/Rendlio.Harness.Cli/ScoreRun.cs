@@ -118,7 +118,7 @@ internal static class ScoreRun
             return Refused();
         }
 
-        if (Select(scanned.Entries, options.Ids, stderr) is not { } entries)
+        if (Select(scanned.Entries, options.Ids, Verbs.ScoreVerb, stderr) is not { } entries)
         {
             return Refused();
         }
@@ -133,7 +133,7 @@ internal static class ScoreRun
         // looked at RUBRIC §12. The list is every document the run WOULD read, whether or not it
         // turns out to be scorable: one built from the scorable subset would let a corpus whose
         // oracles are all missing slip past the refusal on a technicality.
-        if (Authorise(repoRoot, config, entries, oracleRoot, stderr) is not { } authority)
+        if (Authorise(repoRoot, config, entries, oracleRoot, Verbs.ScoreVerb, stderr) is not { } authority)
         {
             return Refused();
         }
@@ -340,7 +340,14 @@ internal static class ScoreRun
                     oracle.Pdf,
                     Path.Combine(runDirectory, CandidateFileName),
                     workbook.Path,
-                    baseline.Directory),
+                    baseline.Directory,
+
+                    // Step 3's per-sheet half (FS-13 §3 step 3, amended 2026-11-27). Null for a v1
+                    // sidecar, which the pipeline reads as "no per-sheet comparison" rather than as
+                    // a comparison against nothing — `harness pagecount` is the verb that reports
+                    // such a file as uncounted, because its whole output is that comparison, and a
+                    // scoring run still has every other measurement to make on it.
+                    oracle.Record.SheetPages),
                 adapter,
 
                 // No raster cache. FS-13 §3 step 1 makes candidate bytes a pure function of
@@ -411,7 +418,7 @@ internal static class ScoreRun
             // half of the refusal, which the written bytes have no field for. Not a guarantee that
             // holds only on the runs the guard happens to refuse: this list is non-empty only for a
             // state step 4 ran over, step 4 runs only when no FS-13 §3 stop fired, and ScoreSchema
-            // refuses every empty ssimPerPage that carries no C-PAGE-COUNT — so a page nobody could
+            // refuses every empty ssimPerPage that carries neither step-3 code — so a page nobody could
             // measure always reaches this loop. Empty on a refusal for any other reason.
             foreach (string absence in ScoreDocument.UnmeasuredPages(state))
             {
@@ -577,17 +584,18 @@ internal static class ScoreRun
 
     /// <summary>The rubric-signature gate over every document this run would read.</summary>
     /// <returns>The authority, or null when the run may not score.</returns>
-    private static ScoringAuthority? Authorise(
+    internal static ScoringAuthority? Authorise(
         string repoRoot,
         HarnessConfig config,
         IReadOnlyList<CorpusEntry> entries,
         string oracleRoot,
+        string verb,
         TextWriter stderr)
     {
         RubricDocument.Result rubric = RubricDocument.Version(repoRoot);
         if (rubric.Version is not { } documentVersion)
         {
-            stderr.WriteLine("harness score: " + rubric.Failure);
+            stderr.WriteLine("harness " + verb + ": " + rubric.Failure);
             return null;
         }
 
@@ -621,10 +629,15 @@ internal static class ScoreRun
     }
 
     /// <summary>The entries a run works over: every one, or the ones <c>--ids</c> named.</summary>
+    /// <param name="entries">Every entry the scan found.</param>
+    /// <param name="ids">What <c>--ids</c> named, or null for the whole tree.</param>
+    /// <param name="verb">The verb, for the diagnostic — <c>score</c> and <c>pagecount</c> share this rule.</param>
+    /// <param name="stderr">Where a refusal is written.</param>
     /// <returns>The entries in tree order, or null when an id names no entry.</returns>
-    private static IReadOnlyList<CorpusEntry>? Select(
+    internal static IReadOnlyList<CorpusEntry>? Select(
         IReadOnlyList<CorpusEntry> entries,
         IReadOnlyList<string>? ids,
+        string verb,
         TextWriter stderr)
     {
         if (ids is null)
@@ -647,7 +660,7 @@ internal static class ScoreRun
             // the other four would report a clean corpus while the file somebody asked about went
             // unmeasured.
             stderr.WriteLine(
-                "harness score: no corpus entry is called " + string.Join(", ", unknown)
+                "harness " + verb + ": no corpus entry is called " + string.Join(", ", unknown)
                     + ". FS-13 §1.1 makes the entry directory's name the id.");
             return null;
         }
@@ -658,7 +671,10 @@ internal static class ScoreRun
     }
 
     /// <summary>One entry's sidecar, for the <c>locale</c> that drives <c>--culture</c>.</summary>
-    private static CorpusMeta? Meta(CorpusEntry entry, TextWriter stderr)
+    /// <param name="entry">The corpus entry.</param>
+    /// <param name="stderr">Where an HRN005 is written.</param>
+    /// <returns>The sidecar, or null when it does not read.</returns>
+    internal static CorpusMeta? Meta(CorpusEntry entry, TextWriter stderr)
     {
         if (!File.Exists(entry.SidecarPath))
         {
@@ -677,7 +693,12 @@ internal static class ScoreRun
     }
 
     /// <summary>One entry's oracle PDF and its <c>&lt;id&gt;.oracle.json</c>.</summary>
-    private static (string Pdf, OracleRecord Record)? Oracle(
+    /// <param name="oracleRoot">The <c>paths.oracle</c> tree.</param>
+    /// <param name="baseline">The pinned build.</param>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="stderr">Where an HRN005 or HRN003 is written.</param>
+    /// <returns>The pair, or null when the sidecar does not read or names another build.</returns>
+    internal static (string Pdf, OracleRecord Record)? Oracle(
         string oracleRoot,
         OracleBaseline baseline,
         string id,
@@ -708,7 +729,7 @@ internal static class ScoreRun
     }
 
     /// <summary>The candidate render's file name inside a run directory (FS-13 §1.2).</summary>
-    private const string CandidateFileName = "candidate.pdf";
+    internal const string CandidateFileName = "candidate.pdf";
 
     /// <summary>The verdict a run writes to stdout.</summary>
     private static List<string> Lines(

@@ -13,6 +13,11 @@ namespace Rendlio.Harness.OracleRunner;
 /// <param name="FontDirectory">Where <see cref="FontListHash"/> was taken; printed so a reader can check it.</param>
 /// <param name="FontListHash">FS-13 §2.5's font-list hash of that directory.</param>
 /// <param name="ResolvedPaletteHash">FS-13 §2.1's hash of the live system colours.</param>
+/// <param name="Regional">
+/// The machine's user locale (FS-13 §2.1, amended 2026-11-27) — the short-date, time, list and
+/// currency patterns FS-02 §16.3 composes built-in format ids 5–8, 14–17, 20–22, 42 and 44 out of,
+/// so a baseline says which machine's Control Panel produced its digits.
+/// </param>
 /// <remarks>
 /// <strong>One reader, two consumers.</strong> §1's rows and the sidecar's fields are compared to
 /// each other at commissioning (<c>docs/ops/oracle-rig.md</c> §7.2 step 4), and a comparison whose
@@ -24,7 +29,8 @@ internal sealed record RigMachineState(
     string Machine,
     string FontDirectory,
     string FontListHash,
-    string ResolvedPaletteHash);
+    string ResolvedPaletteHash,
+    OracleRegionalSettings Regional);
 
 /// <summary>
 /// Reads the rig's machine state.
@@ -73,7 +79,63 @@ internal static class WindowsMachineState
             Environment.MachineName,
             fonts,
             OracleHashes.FontList(fonts),
-            OracleHashes.ResolvedPalette(ResolvedPalette()));
+            OracleHashes.ResolvedPalette(ResolvedPalette()),
+            Regional());
+    }
+
+    /// <summary>
+    /// The machine's user locale, for FS-13 §2.1's regional registration and every v2 sidecar.
+    /// </summary>
+    /// <returns>The ten values, as the registry holds them.</returns>
+    /// <exception cref="InvalidOperationException">A declared value could not be read.</exception>
+    /// <remarks>
+    /// <para><strong><c>HKCU\Control Panel\International</c>, which is the user locale and not the
+    /// system one.</strong> Excel composes a format from the settings of the interactive session it
+    /// is running in (FS-02 §16.3), and FS-13 §2.1's rig IS an interactive session under one named
+    /// profile — so the per-user store is the one that decided the bytes, and a machine-wide default
+    /// would record a locale nobody exported under.</para>
+    /// <para><strong>Read, not resolved through a managed culture.</strong> A <c>CultureInfo</c>
+    /// applies .NET's own ICU data and its own overrides, which is a second opinion about the same
+    /// question; the registry is what the Win32 surface Excel calls reads. The mapping from this
+    /// record's names to the value names is stated rather than derived, for the reason
+    /// <see cref="ResolvedPalette"/> gives about the palette: the two vocabularies differ
+    /// (<c>groupSeparator</c> is <c>sThousand</c>), and a guessed mapping is what would make a drift
+    /// invisible.</para>
+    /// <para><strong>An absent value is a refusal, an empty one is a reading.</strong> A locale
+    /// whose <c>sThousand</c> is the empty string is a real locale; a machine where the value is not
+    /// there is not the machine this reader was written against, and recording the nine that read
+    /// would be a record of a different machine — §2.2's rule about a partial font list, one store
+    /// over.</para>
+    /// </remarks>
+    internal static OracleRegionalSettings Regional()
+    {
+        (string Field, string Entry)[] mapping =
+        [
+            ("shortDate", "sShortDate"),
+            ("longDate", "sLongDate"),
+            ("shortTime", "sShortTime"),
+            ("dateSeparator", "sDate"),
+            ("timeSeparator", "sTime"),
+            ("listSeparator", "sList"),
+            ("currencySymbol", "sCurrency"),
+            ("decimalSeparator", "sDecimal"),
+            ("groupSeparator", "sThousand"),
+            ("lcid", "Locale"),
+        ];
+
+        using RegistryKey? international = Registry.CurrentUser.OpenSubKey(@"Control Panel\International");
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach ((string field, string entry) in mapping)
+        {
+            values[field] = international?.GetValue(entry) as string
+                ?? throw new InvalidOperationException(
+                    $"HKCU\\Control Panel\\International carries no readable '{entry}', so the "
+                        + $"rig's regional settings have no value for '{field}'. A partial reading "
+                        + "would register a machine that is not this one (FS-13 §2.1).");
+        }
+
+        return OracleRegionalSettings.From(values);
     }
 
     /// <summary>

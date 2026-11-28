@@ -155,6 +155,18 @@ internal sealed record DiffPipelineState(
     internal IReadOnlyList<RasterPagePair> Pairs { get; init; } = [];
 
     /// <summary>
+    /// FS-13 §3 step 3's per-sheet comparison, one entry per sheet both sides declared with a page
+    /// count — empty when the run had no per-sheet reading on one side or the other.
+    /// </summary>
+    /// <remarks>
+    /// Kept on the state rather than derived from <see cref="Findings"/>, because the agreeing
+    /// sheets are the half a finding list cannot carry and are what <c>harness pagecount</c> prints:
+    /// a table showing only the divergences cannot be told from a table of a run that compared
+    /// nothing.
+    /// </remarks>
+    internal IReadOnlyList<SheetPagePair> SheetPages { get; init; } = [];
+
+    /// <summary>
     /// FS-13 §3 step 4's measurements, or null when step 4 has not run over this state.
     /// </summary>
     /// <value>The per-page SSIM, the per-region metrics and the region provenance.</value>
@@ -211,12 +223,19 @@ internal sealed record DiffPipelineState(
 /// oracle raster key. Null leaves oracle rasters uncached: an oracle whose build is unknown cannot
 /// be keyed on one, and inventing a token would make two builds' rasters one entry.
 /// </param>
+/// <param name="OracleSheetPages">
+/// The oracle sidecar's <c>sheetPages</c> (FS-13 §2.2 rule 3), or null where the run has none —
+/// a prepared pair, <c>harness rebaseline</c>, or a v1 sidecar. Step 3's per-sheet comparison is
+/// made only when this and the candidate's own <c>sheets[]</c> are both there; a null makes no
+/// comparison rather than a comparison against nothing.
+/// </param>
 internal sealed record DiffPipelineRequest(
     string CorpusId,
     string OraclePdfPath,
     string CandidatePdfPath,
     string? WorkbookPath = null,
-    string? OracleBuild = null);
+    string? OracleBuild = null,
+    IReadOnlyList<OracleSheetPages>? OracleSheetPages = null);
 
 /// <summary>
 /// FS-13 §3 steps 1–3 and step 5: render the candidate, rasterise both documents at 150 dpi,
@@ -353,30 +372,56 @@ internal static class DiffPipeline
         var counts = new PageCounts(oracle.Document.PageCount, rendered2.Document.PageCount);
 
         // ---- Step 3: page-count compare ---------------------------------------------------------
-        if (!counts.Match)
+        // Two comparisons, one step. The document-level one is over the two rasters and is the
+        // sentence step 3 has always been; the per-sheet one is the amendment of 2026-11-27, over
+        // the oracle sidecar's `sheetPages` and the candidate compat report's `sheets[]`. Both
+        // record CRITICALs and both stop the file, because either one means the page sequences
+        // diverge and everything downstream pairs pages index-to-index.
+        IReadOnlyList<SheetPagePair> sheets = request.OracleSheetPages is { } sheetPages
+            ? SheetPageCounts.Pair(sheetPages, candidate?.Report?.Sheets ?? [])
+            : [];
+        IReadOnlyList<PipelineFinding> sheetFindings = SheetPageCounts.Findings(sheets);
+
+        if (!counts.Match || sheetFindings.Count > 0)
         {
             // FS-13 §3 step 3: "oraclePages != candidatePages → finding C-PAGE-COUNT (CRITICAL),
             // verdict band D, skip steps 4-5, emit score.json." No pairing happens, so no
             // media-box delta exists either — pairing is what produces one, and RasterPairing
             // refuses an unequal count rather than pairing a common prefix.
+            //
+            // Both findings are recorded when both fire, and the document-level one first: the
+            // per-sheet rows say WHICH sheets diverged and the document row says by how much in
+            // total, and a reader given only the second learns nothing a run of twenty sheets could
+            // act on. A per-sheet divergence whose totals happen to agree stops the file too — the
+            // sequences still diverge from the first diverging sheet onward, so a step 4 that ran
+            // would compare pages the oracle never intended to pair.
+            List<PipelineFinding> findings = [];
+            if (!counts.Match)
+            {
+                findings.Add(new PipelineFinding(
+                    FindingCodes.PageCount,
+                    null,
+                    "oracle has "
+                        + counts.Oracle.ToString(CultureInfo.InvariantCulture)
+                        + " page(s), candidate has "
+                        + counts.Candidate.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            findings.AddRange(sheetFindings);
+
             return new DiffPipelineState(
                 request.CorpusId,
                 candidate,
                 counts,
                 [],
                 [(int)DiffStep.RegionAnalysis, (int)DiffStep.TextDiff],
-                [
-                    new PipelineFinding(
-                        FindingCodes.PageCount,
-                        null,
-                        "oracle has "
-                            + counts.Oracle.ToString(CultureInfo.InvariantCulture)
-                            + " page(s), candidate has "
-                            + counts.Candidate.ToString(CultureInfo.InvariantCulture)),
-                ],
+                findings,
                 [],
                 oracleCache,
-                candidateCache);
+                candidateCache)
+            {
+                SheetPages = sheets,
+            };
         }
 
         ct.ThrowIfCancellationRequested();
@@ -411,6 +456,7 @@ internal static class DiffPipeline
             candidateCache)
         {
             Pairs = pairs,
+            SheetPages = sheets,
             TextLayer = text,
         };
     }

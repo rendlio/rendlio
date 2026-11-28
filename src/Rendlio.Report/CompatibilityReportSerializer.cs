@@ -128,6 +128,14 @@ public static class CompatibilityReportSerializer
                 writer.WriteNull("output");
             }
 
+            // Omitted rather than written as null when the run did not paginate: FS-09 §2 makes
+            // `pages` an OPTIONAL additive field, and a `null` is a declared member whose value is
+            // absent, which a reader cannot tell from a sheet that paginated to nothing.
+            if (sheet.Pages is { } pages)
+            {
+                writer.WriteNumber("pages", pages);
+            }
+
             writer.WriteEndObject();
         }
 

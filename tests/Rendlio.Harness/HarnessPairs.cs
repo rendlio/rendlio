@@ -118,6 +118,16 @@ internal static class HarnessPairs
     /// </remarks>
     internal const string WorkedExample = "harness-worked-example";
 
+    /// <summary>FS-13 §Fixtures row 19 — step 3's per-sheet page-count compare.</summary>
+    /// <remarks>
+    /// The ninth row that is not a pair, and the second whose inputs are neither PDFs nor
+    /// workbooks: step 3's per-sheet half reads an <c>&lt;id&gt;.oracle.json</c>'s
+    /// <c>sheetPages</c> and an FS-09 compat report's <c>sheets[]</c>, which is the shape the four
+    /// <see cref="Honesty"/> rows already have one document further on. Asserted in
+    /// <c>SheetPageCountFixtureTests</c>.
+    /// </remarks>
+    internal const string SheetPageCount = "harness-sheet-pagecount";
+
     /// <summary>The fixture area these all live under.</summary>
     internal const string Area = "HARNESS";
 
@@ -145,6 +155,16 @@ internal static class HarnessPairs
 
     /// <summary>The expected RUBRIC §8 outcome beside a honesty row's two documents.</summary>
     internal const string HonestyFragmentFileName = "expected.honesty.json";
+
+    /// <summary>The prepared oracle sidecar FS-13 §Fixtures row 19 compares against.</summary>
+    internal const string OracleSidecarFileName = "oracle.json";
+
+    /// <summary>
+    /// The expected fragment beside FS-13 §Fixtures row 19's two documents. Not
+    /// <see cref="FragmentFileName"/>: what that row produces is a per-sheet comparison and no
+    /// <c>score.json</c> at all — the rule <see cref="RebaselineFragmentFileName"/> states.
+    /// </summary>
+    internal const string SheetPagesFragmentFileName = "expected.sheetpages.json";
 
     /// <summary>
     /// The expected fragment beside FS-13 §Fixtures row 18's three score documents. Not
@@ -259,11 +279,11 @@ internal static class HarnessPairs
     ];
 
     /// <summary>
-    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the eight rows
+    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the nine rows
     /// that are not pairs.
     /// </summary>
     internal static IReadOnlyList<string> AllRows { get; } =
-        [.. All, MetaInvalid, RebaselineDrift, .. Honesty, BaselineGate, WorkedExample];
+        [.. All, MetaInvalid, RebaselineDrift, .. Honesty, BaselineGate, WorkedExample, SheetPageCount];
 
     /// <summary>The mean of the stripe field: 50 % coverage of black on white.</summary>
     internal static MinimalPdfColour StripeFieldMean { get; } = new(128, 128, 128);

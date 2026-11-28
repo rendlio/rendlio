@@ -732,7 +732,8 @@ public static class WorkbookConversion
     /// hidden sheet the default selection skipped and for one <c>--sheets</c> excluded; <c>hidden</c>
     /// beside it is what distinguishes those two, and is what makes FS-10 §2's ruling on
     /// ~~OPEN-18(a)~~ readable — a row with both flags true is a hidden sheet that was named and
-    /// printed.
+    /// printed. The same page map carries <c>pages</c> since FS-09 §2's amendment of 2026-11-27, so
+    /// the row's count and its <c>printed</c> are read from one lookup rather than two.
     /// </remarks>
     private static void RecordSheets(
         ReportBuilder report,
@@ -742,7 +743,15 @@ public static class WorkbookConversion
     {
         foreach (Sheet sheet in workbook.Sheets)
         {
-            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, Printed(layout, sheet.Index))
+            SheetPageMap? map = Map(layout, sheet.Index);
+
+            // `pages` is null for a sheet LAYOUT never considered and a number for every sheet it
+            // did — including 0 for one that printed nothing, which is the same fact `printed:
+            // false` states and is measured rather than assumed (FS-03 §13's SheetPageMap.PageCount
+            // is "0 exactly when Printed is false"). A sheet with no page map has no pagination
+            // behind it at all, so it carries no count rather than a zero somebody could read as
+            // one.
+            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, map?.Printed ?? false, map?.PageCount)
             {
                 Hidden = sheet.Visibility != SheetVisibility.Visible,
                 Output = outputs is not null && outputs.TryGetValue(sheet.Index, out string? output)
@@ -1602,17 +1611,20 @@ public static class WorkbookConversion
         return entropy.ToArray();
     }
 
-    /// <summary>Whether a sheet contributed at least one page (FS-09 §2's <c>sheets[].printed</c>).</summary>
+    /// <summary>
+    /// What LAYOUT recorded for one sheet — FS-09 §2's <c>sheets[].printed</c> and, since the
+    /// amendment of 2026-11-27, its <c>sheets[].pages</c>.
+    /// </summary>
     /// <param name="layout">What LAYOUT produced.</param>
     /// <param name="sheetIndex">The sheet's index in the workbook.</param>
-    /// <returns>Whether the page map says it printed.</returns>
+    /// <returns>The sheet's page map, or null when LAYOUT never considered it.</returns>
     /// <remarks>
     /// Keyed on <c>SheetPageMap.SheetIndex</c> and never on this entry's position: FS-03 §13 makes
     /// the maps the selection's order and the index the workbook's, and the two coincide only while
     /// nothing is excluded.
     /// </remarks>
-    private static bool Printed(LayoutResult layout, int sheetIndex) =>
-        layout.PageMaps.Any(map => map.SheetIndex == sheetIndex && map.Printed);
+    private static SheetPageMap? Map(LayoutResult layout, int sheetIndex) =>
+        layout.PageMaps.FirstOrDefault(map => map.SheetIndex == sheetIndex);
 
     /// <summary>FS-07 §7's profile for one FS-10 §2 <c>--format</c>.</summary>
     /// <param name="format">The run's requested format.</param>

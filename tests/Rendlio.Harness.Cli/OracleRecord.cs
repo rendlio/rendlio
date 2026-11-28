@@ -1,8 +1,93 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.Cli;
+
+/// <summary>
+/// The rig machine's user locale, as FS-13 §2.1 registers it and every v2 sidecar carries it.
+/// </summary>
+/// <param name="ShortDate">The short-date pattern (<c>sShortDate</c>).</param>
+/// <param name="LongDate">The long-date pattern (<c>sLongDate</c>).</param>
+/// <param name="ShortTime">The short-time pattern (<c>sShortTime</c>).</param>
+/// <param name="DateSeparator">The date separator (<c>sDate</c>).</param>
+/// <param name="TimeSeparator">The time separator (<c>sTime</c>).</param>
+/// <param name="ListSeparator">The list separator (<c>sList</c>).</param>
+/// <param name="CurrencySymbol">The currency symbol (<c>sCurrency</c>).</param>
+/// <param name="DecimalSeparator">The decimal separator (<c>sDecimal</c>).</param>
+/// <param name="GroupSeparator">The digit-group separator (<c>sThousand</c>).</param>
+/// <param name="Lcid">The locale id (<c>Locale</c>), eight hex digits as the registry writes it.</param>
+/// <remarks>
+/// <para><strong>Why a baseline carries it at all.</strong> FS-02 §16.3 composes built-in number
+/// format ids 14–17 and 20–22 out of the machine's short-date and short-time patterns, and 5–8, 42
+/// and 44 out of its currency — so two machines with the same Excel build, the same fonts and the
+/// same theme still export different digits for the same cell. That is the same class of
+/// machine-dependence §2.1 already registers fonts and the resolved palette for, and it had no row.
+/// A score that compared a <c>9-11-26</c> oracle against a <c>9/11/26</c> candidate would report a
+/// numeric-token CRITICAL about the rig's Control Panel.</para>
+/// <para><strong>Recorded, not resolved.</strong> Nothing here decides what the candidate should do
+/// with the values; the sidecar's job is that the reading exists and is attributable. A rule that
+/// consumed them would belong to FS-02, whose §16.3 owns the composition.</para>
+/// </remarks>
+internal sealed record OracleRegionalSettings(
+    string ShortDate,
+    string LongDate,
+    string ShortTime,
+    string DateSeparator,
+    string TimeSeparator,
+    string ListSeparator,
+    string CurrencySymbol,
+    string DecimalSeparator,
+    string GroupSeparator,
+    string Lcid)
+{
+    /// <summary>The keys the <c>regional</c> object declares, in the order they are written.</summary>
+    internal static readonly string[] Fields =
+    [
+        "shortDate",
+        "longDate",
+        "shortTime",
+        "dateSeparator",
+        "timeSeparator",
+        "listSeparator",
+        "currencySymbol",
+        "decimalSeparator",
+        "groupSeparator",
+        "lcid",
+    ];
+
+    /// <summary>This record's values, in <see cref="Fields"/> order.</summary>
+    internal IReadOnlyList<string> Values =>
+    [
+        ShortDate,
+        LongDate,
+        ShortTime,
+        DateSeparator,
+        TimeSeparator,
+        ListSeparator,
+        CurrencySymbol,
+        DecimalSeparator,
+        GroupSeparator,
+        Lcid,
+    ];
+
+    /// <summary>Builds one from a field-keyed map.</summary>
+    /// <param name="values">Every member of <see cref="Fields"/>, mapped to its value.</param>
+    /// <returns>The record.</returns>
+    internal static OracleRegionalSettings From(IReadOnlyDictionary<string, string> values) =>
+        new(
+            values[Fields[0]],
+            values[Fields[1]],
+            values[Fields[2]],
+            values[Fields[3]],
+            values[Fields[4]],
+            values[Fields[5]],
+            values[Fields[6]],
+            values[Fields[7]],
+            values[Fields[8]],
+            values[Fields[9]]);
+}
 
 /// <summary>
 /// One <c>&lt;id&gt;.oracle.json</c> sidecar — FS-13 §2.2 rule 3, plus the two hash fields §2.5 and
@@ -28,16 +113,32 @@ namespace Rendlio.Harness.Cli;
 /// against FS-01 §6.7.2's 14 pinned <c>sysClr</c> constants, which is how a desktop-theme drift
 /// becomes a cross-check failure rather than a silent re-baseline.
 /// </param>
+/// <param name="SheetPages">
+/// Per-sheet page counts read over COM at export, or <see langword="null"/> for a v1 sidecar
+/// (FS-13 §2.2 rule 3, amended 2026-11-27). Null and empty are different claims: null is a sidecar
+/// that carries no per-sheet reading, and an empty list is a workbook Excel reported no worksheet
+/// for.
+/// </param>
+/// <param name="Regional">
+/// The rig machine's user locale at export, or <see langword="null"/> for a v1 sidecar (FS-13 §2.1).
+/// </param>
 /// <remarks>
 /// <para><strong>Nine fields, and the last two are additions.</strong> §2.2's sketch lists seven. The
 /// other two are required elsewhere in the same section chain — §2.5 hashes the font list "into each
 /// <c>oracle.json</c>", §2.1 records "a hash of the resolved palette in each <c>oracle.json</c>
 /// sidecar" — and were simply never folded into the sketch. They are folded in now, in the FS, in the
 /// change that first writes one.</para>
+/// <para><strong>Eleven since the v2 amendment, and the two new ones are optional.</strong> §2.2
+/// rule 3's amendment of 2026-11-27 adds <c>sheetPages</c> and <c>regional</c>; a sidecar carrying
+/// neither is a v1 and is still read, because the rig has exported nothing yet and a reader that
+/// refused a v1 would be refusing a file that cannot exist. What a v1 costs is stated where it is
+/// paid: FS-13 §3 step 3 makes no per-sheet comparison for one, rather than a comparison against
+/// nothing.</para>
 /// <para><strong>The shape is closed.</strong> An undeclared key is a rejection, the same rule the
 /// <c>meta.yaml</c> reader applies: every field here is cross-checked against something (the sidecar's
 /// hash, the config's pin, the registration record), so a sidecar carrying <c>exportedAt</c> is a
-/// sidecar whose timestamp nothing reads.</para>
+/// sidecar whose timestamp nothing reads. That holds inside the two new members too — an
+/// undeclared key of <c>regional</c>, or of a <c>sheetPages</c> row, is the same rejection.</para>
 /// </remarks>
 internal sealed record OracleRecord(
     string CorpusId,
@@ -48,8 +149,19 @@ internal sealed record OracleRecord(
     string Machine,
     string Sha256OfPdf,
     string FontListHash,
-    string ResolvedPaletteHash)
+    string ResolvedPaletteHash,
+    IReadOnlyList<OracleSheetPages>? SheetPages = null,
+    OracleRegionalSettings? Regional = null)
 {
+    /// <summary>The <c>sheetPages</c> member of a v2 sidecar (§2.2 rule 3).</summary>
+    internal const string SheetPagesField = "sheetPages";
+
+    /// <summary>The <c>regional</c> member of a v2 sidecar (§2.1).</summary>
+    internal const string RegionalField = "regional";
+
+    /// <summary>The keys one <c>sheetPages</c> row declares, in the order they are written.</summary>
+    internal static readonly string[] SheetFields = ["name", "visible", "pages"];
+
     /// <summary>The suffix a sidecar's file name carries, after the corpus id (§2.2 rule 3).</summary>
     internal const string FileSuffix = ".oracle.json";
 
@@ -87,8 +199,8 @@ internal sealed record OracleRecord(
     internal string PdfFileName => CorpusId + PdfSuffix;
 
     /// <summary>
-    /// Reads a sidecar, rejecting anything that is not exactly the nine declared fields with values
-    /// of the documented shapes.
+    /// Reads a sidecar, rejecting anything that is not the nine declared string fields — plus, for a
+    /// v2, the two declared structured ones — with values of the documented shapes.
     /// </summary>
     /// <param name="json">The file's text.</param>
     /// <param name="record">The parsed sidecar, or null.</param>
@@ -122,12 +234,35 @@ internal sealed record OracleRecord(
             }
 
             var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            List<OracleSheetPages>? sheets = null;
+            OracleRegionalSettings? regional = null;
+
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
+                if (string.Equals(property.Name, SheetPagesField, StringComparison.Ordinal))
+                {
+                    if (!TryReadSheetPages(property.Value, out sheets, out reason))
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                if (string.Equals(property.Name, RegionalField, StringComparison.Ordinal))
+                {
+                    if (!TryReadRegional(property.Value, out regional, out reason))
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
                 if (!Fields.Contains(property.Name, StringComparer.Ordinal))
                 {
                     reason = "declares '" + property.Name + "', which is not one of "
-                        + string.Join(", ", Fields);
+                        + string.Join(", ", Fields) + ", " + SheetPagesField + ", " + RegionalField;
                     return false;
                 }
 
@@ -149,13 +284,13 @@ internal sealed record OracleRecord(
                 }
             }
 
-            return Build(values, out record, out reason);
+            return Build(values, sheets, regional, out record, out reason);
         }
     }
 
     /// <summary>
-    /// The sidecar's canonical bytes: the nine fields in the declared order, two-space indent, LF, no
-    /// BOM, one trailing newline.
+    /// The sidecar's canonical bytes: the nine fields in the declared order, then whichever of the
+    /// two v2 members this record carries, two-space indent, LF, no BOM, one trailing newline.
     /// </summary>
     /// <returns>The text to write.</returns>
     /// <remarks>
@@ -181,6 +316,36 @@ internal sealed record OracleRecord(
             writer.WriteString(Fields[6], Sha256OfPdf);
             writer.WriteString(Fields[7], FontListHash);
             writer.WriteString(Fields[8], ResolvedPaletteHash);
+
+            // Omitted rather than written null for a v1: the reader tells the two versions apart by
+            // the member being there, and `"sheetPages": null` is a v2 sidecar that lost its
+            // reading rather than a v1 that never took one.
+            if (SheetPages is { } sheetPages)
+            {
+                writer.WriteStartArray(SheetPagesField);
+                foreach (OracleSheetPages sheet in sheetPages)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString(SheetFields[0], sheet.Name);
+                    writer.WriteBoolean(SheetFields[1], sheet.Visible);
+                    writer.WriteNumber(SheetFields[2], sheet.Pages);
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+            }
+
+            if (Regional is { } regional)
+            {
+                writer.WriteStartObject(RegionalField);
+                for (int index = 0; index < OracleRegionalSettings.Fields.Length; index++)
+                {
+                    writer.WriteString(OracleRegionalSettings.Fields[index], regional.Values[index]);
+                }
+
+                writer.WriteEndObject();
+            }
+
             writer.WriteEndObject();
         }
 
@@ -195,8 +360,135 @@ internal sealed record OracleRecord(
     internal static string Timestamp(DateTimeOffset instant) =>
         instant.ToUniversalTime().ToString(TimestampFormat, CultureInfo.InvariantCulture);
 
+    /// <summary>Reads a v2 sidecar's <c>sheetPages</c> array.</summary>
+    /// <param name="element">The member's value.</param>
+    /// <param name="sheets">The rows in the file's order, or null.</param>
+    /// <param name="reason">Why it was rejected, in one clause, or null.</param>
+    /// <returns><see langword="true"/> when the value is a well-formed array.</returns>
+    private static bool TryReadSheetPages(
+        JsonElement element,
+        out List<OracleSheetPages>? sheets,
+        out string? reason)
+    {
+        sheets = null;
+        reason = null;
+
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            reason = "has a '" + SheetPagesField + "' that is not an array";
+            return false;
+        }
+
+        var rows = new List<OracleSheetPages>();
+        foreach (JsonElement entry in element.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                reason = "has a '" + SheetPagesField + "' entry that is not an object";
+                return false;
+            }
+
+            string? name = null;
+            bool? visible = null;
+            int? pages = null;
+
+            foreach (JsonProperty property in entry.EnumerateObject())
+            {
+                switch (property.Name)
+                {
+                    case "name" when property.Value.ValueKind == JsonValueKind.String:
+                        name = property.Value.GetString();
+                        break;
+                    case "visible" when property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                        visible = property.Value.GetBoolean();
+                        break;
+                    case "pages" when property.Value.ValueKind == JsonValueKind.Number
+                        && property.Value.TryGetInt32(out int count) && count >= 0:
+                        pages = count;
+                        break;
+                    default:
+                        reason = "has a '" + SheetPagesField + "' entry whose '" + property.Name
+                            + "' is not one of " + string.Join(", ", SheetFields)
+                            + " with the documented shape";
+                        return false;
+                }
+            }
+
+            if (name is null || visible is null || pages is null)
+            {
+                reason = "has a '" + SheetPagesField + "' entry that does not declare all of "
+                    + string.Join(", ", SheetFields);
+                return false;
+            }
+
+            rows.Add(new OracleSheetPages(name, visible.Value, pages.Value));
+        }
+
+        sheets = rows;
+        return true;
+    }
+
+    /// <summary>Reads a v2 sidecar's <c>regional</c> object.</summary>
+    /// <param name="element">The member's value.</param>
+    /// <param name="regional">The settings, or null.</param>
+    /// <param name="reason">Why it was rejected, in one clause, or null.</param>
+    /// <returns><see langword="true"/> when the value is a well-formed object.</returns>
+    /// <remarks>
+    /// Every one of the ten is required once the member is there at all, for the reason FS-13 §2.2
+    /// gives about a partial font list: a subset is not a weaker record of this machine, it is a
+    /// record of a different one. A value may be the empty string — a locale whose
+    /// <c>sThousand</c> is empty is a real locale — but the key may not be missing.
+    /// </remarks>
+    private static bool TryReadRegional(
+        JsonElement element,
+        out OracleRegionalSettings? regional,
+        out string? reason)
+    {
+        regional = null;
+        reason = null;
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            reason = "has a '" + RegionalField + "' that is not an object";
+            return false;
+        }
+
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            if (!OracleRegionalSettings.Fields.Contains(property.Name, StringComparer.Ordinal))
+            {
+                reason = "has a '" + RegionalField + "." + property.Name + "', which is not one of "
+                    + string.Join(", ", OracleRegionalSettings.Fields);
+                return false;
+            }
+
+            if (property.Value.ValueKind != JsonValueKind.String)
+            {
+                reason = "has a '" + RegionalField + "." + property.Name + "' that is not a string";
+                return false;
+            }
+
+            values[property.Name] = property.Value.GetString() ?? string.Empty;
+        }
+
+        foreach (string field in OracleRegionalSettings.Fields)
+        {
+            if (!values.ContainsKey(field))
+            {
+                reason = "declares no '" + RegionalField + "." + field + "'";
+                return false;
+            }
+        }
+
+        regional = OracleRegionalSettings.From(values);
+        return true;
+    }
+
     private static bool Build(
         Dictionary<string, string> values,
+        IReadOnlyList<OracleSheetPages>? sheets,
+        OracleRegionalSettings? regional,
         out OracleRecord? record,
         out string? reason)
     {
@@ -265,7 +557,9 @@ internal sealed record OracleRecord(
             values["machine"],
             values["sha256OfPdf"],
             values["fontListHash"],
-            values["resolvedPaletteHash"]);
+            values["resolvedPaletteHash"],
+            sheets,
+            regional);
         return true;
     }
 }
