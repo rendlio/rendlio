@@ -776,9 +776,8 @@ internal static class HostileFileFactory
         // ever inflates the workbook, its worksheets, the shared strings, the styles, the theme
         // and — since FS-03 §14 landed — the drawings; media parts are PartReadMode.Recorded,
         // bytes untouched (FS-01 §2.1). Seventeen 128 MiB worksheets would reach the number, but
-        // the walk parses each
-        // one it finishes, so the first would be refused as malformed XML long before the
-        // counter mattered. So W8003 is reachable through the read-every-part rig and not
+        // the walk parses each one it finishes, so the first would be refused as malformed XML
+        // long before the counter mattered. So W8003 is reachable through the read-every-part rig and not
         // through the assembled pipeline, which FS-12 §3.1 states and OPEN-15 owns.
         byte[] payload = DeflateBomb.Create(TotalBombEntryBytes);
         byte[] truthful = TruthfulContent();

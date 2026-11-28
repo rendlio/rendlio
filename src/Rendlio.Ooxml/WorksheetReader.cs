@@ -1398,13 +1398,22 @@ public static class WorksheetReader
 /// spent from the workbook's <see cref="UsedRangeBudget"/>.
 /// </param>
 /// <remarks>
-/// <b>Internal, and that is the point.</b> FS-01 §3 requires the <c>drawing</c> and
-/// <c>legacyDrawing</c> <c>r:id</c>s to be recorded, and neither §4.1's <see cref="Sheet"/> record
-/// nor <see cref="SheetDetections"/> has anywhere to hold them. Inventing public members for them
-/// would fix a model shape before FS-03 §14 (drawing anchors) and FS-05 (charts, M1S) — the
-/// consumers — have stated what they need. So the facts are carried here and the FS conflict is
-/// filed as FS-01 <b>OPEN-22</b> rather than resolved by invention. The other half of that
-/// conflict is closed: <c>pageSetUpPr/@fitToPage</c> now lives on
+/// <b>Internal, and still the point — but for a smaller claim than it used to make.</b> FS-01 §3
+/// requires the <c>drawing</c> and <c>legacyDrawing</c> <c>r:id</c>s to be recorded, and neither
+/// §4.1's <see cref="Sheet"/> record nor <see cref="SheetDetections"/> has anywhere to hold
+/// <em>them</em>. What is carried here is the <b>association</b> — which relationship id, and which
+/// part it resolves to — and that is a different fact from the frames the part contains.
+/// <para>
+/// Those frames are no longer deferred: FS-03 §14 has stated what it needs, and
+/// <see cref="Rendlio.Model.Sheet.Drawings"/> is the public member that answers it —
+/// <see cref="DrawingReader"/> is handed <see cref="Drawing"/> from this record and returns the
+/// anchors. So the reason the ids stay internal is not "no consumer has spoken" any more; it is
+/// that no consumer has asked for the <em>ids</em>. §14 asked for the frames and got a member;
+/// FS-05's half is untouched, and <c>legacyDrawing</c> is VML, which carries no <c>xdr:</c> anchor
+/// and so has no frame it could ever contribute.
+/// </para>
+/// FS-01 <b>OPEN-22</b> holds what is left of the conflict and records which half moved. The
+/// <c>@fitToPage</c> half is closed outright: it now lives on
 /// <see cref="Rendlio.Model.PrintSettings.FitToPage"/>, the member §4.1 declares and §4.10
 /// states.
 /// </remarks>

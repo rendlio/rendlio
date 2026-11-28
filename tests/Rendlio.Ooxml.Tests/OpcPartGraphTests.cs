@@ -293,7 +293,8 @@ public sealed class OpcPartGraphTests
         Mode(full, PartRole.Styles).ShouldBe(PartReadMode.FullyParsed);
         Mode(full, PartRole.Theme).ShouldBe(PartReadMode.FullyParsed);
 
-        // Drawings and media are recorded at M1 — present by id, bytes untouched.
+        // Drawings are streamed since FS-03 §14 landed — DrawingReader opens the part for its
+        // anchors. Media are still recorded at M1: present by id, bytes untouched.
         Mode(full, PartRole.Drawing).ShouldBe(PartReadMode.Streamed);
         Mode(full, PartRole.Image).ShouldBe(PartReadMode.Recorded);
 
