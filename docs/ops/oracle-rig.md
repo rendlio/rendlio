@@ -7,7 +7,8 @@ this path to hold: the **registration record** for the machine actually running 
 
 It was written to be filled in rather than read as already true, and every value in §1 below was
 filled from the machine it registers — none was copied from a probe run on some other machine, and
-the two digests were taken with `oracle-runner rig-state` rather than by hand (§3 items 6 and 7).
+the two digests and the ten regional values were taken with `oracle-runner rig-state` rather than by
+hand (§3 items 6, 7 and 7a).
 
 **Status: registered 2026-11-27, not qualified.** The rig is the operator's own Windows 11
 workstation, `DEV-PC` — see the workstation ruling in §1. §1 is complete, the build is
@@ -17,15 +18,15 @@ update suppression (§2 rule 7) has not been applied, the ja-JP proofing pack is
 item 5), the `ms-fonts` profile could not be locked because the machine has no `Aptos`
 (`spec/font-profiles/ms-fonts/README.md`), and profile isolation (§2 rule 4) is met by an exclusive
 lock rather than by a separate profile.
-Every one of those is recorded where it belongs rather than waived, and the six unticked boxes in
+Every one of those is recorded where it belongs rather than waived, and the five unticked boxes in
 §3 are the list.
 
 **§1 gained ten rows on 2026-11-27 (RE-1145): the machine's regional settings.** FS-13 §2.1 registers
 what identifies a baseline, and the rig's date, time, list and currency patterns do — FS-02 §16.3
 composes eleven built-in number-format ids out of them. They are read by the same `rig-state` reader
 the two digests come from and copied into every `oracle.json` sidecar, so the registration and the
-baselines cannot disagree except by a real change to the machine. Nothing about the rows already here
-moves.
+baselines cannot disagree except by a real change to the machine. Their ten values were read off the
+machine on 2026-11-26, with that reader — §3 item 7a. Nothing about the rows already here moves.
 
 ## 0. Precedence
 
@@ -85,16 +86,16 @@ edit here.
 | Font directory | `C:\WINDOWS\Fonts` | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
 | Font-list hash | `5051324049869647df51fd888d8f80f645ebce2d67635180fab29da81a12e1ad` | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
 | Resolved system palette hash | `ef9ade79d0d1f2acac62f2c176c6817f847f64c2d248bcdb18b7f981fd6fff28` | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |
-| Regional — short date | | `sShortDate`. FS-02 §16.3 composes built-in number-format ids 14–17 out of the machine's date patterns, so two rigs agreeing on build, fonts and theme still export different digits for the same cell. Every `oracle.json` sidecar carries the whole block (FS-13 §2.2 rule 3, v2) and this row is what it is checked against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 7a. |
-| Regional — long date | | `sLongDate`. Same reason, ids 14–17. |
-| Regional — short time | | `sShortTime`. Ids 20–22. |
-| Regional — date separator | | `sDate`. |
-| Regional — time separator | | `sTime`. |
-| Regional — list separator | | `sList`. |
-| Regional — currency symbol | | `sCurrency`. FS-02 §16.3 composes ids 5–8, 42 and 44 out of the machine's currency. |
-| Regional — decimal separator | | `sDecimal`. |
-| Regional — digit-group separator | | `sThousand`. |
-| Regional — locale id | | `Locale`, eight hex digits as the registry holds it. The one row of the block a reader can look up; the other nine are what Excel actually composed from, which is why they are registered as values rather than derived from this one. |
+| Regional — short date | `dd/MM/yyyy` | `sShortDate`. FS-02 §16.3 composes built-in number-format ids 14–17 out of the machine's date patterns, so two rigs agreeing on build, fonts and theme still export different digits for the same cell. Every `oracle.json` sidecar carries the whole block (FS-13 §2.2 rule 3, v2) and this row is what it is checked against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 7a. |
+| Regional — long date | `d MMMM, yyyy` | `sLongDate`. Same reason, ids 14–17. |
+| Regional — short time | `HH:mm` | `sShortTime`. Ids 20–22. |
+| Regional — date separator | `/` | `sDate`. |
+| Regional — time separator | `:` | `sTime`. |
+| Regional — list separator | `,` | `sList`. |
+| Regional — currency symbol | `$` | `sCurrency`. FS-02 §16.3 composes ids 5–8, 42 and 44 out of the machine's currency. |
+| Regional — decimal separator | `.` | `sDecimal`. |
+| Regional — digit-group separator | `,` | `sThousand`. |
+| Regional — locale id | `00000409` | `Locale`, eight hex digits as the registry holds it. The one row of the block a reader can look up; the other nine are what Excel actually composed from, which is why they are registered as values rather than derived from this one. |
 | Office display languages / proofing packs | UI en-US. Resource cultures installed: de-DE, en-US, es-ES, fr-FR, it-IT, ro-RO. **ja-JP is NOT installed** — §3 item 5. | The locales the rig can export under. See §3, item 5. |
 | Office signed-in account | `<maintainer account>` (kept out of this public record) — Microsoft 365 Business, product `O365BusinessRetail` | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
 | Operator | Dimitrie Vatra | The person accountable for the machine. A name, not contact details — nothing here needs more. |
@@ -102,11 +103,16 @@ edit here.
 
 Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
 record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
-reading taken on this machine on 2026-11-27, and the six §3 items that could not be completed are
-unticked and say why rather than being left to look done.
+reading taken on this machine: the twelve commissioning rows on 2026-11-27, and the ten
+`Regional —` rows on 2026-11-26, which is the day the `rig-state` output that prints them was taken
+(§3 item 7a). The five §3 items that could not be completed are unticked and say why rather than
+being left to look done.
 
 **Where each value came from.** Machine name, font directory and the two digests: `oracle-runner
-rig-state`. Windows edition and build: `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
+rig-state`. The ten regional values: the same `rig-state`, reading
+`HKCU\Control Panel\International` — the *user* locale of the interactive session an export runs
+in, which is what Excel composes FS-02 §16.3's ids out of, and not the system default or a managed
+culture. Windows edition and build: `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
 (`DisplayVersion`, `CurrentBuild`, `UBR`) with the edition from `Win32_OperatingSystem.Caption` —
 that registry key's own `ProductName` still reads "Windows 10 Pro" on Windows 11 and is not the
 reading. Theme: `AppsUseLightTheme` read back from the registry path §2 rule 8 names, with high
@@ -261,7 +267,7 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       `resolvedPaletteHash` line of the same `rig-state` output, and the same rule about not
       computing it another way. Record the `machine` and `fontDirectory` lines in §1 too: they say
       which machine and which directory the two digests were taken on.
-- [ ] **7a. Regional settings captured**, recorded in the ten `Regional —` rows of §1 — the
+- [x] **7a. Regional settings captured**, recorded in the ten `Regional —` rows of §1 — the
       `regional.*` lines of the same `rig-state` output, and the same rule about not reading them
       another way. They come from `HKCU\Control Panel\International`, which is the *user* locale of
       the interactive session the export runs in; a value read from a managed culture, from the
@@ -270,6 +276,17 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       say the locale had moved without saying what it moved to, and FS-02 §16.3's format ids have to
       be readable off these rows. **Changing any of them on the rig is a re-baseline event**, exactly
       like installing a font — it moves what ids 5–8, 14–17, 20–22, 42 and 44 print.
+
+      **Read on the machine, 2026-11-26**, from the `regional.*` lines of `oracle-runner rig-state`
+      — the reader shipped with FS-13 §2.2's v2 sidecar, run here, its ten strings copied into §1
+      verbatim. The same output reprints the four values items 6 and 7 registered the day before
+      (`machine`, `fontDirectory`, `fontListHash`, `resolvedPaletteHash`) and all four came back
+      identical, so this is a reading of the registered machine and not of a drifted one (§2 rule 9).
+      Cross-checked against a second, independent reading of the same key taken the same day
+      (RE-1154's FS-04 regional probe, `Get-ItemProperty`): the six values it covers — `sShortDate`,
+      `sLongDate`, `sShortTime`, `sDate`, `sTime`, `sCurrency` — agreed exactly. This is the one item
+      of the list dated 2026-11-26 rather than 2026-11-27, because the reader that prints these ten
+      lines did not exist at commissioning.
 - [x] **8. Registration record (§1) filled in and committed** — including the Office signed-in
       account, read off the machine itself (Excel → File → Account) rather than assumed from whose
       machine it is. FS-13 §2.1 registers it because there is no licence assignment to record in
@@ -288,6 +305,12 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
 - [x] **11. First oracle export** (§7) — the export runner's manual smoke, on one workbook, on this
       machine. It is the step that turns items 4, 6, 7 and 7a from values typed into §1 into values
       a sidecar agrees with, and nothing downstream may run before it passes.
+
+      **The smoke of 2026-11-27 (§7.3) predates item 7a**, so what it checked was items 4, 6 and 7:
+      its sidecar is a v1 and carries no regional block to compare against. The ten `Regional —`
+      rows are registered and cross-checked against a second reading of the same registry key
+      (item 7a); they have not yet met a sidecar. The next export is the first that carries them,
+      and §7.2 step 4 is where they are compared.
 - [ ] **12. RE-33 probe re-run** (§6) — including §6 step 4, the three-state theme reading FS-13
       OPEN-12 asks for. §6 feeds all nine probe inputs *through the runner*, so item 11 comes first:
       a disagreement found there would otherwise be read as a finding about Excel rather than about
@@ -312,9 +335,9 @@ Items 9 and 12 are the two that cannot be completed in a single sitting: item 9 
 wall-clock, and item 12 is nine exports plus a three-state theme reading. Both are still
 commissioning steps — a rig that has not passed them is registered, not qualified.
 
-**Where this rig stands on 2026-11-27.** Eight ticked, six empty. The six are items 1 and 2 (the
-§1 workstation ruling), item 5 (the CJK proofing pack is not installed), item 7a (the regional block
-has not been read off the machine), item 9 (no soak) and item 12 (no three-state theme reading). Each says above what is missing and what stands in for it
+**Where this rig stands on 2026-11-26.** Nine ticked, five empty. The five are items 1 and 2 (the
+§1 workstation ruling), item 5 (the CJK proofing pack is not installed), item 9 (no soak) and item
+12 (no three-state theme reading). Each says above what is missing and what stands in for it
 meanwhile. Nothing here was ticked from memory, from another machine's reading, or from a
 reading this document does not print.
 
