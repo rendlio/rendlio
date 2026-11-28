@@ -227,6 +227,69 @@ public sealed class ScoreVerbTests
     }
 
     [Fact]
+    public async Task A_scoring_run_makes_step_3s_per_sheet_comparison_from_the_sidecar_it_read()
+    {
+        // FS-13 §7's `pagecount` amendment declines a `run --smoke` leg of its own on the ground
+        // that the measurement is step 3's and the smoke gate's SCORING legs already make it. That
+        // sentence rests on one argument position — ScoreRun handing the sidecar's `sheetPages` to
+        // the pipeline request — and nothing asserted it: every row that sets SheetPagesOf drives
+        // `pagecount`, so a run that dropped it would leave `harness score` making no per-sheet
+        // comparison at all while `harness pagecount` made one, and the whole cheap gate would be
+        // reachable only from the verb the CI job does not call.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.SheetPagesOf[Id] =
+        [
+            new OracleSheetPages("Summary", true, 2),
+            new OracleSheetPages("Detail", true, 4),
+        ];
+        repo.WriteEntry(Id, IdenticalPair);
+        repo.ReportOf[Id] = CompatReportFacts.Empty with
+        {
+            Sheets =
+            [
+                new ReportedSheet("Summary", 0, true, 3),
+                new ReportedSheet("Detail", 1, true, 3),
+            ],
+        };
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        // Exit 0, like every other scoring run: a band is a MEASUREMENT and `score` fails only on
+        // an error-severity diagnostic — FS-13 §4.2's gate is `run`, which compares the band this
+        // document carries. So the band below is the assertion, and the exit code is here to say
+        // that nothing went wrong on the way to it.
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain(Id + " band D");
+
+        string document = repo.Read(Id, ScoreDocument.FileName);
+        using var parsed = JsonDocument.Parse(document);
+        JsonElement root = parsed.RootElement;
+
+        // The pair is identical, so the two rasters agree at one page each and the document-level
+        // half of step 3 says nothing. Everything below is the per-sheet half alone — which is the
+        // arrangement the amendment exists for and the one a document total cannot report.
+        root.GetProperty("pages").GetProperty("oracle").GetInt32().ShouldBe(1);
+        root.GetProperty("pages").GetProperty("candidate").GetInt32().ShouldBe(1);
+
+        string[] codes =
+        [
+            .. root.GetProperty("findings").EnumerateArray()
+                .Select(finding => finding.GetProperty("code").GetString()!),
+        ];
+
+        codes.ShouldBe([FindingCodes.SheetPageCount, FindingCodes.SheetPageCount], ignoreOrder: false);
+        root.GetProperty("verdict").GetProperty("band").GetString().ShouldBe("D");
+
+        // Step 4 never ran, so ssimPerPage is empty — and the written bytes still have to pass
+        // HRN010. This is the end-to-end shape of ScoreDocument's `stopped` predicate: without its
+        // second disjunct every `harness score`, and so every `run --smoke`, would refuse its own
+        // output on exactly the files this amendment exists to report.
+        root.GetProperty("ssimPerPage").GetArrayLength().ShouldBe(0);
+        ScoreSchema.Validate(document, Id).ShouldBeNull();
+        stderr.ShouldNotContain("HRN010");
+    }
+
+    [Fact]
     public async Task An_attested_run_over_a_real_package_probes_it_and_records_no_hrn013()
     {
         // FS-13 §3 step 4 as a workbook-backed run stands since RE-1086: both halves answer. The
