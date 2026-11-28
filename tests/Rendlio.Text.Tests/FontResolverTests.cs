@@ -956,6 +956,51 @@ public sealed class FontResolverTests
         run.Warnings(code).ShouldHaveSingleItem().Severity.ShouldBe(severity);
     }
 
+    [Theory]
+    [InlineData(FontSubstitutionReason.MissingDefault, FeatureStatus.Approximated)]
+    [InlineData(FontSubstitutionReason.Fallback, FeatureStatus.Approximated)]
+    [InlineData(FontSubstitutionReason.MetricSubstitute, FeatureStatus.Rendered)]
+    public void Each_substitution_reason_carries_the_compat_grade_FS_06_section_3_1_gives_it(
+        FontSubstitutionReason reason,
+        FeatureStatus grade)
+    {
+        // The companion of the warning table above, over the same column and the whole of it. FS-06
+        // §3.1 grades a substitution by what it changed and reads the answer off `Reason`, so the
+        // mapping is a table with one row per declared reason — and the suite otherwise pins it three
+        // times by example, in three assemblies, each through one family that happens to take that
+        // reason. That leaves the rule itself unstated: a fourth reason added to the enum, or a
+        // narrowing of §3.1 to some subset of `metric-substitute`, is a silent edit to every one of
+        // those examples' premise and to none of their assertions.
+        //
+        // Driven through the fake §3 table for the reason the real one cannot produce at step 4:
+        // `fallback` reaches `F-TXT-metric-subst` only from a §3 row that declares it, and the
+        // bundled table declares none, so this is the one place that write is exercised at all.
+        FakeMetricSubstitutionTable table = new FakeMetricSubstitutionTable().With("Aptos", FontResolver.LastResortFamily, reason);
+        var run = new ResolverRun(TestOptions.Default with { MetricSubstitutions = table });
+
+        run.Resolve("Aptos").Source.ShouldBe(FontSource.MetricSubstitute);
+
+        // Both ids, because §3.1 moves both and a rule that reached only §1's would put a
+        // `rendered` resolution beside an `approximated` mapping of the same substitution — one
+        // report contradicting itself, which FS-09 §6 forbids.
+        run.FeatureEntries.ShouldBe(
+            [
+                (Features.F_TXT_MetricSubst, grade),
+                (Features.F_TXT_Resolution, grade),
+            ],
+            "the whole features[] block, so the grade is pinned as the only one recorded rather "
+            + "than as one present among others");
+
+        // And the detail moves with it: FS-09 §6 makes `detail` the rule that fired, and after
+        // §3.1 the two grades are two rules. Read as "a sentence is there and it cites the section
+        // that chose it", not as a literal, so the wording stays the implementer's to edit.
+        foreach (string id in new[] { Features.F_TXT_MetricSubst, Features.F_TXT_Resolution })
+        {
+            run.Feature(id, grade).ShouldNotBeNull(id).Detail.ShouldNotBeNull(id)
+                .ShouldContain("§3.1", customMessage: id);
+        }
+    }
+
     [Fact]
     public void A_step_4_row_whose_family_no_source_carries_falls_past_step_4()
     {
