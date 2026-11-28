@@ -1,5 +1,6 @@
 using Rendlio.Licensing;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Engine.Tests;
 
@@ -100,5 +101,5 @@ public sealed class PlainExcelExitZeroPipelineTests
     }
 
     /// <summary>FS-06's metric-substitution warning, which the floor leaves out of the verdict.</summary>
-    private const string TextWarningCode = "W5002";
+    private const string TextWarningCode = TextWarnings.MetricCompatibleSubstitution;
 }

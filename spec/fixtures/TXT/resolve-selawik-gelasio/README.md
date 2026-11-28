@@ -10,7 +10,8 @@ not ship the requested face**.
 requested style Selawik does not carry.
 
 **FS anchors** — FS-06 §3 (the two rows), FS-06 §2 (Selawik's Faces column, which reads
-"Regular, Bold"), FS-06 §1 (the style-preference order and its W5009), FS-09 §3 (what `approximated`
+"Regular, Bold"), FS-06 §1 (the style-preference order and its W5009), FS-06 §3.1 (which grade the
+two rows earn, and where that grade stops), FS-09 §3 (what `approximated`
 means), `docs/adr/018-bundled-metric-substitutes.md`.
 
 ## What is in here
@@ -32,7 +33,7 @@ through a hand-written face in a unit test. Upstream Selawik is an upright weigh
 faces §2 vendors are its Regular and Bold, so an **italic Segoe UI request reaches that order for
 real**.
 
-Two things about it are worth reading off this fixture rather than inferring:
+Three things about it are worth reading off this fixture rather than inferring:
 
 - **The warning names the substitute, not the request.** "Style italic of **'Selawik'** not
   available" — the family was matched and it was *its* face that was missing. A reader told the
@@ -41,6 +42,13 @@ Two things about it are worth reading off this fixture rather than inferring:
   nearest-match search, so the Bold Italic cell comes back Regular and loses its weight as well as
   its slant. That is stated plainly here because it looks like a bug at the call site and is the
   rule at the spec.
+- **`rendered` and `approximated` stand in one report here, and do not contradict each other.**
+  FS-06 §3.1 grades the Segoe UI row `rendered` on the advances Selawik states for the *family*, and
+  the italic cells are `F-TXT-synthetic-style` `approximated` because §1's order then took a face
+  whose advances are not the request's. This is the only workbook in the tree where the two meet, so
+  it is the one that shows §3.1's boundary holding: the `detail` on each `rendered` entry claims the
+  family's geometry and names `F-TXT-synthetic-style` for the face, rather than claiming the page is
+  the one Segoe UI Italic would have produced (FS-09 §6).
 
 **Georgia is the control arm.** Same kind of row — one family, one metric clone, four styles — with a
 substitute that ships all four. The two halves of the workbook differ in exactly one thing, so the

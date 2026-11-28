@@ -335,6 +335,13 @@ internal static class TextFixtures
     /// <summary>FS-06 §3's Georgia row, whose substitute is Gelasio.</summary>
     internal const string GeorgiaFamily = "Georgia";
 
+    /// <summary>
+    /// FS-06 §2's Selawik — the one bundled family that ships fewer than four faces: an upright
+    /// weight pair and no italic (ADR-018). Requested directly, it is how §1's style-preference
+    /// order is reached through the honoured-family path with the bundled set alone.
+    /// </summary>
+    internal const string SelawikFamily = "Selawik";
+
     /// <summary>A family FS-06 §1 step 5b's name table calls a serif.</summary>
     internal const string GaramondFamily = "Garamond";
 
