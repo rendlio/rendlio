@@ -150,15 +150,17 @@ scripting contract that exit ≤ 2 means the document exists.
 - The exit-0 row — `clean.xlsx` exits **0** with a complete one-page document, `result.status`
   `success`, an empty `warnings` array, and no `approximated` and no `unsupported` feature entry.
 - `The_exit_0_rows_arithmetic_is_the_same_on_the_report_object` — the same claim in process, on the
-  `CompatibilityReport` rather than on the JSON the binary wrote, because the two are the objects
-  RE-994 will have to move together.
-- `The_exit_1_row_returns_1_with_a_document_and_exactly_the_substitution_and_the_watermark` —
-  `calibri.xlsx` exits **1** with a complete two-page document, and its `warnings` array is exactly
-  W5002 and W9001. W5002 is severity `info` and W9001 `warn`, which is the row's point: FS-09 §4's
-  floor sits between them, so the 1 is **W9001's alone** and this same workbook is a 0 on a
-  licensed build. It read the other way until RE-1148 ("the `info` entry would have earned the 1
-  on its own"), and the array is asserted whole because that is the only thing that tells the two
-  readings apart.
+  `CompatibilityReport` rather than on the JSON the binary wrote.
+- The exit-1 row — `calibri.xlsx` writes a complete two-page document, and its `warnings` array is
+  exactly W5002. W5002 is severity `info`, under FS-09 §4's floor, so it does not earn a 1, and
+  this workbook now resolves to `success` / 0 — which is why row 1 is pending. It read the other
+  way until RE-1148 ("the `info` entry would have earned the 1 on its own"). Since FS-06 §3.1, the
+  other half of FS-09 §4's disjunct is **measured** rather than assumed: this run's `features[]`
+  array is **empty**, so no occurrence earns the 1 either. §3.1 grades Calibri's `metric-substitute` row `rendered`
+  — Carlito states Calibri's advances, so nothing on either page moved — and FS-09 §3's
+  convert-mode filter drops it. What did not move is the report of the substitution itself, which
+  the test also pins: `fonts.substitutions[]` still carries the Calibri → Carlito row, in both
+  modes and under no filter.
 - `The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported` — `charts.xlsx` exits
   **2** with a complete document, `result.status` `unsupported-content`, W4021 on stderr, and a
   `features[]` entry at `unsupported` for **every** `F-CHT-*` id — read off the generated registry

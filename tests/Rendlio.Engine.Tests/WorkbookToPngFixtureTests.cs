@@ -463,18 +463,23 @@ public sealed class WorkbookToPngFixtureTests
         font.Weight.ShouldBe(400);
         font.Italic.ShouldBeFalse();
 
-        // The four entries, named rather than counted: the unknown paperSize code §5.1 substitutes
-        // Letter for, the metric font substitution, FS-07's raster resolution, and FS-03 OPEN-46's
-        // clip — eleven of this workbook's twelve cells are a text wider than column A with nothing
-        // significant in B onwards, so §8.8's walk runs out of print range and §8.10 cuts each of
-        // them at A's right edge. `Default!A1` is the twelfth and is the control: its text fits its
-        // column, so it is not a §8.8 candidate and earns nothing.
+        // The two entries, named rather than counted: the unknown paperSize code §5.1 substitutes
+        // Letter for, and FS-03 OPEN-46's clip — eleven of this workbook's twelve cells are a text
+        // wider than column A with nothing significant in B onwards, so §8.8's walk runs out of
+        // print range and §8.10 cuts each of them at A's right edge. `Default!A1` is the twelfth
+        // and is the control: its text fits its column, so it is not a §8.8 candidate and earns
+        // nothing.
+        //
+        // Two and not four: this package names Calibri, FS-06 §3's metric-substitute row answers
+        // it, and §3.1 grades that class `rendered` — which the convert-mode filter then drops
+        // (FS-09 §3). The substitution itself is not dropped with it; the `fonts.substitutions[]`
+        // row asserted below is what states it, in both modes and under no filter, and the
+        // `IrFont` above is what draws it. So the deviations this page took are the paper size and
+        // the clip, and features[] now says exactly that.
         run.Report.Features.Select(static entry => $"{entry.Id}/{entry.Status}/{entry.Count}").ShouldBe(
             [
                 "F-LAY-paper/Approximated/1",
                 "F-LAY-spill/Approximated/11",
-                "F-TXT-metric-subst/Approximated/1",
-                "F-TXT-resolution/Approximated/1",
             ]);
         run.Report.Features.Single(static entry => entry.Id == Features.F_LAY_Spill)
             .Locations.Select(static location => $"{location.Sheet}!{location.Ref}")

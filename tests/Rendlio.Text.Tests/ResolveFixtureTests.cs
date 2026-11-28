@@ -329,10 +329,14 @@ public sealed class ResolveMetricSubstFixtureTests
             ]);
         run.Report.Warnings.Count.ShouldBe(2);
 
-        // §3's status column, on §3's id: eight occurrences, one per cell that asked.
-        FeatureEntry entry = run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated)
+        // §3's status column, on §3's id: eight occurrences, one per cell that asked. `rendered`
+        // rather than `approximated` because these are §3's two metric-compatible rows and §3.1
+        // grades a substitution by what it changed — the advances are the requested families' and
+        // only the outlines are not, which the substitutions rows above are what report.
+        FeatureEntry entry = run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Rendered)
             .ShouldNotBeNull();
         entry.Count.ShouldBe(Runs.Count);
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated).ShouldBeNull();
 
         // A step-4 hit found a substitute, so nothing is missing (FS-06 §1: step 5/6 only).
         run.Report.Fonts.Missing.ShouldBeEmpty();
@@ -355,7 +359,7 @@ public sealed class ResolveMetricSubstFixtureTests
         run.Report.Fonts.Substitutions.ShouldHaveSingleItem();
 
         // The memo bounds the feature entry too: one key resolved once, however many cells asked.
-        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated)
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Rendered)
             .ShouldNotBeNull().Count.ShouldBe(1);
     }
 

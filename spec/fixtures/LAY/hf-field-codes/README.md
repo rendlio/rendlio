@@ -98,7 +98,10 @@ committed bytes:
    decoration rectangles.
 5. W3008, W3019 (quoting `&K01+000`) and W3020 once each, at `Codes`; `F-LAY-hf` `rendered` twice,
    `approximated` once; `F-LAY-hf-path` and `F-LAY-hf-picture` `unsupported` once each; no
-   `F-LAY-hf-variants`; FS-06's `F-TXT-metric-subst` present in the same report.
+   `F-LAY-hf-variants`; FS-06's `F-TXT-metric-subst` present in the same report, `rendered` —
+   this workbook's Normal style names Calibri, and FS-06 §3.1 grades that row on the geometry it
+   leaves alone, so the entry is visible here only because this suite seals its report in
+   `diagnose` mode and a conversion would filter it (FS-09 §3).
 6. The **double-run diff in non-deterministic mode**: two runs with the same injected
    2026-08-19 13:05:09 and file name `quarterly.xlsx` are byte-identical, and print
    `8/19/2026 13:05:09` — no ambient clock reached the page.

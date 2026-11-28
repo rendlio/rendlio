@@ -272,10 +272,27 @@ public sealed partial class CliExitCodeLadderTests
             + "unlicensed. Ordered by code rather than as FS-09 §6 emits them: the presentation "
             + "order is that section's subject, not this ladder's.");
 
-        FeatureStatuses(report).ShouldNotContain(
-            FeatureStatus.Unsupported.ToToken(),
-            "an unsupported entry would put this run at exit 2 — FS-09 §4 ranks it above "
-            + "`warnings` — so its absence is half of why the row is a 1.");
+        FeatureStatuses(report).ShouldBeEmpty(
+            "the whole features[] array, not just the absence of an `unsupported` entry: an "
+            + "unsupported one would put this run at exit 2 (FS-09 §4 ranks it above `warnings`) "
+            + "and an approximated one would earn the 1 beside the warnings, so an empty array is "
+            + "what makes this row a statement about severity rather than about occurrences. It is "
+            + "empty because FS-06 §3.1 grades Calibri's `metric-substitute` row `rendered` — the "
+            + "substitute states Calibri's advances, so nothing on these two pages moved — and the "
+            + "convert-mode filter then drops it (FS-09 §3). The substitution is still reported: "
+            + "the W5002 above, and the fonts.substitutions[] row below.");
+
+        report.GetProperty("fonts").GetProperty("substitutions").EnumerateArray()
+            .Select(static row => (
+                row.GetProperty("requested").GetString(),
+                row.GetProperty("used").GetString(),
+                row.GetProperty("reason").GetString()))
+            .ShouldBe(
+                [("Calibri", "Carlito", "metric-substitute")],
+                "FS-06 §3.1 moves the grade and not the report: the pair that no longer has a "
+                + "features[] entry still has this row, in convert mode and under no filter, and a "
+                + "re-grade that quietly dropped it would be the silent substitution URS-ENG-FNT-01 "
+                + "forbids.");
 
         run.Diagnostics.ShouldContain(
             TextWarnings.MetricCompatibleSubstitution,

@@ -177,16 +177,34 @@ public sealed class MetricSubstitutionCadenceTests
         // one at a time — including the four missing-default rows (FS-06 §1's reporting contract).
         run.Report.Fonts.Missing.ShouldBeEmpty();
 
-        // §3's id and §1's, each once per request, and nothing else in features[].
+        // §3's id and §1's, each once per request, and nothing else in features[] — but each id
+        // twice, because FS-06 §3.1 splits the table by what the substitution changed and this one
+        // conversion takes both sides of the split. Two requests are `metric-substitute` and are
+        // `rendered`; the other five move the advances and are `approximated`. This is the only
+        // place in the suite where one report carries both grades of both ids, which is what makes
+        // it the assertion that the rule is over the reason and not over the section.
         run.FeatureEntries.ShouldBe(
         [
+            (Features.F_TXT_MetricSubst, FeatureStatus.Rendered),
             (Features.F_TXT_MetricSubst, FeatureStatus.Approximated),
+            (Features.F_TXT_Resolution, FeatureStatus.Rendered),
             (Features.F_TXT_Resolution, FeatureStatus.Approximated),
         ]);
-        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Count.ShouldBe(EverySpelling.Length);
-        run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Count.ShouldBe(EverySpelling.Length);
+
+        const int Compatible = 2;
+        foreach (string id in new[] { Features.F_TXT_MetricSubst, Features.F_TXT_Resolution })
+        {
+            run.Feature(id, FeatureStatus.Rendered).ShouldNotBeNull(id).Count.ShouldBe(Compatible, id);
+            run.Feature(id, FeatureStatus.Approximated)
+                .ShouldNotBeNull(id).Count.ShouldBe(EverySpelling.Length - Compatible, id);
+        }
+
+        // The two that are `rendered` are Calibri's and Cambria's and no others — read off the
+        // substitution rows above rather than restated, so a row repointed at a different reason
+        // moves this assertion with it.
+        run.Report.Fonts.Substitutions
+            .Count(static row => row.Reason == FontSubstitutionReason.MetricSubstitute)
+            .ShouldBe(Compatible);
     }
 
     [Fact]

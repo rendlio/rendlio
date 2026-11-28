@@ -50,23 +50,46 @@ public sealed class FontResolver
     private const int BoldWeight = 700;
 
     /// <summary>
-    /// The detail carried by every <c>F-TXT-resolution</c> approximation. Static, because FS-09 §6
+    /// The detail carried by every <c>F-TXT-resolution</c> approximation — a substitution whose
+    /// reason is <c>missing-default</c> or <c>fallback</c>, per FS-06 §3.1. Static, because FS-09 §6
     /// makes <c>detail</c> describe the rule that fired and not the occurrence — the requested and
     /// used families are in <c>fonts.substitutions[]</c>, which is where a reader looks for them.
     /// </summary>
     private const string SubstitutionDetail =
-        "A requested font family was not available and resolution substituted another; "
-        + "fonts.substitutions[] names each requested/used pair and its reason (FS-06 §1).";
+        "A requested font family was not available and resolution substituted another whose metrics "
+        + "differ, so advances and the widths and breaks derived from them move; "
+        + "fonts.substitutions[] names each requested/used pair and its reason (FS-06 §1, §3.1).";
 
     /// <summary>
-    /// The detail carried by every <c>F-TXT-metric-subst</c> occurrence. Static for the same
-    /// reason <see cref="SubstitutionDetail"/> is: FS-09 §6 makes <c>detail</c> describe the rule
-    /// that fired, and the two families are in <c>fonts.substitutions[]</c>.
+    /// The detail carried by every <c>F-TXT-resolution</c> <c>rendered</c> entry that a
+    /// <c>metric-substitute</c> row produced (FS-06 §3.1). Separate from
+    /// <see cref="SubstitutionDetail"/> because the two statuses accumulate separately and a reader
+    /// of the `diagnose` report needs the reason this one is not a deviation.
+    /// </summary>
+    private const string MetricCompatibleResolutionDetail =
+        "A requested font family was not available and resolution substituted a metric-compatible "
+        + "one, so advances and every width and break derived from them are unchanged and only the "
+        + "outlines differ; fonts.substitutions[] names the requested/used pair (FS-06 §1, §3.1).";
+
+    /// <summary>
+    /// The detail carried by every <c>F-TXT-metric-subst</c> <c>approximated</c> occurrence. Static
+    /// for the same reason <see cref="SubstitutionDetail"/> is: FS-09 §6 makes <c>detail</c>
+    /// describe the rule that fired, and the two families are in <c>fonts.substitutions[]</c>.
     /// </summary>
     private const string MetricSubstitutionDetail =
-        "FS-06 §3's metric-substitution table mapped a requested family onto a bundled one; "
-        + "fonts.substitutions[] names each requested/used pair, and its reason says whether the "
-        + "substitute preserves the requested family's metrics (FS-06 §3).";
+        "FS-06 §3's table mapped a requested family onto a bundled one that is not "
+        + "metric-compatible with it, so column widths and line breaks may drift from Excel's "
+        + "output; fonts.substitutions[] names each requested/used pair (FS-06 §3, §3.1).";
+
+    /// <summary>
+    /// The detail carried by every <c>F-TXT-metric-subst</c> <c>rendered</c> entry — FS-06 §3's two
+    /// <c>metric-substitute</c> rows, which §3.1 grades on what they change rather than on the fact
+    /// that they fired.
+    /// </summary>
+    private const string MetricCompatibleSubstitutionDetail =
+        "FS-06 §3's table mapped a requested family onto its metric-compatible bundled substitute, "
+        + "which states the same advances, so no width, break or page moved and only the outlines "
+        + "differ; fonts.substitutions[] names each requested/used pair (FS-06 §3, §3.1).";
 
     /// <summary>The detail carried by every <c>F-TXT-synthetic-style</c> occurrence.</summary>
     private const string SyntheticStyleDetail =
@@ -675,18 +698,20 @@ public sealed class FontResolver
             {
                 ReportSubstitution(key, substitution.UsedFamily, substitution.Reason, location, missing: false);
 
-                // FS-06 §3's own registry id, beside §1's. `approximated` for every row, including
-                // the metric-compatible ones, because that is what §3's "Compat status of affected
-                // text" column says for every row — and it agrees with FS-09 §3's definition, since
-                // the text IS rendered and the deviation (a different set of outlines from the
-                // family the workbook named) is documented. Recorded here rather than inside
-                // ReportSubstitution because that method also serves steps 5b and 6, where §3's
-                // table decided nothing.
+                // FS-06 §3's own registry id, beside §1's, graded by §3.1's rule: the two
+                // `metric-substitute` rows are `rendered` because the substitute states the same
+                // advances and only the outlines differ, the four others `approximated` because
+                // theirs differ and the geometry moves with them. Read off the reason rather than
+                // off the family, so OPEN-1 moving Arial and Times to `metric-substitute` moves
+                // their grade with them and nothing here is edited. Recorded here rather than
+                // inside ReportSubstitution because that method also serves steps 5b and 6, where
+                // §3's table decided nothing.
+                bool compatible = substitution.Reason == FontSubstitutionReason.MetricSubstitute;
                 _report.Add(
                     Features.F_TXT_MetricSubst,
-                    FeatureStatus.Approximated,
+                    StatusFor(substitution.Reason),
                     location,
-                    MetricSubstitutionDetail);
+                    compatible ? MetricCompatibleSubstitutionDetail : MetricSubstitutionDetail);
 
                 return Create(
                     key,
@@ -992,8 +1017,32 @@ public sealed class FontResolver
             _report.Warn(code, SeverityFor(reason), [key.Family, usedFamily], location);
         }
 
-        _report.Add(Features.F_TXT_Resolution, FeatureStatus.Approximated, location, SubstitutionDetail);
+        // FS-06 §3.1: the pipeline's own id is graded by what the substitution changed, not by the
+        // fact that one happened. A metric-compatible substitute leaves every advance — and so
+        // every width, break and page — where the requested family would have put it, so the
+        // occurrence states what resolution did and claims no deviation; every other reason moves
+        // the geometry and claims one. Steps 5 and 6 reach here with `fallback`, which is why this
+        // stays `approximated` for a family §3's table never answered.
+        bool compatible = reason == FontSubstitutionReason.MetricSubstitute;
+        _report.Add(
+            Features.F_TXT_Resolution,
+            StatusFor(reason),
+            location,
+            compatible ? MetricCompatibleResolutionDetail : SubstitutionDetail);
     }
+
+    /// <summary>
+    /// The compat status FS-06 §3.1 gives an occurrence produced by each substitution reason.
+    /// </summary>
+    /// <param name="reason">Why the requested family was not used.</param>
+    /// <returns>
+    /// <see cref="FeatureStatus.Rendered"/> when the substitute is metric-compatible with the
+    /// request, <see cref="FeatureStatus.Approximated"/> otherwise.
+    /// </returns>
+    private static FeatureStatus StatusFor(FontSubstitutionReason reason) =>
+        reason == FontSubstitutionReason.MetricSubstitute
+            ? FeatureStatus.Rendered
+            : FeatureStatus.Approximated;
 
     /// <summary>The code FS-06's warning table pairs with each substitution reason.</summary>
     private static string WarningFor(FontSubstitutionReason reason) => reason switch
