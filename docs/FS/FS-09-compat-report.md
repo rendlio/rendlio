@@ -91,8 +91,8 @@ Reporting rule: `rendered` entries are recorded only in `diagnose` mode (convert
 section defines the four statuses; it deliberately does not enumerate what counts as a *deviation*,
 because that is a fact about the construct and is known only where the construct is specified —
 FS-06 §3.1 rules that a metric-compatible font substitution changes the outlines and none of the
-geometry and is therefore `rendered`, while the same section's four other rows change advances and
-stay `approximated`; FS-02 §16.3 rules that a machine-composed built-in format id pinned to one code
+geometry and is therefore `rendered`, while the rows of the same table whose substitute carries
+different advances stay `approximated`; FS-02 §16.3 rules that a machine-composed built-in format id pinned to one code
 is `approximated`. Two limits hold whatever the module decides. The argument must be about what the
 conversion produced and never about the verdict §4 derives — §4 says why, and a re-grade reached
 from the exit code is the exemption it refuses under another name. And a deviation must be

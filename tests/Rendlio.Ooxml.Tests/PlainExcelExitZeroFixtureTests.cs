@@ -18,13 +18,17 @@ namespace Rendlio.Ooxml.Tests;
 /// <c>approximated</c>, which is FS-09 §4's other disjunct and is still exit 1 — FS-02 §16.3 says
 /// why and names the front that will change it. The date here carries an explicit
 /// <c>numFmt</c> instead, which is what Excel writes for a format a user picked.</para>
-/// <para><b>The claim is scoped to the parse stage, and the README says why.</b> Converting these
-/// same bytes end to end records <c>F-TXT-metric-subst</c> and <c>F-TXT-resolution</c> at
+/// <para><b>The claim here is scoped to the parse stage because of where this suite sits, not
+/// because of what the file can earn.</b> That distinction used to be moot: converting these same
+/// bytes end to end recorded <c>F-TXT-metric-subst</c> and <c>F-TXT-resolution</c> at
 /// <c>approximated</c> — the normal font is Calibri and none is bundled — so a full <c>convert</c>
-/// is exit 1 on that occurrence even with a trusted licence. That residual is FS-06's to settle
-/// and is not RE-1148's to re-grade: the floor took `info` warnings out of the verdict and left
-/// `approximated` occurrences in, deliberately, and a module re-grading its own occurrence to
-/// reach a verdict is the exemption FS-09 §4 refuses.</para>
+/// was exit 1 on those occurrences whatever licence it held. RE-1169 settled that where it belonged,
+/// in FS-06 <b>§3.1</b>: a substitution is graded by what it changes about the page, and a
+/// <c>metric-substitute</c> row is <c>rendered</c> because the substitute states the requested
+/// family's advances. The pipeline claim is now real and is asserted in
+/// <c>Rendlio.Engine.Tests.PlainExcelExitZeroPipelineTests</c>, which converts this workbook end to
+/// end: every feature entry is <c>skipped</c>. This class keeps the parse-stage half, which is the half
+/// <c>Rendlio.Ooxml.Tests</c> can see.</para>
 /// </remarks>
 public sealed class PlainExcelExitZeroFixtureTests
 {

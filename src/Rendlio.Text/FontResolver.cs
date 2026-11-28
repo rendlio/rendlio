@@ -61,15 +61,35 @@ public sealed class FontResolver
         + "fonts.substitutions[] names each requested/used pair and its reason (FS-06 §1, §3.1).";
 
     /// <summary>
-    /// The detail carried by every <c>F-TXT-resolution</c> <c>rendered</c> entry that a
-    /// <c>metric-substitute</c> row produced (FS-06 §3.1). Separate from
-    /// <see cref="SubstitutionDetail"/> because the two statuses accumulate separately and a reader
-    /// of the `diagnose` report needs the reason this one is not a deviation.
+    /// The detail carried by every <c>F-TXT-resolution</c> <c>rendered</c> entry, from
+    /// <em>both</em> of its writers — <see cref="Honoured"/>, where the requested family itself was
+    /// found, and <see cref="ReportSubstitution"/>, where a <c>metric-substitute</c> row answered
+    /// it (FS-06 §3.1).
     /// </summary>
-    private const string MetricCompatibleResolutionDetail =
-        "A requested font family was not available and resolution substituted a metric-compatible "
-        + "one, so advances and every width and break derived from them are unchanged and only the "
-        + "outlines differ; fonts.substitutions[] names the requested/used pair (FS-06 §1, §3.1).";
+    /// <remarks>
+    /// <para>
+    /// <b>One wording, because there is one aggregate.</b> <see cref="ReportBuilder.Add"/> keys on
+    /// <c>(featureId, status)</c> and keeps the first non-null detail, so two writers with two
+    /// wordings would give a workbook that took both paths one entry whose count sums them under a
+    /// sentence describing whichever fired first — which FS-09 §6 (<c>detail</c> describes the rule
+    /// that fired) and FS-09 §3 both forbid. The case is ordinary rather than exotic: a workbook
+    /// naming a bundled family in one style record and Calibri in another takes both paths in one
+    /// conversion.
+    /// </para>
+    /// <para>
+    /// So the sentence states the rule the two paths <em>share</em>, which is a real one and is the
+    /// whole of what this grade claims: resolution delivered the requested family's geometry. Which
+    /// of the two happened, per family, is <c>fonts.substitutions[]</c>'s to say — FS-06 §1 hangs
+    /// that row on <c>UsedFamily != Requested.Family</c>, so a faithful resolution contributes none
+    /// and a substitution contributes one — and §3's own id, <c>F-TXT-metric-subst</c>, is recorded
+    /// on the substitution path alone.
+    /// </para>
+    /// </remarks>
+    private const string FaithfulResolutionDetail =
+        "Resolution delivered the requested family's geometry: either the family itself was found, "
+        + "or FS-06 §3 answered it with a metric-compatible substitute stating the same advances, "
+        + "so every width, break and page is the one the request would have produced and at most "
+        + "the outlines differ; fonts.substitutions[] names any requested/used pair (FS-06 §1, §3.1).";
 
     /// <summary>
     /// The detail carried by every <c>F-TXT-metric-subst</c> <c>approximated</c> occurrence. Static
@@ -82,7 +102,7 @@ public sealed class FontResolver
         + "output; fonts.substitutions[] names each requested/used pair (FS-06 §3, §3.1).";
 
     /// <summary>
-    /// The detail carried by every <c>F-TXT-metric-subst</c> <c>rendered</c> entry — FS-06 §3's two
+    /// The detail carried by every <c>F-TXT-metric-subst</c> <c>rendered</c> entry — FS-06 §3's
     /// <c>metric-substitute</c> rows, which §3.1 grades on what they change rather than on the fact
     /// that they fired.
     /// </summary>
@@ -706,12 +726,14 @@ public sealed class FontResolver
                 // their grade with them and nothing here is edited. Recorded here rather than
                 // inside ReportSubstitution because that method also serves steps 5b and 6, where
                 // §3's table decided nothing.
-                bool compatible = substitution.Reason == FontSubstitutionReason.MetricSubstitute;
+                FeatureStatus metricStatus = StatusFor(substitution.Reason);
                 _report.Add(
                     Features.F_TXT_MetricSubst,
-                    StatusFor(substitution.Reason),
+                    metricStatus,
                     location,
-                    compatible ? MetricCompatibleSubstitutionDetail : MetricSubstitutionDetail);
+                    metricStatus == FeatureStatus.Rendered
+                        ? MetricCompatibleSubstitutionDetail
+                        : MetricSubstitutionDetail);
 
                 return Create(
                     key,
@@ -1021,14 +1043,19 @@ public sealed class FontResolver
         // fact that one happened. A metric-compatible substitute leaves every advance — and so
         // every width, break and page — where the requested family would have put it, so the
         // occurrence states what resolution did and claims no deviation; every other reason moves
-        // the geometry and claims one. Steps 5 and 6 reach here with `fallback`, which is why this
-        // stays `approximated` for a family §3's table never answered.
-        bool compatible = reason == FontSubstitutionReason.MetricSubstitute;
+        // the geometry and claims one. Steps 5, 5b and 6 all reach here with `fallback`, which is
+        // why this stays `approximated` for a family §3's table never answered — 5b sorts by family
+        // class, and a class says nothing about advances.
+        //
+        // The detail is selected from the status rather than from a second reading of the reason,
+        // so the two cannot disagree: a later narrowing of §3.1 edits StatusFor alone and the
+        // wording follows it.
+        FeatureStatus status = StatusFor(reason);
         _report.Add(
             Features.F_TXT_Resolution,
-            StatusFor(reason),
+            status,
             location,
-            compatible ? MetricCompatibleResolutionDetail : SubstitutionDetail);
+            status == FeatureStatus.Rendered ? FaithfulResolutionDetail : SubstitutionDetail);
     }
 
     /// <summary>
@@ -1085,7 +1112,10 @@ public sealed class FontResolver
         FontSource source,
         ReportLocation location)
     {
-        _report.Add(Features.F_TXT_Resolution, FeatureStatus.Rendered, location);
+        // One of the two writers of the (F-TXT-resolution, rendered) aggregate, which is why it
+        // passes the shared wording rather than nothing — see FaithfulResolutionDetail's remarks:
+        // ReportBuilder keeps the first non-null detail for a key, so two writers must agree.
+        _report.Add(Features.F_TXT_Resolution, FeatureStatus.Rendered, location, FaithfulResolutionDetail);
 
         if (source == FontSource.UserDir)
         {

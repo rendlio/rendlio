@@ -61,8 +61,8 @@ assertion about `warnings` alone.
 
 - **Calibri** as the normal font. W5002 (FS-06's metric substitution) is `info` and does not reach
   the verdict under FS-09 §4's floor. It is not raised at this stage in any case — font resolution
-  is the layout front's — so the fixture carries the font rather than the warning. **See the
-  residual below: the warning stopped gating and the occurrence beside it did not.**
+  is the layout front's — so the fixture carries the font rather than the warning. The occurrence
+  that used to ride beside it is gone too: **see the residual below, which RE-1169 closed.**
 - **A date**, serial 45 000 in A2.
 
 ## What is deliberately NOT here, and why
@@ -76,24 +76,33 @@ So A2 carries an **explicit `numFmt`** (`dd/mm/yyyy`, id 164), which is what Exc
 format a user picked, and this fixture's exit 0 is a claim about housekeeping rather than a claim
 the number-format front has not earned.
 
-**The font substitution's `approximated` occurrence — a residual this fixture records rather than
-resolves.** Measured through the CLI on 2026-11-27: converting these bytes end to end records
-`F-TXT-metric-subst` and `F-TXT-resolution` at **`approximated`**, because the normal font is
-Calibri and no Calibri is bundled. So the exit-0 claim above is the **parse stage's**, which is
-where `PlainExcelExitZeroFixtureTests` reads it, and a full `convert` of the same bytes is exit 1
-on that occurrence alone even with a trusted licence. This is exactly the shape of the number-format
-residual above — the floor took `info` out of the verdict and left `approximated` in — and it is
-one front further out: FS-06 §3 maps Calibri to the metric-compatible Carlito, and whether a
-metric-compatible substitution is a *deviation* or a *fact about the run* is FS-06's question, not
-FS-09's. Until it is answered, no workbook whose normal font is Calibri exits 0, and that is nearly
-all of them. Filed as its own item; RE-1148 does not touch it, because re-grading an occurrence
-this module does not own would be the per-module exemption FS-09 §4 refuses.
+**The font substitution's `approximated` occurrence — a residual this fixture recorded, and which
+RE-1169 has since resolved.** It used to read: converting these bytes end to end records
+`F-TXT-metric-subst` and `F-TXT-resolution` at `approximated`, because the normal font is Calibri
+and no Calibri is bundled — so the exit-0 claim was the parse stage's and a full `convert` was exit 1
+on those occurrences. FS-06 answered its own question in **§3.1**: a
+substitution is graded by what it changes about the page, the `Reason` column is the discriminator,
+and a `metric-substitute` row is `rendered` because the substitute states the requested family's
+advances and only the outlines differ. Both occurrences are gone. Measured through the CLI,
+gives:
 
-**The evaluation watermark, W9001.** This fixture is read at the parse stage, which is not
-licensed; a full unlicensed `convert` of the same bytes adds W9001 (`warn`) and exits 1. That is
-intended — an unlicensed run is not a clean run — and the licensed exit-0 row through the CLI is
-**RE-994's**, blocked on a trusted licence key being available to the test lane. Nothing here
-claims it.
+```
+sheets convert spec/fixtures/PARSE/plain-excel-exit-0/input.xlsx
+  exit=1  status=warnings
+  warnings:  W9001/warn, W5002/info
+  features:  F-PARSE-data-validation skipped ×2, F-PARSE-defined-names skipped ×1,
+             F-PARSE-mc-compat skipped ×1, F-PARSE-pivot-refresh skipped ×2
+  fonts.substitutions[]: [Calibri -> Carlito, metric-substitute]
+```
+
+**So the exit-0 claim is no longer the parse stage's: it is the whole pipeline's.** Every feature
+entry is `skipped`, which FS-09 §4's ladder does not read; `W5002` is `info` and sits under the
+floor; and nothing else reaches the verdict. `PlainExcelExitZeroPipelineTests`
+(`tests/Rendlio.Engine.Tests`) is where that is asserted rather than asserted-about: it converts
+this workbook end to end, censuses `features[]`, censuses the `warnings` array, and then resolves
+FS-09 §4's ladder over booleans read off that very report. It comes back 0.
+
+The number-format residual above is unchanged and is still the other front.
 
 **Anything that reports `unsupported` or `approximated`.** One occurrence of either would take the
 file off its exit-0 claim and the claim would say nothing. That is the same discipline

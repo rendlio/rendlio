@@ -186,6 +186,55 @@ public sealed partial class MetricSubstitutionTableTests
     }
 
     [Fact]
+    public void One_workbook_taking_both_faithful_paths_gets_one_entry_and_one_true_sentence()
+    {
+        // The (F-TXT-resolution, rendered) aggregate has TWO writers — Honoured, when the requested
+        // family was found, and ReportSubstitution, when a metric-compatible row answered it — and
+        // ReportBuilder.Add keys on (id, status) and keeps only the FIRST non-null detail. So a
+        // workbook that takes both paths gets one entry whose count sums them, under one sentence,
+        // and if the two writers disagreed about the wording that sentence would describe whichever
+        // resolution happened to come first: FS-09 §6 makes `detail` the rule that fired, and a
+        // detail true of half its own occurrences is not one.
+        //
+        // Ordinary rather than exotic — one style record naming a bundled family and another naming
+        // Calibri is an everyday workbook — and invisible to the per-family arms next door, which
+        // use one ResolverRun each and so never let the two writers meet.
+        var run = new ResolverRun(TestOptions.Default);
+
+        run.Resolve(FontResolver.LastResortFamily).Source.ShouldBe(FontSource.Bundled);
+        run.Resolve(TextFixtures.CalibriFamily).Source.ShouldBe(FontSource.MetricSubstitute);
+
+        FeatureEntry entry = run.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered)
+            .ShouldNotBeNull();
+        entry.Count.ShouldBe(2, "one honoured resolution and one metric substitution, one aggregate");
+        run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldBeNull();
+
+        // Both orders, because "the first non-null wins" means the defect is order-dependent and a
+        // one-order test would pass on the wrong wording half the time.
+        var reversed = new ResolverRun(TestOptions.Default);
+        reversed.Resolve(TextFixtures.CalibriFamily);
+        reversed.Resolve(FontResolver.LastResortFamily);
+
+        string detail = entry.Detail.ShouldNotBeNull();
+        reversed.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered)
+            .ShouldNotBeNull().Detail.ShouldBe(
+                detail,
+                "the two writers must agree on the wording, or the aggregate's sentence depends on "
+                + "which family a workbook happened to name first.");
+
+        // And the sentence has to be true of both occurrences, not of one. Pinned on the claim it
+        // must not make — that a substitution happened — rather than on its exact words: the
+        // honoured half of this aggregate substituted nothing, and fonts.substitutions[] is where
+        // FS-06 §1 puts which families did.
+        detail.ShouldContain("either the family itself was found");
+        run.Report.Fonts.Substitutions.ShouldHaveSingleItem()
+            .Requested.ShouldBe(TextFixtures.CalibriFamily);
+
+        // §3's own id separates them, which is why one shared sentence costs the reader nothing.
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void The_two_grades_carry_different_details_and_both_name_section_3_1()
     {
         // FS-09 §6 makes `detail` describe the rule that fired, and after §3.1 there are two rules
@@ -258,7 +307,14 @@ public sealed partial class MetricSubstitutionTableTests
         resolved.UsedFamily.ShouldBe(used);
         resolved.SubstitutionReason.ShouldBe(FontSubstitutionReason.MetricSubstitute.ToToken());
         run.Report.Fonts.Missing.ShouldBeEmpty();
-        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated).ShouldNotBeNull();
+
+        // And the grade moved with the reason, which is the second thing the upgrade bought. FS-06
+        // §3.1 reads the compat status off the `Reason` column, so a row arriving at
+        // `metric-substitute` is `rendered`: before ADR-018 these six families were drawn with
+        // Carlito's or Caladea's advances and the report said a deviation applied, and they are now
+        // drawn with a clone of their own family's and it says none.
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Rendered).ShouldNotBeNull();
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated).ShouldBeNull();
 
         ReportWarning warning = run.Warnings(TextWarnings.MetricCompatibleSubstitution)
             .ShouldHaveSingleItem();

@@ -8,9 +8,10 @@ metric-compatible bundled face **for the style that was asked for**.
 
 **Warning codes** — `W5002` (info), twice: once per requested family, however many cells ask.
 
-**FS anchors** — FS-06 §3 (the table), FS-06 §3.1 (why these two rows are `rendered` and the other
-four `approximated`), FS-06 §1 (the resolution order and the reporting contract), FS-09 §3 (what the
-statuses mean, and whose call it is which one a construct earns).
+**FS anchors** — FS-06 §3 (the table), FS-06 §3.1 (why the seven `metric-substitute` rows are
+`rendered` and the four `missing-default` ones `approximated`), FS-06 §1 (the resolution order and
+the reporting contract), FS-09 §3 (what the statuses mean, and whose call it is which one a
+construct earns).
 
 ## What is in here
 
@@ -65,7 +66,7 @@ would therefore mean something.
 | ten Calibri cells still yield one W5002 | FS-06 §1's cadence — once per (requested family, reason) per conversion — driven the way a workbook drives it, from ten locations |
 | four styles share one warning and take four font ids | the other side of that cadence: the substitution is reported once, the embedding is not folded |
 
-The six rows themselves, their case-insensitive exact-string comparison rule and their reporting are
+The eleven rows themselves, their case-insensitive exact-string comparison rule and their reporting are
 pinned against FS-06 §3's own table in
 `tests/Rendlio.Text.Tests/MetricSubstitutionTableTests.cs`, which reads the rows out of the FS
 rather than restating them.

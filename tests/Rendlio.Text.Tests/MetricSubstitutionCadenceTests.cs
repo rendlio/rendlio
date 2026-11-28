@@ -179,10 +179,11 @@ public sealed class MetricSubstitutionCadenceTests
 
         // §3's id and §1's, each once per request, and nothing else in features[] — but each id
         // twice, because FS-06 §3.1 splits the table by what the substitution changed and this one
-        // conversion takes both sides of the split. Two requests are `metric-substitute` and are
-        // `rendered`; the other five move the advances and are `approximated`. This is the only
-        // place in the suite where one report carries both grades of both ids, which is what makes
-        // it the assertion that the rule is over the reason and not over the section.
+        // conversion takes both sides of the split. Eight of these requests are `metric-substitute`
+        // and are `rendered`; the four `missing-default` ones move the advances and are
+        // `approximated`. This is the only place in the suite where one report carries both grades
+        // of both ids, which is what makes it the assertion that the rule is over the reason and
+        // not over the section.
         run.FeatureEntries.ShouldBe(
         [
             (Features.F_TXT_MetricSubst, FeatureStatus.Rendered),
@@ -191,7 +192,11 @@ public sealed class MetricSubstitutionCadenceTests
             (Features.F_TXT_Resolution, FeatureStatus.Approximated),
         ]);
 
-        const int Compatible = 2;
+        // Eight, stated rather than derived: §3's seven metric-substitute rows, with Arial and
+        // Helvetica both requested and each owed its own occurrence. A number the next edit to §3
+        // has to come here and change is the point — a count computed from the table under test
+        // would move with it in silence, which is this class's own stated rule (see the remarks).
+        const int Compatible = 8;
         foreach (string id in new[] { Features.F_TXT_MetricSubst, Features.F_TXT_Resolution })
         {
             run.Feature(id, FeatureStatus.Rendered).ShouldNotBeNull(id).Count.ShouldBe(Compatible, id);
@@ -199,12 +204,15 @@ public sealed class MetricSubstitutionCadenceTests
                 .ShouldNotBeNull(id).Count.ShouldBe(EverySpelling.Length - Compatible, id);
         }
 
-        // The two that are `rendered` are Calibri's and Cambria's and no others — read off the
-        // substitution rows above rather than restated, so a row repointed at a different reason
-        // moves this assertion with it.
+        // And the eight that are `rendered` are exactly the eight the report calls
+        // `metric-substitute` — the tie between §3.1's rule and its input, which is what would break
+        // first if the grade were ever read off something other than the reason.
         run.Report.Fonts.Substitutions
             .Count(static row => row.Reason == FontSubstitutionReason.MetricSubstitute)
             .ShouldBe(Compatible);
+        run.Report.Fonts.Substitutions
+            .Count(static row => row.Reason == FontSubstitutionReason.MissingDefault)
+            .ShouldBe(EverySpelling.Length - Compatible);
     }
 
     [Fact]
