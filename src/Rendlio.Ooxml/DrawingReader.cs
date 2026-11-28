@@ -496,6 +496,12 @@ public static class DrawingReader
     /// children required, so an anchor without them is out of contract in a way FS-01 §1.4 already
     /// covers, and W2010's template is about a value that was written rather than one that was
     /// not.</para>
+    /// <para>A stated index past the addressable grid is carried as written and clamped where it
+    /// is used (FS-03 §14 resolves it against §2's and §3's offsets, which end at <c>XFD</c> /
+    /// 1 048 576). The single exception is arithmetic rather than a rule: the 1-based numeral for a
+    /// 0-based <see cref="int.MaxValue"/> is not representable, so <see cref="OneBasedIndex"/>
+    /// saturates there rather than wrapping to a negative one, which is a value
+    /// <see cref="DrawingAnchorCell"/>'s own contract excludes.</para>
     /// </remarks>
     private static DrawingAnchorCell ReadDrawingAnchorCell(
         XmlReader reader,
@@ -503,8 +509,8 @@ public static class DrawingReader
         ReportBuilder report,
         ReportLocation where)
     {
-        int column = 0;
-        int row = 0;
+        int column = 1;
+        int row = 1;
         long columnOffset = 0;
         long rowOffset = 0;
 
@@ -533,11 +539,11 @@ public static class DrawingReader
             switch (element)
             {
                 case ColElement:
-                    column = Index(text, path, report, where);
+                    column = OneBasedIndex(text, path, report, where);
                     break;
 
                 case RowElement:
-                    row = Index(text, path, report, where);
+                    row = OneBasedIndex(text, path, report, where);
                     break;
 
                 case ColOffsetElement:
@@ -553,12 +559,28 @@ public static class DrawingReader
             }
         }
 
-        return new DrawingAnchorCell(column + 1, columnOffset, row + 1, rowOffset);
+        return new DrawingAnchorCell(column, columnOffset, row, rowOffset);
     }
 
-    /// <summary>A 0-based <c>ST_ColID</c>/<c>ST_RowID</c>, or 0 when it is absent or unreadable.</summary>
-    private static int Index(string text, string path, ReportBuilder report, ReportLocation where) =>
-        text.Length == 0 ? 0 : XmlAttributes.ReadIndex(text, path, report, where) ?? 0;
+    /// <summary>
+    /// A 0-based <c>ST_ColID</c>/<c>ST_RowID</c> as the 1-based numeral the model carries.
+    /// </summary>
+    /// <param name="text">The element's text, trimmed.</param>
+    /// <param name="path">The element's path, for the occurrence.</param>
+    /// <param name="report">The report the reader is filling.</param>
+    /// <param name="where">Where in the package this is.</param>
+    /// <returns>
+    /// The index plus one: 1 when the element is absent or unreadable, and
+    /// <see cref="int.MaxValue"/> rather than a wrapped negative for the one stated value whose
+    /// successor an <see cref="int"/> cannot hold. Either way the corner names a column past the
+    /// addressable grid, which FS-03 §14's clamp answers; what the saturation keeps is
+    /// <see cref="DrawingAnchorCell"/>'s own contract, whose two indices are 1-based.
+    /// </returns>
+    private static int OneBasedIndex(string text, string path, ReportBuilder report, ReportLocation where)
+    {
+        int index = text.Length == 0 ? 0 : XmlAttributes.ReadIndex(text, path, report, where) ?? 0;
+        return index == int.MaxValue ? int.MaxValue : index + 1;
+    }
 
     /// <summary>A signed <c>ST_Coordinate</c> in EMU, or 0 when it is absent or unreadable.</summary>
     private static long Emu(string text, string path, ReportBuilder report, ReportLocation where)

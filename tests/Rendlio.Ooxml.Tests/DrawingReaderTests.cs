@@ -289,6 +289,34 @@ public sealed class DrawingReaderTests
     }
 
     /// <summary>
+    /// An index whose 1-based numeral an <see cref="int"/> cannot hold saturates rather than
+    /// wrapping to a negative one.
+    /// </summary>
+    /// <remarks>
+    /// <c>ST_ColID</c> is an <c>xsd:int</c>, so <c>2147483647</c> is inside its lexical space and is
+    /// read without a W2010 — and the model's indices are 1-based, so the value carried is that plus
+    /// one, which an <see cref="int"/> does not hold. The corner is far past the addressable grid
+    /// either way and FS-03 §14's clamp is what answers it; what this holds is
+    /// <see cref="DrawingAnchorCell"/>'s own contract, which a wrapped
+    /// <see cref="int.MinValue"/> would publish a value outside of.
+    /// </remarks>
+    [Fact]
+    public void An_index_at_the_top_of_its_type_saturates_rather_than_wrapping()
+    {
+        ReadResult read = Read(Root(Anchor(
+            "oneCellAnchor",
+            """<xdr:from><xdr:col>2147483647</xdr:col><xdr:colOff>0</xdr:colOff>"""
+            + """<xdr:row>2147483647</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"""
+            + Ext(1, 1)
+            + "<xdr:sp/>")));
+
+        DrawingAnchorCell from = read.Frames.ShouldHaveSingleItem().Anchor.From!.Value;
+        from.Col1.ShouldBe(int.MaxValue);
+        from.Row1.ShouldBe(int.MaxValue);
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
     /// FS-01 §2.3's filter reaches this part too: an <c>mc:AlternateContent</c> whose
     /// <c>mc:Choice</c> requires a namespace outside §2.3's set falls to the <c>mc:Fallback</c>.
     /// </summary>

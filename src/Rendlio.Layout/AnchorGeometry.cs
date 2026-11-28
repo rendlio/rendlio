@@ -87,8 +87,9 @@ internal static class AnchorGeometry
     /// <param name="rect">A rectangle in sheet space, from <see cref="Rect"/>.</param>
     /// <param name="metrics">The sheet's cumulative column and row offsets.</param>
     /// <returns>
-    /// The rectangle of cells, clamped to the addressable sheet, or <see langword="null"/> when
-    /// the frame has no area on one of the two axes and so intersects nothing.
+    /// The rectangle of cells, clamped to the addressable sheet, or <see langword="null"/> when it
+    /// intersects none — because the frame has no area on one of the two axes, or because the
+    /// sheet has no column of any width or no row of any height for it to overlap.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="metrics"/> is <see langword="null"/>.</exception>
     /// <remarks>
@@ -107,9 +108,24 @@ internal static class AnchorGeometry
     /// <c>xdr:ext</c> and a <c>xdr:twoCellAnchor</c> whose two corners coincide.
     /// </para>
     /// <para>
-    /// <b>Clamped, not dropped, past the sheet's edges.</b> §4.1 clamps a rectangle to XFD /
-    /// 1 048 576 and this is the same answer for the same reason: the grid ends there, so a frame
-    /// hanging past it covers the last column and row and nothing beyond.
+    /// <b>Clamped, not dropped, past the sheet's edges — and clamped to the outermost column and
+    /// row that have any extent (FS-03 OPEN-51).</b> §4.1 clamps a rectangle to XFD / 1 048 576 and
+    /// this is the same answer for almost the same reason: the grid ends there, so a frame hanging
+    /// past it covers the last column and row and nothing beyond — except that the last column and
+    /// row of a sheet may have no extent of their own, and the paragraph above says a frame covers
+    /// nothing of those. So the clamp names the last column with width and the last row with
+    /// height, which on any sheet whose grid reaches its far edge is XFD and 1 048 576 and nothing
+    /// else. The distinction is not academic: one <c>&lt;col min="1" max="16384" hidden="1"/&gt;</c>
+    /// or one <c>sheetFormatPr/@zeroHeight</c> puts an <em>ordinary</em> frame past the end of an
+    /// axis at the sheet origin, and the clamp would then answer with the last addressable index
+    /// for a picture in the corner.
+    /// </para>
+    /// <para>
+    /// <b>An axis with no extent at all is covered by nothing</b>, by the same sentence again: if
+    /// every column is hidden there is no column the frame overlaps by more than zero points, so
+    /// it intersects no cell and contributes no rectangle. The frame is still read, still on the
+    /// model, and still there for a renderer; what it does not do is extend a printed extent
+    /// through cells that have no extent to print.
     /// </para>
     /// </remarks>
     internal static CellRange? Cells(IrRect rect, SheetAxisMetrics metrics)
@@ -123,6 +139,11 @@ internal static class AnchorGeometry
 
         int firstColumn = metrics.ColumnAt(rect.X);
         int firstRow = metrics.RowAt(rect.Y);
+
+        if (firstColumn == 0 || firstRow == 0)
+        {
+            return null;
+        }
 
         // The last covered cell is the one holding the point just inside the far edge. Asking for
         // the edge itself would take the neighbour whenever the edge lands exactly on a boundary,
