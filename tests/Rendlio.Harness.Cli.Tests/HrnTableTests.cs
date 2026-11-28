@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
@@ -83,6 +85,85 @@ public sealed class HrnTableTests
     public void The_codes_are_unique()
     {
         Hrn.All.Select(code => code.Id).Distinct(StringComparer.Ordinal).Count().ShouldBe(Hrn.All.Count);
+    }
+
+    /// <summary>
+    /// FS-13 §7's <c>pagecount</c> amendment closes a set of Warning-codes rows with a cardinal in
+    /// front of it. This holds the cardinal against the list and the list against <see cref="Hrn"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>What this catches:</strong> the sentence saying one number and naming another
+    /// count of codes, and a code named there that no longer exists under that id. The sentence went
+    /// in saying "Four" over four codes while a fifth was reachable, so the cardinal and the list
+    /// agreed with each other and with nothing else (RE-1145).</para>
+    /// <para><strong>What it does not catch, stated rather than implied:</strong> whether the list is
+    /// what the verb can actually <em>reach</em>. Two of the five are raised inside readers
+    /// <c>PageCountRun</c> shares with <c>score</c> rather than at a call in the verb, so nothing
+    /// short of following every callee proves the set closed — and a static scan that stopped at the
+    /// verb's own file is what would have missed `HRN003`. The closure is an argument in the FS text
+    /// and in `ScoreRun.Oracle`'s summary; this row keeps the written form honest.</para>
+    /// </remarks>
+    [Fact]
+    public void The_pagecount_reachable_set_is_a_cardinal_over_codes_that_exist()
+    {
+        string amendment = PageCountAmendment();
+
+        string[] named =
+        [
+            .. Regex.Matches(amendment, @"HRN[0-9]{3}")
+                .Select(match => match.Value)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        // Self-check: a reworded heading or a moved amendment would make the assertions below pass
+        // over an empty string.
+        named.ShouldNotBeEmpty($"{Fs13} §7's pagecount amendment names no HRN code at all.");
+
+        Match cardinal = Regex.Match(
+            amendment,
+            @"\*\*(?<word>[A-Z][a-z]+) Warning-codes rows are reachable\s+from it, and no others\*\*");
+
+        cardinal.Success.ShouldBeTrue(
+            $"{Fs13} §7's pagecount amendment must close its set with '<Cardinal> Warning-codes rows "
+                + "are reachable from it, and no others'. Found: " + amendment);
+
+        Cardinals.Length.ShouldBeGreaterThan(named.Length, "the cardinal table is shorter than the set");
+        cardinal.Groups["word"].Value.ShouldBe(
+            Cardinals[named.Length],
+            "the cardinal must count the codes the sentence goes on to name: " + string.Join(", ", named));
+
+        foreach (string id in named)
+        {
+            Hrn.All.Select(code => code.Id).ShouldContain(
+                id,
+                $"{Fs13} §7's pagecount amendment names {id}, which is not a row of the "
+                    + "Warning-codes table.");
+        }
+    }
+
+    /// <summary>Number words as FS-13 §7's amendment spells them, indexed by the count they name.</summary>
+    private static readonly string[] Cardinals =
+        ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+    /// <summary>FS-13 §7's <c>pagecount</c> amendment paragraph.</summary>
+    /// <returns>The paragraph, newlines preserved.</returns>
+    private static string PageCountAmendment()
+    {
+        string[] lines = File.ReadAllText(Path.Combine(TestCorpus.RepoRoot, Fs13.Replace('/', Path.DirectorySeparatorChar)))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
+
+        int start = Array.FindIndex(
+            lines,
+            line => line.StartsWith("**Amended 2026-11-27 (RE-1145): `pagecount` is the tenth verb", StringComparison.Ordinal));
+
+        start.ShouldBeGreaterThan(-1, $"{Fs13} has no pagecount amendment paragraph.");
+
+        int end = Array.FindIndex(lines, start + 1, string.IsNullOrWhiteSpace);
+        end.ShouldBeGreaterThan(start, "the amendment paragraph does not end.");
+
+        return string.Join('\n', lines[start..end]);
     }
 
     [Fact]

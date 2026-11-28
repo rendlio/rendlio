@@ -33,8 +33,16 @@ internal static class PageCountRun
     /// <param name="CorpusId">The file.</param>
     /// <param name="Pairs">Every sheet both sides declared with a page count, in the oracle's order.</param>
     /// <param name="Findings">The <c>C-SHEET-PAGE-COUNT</c> rows, one per diverging sheet.</param>
-    /// <param name="OracleOnly">Sheet names the oracle declared and the candidate's report did not.</param>
-    /// <param name="CandidateOnly">Sheet names the report declared and the oracle's sidecar did not.</param>
+    /// <param name="OracleOnly">
+    /// Visible oracle sheets no pair carries — the report either does not declare that sheet at all
+    /// or declares it without a <c>pages</c>, which the pairing treats alike because neither gives a
+    /// candidate count to compare.
+    /// </param>
+    /// <param name="CandidateOnly">
+    /// Report sheets carrying a <c>pages</c> that no pair carries, each named once. Not the same as
+    /// "the sidecar did not declare it": a sheet the sidecar declares <c>visible: false</c> is
+    /// skipped before pairing and so lands here too, which is the committed fixture's <c>Scratch</c>.
+    /// </param>
     internal sealed record Counted(
         string CorpusId,
         IReadOnlyList<SheetPagePair> Pairs,

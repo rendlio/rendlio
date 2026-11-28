@@ -1045,12 +1045,16 @@ does **not** evaluate step 3's document-level rule: that rule is defined over th
 step 3's code. The totals it prints are the sums of the two columns it read, labelled as such. It
 writes no `score.json` and computes no band — what it emits is the finding list and FS-13 §4.2's
 exit ladder: 0 when every compared sheet agreed, 1 when one did not or an error-severity diagnostic
-was recorded, 2 for the refusals that leave nothing measured. **Four Warning-codes rows are reachable
+was recorded, 2 for the refusals that leave nothing measured. **Five Warning-codes rows are reachable
 from it, and no others**: `HRN002` for a file whose oracle has not been exported (warn — a backlog
 item, so it is not counted and does not fail the run), `HRN008` for a confidential id under a public
 path, `HRN005` for an entry whose workbook or `meta.yaml` is missing or invalid *and* for a sidecar
 that carries no `sheetPages` — a v1, which is legal under §2.2 rule 3 and leaves this verb nothing
-to compare — and `HRN020` for a candidate render that wrote no compat report. That last one is why
+to compare — `HRN003` for a sidecar recording a build that is not the pinned one, which this verb
+does not raise itself but reaches through the sidecar reader it shares with `score`: the backlog
+screen has already compared that sidecar's baseline against the pin, so a disagreement at the read is
+the file having moved under the run (§2.3) — and `HRN020` for a candidate render that wrote no
+compat report. That last one is why
 `HRN020` exists: the scoring path's word for a render that produced nothing is step 1's
 `C-RENDER-FAIL` finding, and a verb that emits no `score.json` has nowhere to put a finding.
 **It takes §3.1's rubric-signature
