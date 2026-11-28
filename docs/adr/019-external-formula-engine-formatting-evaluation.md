@@ -1,4 +1,4 @@
-# ADR-018 — Formualizer is the external formula engine for conditional-formatting evaluation
+# ADR-019 — Formualizer is the external formula engine for conditional-formatting evaluation
 
 **Status:** proposed
 **Context:** FS-11 §1 (design constraints — no own engine; tokenise for detection only; never mix
@@ -165,6 +165,6 @@ recorded because it is the kind of obligation that gets forgotten.
   URS NEVER list still forbids an in-house engine.
 
 **Not decided here.** The six residuals are in the memo's table (`OPEN-A`…`OPEN-F`). One of them
-is ADR-018's own to close before it is accepted: **OPEN-E**, whether FS-11 §5.2's C ABI grows an
+is ADR-019's own to close before it is accepted: **OPEN-E**, whether FS-11 §5.2's C ABI grows an
 `evaluate_formatting` entry point whose unit is (expression, anchor, cells[]) or this scope reuses
 `evaluate` over a closure of cells.
