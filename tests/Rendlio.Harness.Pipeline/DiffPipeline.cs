@@ -155,18 +155,6 @@ internal sealed record DiffPipelineState(
     internal IReadOnlyList<RasterPagePair> Pairs { get; init; } = [];
 
     /// <summary>
-    /// FS-13 §3 step 3's per-sheet comparison, one entry per sheet both sides declared with a page
-    /// count — empty when the run had no per-sheet reading on one side or the other.
-    /// </summary>
-    /// <remarks>
-    /// Kept on the state rather than derived from <see cref="Findings"/>, because the agreeing
-    /// sheets are the half a finding list cannot carry and are what <c>harness pagecount</c> prints:
-    /// a table showing only the divergences cannot be told from a table of a run that compared
-    /// nothing.
-    /// </remarks>
-    internal IReadOnlyList<SheetPagePair> SheetPages { get; init; } = [];
-
-    /// <summary>
     /// FS-13 §3 step 4's measurements, or null when step 4 has not run over this state.
     /// </summary>
     /// <value>The per-page SSIM, the per-region metrics and the region provenance.</value>
@@ -377,10 +365,9 @@ internal static class DiffPipeline
         // the oracle sidecar's `sheetPages` and the candidate compat report's `sheets[]`. Both
         // record CRITICALs and both stop the file, because either one means the page sequences
         // diverge and everything downstream pairs pages index-to-index.
-        IReadOnlyList<SheetPagePair> sheets = request.OracleSheetPages is { } sheetPages
-            ? SheetPageCounts.Pair(sheetPages, candidate?.Report?.Sheets ?? [])
+        IReadOnlyList<PipelineFinding> sheetFindings = request.OracleSheetPages is { } sheetPages
+            ? SheetPageCounts.Compare(sheetPages, candidate?.Report?.Sheets ?? []).Findings
             : [];
-        IReadOnlyList<PipelineFinding> sheetFindings = SheetPageCounts.Findings(sheets);
 
         if (!counts.Match || sheetFindings.Count > 0)
         {
@@ -418,10 +405,7 @@ internal static class DiffPipeline
                 findings,
                 [],
                 oracleCache,
-                candidateCache)
-            {
-                SheetPages = sheets,
-            };
+                candidateCache);
         }
 
         ct.ThrowIfCancellationRequested();
@@ -456,7 +440,6 @@ internal static class DiffPipeline
             candidateCache)
         {
             Pairs = pairs,
-            SheetPages = sheets,
             TextLayer = text,
         };
     }

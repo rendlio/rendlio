@@ -487,9 +487,57 @@ public sealed class DiffPipelineTests
         state.ReachedRegionAnalysis.ShouldBeFalse();
         state.Pairs.ShouldBeEmpty();
 
-        // The agreeing half of the comparison is on the state too, which is what `harness pagecount`
-        // prints: a run that compared nothing would carry the same (empty) finding list.
-        state.SheetPages.Select(static pair => pair.Name).ShouldBe(["Summary", "Detail"]);
+        // Both sheets were compared and both diverged, so the findings name both — which is also
+        // what says the comparison ran at all. The agreeing half is not on the state: nothing in
+        // the pipeline reads it, and `harness pagecount` takes the whole comparison from
+        // SheetPageCounts.Compare rather than from a run state it never builds.
+        state.Findings.Select(static finding => finding.Detail)
+            .ShouldBe(
+                [
+                    "sheet 'Summary': oracle prints 2 page(s), candidate prints 3",
+                    "sheet 'Detail': oracle prints 4 page(s), candidate prints 3",
+                ]);
+
+        // And step 6's document, from this state, is one HRN010 accepts. Step 4 was skipped, so
+        // `ssimPerPage` is empty — the shape FS-13 §3.1 gives a run that stopped — and the only
+        // thing that makes it legal here is ScoreDocument.Measured reading the per-sheet code as a
+        // stop. This file carries no C-PAGE-COUNT to satisfy that predicate's other disjunct, which
+        // is the whole point of the per-sheet half; without the amendment `harness score` refuses
+        // its own output on exactly the files the amendment exists to report. RegionAnalysis.Run is
+        // not called because the run never reached it (it short-circuits on the same flag).
+        ScoreJson score = ScoreDocument.Compose(FixtureAuthority(HarnessPairs.IdenticalPair), Pins, state);
+
+        score.SsimPerPage.ShouldBeEmpty();
+        score.Findings.Select(static finding => finding.Code)
+            .ShouldBe([FindingCodes.SheetPageCount, FindingCodes.SheetPageCount]);
+        ScoreSchema.Validate(ScoreDocument.Render(score), HarnessPairs.IdenticalPair).ShouldBeNull();
+    }
+
+    /// <summary>The pins a fixture-only run carries; no rig has answered, so neither names a build.</summary>
+    private static ScoreRunPins Pins { get; } = new(
+        new EngineInfo("Rendlio Sheets", "0.0.0-fixture"),
+        new OracleInfo("0.0.0.0", "NONE"),
+        "ofl-only");
+
+    /// <summary>The fixture-only authority §3.1's gate grants over one prepared pair.</summary>
+    /// <param name="fixtureId">The pair.</param>
+    /// <returns>The authority.</returns>
+    private static ScoringAuthority FixtureAuthority(string fixtureId)
+    {
+        string version = RubricDocument.Version(HarnessFixturePaths.Root).Version!;
+
+        RubricSignatureGate.Result gate = RubricSignatureGate.Check(
+            HarnessFixturePaths.Root,
+            version,
+            signedDate: null,
+            version,
+            [
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName),
+            ]);
+
+        gate.Refusal.ShouldBeNull("a prepared pair is exempt while RUBRIC §12 is unsigned");
+        return gate.Authority.ShouldNotBeNull();
     }
 
     /// <summary>A step-1 adapter that renders nothing and reports one prepared compat report.</summary>

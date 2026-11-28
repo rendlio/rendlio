@@ -64,15 +64,15 @@ public sealed class Fs13OpenRowTests
     /// <para><strong>Why a second list rather than a wider scan.</strong> <see cref="CensusFiles"/>
     /// covers the files whose citations an operator or a maintainer follows, and the equality
     /// assertion over it — every <c>OPEN-n</c> cited under <see cref="Tool"/> is pinned here — is
-    /// what makes a new citation an entry in the same change. The pipeline project cites eleven of
-    /// FS-13's rows, most of them decisions other fronts took and none of them printed to an
+    /// what makes a new citation an entry in the same change. The pipeline project cites fifteen of
+    /// FS-13's rows as this is written, most of them decisions other fronts took and none of them printed to an
     /// operator, so folding it into that equality would put this suite in the way of every one of
     /// those fronts for no guarantee it does not already have.</para>
     /// <para>What is worth having there is the half uniqueness cannot see, for the rows <em>this</em>
-    /// front owns: <c>OPEN-25</c> and <c>OPEN-27</c> were appended at the end of the table, which is
-    /// where a concurrent front appends too and so where a renumber is likeliest to land — as one
-    /// since has, and the row it moved was the newcomer's, now <c>OPEN-28</c> in the census above.
-    /// They get the subject pin below and no equality —
+    /// front owns: <c>OPEN-25</c>, <c>OPEN-27</c> and <c>OPEN-33</c> were each appended at the end of
+    /// the table, which is where a concurrent front appends too and so where a renumber is likeliest
+    /// to land — as one since has, and the row it moved was the newcomer's, now <c>OPEN-28</c> in the
+    /// census above. They get the subject pin below and no equality —
     /// so a pipeline-side citation of somebody else's row is out of scope here and stays out, which
     /// is the trade, stated rather than left to be discovered.</para>
     /// </remarks>
@@ -80,6 +80,7 @@ public sealed class Fs13OpenRowTests
     [
         ("OPEN-25", "blocks whose @sqref names the same rectangle", "WorkbookProbes.cs"),
         ("OPEN-27", "clips a CF range to the grid metrics it was given", "WorkbookProbes.cs"),
+        ("OPEN-33", "answers for a worksheet it did not export", "SheetPageCounts.cs"),
     ];
 
     /// <summary>One row of FS-13's Open-decisions table.</summary>
@@ -322,8 +323,8 @@ public sealed class Fs13OpenRowTests
     /// <summary>The files whose Open citations an operator or a maintainer follows.</summary>
     /// <remarks>
     /// <c>tests/Rendlio.Harness.Pipeline</c> is not among them: nothing there is printed to an
-    /// operator, and it cites rows several fronts own. <c>PipelineImplemented</c> covers the two this
-    /// front owns and says what that leaves uncovered.
+    /// operator, and it cites rows several fronts own. <c>PipelineImplemented</c> covers the three
+    /// this front owns and says what that leaves uncovered.
     /// </remarks>
     private static string[] CensusFiles()
     {

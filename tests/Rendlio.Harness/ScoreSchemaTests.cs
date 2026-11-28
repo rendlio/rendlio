@@ -182,6 +182,22 @@ public sealed class ScoreSchemaTests
     }
 
     [Fact]
+    public void An_empty_ssim_list_is_accepted_from_the_file_that_stopped_on_a_sheet_alone()
+    {
+        // The amendment's motivating case, and the one the arm above cannot reach: the document
+        // totals AGREE at six pages, so the file carries no C-PAGE-COUNT at all and the per-sheet
+        // code is the only evidence that step 4 never ran. Without the second disjunct of
+        // ScoreDocument.Measured's `stopped` predicate this document is refused — which is HRN010
+        // on every `harness score`, and so on every `run --smoke`, over exactly the files FS-13 §3
+        // step 3's per-sheet half exists to report.
+        SheetStopped.ShouldNotContain(
+            FindingCodes.PageCount,
+            Case.Sensitive,
+            "C-SHEET-PAGE-COUNT does not contain C-PAGE-COUNT, so this arm is about the other code");
+        ScoreSchema.Validate(SheetStopped, Id).ShouldBeNull();
+    }
+
+    [Fact]
     public void An_empty_ssim_list_from_a_file_that_reached_step_4_is_refused()
     {
         // The same empty list, the other reading: step 4 ran and one page admitted no SSIM window,
@@ -435,6 +451,44 @@ public sealed class ScoreSchemaTests
         [Stop],
         new RubricVerdict('D', 1, 0, 0, false),
         [Stop]));
+
+    /// <summary>The two CRITICALs a per-sheet stop records, one per diverging sheet.</summary>
+    private static IReadOnlyList<ScoreFinding> SheetStops { get; } =
+    [
+        new ScoreFinding(
+            FindingSeverity.Critical,
+            FindingCodes.SheetPageCount,
+            null,
+            "sheet Summary: 2 oracle pages against 3 candidate pages",
+            null),
+        new ScoreFinding(
+            FindingSeverity.Critical,
+            FindingCodes.SheetPageCount,
+            null,
+            "sheet Detail: 4 oracle pages against 3 candidate pages",
+            null),
+    ];
+
+    /// <summary>
+    /// The document FS-13 §3 step 3's per-sheet half writes when the document totals AGREE: six
+    /// pages against six, nothing measured, one CRITICAL per diverging sheet — and no
+    /// <c>C-PAGE-COUNT</c> anywhere in it. The shape
+    /// <c>spec/fixtures/HARNESS/harness-sheet-pagecount</c> commits, and the one
+    /// <see cref="Stopped"/> cannot reach, because that document's own page counts differ.
+    /// </summary>
+    private static string SheetStopped { get; } = ScoreDocument.Render(new ScoreJson(
+        ScoreDocument.SchemaVersion,
+        Id,
+        new EngineInfo("Rendlio Sheets", "0.1.0"),
+        new OracleInfo("16.0.19029.20144", "MEC"),
+        "ms-fonts",
+        "1.0.0",
+        new PageCounts(6, 6),
+        [],
+        [],
+        SheetStops,
+        new RubricVerdict('D', 2, 0, 0, false),
+        SheetStops));
 
     /// <summary>
     /// A document whose <c>worstFindings</c> is ten ordered MINORs with a CRITICAL left in

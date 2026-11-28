@@ -25,7 +25,7 @@ public sealed class SheetPageCountTests
     {
         (IReadOnlyList<OracleSheetPages> oracle, CompatReportFacts report) = Fixture();
 
-        IReadOnlyList<SheetPagePair> pairs = SheetPageCounts.Pair(oracle, report.Sheets);
+        IReadOnlyList<SheetPagePair> pairs = Pair(oracle, report.Sheets);
 
         // The claim the whole amendment rests on: a run whose document totals agree, so the
         // document-level rule is silent, and whose sheets do not.
@@ -58,7 +58,7 @@ public sealed class SheetPageCountTests
         report.Sheets.Single(sheet => string.Equals(sheet.Name, "Scratch", StringComparison.Ordinal))
             .Pages.ShouldBe(0);
 
-        SheetPageCounts.Pair(oracle, report.Sheets)
+        Pair(oracle, report.Sheets)
             .ShouldNotContain(pair => string.Equals(pair.Name, "Scratch", StringComparison.Ordinal));
     }
 
@@ -76,7 +76,7 @@ public sealed class SheetPageCountTests
         root.GetProperty("exercises").GetString()
             .ShouldBe(ExercisesCell(), "the fragment quotes FS-13 §Fixtures' own Exercises cell");
 
-        IReadOnlyList<SheetPagePair> pairs = SheetPageCounts.Pair(oracle, report.Sheets);
+        IReadOnlyList<SheetPagePair> pairs = Pair(oracle, report.Sheets);
         Strings(root, "comparedSheets").ShouldBe([.. pairs.Select(pair => pair.Name)]);
         Strings(root, "excludedSheets")
             .ShouldBe([.. oracle.Where(sheet => !sheet.Visible).Select(sheet => sheet.Name)]);
@@ -100,7 +100,7 @@ public sealed class SheetPageCountTests
         // Excel's Worksheets collection skips chart sheets and FS-09 §2's `index` does not, so the
         // two sides disagree about position whenever a workbook has one. Pairing by index would
         // compare Alpha against Beta here and report two findings about sheets that agree.
-        IReadOnlyList<SheetPagePair> pairs = SheetPageCounts.Pair(
+        IReadOnlyList<SheetPagePair> pairs = Pair(
             [new OracleSheetPages("Alpha", true, 3), new OracleSheetPages("Beta", true, 5)],
             [new ReportedSheet("Beta", 0, true, 5), new ReportedSheet("Alpha", 7, true, 3)]);
 
@@ -114,7 +114,7 @@ public sealed class SheetPageCountTests
     {
         // FS-09 §2 makes `pages` optional and a diagnose run writes none. Read as zero it would
         // report every sheet of every such run as diverging.
-        SheetPageCounts.Pair(
+        Pair(
                 [new OracleSheetPages("Alpha", true, 3)],
                 [new ReportedSheet("Alpha", 0, true, null)])
             .ShouldBeEmpty();
@@ -126,11 +126,60 @@ public sealed class SheetPageCountTests
         // FS-01 forbids duplicate sheet names, so a report carrying them is a document this
         // comparison cannot read. Taking the first would attribute one sheet's pages to another and
         // produce a CRITICAL nobody could reproduce.
-        SheetPageCounts.Pair(
+        Pair(
                 [new OracleSheetPages("Alpha", true, 3)],
                 [new ReportedSheet("Alpha", 0, true, 3), new ReportedSheet("Alpha", 1, true, 9)])
             .ShouldBeEmpty();
     }
+
+    [Fact]
+    public void The_unpaired_names_are_the_pairings_own_leavings_and_not_a_second_reading()
+    {
+        // `harness pagecount` prints all four members of this record, and before they were derived
+        // here it re-filtered the same two lists beside the table — so a change inside the pairing
+        // reached the pairs without reaching the names printed under them. The duplicate is the case
+        // that showed it: dropped from the lookup here, it was listed TWICE under "candidate only"
+        // there. One traversal, so the two cannot disagree.
+        SheetPageComparison compared = SheetPageCounts.Compare(
+            [
+                new OracleSheetPages("Alpha", true, 3),
+                new OracleSheetPages("Scratch", false, 9),
+                new OracleSheetPages("Gamma", true, 4),
+            ],
+            [
+                new ReportedSheet("Alpha", 0, true, 3),
+                new ReportedSheet("Alpha", 1, true, 9),
+                new ReportedSheet("Delta", 2, true, 1),
+                new ReportedSheet("Epsilon", 3, true, null),
+            ]);
+
+        compared.Pairs.ShouldBeEmpty("the one name both sides carry is the duplicated one");
+        compared.Findings.ShouldBeEmpty();
+
+        // Hidden oracle sheets are excluded from the comparison, so they are not unpaired either —
+        // listing Scratch here would ask a reader to account for a sheet nobody compared.
+        compared.OracleOnly.ShouldBe(["Alpha", "Gamma"], ignoreOrder: false);
+
+        // Alpha once, though the report declares it twice: the count of declarations is a parsing
+        // fact and this table is about pagination. Epsilon is absent because it carries no `pages`,
+        // which is the same filter the pairing applies.
+        compared.CandidateOnly.ShouldBe(["Alpha", "Delta"], ignoreOrder: false);
+    }
+
+    /// <summary>What <see cref="SheetPageCounts.Compare"/> paired, for the rows that assert on that half alone.</summary>
+    /// <param name="oracle">The sidecar's <c>sheetPages</c>.</param>
+    /// <param name="candidate">The compat report's <c>sheets[]</c>.</param>
+    /// <returns>The pairs.</returns>
+    /// <remarks>
+    /// Here rather than on <see cref="SheetPageCounts"/>: the comparison has two callers outside the
+    /// suites and both take the whole <see cref="SheetPageComparison"/>, so a pairs-only overload
+    /// beside it would be a member of the rule that nothing but this file calls — a member no
+    /// caller of the rule exercises is one that can drift away from the rule without reddening
+    /// anything (RE-1145).
+    /// </remarks>
+    private static IReadOnlyList<SheetPagePair> Pair(
+        IReadOnlyList<OracleSheetPages> oracle,
+        IReadOnlyList<ReportedSheet> candidate) => SheetPageCounts.Compare(oracle, candidate).Pairs;
 
     /// <summary>The fixture's two documents, through the readers a run uses.</summary>
     /// <returns>The sidecar's <c>sheetPages</c> and the report's facts.</returns>

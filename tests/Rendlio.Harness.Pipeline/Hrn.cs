@@ -88,10 +88,10 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// and nothing else.
 /// </summary>
 /// <remarks>
-/// <para><strong>Why all nineteen are here before all nineteen are reachable.</strong> The table is the
+/// <para><strong>Why all twenty are here before all twenty are reachable.</strong> The table is the
 /// contract, not a by-product of the code that happens to emit each row. FS-13 fixes the codes, the
 /// severities and the wording; a feature that lands later finds its row already written and cannot
-/// quietly invent a twentieth spelling of a failure the FS already named. Adding a genuinely new
+/// quietly invent a twenty-first spelling of a failure the FS already named. Adding a genuinely new
 /// code is an edit to FS-13's table in the same change, never a string appearing here first.</para>
 /// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
 /// outside the engine's <c>W1xxx</c>–<c>W9xxx</c> ranges (FS-00 §8). These are diagnostics about the
@@ -106,8 +106,8 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <see cref="RendlioSheetsCli"/> locates the built CLI rather than referencing it — so a
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
-/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach sixteen of the
-/// nineteen rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
+/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach seventeen of the
+/// twenty rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
 /// rows no verb emits for itself: <c>HRN013</c>, because a region source is consulted inside the
 /// pipeline and a verb only ever sees the diagnostic it hands back, and <c>HRN014</c>,
 /// <c>HRN015</c> and <c>HRN016</c>, which are step 5's reading of a text layer. The verbs are in
@@ -240,6 +240,26 @@ internal static class Hrn
     internal static readonly HrnCode WaiverHasExpired =
         new("HRN019", HrnSeverity.Warn, "Waiver for {id} under {profile} expired on {date}");
 
+    /// <summary>
+    /// A candidate render that returned without writing a compat report (FS-13 §7,
+    /// <c>pagecount</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Why a code of its own.</strong> A scoring run already has a word for this: step
+    /// 1 records <c>C-RENDER-FAIL</c> in the <c>score.json</c> it goes on to emit. A verb that emits
+    /// no <c>score.json</c> has nowhere to put that finding, so before this row the only diagnostic
+    /// to hand was <see cref="SidecarInvalid"/> — whose fixed text says "meta.yaml missing or
+    /// invalid", which is an error-severity claim about a file that is fine and sends the operator
+    /// to the wrong one.</para>
+    /// <para>Error severity: the file was selected to be counted and was not counted, so a run that
+    /// reported it at warn would exit 0 having measured less than it was asked to.</para>
+    /// </remarks>
+    internal static readonly HrnCode CandidateReportMissing =
+        new(
+            "HRN020",
+            HrnSeverity.Error,
+            "Candidate render produced no compat report for {id}: exit {exit}");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -262,6 +282,7 @@ internal static class Hrn
         BandRegressed,
         SmokeBudgetExceeded,
         WaiverHasExpired,
+        CandidateReportMissing,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>
@@ -580,5 +601,19 @@ internal static class Hrn
         ArgumentNullException.ThrowIfNull(date);
 
         return new HarnessDiagnostic(WaiverHasExpired, WaiverHasExpired.Format(id, profile, date));
+    }
+
+    /// <summary>HRN020 — a candidate render wrote no compat report (FS-13 §7, <c>pagecount</c>).</summary>
+    /// <param name="id">The corpus file that was being counted.</param>
+    /// <param name="exitCode">What the candidate engine exited with.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    internal static HarnessDiagnostic CandidateReportUnavailable(string id, int exitCode)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        return new HarnessDiagnostic(
+            CandidateReportMissing,
+            CandidateReportMissing.Format(id, exitCode.ToString(CultureInfo.InvariantCulture)));
     }
 }

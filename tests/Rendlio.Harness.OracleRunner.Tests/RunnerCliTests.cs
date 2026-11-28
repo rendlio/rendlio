@@ -496,10 +496,10 @@ public sealed class RunnerCliTests
     [Fact]
     public void Rig_state_needs_no_repo_and_no_pinned_build()
     {
-        // Commissioning items 6 and 7 run BEFORE item 4 pins a build, so a rig-state that built a
-        // plan first would answer "pins no oracle build" to the one command whose output goes into
-        // the record that pin is copied from. Driven from a temp directory that is not a repo at
-        // all: no rendlio.sln above it, no config anywhere.
+        // Commissioning items 6, 7 and 7a run BEFORE item 4 pins a build, so a rig-state that
+        // built a plan first would answer "pins no oracle build" to the one command whose output
+        // goes into the record that pin is copied from. Driven from a temp directory that is not a
+        // repo at all: no rendlio.sln above it, no config anywhere.
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 

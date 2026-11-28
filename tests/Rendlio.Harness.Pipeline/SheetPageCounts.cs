@@ -50,6 +50,33 @@ internal sealed record SheetPagePair(string Name, int Oracle, int Candidate)
 }
 
 /// <summary>
+/// FS-13 §3 step 3's per-sheet comparison, whole: what was compared, what diverged, and the names on
+/// each side the pairing could not use.
+/// </summary>
+/// <param name="Pairs">One entry per sheet both sides declared with a page count, in the oracle's order.</param>
+/// <param name="Findings">One <c>C-SHEET-PAGE-COUNT</c> per diverging pair, in the pairs' order.</param>
+/// <param name="OracleOnly">
+/// Visible oracle sheets no pair carries, in the oracle's order — the candidate's report either does
+/// not declare that sheet or declares it without a <c>pages</c>.
+/// </param>
+/// <param name="CandidateOnly">
+/// Report sheets carrying a <c>pages</c> that no pair carries, each named once, in the report's
+/// order. A name the report declares twice lands here rather than in a pair, because
+/// <see cref="SheetPageCounts.Compare"/> drops it from the lookup.
+/// </param>
+/// <remarks>
+/// The unpaired halves are derived in the same traversal as the pairs rather than re-filtered by the
+/// caller, so a change to what the pairing accepts — the hidden-sheet exclusion, the missing
+/// <c>pages</c>, the duplicate-name drop — cannot reach the pairs without reaching the table printed
+/// beside them.
+/// </remarks>
+internal sealed record SheetPageComparison(
+    IReadOnlyList<SheetPagePair> Pairs,
+    IReadOnlyList<PipelineFinding> Findings,
+    IReadOnlyList<string> OracleOnly,
+    IReadOnlyList<string> CandidateOnly);
+
+/// <summary>
 /// FS-13 §3 step 3's per-sheet half: the oracle sidecar's <c>sheetPages</c> against the candidate
 /// compat report's <c>sheets[]</c>, paired by sheet name.
 /// </summary>
@@ -67,23 +94,29 @@ internal sealed record SheetPagePair(string Name, int Oracle, int Candidate)
 /// on a sheet whose page count nobody measured. It is reported as an unpaired name on the
 /// <c>pagecount</c> table instead, where a reader can see it.</para>
 /// <para><strong>Hidden oracle sheets are excluded, not compared as zero.</strong> A sheet Excel did
-/// not export has no <c>PageSetup.Pages</c> reading behind the number it reports — the workbook's
-/// last-saved pagination is what <c>Pages.Count</c> answers with — so comparing it would be
-/// comparing a measurement on one side against a leftover on the other.</para>
+/// not export has no <c>PageSetup.Pages</c> reading behind whatever number <c>Pages.Count</c>
+/// answers for it, so comparing it would set a measurement on one side against something that is
+/// not one on the other. <em>What</em> Excel answers there is unmeasured — no rig is commissioned
+/// and no export exists — and this rule deliberately does not rest on it: the exclusion is decided
+/// by the <c>visible</c> flag the sidecar carries, which the same reading took. FS-13 OPEN-33 holds
+/// the discovery task and says what a measurement would change, which is the failure shape rather
+/// than this exclusion.</para>
 /// </remarks>
 internal static class SheetPageCounts
 {
     /// <summary>
-    /// Pairs the two sides by sheet name.
+    /// Compares the two sides by sheet name, and says what it could not compare.
     /// </summary>
     /// <param name="oracle">The sidecar's <c>sheetPages</c>.</param>
     /// <param name="candidate">The compat report's <c>sheets[]</c>.</param>
-    /// <returns>
-    /// One pair per sheet both sides declare with a page count, in the oracle's own order; empty
-    /// when either side has nothing to compare.
-    /// </returns>
+    /// <returns>The pairs, their findings, and the unpaired names on each side.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
-    internal static IReadOnlyList<SheetPagePair> Pair(
+    /// <remarks>
+    /// The one implementation of the rule. <c>harness pagecount</c> prints all four members and the
+    /// pipeline's step 3 takes the findings, so neither restates which sheets the pairing accepts —
+    /// the shape <see cref="SheetPageComparison"/>'s remarks give the reason for.
+    /// </remarks>
+    internal static SheetPageComparison Compare(
         IReadOnlyList<OracleSheetPages> oracle,
         IReadOnlyList<ReportedSheet> candidate)
     {
@@ -93,7 +126,7 @@ internal static class SheetPageCounts
         // A name the candidate declares twice is dropped from the lookup rather than resolved to
         // one of the two: FS-01 forbids duplicate sheet names, so a report carrying them is a
         // document this comparison cannot read, and picking the first would attribute one sheet's
-        // pages to another.
+        // pages to another. It is then an unpaired candidate name, which is where a reader sees it.
         Dictionary<string, ReportedSheet?> reported = new(StringComparer.Ordinal);
         foreach (ReportedSheet sheet in candidate)
         {
@@ -101,6 +134,9 @@ internal static class SheetPageCounts
         }
 
         List<SheetPagePair> pairs = [];
+        List<string> oracleOnly = [];
+        var paired = new HashSet<string>(StringComparer.Ordinal);
+
         foreach (OracleSheetPages sheet in oracle)
         {
             if (!sheet.Visible)
@@ -112,16 +148,30 @@ internal static class SheetPageCounts
                 && match is { Pages: { } pages })
             {
                 pairs.Add(new SheetPagePair(sheet.Name, sheet.Pages, pages));
+                paired.Add(sheet.Name);
+                continue;
+            }
+
+            oracleOnly.Add(sheet.Name);
+        }
+
+        List<string> candidateOnly = [];
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (ReportedSheet sheet in candidate)
+        {
+            if (sheet.Pages is not null && !paired.Contains(sheet.Name) && listed.Add(sheet.Name))
+            {
+                candidateOnly.Add(sheet.Name);
             }
         }
 
-        return pairs;
+        return new SheetPageComparison(pairs, Findings(pairs), oracleOnly, candidateOnly);
     }
 
     /// <summary>
     /// FS-13 §3 step 3's per-sheet findings: one <c>C-SHEET-PAGE-COUNT</c> per diverging sheet.
     /// </summary>
-    /// <param name="pairs">What <see cref="Pair"/> produced.</param>
+    /// <param name="pairs">What <see cref="Compare"/> paired.</param>
     /// <returns>The findings, in the order the pairs arrived.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="pairs"/> is null.</exception>
     /// <remarks>

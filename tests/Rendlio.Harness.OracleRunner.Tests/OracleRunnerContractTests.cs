@@ -120,6 +120,62 @@ public sealed class OracleRunnerContractTests : IDisposable
     }
 
     [Fact]
+    public void The_sidecar_carries_the_two_readings_that_make_it_a_v2()
+    {
+        // The whole v2 write, at the two argument positions that carry it. Nothing else in this
+        // assembly reaches them: every other assertion here compares a sidecar against another
+        // sidecar, so passing null for either would leave both sides equal and the suite green,
+        // and the rig would then export v1s forever — legal by §2.2 rule 3's amendment, silent by
+        // construction, and worth a corpus re-export to discover.
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported)
+        {
+            SheetPages = Sheets,
+        };
+
+        ExportRun.Execute([Item(Id)], rig, TestRepo.Baseline, Clock, Budget)
+            .Exported.ShouldBe([Id]);
+
+        OracleRecord record = Read();
+        record.SheetPages.ShouldBe(Sheets);
+        record.Regional.ShouldBe(TestRepo.Regional);
+    }
+
+    [Fact]
+    public void A_rig_that_could_not_read_its_worksheets_writes_a_v1_the_reader_still_accepts()
+    {
+        // §2.2 rule 3's amendment makes the degraded shape legal rather than an error, so this is
+        // the arm that says what "legal" costs: the member is absent from the bytes — not written
+        // as null, not written empty — and TryRead accepts the file.
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported) { SheetPages = null };
+
+        ExportRun.Execute([Item(Id)], rig, TestRepo.Baseline, Clock, Budget)
+            .Exported.ShouldBe([Id]);
+
+        Encoding.UTF8.GetString(Sidecar())
+            .ShouldNotContain(OracleRecord.SheetPagesField, Case.Sensitive);
+        Read().SheetPages.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_sidecar_carries_the_reading_of_the_attempt_that_exported_and_not_of_the_one_before()
+    {
+        // Rule 1's retry, from the sidecar's side. The per-sheet reading belongs to one attempt —
+        // FakeRig clears it on entry to Export exactly as ExcelOracleRig does — so a Record that
+        // read LastSheetPages anywhere but after the attempt that succeeded would write the timed-out
+        // attempt's null here and degrade a good export to a v1.
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.TimedOut, ScriptedAttempt.Exported)
+        {
+            SheetPages = Sheets,
+        };
+
+        ExportRun.Execute([Item(Id)], rig, TestRepo.Baseline, Clock, Budget)
+            .Exported.ShouldBe([Id]);
+
+        rig.Calls.ShouldBe(["export " + Id, "restart", "export " + Id]);
+        Read().SheetPages.ShouldBe(Sheets);
+    }
+
+    [Fact]
     public void A_null_argument_is_refused_before_a_single_workbook_is_opened()
     {
         using var rig = new FakeRig(TestRepo.State);
@@ -181,6 +237,17 @@ public sealed class OracleRunnerContractTests : IDisposable
     }
 
     private static TimeSpan Budget => PinnedExportSettings.Timeout;
+
+    /// <summary>
+    /// What a rig reports for its worksheets: a hidden sheet among visible ones, and three page
+    /// counts no other field of the sidecar could be confused with.
+    /// </summary>
+    private static IReadOnlyList<OracleSheetPages> Sheets =>
+    [
+        new OracleSheetPages("Summary", Visible: true, Pages: 2),
+        new OracleSheetPages("Scratch", Visible: false, Pages: 9),
+        new OracleSheetPages("Detail", Visible: true, Pages: 4),
+    ];
 
     private static TimeProvider Clock =>
         new FixedClock(new DateTimeOffset(2026, 8, 29, 12, 34, 56, TimeSpan.Zero));
