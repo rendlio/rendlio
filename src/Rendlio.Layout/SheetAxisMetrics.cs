@@ -45,12 +45,16 @@ internal sealed class SheetAxisMetrics
     private readonly double[] _columnOffsets;
     private readonly RowRun[] _rowRuns;
     private readonly double _sheetHeightPt;
+    private readonly ExtentEnds _columnEnds;
+    private readonly ExtentEnds _rowEnds;
 
     private SheetAxisMetrics(double[] columnOffsets, RowRun[] rowRuns, double sheetHeightPt)
     {
         _columnOffsets = columnOffsets;
         _rowRuns = rowRuns;
         _sheetHeightPt = sheetHeightPt;
+        _columnEnds = ColumnEnds(columnOffsets);
+        _rowEnds = RowEnds(rowRuns);
     }
 
     /// <summary>
@@ -113,21 +117,47 @@ internal sealed class SheetAxisMetrics
     /// point at that offset lands in, under the half-open reading FS-03 <b>OPEN-49</b> records.
     /// </summary>
     /// <param name="offsetPt">A distance from the sheet's left edge, in points.</param>
-    /// <returns>A 1-based column, clamped to <see cref="CellRef.MaxColumn"/>.</returns>
+    /// <returns>
+    /// A 1-based column of non-zero width, or <c>0</c> when no column of the sheet has any width
+    /// at all and there is therefore no column for a point to land in.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// A hidden column is zero wide, so no offset is ever <em>inside</em> one and this never
     /// returns it: "hidden rows/cols contribute 0" (§14) falls out of the arithmetic rather than
     /// being a case.
+    /// </para>
+    /// <para>
+    /// <b>Which is what the two clamps have to name as well — FS-03 OPEN-51.</b> Past the far edge
+    /// of the sheet's width the answer is the last column that has width and not <c>XFD</c>, and
+    /// below the near edge the first that has width and not <c>A</c>: a sheet whose trailing
+    /// columns are hidden would otherwise put every frame that hangs off it in a column it overlaps
+    /// by zero points, which the paragraph above says it covers nothing of. On a sheet whose
+    /// columns all have width — every sheet where the two readings differ by anything — the two
+    /// clamps are <c>A</c> and <c>XFD</c> exactly as §4.1's are.
+    /// </para>
     /// </remarks>
     internal int ColumnAt(double offsetPt)
     {
+        if (_columnEnds.First == 0)
+        {
+            return 0;
+        }
+
         if (offsetPt < 0.0)
         {
-            return 1;
+            return _columnEnds.First;
+        }
+
+        if (offsetPt >= _columnOffsets[CellRef.MaxColumn])
+        {
+            return _columnEnds.Last;
         }
 
         // The first boundary strictly greater than the offset; its index is the column whose span
-        // [left, right) holds it, because _columnOffsets[i] is column i+1's left edge.
+        // [left, right) holds it, because _columnOffsets[i] is column i+1's left edge. The offset
+        // is inside the sheet's own width by the arm above, so that boundary exists and the column
+        // it names is one with width.
         int low = 1;
         int high = CellRef.MaxColumn;
         while (low < high)
@@ -148,17 +178,27 @@ internal sealed class SheetAxisMetrics
 
     /// <summary>The first row whose own extent reaches past <paramref name="offsetPt"/>.</summary>
     /// <param name="offsetPt">A distance from the sheet's top edge, in points.</param>
-    /// <returns>A 1-based row, clamped to <see cref="CellRef.MaxRow"/>.</returns>
+    /// <returns>
+    /// A 1-based row of non-zero height, or <c>0</c> when no row of the sheet has any height at
+    /// all. Both clamps name the outermost row that has height, for the reason
+    /// <see cref="ColumnAt"/> gives — a <c>sheetFormatPr/@zeroHeight</c> sheet is the row half of
+    /// it, and there an ordinary frame hangs off the bottom of the whole sheet.
+    /// </returns>
     internal int RowAt(double offsetPt)
     {
+        if (_rowEnds.First == 0)
+        {
+            return 0;
+        }
+
         if (offsetPt < 0.0)
         {
-            return 1;
+            return _rowEnds.First;
         }
 
         if (offsetPt >= _sheetHeightPt)
         {
-            return CellRef.MaxRow;
+            return _rowEnds.Last;
         }
 
         // The run whose [OffsetPt, OffsetPt + extent) holds the offset, then the row inside it.
@@ -185,8 +225,9 @@ internal sealed class SheetAxisMetrics
             // Not reachable from the search above — the LAST run at or before the offset is chosen
             // and a zero-height run's successor starts at the same offset, so a zero-height run is
             // only ever chosen when nothing follows it, which the sheet-height arm already took.
-            // Kept because the invariant lives in two methods and the arm below divides by this.
-            return run.First;
+            // Kept because the invariant lives in two methods and the arm below divides by this;
+            // it answers what that arm would have, so no path returns a row of no height.
+            return _rowEnds.Last;
         }
 
         double inside = (offsetPt - run.OffsetPt) / run.HeightPt;
@@ -214,6 +255,52 @@ internal sealed class SheetAxisMetrics
 
         offsets[CellRef.MaxColumn] = running;
         return offsets;
+    }
+
+    /// <summary>The first and last column of non-zero width, read off the prefix sum.</summary>
+    /// <param name="offsets">The column offsets, as <see cref="ColumnOffsets"/> built them.</param>
+    /// <returns>The two columns, or <c>(0, 0)</c> when the sheet has no column of any width.</returns>
+    private static ExtentEnds ColumnEnds(double[] offsets)
+    {
+        int first = 0;
+        int last = 0;
+        for (int index = 1; index <= CellRef.MaxColumn; index++)
+        {
+            if (offsets[index] > offsets[index - 1])
+            {
+                if (first == 0)
+                {
+                    first = index;
+                }
+
+                last = index;
+            }
+        }
+
+        return new ExtentEnds(first, last);
+    }
+
+    /// <summary>The first and last row of non-zero height, read off the runs.</summary>
+    /// <param name="runs">The row runs, as <see cref="RowRuns"/> built them.</param>
+    /// <returns>The two rows, or <c>(0, 0)</c> when the sheet has no row of any height.</returns>
+    private static ExtentEnds RowEnds(RowRun[] runs)
+    {
+        int first = 0;
+        int last = 0;
+        foreach (RowRun run in runs)
+        {
+            if (run.HeightPt > 0.0)
+            {
+                if (first == 0)
+                {
+                    first = run.First;
+                }
+
+                last = run.Last;
+            }
+        }
+
+        return new ExtentEnds(first, last);
     }
 
     /// <summary>
@@ -297,6 +384,14 @@ internal sealed class SheetAxisMetrics
 
         return low;
     }
+
+    /// <summary>
+    /// The outermost entries of one axis that have any extent — what <see cref="ColumnAt"/>'s and
+    /// <see cref="RowAt"/>'s clamps name (FS-03 OPEN-51).
+    /// </summary>
+    /// <param name="First">The first entry of non-zero extent, 1-based; 0 when the axis has none.</param>
+    /// <param name="Last">The last entry of non-zero extent, 1-based; 0 when the axis has none.</param>
+    private readonly record struct ExtentEnds(int First, int Last);
 
     /// <summary>A maximal block of consecutive rows sharing one height.</summary>
     /// <param name="First">The first row of the run, 1-based.</param>

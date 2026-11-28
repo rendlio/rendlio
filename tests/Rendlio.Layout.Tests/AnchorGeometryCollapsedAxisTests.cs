@@ -31,11 +31,20 @@ namespace Rendlio.Layout.Tests;
 /// off the bottom of the whole sheet.
 /// </para>
 /// <para>
-/// <b>What these assert, and what they leave open.</b> Neither FS-03 §4.2(e) nor §14 states an
-/// answer for a collapsed axis, so nothing here pins one: a contribution of <see langword="null"/>,
-/// of the first cell, or of the last cell that has any extent all pass. What fails is only the
-/// reading that cannot be right under the module's own half-open sentence — that a frame at the
-/// sheet origin begins at the <em>last</em> addressable index.
+/// <b>What the first three assert, and what they leave open.</b> When they were written neither
+/// FS-03 §4.2(e) nor §14 stated an answer for a collapsed axis. The silence is now FS-03
+/// <b>OPEN-51</b> — implemented as "the clamps name the outermost column that has width and row
+/// that has height, and an axis with no extent at all is covered by nothing" — and these three
+/// still pin none of it: a contribution of <see langword="null"/>, of the first cell, or of the
+/// last cell that has any extent all pass, so they survive that row being answered the other way.
+/// What fails is only the reading that cannot be right under the module's own half-open sentence —
+/// that a frame at the sheet origin begins at the <em>last</em> addressable index.
+/// </para>
+/// <para>
+/// <b>The five that follow pin the arm OPEN-51 records</b>, a branch each: the far clamp on both
+/// axes, the near clamp where a hidden column <c>A</c> or row 1 separates the two readings, the axis
+/// that has nothing to clamp to, and the printed extent §4.2(e) then produces — against the same
+/// sheet with its frame taken off, which is the answer this clause had before it was wired.
 /// </para>
 /// </remarks>
 public sealed class AnchorGeometryCollapsedAxisTests
@@ -179,6 +188,105 @@ public sealed class AnchorGeometryCollapsedAxisTests
         }
     }
 
+    /// <summary>
+    /// FS-03 OPEN-51's far clamp on the row axis: a frame hanging off the bottom of a
+    /// <c>zeroHeight</c> sheet stops at the last row that has height.
+    /// </summary>
+    /// <remarks>
+    /// The frame is 100 pt tall on a sheet about 30 pt tall, so it is past the end of the axis;
+    /// row 2 is the last row with any height and row 1 048 576 is the last addressable one, which
+    /// is the whole difference between this row and the version of the clamp that shipped.
+    /// </remarks>
+    [Fact]
+    public void A_frame_hanging_off_a_zero_height_sheet_stops_at_the_last_row_with_height()
+    {
+        CellRange cells = AnchorGeometry.Cells(
+            new IrRect(0.0, 0.0, 100.0, 100.0),
+            Metrics(ZeroHeightSheet())).ShouldNotBeNull();
+
+        cells.From.Row1.ShouldBe(1);
+        cells.To.Row1.ShouldBe(2);
+    }
+
+    /// <summary>The same clamp on the column axis, where the sheet's tail columns are hidden.</summary>
+    [Fact]
+    public void A_frame_hanging_off_a_grid_whose_tail_is_hidden_stops_at_the_last_column_with_width()
+    {
+        CellRange cells = AnchorGeometry.Cells(
+            new IrRect(0.0, 0.0, 1e6, 10.0),
+            Metrics(ThreeColumnsThenHidden())).ShouldNotBeNull();
+
+        cells.From.Col1.ShouldBe(1);
+        cells.To.Col1.ShouldBe(3);
+    }
+
+    /// <summary>
+    /// OPEN-51's near clamp: a frame off the near edge starts at the first entry that has extent,
+    /// which on a sheet whose column <c>A</c> or row 1 is hidden is the second.
+    /// </summary>
+    /// <remarks>
+    /// A negative <c>xdr:pos</c> is what puts a frame there. The sheet matters: with <c>A</c>
+    /// visible the clamped answer is <c>A</c> under either reading, and
+    /// <c>AnchorGeometryTests.A_rectangle_covers_the_cells_it_overlaps_with_area</c>'s fourth row
+    /// is that case.
+    /// </remarks>
+    [Fact]
+    public void A_frame_off_the_near_edge_starts_at_the_first_entry_with_extent()
+    {
+        CellRange columns = AnchorGeometry.Cells(
+            new IrRect(-100.0, 0.0, 50.0, 10.0),
+            Metrics(FirstColumnHidden())).ShouldNotBeNull();
+
+        columns.From.Col1.ShouldBe(2);
+        columns.To.Col1.ShouldBe(2);
+
+        CellRange rows = AnchorGeometry.Cells(
+            new IrRect(0.0, -100.0, 10.0, 50.0),
+            Metrics(FirstRowHidden())).ShouldNotBeNull();
+
+        rows.From.Row1.ShouldBe(2);
+        rows.To.Row1.ShouldBe(2);
+    }
+
+    /// <summary>
+    /// OPEN-51's other arm: an axis no entry of which has any extent offers no cell to clamp to,
+    /// and the frame covers none.
+    /// </summary>
+    /// <remarks>
+    /// Both axes, because the two are separate branches over separate structures — a prefix sum
+    /// over 16 384 columns and a list of row runs — and a sheet reaches each of them by a different
+    /// attribute.
+    /// </remarks>
+    [Fact]
+    public void A_frame_on_an_axis_with_no_extent_at_all_covers_nothing()
+    {
+        var rect = new IrRect(0.0, 0.0, 100.0, 100.0);
+
+        AnchorGeometry.Cells(rect, Metrics(AllColumnsHidden())).ShouldBeNull();
+        AnchorGeometry.Cells(rect, Metrics(ZeroHeightSheet() with { Rows = [] })).ShouldBeNull();
+    }
+
+    /// <summary>
+    /// The same sheet through §4.2(e): a frame that covers no cell extends nothing, so the printed
+    /// extent is the one the sheet has with no frame on it at all.
+    /// </summary>
+    /// <remarks>
+    /// The control arm is what makes this a claim about the clause rather than about the sheet —
+    /// <c>Drawings = []</c> is exactly the state every workbook was in before this branch opened a
+    /// drawing part, and <see cref="NoDrawingFacets"/> is its fixed point.
+    /// </remarks>
+    [Fact]
+    public void The_printed_extent_of_a_grid_with_no_width_is_the_one_it_has_with_no_frame()
+    {
+        Sheet sheet = AllColumnsHidden();
+
+        SheetPrintRegions anchored = Paginate(sheet, LayoutReport.Builder()).Regions;
+        SheetPrintRegions control = Paginate(sheet with { Drawings = [] }, LayoutReport.Builder()).Regions;
+
+        anchored.Areas.ShouldBe(control.Areas);
+        anchored.Areas.ShouldHaveSingleItem().ShouldBe(TestSheets.Range("A1", "A1"));
+    }
+
     /// <summary>Every column hidden by one span, which is the one element Excel writes for it.</summary>
     private static Sheet AllColumnsHidden() => TestSheets.Of(
         rows: [TestSheets.PlainRow(1, TestSheets.Text("A1", "x"))],
@@ -214,6 +322,52 @@ public sealed class AnchorGeometryCollapsedAxisTests
             ZeroHeight: true),
         Drawings = [OriginFrame],
     };
+
+    /// <summary>Three columns with width, and every column after them hidden.</summary>
+    private static Sheet ThreeColumnsThenHidden() => TestSheets.Of(
+        rows: [TestSheets.PlainRow(1, TestSheets.Text("A1", "x"))],
+        columns:
+        [
+            new ColumnSpan(1, 3, 10.0, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0),
+            new ColumnSpan(
+                4,
+                CellRef.MaxColumn,
+                WidthChars: null,
+                Hidden: true,
+                CustomWidth: false,
+                StyleXf: null,
+                OutlineLevel: 0),
+        ]);
+
+    /// <summary>Row 1 hidden; every other row at the sheet default.</summary>
+    private static Sheet FirstRowHidden() => TestSheets.Of(
+        rows:
+        [
+            new Row(
+                1,
+                HeightPt: null,
+                Hidden: true,
+                CustomHeight: false,
+                StyleXf: 0,
+                CustomFormat: false,
+                OutlineLevel: 0,
+                Cells: []),
+        ]);
+
+    /// <summary>Column <c>A</c> hidden; every other column at the sheet default.</summary>
+    private static Sheet FirstColumnHidden() => TestSheets.Of(
+        rows: [TestSheets.PlainRow(1, TestSheets.Text("A1", "x"))],
+        columns:
+        [
+            new ColumnSpan(
+                1,
+                1,
+                WidthChars: null,
+                Hidden: true,
+                CustomWidth: false,
+                StyleXf: null,
+                OutlineLevel: 0),
+        ]);
 
     private static SheetAxisMetrics Metrics(Sheet sheet) =>
         SheetAxisMetrics.For(sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt);
