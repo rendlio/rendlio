@@ -40,8 +40,11 @@ namespace Rendlio.Charts;
 /// encoding §1.4 does not honour is fatal at <see cref="PartReader"/> whatever this module
 /// wants.</para>
 /// <para><b>Locations name the OPC part.</b> FS-09 §2's model is <c>(sheet, ref, objectId)</c> and a
-/// chart part belongs to no cell; which sheet anchors it is not knowable without opening the
-/// drawing, which FS-05 §1 leaves to the M1S module. So <c>objectId</c> carries the part name — the
+/// chart part belongs to no cell; which sheet anchors it is knowable only from the drawing's own
+/// anchors, and this stage is handed a part graph rather than a model — <c>Rendlio.Ooxml.DrawingReader</c>
+/// resolves the <c>r:id</c> of a chart <c>graphicFrame</c> onto the sheet that carries it
+/// (<c>DrawingFrame.ChartPartName</c>), and does so a stage later, after the worksheet the drawing
+/// hangs off has been read. So <c>objectId</c> carries the part name — the
 /// reading FS-01 <b>OPEN-12</b> records for W1008 and the one
 /// <c>Rendlio.Ooxml.DetectOnlyParts</c> and <c>Rendlio.Ooxml.MediaParts</c> already take.</para>
 /// </remarks>

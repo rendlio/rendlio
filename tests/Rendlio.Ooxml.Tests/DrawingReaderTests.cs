@@ -256,9 +256,20 @@ public sealed class DrawingReaderTests
         frame.Anchor.From.ShouldBe(new DrawingAnchorCell(Col1: 1, ColOffsetEmu: 0, Row1: 7, RowOffsetEmu: 50));
         frame.Anchor.Extent.ShouldBe(new EmuVector(0, 7_000));
 
-        read.Warnings.Count(static warning =>
-            string.Equals(warning.Code, ParseWarnings.UnknownEnumValue, StringComparison.Ordinal))
-            .ShouldBe(3);
+        IReadOnlyList<ReportWarning> raised = [.. read.Warnings.Where(static warning =>
+            string.Equals(warning.Code, ParseWarnings.UnknownEnumValue, StringComparison.Ordinal))];
+
+        raised.Count.ShouldBe(3);
+
+        // And WHERE each points. Counting them alone would pass just as happily with a null
+        // location, which FS-09 section 6 sorts ahead of every located entry in the run — so a
+        // reader that knows which part it is reading and does not say so publishes an unplaceable
+        // warning at the top of the report. Every other part reader in this assembly locates at
+        // ForObject(null, partName); this asserts that this one is not the exception.
+        foreach (ReportWarning warning in raised)
+        {
+            warning.Location.ShouldNotBeNull().ShouldBe(Where);
+        }
     }
 
     /// <summary>
@@ -344,10 +355,11 @@ public sealed class DrawingReaderTests
         ReportBuilder report = Builder();
         using var reader = XmlReader.Create(new MemoryStream(Encoding.UTF8.GetBytes(Root(string.Empty))));
 
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(null!, report, governor, Resolve));
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, null!, governor, Resolve));
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, null!, Resolve));
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, governor, null!));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(null!, report, Where, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, null!, Where, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, null!, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, Where, null!, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, Where, governor, null!));
     }
 
     private static string? Resolve(string relationshipId) => relationshipId switch
@@ -358,6 +370,15 @@ public sealed class DrawingReaderTests
     };
 
     private static ReportBuilder Builder() => new(ParseWarnings.Messages);
+
+    /// <summary>The part these tests read, named once so the reader and the location agree.</summary>
+    private const string DrawingPartName = "xl/drawings/drawing1.xml";
+
+    /// <summary>
+    /// Where this reader's warnings point: the drawing part itself, built the way the eight other
+    /// part readers in the assembly build theirs (<c>ForObject(null, partName)</c>).
+    /// </summary>
+    private static ReportLocation Where => ReportLocation.ForObject(null, DrawingPartName);
 
     private static string Root(string body) =>
         $"""<xdr:wsDr xmlns:xdr="{Xdr}" xmlns:a="{A}" xmlns:r="{R}">{body}</xdr:wsDr>""";
@@ -392,10 +413,10 @@ public sealed class DrawingReaderTests
         using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(body));
 
         ReportBuilder report = Builder();
-        using XmlReader hardened = GuardedXml.CreateReader(bytes, governor, "xl/drawings/drawing1.xml");
-        using XmlReader reader = AlternateContent.CreateReader(hardened, report, "xl/drawings/drawing1.xml");
+        using XmlReader hardened = GuardedXml.CreateReader(bytes, governor, DrawingPartName);
+        using XmlReader reader = AlternateContent.CreateReader(hardened, report, DrawingPartName);
 
-        IReadOnlyList<DrawingFrame> frames = DrawingReader.Parse(reader, report, governor, Resolve);
+        IReadOnlyList<DrawingFrame> frames = DrawingReader.Parse(reader, report, Where, governor, Resolve);
         return new ReadResult(frames, GraphRun.Seal(report).Warnings);
     }
 

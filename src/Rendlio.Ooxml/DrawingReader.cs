@@ -113,6 +113,12 @@ public static class DrawingReader
         // to spell the same id for different targets.
         string source = part.Name;
 
+        // The part this reader was handed, exactly as the other eight part readers in this
+        // assembly locate their entries (MediaParts, StyleTableReader, ThemeReader, …): a W2010
+        // raised below is about markup in THIS part, and XmlAttributes' own contract reserves a
+        // null location for something genuinely workbook-level.
+        var where = ReportLocation.ForObject(null, source);
+
         return PartReader.Read(
             package,
             governor,
@@ -122,6 +128,7 @@ public static class DrawingReader
             reader => Parse(
                 reader,
                 report,
+                where,
                 governor,
                 id => graph.Related(source, id)?.Part?.Name))
             ?? [];
@@ -135,6 +142,11 @@ public static class DrawingReader
     /// resolving <c>mc:AlternateContent</c> (FS-01 §2.3).
     /// </param>
     /// <param name="report">The run accumulator, for the W2010 a malformed coordinate raises.</param>
+    /// <param name="where">
+    /// Where those W2010s point — the drawing part itself. Required rather than defaulted: every
+    /// warning this reader can raise is about markup in one part, so a caller that could not name
+    /// it would be publishing an entry FS-09 §6 sorts ahead of every located one.
+    /// </param>
     /// <param name="governor">
     /// The run's governor. A checkpoint is taken on the anchor cadence, so a part whose anchors
     /// are all one element cannot run to the deadline without observing cancellation — the same
@@ -152,11 +164,13 @@ public static class DrawingReader
     public static IReadOnlyList<DrawingFrame> Parse(
         XmlReader reader,
         ReportBuilder report,
+        ReportLocation where,
         ResourceGovernor governor,
         Func<string, string?> resolve)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(resolve);
 
@@ -226,7 +240,7 @@ public static class DrawingReader
             }
 
             checkpoints.Advance();
-            frames.Add(ReadAnchor(reader, kind, report, resolve));
+            frames.Add(ReadAnchor(reader, kind, report, where, resolve));
         }
 
         return frames;
@@ -247,6 +261,7 @@ public static class DrawingReader
         XmlReader reader,
         DrawingAnchorKind kind,
         ReportBuilder report,
+        ReportLocation where,
         Func<string, string?> resolve)
     {
         DrawingAnchorCell? from = null;
@@ -280,23 +295,23 @@ public static class DrawingReader
                     switch (reader.LocalName)
                     {
                         case FromElement:
-                            from = ReadDrawingAnchorCell(reader, FromElement, report);
+                            from = ReadDrawingAnchorCell(reader, FromElement, report, where);
                             continue;
 
                         case ToElement:
-                            to = ReadDrawingAnchorCell(reader, ToElement, report);
+                            to = ReadDrawingAnchorCell(reader, ToElement, report, where);
                             continue;
 
                         case PosElement:
                             position = new EmuVector(
-                                Coordinate(reader, XAttribute, "pos/@x", report),
-                                Coordinate(reader, YAttribute, "pos/@y", report));
+                                Coordinate(reader, XAttribute, "pos/@x", report, where),
+                                Coordinate(reader, YAttribute, "pos/@y", report, where));
                             break;
 
                         case ExtElement:
                             extent = new EmuVector(
-                                Coordinate(reader, CxAttribute, "ext/@cx", report),
-                                Coordinate(reader, CyAttribute, "ext/@cy", report));
+                                Coordinate(reader, CxAttribute, "ext/@cx", report, where),
+                                Coordinate(reader, CyAttribute, "ext/@cy", report, where));
                             break;
 
                         case PictureElement:
@@ -312,7 +327,7 @@ public static class DrawingReader
                             {
                                 frame = Content(reader.LocalName);
                                 (graphic, name, hidden, chartPart, imagePart) =
-                                    ReadContent(reader, frame, report, resolve);
+                                    ReadContent(reader, frame, report, where, resolve);
                                 continue;
                             }
 
@@ -346,6 +361,7 @@ public static class DrawingReader
             XmlReader reader,
             DrawingFrameKind frame,
             ReportBuilder report,
+            ReportLocation where,
             Func<string, string?> resolve)
     {
         GraphicFrameContent graphic = frame == DrawingFrameKind.GraphicFrame
@@ -386,7 +402,8 @@ public static class DrawingReader
                 hidden = XmlAttributes.ReadBoolean(
                     reader.GetAttribute(HiddenAttribute),
                     "cNvPr/@hidden",
-                    report);
+                    report,
+                    where);
                 continue;
             }
 
@@ -480,7 +497,11 @@ public static class DrawingReader
     /// covers, and W2010's template is about a value that was written rather than one that was
     /// not.</para>
     /// </remarks>
-    private static DrawingAnchorCell ReadDrawingAnchorCell(XmlReader reader, string parent, ReportBuilder report)
+    private static DrawingAnchorCell ReadDrawingAnchorCell(
+        XmlReader reader,
+        string parent,
+        ReportBuilder report,
+        ReportLocation where)
     {
         int column = 0;
         int row = 0;
@@ -512,19 +533,19 @@ public static class DrawingReader
             switch (element)
             {
                 case ColElement:
-                    column = Index(text, path, report);
+                    column = Index(text, path, report, where);
                     break;
 
                 case RowElement:
-                    row = Index(text, path, report);
+                    row = Index(text, path, report, where);
                     break;
 
                 case ColOffsetElement:
-                    columnOffset = Emu(text, path, report);
+                    columnOffset = Emu(text, path, report, where);
                     break;
 
                 case RowOffsetElement:
-                    rowOffset = Emu(text, path, report);
+                    rowOffset = Emu(text, path, report, where);
                     break;
 
                 default:
@@ -536,11 +557,11 @@ public static class DrawingReader
     }
 
     /// <summary>A 0-based <c>ST_ColID</c>/<c>ST_RowID</c>, or 0 when it is absent or unreadable.</summary>
-    private static int Index(string text, string path, ReportBuilder report) =>
-        text.Length == 0 ? 0 : XmlAttributes.ReadIndex(text, path, report) ?? 0;
+    private static int Index(string text, string path, ReportBuilder report, ReportLocation where) =>
+        text.Length == 0 ? 0 : XmlAttributes.ReadIndex(text, path, report, where) ?? 0;
 
     /// <summary>A signed <c>ST_Coordinate</c> in EMU, or 0 when it is absent or unreadable.</summary>
-    private static long Emu(string text, string path, ReportBuilder report)
+    private static long Emu(string text, string path, ReportBuilder report, ReportLocation where)
     {
         if (text.Length == 0)
         {
@@ -555,13 +576,18 @@ public static class DrawingReader
             return emu;
         }
 
-        report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [text, path]);
+        report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [text, path], where);
         return 0;
     }
 
     /// <summary>A <c>ST_Coordinate</c> attribute in EMU, or 0 when it is absent or unreadable.</summary>
-    private static long Coordinate(XmlReader reader, string attribute, string path, ReportBuilder report) =>
-        Emu(reader.GetAttribute(attribute) ?? string.Empty, path, report);
+    private static long Coordinate(
+        XmlReader reader,
+        string attribute,
+        string path,
+        ReportBuilder report,
+        ReportLocation where) =>
+        Emu(reader.GetAttribute(attribute) ?? string.Empty, path, report, where);
 
     private static DrawingFrameKind Content(string element) => element switch
     {
