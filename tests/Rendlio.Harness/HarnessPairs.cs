@@ -124,7 +124,7 @@ internal static class HarnessPairs
     /// workbooks: step 3's per-sheet half reads an <c>&lt;id&gt;.oracle.json</c>'s
     /// <c>sheetPages</c> and an FS-09 compat report's <c>sheets[]</c>, which is the shape the four
     /// <see cref="Honesty"/> rows already have one document further on. Asserted in
-    /// <c>SheetPageCountFixtureTests</c>.
+    /// <c>SheetPageCountTests</c>.
     /// </remarks>
     internal const string SheetPageCount = "harness-sheet-pagecount";
 

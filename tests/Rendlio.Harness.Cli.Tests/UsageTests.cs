@@ -28,7 +28,7 @@ public sealed class UsageTests
     private static readonly string[] Cardinals =
         ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
-    /// <summary>The same nine, one per theory case.</summary>
+    /// <summary>The same ten, one per theory case.</summary>
     public static TheoryData<string> Fs13Verbs
     {
         get
@@ -56,30 +56,25 @@ public sealed class UsageTests
     public void The_verb_table_is_the_one_fs13_writes_down()
     {
         // The other half of the assertion above: the list here is a copy, and a copy nobody compares
-        // is a copy that drifts. Read as text rather than through a markdown parser, the reason
-        // HrnTableTests gives for the Warning-codes table.
-        string[] lines = File.ReadAllText(Absolute("docs/FS/FS-13-corpus-oracle-harness.md"))
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split('\n');
+        // is a copy that drifts.
+        Fs13VerbRows().Select(static row => row.Verb).ShouldBe(Fs13VerbOrder, ignoreOrder: false);
+    }
 
-        int start = Array.FindIndex(lines, line => line.StartsWith("## 7. Harness CLI verbs", StringComparison.Ordinal));
-        start.ShouldBeGreaterThan(-1, "FS-13 has no '## 7. Harness CLI verbs' heading.");
+    [Fact]
+    public void The_pagecount_default_profile_is_the_one_fs13_states()
+    {
+        // `--profile` is optional on this verb alone, so the parser cannot refuse a run that omits
+        // it and something has to choose. FS-13 §7's row states the choice; Program holds a copy of
+        // it. A copy nobody compares is a copy that drifts — and this one drifts silently, because
+        // every test that omits `--profile` would go on passing under whatever the new default is.
+        string row = Fs13VerbRow(Verbs.PageCountVerb);
 
-        var declared = new List<string>();
-        for (int index = start + 1; index < lines.Length && !lines[index].StartsWith("---", StringComparison.Ordinal); index++)
-        {
-            string line = lines[index].Trim();
-            if (!line.StartsWith("| `harness ", StringComparison.Ordinal))
-            {
-                continue;
-            }
+        Match stated = Regex.Match(row, @"`--profile` defaults to `(?<profile>[^`]+)`");
 
-            // "| `harness score --profile <p> [--ids ...]` | …" -> "score".
-            string cell = line["| `harness ".Length..];
-            declared.Add(cell.Split([' ', '`'], StringSplitOptions.RemoveEmptyEntries)[0]);
-        }
-
-        declared.ShouldBe(Fs13VerbOrder, ignoreOrder: false);
+        stated.Success.ShouldBeTrue(
+            "FS-13 §7's `" + Verbs.PageCountVerb + "` row states the default in the form "
+                + "``--profile` defaults to `<name>``. Found: " + row);
+        Program.DefaultPageCountProfile.ShouldBe(stated.Groups["profile"].Value);
     }
 
     [Theory]
@@ -375,6 +370,48 @@ public sealed class UsageTests
         run.ExitCode.ShouldBe(Program.ExitInfrastructure);
         run.Stderr.ShouldContain("could not locate the repo root");
     }
+
+    /// <summary>FS-13 §7's verb table, one entry per row, in the FS's order.</summary>
+    /// <returns>Each row's verb and the whole line it was read from.</returns>
+    /// <remarks>
+    /// Read as text rather than through a markdown parser, the reason <see cref="HrnTableTests"/>
+    /// gives for the Warning-codes table.
+    /// </remarks>
+    private static List<(string Verb, string Line)> Fs13VerbRows()
+    {
+        string[] lines = File.ReadAllText(Absolute("docs/FS/FS-13-corpus-oracle-harness.md"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
+
+        int start = Array.FindIndex(lines, line => line.StartsWith("## 7. Harness CLI verbs", StringComparison.Ordinal));
+        start.ShouldBeGreaterThan(-1, "FS-13 has no '## 7. Harness CLI verbs' heading.");
+
+        var rows = new List<(string Verb, string Line)>();
+        for (int index = start + 1; index < lines.Length && !lines[index].StartsWith("---", StringComparison.Ordinal); index++)
+        {
+            string line = lines[index].Trim();
+            if (!line.StartsWith("| `harness ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // "| `harness score --profile <p> [--ids ...]` | …" -> "score".
+            string cell = line["| `harness ".Length..];
+            rows.Add((cell.Split([' ', '`'], StringSplitOptions.RemoveEmptyEntries)[0], line));
+        }
+
+        return rows;
+    }
+
+    /// <summary>One row of FS-13 §7's verb table.</summary>
+    /// <param name="verb">The verb the row names.</param>
+    /// <returns>The whole line.</returns>
+    private static string Fs13VerbRow(string verb) =>
+        Fs13VerbRows()
+            .Where(row => string.Equals(row.Verb, verb, StringComparison.Ordinal))
+            .Select(static row => row.Line)
+            .SingleOrDefault()
+        ?? throw new InvalidOperationException($"FS-13 §7's table has no '{verb}' row.");
 
     private static string Absolute(string relativePath) =>
         Path.Combine(TestCorpus.RepoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));

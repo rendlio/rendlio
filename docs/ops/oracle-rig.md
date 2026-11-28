@@ -286,8 +286,8 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       two update cycles have passed on each candidate channel. A fallback pin binds exactly as a
       measured one does; what it does not do is answer OPEN-2, and §5.2 still says so.
 - [x] **11. First oracle export** (§7) — the export runner's manual smoke, on one workbook, on this
-      machine. It is the step that turns items 4, 6 and 7 from values typed into §1 into values a
-      sidecar agrees with, and nothing downstream may run before it passes.
+      machine. It is the step that turns items 4, 6, 7 and 7a from values typed into §1 into values
+      a sidecar agrees with, and nothing downstream may run before it passes.
 - [ ] **12. RE-33 probe re-run** (§6) — including §6 step 4, the three-state theme reading FS-13
       OPEN-12 asks for. §6 feeds all nine probe inputs *through the runner*, so item 11 comes first:
       a disagreement found there would otherwise be read as a finding about Excel rather than about
@@ -554,10 +554,10 @@ beside it describes the machine §1 registers. **No result below may be filled i
 
 ### 7.1 Preconditions
 
-- §3 items 1–8 complete and §1 filled in and committed. In particular items 4, 6 and 7: this step is
-  what turns those three values from typed-in numbers into numbers a sidecar agrees with — and items
-  6 and 7 must have been filled from `oracle-runner rig-state`, or step 4 below compares two
-  measurements rather than one machine against itself.
+- §3 items 1–8 complete and §1 filled in and committed. In particular items 4, 6, 7 and 7a: this
+  step is what turns those four readings from typed-in values into values a sidecar agrees with —
+  and items 6, 7 and 7a must have been filled from `oracle-runner rig-state`, or step 4 below
+  compares two measurements rather than one machine against itself.
 - A corpus root with at least one `public/<id>/workbook.xlsx` in it (FS-13 §1.2), and **every entry
   filed under the tier its id names**. `harness validate` is the check for that; the runner refuses a
   `CNF-` id under `public/` outright (HRN008, in any case), so a misfiled entry stops the smoke
@@ -597,9 +597,10 @@ beside it describes the machine §1 registers. **No result below may be filled i
    areas define — `IgnorePrintAreas` is pinned `false` and this is where a wrong argument ordinal
    would first be visible.
 
-4. **Read the sidecar.** `oracle/<build>-<channelCode>/<id>.oracle.json` carries nine fields
-   (FS-13 §2.2 rule 3). Check four of them against §1 by eye, because this is the only moment at
-   which a disagreement is cheap:
+4. **Read the sidecar.** `oracle/<build>-<channelCode>/<id>.oracle.json` carries eleven fields
+   (FS-13 §2.2 rule 3, v2): the nine every sidecar must have, plus `sheetPages` and `regional`,
+   which the export path writes whenever the rig could take those readings. Check five of them
+   against §1 by eye, because this is the only moment at which a disagreement is cheap:
 
    | Field | Must equal |
    |---|---|
@@ -607,19 +608,25 @@ beside it describes the machine §1 registers. **No result below may be filled i
    | `machine` | §1's "Machine name" row |
    | `fontListHash` | §1's "Font-list hash" row |
    | `resolvedPaletteHash` | §1's "Resolved system palette hash" row |
+   | `regional` | §1's ten `Regional —` rows, cell for cell — one reading, so read it as one |
 
-   A disagreement on either hash is the cross-check working: the machine has changed since §1 was
-   filled in, or §1 was filled in from somewhere that is not this machine. Resolve which before
-   exporting anything else — a corpus exported under a drifted font list or a drifted theme is a
-   corpus that has to be exported again.
+   A disagreement on either hash, or on any cell of the regional block, is the cross-check working:
+   the machine has changed since §1 was filled in, or §1 was filled in from somewhere that is not
+   this machine. Resolve which before exporting anything else — a corpus exported under a drifted
+   font list, a drifted theme or a drifted user locale is a corpus that has to be exported again.
+
+   `sheetPages` has no §1 row to be checked against and is not in the table: it is a reading of the
+   workbook, not of the machine. Read it anyway against the PDF you opened in step 3 — the per-sheet
+   counts must sum to the pages you counted there, and a sheet missing from the list is a sheet
+   Excel did not export.
 
    **This comparison is only meaningful because both sides come from the same reader.** §1's two
-   hash rows are filled from `oracle-runner rig-state` (§3 items 6 and 7) and the sidecar's are
-   written by the export path, and those two call the same code over the same directory and the same
-   registry. If §1 was filled by hand, or with another tool, or by copying an earlier sidecar, this
-   step tells you nothing: the first two disagree for a reason that is not drift, and the third
-   agrees by construction. Re-run `rig-state` and re-fill §1 before reading anything into a
-   mismatch.
+   hash rows and its ten `Regional —` rows are filled from `oracle-runner rig-state` (§3 items 6, 7
+   and 7a) and the sidecar's are written by the export path, and those two call the same code over
+   the same directory and the same registry. If §1 was filled by hand, or with another tool, or by
+   copying an earlier sidecar, this step tells you nothing: the first two disagree for a reason that
+   is not drift, and the third agrees by construction. Re-run `rig-state` and re-fill §1 before
+   reading anything into a mismatch.
 
 5. **Re-run `export`.** It must report nothing to export: the backlog now sees a complete oracle.
    That is what makes an interrupted overnight run resumable rather than restartable, and it is one

@@ -497,7 +497,14 @@ internal static class Program
     }
 
     /// <summary>FS-13 §7's default for <c>pagecount --profile</c>.</summary>
-    private const string DefaultPageCountProfile = "ms-fonts";
+    /// <remarks>
+    /// A copy of the value FS-13 §7's <c>pagecount</c> row states, and
+    /// <c>UsageTests.The_pagecount_default_profile_is_the_one_fs13_states</c> reads that row and
+    /// compares it — the same treatment the verb table itself gets, for the same reason. Internal
+    /// rather than private so that comparison is against this constant and not against a second
+    /// copy of the literal.
+    /// </remarks>
+    internal const string DefaultPageCountProfile = "ms-fonts";
 
     /// <summary>
     /// FS-13 §7's <c>run (--nightly | --smoke)</c>: §4.2's nightly gate and §4.1 rule 2's smoke gate.

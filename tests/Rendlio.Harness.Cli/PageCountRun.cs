@@ -297,37 +297,27 @@ internal static class PageCountRun
         {
             // No compat report is no candidate side at all. Not a C-RENDER-FAIL: that finding is
             // step 1's and belongs to a scoring run, and this verb neither emits a score.json nor
-            // computes a band — what it has is a file it could not count.
+            // computes a band — what it has is a file it could not count, which is HRN020's row.
+            stderr.WriteLine(Hrn.CandidateReportUnavailable(id, rendered.ExitCode).Line);
             stderr.WriteLine(
-                Hrn.Sidecar(
-                    id,
-                    "the candidate render wrote no compat report (exit "
-                        + rendered.ExitCode.ToString(CultureInfo.InvariantCulture)
-                        + "), so there is no candidate sheets[] to compare").Line);
+                "  no candidate sheets[] to compare against " + id + OracleRecord.FileSuffix
+                    + "'s '" + OracleRecord.SheetPagesField + "'");
             return (null, true);
         }
 
-        IReadOnlyList<SheetPagePair> pairs = SheetPageCounts.Pair(oracleSheets, report.Sheets);
+        // One call, and the table is built from what the comparison itself could not pair rather
+        // than from a second reading of the same two lists: the pairing's filters — the hidden
+        // sheet, the missing `pages`, the name a report declares twice — live in one place.
+        SheetPageComparison compared = SheetPageCounts.Compare(oracleSheets, report.Sheets);
         return (
             new Counted(
                 id,
-                pairs,
-                SheetPageCounts.Findings(pairs),
-                Unpaired(oracleSheets.Where(static sheet => sheet.Visible).Select(static sheet => sheet.Name), pairs),
-                Unpaired(report.Sheets.Where(static sheet => sheet.Pages is not null).Select(static sheet => sheet.Name), pairs)),
+                compared.Pairs,
+                compared.Findings,
+                compared.OracleOnly,
+                compared.CandidateOnly),
             false);
     }
-
-    /// <summary>Sheet names on one side that no pair carries.</summary>
-    /// <param name="names">That side's names.</param>
-    /// <param name="pairs">What the comparison paired.</param>
-    /// <returns>The unpaired names, in their own side's order.</returns>
-    private static IReadOnlyList<string> Unpaired(
-        IEnumerable<string> names,
-        IReadOnlyList<SheetPagePair> pairs) =>
-        [
-            .. names.Where(name => !pairs.Any(pair => string.Equals(pair.Name, name, StringComparison.Ordinal))),
-        ];
 
     /// <summary>The per-sheet table, as the verb prints it.</summary>
     /// <param name="counted">Every file that was compared.</param>

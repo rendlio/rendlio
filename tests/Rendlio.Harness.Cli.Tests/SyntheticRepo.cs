@@ -163,6 +163,18 @@ internal sealed class SyntheticRepo : IDisposable
     internal Dictionary<string, IReadOnlyList<OracleSheetPages>> SheetPagesOf { get; } =
         new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// What the fake engine exits with. Zero — a render that succeeded — unless a row sets it.
+    /// </summary>
+    /// <remarks>
+    /// A non-zero value is a render that <em>failed</em>, so the adapter writes no PDF and reports
+    /// no compat report whatever <see cref="Report"/> and <see cref="ReportOf"/> hold: the knob
+    /// means one thing, which is that the engine did not produce output for this file. That is the
+    /// tree's own state for some corpus workbooks today, and it is how a verb whose whole input is
+    /// the candidate's <c>sheets[]</c> is shown what it does with a file it cannot read.
+    /// </remarks>
+    internal int RenderExitCode { get; set; }
+
     /// <summary>Its corpus root.</summary>
     internal string CorpusRoot => Path.Combine(Root, "corpus");
 
@@ -698,6 +710,20 @@ internal sealed class SyntheticRepo : IDisposable
         public Task<AdapterResult> ConvertAsync(string xlsxPath, string pdfOutPath, CancellationToken ct)
         {
             repo.CountRender();
+
+            if (repo.RenderExitCode != 0)
+            {
+                // A render that failed: no PDF and no compat report, whatever the repository was
+                // told to say about one. See RenderExitCode's remarks.
+                return Task.FromResult(
+                    new AdapterResult(
+                        repo.RenderExitCode,
+                        EngineName,
+                        EngineVersion,
+                        null,
+                        "the synthetic engine failed"));
+            }
+
             File.Copy(Fixture(repo.Pair, CandidatePdf), pdfOutPath, overwrite: true);
 
             // The entry directory's name is the corpus id (FS-13 §1.2), which is the only thing

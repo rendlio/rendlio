@@ -141,6 +141,37 @@ public sealed class PageCountVerbTests
     }
 
     [Fact]
+    public async Task A_candidate_that_rendered_nothing_takes_its_own_code_and_not_the_sidecars()
+    {
+        // The oracle side is fine and the candidate side is missing, which is the opposite of the
+        // row above — and a corpus workbook this engine exits non-zero on is the tree's state today,
+        // so this is a likely path for the first real run rather than a corner. HRN005's fixed text
+        // is "meta.yaml missing or invalid for {path}", so reporting it here would put an
+        // error-severity claim on a file that is fine and send the operator to the wrong one;
+        // HRN020 exists for this, and FS-13 §7's pagecount amendment names both.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.SheetPagesOf[Id] = [new OracleSheetPages("Summary", true, 2)];
+        repo.WriteEntry(Id, Pair);
+        repo.ReportOf[Id] = CompatReportFacts.Empty with
+        {
+            Sheets = [new ReportedSheet("Summary", 0, true, 2)],
+        };
+        repo.RenderExitCode = 4;
+
+        (int exit, string stdout, string stderr) = await repo.PageCount();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        stderr.ShouldContain("HRN020");
+        stderr.ShouldContain("exit 4");
+        stderr.ShouldNotContain("HRN005", Case.Sensitive);
+        stderr.ShouldNotContain("meta.yaml", Case.Sensitive);
+
+        // And the file is not counted: a candidate with no sheets[] must not read as a file whose
+        // sheets all agreed, exactly as a v1 sidecar must not.
+        stdout.ShouldContain("0 file(s) compared, 0 " + FindingCodes.SheetPageCount + ".");
+    }
+
+    [Fact]
     public void The_verb_takes_profile_as_an_option_rather_than_a_requirement()
     {
         // FS-13 §7's row writes `--profile` inside square brackets: a page count is not a
