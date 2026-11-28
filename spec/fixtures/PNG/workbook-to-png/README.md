@@ -17,7 +17,8 @@ Fixtures table for the reason that one is: the table is a table of emitter fixtu
 
 **Expected outcome:** **four** PNG files — `input-1.png` … `input-4.png` — in the `-o` directory and
 nothing else, `pages.count = 4`, and `result.status = "warnings"` with exactly three warnings
-(`W3001`, `W5002`, `W9001`), none of them the rasteriser's.
+(`W3001`, `W5002`, `W9001`), none of them the rasteriser's, and exactly two feature entries, neither
+of them the font substitution's (FS-06 §3.1).
 
 ## Intent
 
@@ -80,15 +81,19 @@ one page four times.
 | text ops | 12 — three per page | one per inline-string cell |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`; the package names a family this build metric-substitutes, which is the `W5002` below |
 | warnings | `W3001`, `W5002` | the unknown paper code (FS-03 §5.1), the font substitution (FS-06 §1) |
-| feature entries | 4 — `F-LAY-paper`, `F-LAY-spill` (count 11), `F-TXT-metric-subst`, `F-TXT-resolution`, all `approximated` | FS-09 §3 filters `rendered` in convert mode. The spill entry is FS-03 **OPEN-46**'s: eleven of the twelve cells are wider than column A with nothing significant in B onwards, so §8.8's walk runs out of print range and §8.10 cuts each at A's right edge |
+| feature entries | 2 — `F-LAY-paper` and `F-LAY-spill` (count 11), both `approximated` | FS-09 §3 filters `rendered` in convert mode, and the font substitution is now on that side of the filter: Calibri takes FS-06 §3's `metric-substitute` row and §3.1 grades that class `rendered`, so `F-TXT-metric-subst` and `F-TXT-resolution` leave this list while the `W5002` and the `fonts.substitutions[]` row above stay. The spill entry is FS-03 **OPEN-46**'s: eleven of the twelve cells are wider than column A with nothing significant in B onwards, so §8.8's walk runs out of print range and §8.10 cuts each at A's right edge |
 | `pages.count` | 4 | the number of **files written** — see "What `{page}` counts" below |
 
 **No warning and no feature entry is the rasteriser's, and that is the point of listing all of
 them.** FS-07 §11 declares no report entry — nothing in the op mapping is approximated, and `image`,
 the one thing that would be, is unreachable at M1 (FS-07 OPEN-7). So the second emit arm added no
-deviation of its own: the four entries are FS-03 §5.1's substituted paper size, FS-03 §8.8's clip at
-the print range's edge, FS-06 §1's metric substitution and FS-07's raster resolution, and every one
-of them is raised before a pixel is written. These two lists are what say so.
+deviation of its own: the two entries are FS-03 §5.1's substituted paper size and FS-03 §8.8's clip
+at the print range's edge, and both are raised before a pixel is written. The third warning, FS-06
+§1's metric substitution, no longer has a feature entry beside it — §3.1 grades a metric-compatible
+substitute `rendered` because it changes the outlines and none of the geometry — which is why the
+warning list is one longer than the feature list and is itself worth reading here: the substitution
+is reported, in `warnings` and in `fonts.substitutions[]`, and is not charged as a deviation. These
+two lists are what say so.
 
 ### The per-page digests
 

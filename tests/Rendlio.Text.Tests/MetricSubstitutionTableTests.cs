@@ -148,19 +148,68 @@ public sealed partial class MetricSubstitutionTableTests
     public void A_step_4_hit_records_the_pipelines_id_and_section_3s_and_nothing_else()
     {
         // The whole features[] block for one substitution, so the id → status mapping is a thing a
-        // reviewer can read rather than infer: FS-06 §1's pipeline substituted (F-TXT-resolution,
-        // approximated) and FS-06 §3's table is what decided (F-TXT-metric-subst, approximated).
-        // Two ids because they are two claims — a report that carried only the first could not say
-        // whether the substitute was the published one or the last resort.
+        // reader can check rather than infer: FS-06 §1's pipeline substituted (F-TXT-resolution)
+        // and FS-06 §3's table is what decided (F-TXT-metric-subst). Two ids because they are two
+        // claims — a report that carried only the first could not say whether the substitute was
+        // the published one or the last resort. Both `rendered`, because Calibri takes a
+        // `metric-substitute` row and §3.1 grades that class on the geometry it leaves alone; the
+        // Aptos arm below is the same block for a row on the other side of the split.
         var run = new ResolverRun(TestOptions.Default);
 
         run.Resolve(TextFixtures.CalibriFamily);
 
         run.FeatureEntries.ShouldBe(
         [
+            (Features.F_TXT_MetricSubst, FeatureStatus.Rendered),
+            (Features.F_TXT_Resolution, FeatureStatus.Rendered),
+        ]);
+    }
+
+    [Fact]
+    public void A_step_4_hit_on_a_row_that_moves_the_metrics_records_both_ids_approximated()
+    {
+        // The control for the test above, and the half of FS-06 §3.1 that keeps it from reading as
+        // "step 4 is always faithful": Aptos takes step 4 exactly as Calibri does, resolves to the
+        // same Carlito face, and is graded the other way — because its row is `missing-default`,
+        // whose substitute states different advances, which is the drift W5001's own message is
+        // required to state. Without this arm the suite could not tell §3.1's rule from a blanket
+        // re-grade of the section.
+        var run = new ResolverRun(TestOptions.Default);
+
+        run.Resolve(TextFixtures.AptosFamily).Source.ShouldBe(FontSource.MetricSubstitute);
+
+        run.FeatureEntries.ShouldBe(
+        [
             (Features.F_TXT_MetricSubst, FeatureStatus.Approximated),
             (Features.F_TXT_Resolution, FeatureStatus.Approximated),
         ]);
+    }
+
+    [Fact]
+    public void The_two_grades_carry_different_details_and_both_name_section_3_1()
+    {
+        // FS-09 §6 makes `detail` describe the rule that fired, and after §3.1 there are two rules
+        // where there was one — so a `diagnose` reader who finds F-TXT-metric-subst `rendered` is
+        // owed the reason it is not a deviation, and cannot be handed the sentence written for the
+        // rows that are. Pinned as "different, and each names the section that decided", not as a
+        // literal, so the wording stays editable.
+        var compatible = new ResolverRun(TestOptions.Default);
+        var drifting = new ResolverRun(TestOptions.Default);
+
+        compatible.Resolve(TextFixtures.CalibriFamily);
+        drifting.Resolve(TextFixtures.AptosFamily);
+
+        foreach (string id in new[] { Features.F_TXT_MetricSubst, Features.F_TXT_Resolution })
+        {
+            string rendered = compatible.Feature(id, FeatureStatus.Rendered).ShouldNotBeNull(id).Detail
+                .ShouldNotBeNull(id);
+            string approximated = drifting.Feature(id, FeatureStatus.Approximated).ShouldNotBeNull(id).Detail
+                .ShouldNotBeNull(id);
+
+            rendered.ShouldNotBe(approximated, id);
+            rendered.ShouldContain("§3.1", customMessage: id);
+            approximated.ShouldContain("§3.1", customMessage: id);
+        }
     }
 
     [Fact]

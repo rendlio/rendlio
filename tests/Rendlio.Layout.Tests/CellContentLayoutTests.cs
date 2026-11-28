@@ -447,15 +447,19 @@ public sealed class CellContentLayoutTests
         CompatibilityReport hashed = Report(Wide(), Xf(numberFormatId: 164), codes: literal);
 
         // The control's one row is the metric substitution for the cell font, which W5002 reports and
-        // the page earns: those `#` are Carlito standing in for Calibri.
+        // the page earns: those `#` are Carlito standing in for Calibri. `rendered` per FS-06 §3.1 —
+        // the substitute states Calibri's advances, so the column this cell was too narrow for is
+        // the width it would have been — and therefore the control claims no deviation at all.
         control.Fonts.Substitutions.ShouldHaveSingleItem().Reason.ShouldBe(FontSubstitutionReason.MetricSubstitute);
         Codes(control).ShouldNotContain("W5003");
-        control.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        control.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+        control.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldBeNull();
 
         // The same page, measured through a literal the cell's own face does not cover, earns a
         // second Calibri row whose only new content is a reason no drawn glyph asked for, a W5003
         // ("fell back to") for a page that fell back to nothing, and one occurrence more than the
-        // sheet has cells.
+        // sheet has cells. Since FS-06 §3.1 grades the two reasons apart, that second row is also
+        // the page's only `approximated` occurrence, standing for a drift no drawn glyph took.
         //
         // Which family §6.4 hops to is the row's parameter and not a constant, because ADR-018 gave
         // the chain somewhere to go for one of the two: Liberation Sans covers Hebrew, so the U+05D0
@@ -470,7 +474,8 @@ public sealed class CellContentLayoutTests
         hashed.Fonts.Substitutions.Select(static substitution => substitution.Used)
             .ShouldBe(["Carlito", hopped]);
         Codes(hashed).ShouldContain("W5003");
-        hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(2);
+        hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+        hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
 
         static Cell Wide() => Number("A1", 123456789012345.0);
 

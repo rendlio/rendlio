@@ -214,6 +214,14 @@ floor at `warn` and an `info` entry does not reach the verdict. What earns it is
 `F-TXT-metric-subst` and `F-TXT-resolution` for the substitution, and `F-LAY-spill` for this
 sheet's overflowing cells. The number did not move; what it is attributable to did.
 
+The `W5002` is now the **whole** of what that substitution contributes. FS-06 §3.1 grades a
+`metric-substitute` row `rendered` — Carlito states Calibri's advances, so every column width, line
+break and page break on this page is the one Calibri would have produced and only the outlines are
+not Calibri's — so `F-TXT-metric-subst` and `F-TXT-resolution` no longer ride beside it as
+`approximated` occurrences, and a conversion report filters them out entirely (FS-09 §3). Worth
+stating here because this fixture's exit code is unchanged by that and the reason for it is not: the
+1 above is now carried by the two warnings alone.
+
 No occurrence is recorded for layer 3 itself. The layer paints what FS-01 §6.5 resolved, and which
 `fills/fill` records are faithful and which are the M1 approximation is decided and recorded by the
 reader that built them (`Rendlio.Ooxml.FillReader`, with `W2003`/`W2004` and the STY pattern and

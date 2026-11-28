@@ -87,6 +87,26 @@ FS-00 §8 allocates ranges within this space — its table is the current alloca
 
 Reporting rule: `rendered` entries are recorded only in `diagnose` mode (convert-mode reports list only deviations, keeping reports small); `approximated`/`unsupported`/`skipped` always appear in both modes.
 
+**Which grade a construct earns is the owning module's call, made inside these definitions.** This
+section defines the four statuses; it deliberately does not enumerate what counts as a *deviation*,
+because that is a fact about the construct and is known only where the construct is specified —
+FS-06 §3.1 rules that a metric-compatible font substitution changes the outlines and none of the
+geometry and is therefore `rendered`, while the same section's four other rows change advances and
+stay `approximated`; FS-02 §16.3 rules that a machine-composed built-in format id pinned to one code
+is `approximated`. Two limits hold whatever the module decides. The argument must be about what the
+conversion produced and never about the verdict §4 derives — §4 says why, and a re-grade reached
+from the exit code is the exemption it refuses under another name. And a deviation must be
+*documented*: an `approximated` or `unsupported` entry whose `detail` says nothing has recorded that
+something is wrong without recording what, which is the outcome FS-00 §3's no-silent-approximation
+rule exists to prevent.
+
+A `detail` is permitted on any status and §6 fixes what it must say — the rule that fired, not the
+occurrence. On `approximated` and `unsupported` it is the statement of the deviation and is how the
+paragraph above is met. On `rendered` it is optional, and it is read in `diagnose` mode alone, since
+the convert-mode filter above drops the entry it hangs on. A module states one when a reader asking
+what the run actually did is owed an answer that the absence of a deviation does not give — which
+FS-06 §3.1 is: a substitution happened, it cost nothing, and both halves are worth reading.
+
 ## 4. Result status & exit-code derivation (normative)
 
 ```
