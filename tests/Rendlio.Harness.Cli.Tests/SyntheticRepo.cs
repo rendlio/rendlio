@@ -339,8 +339,9 @@ internal sealed class SyntheticRepo : IDisposable
     }
 
     /// <summary>Runs <c>harness pagecount</c> over this repository with the pair adapter.</summary>
+    /// <param name="ct">Cancellation, as the verb threads it into the per-file loop.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
-    internal async Task<(int Exit, string Stdout, string Stderr)> PageCount()
+    internal async Task<(int Exit, string Stdout, string Stderr)> PageCount(CancellationToken ct = default)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -353,7 +354,8 @@ internal sealed class SyntheticRepo : IDisposable
             new PageCountRun.Options(Profile, null),
             stdout,
             stderr,
-            Adapter);
+            Adapter,
+            ct);
 
         return (outcome.ExitCode, Normalise(stdout), Normalise(stderr));
     }

@@ -172,6 +172,83 @@ public sealed class PageCountVerbTests
     }
 
     [Fact]
+    public async Task A_cancelled_token_is_answered_before_the_first_file_is_rendered()
+    {
+        // ExecuteAsync documents OperationCanceledException and a corpus run is the long one, so the
+        // per-file loop is where a Ctrl-C has to land — not at the end of the tree, and not after a
+        // render this run will never read. The same assertion RunVerbTests makes of the nightly.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.SheetPagesOf[Id] = [new OracleSheetPages("Summary", true, 2)];
+        repo.WriteEntry(Id, Pair);
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => repo.PageCount(new CancellationToken(canceled: true)));
+
+        repo.Renders.ShouldBe(0, "the token is checked before the candidate is rendered");
+    }
+
+    [Fact]
+    public void The_committed_config_refuses_a_run_driven_through_the_verb_dispatcher()
+    {
+        // Every row above calls PageCountRun.ExecuteAsync directly, so none of them touches
+        // Program's own `pagecount` arm: a dispatcher that never routed the verb — or routed it and
+        // dropped the outcome's exit code — would leave this whole file green while
+        // `harness pagecount` did nothing at all. ScoreVerbTests holds `score` the same way.
+        using var corpus = new TestCorpus();
+        corpus.WriteValidPublicEntry(Id);
+
+        ToolRun run = TestCorpus.Run(
+            "pagecount", "--corpus", corpus.Root, "--repo-root", TestCorpus.RepoRoot);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stdout.ShouldBeEmpty("a refused run prints no table");
+        run.Stderr.ShouldContain("RUBRIC §12");
+        run.Stderr.ShouldContain("rubric.signedDate");
+    }
+
+    [Fact]
+    public void An_id_no_entry_carries_is_an_infrastructure_error()
+    {
+        // The one row that reads `--ids` end to end. Program.PageCount is what carries the parsed
+        // list from the command line into the run, and nothing else exercises that argument —
+        // SyntheticRepo hands the option null — so dropping the plumbing would make
+        // `pagecount --ids PUB-0001` silently count the whole corpus.
+        using var corpus = new TestCorpus();
+        corpus.WriteValidPublicEntry(Id);
+
+        ToolRun run = TestCorpus.Run(
+            "pagecount",
+            "--ids",
+            "PUB-9999",
+            "--corpus",
+            corpus.Root,
+            "--repo-root",
+            TestCorpus.RepoRoot);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("no corpus entry is called PUB-9999");
+
+        // And ahead of the rubric gate, which is the order the verb fixes: a command line that named
+        // nothing is answered before a run that could not have happened anyway is refused.
+        run.Stderr.ShouldNotContain("rubric.signedDate");
+    }
+
+    [Fact]
+    public void An_empty_tree_is_an_infrastructure_error_rather_than_a_clean_run()
+    {
+        // FS-13 §4.2's exit 2 and not exit 0: a run that looked at nothing must never report that
+        // nothing is wrong, which is the rule `validate`, `intake`, `oracle-export` and `score`
+        // share. Exit 0 here would make the cheap gate green on a mistyped --corpus.
+        using var corpus = new TestCorpus();
+
+        ToolRun run = TestCorpus.Run(
+            "pagecount", "--corpus", corpus.Root, "--repo-root", TestCorpus.RepoRoot);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("there is nothing to count");
+    }
+
+    [Fact]
     public void The_verb_takes_profile_as_an_option_rather_than_a_requirement()
     {
         // FS-13 §7's row writes `--profile` inside square brackets: a page count is not a
