@@ -51,9 +51,13 @@ public sealed class SheetPageCountTests
         (IReadOnlyList<OracleSheetPages> oracle, CompatReportFacts report) = Fixture();
 
         // Scratch is `visible: false` with a page count of 9 on the oracle side and 0 on the
-        // candidate's. Comparing it would be a third CRITICAL about a sheet neither side printed —
-        // the reading `PageSetup.Pages.Count` returns for a hidden sheet is the workbook's
-        // last-saved pagination, not a measurement of this export.
+        // candidate's. Comparing it would be a third CRITICAL about a sheet neither side printed:
+        // Excel did not export that sheet, so whatever `PageSetup.Pages.Count` answers for it is not
+        // a measurement of this export. WHAT it answers there is unmeasured — no rig is commissioned
+        // and no export exists — and this rule does not rest on it. The exclusion keys on the
+        // `visible` flag the same reading carries; FS-13 OPEN-33 holds the discovery task. The 9 is
+        // an arbitrary value placed far from 0 so a rule that compared the row could not pass by
+        // coincidence.
         oracle.Single(sheet => !sheet.Visible).Pages.ShouldBe(9);
         report.Sheets.Single(sheet => string.Equals(sheet.Name, "Scratch", StringComparison.Ordinal))
             .Pages.ShouldBe(0);
