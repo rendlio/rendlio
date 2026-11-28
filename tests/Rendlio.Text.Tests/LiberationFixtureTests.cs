@@ -130,13 +130,20 @@ public sealed class ResolveLiberationFixtureTests
         // A step-4 hit is not a step-5/5b/6 one, so nothing is reported missing.
         run.Report.Fonts.Missing.ShouldBeEmpty();
 
-        // §3's own id, once per cell, and §1's beside it.
-        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated)
+        // §3's own id, once per cell, and §1's beside it — both `rendered`, and that is the other
+        // half of what OPEN-1's resolution bought. FS-06 §3.1 grades a substitution by what it
+        // changed and reads the answer off the `Reason` column, so moving these four rows from
+        // `fallback` to `metric-substitute` moved their compat status with them: the four families
+        // used to be drawn with Carlito's and Caladea's advances and reported a deviation, and are
+        // now drawn with their own family's advances and report none. No `approximated` entry at
+        // all, asserted as the whole features[] block rather than as an absence.
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Rendered)
             .ShouldNotBeNull().Count.ShouldBe(Runs.Count);
+        run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated).ShouldBeNull();
         run.FeatureEntries.ShouldBe(
         [
-            (Features.F_TXT_MetricSubst, FeatureStatus.Approximated),
-            (Features.F_TXT_Resolution, FeatureStatus.Approximated),
+            (Features.F_TXT_MetricSubst, FeatureStatus.Rendered),
+            (Features.F_TXT_Resolution, FeatureStatus.Rendered),
         ]);
     }
 

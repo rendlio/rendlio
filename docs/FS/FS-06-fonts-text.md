@@ -109,13 +109,13 @@ Licence handling: the full OFL 1.1 texts (one per family, with copyright headers
 | Cambria | Caladea (matching style) | metric-substitute | W5002 (info) | `rendered` |
 | Aptos | Carlito | missing-default | W5001 (warn) | `approximated` |
 | Aptos Narrow | Carlito | missing-default | W5001 (warn) | `approximated` |
-| Arial, Helvetica | Liberation Sans (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Arial, Helvetica | Liberation Sans (matching style) | metric-substitute | W5002 (info) | `rendered` |
 | Arial Black | Liberation Sans (at the nearest weight) | missing-default | W5001 (warn) | `approximated` |
-| Times New Roman | Liberation Serif (matching style) | metric-substitute | W5002 (info) | `approximated` |
-| Courier New | Liberation Mono (matching style) | metric-substitute | W5002 (info) | `approximated` |
-| Segoe UI | Selawik (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Times New Roman | Liberation Serif (matching style) | metric-substitute | W5002 (info) | `rendered` |
+| Courier New | Liberation Mono (matching style) | metric-substitute | W5002 (info) | `rendered` |
+| Segoe UI | Selawik (matching style) | metric-substitute | W5002 (info) | `rendered` |
 | Segoe UI Semibold | Selawik (at the nearest weight) | missing-default | W5001 (warn) | `approximated` |
-| Georgia | Gelasio (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Georgia | Gelasio (matching style) | metric-substitute | W5002 (info) | `rendered` |
 
 **Four rows have no metric-compatible open substitute** — Aptos, Aptos Narrow, Arial Black and Segoe UI Semibold — and W5001's message must state for each of them that column widths and line breaks will drift from Excel's output. The other **seven** do: two are ADR-011's Calibri and Cambria rows, and the five below them are **OPEN-1's** — **OPEN-1 is resolved** and §2 bundles the metric clones, so the Arial and Times rows, stop-gaps pointing at Carlito and Caladea until ADR-018, now point at faces that carry the requested family's own advance widths and report `metric-substitute` and the softer W5002 rather than `fallback` and W5003, and Courier New, Segoe UI and Georgia arrive beside them.
 
@@ -139,25 +139,39 @@ happened, and the **Reason** column is the discriminator — for both ids that r
 - `missing-default` and `fallback` — the substitute states different advances, so that geometry
   moves. **`approximated`**, with the `detail` FS-09 §3 requires of a deviation.
 
-It is a rule over the reason and not a list of faces, which is what OPEN-1 needs of it: if Liberation
-Sans/Serif are bundled at M4 and the Arial and Times rows change reason, their grade follows without
-this subsection being edited, and a row added at any reason arrives already graded. It reaches
-§3's table and nothing else — step 5's per-script fallback and step 6's last resort keep
-`F-TXT-resolution` `approximated`, because both substitute a family whose metrics are unrelated to
-the request by construction, and for a family with no row here that occurrence is the **only**
-fidelity claim the report carries.
+It is a rule over the reason and not a list of faces, and **that has already been tested once**: this
+subsection was written against a six-row table when OPEN-1 was still open, and ADR-018 then resolved
+OPEN-1, bundled five metric clones and moved Arial, Helvetica, Times New Roman, Courier New, Segoe
+UI and Georgia onto `metric-substitute`. Their grade followed by this rule alone, with no sentence
+here changed, and two rows the same ADR *declined* to move — Arial Black and Segoe UI Semibold, at
+the nearest weight rather than at a clone — stayed `approximated` by the same rule. A row added at
+any reason arrives already graded, and a row whose substitute gains a real clone of a named weight
+moves by editing §3's table and nothing else, which is what §3 says two paragraphs above.
+
+The rule reaches §3's table and nothing else. Steps **5, 5b and 6** — the per-script fallback, the
+family-class fallback and the last resort — all keep `F-TXT-resolution` `approximated`, because each
+substitutes a family whose metrics are unrelated to the request by construction: 5b sorts by class,
+which is a statement about shape and not about advances. For a family with no row in §3 that
+occurrence is the **only** fidelity claim the report carries.
 
 **Why the split falls there.** FS-09 §3 grades `rendered` as "faithful per the FS rule for this
-feature", so the measure is the rule — and read alone that would make all six rows `rendered`, since
-a resolution that took the table did exactly what the table says. What stops it is that four of the
-six rows *say of themselves* that they cost something: W5001's message is required, one paragraph
-above, to state that column widths and line breaks "will drift from Excel's output", and W5003's two
-rows are held at `warn` and called stop-gaps for the same reason, which is the whole argument of
-OPEN-1. A rule whose own warning text admits a cost is not one a conversion can be faithful to *and*
-faithful overall, and the `approximated` occurrence is where that admission is booked. What it books
-is not a matter of taste: drifting advances move column widths, line breaks and therefore page
-breaks, which is the geometry every module downstream of this one builds on. The two
-metric-compatible rows admit no such cost, and §2 chose Carlito and Caladea for exactly that reason.
+feature", so the measure is the rule — and read alone that would make all eleven rows `rendered`,
+since a resolution that took the table did exactly what the table says. What stops it is that four
+of the eleven rows *say of themselves* that they cost something: W5001's message is required, two
+paragraphs above, to state **for each of them** that column widths and line breaks "will drift from
+Excel's output". A rule whose own warning text admits a cost is not one a conversion can be faithful
+to *and* faithful overall, and the `approximated` occurrence is where that admission is booked. What
+it books is not a matter of taste: drifting advances move column widths, line breaks and therefore
+page breaks, which is the geometry every module downstream of this one builds on. The other seven
+rows admit no such cost, and §2 bundles the face each of them points at for exactly that reason.
+
+**§3 states this split itself, in its own words, and §3.1 only names the consequence.** Two
+sentences above do the work: "**Four rows have no metric-compatible open substitute** … The other
+**seven** do", and — of the two nearest-weight rows — "the distinction is **the whole point of the
+Reason column**". So the `Reason` column is already the place §3 records whether a substitute carries
+the requested family's advances; what §3.1 adds is which of FS-09 §3's four grades that fact earns.
+Reading the split off the status column instead, row by row, would make §3's own sentence about the
+Reason column false and would leave two normative statements of one thing.
 
 **The counter-argument, and why it does not carry the grade.** The outlines are Carlito's and not
 Calibri's, and a reader overlaying the two PDFs sees every glyph differ in detail. That is true, and
@@ -165,29 +179,38 @@ it is reported — three times, in the places a reader looks: `fonts.substitutio
 requested/used pair in **both** modes and under no filter, W5002 states it in prose, and the IR's
 `fonts[]` names the used family and the SHA-256 of the exact face the bytes came from. What it is not
 is a deviation *this conversion* took, because there is no other outline this pipeline could have
-drawn: §2 bundles what may be redistributed and Calibri may not be — on any machine, under any
-option, at any milestone. Grading it `approximated` makes the entry a constant, present in the
-default conversion of very nearly every real workbook and carrying the same sentence every time,
-and `features[]` in convert mode is the list of what a reader must look at. An entry that is always
-there is not a finding.
+drawn: §2 bundles what may be redistributed, and none of the seven families these rows answer for
+may be — on any machine, under any option, at any milestone. Grading it `approximated` makes the
+entry a constant, present in the default conversion of very nearly every real workbook and carrying
+the same sentence every time, and `features[]` in convert mode is the list of what a reader must
+look at. An entry that is always there is not a finding.
 
 **This is an argument about fidelity, and it has to be.** FS-09 §4 refuses a module the right to
 exempt its own code from the ladder, and since that ladder reads occurrences as well as warnings, a
 grade chosen in order to reach a verdict evades that refusal rather than meets it. Nothing here
 does: the argument above is about what the page and the geometry contain, and it would read the
-same if the ladder consumed occurrences differently or not at all. The test of that is whether the rule survives
-its own consequences, and it does — it leaves `missing-default` and `fallback` at `approximated` on
-the same page where softening them would buy far more, and it leaves step 6's occurrence untouched.
-What a verdict then does with the result is FS-09 §4's business and is stated there; FS-06 states
-only which grade the construct earns.
+same if the ladder consumed occurrences differently or not at all. The test of that is whether the
+rule survives its own consequences, and it does — it leaves all four `missing-default` rows and
+every fallback at `approximated` on the same page where softening them would buy far more, and it
+leaves steps 5, 5b and 6 untouched. ADR-018 then supplied the sharper version of the same test
+without meaning to: it moved five families onto `metric-substitute` **and declined to move two**
+sitting in the same commit, on the nearest-weight ground, and this rule graded all seven the way
+that commit's own reasoning did. What a verdict does with the result is FS-09 §4's business and is
+stated there; FS-06 states only which grade the construct earns.
 
 **What the grade rests on, and what nothing here measures.** "Metric-compatible" is §2 and §3's own
-standing claim about the two vendored families — it is why they were chosen and why W5002 is `info`
-— and this subsection reads that claim rather than establishing it. It cannot establish it: Calibri
-and Cambria are not in this tree and may not be, so no test here can compare an advance against the
-requested face. If the claim were falsified for a character, a size or a style, the rule above moves
-those rows to the other side by its own terms rather than needing a new one. **OPEN-20** is the row
-that says so and carries the measurement.
+standing claim about **seven** requested/used pairs — it is why each substitute was chosen and why
+W5002 is `info` — and this subsection reads that claim rather than establishing it. It cannot
+establish it: not one of the seven requested families is in this tree, and none may be, so no test
+here can compare an advance against the face a workbook actually asked for. The claim is not
+unevidenced — ADR-018 records that Liberation Sans and Liberation Serif each state `hhea` metrics
+summing to 2355/2048, the sum OPEN-2's finding (b) read off Arial and Times New Roman themselves —
+but that is a **vertical** agreement, and what this rule turns on is the **horizontal** one: the
+`hmtx` advance per code point, which is what §4's MDW and every width below it are computed from.
+For the other five pairs there is no in-tree reading at all. If the claim were falsified for a
+character, a size or a style, the rule above moves those rows to the other side by its own terms
+rather than needing a new one, exactly as ADR-018's two nearest-weight rows show it doing.
+**OPEN-20** is the row that says so and carries the measurement, for all seven pairs.
 
 ## 4. MDW interaction (cross-reference FS-03)
 
@@ -461,4 +484,4 @@ Exact URS clause numbers are bound in the FS-00 traceability matrix; IDs above u
 | OPEN-17 | §13 hands back no outline for a CFF-flavoured face. Is a Type 2 charstring reader worth its bytes, or is the refusal the answer? | §13 stops at `glyf`, so an `OTTO` face reaches FS-03 §8.6 step 5 with nothing to flatten and FS-07 §11 falls back to the platform scaler, which is identical within a platform and not across them. Neither is a rendering this project chose. No face §2 bundles is CFF-flavoured and §1 admits one only through `--fonts-dir` or the opt-in system scan, so the case is stated rather than measured — and it is not an Excel question, so no probe answers it. What settles it is a corpus workbook naming a real `.otf` family: measure how often the refusal is reached, and weigh a charstring reader (CFF INDEX, the Type 2 operator set, subroutine expansion, seac) against the two fronts it would serve. FS-07 OPEN-14 tracks the same face from the raster side and names the same remedy; whichever front builds it, it belongs in this one's sfnt reader, because §11.6 keeps exactly one in the tree. |
 | ~~OPEN-18~~ **RESOLVED** (RE-986) | **What carries §11.1's union from the stage that shapes to the stage that subsets?** §11.1 subsets "over the union of gids used in the whole document" and §11.6 states what the per-font handoff contains, but neither says which object accumulates the union or who owns it — and FS-03 §13's `LayoutResult` is `(DocumentIr, PageMaps)`, so the stage that actually shapes kept nothing. Until this row, a conversion could lay a workbook out and then have no way to build the handoff at all. | **Resolved: the §6 shaper accumulates it, as `TextShaper.Usage`.** Not an Excel question and no probe answers it — a decision about this engine's own seam, settled the way OPEN-13 and OPEN-14's mechanism halves were, on reasoning that can be checked rather than measured. (a) **Completeness by construction.** The producer of the shaped output is what records it, so every drawn glyph is in the union whatever the calling layer does; the alternative — a union the layout layers assemble and carry on `LayoutResult` — is complete only while each of them remembers an `Add`, and a layer that forgets ships a subset missing gids its own page draws. That failure is silent at the seam and reaches the reader as `.notdef` boxes, which is the asymmetry the choice turns on: over-retention costs bytes and moves the §11.5 tag deterministically, under-retention is a fidelity defect. It also covers text layers not yet written — stacked §9 cells already, rotated cells when they land — with no layout code at all. (b) **The cadence already matches.** §1 and §6 make the resolver and the shaper "one instance per conversion" and the host owns both, which is exactly the lifetime §11.1's union needs; nothing new has to be created, passed or disposed. (c) **`Measure` is excluded**, because it exists for text a caller may never draw (FS-03 §8.1's hash rule, §8.7's twenty candidate sizes) and §11.1's union is over the gids the document draws. (d) **FS-03 is untouched** — no member on `LayoutResult`, no parameter on `ILayoutEngine.Layout` — so this settles inside the module that owns the subsetting contract. FS-00 §14 lists §1/§6 *policy* as family-shared and §11 is not in that table, and what glyphs come out is unchanged, so no RFC is owed. Pinned by executable assertion in two places: `ShaperGlyphUsageTests` for the three recording entry points and `Measure`'s silence, and a `Rendlio.Layout.Tests` row over a laid-out fixture asserting that every gid an `IrTextOp` draws is retained for its font id — the invariant the PDF depends on, pinned where it can fail. |
 | OPEN-19 | **A `glyf` record's contours are decoded twice in this tree, and §11.6 forbids exactly that.** §13's decoder (`SfntGlyphSource`'s points, `GlyphOutlineSource`'s walk) serves FS-03 §8.6 step 5; `Rendlio.Ir.SfntGlyphOutlines` serves both emitters, and has to live below them because FS-07 §1 and FS-00 §3 R1 forbid either emitter to reference this assembly. Neither delegates to the other, so §11.6's own stated harm — two implementations of one binary format each self-consistent while contradicting the other about a face both fronts have to agree on — is a live exposure rather than a hypothetical. **Measured rather than assumed** (RE-691; all eight §2 faces at 12 pt, some 2.2 million coordinates): the two agree on every path's spelling segment for segment, and on every endpoint coordinate bit for bit; a cubic's two control points part by at most **1.7763568394002505e-15 pt**, because the raise `C1 = P0 + ⅔(P1 − P0)` is an identity both evaluate but at different stages — §13's in design units before the scale, the shared reader's in points after it. Nine orders of magnitude below one design unit (`12 / 2048` = 5.9e-3 pt) and eleven below FS-08 §6's 1e-4 pt quantum, so none of it reaches any output today. One further parting has the same disposition: §13 folds a negative zero to positive (`GlyphOutlineSource.Canonical`) and the shared reader does not, which FS-08 §6 makes invisible because it writes `0` for a rounded zero of either sign. **The contour decode is not the whole of the overlap** (RE-691 round 3): the shared reader also walks the table directory and reads `head.unitsPerEm`, `head.indexToLocFormat` and `maxp.numGlyphs` for itself, at its own offsets, where this front reads the same fields at `SfntFont`'s — so two of the three scalars §11.6 gives as the reason the handoff carries members at all do have a second implementation. Two `uint16` reads and a directory walk rather than a format decoder, and `ContourDecoderAgreementTests` asserts both scalars equal across the two readers, so the overlap is measured rather than merely tolerated; it is recorded here because one fold closes it together with the contours, and because the shared reader cannot be handed them — FS-07 §11's raster path reaches a face through `FontResolver.GetFace` rather than through `EmbedFont`, so no seam exists between the two for a member to travel on. **Documented fallback in force:** both decoders stay, and `ContourDecoderAgreementTests` holds them to each other over every glyph of every vendored face, so a divergence reds a test instead of parting the two fronts. | Fold §13's decoder onto `Rendlio.Ir.SfntGlyphOutlines` and delete the second implementation — **RE-1017**, filed. The direction is settled by the reference graph rather than by preference: `Rendlio.Render.Pdf` may not reference `Rendlio.Text` (FS-07 §1) and `Rendlio.Render.Png` may not either (FS-00 §3 R1), so `Rendlio.Ir` is the only home that can serve both emitters, while `Rendlio.Text` already references `Rendlio.Ir` and can consume the shared reader with no new edge. Two things the fold has to carry, and this row's measurement is what names them: the `-0.0` fold, and the raise stage — the only reason the coordinates part at all — whose move changes `GlyphOutlineTests`' pinned whole-face digests, so those are refreshed in the same commit. When it lands, `ContourDecoderAgreementTests` and §11.6's contour-walk sweep both go with it and this row closes. |
-| OPEN-20 | **§3.1 grades two rows `rendered` on a metric-compatibility claim nothing in this tree can check.** §2 calls Carlito a "Calibri metric substitute" and Caladea a "Cambria metric substitute", §3 calls the pair metric-compatible, and §3.1 turns that claim into the grade those rows earn — but Calibri and Cambria are not redistributable and are not here, so every assertion in this repo is over Carlito's and Caladea's own `hmtx` and has nothing to compare it against. The claim is the vendors' and the record is external. What is at stake is bounded and worth stating: if the advances differ anywhere, §3.1's rule moves those two rows to `approximated` **by its own terms** — no new rule is needed — and the harm W5001 already names (column widths and line breaks drifting) is the harm they would then carry. FS-03 §2's MDW is the sharpest single case, because a ±1 px MDW shifts every column width and can move a page break (§4). | Measure it on a box that has the fonts — the oracle rig (FS-13), which has Excel and therefore Calibri and Cambria. For each of the four styles of each pair, read `head.unitsPerEm` and the `hmtx` advance of every `cmap`-mapped code point the two faces share, and compare advance/upem exactly; report per code point rather than as a single verdict, since §3.1's rule is about the geometry a workbook's own characters produce. Record under `docs/internal/oracle-probes/`. If every shared code point agrees, strike this row and cite the record from §3.1. If any disagrees, §3 keeps the rows and their reason but the status cells move to `approximated`, `MetricSubstitutionTableTests` follows the FS as it already does, and the drift sentence W5001 carries is owed a W5002 of its own. |
+| OPEN-20 | **§3.1 grades seven rows `rendered` on a metric-compatibility claim nothing in this tree can check.** §2 and §3 call seven requested/used pairs metric-compatible — Calibri→Carlito and Cambria→Caladea (ADR-011), and Arial/Helvetica→Liberation Sans, Times New Roman→Liberation Serif, Courier New→Liberation Mono, Segoe UI→Selawik and Georgia→Gelasio (ADR-018) — and §3.1 turns that claim into the grade those rows earn. **Not one of the seven requested families is redistributable, so none is in this tree**, and every assertion in this repo is over the substitute's own `hmtx` with nothing to compare it against. The claim is the vendors'. What evidence there is covers one axis of one pair of rows: ADR-018 records Liberation Sans and Liberation Serif each stating `hhea` metrics summing to **2355/2048**, which is the sum **OPEN-2's finding (b)** read off Arial and Times New Roman themselves — a genuine external corroboration, but a **vertical** one. §3.1's rule turns on the **horizontal** advance per code point, which is what §4's MDW and every width FS-03 §2 derives from it are computed from, and no pair has an in-tree reading of that. What is at stake is bounded and worth stating: if the advances differ anywhere, §3.1's rule moves that row to `approximated` **by its own terms** — no new rule is needed, exactly as §3's two nearest-weight rows already demonstrate — and the harm W5001 names (column widths and line breaks drifting) is the harm it would then carry. FS-03 §2's MDW is the sharpest single case, because a ±1 px MDW shifts every column width and can move a page break (§4). | Measure it on a box that has the fonts — the oracle rig (FS-13), which has Excel and Office's fonts, and Windows for Arial/Times/Courier New/Georgia/Segoe UI. For each of the **seven** pairs, and for each style the row's substitute offers, read `head.unitsPerEm` and the `hmtx` advance of every code point the two faces' `cmap`s share, and compare `advance/upem` exactly; report **per code point**, not as one verdict, since §3.1's rule is about the geometry a workbook's own characters produce. Record under `docs/internal/oracle-probes/`. Nearest-weight rows (Arial Black, Segoe UI Semibold) are out of scope — §3 already grades them `approximated` and says why. If every shared code point agrees for a pair, cite the record from §3.1 for it; strike this row only when all seven are clean. If any disagrees, that row's status cell moves to `approximated` while its reason stays `metric-substitute` — which §3.1 forbids, so the row's **reason** is what moves, to `missing-default`, taking its warning to W5001 and its drift sentence with it; `MetricSubstitutionTableTests` follows the FS as it already does. |

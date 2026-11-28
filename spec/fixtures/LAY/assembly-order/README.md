@@ -209,18 +209,29 @@ golden when its child lands — which is the point at which the *slot* assertion
 Exit **1**, and two `info` warnings: the `W3017` above, and the one `W5002` every LAY fixture raises
 because each declares Calibri, which is not bundled and which FS-06 §3's table maps to the bundled
 Carlito. **Neither warning earns that 1 any more** — since 2026-11-27 (RE-1148) FS-09 §4 has a
-floor at `warn` and an `info` entry does not reach the verdict. What earns it is the
-`approximated` occurrences beside them, measured through the CLI on the same day:
-`F-TXT-metric-subst` and `F-TXT-resolution` for the substitution, and `F-LAY-spill` for this
-sheet's overflowing cells. The number did not move; what it is attributable to did.
+floor at `warn` and an `info` entry does not reach the verdict. What earns it is one `approximated`
+occurrence: **`F-LAY-spill`**, for this sheet's overflowing cells. The number did not move; what it
+is attributable to did.
 
-The `W5002` is now the **whole** of what that substitution contributes. FS-06 §3.1 grades a
+**And the substitution is no longer part of that attribution.** RE-1169's FS-06 §3.1 grades a
 `metric-substitute` row `rendered` — Carlito states Calibri's advances, so every column width, line
 break and page break on this page is the one Calibri would have produced and only the outlines are
-not Calibri's — so `F-TXT-metric-subst` and `F-TXT-resolution` no longer ride beside it as
-`approximated` occurrences, and a conversion report filters them out entirely (FS-09 §3). Worth
-stating here because this fixture's exit code is unchanged by that and the reason for it is not: the
-1 above is now carried by the two warnings alone.
+not Calibri's — so `F-TXT-metric-subst` and `F-TXT-resolution` are no longer `approximated` beside
+the `W5002`, and a conversion report filters them out entirely (FS-09 §3). The `W5002` is now the
+whole of what the substitution contributes, and it contributes nothing to the verdict. Measured
+through the CLI, Debug:
+
+```
+sheets convert spec/fixtures/LAY/assembly-order/input.xlsx
+  exit=1  status=warnings
+  warnings:  W9001/warn, W3017/info, W5002/info
+  features:  F-LAY-spill approximated count=1
+  fonts.substitutions[]: [Calibri -> Carlito, metric-substitute]
+```
+
+`F-LAY-spill` is what earns the 1. Reading that block against the two
+paragraphs above is the point of printing it: two warnings, one occurrence, and only one of the
+three reaches the verdict.
 
 No occurrence is recorded for layer 3 itself. The layer paints what FS-01 §6.5 resolved, and which
 `fills/fill` records are faithful and which are the M1 approximation is decided and recorded by the
