@@ -129,8 +129,10 @@ element from one that read the wrong one.
 
 **No Excel ground truth is claimed for the assertions and none is needed** for the rectangles above:
 §14 states the arithmetic outright and every assertion is that arithmetic applied to this package's
-own anchors. The two places the FS is silent are OPEN-49 and OPEN-50, and both are recorded as rows
-rather than asserted as Excel behaviour. What desktop Excel does with the bytes is recorded
+own anchors. The places the FS is silent that these rectangles turn on are OPEN-49 and OPEN-50, and
+both are recorded as rows rather than asserted as Excel behaviour. (§14's other two silences are
+recorded too and neither is reachable from this package: OPEN-51 because nothing here grows a row,
+and OPEN-52 because every column of this sheet has width and every row has height.) What desktop Excel does with the bytes is recorded
 separately in [`spec/excel-verdicts.json`](../../../excel-verdicts.json).
 
 ## Excel verdict
@@ -148,7 +150,8 @@ portrait, and is an assertion about FS-03 §6.3 rather than about Excel. **The o
 pending:** a printed-page baseline is FS-13 §2's pinned rig, and the probe above ran on a dev
 workstation, which FS-13 OPEN-2 already records is not a rig pin. When that export lands it states
 Excel's page count here, and it can only confirm or move §6.3 — the rectangles themselves come from
-§14's arithmetic over this package's own anchors, and the two silences are OPEN-49 and OPEN-50.
+§14's arithmetic over this package's own anchors, and the silences they turn on are OPEN-49 and
+OPEN-50.
 
 ## Assertions
 
