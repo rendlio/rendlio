@@ -281,7 +281,8 @@ public sealed record Sheet(
     IReadOnlyList<CfRuleExtension> ConditionalFormattingExtensions,  // §3's extLst half, unmerged
     IReadOnlyList<SparklineGroup> SparklineGroups,   // §3's OTHER extLst half — FS-04 §9.1's own ext
     PrintSettings? Print,                            // §4.10 — raw carrier; semantics in FS-03
-    SheetDetections Detections);       // comments, validations(count), tables, embedded, phonetic, background
+    SheetDetections Detections,        // comments, validations(count), tables, embedded, phonetic, background
+    IReadOnlyList<DrawingFrame> Drawings);  // §2.1's drawing part, anchors as written — FS-03 §14 resolves them
 
 public sealed record Row(
     int Index1, double? HeightPt, bool Hidden, bool CustomHeight,

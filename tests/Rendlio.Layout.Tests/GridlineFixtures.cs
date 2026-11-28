@@ -338,7 +338,8 @@ internal static class GridlineFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         A4Portrait(options),
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 
     /// <summary>A4 portrait with the Normal margins stated in full, no breaks.</summary>
     private static PrintSettings A4Portrait(PrintOptions? options) => new(

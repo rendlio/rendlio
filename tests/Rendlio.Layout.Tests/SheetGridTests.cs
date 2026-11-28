@@ -592,7 +592,8 @@ public sealed class SheetGridTests
                     ConditionalFormattingExtensions: [],
                     SparklineGroups: [],
                     Print: null,
-                    SheetDetections.None),
+                    SheetDetections.None,
+                    Drawings: []),
                 Range(columns: 1, rows: 1),
                 MdwCalibrationTests.Font(NormalFamily, "Carlito"),
                 NormalSizePt,
@@ -696,7 +697,8 @@ public sealed class SheetGridTests
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 
     /// <summary>A <c>sheetFormatPr</c> as the model carries it.</summary>
     /// <param name="defaultRowHeightPt"><c>@defaultRowHeight</c>.</param>

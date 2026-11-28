@@ -394,6 +394,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/drawing-extent/input.xlsx",
+      "sha256": "cd68ee91cc4e52d7cb79b44f5c819655c2164ea788258696ee49f8369ff9cbfa",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/drawing-extent/README.md — \"Excel verdict\" — one worksheet holding two cells, and a hand-authored package whose whole subject is xl/drawings/drawing1.xml: one xdr:twoCellAnchor, one xdr:oneCellAnchor and one xdr:absoluteAnchor — the three kinds FS-03 §14 names — plus a fourth twoCellAnchor carrying cNvPr/@hidden=\"1\", with both xdr:pic frames embedding the same 1 × 1 xl/media/image1.png through one r:embed. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the constructs the fixture is made of really load: three anchor kinds in one drawing part, a hidden frame, and two pictures sharing one media part are exactly the shape a repair would rewrite, and a repaired package would take FS-03 §4.2(e)'s whole subject with it. The rectangles the fixture asserts — C4:D5 with the seam at its fixed point, A2:M16 with §14 wired — come from §14 applied to this package's own anchors and to the grid the file states, not from Excel. The two places the sections are silent are FS-03 OPEN-49 (the boundary case) and OPEN-50 (cNvPr/@hidden), carried as Open-decisions rows rather than asserted as Excel behaviour, and no Excel page count is claimed anywhere in the directory: this row records a load observation, not an oracle export.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/fit-to-width/input.xlsx",
       "sha256": "0d1d0d49ce60e9c3fc5be71463b5fc874c4675d3294a27913ba2bc2ec8f20b6b",
       "verdict": "opens",

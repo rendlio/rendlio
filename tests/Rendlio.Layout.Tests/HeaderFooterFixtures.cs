@@ -350,7 +350,8 @@ internal static class HeaderFooterFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         print,
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 
     /// <summary>A sheet-scoped <c>_xlnm.Print_Area</c> over one rectangle, text and areas agreeing.</summary>
     private static DefinedName PrintArea(string sheet, int localSheetId, CellRange range) => new(

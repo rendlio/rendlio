@@ -33,7 +33,11 @@ public enum PartRole
     /// <summary>An external hyperlink target. Metadata only — Rendlio never dereferences it.</summary>
     Hyperlink,
 
-    /// <summary>A DrawingML part, recorded at M1 and handed to the drawings module at M1S.</summary>
+    /// <summary>
+    /// A spreadsheet DrawingML part. Streamed for its anchors (FS-03 §14) by
+    /// <see cref="DrawingReader"/> — the elements that place a frame on the grid and the two
+    /// relationships that reach a chart part and a picture's bytes, and nothing else of it.
+    /// </summary>
     Drawing,
 
     /// <summary>
@@ -119,11 +123,12 @@ public enum PartReadMode
     MetadataOnly,
 
     /// <summary>
-    /// Present in the graph by id with its bytes untouched. Drawings and media are recorded at
-    /// M1 and decoded at M1S — recording them now is what lets the later milestone attach
-    /// without re-walking the container. Charts left this mode with FS-05 §12, which opens the
-    /// part to attribute its constructs; the walk treats the two identically, because it skips
-    /// only <see cref="Detected"/>.
+    /// Present in the graph by id with its bytes untouched. Media are recorded at M1 and decoded
+    /// at M1S — recording them now is what lets the later milestone attach without re-walking the
+    /// container. Two roles have left this mode as their readers landed: charts with FS-05 §12,
+    /// which opens the part to attribute its constructs, and <see cref="PartRole.Drawing"/> with
+    /// FS-03 §14, which reads its anchors. The walk treats every mode here identically, because it
+    /// skips only <see cref="Detected"/>.
     /// </summary>
     Recorded,
 }

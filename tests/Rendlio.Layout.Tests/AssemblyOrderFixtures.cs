@@ -236,7 +236,8 @@ internal static class AssemblyOrderFixtures
             ConditionalFormattingExtensions: [],
             SparklineGroups: [],
             A4Portrait(),
-            SheetDetections.None),
+            SheetDetections.None,
+            Drawings: []),
     ];
 
     /// <summary>The committed <c>input.xlsx</c> bytes.</summary>

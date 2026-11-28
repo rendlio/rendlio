@@ -216,7 +216,7 @@ internal static class SheetGridBuilder
     /// <param name="normalFace">The Normal cell style's resolved font.</param>
     /// <param name="normalSizePt">The size the Normal font record states, in points.</param>
     /// <returns>The default row height in points; finite and never negative.</returns>
-    private static double DefaultRowHeightPt(
+    internal static double DefaultRowHeightPt(
         SheetFormat format,
         ResolvedFont normalFace,
         double normalSizePt) =>

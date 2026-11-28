@@ -57,7 +57,8 @@ internal static class CfSheet
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        Detections: SheetDetections.None);
+        Detections: SheetDetections.None,
+        Drawings: []);
 
     /// <summary>A sheet holding one number per given A1 reference.</summary>
     /// <param name="cells">A1 reference and value.</param>

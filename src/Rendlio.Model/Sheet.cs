@@ -201,6 +201,23 @@ public sealed record SheetDetections(
 /// sheet carries none of it. A raw carrier: every page-setup <em>semantic</em> is FS-03's.
 /// </param>
 /// <param name="Detections">What the sheet contains that is detected and not rendered.</param>
+/// <param name="Drawings">
+/// The anchored frames of the sheet's <c>xl/drawings/drawingN.xml</c> part, in document order —
+/// the order the file paints them in, and the order FS-03 §12's layer 7 will. Empty for a sheet
+/// that anchors no drawing and for one whose drawing part could not be read (W1005).
+/// <para>
+/// The <em>legacy</em> VML drawing a sheet may also carry (<c>legacyDrawing</c>: note shapes and
+/// form controls) is not here and is not a second list. It is already a flag —
+/// <see cref="SheetDetections.Comments"/> is set for a sheet with a <c>vmlDrawing</c> part, FS-01
+/// §4.9 — and VML is a different grammar with no <c>xdr:</c> anchor to read, so a frame of it
+/// could not be one of these.
+/// </para>
+/// </param>
+/// <remarks>
+/// <b>Appended, never inserted</b>, for the reason <see cref="SheetDetections"/>'s own remarks
+/// give: this is a positional record and a consumer compiles against the position. FS-01 §4.1's
+/// sketch lists the members in this order.
+/// </remarks>
 public sealed record Sheet(
     int Index,
     int? SheetId,
@@ -217,4 +234,5 @@ public sealed record Sheet(
     IReadOnlyList<CfRuleExtension> ConditionalFormattingExtensions,
     IReadOnlyList<SparklineGroup> SparklineGroups,
     PrintSettings? Print,
-    SheetDetections Detections);
+    SheetDetections Detections,
+    IReadOnlyList<DrawingFrame> Drawings);

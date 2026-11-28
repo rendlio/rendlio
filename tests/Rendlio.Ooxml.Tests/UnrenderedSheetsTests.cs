@@ -185,5 +185,6 @@ public sealed class UnrenderedSheetsTests
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 }

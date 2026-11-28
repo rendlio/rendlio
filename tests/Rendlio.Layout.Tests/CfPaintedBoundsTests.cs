@@ -281,6 +281,7 @@ public sealed class CfPaintedBoundsTests
                 [],
                 Styles,
                 new CfPaintedBounds(Evaluator(sheet)),
+                NoDrawingFacets.Instance,
                 LayoutReport.Builder())
             .Areas.ShouldHaveSingleItem()
             .ShouldBe(TestSheets.Range("A1", "D4"));

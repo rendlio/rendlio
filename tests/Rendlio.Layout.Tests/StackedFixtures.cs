@@ -404,7 +404,8 @@ internal static class StackedFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         A4Portrait(),
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 
     private static ColumnSpan Span(int min, int max, double widthChars) => new(
         min,

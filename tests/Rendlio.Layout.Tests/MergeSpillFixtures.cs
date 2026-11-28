@@ -444,7 +444,8 @@ internal static class MergeSpillFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         A4Portrait(gridlines),
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 
     private static ColumnSpan Span(int min, int max, double widthChars, bool hidden = false) => new(
         min,

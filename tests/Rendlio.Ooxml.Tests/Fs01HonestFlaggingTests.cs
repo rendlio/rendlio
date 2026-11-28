@@ -383,7 +383,8 @@ public sealed partial class Fs01HonestFlaggingTests
             [],
             [],
             null,
-            SheetDetections.None);
+            SheetDetections.None,
+            Drawings: []);
 
         UnrenderedSheets.Report([sheet], selected ? new HashSet<int> { 0 } : [], builder);
         return GraphRun.Seal(builder).Features;

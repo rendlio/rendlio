@@ -241,7 +241,7 @@ public sealed partial class Fs03WarningTableTests
 
         if (code is LayoutWarnings.InvalidPrintArea or LayoutWarnings.SheetHasNoPrintableContent)
         {
-            PrintRegions.For(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, builder);
+            PrintRegions.For(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, builder);
         }
         else
         {

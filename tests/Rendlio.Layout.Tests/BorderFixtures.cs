@@ -304,7 +304,8 @@ internal static class BorderFixtures
             ConditionalFormattingExtensions: [],
             SparklineGroups: [],
             A4Portrait(),
-            SheetDetections.None);
+            SheetDetections.None,
+            Drawings: []);
     }
 
     /// <summary>A4 portrait with the Normal margins stated in full, no options, no breaks.</summary>
