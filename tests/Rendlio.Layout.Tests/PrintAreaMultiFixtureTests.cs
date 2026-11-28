@@ -64,6 +64,7 @@ public sealed class PrintAreaMultiFixtureTests
             [],
             LayoutFixtures.Styles(),
             NoConditionalFormatFacets.Instance,
+            NoDrawingFacets.Instance,
             LayoutReport.Builder());
 
         trimmed.Source.ShouldBe(PrintRegionSource.UsedRange);
@@ -117,5 +118,6 @@ public sealed class PrintAreaMultiFixtureTests
         LayoutFixtures.DefinedNames(LayoutFixtures.PrintAreaMulti),
         LayoutFixtures.Styles(),
         NoConditionalFormatFacets.Instance,
+        NoDrawingFacets.Instance,
         report);
 }

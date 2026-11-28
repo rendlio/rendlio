@@ -44,7 +44,8 @@ internal static class TestSheets
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 
     /// <summary>A row that states no format of its own.</summary>
     /// <param name="index1">The row number, 1-based.</param>

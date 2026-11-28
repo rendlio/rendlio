@@ -401,7 +401,8 @@ public static class WorkbookReader
                 ConditionalFormattingExtensions: [],
                 SparklineGroups: [],
                 Print: null,
-                SheetDetections.None));
+                SheetDetections.None,
+                Drawings: []));
 
             // Keyed on the sheet's own workbook position, which is what Sheet.Index carries and
             // what a caller matches on — never a position in this list, which FS-01 OPEN-20's

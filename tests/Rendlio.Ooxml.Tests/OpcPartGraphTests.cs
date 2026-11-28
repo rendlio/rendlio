@@ -294,7 +294,7 @@ public sealed class OpcPartGraphTests
         Mode(full, PartRole.Theme).ShouldBe(PartReadMode.FullyParsed);
 
         // Drawings and media are recorded at M1 — present by id, bytes untouched.
-        Mode(full, PartRole.Drawing).ShouldBe(PartReadMode.Recorded);
+        Mode(full, PartRole.Drawing).ShouldBe(PartReadMode.Streamed);
         Mode(full, PartRole.Image).ShouldBe(PartReadMode.Recorded);
 
         // A chart part is not: §2.1's row moved to `streamed` with FS-05 §12, which opens it to

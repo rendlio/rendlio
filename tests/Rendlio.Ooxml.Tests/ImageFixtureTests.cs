@@ -108,13 +108,14 @@ public sealed class ImageFixtureTests
     public void The_sheet_reaches_its_drawing_and_the_drawing_its_media(string fixture)
     {
         // FS-01 §2.1 lists both the `drawing` and the `image` relationship types, so the walk
-        // follows the sheet to the drawing and the drawing to the media. Both are Recorded: their
-        // bytes are exposed by id and read by the M1S module, not here (PartRole's own words).
+        // follows the sheet to the drawing and the drawing to the media. The drawing is Streamed —
+        // DrawingReader takes FS-03 §14's anchors out of it — and the media are still Recorded:
+        // their bytes are exposed by id and decoded by the M1S codec, not here.
         OpcPartGraph graph = Graph(fixture).Graph.ShouldNotBeNull();
 
         GraphPart drawing = graph.OfRole(PartRole.Drawing).ToList().ShouldHaveSingleItem();
         drawing.Target.ShouldBe(ImageFixtures.DrawingPart);
-        drawing.ReadMode.ShouldBe(PartReadMode.Recorded);
+        drawing.ReadMode.ShouldBe(PartReadMode.Streamed);
         drawing.Source.ShouldBe(ImageFixtures.WorksheetPart);
         drawing.Part.ShouldNotBeNull();
 

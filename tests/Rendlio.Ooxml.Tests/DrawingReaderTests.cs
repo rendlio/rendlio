@@ -1,0 +1,405 @@
+using System.Text;
+using System.Xml;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// <see cref="DrawingReader"/> — one forward pass over <c>xl/drawings/drawingN.xml</c> for the
+/// anchors FS-03 §4.2(e) and §14 consume.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Through the hardened reader, and through the §2.3 filter.</b> Both are what the stage really
+/// sees, so a row measured here is measured through FS-12 §4's settings (DTD prohibited, no
+/// resolver, depth and length capped) and through the Markup Compatibility decorator. A bare
+/// <see cref="XmlReader"/> would let these rows pass markup the engine would have refused.
+/// </para>
+/// <para>
+/// <b>What the rows are for.</b> The end-to-end claim is <c>LAY/drawing-extent</c>'s; these are the
+/// shapes a fixture cannot carry without becoming a second fixture — a group, an anchor whose
+/// content element is one this pass does not know, a coordinate outside its lexical space, an
+/// <c>mc:AlternateContent</c> branch, a picture that links rather than embeds.
+/// </para>
+/// </remarks>
+public sealed class DrawingReaderTests
+{
+    private const string Xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    private const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private const string Mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private const string Chart = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private const string Diagram = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+
+    /// <summary>A part with no anchors yields no frames, and says nothing about it.</summary>
+    [Fact]
+    public void An_empty_drawing_yields_no_frames()
+    {
+        ReadResult read = Read(Root(string.Empty));
+
+        read.Frames.ShouldBeEmpty();
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The three anchor elements, their corners, and the 0-based → 1-based conversion.
+    /// </summary>
+    /// <remarks>
+    /// The indices chosen are all non-zero and all different, so a reader that swapped the column
+    /// and the row, or that forgot the <c>+ 1</c> on one axis only, cannot pass.
+    /// </remarks>
+    [Fact]
+    public void The_three_anchor_kinds_are_read_with_their_own_elements()
+    {
+        ReadResult read = Read(Root(
+            Anchor("twoCellAnchor", From(2, 100, 5, 200) + To(7, 300, 11, 400) + Shape("Two")) +
+            Anchor("oneCellAnchor", From(3, 0, 4, 0) + Ext(9_000, 8_000) + Shape("One")) +
+            Anchor("absoluteAnchor", Pos(1_000, 2_000) + Ext(3_000, 4_000) + Shape("Abs"))));
+
+        read.Frames.Count.ShouldBe(3);
+
+        DrawingAnchor two = read.Frames[0].Anchor;
+        two.Kind.ShouldBe(DrawingAnchorKind.TwoCell);
+        two.From.ShouldBe(new DrawingAnchorCell(Col1: 3, ColOffsetEmu: 100, Row1: 6, RowOffsetEmu: 200));
+        two.To.ShouldBe(new DrawingAnchorCell(Col1: 8, ColOffsetEmu: 300, Row1: 12, RowOffsetEmu: 400));
+        two.Position.ShouldBeNull();
+        two.Extent.ShouldBeNull();
+
+        DrawingAnchor one = read.Frames[1].Anchor;
+        one.Kind.ShouldBe(DrawingAnchorKind.OneCell);
+        one.From.ShouldBe(new DrawingAnchorCell(Col1: 4, ColOffsetEmu: 0, Row1: 5, RowOffsetEmu: 0));
+        one.To.ShouldBeNull();
+        one.Extent.ShouldBe(new EmuVector(9_000, 8_000));
+
+        DrawingAnchor absolute = read.Frames[2].Anchor;
+        absolute.Kind.ShouldBe(DrawingAnchorKind.Absolute);
+        absolute.From.ShouldBeNull();
+        absolute.Position.ShouldBe(new EmuVector(1_000, 2_000));
+        absolute.Extent.ShouldBe(new EmuVector(3_000, 4_000));
+
+        read.Frames.Select(static frame => frame.Name).ShouldBe(["Two", "One", "Abs"]);
+    }
+
+    /// <summary>Every content element §20.5.2 admits, mapped to its kind.</summary>
+    [Theory]
+    [InlineData("sp", DrawingFrameKind.Shape)]
+    [InlineData("pic", DrawingFrameKind.Picture)]
+    [InlineData("cxnSp", DrawingFrameKind.Connector)]
+    [InlineData("grpSp", DrawingFrameKind.GroupShape)]
+    [InlineData("graphicFrame", DrawingFrameKind.GraphicFrame)]
+    [InlineData("contentPart", DrawingFrameKind.ContentPart)]
+    public void Each_content_element_names_its_kind(string element, DrawingFrameKind kind) =>
+        Read(Root(Anchor("oneCellAnchor", From(0, 0, 0, 0) + Ext(1, 1) + $"<xdr:{element}/>")))
+            .Frames.ShouldHaveSingleItem()
+            .Kind.ShouldBe(kind);
+
+    /// <summary>
+    /// An anchor whose content element is none of the six — including one with no content child at
+    /// all — is still a frame, and still occupies its rectangle.
+    /// </summary>
+    /// <remarks>
+    /// Dropping it would make "the file anchors something here" unanswerable, and §4.2(e) asks
+    /// about a rectangle rather than about what is drawn in it.
+    /// </remarks>
+    [Fact]
+    public void An_anchor_with_no_content_element_is_still_a_frame()
+    {
+        DrawingFrame frame = Read(Root(Anchor("oneCellAnchor", From(1, 0, 1, 0) + Ext(5, 5))))
+            .Frames.ShouldHaveSingleItem();
+
+        frame.Kind.ShouldBe(DrawingFrameKind.Unknown);
+        frame.Anchor.Extent.ShouldBe(new EmuVector(5, 5));
+        frame.Name.ShouldBeNull();
+        frame.Hidden.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// A group is <b>one</b> frame, and takes the group's own name rather than a member's.
+    /// </summary>
+    /// <remarks>
+    /// The group here holds two pictures, each with its own <c>cNvPr</c> and its own <c>a:blip</c>.
+    /// A reader that walked the anchor's subtree looking for content elements would report three
+    /// frames on one anchor; one that took the last <c>cNvPr</c> would name the frame after the
+    /// second member. Both are ruled out here and by nothing in the fixture.
+    /// </remarks>
+    [Fact]
+    public void A_group_shape_is_one_frame_named_for_the_group()
+    {
+        string members =
+            $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="3" name="Member A"/></xdr:nvPicPr>"""
+            + $"""<xdr:blipFill><a:blip r:embed="rIdA"/></xdr:blipFill></xdr:pic>"""
+            + $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="4" name="Member B"/></xdr:nvPicPr>"""
+            + $"""<xdr:blipFill><a:blip r:embed="rIdB"/></xdr:blipFill></xdr:pic>""";
+
+        DrawingFrame frame = Read(Root(Anchor(
+                "twoCellAnchor",
+                From(0, 0, 0, 0) + To(4, 0, 4, 0)
+                + $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="Group 1"/></xdr:nvGrpSpPr>{members}</xdr:grpSp>""")))
+            .Frames.ShouldHaveSingleItem();
+
+        frame.Kind.ShouldBe(DrawingFrameKind.GroupShape);
+        frame.Name.ShouldBe("Group 1");
+
+        // A group is not a picture, so its members' blips are not the group's bytes either.
+        frame.ImagePartName.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// <c>cNvPr/@hidden</c>, in both of <c>xsd:boolean</c>'s spellings and absent.
+    /// </summary>
+    [Theory]
+    [InlineData("""<xdr:cNvPr id="2" name="F" hidden="1"/>""", true)]
+    [InlineData("""<xdr:cNvPr id="2" name="F" hidden="true"/>""", true)]
+    [InlineData("""<xdr:cNvPr id="2" name="F" hidden="0"/>""", false)]
+    [InlineData("""<xdr:cNvPr id="2" name="F"/>""", false)]
+    public void The_hidden_flag_is_read_off_the_frames_own_non_visual_properties(
+        string properties,
+        bool hidden) =>
+        Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1) + $"<xdr:sp><xdr:nvSpPr>{properties}</xdr:nvSpPr></xdr:sp>")))
+            .Frames.ShouldHaveSingleItem()
+            .Hidden.ShouldBe(hidden);
+
+    /// <summary>
+    /// A picture's <c>a:blip/@r:embed</c> is resolved through the resolver; a linked picture
+    /// (<c>@r:link</c>, no <c>@r:embed</c>) and a dangling id resolve to nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("""<a:blip r:embed="rId1"/>""", "xl/media/image1.png")]
+    [InlineData("""<a:blip r:embed="rIdMissing"/>""", null)]
+    [InlineData("""<a:blip r:link="rId1"/>""", null)]
+    [InlineData("", null)]
+    public void A_pictures_bytes_come_from_its_embed_relationship(string blip, string? expected) =>
+        Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1)
+                + $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P"/></xdr:nvPicPr><xdr:blipFill>{blip}</xdr:blipFill></xdr:pic>""")))
+            .Frames.ShouldHaveSingleItem()
+            .ImagePartName.ShouldBe(expected);
+
+    /// <summary>
+    /// A graphic frame's <c>a:graphicData/@uri</c> decides what it holds, and only a chart's
+    /// relationship is followed.
+    /// </summary>
+    /// <remarks>
+    /// The SmartArt row carries an <c>r:id</c> too, and it must not become a chart part name: the
+    /// <c>@uri</c> is the discriminator and the relationship is read only after it has answered.
+    /// </remarks>
+    [Theory]
+    [InlineData(Chart, GraphicFrameContent.Chart, "xl/charts/chart1.xml")]
+    [InlineData(Diagram, GraphicFrameContent.SmartArt, null)]
+    [InlineData("http://example.invalid/table", GraphicFrameContent.Other, null)]
+    public void A_graphic_frames_uri_decides_what_it_holds(
+        string uri,
+        GraphicFrameContent content,
+        string? chartPart)
+    {
+        DrawingFrame frame = Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1)
+                + """<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="G"/></xdr:nvGraphicFramePr>"""
+                + $"""<a:graphic><a:graphicData uri="{uri}"><c:chart xmlns:c="{Chart}" r:id="rId2"/></a:graphicData></a:graphic></xdr:graphicFrame>""")))
+            .Frames.ShouldHaveSingleItem();
+
+        frame.Kind.ShouldBe(DrawingFrameKind.GraphicFrame);
+        frame.Graphic.ShouldBe(content);
+        frame.ChartPartName.ShouldBe(chartPart);
+    }
+
+    /// <summary>
+    /// The <c>a:ext</c> a shape's own <c>a:xfrm</c> carries is not the anchor's <c>xdr:ext</c>,
+    /// and neither is a nested one.
+    /// </summary>
+    /// <remarks>
+    /// This is the mistake a name-only dispatch makes: <c>ext</c>, <c>off</c>, <c>col</c> and
+    /// <c>row</c> all exist in the DrawingML namespace too, and a shape transform is present in
+    /// every real drawing. The anchor below states <b>no</b> <c>xdr:ext</c> at all, so a reader
+    /// that read the <c>a:ext</c> would produce a rectangle instead of none.
+    /// </remarks>
+    [Fact]
+    public void A_shapes_own_transform_is_not_the_anchors_extent()
+    {
+        DrawingFrame frame = Read(Root(Anchor(
+                "oneCellAnchor",
+                From(1, 0, 1, 0)
+                + """<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/></xdr:nvSpPr>"""
+                + """<xdr:spPr><a:xfrm><a:off x="111111" y="222222"/><a:ext cx="333333" cy="444444"/></a:xfrm>"""
+                + """<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>""")))
+            .Frames.ShouldHaveSingleItem();
+
+        frame.Anchor.Extent.ShouldBeNull();
+        frame.Anchor.Position.ShouldBeNull();
+        frame.Anchor.From.ShouldBe(new DrawingAnchorCell(Col1: 2, ColOffsetEmu: 0, Row1: 2, RowOffsetEmu: 0));
+    }
+
+    /// <summary>
+    /// A coordinate outside its lexical space is W2010 and the schema default, not a dropped frame.
+    /// </summary>
+    /// <remarks>
+    /// Three of them in one anchor, each a different shape of wrong: a <c>col</c> that is not a
+    /// number, a <c>colOff</c> past <see cref="long"/>, and a <c>cx</c> with a sign the type does
+    /// not admit. The frame survives all three with the rest of its anchor intact, which is what
+    /// "default used" means here.
+    /// </remarks>
+    [Fact]
+    public void A_coordinate_outside_its_lexical_space_is_reported_and_defaulted()
+    {
+        ReadResult read = Read(Root(Anchor(
+            "oneCellAnchor",
+            """<xdr:from><xdr:col>two</xdr:col><xdr:colOff>99999999999999999999</xdr:colOff>"""
+            + """<xdr:row>6</xdr:row><xdr:rowOff>50</xdr:rowOff></xdr:from>"""
+            + """<xdr:ext cx="1 000" cy="7000"/><xdr:sp/>""")));
+
+        DrawingFrame frame = read.Frames.ShouldHaveSingleItem();
+        frame.Anchor.From.ShouldBe(new DrawingAnchorCell(Col1: 1, ColOffsetEmu: 0, Row1: 7, RowOffsetEmu: 50));
+        frame.Anchor.Extent.ShouldBe(new EmuVector(0, 7_000));
+
+        read.Warnings.Count(static warning =>
+            string.Equals(warning.Code, ParseWarnings.UnknownEnumValue, StringComparison.Ordinal))
+            .ShouldBe(3);
+    }
+
+    /// <summary>
+    /// A negative <c>xdr:colOff</c> is inside <c>ST_Coordinate</c>'s lexical space and is carried
+    /// as written, unreported.
+    /// </summary>
+    [Fact]
+    public void A_negative_offset_is_carried_rather_than_refused()
+    {
+        ReadResult read = Read(Root(Anchor(
+            "oneCellAnchor",
+            From(2, -9_525, 2, -19_050) + Ext(1, 1) + "<xdr:sp/>")));
+
+        read.Frames.ShouldHaveSingleItem()
+            .Anchor.From.ShouldBe(new DrawingAnchorCell(Col1: 3, ColOffsetEmu: -9_525, Row1: 3, RowOffsetEmu: -19_050));
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// FS-01 §2.3's filter reaches this part too: an <c>mc:AlternateContent</c> whose
+    /// <c>mc:Choice</c> requires a namespace outside §2.3's set falls to the <c>mc:Fallback</c>.
+    /// </summary>
+    /// <remarks>
+    /// The two branches anchor the frame in different columns, so which one was taken is visible in
+    /// the answer rather than only in the frame count.
+    /// </remarks>
+    [Fact]
+    public void Markup_compatibility_is_resolved_before_this_pass_sees_the_part()
+    {
+        ReadResult read = Read(
+            $"""<xdr:wsDr xmlns:xdr="{Xdr}" xmlns:a="{A}" xmlns:r="{R}" xmlns:mc="{Mc}" xmlns:x="http://example.invalid/future">"""
+            + """<mc:AlternateContent><mc:Choice Requires="x">"""
+            + Anchor("oneCellAnchor", From(20, 0, 20, 0) + Ext(1, 1) + Shape("Choice"))
+            + """</mc:Choice><mc:Fallback>"""
+            + Anchor("oneCellAnchor", From(3, 0, 3, 0) + Ext(1, 1) + Shape("Fallback"))
+            + """</mc:Fallback></mc:AlternateContent></xdr:wsDr>""");
+
+        DrawingFrame frame = read.Frames.ShouldHaveSingleItem();
+        frame.Name.ShouldBe("Fallback");
+        frame.Anchor.From!.Value.Col1.ShouldBe(4);
+    }
+
+    /// <summary>
+    /// Elements this pass does not know are consumed whole rather than stepped into — an anchor
+    /// nested inside one is not read as a frame.
+    /// </summary>
+    /// <remarks>
+    /// The wrapper is in a namespace §2.3 says to ignore, and it holds an anchor that would move
+    /// the answer if it were read. The sibling anchor outside it is what proves the pass did not
+    /// simply stop.
+    /// </remarks>
+    [Fact]
+    public void An_anchor_inside_markup_this_pass_does_not_read_is_not_a_frame()
+    {
+        ReadResult read = Read(
+            $"""<xdr:wsDr xmlns:xdr="{Xdr}" xmlns:a="{A}" xmlns:r="{R}" xmlns:z="http://example.invalid/ext">"""
+            + "<z:wrapper>"
+            + Anchor("oneCellAnchor", From(30, 0, 30, 0) + Ext(1, 1) + Shape("Buried"))
+            + "</z:wrapper>"
+            + Anchor("oneCellAnchor", From(1, 0, 1, 0) + Ext(1, 1) + Shape("Real"))
+            + "</xdr:wsDr>");
+
+        read.Frames.ShouldHaveSingleItem().Name.ShouldBe("Real");
+    }
+
+    /// <summary>Document order is the output order.</summary>
+    [Fact]
+    public void The_frames_come_out_in_the_order_the_part_writes_them()
+    {
+        ReadResult read = Read(Root(string.Concat(
+            Enumerable.Range(0, 5).Select(index =>
+                Anchor("oneCellAnchor", From(index, 0, index, 0) + Ext(1, 1) + Shape($"F{index}"))))));
+
+        read.Frames.Select(static frame => frame.Name).ShouldBe(["F0", "F1", "F2", "F3", "F4"]);
+        read.Frames.Select(static frame => frame.Anchor.From!.Value.Col1).ShouldBe([1, 2, 3, 4, 5]);
+    }
+
+    /// <summary>Every argument is guarded, and a sheet with no drawing relationship reads nothing.</summary>
+    [Fact]
+    public void Every_argument_is_guarded()
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        ReportBuilder report = Builder();
+        using var reader = XmlReader.Create(new MemoryStream(Encoding.UTF8.GetBytes(Root(string.Empty))));
+
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(null!, report, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, null!, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, null!, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, governor, null!));
+    }
+
+    private static string? Resolve(string relationshipId) => relationshipId switch
+    {
+        "rId1" => "xl/media/image1.png",
+        "rId2" => "xl/charts/chart1.xml",
+        _ => null,
+    };
+
+    private static ReportBuilder Builder() => new(ParseWarnings.Messages);
+
+    private static string Root(string body) =>
+        $"""<xdr:wsDr xmlns:xdr="{Xdr}" xmlns:a="{A}" xmlns:r="{R}">{body}</xdr:wsDr>""";
+
+    private static string Anchor(string element, string body) =>
+        $"<xdr:{element}>{body}<xdr:clientData/></xdr:{element}>";
+
+    private static string From(int column0, long columnOffset, int row0, long rowOffset) =>
+        Corner("from", column0, columnOffset, row0, rowOffset);
+
+    private static string To(int column0, long columnOffset, int row0, long rowOffset) =>
+        Corner("to", column0, columnOffset, row0, rowOffset);
+
+    private static string Corner(string element, int column0, long columnOffset, int row0, long rowOffset) =>
+        $"<xdr:{element}><xdr:col>{column0}</xdr:col><xdr:colOff>{columnOffset}</xdr:colOff>"
+        + $"<xdr:row>{row0}</xdr:row><xdr:rowOff>{rowOffset}</xdr:rowOff></xdr:{element}>";
+
+    private static string Ext(long cx, long cy) => $"""<xdr:ext cx="{cx}" cy="{cy}"/>""";
+
+    private static string Pos(long x, long y) => $"""<xdr:pos x="{x}" y="{y}"/>""";
+
+    private static string Shape(string name) =>
+        $"""<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="{name}"/><xdr:cNvSpPr/></xdr:nvSpPr></xdr:sp>""";
+
+    /// <summary>
+    /// Reads one part's markup through the hardened reader and the §2.3 filter — the two the stage
+    /// really applies.
+    /// </summary>
+    private static ReadResult Read(string body)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(body));
+
+        ReportBuilder report = Builder();
+        using XmlReader hardened = GuardedXml.CreateReader(bytes, governor, "xl/drawings/drawing1.xml");
+        using XmlReader reader = AlternateContent.CreateReader(hardened, report, "xl/drawings/drawing1.xml");
+
+        IReadOnlyList<DrawingFrame> frames = DrawingReader.Parse(reader, report, governor, Resolve);
+        return new ReadResult(frames, GraphRun.Seal(report).Warnings);
+    }
+
+    private sealed record ReadResult(
+        IReadOnlyList<DrawingFrame> Frames,
+        IReadOnlyList<ReportWarning> Warnings);
+}

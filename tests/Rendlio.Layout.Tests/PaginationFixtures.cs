@@ -456,7 +456,8 @@ internal static class PaginationFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         print,
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 
     private static ColumnSpan Span(int min, int max, double widthChars, bool hidden = false) => new(
         min,

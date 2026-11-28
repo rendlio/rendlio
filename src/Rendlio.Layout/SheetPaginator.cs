@@ -219,7 +219,20 @@ internal static class SheetPaginator
         }
 
         ResolvedPageSetup setup = PageSetupResolver.Resolve(sheet, report);
-        SheetPrintRegions regions = PrintRegions.For(sheet, definedNames, styles, facets, report, printRanges);
+        SheetPrintRegions regions = PrintRegions.For(
+            sheet,
+            definedNames,
+            styles,
+            facets,
+
+            // §4.2(e). Constructed unconditionally and cheap to construct: it measures nothing and
+            // builds no metrics for a sheet that anchors no frame (DrawingAnchorBounds' own
+            // remarks). The Normal face it closes over is the same one §2.1's MDW is taken from
+            // below, which is what makes the rectangle a frame covers agree with the columns the
+            // grid will then be built from.
+            new DrawingAnchorBounds(normalFace, normalSizePt),
+            report,
+            printRanges);
         if (!regions.Printed)
         {
             return new SheetPages(sheet, setup, regions, PrintTitles.None, []);

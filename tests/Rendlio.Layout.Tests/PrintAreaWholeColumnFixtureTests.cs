@@ -124,6 +124,7 @@ public sealed class PrintAreaWholeColumnFixtureTests
                 [],
                 LayoutFixtures.Styles(),
                 NoConditionalFormatFacets.Instance,
+                NoDrawingFacets.Instance,
                 LayoutReport.Builder());
 
             trimmed.Source.ShouldBe(PrintRegionSource.UsedRange);
@@ -223,5 +224,6 @@ public sealed class PrintAreaWholeColumnFixtureTests
         LayoutFixtures.DefinedNames(Fixture),
         LayoutFixtures.Styles(),
         NoConditionalFormatFacets.Instance,
+        NoDrawingFacets.Instance,
         report);
 }

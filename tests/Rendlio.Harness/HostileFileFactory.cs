@@ -773,9 +773,10 @@ internal static class HostileFileFactory
         // These seventeen parts are content-type declared but NOT related, and unlike the other
         // three bombs that is not an oversight to fix: it cannot be fixed at this milestone. The
         // run-wide cap needs more than 2 GB moved through one run, and the M1 part graph only
-        // ever inflates the workbook, its worksheets, the shared strings, the styles and the
-        // theme — media and drawing parts are PartReadMode.Recorded, bytes untouched (FS-01
-        // §2.1). Seventeen 128 MiB worksheets would reach the number, but the walk parses each
+        // ever inflates the workbook, its worksheets, the shared strings, the styles, the theme
+        // and — since FS-03 §14 landed — the drawings; media parts are PartReadMode.Recorded,
+        // bytes untouched (FS-01 §2.1). Seventeen 128 MiB worksheets would reach the number, but
+        // the walk parses each
         // one it finishes, so the first would be refused as malformed XML long before the
         // counter mattered. So W8003 is reachable through the read-every-part rig and not
         // through the assembled pipeline, which FS-12 §3.1 states and OPEN-15 owns.

@@ -962,13 +962,13 @@ public sealed class WorkbookProbeReaderTests
 
         // Re-counted 2026-11-27: RE-1149 added three TXT fixtures, all hand-authored, RE-1148
         // one authored package under PARSE/plain-excel-exit-0, RE-1151 four generator-authored
-        // sparkline workbooks under CF/ and RE-1152 four generator-authored sheet-export
-        // workbooks under LAY/ — so the two totals moved by twelve each, and the Excel-save
-        // count, the only one the OPEN-26 argument rests on, did not move at all. That is the
-        // shape a refresh of this census should have, and it is why the three cardinals are
-        // asserted separately rather than as one tuple.
-        census.Workbooks.ShouldBe(203, RefreshTheProse);
-        census.Packages.ShouldBe(195, RefreshTheProse);
+        // sparkline workbooks under CF/, RE-1152 four generator-authored sheet-export workbooks
+        // under LAY/ and RE-1147 one under LAY/drawing-extent — so the two totals moved by
+        // thirteen each, and the Excel-save count, the only one the OPEN-26 argument rests on,
+        // did not move at all. That is the shape a refresh of this census should have, and it
+        // is why the three cardinals are asserted separately rather than as one tuple.
+        census.Workbooks.ShouldBe(204, RefreshTheProse);
+        census.Packages.ShouldBe(196, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(8, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
@@ -1010,7 +1010,7 @@ public sealed class WorkbookProbeReaderTests
         // count, and what this claims is that no drawing part carries one at all.
         FixtureCensus census = Census.Value;
 
-        census.DrawingParts.ShouldBe(7, RefreshTheProse);
+        census.DrawingParts.ShouldBe(8, RefreshTheProse);
         census.WrappedDrawingParts.ShouldBeEmpty(RefreshTheProse);
     }
 

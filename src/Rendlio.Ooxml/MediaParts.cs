@@ -65,8 +65,10 @@ public enum MediaFormat
 /// different sentence and there is nothing to collapse. A part two drawings embed is still one
 /// picture and is reported once.</para>
 /// <para><b>Locations name the OPC part.</b> FS-09 §2's model is <c>(sheet, ref, objectId)</c> and
-/// a media part belongs to no cell; which sheet anchors it is not knowable without opening the
-/// drawing, which §2.1 leaves to the M1S module. So <c>objectId</c> carries the part name — the
+/// a media part belongs to no cell; which sheet anchors it is knowable only from the drawing's own
+/// anchors, and this stage is handed a part graph rather than a model — <see cref="DrawingReader"/>
+/// resolves the same <c>r:embed</c> onto the sheet that carries it, and does so a stage later, after
+/// the worksheet the drawing hangs off has been read. So <c>objectId</c> carries the part name — the
 /// reading FS-01 <b>OPEN-12</b> records for W1008 and the one <see cref="DetectOnlyParts"/> already
 /// takes.</para>
 /// </remarks>

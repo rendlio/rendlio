@@ -68,6 +68,36 @@ internal static class LayoutFixtures
     /// </summary>
     internal const string PrintAreaWholeColumn = "LAY/print-area-whole-column";
 
+    /// <summary>
+    /// FS-03 §4.2(e) and §14 — the clause neither sibling can state: a sheet whose trimmed
+    /// rectangle is decided entirely by <c>xl/drawings/drawing1.xml</c>, because the only cells
+    /// (a)–(d) count sit well inside it.
+    /// </summary>
+    internal const string DrawingExtent = "LAY/drawing-extent";
+
+    /// <summary>The one sheet of <see cref="DrawingExtent"/>.</summary>
+    internal const string DrawingSheetName = "Frames";
+
+    /// <summary>
+    /// <see cref="DrawingExtent"/>'s stated column width, in <c>@width</c>'s character units.
+    /// </summary>
+    /// <remarks>
+    /// The same number <c>LAY/col-width-mdw</c> pins: with the Normal face's MDW at 7 px, FS-03
+    /// §2.2 takes it to 75 px and then to <b>56.25 pt exactly</b>. Stated on every column the
+    /// fixture's anchors reach so that §14's arithmetic is exact rather than a font measurement —
+    /// an <c>xdr:ext</c> is an absolute size and the columns it covers depend on their widths.
+    /// </remarks>
+    internal const double DrawingColumnWidthChars = 10.7109375;
+
+    /// <summary>Every column of <see cref="DrawingExtent"/> is this wide, in points.</summary>
+    internal const double DrawingColumnWidthPt = 56.25;
+
+    /// <summary>
+    /// <see cref="DrawingExtent"/>'s <c>sheetFormatPr/@defaultRowHeight</c>, in points — a stated
+    /// number, so no row of the sheet is a font measurement either (FS-03 §3.1).
+    /// </summary>
+    internal const double DrawingRowHeightPt = 20.0;
+
     /// <summary>The one sheet of <see cref="PrintAreaMulti"/>.</summary>
     internal const string PrintAreaSheetName = "Areas";
 
@@ -167,6 +197,43 @@ internal static class LayoutFixtures
 
     private const string StylesType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
+
+    private const string DrawingType = "application/vnd.openxmlformats-officedocument.drawing+xml";
+
+    private const string SpreadsheetDrawing =
+        "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+
+    private const string DrawingMl = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    /// <summary>The OPC part name of <see cref="DrawingExtent"/>'s one drawing.</summary>
+    internal const string DrawingPart = "xl/drawings/drawing1.xml";
+
+    /// <summary>The OPC part name the two <c>xdr:pic</c> frames embed.</summary>
+    /// <remarks>
+    /// The 1x1 truecolor PNG <c>Rendlio.Ir.Tests.IrFixtures</c> already uses, transcribed rather
+    /// than referenced: this assembly does not reference that one, and the bytes are 69 of them.
+    /// Both pictures embed the <b>same</b> part, which is the case FS-01 §2.1's media pass is
+    /// written for ("a part two drawings embed is still one picture").
+    /// </remarks>
+    internal const string DrawingImagePart = "xl/media/image1.png";
+
+    /// <summary>
+    /// The <c>xdr:spPr</c> every frame of <see cref="DrawingExtent"/> carries.
+    /// </summary>
+    /// <remarks>
+    /// Its <c>a:xfrm</c> is deliberately a <b>placeholder</b> — one 9 525-EMU pixel at the origin —
+    /// and deliberately disagrees with the anchor above it. FS-03 §14 resolves an anchor and never
+    /// a shape transform, and a fixture whose <c>a:xfrm</c> happened to match its anchor could not
+    /// tell a reader that read the right element from one that read the wrong one. Excel recomputes
+    /// this element from the anchor on open, which is why a producer's own copy is not authoritative
+    /// either.
+    /// </remarks>
+    private const string PlaceholderShapeProperties =
+        """<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9525" cy="9525"/></a:xfrm>"""
+        + """<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>""";
+
+    private const string OnePixelPngBase64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNoaGgAAAMEAYF1LgG8AAAAAElFTkSuQmCC";
 
     /// <summary>
     /// The workbook's <c>fonts</c>: the record the model carries, beside the markup that spells it.
@@ -326,7 +393,7 @@ internal static class LayoutFixtures
 
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
     internal static IReadOnlyList<string> All =>
-        [PrintAreaMulti, PrintAreaWholeColumn, UsedRangeCf, UsedRangeTrim];
+        [DrawingExtent, PrintAreaMulti, PrintAreaWholeColumn, UsedRangeCf, UsedRangeTrim];
 
     /// <summary>
     /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>C4:G10</c>.
@@ -410,6 +477,31 @@ internal static class LayoutFixtures
     internal static CellRange UsedRangeCfExpected { get; } =
         new(new CellRef(Row1: 2, Col1: 2), new CellRef(Row1: 6, Col1: 5));
 
+    /// <summary>
+    /// §4.2's answer for <see cref="DrawingExtent"/> with clause (e) left at
+    /// <see cref="NoDrawingFacets"/>: <c>C4:D5</c>, the data block and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// The <b>control</b> arm of the fixture's A/B. The sheet states exactly two cells with a
+    /// value and no cell-level <c>@s</c> anywhere, no merge and no conditional formatting, so
+    /// (a)–(d) can say nothing else whatever order they are asked in.
+    /// </remarks>
+    internal static CellRange DrawingExtentWithoutFacets { get; } =
+        new(new CellRef(Row1: 4, Col1: 3), new CellRef(Row1: 5, Col1: 4));
+
+    /// <summary>
+    /// §4.2's answer for <see cref="DrawingExtent"/> with clause (e) answered by
+    /// <see cref="DrawingAnchorBounds"/>: <c>A2:M16</c>.
+    /// </summary>
+    /// <remarks>
+    /// All four edges are a frame's, and a different frame owns each side of the sheet: the
+    /// one-cell anchor owns row 2, the two-cell anchor owns column M, and the absolute anchor owns
+    /// column A and row 16. The data block sits strictly inside, so no edge of this rectangle can
+    /// be produced by (a).
+    /// </remarks>
+    internal static CellRange DrawingExtentExpected { get; } =
+        new(new CellRef(Row1: 2, Col1: 1), new CellRef(Row1: 16, Col1: 13));
+
     /// <summary>The sheet a fixture declares.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The sheet, as FS-01 would build it from this fixture's <c>input.xlsx</c>.</returns>
@@ -427,6 +519,7 @@ internal static class LayoutFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static IReadOnlyList<Sheet> Worksheets(string fixture) => fixture switch
     {
+        DrawingExtent => [DrawingWorksheet()],
         PrintAreaMulti => [PrintAreaWorksheet()],
         PrintAreaWholeColumn => [WholeColumnWorksheet(), WholeRowWorksheet()],
         UsedRangeTrim => [UsedRangeWorksheet()],
@@ -451,6 +544,7 @@ internal static class LayoutFixtures
                     new NameArea(PrintAreaSheetName, NameAreaKind.Rectangle, PrintAreaMultiExpected[1]),
                 ]),
         ],
+        DrawingExtent => [],
         PrintAreaWholeColumn =>
         [
             // Each sheet carries its own name, scoped by @localSheetId — which is also what makes
@@ -495,7 +589,7 @@ internal static class LayoutFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static StyleTable Styles(string fixture) => fixture switch
     {
-        PrintAreaMulti or PrintAreaWholeColumn or UsedRangeTrim => Styles(),
+        DrawingExtent or PrintAreaMulti or PrintAreaWholeColumn or UsedRangeTrim => Styles(),
         UsedRangeCf => Table([.. Dxfs.Select(static entry => entry.Record)]),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
@@ -507,9 +601,10 @@ internal static class LayoutFixtures
     internal static byte[] Workbook(string fixture)
     {
         IReadOnlyList<Sheet> sheets = Worksheets(fixture);
+        bool drawings = sheets[0].Drawings.Count > 0;
         List<ZipEntrySpec> entries =
         [
-            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets.Count)),
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets.Count, drawings)),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheets, DefinedNames(fixture))),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(sheets.Count)),
@@ -520,6 +615,20 @@ internal static class LayoutFixtures
             entries.Add(ZipEntrySpec.Text(
                 string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{at + 1}.xml"),
                 WorksheetPart(sheets[at])));
+        }
+
+        // The drawing half, written only for the sheet that declares a frame: four parts, in the
+        // order a producer writes them — the sheet's own relationships, the drawing, the drawing's
+        // relationships, and the bytes the two pictures embed. The part names this generator writes
+        // are the first sheet's, because LAY/drawing-extent is the only fixture that carries a
+        // drawing and it is single-sheet; a second drawing-bearing sheet would need a name per
+        // sheet, and no fixture here states that shape.
+        if (drawings)
+        {
+            entries.Add(ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", WorksheetRels()));
+            entries.Add(ZipEntrySpec.Text(DrawingPart, DrawingPartXml(sheets[0])));
+            entries.Add(ZipEntrySpec.Text("xl/drawings/_rels/drawing1.xml.rels", DrawingRels()));
+            entries.Add(new ZipEntrySpec(DrawingImagePart, Convert.FromBase64String(OnePixelPngBase64)));
         }
 
         entries.Add(ZipEntrySpec.Text("xl/styles.xml", StylesPart(fixture)));
@@ -537,6 +646,125 @@ internal static class LayoutFixtures
         differentialFormats,
         tableStyleCount: 0,
         IndexedPalette.Default);
+
+    /// <summary>
+    /// <see cref="DrawingExtent"/>'s sheet: two stated cells, and four anchored frames that decide
+    /// every edge of the printed rectangle between them.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The grid is stated, not measured.</b> Every column is <see cref="DrawingColumnWidthPt"/>
+    /// and every row is <see cref="DrawingRowHeightPt"/>, both from the file — a <c>cols</c> span
+    /// covering columns 1–40 and a <c>sheetFormatPr/@defaultRowHeight</c>. FS-03 §14 resolves an
+    /// <c>xdr:ext</c> and an <c>xdr:pos</c> against those metrics, so a fixture that left them to
+    /// the Normal font would be asserting a font measurement wearing an anchor's clothes.
+    /// </para>
+    /// <para>
+    /// <b>Each frame owns an edge, and the fourth owns none on purpose.</b> The one-cell anchor's
+    /// rectangle starts on row 2 (the top), the absolute anchor's spans column A and ends on row 16
+    /// (the left and the bottom), and the two-cell anchor's reaches column M (the right). The hidden
+    /// picture is anchored at <c>Z30:AE40</c>, far outside all three — so a run that counted it
+    /// would not fail by a column, it would fail by seventeen.
+    /// </para>
+    /// </remarks>
+    private static Sheet DrawingWorksheet() => new(
+        Index: 0,
+        SheetId: 1,
+        Name: DrawingSheetName,
+        Kind: SheetKind.Worksheet,
+        Visibility: SheetVisibility.Visible,
+        RightToLeft: false,
+        Format: new SheetFormat(
+            DrawingRowHeightPt,
+            CustomHeight: true,
+            BaseColumnWidth: null,
+            DefaultColumnWidthChars: null,
+            ZeroHeight: false),
+        Columns: [new ColumnSpan(1, 40, DrawingColumnWidthChars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)],
+
+        // (a), and nothing else on the sheet: no cell states an `@s`, there is no merge and there
+        // are no CF rules, so clauses (b), (c) and (d) contribute nothing whatever order §4.2 asks
+        // them in. C4:D5 is therefore the control arm exactly.
+        Rows:
+        [
+            PlainRow(4, TestSheets.Text("C4", "Alpha")),
+            PlainRow(5, Number("D5", 7)),
+        ],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
+        Print: null,
+        Detections: SheetDetections.None,
+        Drawings:
+        [
+            // §14 bullet 2 — twoCellAnchor. from K8, to N12 with both offsets zero, so the
+            // rectangle stops where column N and row 12 begin: it covers K8:M11. That last step is
+            // the half-open reading FS-03 OPEN-49 records, and the one this frame is here to hold.
+            new DrawingFrame(
+                DrawingFrameKind.Picture,
+                GraphicFrameContent.None,
+                new DrawingAnchor(
+                    DrawingAnchorKind.TwoCell,
+                    new DrawingAnchorCell(Col1: 11, ColOffsetEmu: 0, Row1: 8, RowOffsetEmu: 0),
+                    new DrawingAnchorCell(Col1: 14, ColOffsetEmu: 0, Row1: 12, RowOffsetEmu: 0),
+                    Position: null,
+                    Extent: null),
+                "Picture 1",
+                Hidden: false,
+                ChartPartName: null,
+                ImagePartName: DrawingImagePart),
+
+            // §14 bullet 1 — oneCellAnchor. J2 plus an ext of 112.5 pt x 60 pt, which is exactly
+            // two columns and three rows of this sheet: J2:K4.
+            new DrawingFrame(
+                DrawingFrameKind.Shape,
+                GraphicFrameContent.None,
+                new DrawingAnchor(
+                    DrawingAnchorKind.OneCell,
+                    new DrawingAnchorCell(Col1: 10, ColOffsetEmu: 0, Row1: 2, RowOffsetEmu: 0),
+                    To: null,
+                    Position: null,
+                    new EmuVector(1_428_750, 762_000)),
+                "Rectangle 2",
+                Hidden: false,
+                ChartPartName: null,
+                ImagePartName: null),
+
+            // §14 bullet 3 — absoluteAnchor. (0, 280 pt) is the top-left corner of A15, reached by
+            // distance rather than by a cell reference, and an ext of 56.25 pt x 40 pt makes it
+            // A15:A16. This is the frame no anchor-to-cell shortcut could place.
+            new DrawingFrame(
+                DrawingFrameKind.Shape,
+                GraphicFrameContent.None,
+                new DrawingAnchor(
+                    DrawingAnchorKind.Absolute,
+                    From: null,
+                    To: null,
+                    new EmuVector(0, 3_556_000),
+                    new EmuVector(714_375, 508_000)),
+                "Rectangle 3",
+                Hidden: false,
+                ChartPartName: null,
+                ImagePartName: null),
+
+            // cNvPr/@hidden — FS-03 OPEN-50. Anchored Z30:AE40, so counting it would put the
+            // printed rectangle at A2:AD39 instead of A2:M16.
+            new DrawingFrame(
+                DrawingFrameKind.Picture,
+                GraphicFrameContent.None,
+                new DrawingAnchor(
+                    DrawingAnchorKind.TwoCell,
+                    new DrawingAnchorCell(Col1: 26, ColOffsetEmu: 0, Row1: 30, RowOffsetEmu: 0),
+                    new DrawingAnchorCell(Col1: 31, ColOffsetEmu: 0, Row1: 40, RowOffsetEmu: 0),
+                    Position: null,
+                    Extent: null),
+                "Picture 4",
+                Hidden: true,
+                ChartPartName: null,
+                ImagePartName: DrawingImagePart),
+        ]);
 
     private static Sheet PrintAreaWorksheet() => new(
         Index: 0,
@@ -563,7 +791,8 @@ internal static class LayoutFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        Detections: SheetDetections.None);
+        Detections: SheetDetections.None,
+        Drawings: []);
 
     /// <summary>
     /// <see cref="PrintAreaWholeColumn"/>'s column-range sheet: forty used rows, three used columns,
@@ -607,7 +836,8 @@ internal static class LayoutFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        Detections: SheetDetections.None);
+        Detections: SheetDetections.None,
+        Drawings: []);
 
     /// <summary>
     /// <see cref="PrintAreaWholeColumn"/>'s row-range sheet: the same rule transposed, so that a
@@ -638,7 +868,8 @@ internal static class LayoutFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        Detections: SheetDetections.None);
+        Detections: SheetDetections.None,
+        Drawings: []);
 
     private static Sheet UsedRangeWorksheet() => new(
         Index: 0,
@@ -702,7 +933,8 @@ internal static class LayoutFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        Detections: SheetDetections.None);
+        Detections: SheetDetections.None,
+        Drawings: []);
 
     /// <summary>
     /// <see cref="UsedRangeCf"/>'s sheet: a two-cell data block, and two cells that exist in
@@ -766,7 +998,8 @@ internal static class LayoutFixtures
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        Detections: SheetDetections.None);
+        Detections: SheetDetections.None,
+        Drawings: []);
 
     /// <summary>One <c>containsBlanks</c> rule over one range (FS-04 §5.3).</summary>
     private static CfRule ContainsBlanks(int priority, int dxfId, CellRange range) => new(
@@ -790,7 +1023,7 @@ internal static class LayoutFixtures
         IconSet: null,
         TwinId: null);
 
-    private static string ContentTypes(int sheets)
+    private static string ContentTypes(int sheets, bool drawings)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
@@ -798,6 +1031,14 @@ internal static class LayoutFixtures
         xml.Append(
             """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
         xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
+
+        // A Default for the media part's extension rather than an Override, which is what Excel
+        // writes and what FS-01 §2.1's media classification reads first.
+        if (drawings)
+        {
+            xml.Append("""<Default Extension="png" ContentType="image/png"/>""");
+        }
+
         xml.Append(
             CultureInfo.InvariantCulture,
             $"""<Override PartName="/xl/workbook.xml" ContentType="{WorkbookType}"/>""");
@@ -812,12 +1053,27 @@ internal static class LayoutFixtures
                 $"""<Override PartName="/xl/worksheets/sheet{at}.xml" ContentType="{WorksheetType}"/>""");
         }
 
+        // The drawing part is written between the worksheets and the styles — where the one fixture
+        // that carries a drawing wrote it when this generator knew only a single sheet.
+        if (drawings)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Override PartName="/{DrawingPart}" ContentType="{DrawingType}"/>""");
+        }
+
         xml.Append(
             CultureInfo.InvariantCulture,
             $"""<Override PartName="/xl/styles.xml" ContentType="{StylesType}"/>""");
         xml.Append("</Types>");
         return xml.ToString();
     }
+
+    private static string WorksheetRels() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/drawing" Target="../drawings/drawing1.xml"/></Relationships>""";
+
+    private static string DrawingRels() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/image" Target="../media/image1.png"/></Relationships>""";
 
     private static string PackageRels() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
@@ -886,7 +1142,9 @@ internal static class LayoutFixtures
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
-        xml.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}">""");
+        xml.Append(sheet.Drawings.Count > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"<worksheet xmlns=\"{Main}\" xmlns:r=\"{Relationships}\">")
+            : string.Create(CultureInfo.InvariantCulture, $"<worksheet xmlns=\"{Main}\">"));
 
         // CT_Worksheet's sequence, which desktop Excel checks and Rendlio's forward reader does
         // not: dimension, sheetViews, cols, sheetData, mergeCells. CT_SheetViews requires at least
@@ -895,14 +1153,27 @@ internal static class LayoutFixtures
         xml.Append(CultureInfo.InvariantCulture, $"""<dimension ref="{AddressedExtent(sheet)}"/>""");
         xml.Append("""<sheetViews><sheetView workbookViewId="0"/></sheetViews>""");
 
+        // CT_Worksheet puts sheetFormatPr between sheetViews and cols. Written only for a sheet
+        // that states one, so the packages that declare SheetFormat.Unspecified keep their bytes.
+        if (sheet.Format.DefaultRowHeightPt is double defaultRowHeight)
+        {
+            xml.Append(string.Create(
+                CultureInfo.InvariantCulture,
+                $"<sheetFormatPr defaultRowHeight=\"{defaultRowHeight}\" customHeight=\"1\"/>"));
+        }
+
         if (sheet.Columns.Count > 0)
         {
             xml.Append("<cols>");
             foreach (ColumnSpan span in sheet.Columns)
             {
-                xml.Append(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"<col min=\"{span.Min}\" max=\"{span.Max}\" style=\"{span.StyleXf}\"/>"));
+                xml.Append(span.WidthChars is double width
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"<col min=\"{span.Min}\" max=\"{span.Max}\" width=\"{width}\" customWidth=\"1\"/>")
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"<col min=\"{span.Min}\" max=\"{span.Max}\" style=\"{span.StyleXf}\"/>"));
             }
 
             xml.Append("</cols>");
@@ -955,9 +1226,110 @@ internal static class LayoutFixtures
             xml.Append("</conditionalFormatting>");
         }
 
+        // CT_Worksheet's sequence puts `drawing` after everything above, which is where Excel
+        // writes it and where a forward reader meets it last.
+        if (sheet.Drawings.Count > 0)
+        {
+            xml.Append("""<drawing r:id="rId1"/>""");
+        }
+
         xml.Append("</worksheet>");
         return xml.ToString();
     }
+
+    /// <summary>
+    /// <see cref="DrawingExtent"/>'s <c>xl/drawings/drawing1.xml</c>, written from the sheet's own
+    /// <see cref="Sheet.Drawings"/> so the package and the declaration cannot come apart.
+    /// </summary>
+    /// <remarks>
+    /// The <c>xdr:col</c> and <c>xdr:row</c> written are <b>0-based</b>, which is what the schema
+    /// says and what the model's 1-based numerals are one more than — the conversion the reader
+    /// undoes, spelled once here and once there, in opposite directions.
+    /// </remarks>
+    private static string DrawingPartXml(Sheet sheet)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(string.Create(
+            CultureInfo.InvariantCulture,
+            $"<xdr:wsDr xmlns:xdr=\"{SpreadsheetDrawing}\" xmlns:a=\"{DrawingMl}\" xmlns:r=\"{Relationships}\">"));
+
+        int id = 2;
+        foreach (DrawingFrame frame in sheet.Drawings)
+        {
+            string element = frame.Anchor.Kind switch
+            {
+                DrawingAnchorKind.OneCell => "oneCellAnchor",
+                DrawingAnchorKind.TwoCell => "twoCellAnchor",
+                DrawingAnchorKind.Absolute => "absoluteAnchor",
+                _ => throw new NotSupportedException($"No markup for a {frame.Anchor.Kind} anchor."),
+            };
+
+            xml.Append(CultureInfo.InvariantCulture, $"<xdr:{element}>");
+
+            if (frame.Anchor.From is { } from)
+            {
+                Corner(xml, "from", from);
+            }
+
+            if (frame.Anchor.To is { } to)
+            {
+                Corner(xml, "to", to);
+            }
+
+            if (frame.Anchor.Position is { } position)
+            {
+                xml.Append(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"<xdr:pos x=\"{position.XEmu}\" y=\"{position.YEmu}\"/>"));
+            }
+
+            if (frame.Anchor.Extent is { } extent)
+            {
+                xml.Append(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"<xdr:ext cx=\"{extent.XEmu}\" cy=\"{extent.YEmu}\"/>"));
+            }
+
+            xml.Append(frame.Kind switch
+            {
+                DrawingFrameKind.Picture => Picture(id, frame),
+                DrawingFrameKind.Shape => Shape(id, frame),
+                _ => throw new NotSupportedException($"No markup for a {frame.Kind} frame."),
+            });
+
+            xml.Append("<xdr:clientData/>");
+            xml.Append(CultureInfo.InvariantCulture, $"</xdr:{element}>");
+            id++;
+        }
+
+        xml.Append("</xdr:wsDr>");
+        return xml.ToString();
+    }
+
+    private static void Corner(StringBuilder xml, string element, DrawingAnchorCell cell) => xml.Append(string.Create(
+        CultureInfo.InvariantCulture,
+        $"<xdr:{element}><xdr:col>{cell.Col1 - 1}</xdr:col><xdr:colOff>{cell.ColOffsetEmu}</xdr:colOff>"
+        + $"<xdr:row>{cell.Row1 - 1}</xdr:row><xdr:rowOff>{cell.RowOffsetEmu}</xdr:rowOff></xdr:{element}>"));
+
+    private static string Picture(int id, DrawingFrame frame) => string.Concat(
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{id}\" name=\"{Escape(frame.Name ?? string.Empty)}\"{Hidden(frame)}/>"),
+        """<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>""",
+        """<xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>""",
+        PlaceholderShapeProperties,
+        "</xdr:pic>");
+
+    private static string Shape(int id, DrawingFrame frame) => string.Concat(
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"{id}\" name=\"{Escape(frame.Name ?? string.Empty)}\"{Hidden(frame)}/>"),
+        "<xdr:cNvSpPr/></xdr:nvSpPr>",
+        PlaceholderShapeProperties,
+        """<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></xdr:txBody></xdr:sp>""");
+
+    private static string Hidden(DrawingFrame frame) => frame.Hidden ? " hidden=\"1\"" : string.Empty;
 
     /// <summary>A block's <c>@sqref</c> — its ranges, space separated, in document order.</summary>
     private static string Sqref(IReadOnlyList<CellRange> ranges) =>

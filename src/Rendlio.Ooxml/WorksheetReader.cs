@@ -228,7 +228,25 @@ public static class WorksheetReader
             // ends the run first.
             ?? throw new InvalidOperationException("The worksheet part yielded no content.");
 
-        return pass.Complete(sheet);
+        WorksheetContent content = pass.Complete(sheet);
+
+        // §3's `drawing` r:id, followed. The relationship was resolved by the pass against the
+        // graph; opening what it points at is this line, and it happens AFTER the worksheet part is
+        // closed rather than from inside the pass — two parts of one container open at once is a
+        // second decompression stream FS-12 §1.2's budget is not written for, and nothing in the
+        // drawing depends on where the sheet's own reader stands.
+        //
+        // The frames land on the sheet because FS-03 §4.2(e) is stated over them and FS-03 §14
+        // resolves them: a rectangle that extends the printed extent is a fact about the sheet, not
+        // about the relationship. The `legacyDrawing` r:id stays where it was — VML is a different
+        // grammar with no xdr: anchor to read, and §4.9 already flags the part it reaches.
+        return content with
+        {
+            Sheet = content.Sheet with
+            {
+                Drawings = DrawingReader.Read(package, graph, governor, report, content.Drawing),
+            },
+        };
     }
 
     /// <summary>

@@ -63,7 +63,7 @@ public static class RelationshipRegistry
         Office("styles", PartRole.Styles, PartReadMode.FullyParsed, PartRequirement.Required),
         Office("theme", PartRole.Theme, PartReadMode.FullyParsed, PartRequirement.Optional),
         Office("hyperlink", PartRole.Hyperlink, PartReadMode.MetadataOnly, PartRequirement.Optional),
-        Office("drawing", PartRole.Drawing, PartReadMode.Recorded, PartRequirement.Optional),
+        Office("drawing", PartRole.Drawing, PartReadMode.Streamed, PartRequirement.Optional),
         Office("chart", PartRole.Chart, PartReadMode.Streamed, PartRequirement.Optional),
         Office("image", PartRole.Image, PartReadMode.Recorded, PartRequirement.Optional),
         new(

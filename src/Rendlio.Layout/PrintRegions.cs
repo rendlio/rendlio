@@ -115,6 +115,11 @@ internal static class PrintRegions
     /// <see cref="NoConditionalFormatFacets.Instance"/> for a sheet with no conditional formatting
     /// to evaluate.
     /// </param>
+    /// <param name="drawings">
+    /// §4.2(e)'s drawing contribution: <see cref="DrawingAnchorBounds"/> over FS-03 §14, or
+    /// <see cref="NoDrawingFacets.Instance"/> for a caller with no grid metrics to resolve an
+    /// anchor against.
+    /// </param>
     /// <param name="report">The accumulator, written to at the moment each decision is made.</param>
     /// <param name="printRanges">
     /// FS-10 §2's <c>--range</c> for the run, already parsed (<c>RenderOptions.PrintRanges</c>).
@@ -127,6 +132,7 @@ internal static class PrintRegions
         IReadOnlyList<DefinedName> definedNames,
         StyleTable styles,
         IConditionalFormatFacets facets,
+        IDrawingFacets drawings,
         ReportBuilder report,
         IReadOnlyList<NameArea>? printRanges = null)
     {
@@ -134,6 +140,7 @@ internal static class PrintRegions
         ArgumentNullException.ThrowIfNull(definedNames);
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(facets);
+        ArgumentNullException.ThrowIfNull(drawings);
         ArgumentNullException.ThrowIfNull(report);
 
         if (sheet.Kind != SheetKind.Worksheet)
@@ -206,7 +213,7 @@ internal static class PrintRegions
             return ExplicitAreas(sheet, names.Area, report);
         }
 
-        return UsedRange(sheet, styles, facets, report);
+        return UsedRange(sheet, styles, facets, drawings, report);
     }
 
     /// <summary>
@@ -387,6 +394,7 @@ internal static class PrintRegions
         Sheet sheet,
         StyleTable styles,
         IConditionalFormatFacets facets,
+        IDrawingFacets drawings,
         ReportBuilder report)
     {
         CellRange? bounds = SignificantBounds(sheet, styles);
@@ -402,11 +410,23 @@ internal static class PrintRegions
         // range rather than this one, which is what makes that true and is stated in §4's own text.
         Extend(ref bounds, facets.PaintedBounds(sheet));
 
-        // (e) "(M1S) a drawing anchor rectangle (FS-05) intersects it" — the no-op branch, and the
-        // place the branch goes. Nothing on the model can answer it yet: FS-01 §2.1 records that a
-        // sheet has drawings and carries no anchors, and the anchor → rectangle maths is FS-03 §14,
-        // which is M1S. When it lands, its bounds join this union exactly as (d)'s do; until then
-        // there is no rectangle to add rather than a rectangle being dropped.
+        // (e) "(M1S) a drawing anchor rectangle (FS-05) intersects it". The same shape as (d) and
+        // for the same reason: the clause contributes a rectangle, so the rectangle joins the
+        // union. What is behind the seam is FS-03 §14 applied to Sheet.Drawings — the frames
+        // Rendlio.Ooxml's DrawingReader took out of xl/drawings/drawingN.xml — resolved against
+        // §2's and §3's cumulative offsets over the whole sheet.
+        //
+        // Unioned after (a)–(d) and not before, for the reason (d) gives: a bounding box is
+        // order-independent, and the seam's answer is a function of the model alone. §14's maths
+        // is taken over the sheet's own grid metrics rather than over this rectangle, so nothing
+        // here is a fixed point being iterated towards either.
+        //
+        // A frame's rectangle is NOT intersected with anything first. §4.2's other four clauses
+        // ask about a cell that already exists in some sense; (e) asks whether a rectangle covers
+        // a cell, and a picture anchored below the last stated row covers cells that (a)–(d) can
+        // say nothing about — which is exactly the sheet §4.2(e) exists for.
+        Extend(ref bounds, drawings.AnchorBounds(sheet));
+
         if (bounds is not { } used)
         {
             // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021."

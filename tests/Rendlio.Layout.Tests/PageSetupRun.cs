@@ -136,7 +136,8 @@ internal static class PageSetupRun
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: print,
-        Detections: SheetDetections.None);
+        Detections: SheetDetections.None,
+        Drawings: []);
 
     /// <summary>The envelope a §5-only run ends with.</summary>
     /// <returns>The envelope.</returns>

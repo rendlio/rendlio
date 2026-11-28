@@ -59,6 +59,28 @@ public static class OoxmlNamespaces
     /// </remarks>
     public const string DrawingMl = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
+    /// <summary>
+    /// SpreadsheetDrawingML — the <c>xdr:</c> namespace of <c>xl/drawings/drawingN.xml</c>, whose
+    /// three anchor elements FS-03 §14 states the rectangle maths over (ECMA-376 Part 1 §20.5).
+    /// </summary>
+    /// <remarks>
+    /// Not in <see cref="Understood"/>, for the reason <see cref="DrawingMl"/> gives: that set is
+    /// §2.3's closed list of namespaces that qualify an <c>mc:Choice</c>, and a namespace Rendlio
+    /// parses is not thereby one of them.
+    /// </remarks>
+    public const string SpreadsheetDrawing =
+        "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+
+    /// <summary>
+    /// ChartML — the <c>@uri</c> an <c>a:graphicData</c> carries when the frame around it holds a
+    /// chart (FS-05). Spelled here so <see cref="DrawingReader"/> can tell a chart frame from a
+    /// SmartArt one without referencing <c>Rendlio.Charts</c>, which references this project.
+    /// </summary>
+    public const string Chart = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+    /// <summary>The <c>@uri</c> an <c>a:graphicData</c> carries when the frame holds SmartArt.</summary>
+    public const string DiagramDrawing = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+
     /// <summary>The OPC package relationships namespace, used by <c>_rels/*.rels</c> parts.</summary>
     public const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 

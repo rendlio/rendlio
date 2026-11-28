@@ -124,6 +124,7 @@ public sealed class UsedRangeTrimFixtureTests
                     [],
                     LayoutFixtures.Styles(),
                     NoConditionalFormatFacets.Instance,
+                    NoDrawingFacets.Instance,
                     LayoutReport.Builder());
 
                 alone.Areas.ShouldBe(
@@ -151,6 +152,7 @@ public sealed class UsedRangeTrimFixtureTests
             [],
             LayoutFixtures.Styles(),
             NoConditionalFormatFacets.Instance,
+            NoDrawingFacets.Instance,
             LayoutReport.Builder());
 
         without.Areas.ShouldHaveSingleItem()
@@ -162,6 +164,7 @@ public sealed class UsedRangeTrimFixtureTests
         LayoutFixtures.DefinedNames(LayoutFixtures.UsedRangeTrim),
         LayoutFixtures.Styles(),
         NoConditionalFormatFacets.Instance,
+        NoDrawingFacets.Instance,
         report);
 
     /// <summary>One row of the census: a cell of the fixture, and which side of §4.2 it is on.</summary>

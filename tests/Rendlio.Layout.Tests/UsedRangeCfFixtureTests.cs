@@ -106,6 +106,7 @@ public sealed class UsedRangeCfFixtureTests
                     [],
                     run.Styles,
                     NoConditionalFormatFacets.Instance,
+                    NoDrawingFacets.Instance,
                     LayoutReport.Builder())
                 .Areas.ShouldBeEmpty(reference);
         }
@@ -150,5 +151,5 @@ public sealed class UsedRangeCfFixtureTests
         CfRunResult run,
         IConditionalFormatFacets facets,
         ReportBuilder? report = null) =>
-        PrintRegions.For(run.Sheet, [], run.Styles, facets, report ?? LayoutReport.Builder());
+        PrintRegions.For(run.Sheet, [], run.Styles, facets, NoDrawingFacets.Instance, report ?? LayoutReport.Builder());
 }

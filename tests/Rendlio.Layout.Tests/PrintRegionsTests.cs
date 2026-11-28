@@ -551,9 +551,9 @@ public sealed class PrintRegionsTests
         ReportBuilder second = LayoutReport.Builder();
 
         SheetPrintRegions one = PrintRegions.For(
-            sheet, names, LayoutFixtures.Styles(), NoConditionalFormatFacets.Instance, first);
+            sheet, names, LayoutFixtures.Styles(), NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, first);
         SheetPrintRegions two = PrintRegions.For(
-            sheet, names, LayoutFixtures.Styles(), NoConditionalFormatFacets.Instance, second);
+            sheet, names, LayoutFixtures.Styles(), NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, second);
 
         one.Areas.ShouldBe(two.Areas);
         one.Source.ShouldBe(two.Source);
@@ -568,15 +568,18 @@ public sealed class PrintRegionsTests
         ReportBuilder report = LayoutReport.Builder();
 
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(null!, [], Table, NoConditionalFormatFacets.Instance, report));
+            PrintRegions.For(null!, [], Table, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, report));
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(sheet, null!, Table, NoConditionalFormatFacets.Instance, report));
+            PrintRegions.For(sheet, null!, Table, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, report));
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(sheet, [], null!, NoConditionalFormatFacets.Instance, report));
-        Should.Throw<ArgumentNullException>(() => PrintRegions.For(sheet, [], Table, null!, report));
+            PrintRegions.For(sheet, [], null!, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, report));
+        Should.Throw<ArgumentNullException>(() => PrintRegions.For(sheet, [], Table, null!, NoDrawingFacets.Instance, report));
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(sheet, [], Table, NoConditionalFormatFacets.Instance, null!));
+            PrintRegions.For(sheet, [], Table, NoConditionalFormatFacets.Instance, null!, report));
+        Should.Throw<ArgumentNullException>(() =>
+            PrintRegions.For(sheet, [], Table, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, null!));
         Should.Throw<ArgumentNullException>(() => NoConditionalFormatFacets.Instance.PaintedBounds(null!));
+        Should.Throw<ArgumentNullException>(() => NoDrawingFacets.Instance.AnchorBounds(null!));
     }
 
     [Fact]
@@ -963,6 +966,7 @@ public sealed class PrintRegionsTests
                     LayoutFixtures.DefinedNames(fixture),
                     LayoutFixtures.Styles(),
                     NoConditionalFormatFacets.Instance,
+                    NoDrawingFacets.Instance,
                     report);
 
                 decided.Add($"{fixture} {sheet.Name} {regions.Source} " + string.Join(
@@ -994,6 +998,7 @@ public sealed class PrintRegionsTests
             [],
             styles ?? Table,
             facets ?? NoConditionalFormatFacets.Instance,
+            NoDrawingFacets.Instance,
             LayoutReport.Builder());
 
         return regions.Areas.Count == 0 ? null : regions.Areas.ShouldHaveSingleItem();
@@ -1006,7 +1011,7 @@ public sealed class PrintRegionsTests
         Sheet sheet,
         ReportBuilder report,
         IReadOnlyList<DefinedName>? names = null) =>
-        PrintRegions.For(sheet, names ?? [], Table, NoConditionalFormatFacets.Instance, report);
+        PrintRegions.For(sheet, names ?? [], Table, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, report);
 
     /// <summary>A conditional-formatting seam that paints one fixed rectangle.</summary>
     private sealed class PaintedRange(CellRange painted) : IConditionalFormatFacets

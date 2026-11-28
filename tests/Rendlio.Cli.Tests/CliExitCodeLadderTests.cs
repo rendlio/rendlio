@@ -361,11 +361,15 @@ public sealed partial class CliExitCodeLadderTests
             + "user unable to tell which content was not rendered.");
 
         output.ShouldBeACompleteDocumentOf(
-            1,
+            4,
             report,
             "FS-10 §4's exit-2 row is `Output written` — the one stated exception is a "
-            + "`--recalculate=strict-v1` refusal, which this row is not. The chart frames render "
-            + "empty and the five text cells are what put a page under them.");
+            + "`--recalculate=strict-v1` refusal, which this row is not. Four pages, and the chart "
+            + "frames are what make it four: FS-03 §4.2(e) puts an anchor rectangle in the "
+            + "used-range union, and this workbook's eight `twoCellAnchor` frames span columns D "
+            + "to AH, which §6.3 cuts into four column strips. The frames themselves still render "
+            + "empty — nothing paints layer 7 — so what is under them is the five text cells and "
+            + "the blank remainder of the extent the file asked for.");
     }
 
     [Fact]
@@ -464,7 +468,7 @@ public sealed partial class CliExitCodeLadderTests
     [InlineData(CleanWorkbook, OneMegabyteCap, ResourceLimit, 0)]
     [InlineData(CleanWorkbook, null, Warnings, 1)]
     [InlineData(CalibriWorkbook, null, Warnings, 2)]
-    [InlineData(ChartsWorkbook, null, UnsupportedContent, 1)]
+    [InlineData(ChartsWorkbook, null, UnsupportedContent, 4)]
     public void The_process_exit_code_is_the_reports_own_result_exitCode(
         string input,
         string? cap,

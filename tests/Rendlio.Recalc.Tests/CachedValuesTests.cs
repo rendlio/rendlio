@@ -213,7 +213,8 @@ public sealed class CachedValuesTests
         ConditionalFormattingExtensions: [],
         SparklineGroups: [],
         Print: null,
-        SheetDetections.None);
+        SheetDetections.None,
+        Drawings: []);
 
     private static Cell Cached(int row, int column) => new(
         new CellRef(row, column),

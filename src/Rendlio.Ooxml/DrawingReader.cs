@@ -1,0 +1,593 @@
+using System.Globalization;
+using System.Xml;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml;
+
+/// <summary>
+/// Reads one <c>xl/drawings/drawingN.xml</c> part into the anchored frames FS-03 §4.2(e) and §14
+/// are stated over.
+/// </summary>
+/// <remarks>
+/// <para><b>What it takes and what it leaves.</b> An anchor's placement — the three anchor
+/// elements, <c>xdr:from</c>/<c>xdr:to</c>, <c>xdr:pos</c>, <c>xdr:ext</c> — plus just enough
+/// identity for the fronts that will draw a frame to attach to it: which content element the
+/// anchor holds, the <c>xdr:cNvPr</c> name and hidden flag, and the two relationships that reach
+/// a chart part and a picture's bytes. Everything else in the part is consumed whole: no
+/// <c>a:xfrm</c>, no fill, no line, no text body, no <c>xdr:clientData</c>. FS-03 §14 states the
+/// anchor maths and nothing beyond it, and FS-00 §15 rule 2 bans reading model shape ahead of the
+/// section that states it.</para>
+/// <para><b><c>@editAs</c> is read by nobody.</b> §14: "<c>@editAs</c> has no print semantics and
+/// is ignored." It is not parsed, so there is no member for a consumer to be tempted by.</para>
+/// <para><b>Groups are one frame.</b> <c>xdr:grpSp</c> nests the same content elements this pass
+/// dispatches on, and a picture inside a group is not separately anchored — the group's anchor is
+/// the only one the markup states. So the content element is taken at the anchor's own child
+/// depth and its subtree is then consumed whole; the <c>xdr:cNvPr</c> and the <c>a:blip</c> a
+/// frame carries are read from <em>within</em> that subtree, where the frame's own non-visual
+/// properties come first in every one of these schemas.</para>
+/// <para><b>Document order is the output order</b>, which is the order the file paints in and the
+/// order FS-03 §12's layer 7 will. A frame whose anchor states nothing this pass can resolve is
+/// still emitted: what it contributes to §4.2(e) is the layout module's question, and dropping it
+/// here would make "the file anchors a frame" unanswerable.</para>
+/// <para><b>Namespace-dispatched.</b> Only <c>xdr:</c> elements steer the walk, and only two
+/// <c>a:</c> elements are read inside a frame (<c>a:graphicData</c> and <c>a:blip</c>). The
+/// DrawingML a chart or a shape carries decides nothing here — that is FS-05's part to open, and
+/// <c>Rendlio.Charts.ChartParts</c> already opens it.</para>
+/// </remarks>
+public static class DrawingReader
+{
+    private const string RootElement = "wsDr";
+    private const string TwoCellAnchorElement = "twoCellAnchor";
+    private const string OneCellAnchorElement = "oneCellAnchor";
+    private const string AbsoluteAnchorElement = "absoluteAnchor";
+    private const string FromElement = "from";
+    private const string ToElement = "to";
+    private const string PosElement = "pos";
+    private const string ExtElement = "ext";
+    private const string ColElement = "col";
+    private const string ColOffsetElement = "colOff";
+    private const string RowElement = "row";
+    private const string RowOffsetElement = "rowOff";
+    private const string NonVisualPropertiesElement = "cNvPr";
+    private const string PictureElement = "pic";
+    private const string ShapeElement = "sp";
+    private const string ConnectorElement = "cxnSp";
+    private const string GroupShapeElement = "grpSp";
+    private const string GraphicFrameElement = "graphicFrame";
+    private const string ContentPartElement = "contentPart";
+    private const string GraphicDataElement = "graphicData";
+    private const string BlipElement = "blip";
+    private const string NameAttribute = "name";
+    private const string HiddenAttribute = "hidden";
+    private const string UriAttribute = "uri";
+    private const string XAttribute = "x";
+    private const string YAttribute = "y";
+    private const string CxAttribute = "cx";
+    private const string CyAttribute = "cy";
+    private const string EmbedAttribute = "embed";
+
+    /// <summary>
+    /// Reads the frames a sheet's drawing part anchors, resolving each frame's relationships
+    /// against that part's own <c>.rels</c>.
+    /// </summary>
+    /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
+    /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <param name="report">The run accumulator; W1005 and W2010 land here.</param>
+    /// <param name="drawing">
+    /// The drawing relationship as the graph recorded it — a sheet's <c>drawing/@r:id</c> resolved
+    /// — or <see langword="null"/> when the sheet anchors none.
+    /// </param>
+    /// <returns>
+    /// The frames in document order, or an empty list when the sheet anchors no drawing, when the
+    /// relationship is dangling or external, or when the part was malformed and skipped (W1005 —
+    /// a drawing is <see cref="PartRequirement.Optional"/> in FS-01 §2.1's table).
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Any argument other than <paramref name="drawing"/> is null.</exception>
+    /// <exception cref="InvalidContainerException">
+    /// The part declares an encoding FS-01 §1.4 does not honour: W1004, <c>invalid-input</c>,
+    /// exit 3. §1.4 states that arm unconditionally, so it is fatal for an optional part too.
+    /// </exception>
+    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
+    /// <exception cref="OperationCanceledException">The host cancelled the run (FS-12 §9).</exception>
+    public static IReadOnlyList<DrawingFrame> Read(
+        GuardedPackage package,
+        OpcPartGraph graph,
+        ResourceGovernor governor,
+        ReportBuilder report,
+        GraphPart? drawing)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(governor);
+        ArgumentNullException.ThrowIfNull(report);
+
+        if (drawing?.Part is not { } part)
+        {
+            return [];
+        }
+
+        // The frame's own relationships are the DRAWING part's, not the worksheet's: an r:id is
+        // only meaningful beside the part that declared it, and a sheet and its drawing are free
+        // to spell the same id for different targets.
+        string source = part.Name;
+
+        return PartReader.Read(
+            package,
+            governor,
+            report,
+            part,
+            PartRequirement.Optional,
+            reader => Parse(
+                reader,
+                report,
+                governor,
+                id => graph.Related(source, id)?.Part?.Name))
+            ?? [];
+    }
+
+    /// <summary>
+    /// One forward pass over a drawing part.
+    /// </summary>
+    /// <param name="reader">
+    /// A reader positioned before the part's content, already hardened (FS-12 §4) and already
+    /// resolving <c>mc:AlternateContent</c> (FS-01 §2.3).
+    /// </param>
+    /// <param name="report">The run accumulator, for the W2010 a malformed coordinate raises.</param>
+    /// <param name="governor">
+    /// The run's governor. A checkpoint is taken on the anchor cadence, so a part whose anchors
+    /// are all one element cannot run to the deadline without observing cancellation — the same
+    /// reason <c>MergedCellsReader</c> gives for its own.
+    /// </param>
+    /// <param name="resolve">
+    /// Resolves an <c>r:id</c> declared by <em>this part</em> to the OPC part name it addresses,
+    /// returning <see langword="null"/> for a dangling or external one.
+    /// </param>
+    /// <returns>The frames, in document order.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="System.Xml.XmlException">The part is not well-formed.</exception>
+    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
+    /// <exception cref="OperationCanceledException">The host cancelled the run (FS-12 §9).</exception>
+    public static IReadOnlyList<DrawingFrame> Parse(
+        XmlReader reader,
+        ReportBuilder report,
+        ResourceGovernor governor,
+        Func<string, string?> resolve)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(governor);
+        ArgumentNullException.ThrowIfNull(resolve);
+
+        // FS-12 §6 names no cadence for a drawing part, so the entry cadence is stated here for
+        // the reason MergedCellsReader states it: an anchor is an entry of exactly that kind.
+        var checkpoints = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
+
+        List<DrawingFrame> frames = [];
+        int rootDepth = -1;
+
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            if (rootDepth < 0)
+            {
+                // The document element, stepped INTO rather than over — its children are the
+                // anchors. Anything else at this point is markup outside the part's own root, and
+                // is consumed whole: a part whose root is not xdr:wsDr anchors nothing.
+                if (IsDrawing(reader) && string.Equals(reader.LocalName, RootElement, StringComparison.Ordinal))
+                {
+                    rootDepth = reader.Depth;
+                }
+                else
+                {
+                    XmlSubtree.Skip(reader);
+                }
+
+                continue;
+            }
+
+            // Only a DIRECT child of xdr:wsDr is an anchor. Stepping over an unknown element and
+            // then reading its children would let a file place an anchor one level inside a wrapper
+            // and have it read as the part's own — the rule FS-01 OPEN-23 (f) settles for the
+            // worksheet pass, and §2.3's "ignoring unknown elements" is not satisfied by anything
+            // weaker. So everything that is not one of the three anchors is consumed whole, which
+            // also means an anchor's own subtree is never re-entered by this loop.
+            DrawingAnchorKind kind;
+            if (reader.Depth == rootDepth + 1 && IsDrawing(reader))
+            {
+                switch (reader.LocalName)
+                {
+                    case TwoCellAnchorElement:
+                        kind = DrawingAnchorKind.TwoCell;
+                        break;
+
+                    case OneCellAnchorElement:
+                        kind = DrawingAnchorKind.OneCell;
+                        break;
+
+                    case AbsoluteAnchorElement:
+                        kind = DrawingAnchorKind.Absolute;
+                        break;
+
+                    default:
+                        XmlSubtree.Skip(reader);
+                        continue;
+                }
+            }
+            else
+            {
+                XmlSubtree.Skip(reader);
+                continue;
+            }
+
+            checkpoints.Advance();
+            frames.Add(ReadAnchor(reader, kind, report, resolve));
+        }
+
+        return frames;
+    }
+
+    /// <summary>
+    /// Reads one anchor element whole, leaving the reader on its end tag.
+    /// </summary>
+    /// <remarks>
+    /// The children are matched at the anchor's own child depth. <c>xdr:from</c>, <c>xdr:to</c>,
+    /// <c>xdr:pos</c> and <c>xdr:ext</c> are read there; the first child that is a content element
+    /// decides the frame's kind, and that child's subtree is then walked for the frame's own
+    /// <c>xdr:cNvPr</c>, <c>a:graphicData</c> and <c>a:blip</c>. Reading those at depth is what
+    /// makes a group one frame rather than several: <c>xdr:grpSp</c> is the content element, and
+    /// the first <c>xdr:cNvPr</c> inside it is the group's own.
+    /// </remarks>
+    private static DrawingFrame ReadAnchor(
+        XmlReader reader,
+        DrawingAnchorKind kind,
+        ReportBuilder report,
+        Func<string, string?> resolve)
+    {
+        DrawingAnchorCell? from = null;
+        DrawingAnchorCell? to = null;
+        EmuVector? position = null;
+        EmuVector? extent = null;
+        DrawingFrameKind frame = DrawingFrameKind.Unknown;
+        GraphicFrameContent graphic = GraphicFrameContent.None;
+        string? name = null;
+        bool hidden = false;
+        string? chartPart = null;
+        string? imagePart = null;
+
+        if (!reader.IsEmptyElement)
+        {
+            int depth = reader.Depth;
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+                {
+                    break;
+                }
+
+                if (reader.NodeType != XmlNodeType.Element || reader.Depth != depth + 1)
+                {
+                    continue;
+                }
+
+                if (IsDrawing(reader))
+                {
+                    switch (reader.LocalName)
+                    {
+                        case FromElement:
+                            from = ReadDrawingAnchorCell(reader, FromElement, report);
+                            continue;
+
+                        case ToElement:
+                            to = ReadDrawingAnchorCell(reader, ToElement, report);
+                            continue;
+
+                        case PosElement:
+                            position = new EmuVector(
+                                Coordinate(reader, XAttribute, "pos/@x", report),
+                                Coordinate(reader, YAttribute, "pos/@y", report));
+                            break;
+
+                        case ExtElement:
+                            extent = new EmuVector(
+                                Coordinate(reader, CxAttribute, "ext/@cx", report),
+                                Coordinate(reader, CyAttribute, "ext/@cy", report));
+                            break;
+
+                        case PictureElement:
+                        case ShapeElement:
+                        case ConnectorElement:
+                        case GroupShapeElement:
+                        case GraphicFrameElement:
+                        case ContentPartElement:
+                            // The first content element wins. §20.5.2's anchor types admit exactly
+                            // one, so a second is markup the schema does not allow and the frame is
+                            // already described by the one that arrived.
+                            if (frame == DrawingFrameKind.Unknown)
+                            {
+                                frame = Content(reader.LocalName);
+                                (graphic, name, hidden, chartPart, imagePart) =
+                                    ReadContent(reader, frame, report, resolve);
+                                continue;
+                            }
+
+                            break;
+
+                        default:
+                            break;
+                    }
+                }
+
+                XmlSubtree.Skip(reader);
+            }
+        }
+
+        return new DrawingFrame(
+            frame,
+            graphic,
+            new DrawingAnchor(kind, from, to, position, extent),
+            name,
+            hidden,
+            chartPart,
+            imagePart);
+    }
+
+    /// <summary>
+    /// Walks a content element's subtree for the four facts a frame carries, leaving the reader on
+    /// its end tag.
+    /// </summary>
+    private static (GraphicFrameContent Graphic, string? Name, bool Hidden, string? Chart, string? Image)
+        ReadContent(
+            XmlReader reader,
+            DrawingFrameKind frame,
+            ReportBuilder report,
+            Func<string, string?> resolve)
+    {
+        GraphicFrameContent graphic = frame == DrawingFrameKind.GraphicFrame
+            ? GraphicFrameContent.Other
+            : GraphicFrameContent.None;
+        string? name = null;
+        bool hidden = false;
+        string? chart = null;
+        string? image = null;
+        bool named = false;
+
+        if (reader.IsEmptyElement)
+        {
+            return (graphic, name, hidden, chart, image);
+        }
+
+        int depth = reader.Depth;
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            {
+                break;
+            }
+
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            if (!named
+                && IsDrawing(reader)
+                && string.Equals(reader.LocalName, NonVisualPropertiesElement, StringComparison.Ordinal))
+            {
+                // The FIRST one, which is this frame's own: a group's members carry theirs deeper
+                // and would otherwise overwrite the group's name with a member's.
+                named = true;
+                name = reader.GetAttribute(NameAttribute);
+                hidden = XmlAttributes.ReadBoolean(
+                    reader.GetAttribute(HiddenAttribute),
+                    "cNvPr/@hidden",
+                    report);
+                continue;
+            }
+
+            if (!IsDrawingMl(reader))
+            {
+                continue;
+            }
+
+            if (graphic != GraphicFrameContent.None
+                && string.Equals(reader.LocalName, GraphicDataElement, StringComparison.Ordinal))
+            {
+                graphic = Graphic(reader.GetAttribute(UriAttribute));
+                chart = graphic == GraphicFrameContent.Chart
+                    ? ChartRelationship(reader, resolve)
+                    : chart;
+                continue;
+            }
+
+            if (image is null
+                && frame == DrawingFrameKind.Picture
+                && string.Equals(reader.LocalName, BlipElement, StringComparison.Ordinal))
+            {
+                // a:blip/@r:embed. A linked picture states @r:link instead and has no bytes in the
+                // package; FS-01 §2.1 reaches xl/media/* through the drawing's own relationships,
+                // so a link resolves to nothing here and stays null rather than being invented.
+                string? embed = reader.GetAttribute(
+                    EmbedAttribute,
+                    OoxmlNamespaces.OfficeDocumentRelationships);
+
+                image = embed is null ? null : resolve(embed);
+            }
+        }
+
+        return (graphic, name, hidden, chart, image);
+    }
+
+    /// <summary>
+    /// The part name of the chart a <c>a:graphicData</c> holds: the first descendant carrying an
+    /// <c>r:id</c>, which for a chart frame is <c>c:chart</c>.
+    /// </summary>
+    /// <remarks>
+    /// Read by attribute rather than by element name so that <c>Rendlio.Ooxml</c> does not have to
+    /// spell the ChartML element vocabulary it does not otherwise know. The <c>@uri</c> has already
+    /// said the frame is a chart; what remains is which part, and exactly one element under a chart
+    /// frame's <c>a:graphicData</c> states an <c>r:id</c>.
+    /// </remarks>
+    private static string? ChartRelationship(XmlReader reader, Func<string, string?> resolve)
+    {
+        if (reader.IsEmptyElement)
+        {
+            return null;
+        }
+
+        int depth = reader.Depth;
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            {
+                return null;
+            }
+
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            if (reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships)
+                is { } relationship)
+            {
+                string? part = resolve(relationship);
+                XmlSubtree.Skip(reader);
+                return part;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Reads an <c>xdr:from</c> or <c>xdr:to</c>, leaving the reader on its end tag.
+    /// </summary>
+    /// <remarks>
+    /// <para><c>xdr:col</c> and <c>xdr:row</c> are <b>0-based</b> in the markup (ECMA-376
+    /// <c>ST_ColID</c> / <c>ST_RowID</c>) and are turned into the 1-based numerals the rest of the
+    /// model uses. A negative or unreadable one has no column to name, so the corner falls to
+    /// column 1 / row 1 with the W2010 the reader already raised — the same "default used" answer
+    /// <see cref="XmlAttributes"/> gives everywhere else, and not a dropped anchor: the frame is
+    /// still on the sheet.</para>
+    /// <para>An absent <c>xdr:col</c> is <em>also</em> 1, and silently: the schema makes both
+    /// children required, so an anchor without them is out of contract in a way FS-01 §1.4 already
+    /// covers, and W2010's template is about a value that was written rather than one that was
+    /// not.</para>
+    /// </remarks>
+    private static DrawingAnchorCell ReadDrawingAnchorCell(XmlReader reader, string parent, ReportBuilder report)
+    {
+        int column = 0;
+        int row = 0;
+        long columnOffset = 0;
+        long rowOffset = 0;
+
+        if (reader.IsEmptyElement)
+        {
+            return new DrawingAnchorCell(1, 0, 1, 0);
+        }
+
+        int depth = reader.Depth;
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            {
+                break;
+            }
+
+            if (reader.NodeType != XmlNodeType.Element || reader.Depth != depth + 1 || !IsDrawing(reader))
+            {
+                continue;
+            }
+
+            string element = reader.LocalName;
+            string path = string.Concat(parent, "/", element);
+            string text = XmlText.Read(reader).Trim();
+
+            switch (element)
+            {
+                case ColElement:
+                    column = Index(text, path, report);
+                    break;
+
+                case RowElement:
+                    row = Index(text, path, report);
+                    break;
+
+                case ColOffsetElement:
+                    columnOffset = Emu(text, path, report);
+                    break;
+
+                case RowOffsetElement:
+                    rowOffset = Emu(text, path, report);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return new DrawingAnchorCell(column + 1, columnOffset, row + 1, rowOffset);
+    }
+
+    /// <summary>A 0-based <c>ST_ColID</c>/<c>ST_RowID</c>, or 0 when it is absent or unreadable.</summary>
+    private static int Index(string text, string path, ReportBuilder report) =>
+        text.Length == 0 ? 0 : XmlAttributes.ReadIndex(text, path, report) ?? 0;
+
+    /// <summary>A signed <c>ST_Coordinate</c> in EMU, or 0 when it is absent or unreadable.</summary>
+    private static long Emu(string text, string path, ReportBuilder report)
+    {
+        if (text.Length == 0)
+        {
+            return 0;
+        }
+
+        // NumberStyles.AllowLeadingSign and nothing else: ST_Coordinate's lexical space is a signed
+        // 64-bit integer, read in the invariant culture because FS-01 §7 forbids locale reads. A
+        // value past long.MaxValue names no distance and is refused with the rest.
+        if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long emu))
+        {
+            return emu;
+        }
+
+        report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [text, path]);
+        return 0;
+    }
+
+    /// <summary>A <c>ST_Coordinate</c> attribute in EMU, or 0 when it is absent or unreadable.</summary>
+    private static long Coordinate(XmlReader reader, string attribute, string path, ReportBuilder report) =>
+        Emu(reader.GetAttribute(attribute) ?? string.Empty, path, report);
+
+    private static DrawingFrameKind Content(string element) => element switch
+    {
+        PictureElement => DrawingFrameKind.Picture,
+        ShapeElement => DrawingFrameKind.Shape,
+        ConnectorElement => DrawingFrameKind.Connector,
+        GroupShapeElement => DrawingFrameKind.GroupShape,
+        GraphicFrameElement => DrawingFrameKind.GraphicFrame,
+        ContentPartElement => DrawingFrameKind.ContentPart,
+        _ => DrawingFrameKind.Unknown,
+    };
+
+    private static GraphicFrameContent Graphic(string? uri) => uri switch
+    {
+        OoxmlNamespaces.Chart => GraphicFrameContent.Chart,
+        OoxmlNamespaces.DiagramDrawing => GraphicFrameContent.SmartArt,
+        _ => GraphicFrameContent.Other,
+    };
+
+    private static bool IsDrawing(XmlReader reader) => string.Equals(
+        reader.NamespaceURI,
+        OoxmlNamespaces.SpreadsheetDrawing,
+        StringComparison.Ordinal);
+
+    private static bool IsDrawingMl(XmlReader reader) => string.Equals(
+        reader.NamespaceURI,
+        OoxmlNamespaces.DrawingMl,
+        StringComparison.Ordinal);
+}

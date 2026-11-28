@@ -62,11 +62,21 @@ namespace Rendlio.Harness.Cli;
 /// grammar, reimplemented in <see cref="Sqref"/> against FS-01 §4.2 and §4.6 and against
 /// <c>A1Reference</c>'s documented behaviour — the one duplication in this file, filed as a
 /// follow-up of RE-637 with the three ways out costed.</para>
-/// <para><strong>No drawing anchor is read anywhere in <c>src/</c>.</strong> Measured 2026-11-21:
-/// nothing under <c>src/</c> mentions <c>twoCellAnchor</c> or <c>oneCellAnchor</c>.
-/// <c>Rendlio.Charts.ChartParts</c> reads a chart part's own elements for FS-05 §12's report
-/// entries and never its frame, so there is no second reading of an anchor to disagree with
-/// this one.</para>
+/// <para><strong>The engine now reads drawing anchors, and this is a second reading of them.</strong>
+/// It was not when this file was written (measured 2026-11-21: nothing under <c>src/</c> mentioned
+/// <c>twoCellAnchor</c> or <c>oneCellAnchor</c>); FS-03 §14 landed with <c>Rendlio.Ooxml.DrawingReader</c>
+/// and <c>Rendlio.Layout.AnchorGeometry</c>, so the engine takes every anchor of a sheet's drawing
+/// part into <c>Sheet.Drawings</c> and resolves it to a rectangle. <strong>The duplication is
+/// deliberate and stays.</strong> This project binds no <c>Rendlio.Report</c> type — the constraint
+/// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> asserts — and every route into
+/// <c>DrawingReader</c> takes a <c>ReportBuilder</c>: <c>Read</c> takes one directly, and
+/// <c>Parse</c> takes one because a coordinate outside its lexical space is a W2010. So this pass is
+/// the <em>same</em> duplication, for the <em>same</em> reason and with the same costing, that
+/// <see cref="Sqref"/> already is — and it is narrower than the engine's: FS-13 §3 step 4 asks for
+/// chart frames alone, so only <c>a:graphicData</c> whose <c>@uri</c> is
+/// <see cref="ChartGraphicUri"/> is admitted here, and <c>xdr:absoluteAnchor</c> is not read at all.
+/// <c>Rendlio.Charts.ChartParts</c> still reads a chart part's own elements for FS-05 §12's report
+/// entries and never its frame, so it is not a third reading.</para>
 /// <para><strong>The one clock.</strong> <see cref="ResourceGovernor"/> measures FS-12 §8's
 /// wall-clock deadline, so this read is not the pure function the rest of this project is — the
 /// same deviation, for the same reason and with the same limits,
@@ -729,7 +739,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-11-27, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 203 workbooks under <c>spec/fixtures/</c>, 195 open as packages and <strong>eight</strong>
+    /// Of 204 workbooks under <c>spec/fixtures/</c>, 196 open as packages and <strong>eight</strong>
     /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The first two totals move
     /// whenever a fixture is added — they last did on 2026-11-27 — and the third has not moved
     /// since the measurement, which is the one the paragraph below rests on. All eight carry an
@@ -739,7 +749,9 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// <c>F-PARSE-mc-compat</c> occurrence (W1029 until RE-1148 retired it; the drop itself is
     /// unchanged, and it is the drop this row is about). Every
     /// workbook desktop Excel saves therefore lands on this branch, and it lands on it at the first
-    /// walk. Still zero of the seven drawing parts in the tree carry the wrapper at all. Every
+    /// walk. Still zero of the eight drawing parts in the tree carry the wrapper at all — the eighth
+    /// arrived with <c>LAY/drawing-extent</c> (RE-1147) and is authored rather than a producer's
+    /// save, so "not once here" is unchanged as a statement about real producers. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
     /// <c>spec/fixtures/</c> rather than left as prose, so a ninth Excel save reddens here. FS-13
     /// <c>OPEN-26</c> holds the question that measurement opens: whether a §2.3 drop — content the

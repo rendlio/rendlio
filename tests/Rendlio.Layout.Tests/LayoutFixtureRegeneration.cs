@@ -100,10 +100,14 @@ public sealed class LayoutFixtureRegeneration
         }
 
         // The sweep is only worth having if it swept something, and a fixture whose cells all
-        // vanished would otherwise pass it in silence.
-        seen.Count.ShouldBe(28);
+        // vanished would otherwise pass it in silence. Thirty: the twenty the three §4 workbooks
+        // carry, plus LAY/print-area-whole-column's eight, plus LAY/drawing-extent's two — that
+        // last fixture states its own edges in anchors rather than in cells, which is the point
+        // of it.
+        seen.Count.ShouldBe(30);
         seen.ShouldContain("K3");
         seen.ShouldContain("E6");
+        seen.ShouldContain("C4");
 
         // The two-digit row of LAY/print-area-whole-column: bijective base-26 is the half the
         // round-trip exercises on a column letter, and a row number past nine is the other half.
