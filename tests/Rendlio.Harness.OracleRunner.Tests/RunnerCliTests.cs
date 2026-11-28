@@ -574,6 +574,35 @@ public sealed class RunnerCliTests
     }
 
     [Fact]
+    public void The_regional_read_resolves_every_field_the_block_declares()
+    {
+        // WindowsMachineState.Regional() maps OracleRegionalSettings' ten field names onto ten
+        // HKCU\Control Panel\International value names by hand, and OracleRegionalSettings.From
+        // then INDEXES the result by field name. So a rename on either side compiles, passes every
+        // rig-state row above — each of those injects a RigMachineState and never reaches the
+        // reader — and throws KeyNotFoundException on the rig, during the one commissioning run
+        // that fills docs/ops/oracle-rig.md §1 item 7a. Nothing else in this tree calls it.
+        //
+        // Windows-only, like the class it lives on: the reader IS the registry. The inverse of
+        // Export_with_no_injected_rig_refuses_on_a_machine_that_is_not_windows below, and the Linux
+        // leg early-returns here for the same reason that row early-returns on Windows.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Returning at all is the assertion. Every declared entry is read or refused — an absent
+        // one is the documented InvalidOperationException naming it — so a record in hand says the
+        // mapping resolved and all ten values were there.
+        OracleRegionalSettings regional = WindowsMachineState.Regional();
+
+        // Twice, and equal: the reader holds no state and consults no clock, which is what makes a
+        // sidecar's `regional` attributable to the MACHINE rather than to the run that wrote it.
+        // Nothing here pins a value — those are this box's, and recording them is the whole point.
+        WindowsMachineState.Regional().ShouldBe(regional);
+    }
+
+    [Fact]
     public void Export_with_no_injected_rig_refuses_on_a_machine_that_is_not_windows()
     {
         // The one branch in Program that no test supplying a factory can reach. It fires only where
