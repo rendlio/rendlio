@@ -16,7 +16,9 @@ public sealed class SchemaConformanceTests
     public void A_report_exercising_every_branch_conforms()
     {
         ReportBuilder builder = ReportFactory.Builder();
-        builder.AddSheet(new SheetEntry("Summary", 0, Printed: true));
+        // One row with FS-09 §2's optional `pages` and one without: both shapes have to conform,
+        // and a report carrying only one of them would leave the other unvalidated.
+        builder.AddSheet(new SheetEntry("Summary", 0, Printed: true, Pages: 4));
         builder.AddSheet(new SheetEntry("Data", 1, Printed: false));
 
         builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, ReportLocation.ForObject("Summary", "chart2"), "Stacked bar charts are not yet rendered (planned post-GA).");

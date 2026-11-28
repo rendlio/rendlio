@@ -190,7 +190,7 @@ public sealed class ScoreSchemaTests
         // step 3's stop carries — and without this rule a page nobody could measure scores its file
         // band A in silence, in a document a scoreboard and a nightly gate read.
         Reason(Valid.Replace("[\n    0.9412,\n    0.9931\n  ]", "[]", StringComparison.Ordinal))
-            .ShouldContain("carries no C-PAGE-COUNT finding");
+            .ShouldContain("carries neither a C-PAGE-COUNT nor a C-SHEET-PAGE-COUNT finding");
     }
 
     [Theory]
@@ -211,7 +211,9 @@ public sealed class ScoreSchemaTests
         // reason as the other two, because the question the guard asks is which stop the document
         // claims, and this document claims none.
         Reason(Unmeasured(Arm(arm)))
-            .ShouldContain("carries no C-PAGE-COUNT finding", customMessage: arm);
+            .ShouldContain(
+                "carries neither a C-PAGE-COUNT nor a C-SHEET-PAGE-COUNT finding",
+                customMessage: arm);
     }
 
     /// <summary>

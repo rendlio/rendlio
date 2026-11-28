@@ -25,7 +25,12 @@ public sealed record InputInfo(string Sha256, long SizeBytes, string? FileName);
 /// <summary>One sheet of the workbook and whether it contributed pages (FS-09 §2).</summary>
 /// <param name="Name">Sheet name as stored in the workbook.</param>
 /// <param name="Index">Zero-based sheet index.</param>
-/// <param name="Printed">False when the sheet contributed no page — hidden and not selected, wholly outside the print area, or a kind that prints none.</param>
+/// <param name="Printed">False when the sheet contributed no page — hidden and not selected, wholly outside the print area, a kind that prints none, or a sheet layout never considered.</param>
+/// <param name="Pages">
+/// How many pages the sheet contributed, or <see langword="null"/> when this run did not paginate —
+/// the optional field of FS-09 §2's amendment of 2026-11-27 (RE-1145), serialised as
+/// <c>sheets[].pages</c> and omitted when null.
+/// </param>
 /// <remarks>
 /// <para>
 /// <b><see cref="Printed"/> and <see cref="Hidden"/> are independent, and that is the point of
@@ -35,16 +40,28 @@ public sealed record InputInfo(string Sha256, long SizeBytes, string? FileName);
 /// pair is what makes that ruling observable from a report, which is why FS-09 §2 states
 /// <see cref="Hidden"/> for every row rather than only for the hidden ones.
 /// </para>
+/// <para><strong>Why the count and not a range.</strong> The value exists so a page count can be
+/// compared per sheet against the Excel oracle (FS-13 §3 step 3), and the oracle side of that
+/// comparison is <c>Worksheet.PageSetup.Pages.Count</c> — a count. A first/last pair here would be
+/// a field with nothing on the other side to compare it to, and the document-level
+/// <c>pages.count</c> it sums to is a count as well.</para>
+/// <para><strong>Nullable, and the two states are different claims.</strong> A number is a
+/// pagination result; <see langword="null"/> is the absence of one, which is what
+/// <c>rendlio sheets diagnose</c> has — FS-09 §2 gives a diagnose run <c>pages.count: 0</c> because
+/// it never paginates, so a <c>0</c> here would say the sheet printed nothing and would be a
+/// measurement nobody made. <c>0</c> therefore means exactly what <paramref name="Printed"/> false
+/// means, and the two move together (FS-03 §13's <c>SheetPageMap</c>).</para>
 /// <para>
-/// <b>The two new members are <c>init</c> properties and not positional parameters</b>, so every
-/// existing three-argument construction still compiles and reads <see cref="Hidden"/> as
-/// <see langword="false"/> and <see cref="Output"/> as <see langword="null"/> — which is the
+/// <b><see cref="Hidden"/> and <see cref="Output"/> are <c>init</c> properties and not positional
+/// parameters</b>, so every existing three-argument construction still compiles and reads
+/// <see cref="Hidden"/> as <see langword="false"/> and <see cref="Output"/> as
+/// <see langword="null"/> — which is the
 /// truthful value for a visible sheet in a run that wrote one document. FS-14 §7 rule 3's reason
 /// for preferring <c>init</c> members on a published record, applied to a record that already had
 /// three positional ones.
 /// </para>
 /// </remarks>
-public sealed record SheetEntry(string Name, int Index, bool Printed)
+public sealed record SheetEntry(string Name, int Index, bool Printed, int? Pages = null)
 {
     /// <summary>
     /// Whether the workbook hides the sheet — <c>@state</c> of <c>hidden</c> or <c>veryHidden</c>
@@ -200,11 +217,12 @@ public sealed record CompatibilityReport(
     /// anything else bumps major and takes a new <c>$id</c> URL (FS-09 §2).
     /// </summary>
     /// <remarks>
-    /// <c>1.1</c> since RE-1152, which added <see cref="SheetEntry.Hidden"/> and
-    /// <see cref="SheetEntry.Output"/> — the first exercise of that rule. Both are additive and
-    /// optional (<c>schemas/compat-report.v1.schema.json</c> leaves them out of the row's
-    /// <c>required</c> list), so the <c>$id</c> URL is unchanged and a v1.0 consumer reading one of
-    /// these reports loses nothing it knew about.
+    /// <c>1.1</c> since 2026-11-27 — the first exercise of that rule, and one minor bump carries all
+    /// three fields it added: <see cref="SheetEntry.Hidden"/> and <see cref="SheetEntry.Output"/>
+    /// (RE-1152) and <see cref="SheetEntry.Pages"/> (RE-1145). Each is additive and optional
+    /// (<c>schemas/compat-report.v1.schema.json</c> leaves all three out of the row's
+    /// <c>required</c> list), which is the minor-bump case FS-09 §2 names, so the <c>$id</c> URL is
+    /// unchanged and a v1.0 consumer reading one of these reports loses nothing it knew about.
     /// </remarks>
     public const string SchemaVersion = "1.1";
 }

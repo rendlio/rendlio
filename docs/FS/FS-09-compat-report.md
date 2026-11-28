@@ -26,8 +26,8 @@ Top-level shape (all fields required unless marked `?`):
   },
   "pages": { "count": 7 },                 // 0 for diagnose / failures
   "sheets": [
-    { "name": "Summary", "index": 0, "printed": true,  "hidden": false, "output": "book-00-Summary.pdf" },
-    { "name": "Data",    "index": 1, "printed": false, "hidden": true,  "output": null }   // outside print area / hidden
+    { "name": "Summary", "index": 0, "printed": true,  "hidden": false, "output": "book-00-Summary.pdf", "pages": 4 },  // pages? — absent when the run did not paginate
+    { "name": "Data",    "index": 1, "printed": false, "hidden": true,  "output": null, "pages": 0 }   // outside print area / hidden
   ],
   "features": [
     {
@@ -67,6 +67,27 @@ Top-level shape (all fields required unless marked `?`):
 `sheets[]` carries one row per sheet the run **considered**, in workbook order, and three facts about each. `printed` is whether it contributed at least one page. `hidden` is whether the workbook hides it — `@state` of `hidden` or `veryHidden`, which the schema does not distinguish because nothing downstream of FS-10 §2 does. It is stated for every sheet and not only for the hidden ones, because the field exists to make FS-10 §2's ruling observable: a `--sheets` selection prints a sheet it names whatever its `@state`, so a row with `hidden: true` **and** `printed: true` is the shape a reader has to be able to see, and a field present only when true would read as a missing one. `output` names the document this sheet's pages were written as, **relative to the `-o` destination** and never as a path — a report is diffable between two runs into different directories, and FS-10 §7.1 class 1's reason for keeping the output out of the options echo reaches the report's payload for the same distance. It is `null` for every run that writes one document for the whole workbook, because the one document is not a per-sheet fact and `-o` already names it; it is `null` under `--format png` as well, whose files are named per *page* by FS-07 §10.4 rather than per sheet. So it is non-null exactly under `--split-sheets` with a PDF-family format, which is the mode it was added for.
 
 Location object: `{ "sheet": string?, "ref": string?, "objectId": string? }` — `ref` is an A1 cell or range (`"B7"`, `"A1:C30"`); `objectId` is the drawing/chart part-relative id. At least one field non-null.
+
+**Amended 2026-11-27 (RE-1145): `sheets[].pages`, and why the bump is a minor one.** The section
+above already states the rule this move is made under — "additive optional fields bump minor;
+anything else bumps major (new `$id` URL)" — so `schemaVersion` reads `1.1`, the `$id` is unchanged,
+and a document this engine writes still validates against the same published schema. The field is
+**optional**: it carries how many pages the sheet contributed, and a run that never paginated has no
+such number. `rendlio sheets diagnose` is exactly that run — this section gives it `pages.count: 0`
+for the same reason — so a diagnose report omits the member rather than writing `0`, which would
+state that the sheet printed nothing, a measurement no diagnose makes. Where the member IS present,
+`0` and `printed: false` mean the one thing and move together (FS-03 §13), and the members present
+over the printed sheets sum to `pages.count`.
+
+It is a **count and not a range** because the only reader that has been asked for is FS-13 §3 step
+3's per-sheet comparison against the Excel oracle, whose other side is
+`Worksheet.PageSetup.Pages.Count` — a count. A first/last pair here would be a field with nothing to
+compare against, and the sum it feeds is a count as well.
+
+**What the freeze sentence above ("v1.0 frozen at M1") does and does not forbid.** It fixes the
+*shape* against removal and re-meaning, not against the minor bump the sentence before it provides
+for; a freeze that also forbade additive optional fields would make that sentence unreachable. What
+is unchanged here is every existing member, every `required` list, and the `$id`.
 
 ### 2.1 Family scope of this contract
 

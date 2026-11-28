@@ -267,7 +267,36 @@ wb.Close(SaveChanges: false);
 Operational rules:
 1. One workbook at a time per VM; 300 s timeout per file; on timeout kill `EXCEL.EXE`, retry once, then record HRN001 and continue.
 2. `workbook.xlsm` files are opened with macros force-disabled (above); the oracle therefore reflects cached values, matching Rendlio Sheets' cached-value rendering model.
-3. After each export, write `<id>.oracle.json`: `{corpusId, sha256OfInput, excelBuild, channel, exportedAtUtc, machine, sha256OfPdf, fontListHash, resolvedPaletteHash}`. `excelBuild` is read from `excel.Build` cross-checked against registry `ProductReleaseIds`/`VersionToReport`. `fontListHash` is §2.5's hash of the rig's installed font list, computed by `tools/font-profiles` — reachable as `font-profiles hash-list --dir <the machine's font directory>`, and as `oracle-runner rig-state`, which prints it beside the other values §2.1 registers — and cross-checked against the machine's row in `docs/ops/oracle-rig.md` (§2.1); a baseline exported under a font set that is not the registered one is not a baseline of the registered rig.
+3. After each export, write `<id>.oracle.json`: `{corpusId, sha256OfInput, excelBuild, channel, exportedAtUtc, machine, sha256OfPdf, fontListHash, resolvedPaletteHash, sheetPages?, regional?}`. `excelBuild` is read from `excel.Build` cross-checked against registry `ProductReleaseIds`/`VersionToReport`. `fontListHash` is §2.5's hash of the rig's installed font list, computed by `tools/font-profiles` — reachable as `font-profiles hash-list --dir <the machine's font directory>`, and as `oracle-runner rig-state`, which prints it beside the other values §2.1 registers — and cross-checked against the machine's row in `docs/ops/oracle-rig.md` (§2.1); a baseline exported under a font set that is not the registered one is not a baseline of the registered rig.
+
+**Amended 2026-11-27 (RE-1145): the sidecar is v2, and the two new members are optional.**
+`sheetPages` is `[{name, visible, pages}]`, one row per worksheet in `Worksheets` order, read over
+COM in the same call that exported the workbook and before it is closed —
+`Worksheets(i).Name`, `Worksheets(i).Visible` and `Worksheets(i).PageSetup.Pages.Count`. `regional`
+is `{shortDate, longDate, shortTime, dateSeparator, timeSeparator, listSeparator, currencySymbol,
+decimalSeparator, groupSeparator, lcid}`, read from the rig machine's user locale
+(`HKCU\Control Panel\International`) by the same reader `rig-state` prints from, so the registration
+record and every sidecar carry one reading and not two. **The nine existing fields are unchanged, and
+a v1 sidecar — one carrying neither member — is still read**: no export has happened on any rig, so
+there is nothing to migrate, and a reader that refused a v1 would be refusing a file that cannot
+exist. What a v1 costs is stated where it is paid — §3 step 3 makes no per-sheet comparison for one.
+
+**Why each is on the sidecar rather than computed later.** `sheetPages` cannot be recovered from the
+PDF: the document has a page count and no record of which sheet contributed which page, so the
+per-sheet reading exists only while the workbook is open in the Excel that printed it. `regional` is
+the machine-dependence §2.1 already registers fonts and the resolved palette for, one store over:
+FS-02 §16.3 composes built-in number-format ids 14–17 and 20–22 out of the machine's short-date and
+short-time patterns and 5–8, 42 and 44 out of its currency, so two rigs agreeing on build, fonts and
+theme still export different digits for the same cell. A candidate scored against a baseline whose
+locale nobody recorded can be reported as having a numeric-token CRITICAL that is really the rig's
+Control Panel. It is **recorded, not resolved**: what a run should do with the values is FS-02's
+question, and the sidecar's job is that the reading exists and is attributable.
+
+`docs/ops/oracle-rig.md` §1 registers the ten regional values for the rig alongside the two digests,
+and `oracle-runner rig-state` prints them in the same TAB-separated shape so §1 is filled from the
+reader rather than by hand. They are printed rather than hashed: a digest would say the locale moved
+without saying what it moved to, and the point of the rows is that FS-02 §16.3's ids can be read off
+them.
 
 The last two fields are **not** an addition to what this section requires — they are the two hashes §2.5 and §2.1 already require of every sidecar, folded into the sketch that predated them. `fontListHash` is §2.5's ("the VM's font list is hashed into each `oracle.json`"), which is what makes a font install on the rig a detectable event rather than a silent re-baseline. `resolvedPaletteHash` is §2.1's ("the export runner records a hash of the resolved palette in each `oracle.json` sidecar, so a theme drift is a cross-check failure rather than a re-baseline nobody noticed"); it covers the 14 `a:sysClr` names FS-01 §6.7.2 pins, read on the rig as the live OS resolves them, and is cross-checkable against those pinned constants — the reading they were taken from is the RE-33 probe record `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §4, which lists that machine's system palette and flags `a:sysClr` as machine-dependent by nature.
 
@@ -345,7 +374,7 @@ Inputs per corpus file: `workbook.xlsx`, `meta.yaml`, pinned oracle PDF. Steps, 
 
 1. **Render candidate.** Invoke the Rendlio Sheets CLI (surface under test; exact flag names normative in FS-10): render to PDF with `--deterministic`, compat report emission on, `--culture` from `meta.yaml` `locale`, font directory = active profile. Record engine version, options, CLI exit code. Exit code 3/4/5 → finding `C-RENDER-FAIL` (CRITICAL), emit `score.json` with band D, stop for this file. Determinism makes candidate bytes a pure function of (input, options, engine version), so rasters are cached by that key.
 2. **Rasterise both PDFs at 150 dpi.** Renderer: pdfium via the PDFtoImage NuGet package (MIT wrapper over pdfium), pinned at 5.1.1 and referenced by `tests/Rendlio.Harness.Pipeline` alone, `projects-only` to that project and the six that reach it (RE-1047; RE-1099 added the sixth, `tests/Rendlio.Render.Png.Tests`, for FS-07's `PNG/pdf-raster-agreement` row); the licence chain of the wrapper and of the native pdfium binaries is enumerated in `docs/adr/012-pdfium-rasteriser-licence-chain.md`, which closes OPEN-1. Output per page: 24-bit sRGB PNG, plus an 8-bit grayscale derivation `Y = round(0.299R + 0.587G + 0.114B)`. 1 pt = 150/72 px ≈ 2.0833 px. If a page pair differs in pixel dimensions, the smaller is padded bottom/right with white before comparison and the media-box delta in points is fed to the drift rule (page edges are shared edges — RUBRIC §4). Rasterisation failure → HRN004, band D, stop.
-3. **Page-count compare.** `oraclePages != candidatePages` → finding `C-PAGE-COUNT` (CRITICAL), verdict band D, skip steps 4–5, emit `score.json`. Pages are otherwise paired index-to-index.
+3. **Page-count compare.** `oraclePages != candidatePages` → finding `C-PAGE-COUNT` (CRITICAL), verdict band D, skip steps 4–5, emit `score.json`. Pages are otherwise paired index-to-index. **Per sheet as well** (amended 2026-11-27): the oracle sidecar's `sheetPages` (§2.2 rule 3) against the candidate compat report's `sheets[].pages` (FS-09 §2), paired by sheet NAME; every sheet whose two counts differ → finding `C-SHEET-PAGE-COUNT` (CRITICAL, one per sheet, naming the sheet and both counts), same band and same skip.
 4. **Per-page SSIM + region analysis.**
    - Global SSIM per page on the grayscale rasters: 11×11 Gaussian window, σ = 1.5, K1 = 0.01, K2 = 0.03, L = 255, stride 1, mean over all window positions, no downsampling. Result per page → `ssimPerPage[]`. SSIM < 0.9700 → finding `M-SSIM-FLOOR` for that page (unless the page already carries a CRITICAL).
    - Text-region masks: union of oracle word bounding boxes (from step 5's PdfPig extraction of the ORACLE pdf) inflated by 1.5 pt, mapped to pixels.
@@ -360,6 +389,38 @@ Inputs per corpus file: `workbook.xlsx`, `meta.yaml`, pinned oracle PDF. Steps, 
    d. Cross-page reconciliation: if tokens missing at the tail of page N reappear as extras at the head of page N+1 (or vice versa), reclassify those pairs as `C-PAGE-BREAK` (wrong page-break row/column assignment — still CRITICAL, but reported as a pagination fault, not a content fault).
    e. Drift measurement from matched pairs: for each matched word pair compute `dx = candidate.left − oracle.left`, `dy = candidate.baselineY − oracle.baselineY` (points). Cluster oracle word left-edges per page with 0.5 pt tolerance; clusters with ≥ 3 words are *column edge lines*; baseline clusters with ≥ 3 words are *row lines*. Edge drift = median |dx| over the cluster (|dy| for rows). Max edge drift > 4.0 pt → `M-EDGE-DRIFT`; in (0.5, 4.0] → `N-DRIFT`; ≤ 0.5 pt ignored. Matched tokens whose relative vertical order changed within a page, or whose wrapped line count per region differs → `M-ROW-FLOW`. Substitution recorded in the compat report AND changed line count → `M-FONT-LINES`; same line count → `N-KERN`.
 6. **Emit `score.json`** (schema below): findings classified per RUBRIC, verdict band computed per RUBRIC §6, `worstFindings` = up to 10 findings ordered CRITICAL > MAJOR > MINOR then by page.
+
+**Amended 2026-11-27 (RE-1145): step 3's per-sheet half, and the four things it decides.** A
+document page count is the sum of the sheets' and says nothing about the addends: a corpus file
+measured at 28 pages against 22 is reported identically whether one sheet of twenty diverged or all
+twenty did, and a reader has no way to act on it. The per-sheet comparison is the same rule one level
+down, over data both sides now carry, and it is the cheapest measurement in §3 — no rasterisation, no
+window walk.
+
+1. **Paired by NAME, never by index.** The oracle's ordinal is Excel's `Worksheets` position, which
+   skips chart sheets; FS-09 §2's `index` is the workbook's own order, which does not. A workbook
+   with a chart sheet in the middle would pair every later sheet against the wrong one, naming sheets
+   that are fine and missing the sheet that is not. The name is the one key both sides read out of
+   the same file.
+2. **Only sheets both sides declare with a count are compared, and an unpaired name is not a
+   finding.** A sheet on one side and not the other is a disagreement about which sheets exist, which
+   is a parsing fact rather than a pagination one, and §3.1's closed set has no code for it —
+   recording it under a page-count code would put a CRITICAL naming a page count on a sheet nobody
+   counted. It is reported on the `pagecount` table, where a reader can see it. Hidden oracle sheets
+   are excluded rather than compared as zero: a sheet Excel did not export has no reading behind the
+   number `Pages.Count` returns for it.
+3. **The consequence is step 3's, unchanged: band D and steps 4–5 skipped**, including when the
+   document totals agree and a sheet's counts do not. That case is not milder than the other — the
+   page sequences still diverge from the first diverging sheet onward, so a step 4 that ran would
+   compare pages the oracle never intended to pair, which is exactly what
+   `spec/fixtures/HARNESS/harness-pagecount-mismatch` exists to forbid at the document level. Both
+   findings are recorded when both fire, the document-level one first.
+4. **A run with nothing to compare makes no comparison and records nothing.** A v1 sidecar, a
+   prepared pair, `harness rebaseline`, or a report whose `sheets[]` carries no `pages` — each leaves
+   this half of step 3 unrun. An empty comparison and an agreeing one would otherwise be the same
+   output, which is the confusion §3 step 4's region-source rule spends a paragraph forbidding; the
+   difference is visible because `pagecount` prints how many sheets it compared and `oracle-export`
+   is what fills a v1 in.
 
 **Amended 2026-11-21 (RE-627): step 5's three guards, and where they are recorded.** Step 5b asks for
 a longest common subsequence, which is quadratic, and nothing above this pipeline is a watchdog — so
@@ -514,7 +575,7 @@ public enum Severity { Critical, Major, Minor }
 public sealed record Verdict(char Band, int Criticals, int Majors, int Minors, bool Acceptable);
 ```
 
-Finding codes (closed set; RUBRIC references them): `C-RENDER-FAIL`, `C-PAGE-COUNT`, `C-TEXT-NUM`, `C-TEXT-MISSING`, `C-TEXT-EXTRA`, `C-GARBLED`, `C-PAGE-BREAK`, `M-SSIM-FLOOR`, `M-EDGE-DRIFT`, `M-ROW-FLOW`, `M-CHART-STRUCT`, `M-CF-VISUAL`, `M-FONT-LINES`, `M-COLOUR`, `N-AA`, `N-DRIFT`, `N-COLOUR`, `N-KERN`.
+Finding codes (closed set; RUBRIC references them): `C-RENDER-FAIL`, `C-PAGE-COUNT`, `C-SHEET-PAGE-COUNT`, `C-TEXT-NUM`, `C-TEXT-MISSING`, `C-TEXT-EXTRA`, `C-GARBLED`, `C-PAGE-BREAK`, `M-SSIM-FLOOR`, `M-EDGE-DRIFT`, `M-ROW-FLOW`, `M-CHART-STRUCT`, `M-CF-VISUAL`, `M-FONT-LINES`, `M-COLOUR`, `N-AA`, `N-DRIFT`, `N-COLOUR`, `N-KERN`.
 
 Chart/CF attribution: a finding whose `Region` intersects a chart probe box is chart-attributed; likewise CF. For fixtures, expected chart structure (series count, axis min/max/major unit, chart type) is recorded in the fixture README and asserted mechanically; for corpus files, `M-CHART-STRUCT` and `M-CF-VISUAL` candidates flagged by region metrics are adjudicated by two reviewers (automation level is OPEN-4).
 
@@ -911,6 +972,7 @@ where it does not — and rule 5's re-run triggers are documented as the operato
 | `harness oracle-export [--build <b>]` | Drive the rig runner for files lacking oracles under the pinned build (§2.2) |
 | `harness rebaseline --old <b1> --new <b2>` | Oracle-vs-oracle diff + review report (§2.4) |
 | `harness score --profile <p> [--ids ...]` | Steps 1–6 for the given files (§3) |
+| `harness pagecount [--ids ...] [--profile <p>]` | Step 1 and step 3's per-sheet compare for the given files, no rasterisation (§3); `--profile` defaults to `ms-fonts` |
 | `harness run (--nightly \| --smoke)` | Full corpus (§4.2) or the `smoke: true` set (§4.1 rule 2), both profiles, gate evaluation |
 | `harness competitors [--name <n>]` | Competitor runs (§6) |
 | `harness export-benchmarks` | Aggregate to `data/benchmarks/` (§5) |
@@ -962,6 +1024,24 @@ this repository today the verb's whole answer to a corpus is that refusal, which
 answer and is what its tests assert. The rig is the operator's
 own licensed Windows machine with an interactive desktop session (§2.1), which no workflow and no
 development worktree has, so `export` is operator-run by construction rather than by policy.
+
+**Amended 2026-11-27 (RE-1145): `pagecount` is the tenth verb, and the cheapest measurement in §3.**
+It runs step 1 and step 3's per-sheet half over the entries `--ids` names, or over every entry in the
+tree, and prints one row per compared sheet plus a total row per file. It rasterises nothing, so it
+does **not** evaluate step 3's document-level rule: that rule is defined over the two rasters, and a
+`C-PAGE-COUNT` derived from the engine's own `pages.count` would be a different measurement wearing
+step 3's code. The totals it prints are the sums of the two columns it read, labelled as such. It
+writes no `score.json` and computes no band — what it emits is the finding list and FS-13 §4.2's
+exit ladder: 0 when every compared sheet agreed, 1 when one did not or an error-severity diagnostic
+was recorded, 2 for the refusals that leave nothing measured. **It takes §3.1's rubric-signature
+gate, for `score`'s reason**: a `C-SHEET-PAGE-COUNT` is a RUBRIC §3.1 CRITICAL about a corpus file,
+and that section forbids *producing* one before RUBRIC §12 is signed, not merely publishing it.
+`--profile` is optional here and required on `score`, because a page count is not a font-profile
+measurement — but a render still has to be given a font directory, so the default is named in the
+table above rather than chosen by the parser. **The measurement is step 3's, so `run --smoke` already makes it** — through the scoring legs §4.1
+is composed of, which run §3 whole; this verb is not a second copy of the rule but the way to run
+that one measurement without the four steps around it. A smoke run that scored a per-sheet divergence
+therefore bands the file at D whether or not anybody typed `pagecount`.
 
 **Amended 2026-11-22 (RE-646): `rebaseline` is the sixth implemented verb, and it is the one that
 runs the §3 pipeline with no engine behind it.** It reads the two `oracle/<build>-<channelCode>/`
@@ -1087,11 +1167,19 @@ Harness diagnostics use the `HRN` namespace, deliberately outside the engine `W1
 
 ## Fixtures
 
-Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Eight rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair, `harness-baseline-gate` is a prepared baseline, waiver list and score set for §4.2's comparison, the four `harness-honesty-*` rows are the amendment below's, and `harness-worked-example` is the second amendment's.
+Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Nine rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair, `harness-baseline-gate` is a prepared baseline, waiver list and score set for §4.2's comparison, the four `harness-honesty-*` rows are the amendment below's, `harness-worked-example` is the second amendment's, and `harness-sheet-pagecount` is the third's.
 
 **Amended 2026-11-22 (RE-640): the inputs are prepared *documents*, and four rows read documents that are not PDFs.** The sentence above is written against §3's diff pipeline, whose two inputs are two PDFs. RUBRIC §8's honest-flagging test — which `score` runs beside step 6, per §3.1's amendment of the same date — reads a corpus file's `meta.yaml` and the compat report its run produced, and neither is a PDF; so the four `harness-honesty-*` rows hold a prepared `meta.yaml`, a prepared `report.json` and an `expected.honesty.json` fragment, with no pair and no `score.json` fragment. `harness-meta-invalid` and `harness-rebaseline-drift` were already rows of that kind, holding a corpus tree and two oracle trees. What is unchanged is the rule the parenthesis exists for and which every row obeys: **the inputs are prepared artefacts and never workbooks** — a workbook here would have to be rendered to become an input, which is the engine, not the harness.
 
 **Amended 2026-11-22 (RE-655): one row's inputs are `score.json` documents.** §5's export measures nothing: its input is what step 6 already wrote, so the prepared artefact for a row about it is a `score.json` — three of them, for one sidecar, because RUBRIC §10 grades one file in three worlds. That the *expectation* of such a row is an aggregate rather than a score is why its fragment is named `expected.benchmarks.json`: a fragment named after the wrong document would be read by the wrong suite, which is the rule `harness-rebaseline-drift`'s `expected.review.json` already states.
+
+**Amended 2026-11-27 (RE-1145): one row's inputs are an oracle sidecar and a compat report.** Step
+3's per-sheet comparison (§3) reads neither PDF: its two sides are the `sheetPages` of an
+`<id>.oracle.json` and the `sheets[]` of an FS-09 compat report, which is the same shape the four
+`harness-honesty-*` rows already have one document further on. So `harness-sheet-pagecount` holds a
+prepared `oracle.json`, a prepared `report.json` and an `expected.sheetpages.json`, with no pair and
+no `score.json` fragment — the fragment is named after what the row expects, which is the rule
+`harness-rebaseline-drift` states.
 
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
@@ -1113,6 +1201,7 @@ Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserv
 | harness-honesty-substitution | RUBRIC §8's `ofl-only` clause | A family in `fonts.missing` with no `fonts.substitutions` row → HRN012, on a file whose tag arm passes |
 | harness-baseline-gate | §4.2's gate arithmetic over a prepared baseline, waiver list and score set | Six measured rows: a multi-letter worsening and a new CRITICAL at band D are regressions, one of them waived and one released by an expired waiver (HRN019); a rubric bump reads as no baseline; the improvement is written through and the regressions are not |
 | harness-worked-example | RUBRIC §10's worked example end to end | Three prepared `score.json` documents for one sidecar — §10's verdict row → band B and acceptable at the ≤ 2 MAJOR limit, counterfactual 1's numeric token → band D, counterfactual 2's third MAJOR → band C — each aggregated by §5's export; and §10's own G1 cardinals (120 files, denominator 97, 89 acceptable, 91.8 %, the other 23 all passing §8) |
+| harness-sheet-pagecount | Step 3's per-sheet compare | A prepared v2 sidecar and compat report whose totals AGREE at 6 pages and whose sheets do not (2/3 and 4/3) → exactly two `C-SHEET-PAGE-COUNT`, each naming its sheet and both counts; the hidden third sheet (oracle 9, candidate 0) is excluded rather than a third finding |
 
 ## Traceability
 

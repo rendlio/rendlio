@@ -78,7 +78,7 @@ internal sealed record Verb(
 /// FS-13 §7's verb table, complete and in the FS's order.
 /// </summary>
 /// <remarks>
-/// <para><strong>All nine are here, and only these nine.</strong> A verb is not "added" by a later
+/// <para><strong>All ten are here, and only these ten.</strong> A verb is not "added" by a later
 /// change: the grammar is the contract a workflow and an operator's muscle memory are written
 /// against, so a verb that has no implementation yet parses, routes, and exits 2 saying so. The
 /// alternative — a dispatcher that grows a verb at a time — spends the whole of M1 with
@@ -88,6 +88,14 @@ internal sealed record Verb(
 /// verb gets here. §1.5 is a five-step procedure with checkable halves and no verb to run them, and
 /// the operator staging sweep of the 2026-10-07 amendment is that procedure applied to a
 /// different input shape, which is why it is a mode of this verb rather than a tenth.</para>
+/// <para><strong>Ten and not nine.</strong> <c>pagecount</c> is the tenth, added to FS-13 §7's table
+/// by the amendment of 2026-11-27 under the same rule. It is a verb rather than a mode of
+/// <c>score</c> because it answers a different question with a different cost: <c>score</c> is
+/// steps 1–6 and rasterises two documents per file, and this is step 1 plus step 3's per-sheet half,
+/// which is cheap enough to run over a corpus on a PR-time budget. <c>--profile</c> is optional here
+/// and required there, because a page count is not a font-profile measurement — but a render still
+/// has to be given a font directory, so the default is named in FS-13 §7 rather than chosen by the
+/// parser.</para>
 /// <para>The global options are not in §7's table because they are not verb-specific: every verb
 /// needs to know which repo and which corpus it is looking at. They are recorded in FS-13 §7 beside
 /// the table.</para>
@@ -145,6 +153,9 @@ internal static class Verbs
 
     /// <summary>The corpus ids a scoring run is narrowed to.</summary>
     internal const string IdsOption = "--ids";
+
+    /// <summary>FS-13 §3 step 3's per-sheet page-count comparison, with no rasterisation.</summary>
+    internal const string PageCountVerb = "pagecount";
 
     /// <summary>FS-13 §4's two CI gates — §4.2's nightly and §4.1's PR-time smoke set.</summary>
     internal const string RunVerb = "run";
@@ -209,6 +220,14 @@ internal static class Verbs
                 new(IdsOption, OptionArity.List, Required: false),
             ],
             "Steps 1-6 for the given files (FS-13 §3).",
+            Implemented: true),
+        new(
+            PageCountVerb,
+            [
+                new(IdsOption, OptionArity.List, Required: false),
+                new(ProfileOption, OptionArity.Single, Required: false),
+            ],
+            "Step 3's per-sheet page-count compare, render only, no rasterisation (FS-13 §3).",
             Implemented: true),
         new(
             RunVerb,

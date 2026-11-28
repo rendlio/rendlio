@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Rendlio.Harness.Cli;
+using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.OracleRunner.Tests;
 
@@ -50,6 +51,17 @@ internal sealed class FakeRig : IOracleRig
     /// <inheritdoc/>
     public RigState State { get; }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Whatever <see cref="SheetPages"/> was set to, and only for an attempt that wrote a PDF —
+    /// the production edge clears it on every other outcome, and a fake that kept answering would
+    /// let a sidecar assertion pass over a reading the rig never took.
+    /// </remarks>
+    public IReadOnlyList<OracleSheetPages>? LastSheetPages { get; private set; }
+
+    /// <summary>What the next successful export reports for its worksheets, or null for a v1.</summary>
+    internal IReadOnlyList<OracleSheetPages>? SheetPages { get; set; }
+
     /// <summary>Every call, in order: <c>export &lt;id&gt;</c>, <c>restart</c>, <c>dispose</c>.</summary>
     internal List<string> Calls { get; } = [];
 
@@ -67,10 +79,17 @@ internal sealed class FakeRig : IOracleRig
             ? _script.Dequeue()
             : ScriptedAttempt.Failed("the script ran out of attempts");
 
+        LastSheetPages = null;
+
         if (scripted.WritesPdf)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(pdfPath)!);
             File.WriteAllBytes(pdfPath, Encoding.UTF8.GetBytes("%PDF-1.7 " + Path.GetFileName(workbookPath)));
+        }
+
+        if (scripted.Outcome == ExportOutcome.Exported)
+        {
+            LastSheetPages = SheetPages;
         }
 
         return new ExportAttempt(scripted.Outcome, scripted.Detail);
@@ -215,6 +234,27 @@ internal sealed class TestRepo : IDisposable
     internal static OracleBaseline Baseline { get; } = new(PinnedBuild, PinnedChannel);
 
     /// <summary>
+    /// A registered rig's regional settings (FS-13 §2.1), in the shape <c>rig-state</c> reads them.
+    /// </summary>
+    /// <remarks>
+    /// The operator's own machine prints <c>9-11-26</c> where an invariant engine prints
+    /// <c>9/11/26</c>, which is the divergence the block exists to record — so the literal here is a
+    /// hyphen-separated short date rather than the one a test author would reach for, and a sidecar
+    /// assertion that passed under either would not be asserting anything.
+    /// </remarks>
+    internal static OracleRegionalSettings Regional { get; } = new(
+        "M-d-yy",
+        "dddd, MMMM d, yyyy",
+        "h:mm tt",
+        "-",
+        ":",
+        ",",
+        "$",
+        ".",
+        ",",
+        "00000409");
+
+    /// <summary>
     /// The machine facts a fake rig reports.
     /// </summary>
     /// <remarks>
@@ -228,7 +268,9 @@ internal sealed class TestRepo : IDisposable
         "RIG-01",
         @"C:\Windows\Fonts",
         "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        OracleHashes.ResolvedPalette(LightThemePalette())));
+        OracleHashes.ResolvedPalette(LightThemePalette()),
+        Regional));
+
 
     /// <summary>FS-01 §6.7.2's 14 pinned constants, which are the Windows 11 light-theme palette.</summary>
     /// <returns>Every name of <see cref="OracleHashes.PalettePins"/> mapped to its sRGB.</returns>

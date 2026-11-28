@@ -1,3 +1,6 @@
+using Rendlio.Harness.Cli;
+using Rendlio.Harness.Pipeline;
+
 namespace Rendlio.Harness.OracleRunner;
 
 /// <summary>What one export attempt did.</summary>
@@ -50,6 +53,9 @@ internal sealed record RigState(RigMachineState Machine)
 
     /// <summary>FS-13 §2.1's hash of the live system colours.</summary>
     internal string ResolvedPaletteHash => Machine.ResolvedPaletteHash;
+
+    /// <summary>FS-13 §2.1's regional registration — the machine's user locale.</summary>
+    internal OracleRegionalSettings Regional => Machine.Regional;
 }
 
 /// <summary>
@@ -80,6 +86,25 @@ internal interface IOracleRig : IDisposable
     /// <param name="timeout">How long the attempt is given (§2.2 rule 1: 300 s).</param>
     /// <returns>What happened.</returns>
     public ExportAttempt Export(string workbookPath, string pdfPath, TimeSpan timeout);
+
+    /// <summary>
+    /// The per-sheet page counts Excel reported for the workbook the last <see cref="Export"/> call
+    /// exported — FS-13 §2.2 rule 3's <c>sheetPages</c>.
+    /// </summary>
+    /// <value>One row per worksheet in <c>Worksheets</c> order, or null when none was read.</value>
+    /// <remarks>
+    /// <para><strong>A property of the last export, not an argument of it.</strong> The counts are
+    /// read inside the same apartment call that opens the workbook and before it is closed — a
+    /// second call could not reach them, because <c>PageSetup.Pages.Count</c> needs the workbook
+    /// open and a printer context, and re-opening the file would be a second reading of a second
+    /// state. <see cref="Export"/> returns an outcome rather than a payload because §2.2 rule 1's
+    /// retry loop is written against that outcome, and threading a nullable payload through it
+    /// would put the sidecar's business inside the retry state machine.</para>
+    /// <para><strong>Null is a reading that did not happen</strong> — an export that failed, or a
+    /// rig that cannot answer — and an empty list is a workbook with no worksheet. The sidecar
+    /// writes the member only for the first, so a v1 and a lost reading are never confused.</para>
+    /// </remarks>
+    public IReadOnlyList<OracleSheetPages>? LastSheetPages { get; }
 
     /// <summary>
     /// Kills the Excel this rig drives and starts a fresh one — FS-13 §2.2 rule 1's response to a

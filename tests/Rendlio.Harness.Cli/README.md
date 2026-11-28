@@ -146,7 +146,7 @@ for byte, which is the property this fence exists to keep.
 
 ## 2. Verbs
 
-All nine verbs of FS-13 §7 parse, route and are implemented.
+All ten verbs of FS-13 §7 parse, route and are implemented.
 
 | Verb | Status |
 |---|---|
@@ -156,13 +156,14 @@ All nine verbs of FS-13 §7 parse, route and are implemented.
 | `harness oracle-export [--build <b>]` | implemented |
 | `harness rebaseline --old <b1> --new <b2>` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9 below) |
 | `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
+| `harness pagecount [--ids …] [--profile <p>]` | implemented — step 1 and step 3's per-sheet compare only, and refuses a corpus while RUBRIC §12 is unsigned (§16 below) |
 | `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§15 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
 | `harness export-benchmarks` | implemented — and refuses a run tree while RUBRIC §12 is unsigned (§12 below) |
 
-Five of the nine answer a refusal today and that is not the same as being unimplemented: they
+Six of the ten answer a refusal today and that is not the same as being unimplemented: they
 parse, route and carry their FS section out to the end, and what stops them is a rule rather than a
-gap — RUBRIC §12's blank signatures for `rebaseline`, `score`, both modes of `run` and
+gap — RUBRIC §12's blank signatures for `rebaseline`, `score`, `pagecount`, both modes of `run` and
 `export-benchmarks`, FS-13 `OPEN-6`'s undecided competitor list for `competitors`.
 
 **Why a verb routed before it was implemented.** The grammar is the contract a workflow and an
@@ -325,7 +326,7 @@ because stderr is where a consumer counts HRN codes.
 
 **Step 5, and what it did while the oracle was unpinned.** `HRN002`'s message names the build a
 baseline is missing *under*, so an admitted id with no oracle is queued **and** announced. Before
-the rig was registered on 2026-11-25 the pin was null, and the diagnostic was withheld rather than
+the rig was registered on 2026-11-27 the pin was null, and the diagnostic was withheld rather than
 rendered with an invented token that would have put a build number in a log no rig ever produced —
 the queue was identical either way, which is the point: the queue is a fact about the corpus, and
 the diagnostic is a fact about the pin.
@@ -456,7 +457,7 @@ Four things FS-13 delegates, decided here:
 
 An unpinned config is exit 2 and **not** HRN003: that code's template names the baseline a run does
 not match, and an unregistered rig has none. The committed config was exactly that case until the
-rig was registered on 2026-11-25; it pins `16.0.20326.20132-CC` now, so the verb's answer in this
+rig was registered on 2026-11-27; it pins `16.0.20326.20132-CC` now, so the verb's answer in this
 repo today is "no corpus at 'corpus'" — the corpus is fetched rather than committed (FS-13 §1.1),
 and it is the next thing missing once the pin resolves.
 
@@ -866,7 +867,7 @@ What a later release commits to is FS-13 `OPEN-29`.
 
 One value is `null` on purpose and the file says why at length: the **rubric `signedDate`**, because
 RUBRIC v1.0.0 §12 carries three blank signature rows and no scoring output may exist before the
-signatures. The **oracle pin** was the second such value until 2026-11-25 — held null because the
+signatures. The **oracle pin** was the second such value until 2026-11-27 — held null because the
 rig was not registered and FS-13's worked example would have been a fabricated build number
 indistinguishable from a measured one. It is set now, to the build and channel
 `docs/ops/oracle-rig.md` §1 registers, and it cites the `docs/ops/rebaseline-log.md` entry that
@@ -1026,7 +1027,49 @@ baseline nor the marker, and says so in one line. That is the intended answer. `
 additionally refuses a corpus in which no entry carries `smoke: true`: a gate that measured nothing
 must never come back green.
 
-## 16. Definition of done for a change here
+## 16. `harness pagecount` — FS-13 §3 step 3, §7
+
+`harness pagecount [--ids …] [--profile <p>]` runs step 1 and step 3's **per-sheet** half over the
+named entries, or over every entry of the tree, and prints one row per compared sheet:
+
+```
+harness pagecount — FS-13 §3 step 3, per sheet (profile ms-fonts)
+
+PUB-0001
+    Summary  2/2
+  ! Detail   4/1
+  ? Notes    oracle only — no candidate sheets[] row with a page count
+  = total  6/3 over 2 sheets compared
+  C-SHEET-PAGE-COUNT: sheet 'Detail': oracle prints 4 page(s), candidate prints 1
+
+1 file(s) compared, 1 C-SHEET-PAGE-COUNT.
+```
+
+**What it does not do.** It rasterises nothing, so it does not evaluate step 3's *document-level*
+rule: that rule is defined over the two 150-dpi rasters, and a `C-PAGE-COUNT` derived from the
+engine's own `pages.count` would be a different measurement wearing step 3's code. The `= total` row
+is the sum of the two columns above it and is labelled as such. There is no `score.json` and no band
+— what this verb emits is the finding list and an exit code.
+
+**Where the two sides come from.** The oracle's is `sheetPages` in the pinned
+`<id>.oracle.json` (FS-13 §2.2 rule 3, sidecar v2); the candidate's is `sheets[].pages` in the compat
+report the render wrote (FS-09 §2, `schemaVersion` 1.1). They are paired by sheet NAME — the oracle's
+ordinal is Excel's `Worksheets` position and FS-09's `index` is the workbook's, and the two differ
+the moment a workbook has a chart sheet. A hidden oracle sheet is excluded rather than compared.
+
+**What it refuses.** RUBRIC §12's blank signatures, before the oracle pin and before any render —
+the gate §10 describes, for the same reason: a `C-SHEET-PAGE-COUNT` is a RUBRIC §3.1 CRITICAL about a
+corpus file. A v1 sidecar (no `sheetPages`) is an `HRN005` and the file is not counted: this verb's
+whole output is the per-sheet comparison, and a file with nothing on the oracle side would otherwise
+print as a file whose sheets all agreed. Exit codes are FS-13 §4.2's — 0 when every compared sheet
+agreed, 1 when one did not or an error-severity diagnostic was recorded, 2 for the refusals that
+leave nothing measured.
+
+**`--profile` is optional here** and required on `score`, because a page count is not a font-profile
+measurement — but a render still has to be given a font directory. The default is `ms-fonts`, named
+in FS-13 §7's table rather than chosen by the parser.
+
+## 17. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

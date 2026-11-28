@@ -320,7 +320,7 @@ public sealed class ScoreDocumentTests
 
         invalid.Code.ShouldBeSameAs(Hrn.ScoreSchemaInvalid);
         invalid.IsError.ShouldBeTrue();
-        invalid.Message.ShouldContain("carries no C-PAGE-COUNT finding");
+        invalid.Message.ShouldContain("carries neither a C-PAGE-COUNT nor a C-SHEET-PAGE-COUNT finding");
     }
 
     [Fact]
@@ -371,7 +371,7 @@ public sealed class ScoreDocumentTests
             .Validate(ScoreDocument.Render(typo), HarnessPairs.IdenticalPair)
             .ShouldNotBeNull()
             .Message
-            .ShouldContain("carries no C-PAGE-COUNT finding");
+            .ShouldContain("carries neither a C-PAGE-COUNT nor a C-SHEET-PAGE-COUNT finding");
 
         // And the page is still named, which is the half of the record the bytes cannot carry.
         ScoreDocument.UnmeasuredPages(lost).ShouldHaveSingleItem()

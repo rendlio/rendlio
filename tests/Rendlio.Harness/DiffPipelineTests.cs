@@ -434,6 +434,79 @@ public sealed class DiffPipelineTests
         await Should.ThrowAsync<ArgumentNullException>(() => DiffPipeline.RunAsync(null!, adapter: null));
     }
 
+    /// <summary>
+    /// FS-13 §3 step 3's per-sheet half stops the file even where the document counts agree.
+    /// </summary>
+    /// <remarks>
+    /// The identical pair: two byte-identical PDFs, so the document-level rule is silent and every
+    /// downstream step would otherwise run and find nothing. What is added is an oracle sidecar
+    /// reading and a candidate report that disagree about one sheet, and the whole of the amendment
+    /// of 2026-11-27 follows from it — band D, steps 4–5 skipped, no <c>C-PAGE-COUNT</c>.
+    /// </remarks>
+    [Fact]
+    public async Task A_per_sheet_divergence_stops_the_file_though_the_document_counts_agree()
+    {
+        DiffPipelineState state = await DiffPipeline.RunAsync(
+            new DiffPipelineRequest(
+                HarnessPairs.IdenticalPair,
+                HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
+                HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName),
+
+                // Any real path: the adapter below does not open it, and step 1 only needs the
+                // request to name one.
+                WorkbookPath: HarnessFixturePaths.FixtureFile(
+                    HarnessPairs.IdenticalPair,
+                    HarnessPairs.OracleFileName),
+                OracleSheetPages:
+                [
+                    new OracleSheetPages("Summary", true, 2),
+                    new OracleSheetPages("Detail", true, 4),
+                ]),
+            new ReportingAdapter(
+                CompatReportFacts.Empty with
+                {
+                    Sheets =
+                    [
+                        new ReportedSheet("Summary", 0, true, 3),
+                        new ReportedSheet("Detail", 1, true, 3),
+                    ],
+                }));
+
+        PageCounts pages = state.Pages.ShouldNotBeNull();
+        pages.Match.ShouldBeTrue("the two documents are byte-identical, so step 3's document rule is silent");
+
+        state.Findings.Select(static finding => finding.Code)
+            .ShouldBe([FindingCodes.SheetPageCount, FindingCodes.SheetPageCount]);
+        state.Findings.ShouldNotContain(
+            static finding => string.Equals(finding.Code, FindingCodes.PageCount, StringComparison.Ordinal));
+
+        // The consequence is step 3's own, unchanged: band D and steps 4-5 skipped. A run that
+        // recorded the findings and carried on would pair pages the oracle never intended to pair.
+        state.Verdict.Band.ShouldBe('D');
+        state.StepsSkipped.ShouldBe([(int)DiffStep.RegionAnalysis, (int)DiffStep.TextDiff]);
+        state.ReachedRegionAnalysis.ShouldBeFalse();
+        state.Pairs.ShouldBeEmpty();
+
+        // The agreeing half of the comparison is on the state too, which is what `harness pagecount`
+        // prints: a run that compared nothing would carry the same (empty) finding list.
+        state.SheetPages.Select(static pair => pair.Name).ShouldBe(["Summary", "Detail"]);
+    }
+
+    /// <summary>A step-1 adapter that renders nothing and reports one prepared compat report.</summary>
+    /// <param name="report">What its compat report says.</param>
+    private sealed class ReportingAdapter(CompatReportFacts report) : ICandidateAdapter
+    {
+        public string Name => "synthetic";
+
+        public string Version => "0.0.0-synthetic";
+
+        public string CacheIdentity => "synthetic";
+
+        public Task<AdapterResult> ConvertAsync(string xlsxPath, string pdfOutPath, CancellationToken ct) =>
+            Task.FromResult(
+                new AdapterResult(0, Name, Version, null, string.Empty) { Report = report });
+    }
+
     /// <summary>Steps 2–3 over one committed pair, step 1 skipped.</summary>
     /// <param name="fixtureId">The pair.</param>
     /// <returns>The run state.</returns>

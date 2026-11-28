@@ -17,7 +17,7 @@ internal enum FindingSeverity
 /// FS-13 §3.1's closed set of finding codes, with the RUBRIC §3 severity each one carries.
 /// </summary>
 /// <remarks>
-/// <para><strong>All eighteen are here before all eighteen are reachable</strong>, for the reason
+/// <para><strong>All nineteen are here before all nineteen are reachable</strong>, for the reason
 /// <c>tests/Rendlio.Harness.Cli/Hrn.cs</c> gives about the Warning-codes table: the set is the
 /// contract, not a by-product of whichever step happens to emit a row. FS-13 calls it a closed set
 /// in so many words and RUBRIC §3 fixes each code's severity, so a step that lands later finds its
@@ -37,6 +37,18 @@ internal static class FindingCodes
 
     /// <summary>RUBRIC §3.1 C1 — oracle and candidate page counts differ.</summary>
     internal const string PageCount = "C-PAGE-COUNT";
+
+    /// <summary>
+    /// RUBRIC §3.1 C1 — oracle and candidate page counts differ for one sheet.
+    /// </summary>
+    /// <remarks>
+    /// C1 and not a rule of its own: its condition is "page count mismatch between oracle and
+    /// candidate" and this is that mismatch read per sheet, so the severity, the threshold and the
+    /// band all come from the rule already there. What the second code buys is the one thing the
+    /// first cannot say — <em>which</em> sheet — which is why a document total of 22 against 28
+    /// could be reported for a year without anybody knowing that two sheets of twenty diverged.
+    /// </remarks>
+    internal const string SheetPageCount = "C-SHEET-PAGE-COUNT";
 
     /// <summary>RUBRIC §3.1 C2 — a numeric token wrong or missing.</summary>
     internal const string TextNum = "C-TEXT-NUM";
@@ -91,6 +103,7 @@ internal static class FindingCodes
     [
         RenderFail,
         PageCount,
+        SheetPageCount,
         TextNum,
         TextMissing,
         TextExtra,
@@ -115,6 +128,7 @@ internal static class FindingCodes
         {
             [RenderFail] = FindingSeverity.Critical,
             [PageCount] = FindingSeverity.Critical,
+            [SheetPageCount] = FindingSeverity.Critical,
             [TextNum] = FindingSeverity.Critical,
             [TextMissing] = FindingSeverity.Critical,
             [TextExtra] = FindingSeverity.Critical,

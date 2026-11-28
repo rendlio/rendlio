@@ -19,7 +19,7 @@ namespace Rendlio.Harness;
 /// <para><b>And the fragments are checked today, not when the pipeline lands.</b> The expected
 /// values are written from FS-13 and <c>docs/RUBRIC.md</c> before the code that will read them
 /// exists (DEVELOPMENT §2.2), so the only thing standing between a fragment and a typo is a test
-/// that re-derives what can be re-derived: that every code is one of FS-13 §3.1's eighteen, that
+/// that re-derives what can be re-derived: that every code is one of FS-13 §3.1's nineteen, that
 /// every band is the one RUBRIC §6 computes from the fragment's own findings, that the page counts
 /// are the committed PDFs' page counts, and that every code the FS row names appears somewhere in
 /// the fragment.</para>
@@ -101,9 +101,10 @@ public sealed class HarnessFixtureManifestTests
 
     /// <summary>
     /// How many rows FS-13 §Fixtures declares — ten pairs, one corpus tree, one pair of oracle
-    /// trees, four honesty rows, one gate-arithmetic row, one worked example.
+    /// trees, four honesty rows, one gate-arithmetic row, one worked example, one per-sheet
+    /// page-count row.
     /// </summary>
-    private const int FsRowCount = 18;
+    private const int FsRowCount = 19;
 
     [Fact]
     public void The_fs_table_is_the_rows_this_tree_has()
@@ -396,7 +397,7 @@ public sealed class HarnessFixtureManifestTests
             customMessage: "every id both trees hold is either reviewed or explicitly unremarkable.");
 
         List<string> closedSet = FindingCodes();
-        closedSet.Count.ShouldBe(18, string.Join(", ", closedSet));
+        closedSet.Count.ShouldBe(19, string.Join(", ", closedSet));
 
         foreach (JsonElement file in review.EnumerateArray())
         {
@@ -601,8 +602,8 @@ public sealed class HarnessFixtureManifestTests
     {
         List<string> closedSet = FindingCodes();
 
-        // Self-check: FS-13 §3.1 declares eighteen. A parse that found none would make this vacuous.
-        closedSet.Count.ShouldBe(18, string.Join(", ", closedSet));
+        // Self-check: FS-13 §3.1 declares nineteen. A parse that found none would make this vacuous.
+        closedSet.Count.ShouldBe(19, string.Join(", ", closedSet));
 
         Fragment fragment = Read(fixtureId);
         foreach (string code in fragment.CriticalCodes
@@ -1260,7 +1261,7 @@ public sealed class HarnessFixtureManifestTests
     ];
 
     /// <summary>FS-13 §3.1's closed set of finding codes, in the FS's order.</summary>
-    /// <returns>The eighteen codes.</returns>
+    /// <returns>The nineteen codes.</returns>
     private static List<string> FindingCodes()
     {
         string line = File.ReadLines(HarnessFixturePaths.Fs13)

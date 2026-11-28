@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-sheet-pagecount",
+  "exercises": "Step 3's per-sheet compare",
+  "comparedSheets": ["Summary", "Detail"],
+  "excludedSheets": ["Scratch"],
+  "oracleTotal": 6,
+  "candidateTotal": 6,
+  "documentCountsAgree": true,
+  "criticalCodes": ["C-SHEET-PAGE-COUNT", "C-SHEET-PAGE-COUNT"],
+  "forbiddenCodes": ["C-PAGE-COUNT"],
+  "details": [
+    "sheet 'Summary': oracle prints 2 page(s), candidate prints 3",
+    "sheet 'Detail': oracle prints 4 page(s), candidate prints 3"
+  ],
+  "totalFindings": 2
+}

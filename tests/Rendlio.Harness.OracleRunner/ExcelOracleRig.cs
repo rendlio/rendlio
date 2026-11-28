@@ -58,6 +58,7 @@ internal sealed class ExcelOracleRig : IOracleRig
     private ComApartment _apartment;
     private object _application;
     private int? _reapablePid;
+    private IReadOnlyList<OracleSheetPages>? _lastSheetPages;
     private bool _disposed;
 
     private ExcelOracleRig(Instance instance, RigState state)
@@ -70,6 +71,9 @@ internal sealed class ExcelOracleRig : IOracleRig
 
     /// <inheritdoc/>
     public RigState State => _state;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<OracleSheetPages>? LastSheetPages => _lastSheetPages;
 
     /// <summary>
     /// Starts Excel, applies FS-13 §2.2's pinned settings, and reads the machine facts every sidecar
@@ -164,10 +168,15 @@ internal sealed class ExcelOracleRig : IOracleRig
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         ExportAttempt attempt = new(ExportOutcome.Failed, "the export produced no result");
+        IReadOnlyList<OracleSheetPages>? sheets = null;
         object application = _application;
 
+        // Cleared before the attempt, not after it: a failed export that left the previous
+        // workbook's counts in place would put one file's sheet list into another file's sidecar.
+        _lastSheetPages = null;
+
         if (!_apartment.TryRun(
-                () => attempt = ExportCore(application, workbookPath, pdfPath),
+                () => attempt = ExportCore(application, workbookPath, pdfPath, out sheets),
                 timeout,
                 out Exception? error))
         {
@@ -176,6 +185,7 @@ internal sealed class ExcelOracleRig : IOracleRig
                 : new ExportAttempt(ExportOutcome.Failed, OneLine(Unwrap(error!).Message));
         }
 
+        _lastSheetPages = attempt.Outcome == ExportOutcome.Exported ? sheets : null;
         return attempt;
     }
 
@@ -215,10 +225,15 @@ internal sealed class ExcelOracleRig : IOracleRig
         Kill(new Instance(_apartment, _application, _reapablePid), graceful: true);
     }
 
-    private static ExportAttempt ExportCore(object application, string workbookPath, string pdfPath)
+    private static ExportAttempt ExportCore(
+        object application,
+        string workbookPath,
+        string pdfPath,
+        out IReadOnlyList<OracleSheetPages>? sheets)
     {
         object? workbooks = null;
         object? workbook = null;
+        sheets = null;
 
         try
         {
@@ -235,6 +250,12 @@ internal sealed class ExcelOracleRig : IOracleRig
             }
 
             Invoke(workbook, "ExportAsFixedFormat", PinnedExportSettings.ExportArguments(pdfPath));
+
+            // After the export and before the close, which is the only window in which the question
+            // can be asked: PageSetup.Pages.Count needs the workbook open, and Excel has just
+            // paginated it under the pinned settings — so this reads the pagination the PDF beside
+            // it was written from rather than a second one.
+            sheets = SheetPages(workbook);
             return ExportAttempt.Exported;
         }
         catch (Exception ex) when (IsComFailure(ex))
@@ -253,6 +274,92 @@ internal sealed class ExcelOracleRig : IOracleRig
 
             Release(workbook);
             Release(workbooks);
+        }
+    }
+
+    /// <summary>
+    /// FS-13 §2.2 rule 3's <c>sheetPages</c> for an open, just-exported workbook.
+    /// </summary>
+    /// <param name="workbook">The workbook, still open.</param>
+    /// <returns>One row per worksheet in <c>Worksheets</c> order, or null when the read failed.</returns>
+    /// <remarks>
+    /// <para><strong><c>Worksheets</c> and not <c>Sheets</c>.</strong> <c>Sheets</c> also carries
+    /// chart sheets, dialog sheets and macro sheets, which have no <c>PageSetup.Pages</c> of the
+    /// shape asked for here — and FS-09's <c>sheets[]</c>, the other side of FS-13 §3 step 3's
+    /// comparison, is the worksheet list. A collection whose members the comparison cannot pair is
+    /// not a wider reading, it is a list with rows that can only ever be unmatched.</para>
+    /// <para><strong>A failed read is null, never a short list.</strong> A sidecar recording eight
+    /// of a workbook's ten sheets would be read as a workbook with eight sheets, and the two
+    /// missing ones would show up as a candidate that invented sheets. The whole reading is
+    /// therefore all-or-nothing, and <see cref="ExportRun"/> writes a v1 sidecar when it is
+    /// nothing.</para>
+    /// </remarks>
+    private static List<OracleSheetPages>? SheetPages(object workbook)
+    {
+        object? worksheets = null;
+
+        try
+        {
+            worksheets = Get(workbook, "Worksheets");
+            if (worksheets is null)
+            {
+                return null;
+            }
+
+            int count = Convert.ToInt32(Get(worksheets, "Count"), CultureInfo.InvariantCulture);
+            var rows = new List<OracleSheetPages>(count);
+
+            for (int ordinal = 1; ordinal <= count; ordinal++)
+            {
+                object? sheet = null;
+                object? pageSetup = null;
+                object? pages = null;
+
+                try
+                {
+                    sheet = Invoke(worksheets, "Item", [ordinal]);
+                    if (sheet is null)
+                    {
+                        return null;
+                    }
+
+                    pageSetup = Get(sheet, "PageSetup");
+                    pages = pageSetup is null ? null : Get(pageSetup, "Pages");
+                    if (pages is null)
+                    {
+                        return null;
+                    }
+
+                    rows.Add(new OracleSheetPages(
+                        Text(Get(sheet, "Name")),
+
+                        // xlSheetVisible is -1; xlSheetHidden 0 and xlSheetVeryHidden 2 are both
+                        // "not exported". Compared against the one value that means visible rather
+                        // than against the two that do not, so a fourth state Excel might report
+                        // reads as not-visible rather than as visible.
+                        Convert.ToInt32(Get(sheet, "Visible"), CultureInfo.InvariantCulture) == -1,
+                        Convert.ToInt32(Get(pages, "Count"), CultureInfo.InvariantCulture)));
+                }
+                finally
+                {
+                    Release(pages);
+                    Release(pageSetup);
+                    Release(sheet);
+                }
+            }
+
+            return rows;
+        }
+        catch (Exception ex) when (IsComFailure(ex))
+        {
+            // Not a failure of the export: the PDF is written and the baseline stands. What is lost
+            // is the per-sheet reading, and losing it produces a v1 sidecar, which FS-13 §3 step 3
+            // handles by making no per-sheet comparison.
+            return null;
+        }
+        finally
+        {
+            Release(worksheets);
         }
     }
 

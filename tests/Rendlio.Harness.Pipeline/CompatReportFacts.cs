@@ -82,6 +82,22 @@ internal sealed record CompatReportFacts(
     IReadOnlyList<FontSubstitution> Substitutions,
     IReadOnlyList<string> MissingFonts)
 {
+    /// <summary>
+    /// FS-09 §2's <c>sheets[]</c>, in the report's own order — FS-13 §3 step 3's per-sheet
+    /// comparison reads it.
+    /// </summary>
+    /// <value>One entry per well-formed row; empty where the report declares none.</value>
+    /// <remarks>
+    /// An init-only property rather than a fourth positional, for the reason
+    /// <c>DiffPipelineState.Pairs</c> and <c>PipelineFinding.Region</c> are: the three above are what
+    /// RUBRIC §8 reads and are constructed together at every call site that stands in for a report,
+    /// and a run that is not about sheets has nothing to say about them. Empty is the honest default
+    /// here and not a defaulted measurement — a report carrying no <c>sheets[]</c> and one whose
+    /// rows all lack <c>pages</c> both compare nothing (FS-13 §3 step 3), so the two need no
+    /// distinction this type could keep.
+    /// </remarks>
+    internal IReadOnlyList<ReportedSheet> Sheets { get; init; } = [];
+
     /// <summary>A report that declared nothing in any of the three lists.</summary>
     /// <remarks>
     /// Distinct from <see langword="null"/> at every call site that holds one: a report saying the
@@ -124,6 +140,9 @@ internal sealed record CompatReportFacts(
                     ReadFeatures(root),
                     ReadSubstitutions(root),
                     ReadMissingFonts(root))
+                {
+                    Sheets = ReadSheets(root),
+                }
                 : null;
         }
     }
@@ -167,6 +186,54 @@ internal sealed record CompatReportFacts(
         }
 
         return features;
+    }
+
+    /// <summary>FS-09 §2's <c>sheets[]</c>, or empty where the report carries none.</summary>
+    /// <param name="root">The report's root object.</param>
+    /// <returns>One entry per well-formed member of the array, in the report's own order.</returns>
+    /// <remarks>
+    /// <c>pages</c> is FS-09 §2's optional member and is read as null when it is absent, not as
+    /// zero: absent says this run did not paginate (a <c>diagnose</c>, or an engine older than the
+    /// field), and zero says the sheet printed nothing. FS-13 §3 step 3 compares only the sheets
+    /// that carry a number, so the two states have to survive the read.
+    /// </remarks>
+    private static List<ReportedSheet> ReadSheets(JsonElement root)
+    {
+        List<ReportedSheet> sheets = [];
+        if (!root.TryGetProperty("sheets", out JsonElement entries)
+            || entries.ValueKind != JsonValueKind.Array)
+        {
+            return sheets;
+        }
+
+        foreach (JsonElement entry in entries.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (Text(entry, "name") is not { } name
+                || !entry.TryGetProperty("index", out JsonElement index)
+                || index.ValueKind != JsonValueKind.Number
+                || !index.TryGetInt32(out int ordinal)
+                || !entry.TryGetProperty("printed", out JsonElement printed)
+                || printed.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                continue;
+            }
+
+            int? pages = entry.TryGetProperty("pages", out JsonElement count)
+                && count.ValueKind == JsonValueKind.Number
+                && count.TryGetInt32(out int parsed)
+                && parsed >= 0
+                    ? parsed
+                    : null;
+
+            sheets.Add(new ReportedSheet(name, ordinal, printed.GetBoolean(), pages));
+        }
+
+        return sheets;
     }
 
     /// <summary>FS-09 §2's <c>fonts.substitutions</c>, or empty where the report carries none.</summary>

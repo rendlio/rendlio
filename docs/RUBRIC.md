@@ -37,12 +37,24 @@ Every finding receives exactly one severity. Where several rules match, the high
 
 | # | Condition | Finding code |
 |---|---|---|
-| C1 | Page count mismatch between oracle and candidate | `C-PAGE-COUNT` |
+| C1 | Page count mismatch between oracle and candidate, for the document or for any one sheet | `C-PAGE-COUNT`, `C-SHEET-PAGE-COUNT` |
 | C2 | Any numeric token wrong or missing in the text-layer diff | `C-TEXT-NUM` |
 | C3 | Any non-numeric text content wrong, missing, or spurious in the text-layer diff | `C-TEXT-MISSING`, `C-TEXT-EXTRA` |
 | C4 | Any garbled glyph run | `C-GARBLED` |
 | C5 | Wrong page-break column/row assignment: any matched content appearing on a different page index than in the oracle, including when total page counts agree (detected via cross-page reconciliation) | `C-PAGE-BREAK` |
 | C6 | Candidate engine fails to produce a PDF (render error, crash, resource-limit abort) | `C-RENDER-FAIL` |
+
+**Editorial note, 2026-11-27 (RE-1145), and no version bump.** C1 gained a second finding code.
+Its *condition* is unchanged — a page-count mismatch between oracle and candidate — and so are its
+severity and the band it produces; what the second code adds is which sheet the mismatch is on, which
+FS-13 §3 step 3 can now measure because the oracle sidecar carries a per-sheet reading. §12's amendment
+rule binds this document's thresholds and it does not move one: the same files, at the same counts,
+receive the same severities and the same bands before and after. The version therefore stays at
+**1.0.0**, which is also what the three blank signature rows in §12 require of a change made today —
+there is no signature to invalidate and none to re-collect, and bumping the number would put
+`spec/harness-config.yaml`'s `rubric.version` attestation out of step with a document nobody has
+signed either version of. **A change that moved a threshold, a band boundary, or a severity would not
+be eligible for this note**, and neither is any edit made after §12 is filled in.
 
 ### 3.2 MAJOR — any one of:
 

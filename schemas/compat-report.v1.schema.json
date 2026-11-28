@@ -56,7 +56,8 @@
           "index": { "type": "integer", "minimum": 0 },
           "printed": { "type": "boolean" },
           "hidden": { "type": "boolean" },
-          "output": { "type": ["string", "null"] }
+          "output": { "type": ["string", "null"] },
+          "pages": { "type": "integer", "minimum": 0 }
         }
       }
     },

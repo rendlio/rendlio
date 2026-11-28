@@ -20,6 +20,13 @@ lock rather than by a separate profile.
 Every one of those is recorded where it belongs rather than waived, and the five unticked boxes in
 §3 are the list.
 
+**§1 gained ten rows on 2026-11-27 (RE-1145): the machine's regional settings.** FS-13 §2.1 registers
+what identifies a baseline, and the rig's date, time, list and currency patterns do — FS-02 §16.3
+composes eleven built-in number-format ids out of them. They are read by the same `rig-state` reader
+the two digests come from and copied into every `oracle.json` sidecar, so the registration and the
+baselines cannot disagree except by a real change to the machine. Nothing about the rows already here
+moves.
+
 ## 0. Precedence
 
 Three documents describe this rig and they are not peers:
@@ -78,6 +85,16 @@ edit here.
 | Font directory | `C:\WINDOWS\Fonts` | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
 | Font-list hash | `5051324049869647df51fd888d8f80f645ebce2d67635180fab29da81a12e1ad` | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
 | Resolved system palette hash | `ef9ade79d0d1f2acac62f2c176c6817f847f64c2d248bcdb18b7f981fd6fff28` | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |
+| Regional — short date | | `sShortDate`. FS-02 §16.3 composes built-in number-format ids 14–17 out of the machine's date patterns, so two rigs agreeing on build, fonts and theme still export different digits for the same cell. Every `oracle.json` sidecar carries the whole block (FS-13 §2.2 rule 3, v2) and this row is what it is checked against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 7a. |
+| Regional — long date | | `sLongDate`. Same reason, ids 14–17. |
+| Regional — short time | | `sShortTime`. Ids 20–22. |
+| Regional — date separator | | `sDate`. |
+| Regional — time separator | | `sTime`. |
+| Regional — list separator | | `sList`. |
+| Regional — currency symbol | | `sCurrency`. FS-02 §16.3 composes ids 5–8, 42 and 44 out of the machine's currency. |
+| Regional — decimal separator | | `sDecimal`. |
+| Regional — digit-group separator | | `sThousand`. |
+| Regional — locale id | | `Locale`, eight hex digits as the registry holds it. The one row of the block a reader can look up; the other nine are what Excel actually composed from, which is why they are registered as values rather than derived from this one. |
 | Office display languages / proofing packs | UI en-US. Resource cultures installed: de-DE, en-US, es-ES, fr-FR, it-IT, ro-RO. **ja-JP is NOT installed** — §3 item 5. | The locales the rig can export under. See §3, item 5. |
 | Office signed-in account | `<maintainer account>` (kept out of this public record) — Microsoft 365 Business, product `O365BusinessRetail` | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
 | Operator | Dimitrie Vatra | The person accountable for the machine. A name, not contact details — nothing here needs more. |
@@ -244,6 +261,15 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       `resolvedPaletteHash` line of the same `rig-state` output, and the same rule about not
       computing it another way. Record the `machine` and `fontDirectory` lines in §1 too: they say
       which machine and which directory the two digests were taken on.
+- [ ] **7a. Regional settings captured**, recorded in the ten `Regional —` rows of §1 — the
+      `regional.*` lines of the same `rig-state` output, and the same rule about not reading them
+      another way. They come from `HKCU\Control Panel\International`, which is the *user* locale of
+      the interactive session the export runs in; a value read from a managed culture, from the
+      system default, or from another profile on the same machine is a reading of something Excel
+      did not compose from. Recorded as values rather than as a digest, deliberately: a hash would
+      say the locale had moved without saying what it moved to, and FS-02 §16.3's format ids have to
+      be readable off these rows. **Changing any of them on the rig is a re-baseline event**, exactly
+      like installing a font — it moves what ids 5–8, 14–17, 20–22, 42 and 44 print.
 - [x] **8. Registration record (§1) filled in and committed** — including the Office signed-in
       account, read off the machine itself (Excel → File → Account) rather than assumed from whose
       machine it is. FS-13 §2.1 registers it because there is no licence assignment to record in
