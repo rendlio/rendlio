@@ -44,7 +44,9 @@ A **regional profile** is that machine's settings, handed over as a value:
 rendlio sheets convert report.xlsx -o report.pdf --regional-profile de-CH
 ```
 
-Now the same ids are composed rather than pinned, and the report says *that* instead, under `W2113`:
+Now ten of those thirteen ids are composed rather than pinned — all but 15, 16 and 17, which
+"One thing a profile does not fix yet" below explains — and the report says *that* instead, under
+`W2113`:
 
 ```
 W2113  Built-in numFmtId 14 composed from regional profile 'de-CH' as 'dd.mm.yyyy'
