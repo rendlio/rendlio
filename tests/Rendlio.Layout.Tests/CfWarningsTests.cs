@@ -121,7 +121,7 @@ public sealed partial class CfWarningsTests
         var location = ReportLocation.ForSheet("Sheet1");
 
         CfWarnings.Warn(report, CfWarnings.MissingDxfId, [7], location);
-        CfWarnings.Warn(report, CfWarnings.ExpressionNeedsRecalc, [], location);
+        CfWarnings.Warn(report, CfWarnings.ExpressionNeedsRecalc, ["engine unavailable: none"], location);
         CfWarnings.Warn(report, CfWarnings.PivotUnsupported, [], location);
 
         Seal(report).Select(static warning => (warning.Code, warning.Severity, warning.Message)).ShouldBe(
@@ -130,7 +130,7 @@ public sealed partial class CfWarningsTests
             (
                 CfWarnings.ExpressionNeedsRecalc,
                 WarningSeverity.Warn,
-                "Expression CF rule requires recalculation; rule not applied"),
+                "CF expression not evaluated (engine unavailable: none); rule not applied"),
             (CfWarnings.PivotUnsupported, WarningSeverity.Warn, "Pivot-table CF not supported; rule skipped"),
         ]);
     }

@@ -46,12 +46,20 @@ public sealed record CfWarning(string Code, WarningSeverity Severity, string Tem
 public static class CfWarnings
 {
     /// <summary>
-    /// A <c>cellIs</c> or <c>cfvo</c> formula outside §5.1's operand grammar — a function, some
-    /// arithmetic, or the sheet-qualified reference §5.1 refuses; the rule is not applied.
+    /// A <c>formula</c> cfvo this front refuses before the engine is asked — §4's Open 36 fallback,
+    /// a relative reference in a threshold resolved once per rule — or §1's unread x14 rule content;
+    /// the rule is not applied. <b>Not</b> a <c>cellIs</c> operand: §5.1 evaluates a computed one
+    /// and <see cref="ExpressionNeedsRecalc"/> carries the refusal when the engine cannot.
     /// </summary>
     public const string OperandNotLiteralOrCellRef = "W2501";
 
-    /// <summary>An <c>expression</c> rule, which needs recalculation (M4); the rule is not applied (§5).</summary>
+    /// <summary>
+    /// A CF expression §5.11's preflight refused — an <c>expression</c> rule's own formula, a
+    /// computed §5.1 operand, or a §4 <c>formula</c> cfvo; the rule is not applied. The constant's
+    /// name is the milestone this code was minted in and is kept because it ships; FS-04's Warning
+    /// table states what the code means now, and the paragraph under it states why one code covers
+    /// all three constructs.
+    /// </summary>
     public const string ExpressionNeedsRecalc = "W2502";
 
     /// <summary>A <c>timePeriod</c> rule was evaluated against a reference date (§5.7).</summary>
@@ -97,7 +105,7 @@ public static class CfWarnings
             OperandNotLiteralOrCellRef,
             WarningSeverity.Warn,
             "CF rule operand '{0}' is not a literal or a single-cell reference on the rule's own sheet; rule not applied"),
-        new(ExpressionNeedsRecalc, WarningSeverity.Warn, "Expression CF rule requires recalculation; rule not applied"),
+        new(ExpressionNeedsRecalc, WarningSeverity.Warn, "CF expression not evaluated ({0}); rule not applied"),
         new(
             TimePeriodReferenceDate,
             WarningSeverity.Info,

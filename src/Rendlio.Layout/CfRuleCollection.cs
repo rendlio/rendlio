@@ -61,6 +61,17 @@ internal static class CfRuleCollection
     internal const string ExpressionDetail =
         "expression conditional-format rules need a recalculated value (FS-04 §5, M4); the rule is not applied";
 
+    /// <summary>
+    /// W2502's <c>{reason}</c> for an <c>expression</c> rule at this milestone. FS-04 §5.11 makes
+    /// the hole name the cause the rule was refused for, and the cause here is the first one on
+    /// FS-11 §2.7's preflight list: nothing in this build evaluates a CF expression, so the engine
+    /// the section hands the formula to is not there to hand it to. One constant rather than a
+    /// literal at the call site, because the front that brings the engine in replaces exactly this
+    /// string with the cause its preflight names.
+    /// </summary>
+    internal const string ExpressionUnevaluatedReason =
+        "engine unavailable: no conditional-format expression evaluator is integrated in this build";
+
     /// <summary>FS-09 §3 detail for a pivot-table conditional-formatting block.</summary>
     internal const string PivotDetail =
         "pivot-table conditional formatting (conditionalFormatting/@pivot) is out of scope until M6 "
@@ -701,7 +712,7 @@ internal static class CfRuleCollection
     private static void ReportExpressionRule(string sheetName, CfRule rule, ReportBuilder report)
     {
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
-        CfWarnings.Warn(report, CfWarnings.ExpressionNeedsRecalc, [], location);
+        CfWarnings.Warn(report, CfWarnings.ExpressionNeedsRecalc, [ExpressionUnevaluatedReason], location);
         report.Add(Features.F_CF_Expression, FeatureStatus.Unsupported, location, ExpressionDetail);
     }
 

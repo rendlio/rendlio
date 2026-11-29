@@ -26,8 +26,11 @@ public static class Features
     /// <summary>cellIs rules, literal/cell-ref operands (FS-04, milestone M1).</summary>
     public const string F_CF_Cellis = "F-CF-cellis";
 
-    /// <summary>cellIs with computed operands (recalc) (FS-04, milestone M4).</summary>
+    /// <summary>cellIs with computed operands (external engine) (FS-04, milestone M1).</summary>
     public const string F_CF_CellisExpr = "F-CF-cellis-expr";
+
+    /// <summary>formula-typed cfvo thresholds (external engine) (FS-04, milestone M1).</summary>
+    public const string F_CF_CfvoFormula = "F-CF-cfvo-formula";
 
     /// <summary>2-/3-colour scales (FS-04, milestone M1).</summary>
     public const string F_CF_ColorScale = "F-CF-color-scale";
@@ -44,7 +47,7 @@ public static class Features
     /// <summary>containsErrors/notContainsErrors (FS-04, milestone M1).</summary>
     public const string F_CF_Errors = "F-CF-errors";
 
-    /// <summary>expression rules (recalc) (FS-04, milestone M4).</summary>
+    /// <summary>expression rules (external engine) (FS-04, milestone M1).</summary>
     public const string F_CF_Expression = "F-CF-expression";
 
     /// <summary>x14 custom icon lists (FS-04, milestone M4).</summary>
@@ -693,6 +696,7 @@ public static class Features
         F_CF_Blanks,
         F_CF_Cellis,
         F_CF_CellisExpr,
+        F_CF_CfvoFormula,
         F_CF_ColorScale,
         F_CF_DataBar,
         F_CF_DupUnique,
@@ -919,13 +923,14 @@ public static class Features
         new(F_CF_AboveAvg, "M1"),
         new(F_CF_Blanks, "M1"),
         new(F_CF_Cellis, "M1"),
-        new(F_CF_CellisExpr, "M4"),
+        new(F_CF_CellisExpr, "M1"),
+        new(F_CF_CfvoFormula, "M1"),
         new(F_CF_ColorScale, "M1"),
         new(F_CF_DataBar, "M1"),
         new(F_CF_DupUnique, "M1"),
         new(F_CF_Dxf, "M1"),
         new(F_CF_Errors, "M1"),
-        new(F_CF_Expression, "M4"),
+        new(F_CF_Expression, "M1"),
         new(F_CF_IconCustom, "M4"),
         new(F_CF_IconSet, "M1"),
         new(F_CF_Pivot, "M6"),
