@@ -98,6 +98,14 @@ suite may reference the other (FS-00 §3 R1):
   page drawn unemboldened, so a back-end that took the flag and did nothing reddens on pixels
   rather than on a spelling.
 
+Both of those hand themselves the flag, because the seam is what their front is allowed to know.
+What joins the three — the resolution deciding, the subsetter carrying and each back-end being told
+— is pinned once, from this workbook's own bytes, in
+`tests/Rendlio.Engine.Tests/SyntheticStyleConversionTests.cs`: the assembly that may reference both
+fronts converts this file and reads the emboldening back out of the emitted PDF's content stream and
+the emitted PNG's pixels. Without it, an engine that resolved the flag correctly and then handed
+`None` to both back-ends would draw every page unemboldened with nothing in the tree to say so.
+
 ## Excel verdict
 
 Desktop Excel opens this workbook. It is an ordinary hand-authored package of the shape its `TXT/`
