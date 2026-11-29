@@ -26,7 +26,7 @@ what identifies a baseline, and the rig's date, time, list and currency patterns
 composes eleven built-in number-format ids out of them. They are read by the same `rig-state` reader
 the two digests come from and copied into every `oracle.json` sidecar, so the registration and the
 baselines cannot disagree except by a real change to the machine. Their ten values were read off the
-machine on 2026-11-26, with that reader — §3 item 7a. Nothing about the rows already here moves.
+machine on 2026-11-28, with that reader — §3 item 7a. Nothing about the rows already here moves.
 
 ## 0. Precedence
 
@@ -96,6 +96,8 @@ edit here.
 | Regional — decimal separator | `.` | `sDecimal`. |
 | Regional — digit-group separator | `,` | `sThousand`. |
 | Regional — locale id | `00000409` | `Locale`, eight hex digits as the registry holds it. The one row of the block a reader can look up; the other nine are what Excel actually composed from, which is why they are registered as values rather than derived from this one. |
+| Regional — time format | | `sTimeFormat` — the long-time pattern, which none of the ten rows above carries. FS-02 §16.4 reads the machine's time pattern and separator when it composes built-in `numFmtId`s 20–22, so it is an input to every oracle PDF with a clock in it. **Not printed by `oracle-runner rig-state`** — read from `HKCU\Control Panel\International` directly; see the provenance note below this table. |
+| Regional — locale name | | `Get-Culture` — the locale's BCP-47 name, beside the eight hex digits of the `Regional — locale id` row above. The two are read by different means and say the same thing, so each is a check on the other, and a reader gets the tag without a lookup. **Not printed by `oracle-runner rig-state`** — read with `Get-Culture` on the machine. |
 | Office display languages / proofing packs | UI en-US. Resource cultures installed: de-DE, en-US, es-ES, fr-FR, it-IT, ro-RO. **ja-JP is NOT installed** — §3 item 5. | The locales the rig can export under. See §3, item 5. |
 | Office signed-in account | `<maintainer account>` (kept out of this public record) — Microsoft 365 Business, product `O365BusinessRetail` | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
 | Operator | Dimitrie Vatra | The person accountable for the machine. A name, not contact details — nothing here needs more. |
@@ -104,7 +106,7 @@ edit here.
 Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
 record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
 reading taken on this machine: the twelve commissioning rows on 2026-11-27, and the ten
-`Regional —` rows on 2026-11-26, which is the day the `rig-state` output that prints them was taken
+`Regional —` rows on 2026-11-28, which is the day the `rig-state` output that prints them was taken
 (§3 item 7a). The five §3 items that could not be completed are unticked and say why rather than
 being left to look done.
 
@@ -277,7 +279,7 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       be readable off these rows. **Changing any of them on the rig is a re-baseline event**, exactly
       like installing a font — it moves what ids 5–8, 14–17, 20–22, 42 and 44 print.
 
-      **Read on the machine, 2026-11-26**, from the `regional.*` lines of `oracle-runner rig-state`
+      **Read on the machine, 2026-11-28**, from the `regional.*` lines of `oracle-runner rig-state`
       — the reader shipped with FS-13 §2.2's v2 sidecar, run here, its ten strings copied into §1
       verbatim. The same output reprints the four values items 6 and 7 registered the day before
       (`machine`, `fontDirectory`, `fontListHash`, `resolvedPaletteHash`) and all four came back
@@ -285,7 +287,7 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       Cross-checked against a second, independent reading of the same key taken the same day
       (RE-1154's FS-04 regional probe, `Get-ItemProperty`): the six values it covers — `sShortDate`,
       `sLongDate`, `sShortTime`, `sDate`, `sTime`, `sCurrency` — agreed exactly. This is the one item
-      of the list dated 2026-11-26 rather than 2026-11-27, because the reader that prints these ten
+      of the list dated 2026-11-28 rather than 2026-11-27, because the reader that prints these ten
       lines did not exist at commissioning.
 - [x] **8. Registration record (§1) filled in and committed** — including the Office signed-in
       account, read off the machine itself (Excel → File → Account) rather than assumed from whose
@@ -335,7 +337,7 @@ Items 9 and 12 are the two that cannot be completed in a single sitting: item 9 
 wall-clock, and item 12 is nine exports plus a three-state theme reading. Both are still
 commissioning steps — a rig that has not passed them is registered, not qualified.
 
-**Where this rig stands on 2026-11-26.** Nine ticked, five empty. The five are items 1 and 2 (the
+**Where this rig stands on 2026-11-28.** Nine ticked, five empty. The five are items 1 and 2 (the
 §1 workstation ruling), item 5 (the CJK proofing pack is not installed), item 9 (no soak) and item
 12 (no three-state theme reading). Each says above what is missing and what stands in for it
 meanwhile. Nothing here was ticked from memory, from another machine's reading, or from a

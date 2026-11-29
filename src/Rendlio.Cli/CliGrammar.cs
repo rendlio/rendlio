@@ -128,6 +128,13 @@ public static class CliGrammar
     /// <summary>FS-10 §2's <c>--culture</c>, which §3 also gives <c>diagnose</c>.</summary>
     public const string CultureOption = "--culture";
 
+    /// <summary>
+    /// FS-10 §2's <c>--regional-profile</c>: the machine FS-02 §16.4 composes the machine-composed
+    /// built-in <c>numFmtId</c>s from. <c>convert</c>'s alone — §3's list for <c>diagnose</c> is
+    /// two rows and this is not one of them.
+    /// </summary>
+    public const string RegionalProfileOption = "--regional-profile";
+
     /// <summary>FS-10 §2's <c>--fonts-dir</c>, which §3 also gives <c>fonts list</c>.</summary>
     public const string FontsDirOption = "--fonts-dir";
 
@@ -408,6 +415,18 @@ public static class CliGrammar
             Default = ConvertOptions.DefaultCulture,
             EnvironmentVariable = CliEnvironment.CultureVariable,
             Help = "BCP-47 tag for format tokens carrying no explicit locale",
+        },
+        new()
+        {
+            Name = RegionalProfileOption,
+            Value = OptionValue.Text,
+
+            // No declared default, and the absence is the contract rather than an omission: with no
+            // profile FS-02 §16's pinned codes stand, which is not a value a usage line can print.
+            // A default of "en-US" here would be false — the pinned table is not the en-US preset,
+            // and id 22 is where the two differ.
+            Help = "regional settings the built-in date and currency formats are composed from: "
+                + "a shipped name, windows-default:<culture>, or a path to a profile file",
         },
         new()
         {

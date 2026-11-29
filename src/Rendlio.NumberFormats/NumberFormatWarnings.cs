@@ -121,6 +121,25 @@ public static class NumberFormatWarnings
     public const string BuiltInMachineComposed = "W2112";
 
     /// <summary>
+    /// The same id as <see cref="BuiltInMachineComposed"/>, resolved the other way: the host passed
+    /// a <see cref="RegionalProfile"/> and §16.3's code was <b>composed</b> from it rather than
+    /// pinned (§16.4). Raised by FS-01 §6.3's id → code resolution, once per distinct id.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A second code rather than a second wording of W2112, because it is a different
+    /// verdict.</b> W2112 says one of several equally real codes was chosen for the reader and
+    /// grades <c>F-NUM-builtin</c> <c>approximated</c>; this says the reader supplied the machine's
+    /// own answer and nothing was approximated, so the same id grades <c>rendered</c>. A consumer
+    /// filtering on a code has to be able to tell those apart, and one code carrying both verdicts
+    /// could not be filtered on at all.</para>
+    /// <para><b>Info, and it stays said.</b> It is not a deviation, so nothing turns on it — but an
+    /// id that composes from a profile is an id whose printed string depends on a value the command
+    /// line supplied, and a report that went silent the moment the answer was supplied would leave
+    /// no record of <em>which</em> answer. That is the same reason W2112 exists.</para>
+    /// </remarks>
+    public const string BuiltInProfileComposed = "W2113";
+
+    /// <summary>
     /// FS-02's Warning-codes table, in FS order. The referencing project's adapter turns these into
     /// the report's own <c>WarningMessageTable</c>; see the remarks on this type.
     /// </summary>
@@ -153,5 +172,9 @@ public static class NumberFormatWarnings
             BuiltInMachineComposed,
             DiagnosticSeverity.Info,
             "Built-in numFmtId {0} has no single code; pinned to '{1}'"),
+        new(
+            BuiltInProfileComposed,
+            DiagnosticSeverity.Info,
+            "Built-in numFmtId {0} composed from regional profile '{1}' as '{2}'"),
     ];
 }

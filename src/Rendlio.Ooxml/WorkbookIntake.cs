@@ -1,4 +1,5 @@
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml;
@@ -90,8 +91,14 @@ public static class WorkbookIntakeReader
     /// The FS-09 §6 accumulator. Every reader below records into it at the moment of decision
     /// (FS-00 §3 R2); nothing is scanned for afterwards.
     /// </param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), or <see langword="null"/>
+    /// when the command line passed none. Handed on to the style read, which is where FS-02 §5's
+    /// carrier table books id → code resolution and therefore where a profile either composes a
+    /// machine-composed id or leaves §16's pin standing.
+    /// </param>
     /// <returns>The model and the tables beside it.</returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Any argument other than <paramref name="regional"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="graph"/> has no workbook part.</exception>
     /// <exception cref="InvalidContainerException">
     /// A required part is missing or malformed (FS-01 §1.4): <c>invalid-input</c>, exit 3.
@@ -104,7 +111,8 @@ public static class WorkbookIntakeReader
         GuardedPackage package,
         OpcPartGraph graph,
         ResourceGovernor governor,
-        ReportBuilder report)
+        ReportBuilder report,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -115,7 +123,7 @@ public static class WorkbookIntakeReader
         string workbookPart = graph.Workbook?.Part?.Name ?? WorkbookPartFallback;
 
         ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
-        StyleTable styles = StyleTableReader.Read(package, graph, governor, report, theme);
+        StyleTable styles = StyleTableReader.Read(package, graph, governor, report, theme, regional);
 
         // One rich-text reader for the whole workbook: W2009 is once per workbook, and the
         // shared-string pass and the inline-string cells have to share it or it fires twice.

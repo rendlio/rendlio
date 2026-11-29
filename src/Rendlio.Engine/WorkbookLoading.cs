@@ -1,5 +1,6 @@
 using Rendlio.Charts;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Recalc;
 using Rendlio.Report;
@@ -105,6 +106,11 @@ public static class WorkbookLoading
     /// The FS-09 §6 accumulator. Every stage below records into it at the moment of decision
     /// (FS-00 §3 R2); nothing is scanned for afterwards.
     /// </param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), or <see langword="null"/>
+    /// when the command line passed none. Handed to FS-01 §3.1's read, whose style pass is where a
+    /// machine-composed built-in id is either composed from it or left on §16's pin.
+    /// </param>
     /// <returns>The model and the tables beside it.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="InvalidContainerException">
@@ -113,7 +119,11 @@ public static class WorkbookLoading
     /// <exception cref="ResourceLimitException">
     /// An FS-12 §5 parse-stage cap was breached: <c>resource-limit</c>, exit 4.
     /// </exception>
-    public static LoadedWorkbook Load(GuardedPackage package, ResourceGovernor governor, ReportBuilder report)
+    public static LoadedWorkbook Load(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ReportBuilder report,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(governor);
@@ -141,7 +151,7 @@ public static class WorkbookLoading
         // lives in Rendlio.Ooxml rather than here because that section also publishes a
         // report-free form of it for FS-13 §3 step 4's probe host, and the two forms must be one
         // sequence — the drift this comment used to warn about is now a property of the code.
-        WorkbookIntake intake = WorkbookIntakeReader.Read(package, graph, governor, report);
+        WorkbookIntake intake = WorkbookIntakeReader.Read(package, graph, governor, report, regional);
         WorkbookModel workbook = intake.Workbook;
 
         // FS-11 §2.1–§2.2 then §2.3, over the finished model — the order CachedValues and

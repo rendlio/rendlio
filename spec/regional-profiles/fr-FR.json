@@ -1,0 +1,20 @@
+{
+  "name": "fr-FR",
+  "culture": "fr-FR",
+  "lcid": 1036,
+  "shortDate": "dd/MM/yyyy",
+  "longDate": "dddd d MMMM yyyy",
+  "shortTime": "HH:mm",
+  "longTime": "HH:mm:ss",
+  "dateSeparator": "/",
+  "timeSeparator": ":",
+  "listSeparator": ";",
+  "decimalSeparator": ",",
+  "groupSeparator": " ",
+  "currencySymbol": "€",
+  "currencyPositivePattern": 3,
+  "currencyNegativePattern": 8,
+  "am": "AM",
+  "pm": "PM",
+  "firstDayOfWeek": 1
+}

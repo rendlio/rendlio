@@ -274,6 +274,17 @@
           "description": "BCP-47 tag for format tokens carrying no explicit locale"
         },
         {
+          "long": "--regional-profile",
+          "short": null,
+          "valueHint": "value",
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "regional settings the built-in date and currency formats are composed from: a shipped name, windows-default:<culture>, or a path to a profile file"
+        },
+        {
           "long": "--fonts-dir",
           "short": null,
           "valueHint": "path",

@@ -52,7 +52,7 @@ public sealed class WorkbookToPdfFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfSha256 =
-        "8450f99575a4401d127ddcf2f5c577e79ac7b2543efd604f229de21f54a01697";
+        "3824e2285016c887c29b953c406b461755a96190018d24298f7f2f4d25452bd4";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfSha256"/> was measured at, and the one thing

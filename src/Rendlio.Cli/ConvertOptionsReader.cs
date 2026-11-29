@@ -147,6 +147,7 @@ public static class ConvertOptionsReader
     private const string PngPatternOption = "--png-pattern";
     private const string TitleOption = "--title";
     private const string CultureOption = CliGrammar.CultureOption;
+    private const string RegionalProfileOption = CliGrammar.RegionalProfileOption;
     private const string FontsDirOption = CliGrammar.FontsDirOption;
     private const string UseSystemFontsOption = CliGrammar.UseSystemFontsOption;
     private const string RecalculateOption = CliGrammar.RecalculateOption;
@@ -206,6 +207,7 @@ public static class ConvertOptionsReader
         int dpi = ConvertOptions.DefaultDpi;
         string pngPattern = ConvertOptions.DefaultPngPattern;
         string culture = environment.Culture;
+        RegionalProfile? regionalProfile = null;
         IReadOnlyList<string> fontsDirs = environment.FontsDirs;
         RecalcMode recalculate = environment.Recalculate;
         DateOnly referenceDate = host.Today;
@@ -217,11 +219,50 @@ public static class ConvertOptionsReader
             || !TryReadRow(commandLine, DpiOption, ReadDpi, ref dpi, out error)
             || !TryReadRow(commandLine, PngPatternOption, ReadPngPattern, ref pngPattern, out error)
             || !TryReadRow(commandLine, CultureOption, ReadCulture, ref culture, out error)
+            || !TryReadRow(
+                commandLine,
+                RegionalProfileOption,
+                RegionalProfiles.TryResolve,
+                ref regionalProfile,
+                out error)
             || !TryReadDirectories(commandLine, ref fontsDirs, out error)
             || !TryReadRow(commandLine, RecalculateOption, ReadRecalculate, ref recalculate, out error)
             || !TryReadRow(commandLine, ReferenceDateOption, ReadReferenceDate, ref referenceDate, out error))
         {
             return false;
+        }
+
+        // FS-10 §2: "a profile implies its culture unless one was stated". Applied here, after both
+        // rows are read, because it is a relation between two of them and neither row can see the
+        // other.
+        //
+        // BELOW the environment, not just below the flag, and the distinction is §7's ladder rather
+        // than a nicety: `RENDLIO_CULTURE` is "the environment form of --culture" (CliEnvironment),
+        // so a profile that overrode it would put a derived value above a stated one and invert
+        // flag > env > default. The test is therefore "nothing else stated a culture" — no flag,
+        // and an environment still sitting on §2's default. An operator who exported the default
+        // explicitly is indistinguishable from one who exported nothing, and harmlessly so: both
+        // asked for the same tag.
+        //
+        // The implied tag goes through ReadCulture rather than straight onto the options: a profile
+        // naming a tag FS-02 §15.4's snapshot has no row for is refused with the message --culture
+        // would have earned, which is the alternative to rendering month names from a culture
+        // nobody asked for. The refusal names the PROFILE's option, because that is the one the
+        // command line carried.
+        bool cultureStated = commandLine.Has(CultureOption)
+            || !string.Equals(environment.Culture, ConvertOptions.DefaultCulture, StringComparison.Ordinal);
+
+        if (regionalProfile is not null && !cultureStated)
+        {
+            if (!ReadCulture(regionalProfile.Culture, out culture, out string? cultureWhy))
+            {
+                error = Inadmissible(
+                    CliGrammar.Convert,
+                    RegionalProfileOption,
+                    commandLine.ValueOf(RegionalProfileOption) ?? regionalProfile.Name,
+                    $"it implies culture '{regionalProfile.Culture}', and {cultureWhy}");
+                return false;
+            }
         }
 
         if (StdoutRefusal(commandLine, format) is UsageError stdout)
@@ -270,6 +311,12 @@ public static class ConvertOptionsReader
             // be resolved here.
             Title = commandLine.ValueOf(TitleOption),
             Culture = culture,
+
+            // Resolved to a VALUE here and never re-read downstream: FS-00 §3 R4 forbids the engine
+            // the machine, and the preset catalogue, the `windows-default:` derivation and the file
+            // read are all this host's (RegionalProfiles). Absent stays null, which leaves FS-02
+            // §16's pinned codes standing and reproduces a pre-option run byte for byte.
+            RegionalProfile = regionalProfile,
             FontsDirs = fontsDirs,
 
             // A flag: present or absent, never a value, so there is nothing to validate and

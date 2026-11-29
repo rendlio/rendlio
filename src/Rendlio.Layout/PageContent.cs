@@ -277,7 +277,7 @@ internal sealed class PageContent
         _cells = new CellContentLayout(
             shaper,
             new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt),
-            new CellDisplayFormatter(inputs.Styles, culture, dateSystem, report),
+            new CellDisplayFormatter(inputs.Styles, culture, dateSystem, report, inputs.Regional),
             inputs.Styles,
             report);
     }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -291,6 +292,7 @@ public sealed class CanonicalOptionsTests
         // of this form. A stem here would be the excluded input path arriving by another door, and
         // it would move the FS-07 §8.2 document ID of a run that only renamed its input.
         Text(form, CanonicalOptions.TitleKey).ShouldBe("null");
+        Text(form, CanonicalOptions.RegionalProfileKey).ShouldBe("null");
 
         Text(form, CanonicalOptions.TimeoutSecondsKey).ShouldBe("300");
     }
@@ -395,6 +397,29 @@ public sealed class CanonicalOptionsTests
     /// added to §7.1 is a row added here, or
     /// <see cref="Every_option_row_reaches_its_own_key_and_no_other"/>'s coverage check reddens.
     /// </remarks>
+    /// <summary>
+    /// One machine, for the <c>regionalProfile</c> row — FS-02 §16.4's input, carried as a value.
+    /// </summary>
+    private static RegionalProfile SwissMachine { get; } = new(
+        Name: "de-CH",
+        Culture: "de-CH",
+        Lcid: 2055,
+        ShortDate: "dd.MM.yyyy",
+        LongDate: "dddd, d. MMMM yyyy",
+        ShortTime: "HH:mm",
+        LongTime: "HH:mm:ss",
+        DateSeparator: ".",
+        TimeSeparator: ":",
+        ListSeparator: ";",
+        DecimalSeparator: ".",
+        GroupSeparator: "\u2019",
+        CurrencySymbol: "CHF",
+        CurrencyPositivePattern: 2,
+        CurrencyNegativePattern: 2,
+        Am: "AM",
+        Pm: "PM",
+        FirstDayOfWeek: 1);
+
     private static IEnumerable<(string Key, ConvertOptions Options, ResourceLimits Limits)> MovedRows()
     {
         ResourceLimits defaults = ResourceLimits.Defaults;
@@ -421,6 +446,10 @@ public sealed class CanonicalOptionsTests
         yield return (
             CanonicalOptions.RangesKey,
             new ConvertOptions { Ranges = ["Summary!A1:H40", "Data!A1:D200"] },
+            defaults);
+        yield return (
+            CanonicalOptions.RegionalProfileKey,
+            new ConvertOptions { RegionalProfile = SwissMachine },
             defaults);
         yield return (CanonicalOptions.SandboxKey, new ConvertOptions { Sandbox = true }, defaults);
         yield return (CanonicalOptions.SheetsKey, new ConvertOptions { Sheets = ["Summary", "Data"] }, defaults);

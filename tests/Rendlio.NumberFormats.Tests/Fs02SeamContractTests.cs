@@ -486,18 +486,23 @@ public sealed class Fs02SeamContractTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        // W2112 is published and deliberately absent from the index: §16.3 raises it only at
-        // id → code resolution, upstream of Compile, so there is no CompiledFormat for a
-        // DiagnosticKind to ride on. W2103 is in the index because its OTHER half — §15 rule 1's
-        // LCID high bits — does fire inside Compile; W2112 has no such half.
+        // W2112 and W2113 are published and deliberately absent from the index: §16.3 and §16.4
+        // raise them only at id → code resolution, upstream of Compile, so there is no
+        // CompiledFormat for a DiagnosticKind to ride on. W2103 is in the index because its OTHER
+        // half — §15 rule 1's LCID high bits — does fire inside Compile; neither of these has such
+        // a half.
         //
         // The exemption is asserted, not assumed: §1's own comment has to still declare it, and
-        // the list is exact, so a SECOND code quietly dropping out of the index fails here.
-        string[] upstreamOnly = ["W2112"];
+        // the list is exact, so a THIRD code quietly dropping out of the index fails here.
+        string[] upstreamOnly = ["W2112", "W2113"];
         fs02.ShouldContain(
-            "and all of W2112,",
+            "and all of W2112",
             Case.Sensitive,
             "§1's DiagnosticKind comment no longer declares W2112 absent from the index");
+        fs02.ShouldContain(
+            "and W2113, are NOT members of this enum",
+            Case.Sensitive,
+            "§1's DiagnosticKind comment no longer declares W2113 absent from the index");
         indexed.ShouldBe([.. published.Except(upstreamOnly, StringComparer.Ordinal)]);
 
         // W2103 is the one code the carrier table splits, because §15 rule 1 raises it inside
@@ -1142,11 +1147,12 @@ public sealed class Fs02SeamContractTests
 
         // Read before anything is compared against it: a map that found nothing would make the
         // sweep below pass vacuously, which is the one failure this test cannot afford.
-        pinned.Count.ShouldBe(4);
+        pinned.Count.ShouldBe(5);
         pinned["6"].ShouldBe(nameof(TextSectionTests));
         pinned["22"].ShouldBe(nameof(ElapsedRenderingTests));
         pinned["23"].ShouldBe(nameof(FractionSectionRenderingTests));
         pinned["24"].ShouldBe(nameof(FractionSectionRenderingTests));
+        pinned["27"].ShouldBe(nameof(RegionalCompositionTests));
 
         // Forward: both of §9's rows are cited from every site their own task names.
         RepoPaths.Text(FractionTests).ShouldContain("OPEN-23");

@@ -67,7 +67,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "75341732d070753c046995b254852e8ab29146a5c943ef99e7600cef34fa9092";
+        "a350e9bf157f4c69d53f30305b511c4e9f27bc2790ab1a502ee74791eb984ad3";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -468,7 +468,7 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "8450f99575a4401d127ddcf2f5c577e79ac7b2543efd604f229de21f54a01697",
+                "3824e2285016c887c29b953c406b461755a96190018d24298f7f2f4d25452bd4",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }

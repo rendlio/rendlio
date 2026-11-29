@@ -1,0 +1,20 @@
+{
+  "name": "ro-RO",
+  "culture": "ro-RO",
+  "lcid": 1048,
+  "shortDate": "dd.MM.yyyy",
+  "longDate": "dddd, d MMMM yyyy",
+  "shortTime": "HH:mm",
+  "longTime": "HH:mm:ss",
+  "dateSeparator": ".",
+  "timeSeparator": ":",
+  "listSeparator": ";",
+  "decimalSeparator": ",",
+  "groupSeparator": ".",
+  "currencySymbol": "RON",
+  "currencyPositivePattern": 3,
+  "currencyNegativePattern": 8,
+  "am": "a.m.",
+  "pm": "p.m.",
+  "firstDayOfWeek": 1
+}

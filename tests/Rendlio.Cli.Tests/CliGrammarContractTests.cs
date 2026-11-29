@@ -273,6 +273,17 @@ internal static class CliTestPaths
         fixture.Replace('/', Path.DirectorySeparatorChar),
         "input.xlsx");
 
+    /// <summary>A file inside a fixture directory.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <param name="file">The file name.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string FixtureFile(string fixture, string file) => Path.Combine(
+        Root,
+        "spec",
+        "fixtures",
+        fixture.Replace('/', Path.DirectorySeparatorChar),
+        file);
+
     /// <summary>Every line of FS-10.</summary>
     /// <returns>The lines.</returns>
     internal static string[] Fs10Lines() => File.ReadAllLines(

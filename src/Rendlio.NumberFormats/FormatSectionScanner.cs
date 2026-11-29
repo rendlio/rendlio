@@ -142,7 +142,14 @@ internal static class FormatSectionScanner
     /// §4's unquoted literal set, verbatim, less <c>/</c> — that one is matched earlier as
     /// <see cref="ScanKind.Slash"/> because §9 may make it a fraction separator instead.
     /// </summary>
-    private const string UnquotedLiterals = "$+-():! ^&'~{}<>=";
+    /// <remarks>
+    /// <c>internal</c> so that <see cref="RegionalComposer"/> can ask the one authority whether a
+    /// machine's currency symbol needs quoting when it composes ids 5–8/42/44 (§16.4). A second
+    /// copy of this string would be a second answer to "is this character a literal", and the two
+    /// would disagree the day §4 gained a character — silently, by emitting a code that classifies
+    /// as a time.
+    /// </remarks>
+    internal const string UnquotedLiterals = "$+-():! ^&'~{}<>=";
 
     /// <summary>
     /// §15 rule 2's expansion of <c>[$-F800]</c>, the system long date, verbatim from the FS.

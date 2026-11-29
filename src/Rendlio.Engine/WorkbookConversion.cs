@@ -245,6 +245,16 @@ public static class WorkbookConversion
         CultureSpec culture = RenderCulture(options);
         DateOnly referenceDate = RequireResolved(options);
 
+        // FS-02 §16.4. Composed once, here, for the same reason the culture is resolved here: it is
+        // a fact about the request that cannot become true during the run, and both the style
+        // read's report and the layout's render have to be asked of the same value or they will
+        // disagree about what a machine-composed id resolved to. An untranslatable pattern throws,
+        // and the host has already composed the profile once to refuse that before the run starts
+        // (FS-10 §2), so reaching this line with one is a host defect rather than a bad workbook.
+        RegionalComposition? regional = options.RegionalProfile is null
+            ? null
+            : BuiltInFormatCodes.Compose(options.RegionalProfile);
+
         // FS-07 §8.6: a non-deterministic run differs from a deterministic one ONLY in real UTC
         // timestamps and a random document id, and FS-00 §9 forbids this project to produce either.
         // So both are required of the host rather than defaulted — see ConversionRequest.Now.
@@ -272,7 +282,7 @@ public static class WorkbookConversion
             LoadedWorkbook workbook;
             using (GuardedPackage package = open(governor))
             {
-                workbook = WorkbookLoading.Load(package, governor, report);
+                workbook = WorkbookLoading.Load(package, governor, report, regional);
             }
 
             // After the container handle is closed, so the two reads of one file never overlap, and
@@ -349,7 +359,8 @@ public static class WorkbookConversion
                 options.Deterministic,
                 DateOnly.FromDateTime(instant.UtcDateTime)),
             RendlioBuild.Version,
-            request.Input.Sha256);
+            request.Input.Sha256,
+            regional);
 
         var renderOptions = new RenderOptions(
             options.Deterministic,

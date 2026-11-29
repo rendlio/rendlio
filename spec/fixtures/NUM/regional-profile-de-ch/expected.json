@@ -1,0 +1,18 @@
+{
+  "profile": "de-CH",
+  "culture": "de-CH",
+  "note": "FS-02 §16.4. Each row is one machine-composed built-in numFmtId: the code the profile composes for it, and what that code prints for the row's value. The group separator is the CULTURE's (U+2019, de-CH) and the currency symbol is the PROFILE's — one row shows both, which is the difference the two inputs exist to keep apart. Serial 46276 is 2026-09-11 in the 1900 date system; the rows that display a time carry 46276.5, noon of the same day, because a date-only code rounds to its finest displayed unit (§10.2 step 2).",
+  "rows": [
+    { "id": 5, "value": 1234.5, "code": "\"CHF\"#,##0_);(\"CHF\"#,##0)", "text": "CHF1’235" },
+    { "id": 6, "value": -1234.5, "code": "\"CHF\"#,##0_);[Red](\"CHF\"#,##0)", "text": "(CHF1’235)" },
+    { "id": 7, "value": 1234.5, "code": "\"CHF\"#,##0.00_);(\"CHF\"#,##0.00)", "text": "CHF1’234.50" },
+    { "id": 8, "value": -1234.5, "code": "\"CHF\"#,##0.00_);[Red](\"CHF\"#,##0.00)", "text": "(CHF1’234.50)" },
+    { "id": 14, "value": 46276, "code": "dd.mm.yyyy", "text": "11.09.2026" },
+    { "id": 20, "value": 46276.5, "code": "hh:mm", "text": "12:00" },
+    { "id": 21, "value": 46276.5, "code": "hh:mm:ss", "text": "12:00:00" },
+    { "id": 22, "value": 46276.5, "code": "dd.mm.yyyy hh:mm", "text": "11.09.2026 12:00" },
+    { "id": 42, "value": 1234.5, "code": "_(\"CHF\"* #,##0_);_(\"CHF\"* (#,##0);_(\"CHF\"* \"-\"_);_(@_)", "text": "CHF1’235" },
+    { "id": 44, "value": 1234.5, "code": "_(\"CHF\"* #,##0.00_);_(\"CHF\"* (#,##0.00);_(\"CHF\"* \"-\"??_);_(@_)", "text": "CHF1’234.50" }
+  ],
+  "pinned": [15, 16, 17]
+}

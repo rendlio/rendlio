@@ -148,6 +148,7 @@ internal sealed class CellDisplayFormatter
     private readonly bool _date1904;
     private readonly IReadOnlyList<uint> _palette;
     private readonly ReportBuilder _report;
+    private readonly RegionalComposition? _regional;
     private readonly HashSet<string> _reportedCodes = new(StringComparer.Ordinal);
 
     /// <summary>Binds the seam to one conversion's styles, culture, date system and report.</summary>
@@ -155,9 +156,19 @@ internal sealed class CellDisplayFormatter
     /// <param name="culture">The render culture — <see cref="RenderOptions.Culture"/>.</param>
     /// <param name="dateSystem">The workbook's date system (FS-01 §4.4).</param>
     /// <param name="report">The run's accumulator, whose table must carry <see cref="NumberFormatMessages.Messages"/>.</param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), or <see langword="null"/> for
+    /// FS-02 §16's pinned codes. The style read resolved every referenced id through the same value
+    /// and published what it found, so a cell prints the code the report named.
+    /// </param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    internal CellDisplayFormatter(StyleTable styles, CultureSpec culture, DateSystem dateSystem, ReportBuilder report)
-        : this(styles, culture, dateSystem, report, new NumberFormatEngine())
+    internal CellDisplayFormatter(
+        StyleTable styles,
+        CultureSpec culture,
+        DateSystem dateSystem,
+        ReportBuilder report,
+        RegionalComposition? regional = null)
+        : this(styles, culture, dateSystem, report, new NumberFormatEngine(), regional)
     {
     }
 
@@ -167,6 +178,7 @@ internal sealed class CellDisplayFormatter
     /// <param name="dateSystem">The workbook's date system.</param>
     /// <param name="report">The run's accumulator.</param>
     /// <param name="engine">The format engine.</param>
+    /// <param name="regional">The run's regional composition; see the other constructor.</param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// The seam exists for the reason <see cref="CfDisplayFormat"/>'s does: a test asserting which
@@ -178,7 +190,8 @@ internal sealed class CellDisplayFormatter
         CultureSpec culture,
         DateSystem dateSystem,
         ReportBuilder report,
-        INumberFormatEngine engine)
+        INumberFormatEngine engine,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(culture);
@@ -191,6 +204,7 @@ internal sealed class CellDisplayFormatter
         _date1904 = dateSystem == DateSystem.Date1904;
         _palette = styles.Palette.LegacyValues;
         _report = report;
+        _regional = regional;
     }
 
     /// <summary>
@@ -222,7 +236,7 @@ internal sealed class CellDisplayFormatter
 
         // FS-01 §6.3's ladder, whose reportable outcomes the style read has already published once
         // per id. Only the code is read here.
-        string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId).Code;
+        string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
 
         CompiledFormat compiled = _engine.Compile(code, _culture, _date1904, _palette);
         if (_reportedCodes.Add(code))

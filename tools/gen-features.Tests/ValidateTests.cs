@@ -175,7 +175,7 @@ public sealed class ValidateTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain(
-            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
         run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
     }
 
@@ -265,7 +265,7 @@ public sealed class ValidateTests
         // `Findings` is a string[], so this compares whole findings: it has to name the generic
         // message exactly as emitted, or it asserts nothing.
         run.Findings.ShouldNotContain(
-            "REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
     }
 
     [Fact]
@@ -281,7 +281,7 @@ public sealed class ValidateTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain(
-            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
     }
 
     [Fact]
@@ -306,6 +306,9 @@ public sealed class ValidateTests
     [InlineData(new[] { "input.xlsx" }, "input.xlsx")]
     [InlineData(new[] { "input.xlsx", "gen.json" }, "input.xlsx or gen.json")]
     [InlineData(new[] { "input.xlsx", "gen.json", "input.ir.json" }, "input.xlsx, gen.json or input.ir.json")]
+    [InlineData(
+        new[] { "input.xlsx", "gen.json", "input.ir.json", "expected.json" },
+        "input.xlsx, gen.json, input.ir.json or expected.json")]
     public void REG004_offers_every_alternative_however_many_the_input_slot_grows(string[] fileNames, string expected)
     {
         // The message is derived from the accepted-filename list rather than written out, so the
@@ -344,7 +347,7 @@ public sealed class ValidateTests
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
         run.Findings.ShouldNotContain(
-            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
     }
 
     [Fact]
@@ -362,7 +365,7 @@ public sealed class ValidateTests
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing expected.ir.json");
         run.Findings.ShouldNotContain(
-            "REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
     }
 
     [Fact]
@@ -396,7 +399,7 @@ public sealed class ValidateTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain(
-            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
     }
 
     [Fact]
@@ -410,7 +413,7 @@ public sealed class ValidateTests
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
         run.Findings.ShouldNotContain(
-            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
     }
 
     [Fact]
@@ -896,7 +899,7 @@ public sealed class LicenceFixtureKindTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain(
-            "REG004: spec/fixtures/LIC/valid-professional/ is missing input.xlsx, gen.json, input.ir.json or input.license");
+            "REG004: spec/fixtures/LIC/valid-professional/ is missing input.xlsx, gen.json, input.ir.json, expected.json or input.license");
     }
 
     [Fact]
@@ -910,7 +913,7 @@ public sealed class LicenceFixtureKindTests
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain("REG004: spec/fixtures/LIC/valid-professional/ is missing README.md");
         run.Findings.ShouldNotContain(
-            "REG004: spec/fixtures/LIC/valid-professional/ is missing input.xlsx, gen.json, input.ir.json or input.license");
+            "REG004: spec/fixtures/LIC/valid-professional/ is missing input.xlsx, gen.json, input.ir.json, expected.json or input.license");
     }
 
     [Fact]
@@ -927,9 +930,9 @@ public sealed class LicenceFixtureKindTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain(
-            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
         run.Findings.ShouldNotContain(
-            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json or input.license");
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json, expected.json or input.license");
     }
 
     [Fact]
@@ -946,7 +949,7 @@ public sealed class LicenceFixtureKindTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain(
-            "REG004: spec/fixtures/LIC/watermark-evaluation/ is missing input.xlsx, gen.json, input.ir.json or input.license");
+            "REG004: spec/fixtures/LIC/watermark-evaluation/ is missing input.xlsx, gen.json, input.ir.json, expected.json or input.license");
     }
 
     [Fact]
@@ -1087,7 +1090,7 @@ public sealed class CliSpecSnapshotFixtureKindTests
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain("REG004: spec/fixtures/PARSE/cli-spec-snapshot/ is missing cli-spec.json");
         run.Findings.ShouldNotContain(
-            "REG004: spec/fixtures/PARSE/cli-spec-snapshot/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/PARSE/cli-spec-snapshot/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
     }
 
     [Fact]
@@ -1118,7 +1121,7 @@ public sealed class CliSpecSnapshotFixtureKindTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain(
-            "REG004: spec/fixtures/PARSE/cli-other/ is missing input.xlsx, gen.json or input.ir.json");
+            "REG004: spec/fixtures/PARSE/cli-other/ is missing input.xlsx, gen.json, input.ir.json or expected.json");
         run.Findings.ShouldNotContain("REG004: spec/fixtures/PARSE/cli-other/ is missing cli-spec.json");
     }
 

@@ -95,7 +95,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         var measured = new ReportBuilder(report.Messages);
         _shaper = new TextShaper(inputs.Fonts, measured);
         _fonts = new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt);
-        _display = new CellDisplayFormatter(inputs.Styles, culture, dateSystem, measured);
+        _display = new CellDisplayFormatter(inputs.Styles, culture, dateSystem, measured, inputs.Regional);
         _cells = new CellContentLayout(_shaper, _fonts, _display, inputs.Styles, measured);
     }
 

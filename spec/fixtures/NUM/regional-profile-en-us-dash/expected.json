@@ -1,0 +1,18 @@
+{
+  "profile": "en-US-dash",
+  "culture": "en-US",
+  "note": "FS-02 §16.4. Each row is one machine-composed built-in numFmtId: the code the profile composes for it, and what that code prints for the row's value. Serial 46276 is 2026-09-11 in the 1900 date system (the repo pins 44927 = 2023-01-01, NUM/date-tokens) — the day the compatibility report's §1 was written about, so row 14 IS that report's sentence. The rows that display a time carry 46276.5, noon of the same day; a date-only code rounds to its finest displayed unit (§10.2 step 2), so a .5 there would print the 12th.",
+  "rows": [
+    { "id": 5, "value": 1234.5, "code": "$#,##0_);($#,##0)", "text": "$1,235" },
+    { "id": 6, "value": -1234.5, "code": "$#,##0_);[Red]($#,##0)", "text": "($1,235)" },
+    { "id": 7, "value": 1234.5, "code": "$#,##0.00_);($#,##0.00)", "text": "$1,234.50" },
+    { "id": 8, "value": -1234.5, "code": "$#,##0.00_);[Red]($#,##0.00)", "text": "($1,234.50)" },
+    { "id": 14, "value": 46276, "code": "m-d-yy", "text": "9-11-26" },
+    { "id": 20, "value": 46276.5, "code": "h:mm", "text": "12:00" },
+    { "id": 21, "value": 46276.5, "code": "h:mm:ss", "text": "12:00:00" },
+    { "id": 22, "value": 46276.5, "code": "m-d-yy h:mm", "text": "9-11-26 12:00" },
+    { "id": 42, "value": 1234.5, "code": "_($* #,##0_);_($* (#,##0);_($* \"-\"_);_(@_)", "text": "$1,235" },
+    { "id": 44, "value": 1234.5, "code": "_($* #,##0.00_);_($* (#,##0.00);_($* \"-\"??_);_(@_)", "text": "$1,234.50" }
+  ],
+  "pinned": [15, 16, 17]
+}
