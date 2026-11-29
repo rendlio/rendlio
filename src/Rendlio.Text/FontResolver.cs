@@ -136,11 +136,21 @@ public sealed class FontResolver
         + Features.F_TXT_SyntheticStyle + " carries that deviation. fonts.substitutions[] names "
         + "each requested/used pair (FS-06 §3, §3.1).";
 
-    /// <summary>The detail carried by every <c>F-TXT-synthetic-style</c> occurrence.</summary>
-    private const string SyntheticStyleDetail =
-        "The requested style face was absent from a family that was otherwise matched, so an "
-        + "available face of the same family was used. Synthetic bold and oblique are never "
-        + "generated (FS-06 §1, §Scope).";
+    /// <summary>
+    /// The opening of every <c>F-TXT-synthetic-style</c> detail; <see cref="SyntheticStyleDetail"/>
+    /// completes it with what was actually synthesised.
+    /// </summary>
+    private const string SyntheticStyleDetailPrefix =
+        "The requested style face was absent from a family that was otherwise matched, so the "
+        + "FS-06 §1 preference order's nearest available face was used and ";
+
+    /// <summary>
+    /// The tail of the detail for a downgrade with nothing to synthesise (FS-06 §14.3): the face
+    /// carries an attribute the request did not ask for, and no renderer removes one.
+    /// </summary>
+    private const string SyntheticStyleNothingToSynthesise =
+        "nothing was synthesised — the face carries a weight or slant the request did not ask "
+        + "for, and neither is removable (FS-06 §14.3).";
 
     /// <summary>
     /// FS-06 §1's style preference when the family matched but the exact face did not:
@@ -1029,18 +1039,51 @@ public sealed class FontResolver
                 location);
         }
 
-        // Recorded even though nothing was synthesised — because nothing was. FS-00 §7 makes
-        // detection of forever-OUT content mandatory, and this is the one point in the engine where
-        // a synthetic-bold or synthetic-oblique renderer would have been asked to run.
-        // `approximated` per FS-09 §3: the text IS rendered, with a documented deviation (the wrong
-        // weight or slant), which is that status's definition — `unsupported` is for content that
-        // is "present in the file, not rendered".
+        // This is the point where FS-06 §14's renderer is asked to run, and since RE-1150 it does:
+        // the back-ends embolden and shear the outlines of the face chosen just above. Still
+        // `approximated` per FS-09 §3 — the text IS rendered, and it is rendered with a documented
+        // deviation, because a stroked outline is not the weight a type designer drew and a shear
+        // is not an italic. What changed is which deviation the detail names; the entry, its status
+        // and its cadence are what they were.
         _report.Add(
             Features.F_TXT_SyntheticStyle,
             FeatureStatus.Approximated,
             location,
-            SyntheticStyleDetail);
+            SyntheticStyleDetail(Synthetic(key, used.Flags)));
     }
+
+    /// <summary>
+    /// What FS-06 §14 will synthesise for a downgrade, before a <see cref="ResolvedFont"/> exists
+    /// to carry it.
+    /// </summary>
+    /// <remarks>
+    /// The same rule as <see cref="ResolvedFont.Synthetic"/> and deliberately not a second
+    /// spelling of it: this is the same two comparisons over the same two pairs of booleans, run a
+    /// few statements earlier because the report entry is raised at the moment of decision (FS-09
+    /// §6) and the record is assembled after it.
+    /// <c>FontResolverSyntheticStyleTests.The_reported_detail_and_the_resolved_flag_are_one_rule</c>
+    /// holds the two to each other over every request/face pair.
+    /// </remarks>
+    /// <param name="key">The request.</param>
+    /// <param name="used">The chosen face's style flags.</param>
+    /// <returns>The flags.</returns>
+    private static SyntheticStyle Synthetic(FontKey key, SfntFaceFlags used) =>
+        (key.Bold && !used.Bold ? SyntheticStyle.Bold : SyntheticStyle.None)
+        | (key.Italic && !used.Italic ? SyntheticStyle.Oblique : SyntheticStyle.None);
+
+    /// <summary>The detail of one <c>F-TXT-synthetic-style</c> occurrence (FS-09 §6).</summary>
+    /// <param name="synthetic">What the back-ends will synthesise for this face.</param>
+    /// <returns>The detail.</returns>
+    private static string SyntheticStyleDetail(SyntheticStyle synthetic) =>
+        SyntheticStyleDetailPrefix + synthetic switch
+        {
+            SyntheticStyle.Bold => "bold was synthesised by emboldening its outlines (FS-06 §14.1).",
+            SyntheticStyle.Oblique => "italic was synthesised by shearing its outlines (FS-06 §14.2).",
+            SyntheticStyle.Bold | SyntheticStyle.Oblique =>
+                "bold and italic were synthesised by emboldening and shearing its outlines "
+                + "(FS-06 §14.1, §14.2).",
+            _ => SyntheticStyleNothingToSynthesise,
+        };
 
     private void ReportSubstitution(
         FontKey key,
@@ -1168,17 +1211,30 @@ public sealed class FontResolver
         string usedFamily,
         string? substitutionReason)
     {
-        // A face is distinct by exactly the tuple IrFont carries, so one id means one fonts[] row:
-        // two families that both fall back to Carlito Regular share an id and are embedded once,
-        // and two spellings of one requested family do not, because the IR records the family that
-        // will be drawn.
+        // A face is distinct by the tuple IrFont carries AND by what FS-06 §14 synthesises over it,
+        // so one id means one fonts[] row and one way of drawing it: two families that both fall
+        // back to Carlito Regular share an id and are embedded once, and two spellings of one
+        // requested family do not, because the IR records the family that will be drawn.
+        //
+        // The §14 flags are part of the identity because a style downgrade sends TWO requests to
+        // ONE face — `Sans` and `Sans bold` over a family whose only face is Regular — and they are
+        // not drawn the same: one is emboldened and the other is not. Without them both requests
+        // take the first id, `_faces` keeps whichever resolved first, and every back-end asking by
+        // id is told the page needs nothing synthesised. The flags are derived from the request and
+        // the chosen face, so a face nothing is synthesised over is identified exactly as it was
+        // before §14 existed (RE-1150).
         //
         // Every ResolvedFont from one face shares that face's byte array, because the candidate
         // read its file once — at the moment the first resolution chose it — and held what it read.
         // Within a conversion that is what the memo means anyway; across conversions nothing is
         // shared, because a resolver holds its own scans and BundledFontFace.ReadBytes hands out a
         // fresh array per call.
-        var identity = new FaceIdentity(usedFamily, face.Flags.Bold, face.Flags.Italic, face.Sha256);
+        var identity = new FaceIdentity(
+            usedFamily,
+            face.Flags.Bold,
+            face.Flags.Italic,
+            face.Sha256,
+            Synthetic(key, face.Flags));
 
         if (_fontIds.TryGetValue(identity, out int existing))
         {
@@ -1416,10 +1472,30 @@ public sealed class FontResolver
     }
 
     /// <summary>
-    /// What makes two resolutions the same face, and therefore the same <c>IrFontId</c>: exactly
-    /// the tuple <c>IrFont</c> carries beside its id (FS-08 §3).
+    /// What makes two resolutions the same face, and therefore the same <c>IrFontId</c>: the tuple
+    /// <c>IrFont</c> carries beside its id (FS-08 §3), and what FS-06 §14 synthesises over it.
     /// </summary>
-    private readonly record struct FaceIdentity(string Family, bool Bold, bool Italic, string Sha256);
+    /// <remarks>
+    /// <para>
+    /// <b><see cref="Synthetic"/> is here because the other four do not separate a downgrade from
+    /// the request it downgraded to.</b> A family whose only face is Regular answers both
+    /// <c>Sans</c> and <c>Sans bold</c> with that face, so the two agree on family, weight, slant
+    /// and digest and differ only in what FS-06 §14 draws over them — one emboldened, one not. One
+    /// id for both would make the page draw them alike, and the flags are a per-font handoff on
+    /// both FS-07 seams, so nothing downstream could tell them apart again.
+    /// </para>
+    /// <para>
+    /// It costs a second <c>fonts[]</c> row and a second embedded subset for a workbook that asks
+    /// one family for a face it does not ship. That is the honest count: FS-08 §3's rows are what
+    /// FS-07 draws with, and these two are drawn differently.
+    /// </para>
+    /// </remarks>
+    private readonly record struct FaceIdentity(
+        string Family,
+        bool Bold,
+        bool Italic,
+        string Sha256,
+        SyntheticStyle Synthetic);
 
     /// <summary>
     /// The two things FS-06 §1 decides per step rather than per request: whether the fsType gate

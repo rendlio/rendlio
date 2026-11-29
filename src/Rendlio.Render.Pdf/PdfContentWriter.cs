@@ -528,7 +528,7 @@ internal sealed class PdfContentWriter
                 // ISO 32000-1 §8.2 admits only text operators between BT and ET, so the placeholder
                 // — a path construction and a fill — cannot be drawn inside the text object; §7
                 // row 10's operator hygiene is exactly this, and veraPDF reads it.
-                CloseTextObject(ref textObjectOpen);
+                CloseTextObject(font, ref textObjectOpen);
                 NotdefPlaceholder(run, font, positions[first]);
                 first++;
                 continue;
@@ -538,7 +538,7 @@ internal sealed class PdfContentWriter
 
             if (glyphs[first].DyPt != 0.0)
             {
-                Sequence(TextMatrix(positions[first]));
+                Sequence(TextMatrix(positions[first], font.Synthetic));
                 Sequence("<" + GlyphCode(glyphs[first].Gid) + "> Tj");
                 first++;
                 continue;
@@ -552,12 +552,12 @@ internal sealed class PdfContentWriter
                 last++;
             }
 
-            Sequence(TextMatrix(positions[first]));
+            Sequence(TextMatrix(positions[first], font.Synthetic));
             Sequence(GlyphArray(run, font, positions, first, last) + " TJ");
             first = last + 1;
         }
 
-        CloseTextObject(ref textObjectOpen);
+        CloseTextObject(font, ref textObjectOpen);
     }
 
     /// <summary>
@@ -620,22 +620,64 @@ internal sealed class PdfContentWriter
             return;
         }
 
+        bool oblique = font.Synthetic.HasFlag(SyntheticStyle.Oblique);
         var placed = new IrPathSeg[outline.Count];
         for (int index = 0; index < outline.Count; index++)
         {
             IrPathSeg segment = outline[index];
             double[] args = new double[segment.Args.Length];
-            for (int arg = 0; arg < args.Length; arg++)
+            for (int arg = 0; arg < args.Length; arg += 2)
             {
-                args[arg] = segment.Args[arg] + ((arg % 2) == 0 ? origin.XPt : origin.YPt);
+                // The outline arrives at (0, 0) in the page's y-down coordinates, so FS-06 §14.2's
+                // shear about the glyph's own origin is applied here, before the translation, and
+                // with the raster back-end's sign rather than the Tm slot's. A placeholder that
+                // skipped it would stand upright in a line of sheared glyphs.
+                double y = segment.Args[arg + 1];
+                args[arg] = segment.Args[arg] + (oblique ? -SyntheticStyleGeometry.ObliqueShear * y : 0.0)
+                    + origin.XPt;
+                args[arg + 1] = y + origin.YPt;
             }
 
             placed[index] = new IrPathSeg(segment.Cmd, args);
         }
 
         // TrueType's own winding rule, and the fill colour is the run's: a placeholder is the text
-        // it stands in for, drawn in the ink that text would have used.
+        // it stands in for, drawn in the ink that text would have used — and emboldened with it,
+        // because FS-07 §11 draws gid 0 as an ordinary glyph and would otherwise thicken a
+        // placeholder this side leaves thin. Row 5's "one geometry, drawn by both back-ends" is what
+        // makes that a requirement rather than a nicety.
+        if (font.Synthetic.HasFlag(SyntheticStyle.Bold))
+        {
+            EmboldenedFillPath(placed, run.Rgba, run.SizePt);
+            return;
+        }
+
         FillPath(placed, run.Rgba, IrFillRule.Nonzero);
+    }
+
+    /// <summary>
+    /// FS-07 §7 row 5's placeholder outline under FS-06 §14.1: filled and stroked in one
+    /// <c>B</c>, at the emboldening stroke width.
+    /// </summary>
+    /// <param name="path">The placed outline.</param>
+    /// <param name="rgba">The run's colour — both the fill and the stroke.</param>
+    /// <param name="sizePt">The run's em size.</param>
+    /// <remarks>
+    /// <c>B</c> is ISO 32000-1 §8.5.3.3's fill-then-stroke, which is what text render mode 2 does
+    /// to a shown glyph — the same two operations in the same order on the same outline, so the
+    /// placeholder is emboldened by exactly the rule its neighbours are. The winding rule is
+    /// TrueType's nonzero, as in <see cref="NotdefPlaceholder"/>; <c>B*</c> is the even-odd form and
+    /// nothing here reaches it.
+    /// </remarks>
+    private void EmboldenedFillPath(IReadOnlyList<IrPathSeg> path, uint rgba, double sizePt)
+    {
+        EstablishAlpha(rgba, IrOpNames.FillPath);
+
+        Sequence(FillColor(rgba));
+        Sequence(StrokeColor(rgba));
+        AppendEmboldeningStroke(sizePt);
+        AppendPath(path);
+        Sequence("B");
     }
 
     /// <summary>Opens the run's text object on its first shown glyph, and only then.</summary>
@@ -658,18 +700,82 @@ internal sealed class PdfContentWriter
 
         Sequence("BT");
         Sequence("/" + font.ResourceName + " " + PdfOperands.Coordinate(run.SizePt) + " Tf");
+
+        if (font.Synthetic.HasFlag(SyntheticStyle.Bold))
+        {
+            AppendEmboldeningStroke(run.SizePt);
+            Sequence("2 Tr");
+        }
+
         EstablishAlpha(run.Rgba, IrOpNames.Text);
         Sequence(FillColor(run.Rgba));
+
+        if (font.Synthetic.HasFlag(SyntheticStyle.Bold))
+        {
+            // Render mode 2 strokes as well as fills, and it strokes in the STROKING colour, which
+            // is a separate graphics-state parameter from the fill one written just above — a text
+            // object that set only rg would embolden every glyph in whatever colour the page last
+            // stroked with. FS-07 §5's alpha covers both: EstablishAlpha's ExtGState carries ca
+            // and CA.
+            Sequence(StrokeColor(run.Rgba));
+        }
+
         open = true;
     }
 
-    /// <summary>Closes an open text object.</summary>
+    /// <summary>
+    /// FS-06 §14.1's emboldening stroke state: the width, and the three parameters that would
+    /// otherwise be whatever the page last set. The caller adds the render mode when it is drawing
+    /// text; FS-07 §7 row 5's placeholder is a path and takes the same stroke without one.
+    /// </summary>
+    /// <param name="sizePt">The run's em size — the width is a fraction of it.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>All four stroke parameters are written, and the reason is
+    /// <c>spec/fixtures/PDF/dash-strokes</c>.</b> Width, dash pattern, cap and join are general
+    /// graphics-state parameters that nothing resets (ISO 32000-1 §8.4.3), so a text object that
+    /// wrote only the width would embolden its glyphs through the dash pattern of the last stroke
+    /// on the page — the defect §4's solid-stroke clause measured on a <c>line</c>, reached here by
+    /// another route. ISO 32000-1 §8.2 admits general graphics-state operators inside a text
+    /// object, which is where <see cref="EstablishAlpha"/>'s <c>gs</c> already goes.
+    /// </para>
+    /// <para>
+    /// <b>Round cap and round join, and they are FS-06 §14.1's rather than this section's.</b> The
+    /// raster back-end's paint has to spell the same two for the two fronts to draw one shape, so
+    /// they live in FS-06 §14.1 beside the width fraction; a miter join would also let a sharp
+    /// outline corner throw a spike out to the miter limit, which is not an emboldening.
+    /// </para>
+    /// </remarks>
+    private void AppendEmboldeningStroke(double sizePt)
+    {
+        Sequence(PdfOperands.Coordinate(SyntheticStyleGeometry.BoldStrokeWidthPt(sizePt)) + " w");
+        Sequence("[] " + PdfOperands.Coordinate(EmitterStrokeState.DashPhase) + " d");
+        Sequence(CapOperand(SyntheticStyleGeometry.BoldStrokeCap) + " J");
+        Sequence(JoinOperand(SyntheticStyleGeometry.BoldStrokeJoin) + " j");
+    }
+
+    /// <summary>Closes an open text object, restoring any text state it set.</summary>
+    /// <param name="font">The run's embedded font — whether it set a text render mode.</param>
     /// <param name="open">Whether a text object is open; cleared on return.</param>
-    private void CloseTextObject(ref bool open)
+    /// <remarks>
+    /// <b>The render mode is restored and the stroke parameters are not, and the asymmetry is the
+    /// specification's.</b> ISO 32000-1 §9.3 makes <c>Tr</c> a <em>text state</em> parameter, which
+    /// survives <c>ET</c> and is inherited by the next text object — so an unreset <c>2 Tr</c>
+    /// would embolden every later run on the page, including runs of fonts that asked for nothing.
+    /// The width, dash, cap and join are general graphics state, and every op that strokes writes
+    /// all four itself (FS-07 §4's stroke rows), so nothing can inherit them; writing <c>0 Tr</c>
+    /// is what keeps a synthetic font's runs local to themselves.
+    /// </remarks>
+    private void CloseTextObject(PdfEmbeddedFont font, ref bool open)
     {
         if (!open)
         {
             return;
+        }
+
+        if (font.Synthetic.HasFlag(SyntheticStyle.Bold))
+        {
+            Sequence("0 Tr");
         }
 
         Sequence("ET");
@@ -812,11 +918,45 @@ internal sealed class PdfContentWriter
         return array.Append('<').Append(codes).Append(">]").ToString();
     }
 
-    /// <summary>FS-07 §3's text compensation, <c>1 0 0 -1 x y Tm</c>, at one resolved glyph origin.</summary>
+    /// <summary>
+    /// FS-07 §3's text compensation, <c>1 0 0 -1 x y Tm</c>, at one resolved glyph origin — with
+    /// FS-06 §14.2's shear in the <c>c</c> slot when the font's italic is synthetic.
+    /// </summary>
     /// <param name="origin">The origin, IR coordinates.</param>
+    /// <param name="synthetic">What FS-06 §14 leaves this back-end to synthesise for the font.</param>
     /// <returns>The sequence, without a line terminator.</returns>
-    private static string TextMatrix(GlyphOrigin origin) =>
-        "1 0 0 -1 " + PdfOperands.Coordinate(origin.XPt) + " " + PdfOperands.Coordinate(origin.YPt) + " Tm";
+    /// <remarks>
+    /// <para>
+    /// <b>The <c>c</c> slot, and it leans the right way.</b> A PDF matrix maps
+    /// <c>x' = a·x + c·y + e</c>, and the text space it maps from is the glyph's own — <c>y</c>
+    /// positive above the baseline, since the <c>d = -1</c> is what turns FS-00 §6's y-down page
+    /// back over. So a positive <c>c</c> pushes the top of a glyph to the right, which is the lean,
+    /// and the baseline (<c>y = 0</c>) does not move: the shear pivots on the glyph's own origin and
+    /// leaves every advance exactly where <see cref="GlyphPlacement"/> put it. The raster side
+    /// spells the same shear with the opposite sign, for the same reason — its outline is already in
+    /// the page's y-down coordinates (FS-07 §11).
+    /// </para>
+    /// <para>
+    /// <b>Every glyph is sheared about its own origin, a raised one included.</b> A glyph with
+    /// <c>dy ≠ 0</c> is shown alone after its own <c>Tm</c> (see <see cref="TextRun"/>), so its text
+    /// space starts at <em>its</em> origin rather than on the run's baseline. FS-06 §14.2 makes the
+    /// pivot the glyph's resolved origin for exactly that reason: it is the one rule both back-ends
+    /// can apply without the raster side knowing which glyphs this one grouped into a <c>TJ</c>.
+    /// </para>
+    /// <para>
+    /// The shear reaches the file through <see cref="PdfOperands.Coordinate"/> like every other
+    /// operand, at §8's four decimal places, while the raster side applies the constant whole. The
+    /// two therefore part by at most 4.3e-5 of a glyph's height above the baseline — below FS-08
+    /// §6's 1e-4 pt quantum at any size a spreadsheet sets, so it is not a geometry either front can
+    /// express differently.
+    /// </para>
+    /// </remarks>
+    private static string TextMatrix(GlyphOrigin origin, SyntheticStyle synthetic) =>
+        "1 0 "
+        + (synthetic.HasFlag(SyntheticStyle.Oblique)
+            ? PdfOperands.Coordinate(SyntheticStyleGeometry.ObliqueShear)
+            : "0")
+        + " -1 " + PdfOperands.Coordinate(origin.XPt) + " " + PdfOperands.Coordinate(origin.YPt) + " Tm";
 
     /// <summary>A glyph's two-byte <c>Identity-H</c> code as four hex digits.</summary>
     /// <param name="gid">The glyph id.</param>

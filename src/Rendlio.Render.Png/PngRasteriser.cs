@@ -251,6 +251,21 @@ public static class PngRasteriser
             StrokeMiter = (float)EmitterStrokeState.MiterLimit,
         };
 
+        // FS-06 §14.1's emboldening paint: the fill paint with a stroke of the same colour laid
+        // over it, which is what PDF text render mode 2 does to a shown glyph (FS-07 §4). A third
+        // page paint rather than a Style flipped on `fill` and flipped back, for the reason the
+        // page has two already — a field left set is an op drawn differently because of what
+        // preceded it. Its width is per run and DrawTextRun sets it; the cap and the join are
+        // FS-06 §14.1's and are set once, here, so that this paint cannot be reached without them.
+        using SKPaint embolden = new()
+        {
+            Style = SKPaintStyle.StrokeAndFill,
+            IsAntialias = true,
+            StrokeCap = CapOf(SyntheticStyleGeometry.BoldStrokeCap),
+            StrokeJoin = JoinOf(SyntheticStyleGeometry.BoldStrokeJoin),
+            StrokeMiter = (float)EmitterStrokeState.MiterLimit,
+        };
+
         // The page's typefaces and fonts, built on first use and released with the page. Nothing is
         // built for a page with no text, so the pages every geometry assertion in this front draws
         // pay nothing for this.
@@ -260,7 +275,7 @@ public static class PngRasteriser
         {
             foreach (IrOp op in ops)
             {
-                PlayOp(canvas, op, fill, stroke, text);
+                PlayOp(canvas, op, fill, stroke, embolden, text);
             }
         }
         finally
@@ -279,8 +294,15 @@ public static class PngRasteriser
     /// <param name="op">The op to play.</param>
     /// <param name="fill">The page's fill paint; its colour is set per op.</param>
     /// <param name="stroke">The page's stroke paint; colour, width and dash are set per op.</param>
+    /// <param name="embolden">The page's fill-and-stroke paint, for a run FS-06 §14.1 emboldens.</param>
     /// <param name="text">The page's typeface and font cache over FS-07 §11's face lookup.</param>
-    private static void PlayOp(SKCanvas canvas, IrOp op, SKPaint fill, SKPaint stroke, TextFaces text)
+    private static void PlayOp(
+        SKCanvas canvas,
+        IrOp op,
+        SKPaint fill,
+        SKPaint stroke,
+        SKPaint embolden,
+        TextFaces text)
     {
         switch (op)
         {
@@ -353,7 +375,7 @@ public static class PngRasteriser
                 break;
 
             case IrTextOp textRun:
-                DrawTextRun(canvas, textRun, fill, text);
+                DrawTextRun(canvas, textRun, fill, embolden, text);
                 break;
 
             case IrImageOp:
@@ -380,6 +402,10 @@ public static class PngRasteriser
     /// <param name="canvas">The canvas to draw on.</param>
     /// <param name="run">The op: font, size, colour, pen origin, direction and visual-order glyphs.</param>
     /// <param name="fill">The page's fill paint; its colour is set to the run's.</param>
+    /// <param name="embolden">
+    /// The page's fill-and-stroke paint, used instead of <paramref name="fill"/> when FS-06 §14.1
+    /// makes this font's bold synthetic; its colour and stroke width are set to the run's.
+    /// </param>
     /// <param name="faces">The page's typeface, font and outline cache.</param>
     /// <exception cref="NotSupportedException">No face lookup was supplied — see <see cref="TextFaces"/>.</exception>
     /// <remarks>
@@ -424,7 +450,12 @@ public static class PngRasteriser
     /// precision here, at this front's own boundary.
     /// </para>
     /// </remarks>
-    private static void DrawTextRun(SKCanvas canvas, IrTextOp run, SKPaint fill, TextFaces faces)
+    private static void DrawTextRun(
+        SKCanvas canvas,
+        IrTextOp run,
+        SKPaint fill,
+        SKPaint embolden,
+        TextFaces faces)
     {
         int count = run.Glyphs.Count;
         if (count == 0)
@@ -443,7 +474,21 @@ public static class PngRasteriser
         try
         {
             GlyphPlacement.Resolve(run, placed);
-            fill.Color = ColorOf(run.Rgba);
+
+            // FS-06 §14.1's two halves are drawn in two places, and per font rather than per run:
+            // the emboldening is this paint, and the oblique shear is already inside the outline
+            // the cache hands back, because it is a property of the font id the cache keys on. The
+            // seam is asked before the loop here — unlike the outline, whose first ask is what
+            // keeps a run of blank glyphs from reaching the face at all — because the paint has to
+            // be chosen once for the whole run.
+            SKPaint ink = faces.SyntheticFor(run.FontId).HasFlag(SyntheticStyle.Bold)
+                ? embolden
+                : fill;
+            ink.Color = ColorOf(run.Rgba);
+            if (ReferenceEquals(ink, embolden))
+            {
+                ink.StrokeWidth = (float)SyntheticStyleGeometry.BoldStrokeWidthPt(run.SizePt);
+            }
 
             for (int k = 0; k < count; k++)
             {
@@ -462,7 +507,7 @@ public static class PngRasteriser
                 // own origin, so it is the whole of the translation and nothing is added here.
                 canvas.DrawPath(
                     faces.Translated(outline, (float)placed[k].XPt, (float)placed[k].YPt),
-                    fill);
+                    ink);
             }
         }
         finally
@@ -780,6 +825,8 @@ public static class PngRasteriser
 
         private Dictionary<(int FontId, double SizePt, ushort Gid), SKPath?>? _outlines;
 
+        private Dictionary<int, SyntheticStyle>? _synthetic;
+
         private SKPath? _translated;
 
         /// <summary>
@@ -812,8 +859,48 @@ public static class PngRasteriser
                 ? face.Outline(gid, sizePt)
                 : ScalerOutline(FontFor(fontId, sizePt), gid);
 
+            if (outline is not null && SyntheticFor(fontId).HasFlag(SyntheticStyle.Oblique))
+            {
+                // FS-06 §14.2's shear, into the cached outline rather than onto the canvas: it is a
+                // property of the font id this cache already keys on, so a glyph is sheared once
+                // per page however many times it is drawn, and the CTM stays the scale-only one
+                // §10.2 set. The sign is the page's: the outline is in FS-00 §6's y-down
+                // coordinates, so a point above the baseline has NEGATIVE y and `x - shear·y` is
+                // what moves it to the right. The PDF side spells the same lean with a positive
+                // `c` in its Tm, whose text space is y-up (FS-07 §4).
+                //
+                // It pivots on the glyph's own origin, which is where the cached outline sits —
+                // FS-06 §14.2's rule, and the one the PDF side can also apply without knowing how
+                // this one grouped anything.
+                outline.Transform(SKMatrix.CreateSkew((float)-SyntheticStyleGeometry.ObliqueShear, 0f));
+            }
+
             _outlines[(fontId, sizePt, gid)] = outline;
             return outline;
+        }
+
+        /// <summary>
+        /// FS-06 §14's flags for one IR font id, asked of the seam once per page and kept.
+        /// </summary>
+        /// <param name="fontId">The run's <c>fontId</c>.</param>
+        /// <returns>What this back-end synthesises for that font.</returns>
+        /// <exception cref="NotSupportedException">No face lookup was supplied.</exception>
+        internal SyntheticStyle SyntheticFor(int fontId)
+        {
+            if (_faces is null)
+            {
+                throw Unwired();
+            }
+
+            _synthetic ??= [];
+            if (_synthetic.TryGetValue(fontId, out SyntheticStyle cached))
+            {
+                return cached;
+            }
+
+            SyntheticStyle synthetic = _faces.SyntheticStyleOf(fontId);
+            _synthetic[fontId] = synthetic;
+            return synthetic;
         }
 
         /// <summary>An outline moved to a glyph's resolved origin, in a scratch path this cache owns.</summary>
@@ -900,6 +987,7 @@ public static class PngRasteriser
             // is what keeps a face from surviving the page.
             _trueType = null;
             _bytes = null;
+            _synthetic = null;
         }
 
         /// <summary>
@@ -934,15 +1022,7 @@ public static class PngRasteriser
         {
             if (_faces is null)
             {
-                throw new NotSupportedException(
-                    "FS-07 §11's TextRun row reads each glyph's outline out of the face for the "
-                    + "run's fontId, and this call was given no way to get one. §11 makes the "
-                    + "fontId -> face lookup a seam this front declares — IFontFaceSource — "
-                    + "precisely so the rasteriser does not reference Rendlio.Text (FS-00 §3 R1), "
-                    + "and Rendlio.Engine wires the resolver into it. Pass one to the "
-                    + "RasterisePage overload that takes it. Refused rather than skipped: a page "
-                    + "silently missing its text is the deviation FS-00 §10 forbids, and drawing "
-                    + "it with a substituted face would be worse.");
+                throw Unwired();
             }
 
             _bytes ??= [];
@@ -955,6 +1035,20 @@ public static class PngRasteriser
             _bytes[fontId] = bytes;
             return bytes;
         }
+
+        /// <summary>
+        /// Why a text op cannot be drawn when FS-07 §11's seam was not supplied.
+        /// </summary>
+        /// <returns>The exception to throw.</returns>
+        private static NotSupportedException Unwired() =>
+            new("FS-07 §11's TextRun row reads each glyph's outline out of the face for the "
+                + "run's fontId, and this call was given no way to get one. §11 makes the "
+                + "fontId -> face lookup a seam this front declares — IFontFaceSource — "
+                + "precisely so the rasteriser does not reference Rendlio.Text (FS-00 §3 R1), "
+                + "and Rendlio.Engine wires the resolver into it. Pass one to the "
+                + "RasterisePage overload that takes it. Refused rather than skipped: a page "
+                + "silently missing its text is the deviation FS-00 §10 forbids, and drawing "
+                + "it with a substituted face would be worse.");
 
         /// <summary>
         /// The <c>glyf</c> reader over one IR font id, or <see langword="null"/> for a face whose

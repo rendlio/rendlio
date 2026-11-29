@@ -1,3 +1,5 @@
+using Rendlio.Ir;
+
 namespace Rendlio.Render.Png;
 
 /// <summary>
@@ -59,4 +61,39 @@ public interface IFontFaceSource
     /// which would be a page silently rendered in a font the document never asked for.
     /// </exception>
     public ReadOnlyMemory<byte> FaceBytes(int fontId);
+
+    /// <summary>
+    /// What FS-06 §14 leaves this back-end to synthesise for one IR font id.
+    /// </summary>
+    /// <param name="fontId">
+    /// The id as it appears in IR <c>fonts[].id</c> and <c>text.fontId</c> (FS-08 §3).
+    /// </param>
+    /// <returns>
+    /// The flags: <see cref="SyntheticStyle.Bold"/> when bold was requested and the resolved face
+    /// is not bold, <see cref="SyntheticStyle.Oblique"/> when italic was and it is not, and
+    /// <see cref="SyntheticStyle.None"/> — the overwhelmingly common answer — when the face is the
+    /// one that was asked for.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// No face carries that id, for the reason <see cref="FaceBytes"/> gives.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Why this is on the seam rather than derived from the bytes.</b> The face is the one that
+    /// <em>was</em> used, so its <c>OS/2</c> and <c>head</c> describe it faithfully and say nothing
+    /// about what was asked for; the request lives in <c>ResolvedFont.Requested</c>, a
+    /// <c>Rendlio.Text</c> type this front may not name (FS-00 §3 R1), and <c>IrFont</c> carries
+    /// the used weight and slant for the same reason (FS-08 §3). So the answer has to cross, and
+    /// this is the seam it crosses on — the PDF sibling takes the same flags as the last argument
+    /// of <c>EmbedFont</c>, beside the subset bytes (FS-06 §11.6).
+    /// </para>
+    /// <para>
+    /// <b>It still names no FS-06 concept.</b> <see cref="SyntheticStyle"/> is
+    /// <c>Rendlio.Ir</c>'s, a leaf both back-ends already reference, and it is a rendering
+    /// instruction rather than a resolution: what it says is "embolden" and "shear", not which
+    /// family was asked for or which was found. That is what keeps this interface satisfiable
+    /// without a raster dependency on either side, as its <c>FaceBytes</c> sibling is.
+    /// </para>
+    /// </remarks>
+    public SyntheticStyle SyntheticStyleOf(int fontId);
 }

@@ -39,5 +39,23 @@ internal static class SyntheticFont
 
         // maxp.numGlyphs of the stand-in "program": the four gids above and nothing more, so the
         // CIDSet a suite reads off this face is four bits rather than a real face's thousands.
-        4);
+        4,
+        SyntheticStyle.None);
+
+    /// <summary>
+    /// The same face under FS-06 §14's two flags, for the rows that measure what §4's text row
+    /// writes for a synthetic style.
+    /// </summary>
+    /// <param name="synthetic">What the back-end is to synthesise.</param>
+    /// <returns>The embedded font.</returns>
+    internal static PdfEmbeddedFont EmbeddedWith(SyntheticStyle synthetic) => new(
+        Record,
+        new byte[] { 0x00, 0x01, 0x00, 0x00 },
+        "ABCDEF",
+        [0, 1, 2, 3],
+        new SortedDictionary<ushort, string> { [1] = "a", [2] = "b", [3] = "c" },
+        new Dictionary<ushort, ushort> { [0] = 500, [1] = 500, [2] = 600, [3] = 250 },
+        1000,
+        4,
+        synthetic);
 }

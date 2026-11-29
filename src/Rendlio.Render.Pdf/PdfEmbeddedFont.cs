@@ -157,6 +157,11 @@ internal sealed class PdfEmbeddedFont
     /// <param name="gidToAdvance">The face's advance per retained gid, in design units.</param>
     /// <param name="unitsPerEm">The em those advances are measured in.</param>
     /// <param name="glyphCount">The subset program's <c>maxp.numGlyphs</c> — the extent of <see cref="CidSet"/>.</param>
+    /// <param name="synthetic">
+    /// What FS-06 §14 leaves this back-end to synthesise for the font (FS-06 §11.6). Nothing here
+    /// validates it: every combination is meaningful, including <see cref="SyntheticStyle.None"/>,
+    /// which is what every font of every document written before RE-1150 carried.
+    /// </param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The subset is empty; the tag is not six letters <c>A</c>–<c>Z</c>; the gid list is empty,
@@ -175,7 +180,8 @@ internal sealed class PdfEmbeddedFont
         IReadOnlyDictionary<ushort, string> gidToUnicode,
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
         ushort unitsPerEm,
-        ushort glyphCount)
+        ushort glyphCount,
+        SyntheticStyle synthetic)
     {
         ArgumentNullException.ThrowIfNull(font);
         ArgumentNullException.ThrowIfNull(subsetTag);
@@ -300,6 +306,7 @@ internal sealed class PdfEmbeddedFont
         UsedGids = usedGids;
         UnitsPerEm = unitsPerEm;
         GlyphCount = glyphCount;
+        Synthetic = synthetic;
         _gidToUnicode = gidToUnicode;
         BaseFont = subsetTag + "+" + font.Family;
     }
@@ -321,6 +328,14 @@ internal sealed class PdfEmbeddedFont
 
     /// <summary>The subset program's <c>maxp.numGlyphs</c> — the extent of <see cref="CidSet"/>.</summary>
     internal ushort GlyphCount { get; }
+
+    /// <summary>
+    /// What FS-06 §14 leaves this back-end to synthesise for the font, from the handoff (FS-06
+    /// §11.6). Read by <c>PdfContentWriter</c>'s text row and by nothing else here: it changes how
+    /// the glyphs are drawn, never what is embedded — the font program is the face that was
+    /// resolved, and its descriptor describes that face.
+    /// </summary>
+    internal SyntheticStyle Synthetic { get; }
 
     /// <summary>
     /// FS-06 §11.5's <c>TAG+Family</c> — the value of <c>/BaseFont</c> on both font dictionaries and

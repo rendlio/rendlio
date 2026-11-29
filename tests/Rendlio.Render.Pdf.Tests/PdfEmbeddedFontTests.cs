@@ -319,11 +319,16 @@ public sealed class PdfEmbeddedFontTests
     [Fact]
     public void Null_arguments_are_refused_by_name()
     {
-        Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(null!, SubsetBytes, Tag, [0], Map(), Advances(), 2048, 2048)).ParamName);
-        Assert.Equal("subsetTag", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, null!, [0], Map(), Advances(), 2048, 2048)).ParamName);
-        Assert.Equal("usedGids", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, null!, Map(), Advances(), 2048, 2048)).ParamName);
-        Assert.Equal("gidToUnicode", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], null!, Advances(), 2048, 2048)).ParamName);
-        Assert.Equal("gidToAdvance", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], Map(), null!, 2048, 2048)).ParamName);
+        Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(null!, SubsetBytes, Tag, [0], Map(), Advances(), 2048, 2048,
+                                                                                                                                                       SyntheticStyle.None)).ParamName);
+        Assert.Equal("subsetTag", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, null!, [0], Map(), Advances(), 2048, 2048,
+                                                                                                                                                                SyntheticStyle.None)).ParamName);
+        Assert.Equal("usedGids", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, null!, Map(), Advances(), 2048, 2048,
+                                                                                                                                                               SyntheticStyle.None)).ParamName);
+        Assert.Equal("gidToUnicode", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], null!, Advances(), 2048, 2048,
+                                                                                                                                                                 SyntheticStyle.None)).ParamName);
+        Assert.Equal("gidToAdvance", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], Map(), null!, 2048, 2048,
+                                                                                                                                                            SyntheticStyle.None)).ParamName);
     }
 
     [Fact]
@@ -393,7 +398,8 @@ public sealed class PdfEmbeddedFontTests
             unicode ?? Map(retained),
             advances ?? Advances(),
             unitsPerEm,
-            glyphCount);
+            glyphCount,
+                      SyntheticStyle.None);
     }
 
     /// <summary>

@@ -491,7 +491,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         IReadOnlyDictionary<ushort, string> gidToUnicode,
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
         ushort unitsPerEm,
-        ushort glyphCount)
+        ushort glyphCount,
+        SyntheticStyle synthetic)
     {
         PdfDocument document = Document;
         ArgumentNullException.ThrowIfNull(font);
@@ -514,7 +515,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         // Everything derived from the handoff is derived here, once, with no PdfSharp type in sight;
         // a malformed handoff is refused before any object exists.
         var embedded = new PdfEmbeddedFont(
-            font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm, glyphCount);
+            font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm, glyphCount,
+            synthetic);
 
         // Fs07ObjectSlot.Fonts: six objects, created before any is filled so their numbers are
         // consecutive, in §8.3's order — the Type0 font, its CIDFont, then "font descriptor, font

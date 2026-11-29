@@ -22,6 +22,13 @@ namespace Rendlio.Text.Tests;
 /// <see langword="null"/> — every face but the CJK one — takes
 /// <see cref="TextFixtures.DefaultCoverage"/>, the ten digits.
 /// </param>
+/// <param name="OutlineUnits">
+/// The side, in design units, of the square contour every glyph of the face draws — or <c>0</c>,
+/// which is every face but <see cref="TextFixtures.SansOutlinedRegular"/> and writes the empty
+/// <c>glyf</c> FS-06 §1 has never needed. Only FS-06 §14 does: an emboldening and a shear are both
+/// operations on ink, so a face with nothing to draw renders its two fixtures identically whatever
+/// the back-ends do.
+/// </param>
 /// <remarks>
 /// <see cref="Covers"/> is a string rather than a list of code points so the record keeps value
 /// equality: two faces that map the same characters are the same face, and a collection member
@@ -33,7 +40,8 @@ internal sealed record FixtureFace(
     bool Bold,
     bool Italic,
     int FsType,
-    string? Covers = null);
+    string? Covers = null,
+    int OutlineUnits = 0);
 
 /// <summary>
 /// One worksheet of a fixture's workbook: what it is called, and the styled runs whose cells it
@@ -254,6 +262,35 @@ internal static class TextFixtures
     /// data for the algorithm as a whole.
     /// </summary>
     internal const string LineBreakUax14 = "TXT/linebreak-uax14";
+
+    /// <summary>
+    /// FS-06 §14.1 — bold asked of a family that has only a regular face, so the back-ends
+    /// embolden its outlines.
+    /// </summary>
+    internal const string SyntheticBold = "TXT/synthetic-bold";
+
+    /// <summary>
+    /// FS-06 §14.2 — italic asked of the same family, so the back-ends shear its outlines; and
+    /// bold italic, which asks for both at once.
+    /// </summary>
+    internal const string SyntheticOblique = "TXT/synthetic-oblique";
+
+    /// <summary>
+    /// The text both §14 fixtures' cells carry. Digits, because <see cref="DefaultCoverage"/> is
+    /// what a face built by this generator maps and a cell of letters would be ten
+    /// <c>.notdef</c>s — a fixture about ink cannot be spelled in a glyph the face does not have.
+    /// The second size is a second cell rather than a second workbook, so that
+    /// <c>strokeWidthPt = sizePt / 32</c> is falsifiable against a constant width from one file.
+    /// </summary>
+    internal const string SyntheticStyleText = "0123456789";
+
+    /// <summary>The second size both §14 fixtures ask their synthesised style at.</summary>
+    /// <remarks>
+    /// 24 pt beside the default 11: FS-06 §14.1's stroke is <c>sizePt / 32</c>, so the two cells
+    /// want 0.34375 pt and 0.75 pt of pen. An implementation that fixed the width at one value, or
+    /// took it off a size other than the run's, gives one number for both cells.
+    /// </remarks>
+    internal const double SyntheticStyleSecondSizePt = 24.0;
 
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
@@ -774,6 +811,8 @@ internal static class TextFixtures
         RtlDetectM1,
         ShapeKernLiga,
         SubsetDeterminism,
+        SyntheticBold,
+        SyntheticOblique,
         UnderlineVariants,
         VertAlignSuperSub,
         VerticalRotation255,
@@ -883,6 +922,41 @@ internal static class TextFixtures
     internal static FixtureFace SansRegular { get; } =
         new("RendlioFixtureSans-Regular.ttf", SansFamily, Bold: false, Italic: false, FsTypeInstallable);
 
+    /// <summary>
+    /// The same Regular-only family with glyphs that actually draw — the face the two FS-06 §14
+    /// fixtures ship.
+    /// </summary>
+    /// <remarks>
+    /// A separate record rather than an outline switched on in <see cref="SansRegular"/>, because
+    /// that face is <c>TXT/resolve-fonts-dir</c>'s and its committed bytes are pinned to a
+    /// documented construction; §14 needs ink and §1 does not, so the two fixtures are served by
+    /// two files. The family name is the same, which is what matters: both ask
+    /// <see cref="SansFamily"/> for a face it does not ship.
+    /// </remarks>
+    internal static FixtureFace SansOutlinedRegular { get; } =
+        new(
+            "RendlioFixtureSans-Outlined-Regular.ttf",
+            SansFamily,
+            Bold: false,
+            Italic: false,
+            FsTypeInstallable,
+            Covers: null,
+            OutlineUnits: SyntheticStyleOutlineUnits);
+
+    /// <summary>
+    /// The side of the square every glyph of <see cref="SansOutlinedRegular"/> draws, in design
+    /// units of a 1000-unit em: 350, against an advance of <see cref="Advance"/>.
+    /// </summary>
+    /// <remarks>
+    /// Chosen so that neither synthesis closes the gap between neighbouring glyphs, which is what
+    /// keeps a rendered page of this fixture readable as evidence. The gap is <c>500 − 350 = 150</c>
+    /// units; FS-06 §14.1's emboldening spends <c>1000/32 = 31.25</c> of it (half on each glyph's
+    /// facing edge) and §14.2's shear leans the top of a 350-unit square
+    /// <c>350 × 0.2126 ≈ 74</c> units, so the worst case — the Bold Italic cell, which is both —
+    /// still leaves about 45 units clear.
+    /// </remarks>
+    internal const int SyntheticStyleOutlineUnits = 350;
+
     /// <summary><see cref="ResolveFsTypeRestricted"/>'s one face: restricted embedding.</summary>
     internal static FixtureFace RestrictedRegular { get; } =
         new(
@@ -959,6 +1033,8 @@ internal static class TextFixtures
         RtlDetectM1 => [],
         ShapeKernLiga => [],
         SubsetDeterminism => [],
+        SyntheticBold => [SansOutlinedRegular],
+        SyntheticOblique => [SansOutlinedRegular],
         UnderlineVariants => [],
         VertAlignSuperSub => [],
         VerticalRotation255 => [],
@@ -1050,6 +1126,24 @@ internal static class TextFixtures
                 [.. LineBreakCells.Select(static text => new FixtureRun(ShapedFamily, Text: text))]),
         ],
         ResolveFontsDir => [new(FontsSheet, [new(SansFamily), new(SansFamily, Bold: true)])],
+        SyntheticBold =>
+        [
+            new(FontsSheet,
+            [
+                new(SansFamily, Text: SyntheticStyleText),
+                new(SansFamily, Bold: true, Text: SyntheticStyleText),
+                new(SansFamily, Bold: true, Text: SyntheticStyleText, SizePt: SyntheticStyleSecondSizePt),
+            ]),
+        ],
+        SyntheticOblique =>
+        [
+            new(FontsSheet,
+            [
+                new(SansFamily, Text: SyntheticStyleText),
+                new(SansFamily, Italic: true, Text: SyntheticStyleText),
+                new(SansFamily, Bold: true, Italic: true, Text: SyntheticStyleText),
+            ]),
+        ],
         ResolveFsTypeRestricted =>
             [new(FontsSheet, [new(RestrictedFamily), new(RestrictedFamily, Bold: true)])],
         ResolveMetricSubst =>
@@ -1255,7 +1349,8 @@ internal static class TextFixtures
             macStyle,
             face.Bold ? 700 : 400,
             advances,
-            face.Covers ?? DefaultCoverage);
+            face.Covers ?? DefaultCoverage,
+            outlineUnits: face.OutlineUnits);
     }
 
     /// <summary>
@@ -1376,6 +1471,51 @@ internal static class TextFixtures
             panose);
     }
 
+    /// <summary>
+    /// The <c>glyf</c> table of a fixture face: nothing at all, or one square contour per glyph.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Empty is the default and stays the default.</b> Nothing about FS-06 §1 turns on an
+    /// outline — a non-zero glyph id is what §6.4 and §10 read as "covered" — so every fixture
+    /// written before RE-1150 asks for no outline and its committed bytes are unchanged by this
+    /// parameter existing.
+    /// </para>
+    /// <para>
+    /// <b>What needs one is FS-06 §14.</b> An emboldening is a stroke laid over a filled outline
+    /// and an oblique is a shear of one, so a face whose glyphs are empty renders the two fixtures
+    /// of §14 to the same bytes as a face that synthesises nothing — the pages agree because there
+    /// is no ink in either, which is not the agreement the fixture is claiming. A square is enough
+    /// and is the right shape: it has the vertical edges a shear displaces and the corners the
+    /// §14.1 round join exists for.
+    /// </para>
+    /// <para>
+    /// Every glyph gets the same record, <c>.notdef</c> included, so the short <c>loca</c> above
+    /// can index them by multiplication. The square is drawn from the origin, so at
+    /// <see cref="Advance"/> 500 in a <see cref="UnitsPerEm"/> of 1000 a 400-unit square leaves a
+    /// fifth of the advance clear between neighbours — wider than the <c>1/32</c> em §14.1 adds, so
+    /// an emboldened row of them still reads as separate glyphs.
+    /// </para>
+    /// </remarks>
+    /// <param name="outlineUnits">The square's side in design units, or 0 for empty glyphs.</param>
+    /// <returns>The table bytes.</returns>
+    private static byte[] Glyf(int outlineUnits)
+    {
+        if (outlineUnits == 0)
+        {
+            return [];
+        }
+
+        byte[] glyph = SyntheticSfnt.SimpleGlyph(outlineUnits);
+        byte[] glyf = new byte[glyph.Length * GlyphCount];
+        for (int index = 0; index < GlyphCount; index++)
+        {
+            glyph.CopyTo(glyf, index * glyph.Length);
+        }
+
+        return glyf;
+    }
+
     private static byte[] Face(
         byte[] name,
         int fsType,
@@ -1385,7 +1525,8 @@ internal static class TextFixtures
         ushort[] advances,
         string coverage,
         int familyClass = 0,
-        byte[]? panose = null)
+        byte[]? panose = null,
+        int outlineUnits = 0)
     {
         // GlyphCount is what maxp, hhea and hmtx declare, and the cmap maps one glyph per covered
         // character above .notdef — so a coverage of another length would write a face whose tables
@@ -1405,11 +1546,13 @@ internal static class TextFixtures
                 SyntheticSfnt.WindowsPlatform,
                 SyntheticSfnt.WindowsBmpEncoding,
                 SyntheticSfnt.SegmentedSubtable(CoverageSegments(coverage))))),
-            ("glyf", []),
+            ("glyf", Glyf(outlineUnits)),
             ("head", SyntheticSfnt.Head(UnitsPerEm, macStyle)),
             ("hhea", SyntheticSfnt.Hhea(GlyphCount)),
             ("hmtx", SyntheticSfnt.Hmtx(advances)),
-            ("loca", SyntheticSfnt.Loca(GlyphCount)),
+            ("loca", outlineUnits == 0
+                ? SyntheticSfnt.Loca(GlyphCount)
+                : SyntheticSfnt.Loca(GlyphCount, SyntheticSfnt.SimpleGlyph(outlineUnits).Length)),
             ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
             ("name", name),
             ("post", SyntheticSfnt.Post()));

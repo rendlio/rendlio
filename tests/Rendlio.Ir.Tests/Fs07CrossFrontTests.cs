@@ -590,10 +590,16 @@ public sealed class Fs07CrossFrontTests
         // fallback — exact, but not the rule — and nothing else in the tree would object.
         string declared = Declaration(Fs07, "void EmbedFont(");
 
+        // `synthetic` is FS-06 §14's flags and arrived by the same argument this row is about
+        // (RE-1150): it is not inside `subsetBytes` either — the subset is the face that WAS used
+        // and describes itself truthfully — so FS-06 §11.6 hands it over rather than letting this
+        // front derive it. Pinned here for the reason the advance pair is: the whole point of the
+        // declaration is that both fronts read one list.
         Assert.Equal(
             "void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag, "
             + "IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode, "
-            + "IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm, ushort glyphCount)",
+            + "IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm, ushort glyphCount, "
+            + "SyntheticStyle synthetic)",
             declared);
 
         string mapping = Section(Fs07, "## 4.");

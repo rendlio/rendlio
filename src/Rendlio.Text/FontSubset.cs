@@ -1,3 +1,5 @@
+using Rendlio.Ir;
+
 namespace Rendlio.Text;
 
 /// <summary>
@@ -67,7 +69,8 @@ public sealed class FontSubset
         IReadOnlyDictionary<ushort, string> gidToUnicode,
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
         ushort unitsPerEm,
-        ushort glyphCount)
+        ushort glyphCount,
+        SyntheticStyle synthetic)
     {
         IrFontId = irFontId;
         SubsetBytes = subsetBytes;
@@ -77,6 +80,7 @@ public sealed class FontSubset
         GidToAdvance = gidToAdvance;
         UnitsPerEm = unitsPerEm;
         GlyphCount = glyphCount;
+        Synthetic = synthetic;
     }
 
     /// <summary>
@@ -227,4 +231,30 @@ public sealed class FontSubset
     /// </para>
     /// </remarks>
     public ushort GlyphCount { get; }
+
+    /// <summary>
+    /// What the PDF back-end has to synthesise when it draws this font, because FS-06 §1's style
+    /// matching could not give the request the face it asked for (FS-06 §14).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Not derivable on the far side, which is why it is on the handoff.</b> The subset is the
+    /// face as it was resolved, so its <c>OS/2</c> and <c>head</c> describe the face that *was*
+    /// used and say nothing about the one that was asked for; the request lives in
+    /// <c>ResolvedFont.Requested</c>, a <c>Rendlio.Text</c> type FS-07 §1 may not name. And
+    /// <c>IrFont</c> carries the used weight and slant for the same reason (FS-08 §3: "the resolved
+    /// family actually used"), so an emitter comparing the record against the subset would find the
+    /// two agreeing and conclude that nothing was synthesised. It travels beside the bytes exactly
+    /// as the subset tag and the advances do, and for the same reason: FS-07 consumes it and never
+    /// derives it.
+    /// </para>
+    /// <para>
+    /// Per font rather than per run, and that is sound because FS-06 §1 assigns one
+    /// <see cref="IrFontId"/> per <em>way a face is drawn</em>: the used family, weight, slant and
+    /// digest, and these flags. A bold request over a Regular-only family therefore never shares an
+    /// id with the regular request that reached the same face, so every run of one id is
+    /// synthesised identically and no run is left unable to say what it needs.
+    /// </para>
+    /// </remarks>
+    public SyntheticStyle Synthetic { get; }
 }

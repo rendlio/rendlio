@@ -191,7 +191,7 @@ features:
   - { id: F-TXT-shaping,          area: TXT, title: "HarfBuzz shaping, kerning, standard ligatures",            milestone: M1,  fs: FS-06, fixtures: [TXT/shape-kern-liga] }
   - { id: F-TXT-strike,           area: TXT, title: "strikethrough",                                            milestone: M1,  fs: FS-06, fixtures: [TXT/underline-variants] }
   - { id: F-TXT-subset,           area: TXT, title: "deterministic glyph subsetting for embedding",             milestone: M1,  fs: FS-06, fixtures: [TXT/subset-determinism] }
-  - { id: F-TXT-synthetic-style,  area: TXT, title: "synthetic bold/oblique",                                   milestone: OUT, fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
+  - { id: F-TXT-synthetic-style,  area: TXT, title: "synthetic bold/oblique",                                   milestone: M1,  fs: FS-06, fixtures: [TXT/synthetic-bold, TXT/synthetic-oblique] }
   - { id: F-TXT-system-fonts,     area: TXT, title: "opt-in system font lookup",                                milestone: M1,  fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
   - { id: F-TXT-underline,        area: TXT, title: "underline single/double/accounting variants",              milestone: M1,  fs: FS-06, fixtures: [TXT/underline-variants] }
   - { id: F-TXT-vertalign,        area: TXT, title: "superscript/subscript runs",                               milestone: M1,  fs: FS-06, fixtures: [TXT/vertalign-super-sub] }

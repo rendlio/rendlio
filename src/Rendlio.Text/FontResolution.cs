@@ -1,3 +1,5 @@
+using Rendlio.Ir;
+
 namespace Rendlio.Text;
 
 /// <summary>
@@ -120,4 +122,30 @@ public sealed record ResolvedFont(
     FontSource Source,
     string? SubstitutionReason,
     byte[] FontBytes,
-    string SourceSha256);
+    string SourceSha256)
+{
+    /// <summary>
+    /// What the back-ends synthesise when they draw this face, because the request asked for it
+    /// and the face does not carry it (FS-06 §1, §14).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Derived rather than stored, so the answer cannot come to disagree with the two pairs of
+    /// booleans it is about: an attribute is synthesised exactly when it was requested and the
+    /// chosen face lacks it. The converse never is — a request for the regular face served by the
+    /// only face a family has, a bold one, still reports the FS-06 §1 downgrade and still carries
+    /// <c>F-TXT-synthetic-style</c> as <c>approximated</c>, but nothing can un-embolden an
+    /// outline and neither back-end tries (FS-06 §14.3).
+    /// </para>
+    /// <para>
+    /// It is a property of the resolution and therefore of the IR font id, because FS-06 §1 puts
+    /// it into the face identity an id is assigned per: two requests that reach one face and need
+    /// different ink — <c>Sans</c> and <c>Sans bold</c> over a family whose only face is Regular —
+    /// are two ids, not one. That is what lets both handoffs carry it once per font rather than
+    /// once per run without losing a request that shared a face with another.
+    /// </para>
+    /// </remarks>
+    public SyntheticStyle Synthetic =>
+        (Requested.Bold && !UsedBold ? SyntheticStyle.Bold : SyntheticStyle.None)
+        | (Requested.Italic && !UsedItalic ? SyntheticStyle.Oblique : SyntheticStyle.None);
+}

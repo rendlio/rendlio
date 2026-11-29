@@ -876,6 +876,40 @@ internal static class SyntheticSfnt
         return loca.ToArray();
     }
 
+    /// <summary>
+    /// A short-format <c>loca</c> over <paramref name="glyphCount"/> records of one length — the
+    /// index a face whose glyphs actually carry an outline needs.
+    /// </summary>
+    /// <remarks>
+    /// Short format, because <see cref="Head(ushort, int)"/> writes <c>indexToLocFormat</c> 0: every
+    /// entry is the byte offset divided by two, so a record of odd length could not be indexed at
+    /// all. That is checked rather than assumed — a silently truncated offset is an outline that
+    /// reads as the previous glyph's.
+    /// </remarks>
+    /// <param name="glyphCount"><c>maxp.numGlyphs</c>; the table carries one more entry than that.</param>
+    /// <param name="recordLength">The length in bytes of each glyph record, which must be even.</param>
+    /// <returns>The table bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The record length is odd or negative.</exception>
+    internal static byte[] Loca(ushort glyphCount, int recordLength)
+    {
+        if (recordLength < 0 || (recordLength % 2) != 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(recordLength),
+                recordLength,
+                "A short-format loca stores offset/2, so a glyph record has to be an even number of "
+                + "bytes long (head.indexToLocFormat is 0 here).");
+        }
+
+        Writer loca = new();
+        for (int index = 0; index <= glyphCount; index++)
+        {
+            loca.UInt16(index * recordLength / 2);
+        }
+
+        return loca.ToArray();
+    }
+
     /// <summary>A 32-byte version 3.0 <c>post</c> table — no glyph names, which is FS-06 §11.2's form.</summary>
     /// <returns>The table bytes.</returns>
     internal static byte[] Post()

@@ -212,6 +212,9 @@ public sealed class Fs07TextRecordRouteTests
         internal IReadOnlyList<int> Asked => _asked;
 
         /// <inheritdoc/>
+        public SyntheticStyle SyntheticStyleOf(int fontId) => SyntheticStyle.None;
+
+        /// <inheritdoc/>
         public ReadOnlyMemory<byte> FaceBytes(int fontId)
         {
             _asked.Add(fontId);
