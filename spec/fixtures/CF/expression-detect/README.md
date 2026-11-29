@@ -2,8 +2,16 @@
 
 ## Intent
 
-FS-04 §5's disposition of `expression`: "M4 (unsupported + W2502 at M1, still detected and reported
-with `F-CF-expression`)".
+FS-04 §5's disposition of `expression`: "M1, evaluated through the external engine per §5.11 —
+`rendered` against `F-CF-expression` when it ran, `unsupported` + W2502 once per rule when §5.11's
+preflight refused it".
+
+No expression evaluator is integrated in this build, so §5.11's preflight refuses every rule on its
+first listed cause — the engine is unavailable — and the refusal is what this fixture asserts below.
+**The change that integrates the evaluator is the one that flips it:** `$A1>1` is inside any
+formatting profile, so the preflight stops refusing it, and the assertions move from `unsupported` +
+W2502 to `rendered` with the priority-1 claim that follows. Until then every line under
+"Expectation at this milestone" stays exactly as it is.
 
 Two blocks over `A1:A3`:
 
