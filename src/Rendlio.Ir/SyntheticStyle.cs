@@ -59,9 +59,9 @@ public enum SyntheticStyle
 /// refactor.
 /// </para>
 /// <para>
-/// <b>Both numbers are provisional and both are FS-06 OPEN-20's.</b> FS-06 §14 states them as the
+/// <b>Both numbers are provisional and both are FS-06 OPEN-21's.</b> FS-06 §14 states them as the
 /// documented fallback until the rig measures what Excel does, and they are here — one place —
-/// so that OPEN-20 has one place to move them. Nothing else in the tree may spell either number.
+/// so that OPEN-21 has one place to move them. Nothing else in the tree may spell either number.
 /// </para>
 /// </remarks>
 public static class SyntheticStyleGeometry
@@ -71,7 +71,7 @@ public static class SyntheticStyleGeometry
     /// </summary>
     /// <remarks>
     /// The fill is kept and a stroke of this width is laid over it, centred on the outline, so the
-    /// glyph grows by half of it on each side. Provisional under FS-06 OPEN-20 — this is the
+    /// glyph grows by half of it on each side. Provisional under FS-06 OPEN-21 — this is the
     /// documented fallback, not a reading of Excel's GDI emboldening.
     /// </remarks>
     public const double BoldStrokeEmFraction = 1.0 / 32.0;
@@ -100,7 +100,7 @@ public static class SyntheticStyleGeometry
     /// <summary>The oblique lean in degrees: FS-06 §14.2's 12°.</summary>
     /// <remarks>
     /// Stated for readers, and never computed with — <see cref="ObliqueShear"/> is the number the
-    /// back-ends apply. Provisional under FS-06 OPEN-20.
+    /// back-ends apply. Provisional under FS-06 OPEN-21.
     /// </remarks>
     public const double ObliqueDegrees = 12.0;
 

@@ -118,5 +118,5 @@ in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) pins that to these
 **What the verdict does and does not say.** It says Excel **loads** these bytes, which is a
 file-level fact (`tools/oracle-probe/README.md` §2). It says nothing about how heavy Excel's own
 synthetic bold is — that is a reading of what Excel *prints*, it needs the FS-13 §2.1 oracle rig,
-and it is **FS-06 OPEN-20**. The `1/32` em this fixture pins is OPEN-20's documented fallback and
+and it is **FS-06 OPEN-21**. The `1/32` em this fixture pins is OPEN-21's documented fallback and
 this fixture exists partly so that a re-measurement has something to move.

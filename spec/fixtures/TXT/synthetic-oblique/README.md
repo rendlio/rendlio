@@ -72,5 +72,5 @@ two differ only in their style tables' toggles; nothing in it is meant to be ref
 
 **What the verdict does and does not say.** It says Excel **loads** these bytes. It says nothing
 about the lean Excel draws for a missing italic — that is a reading of what Excel *prints*, it needs
-the FS-13 §2.1 oracle rig, and it is **FS-06 OPEN-20**. The 12° this fixture pins is the
-DirectWrite/GDI API default standing in as OPEN-20's documented fallback, not a measurement.
+the FS-13 §2.1 oracle rig, and it is **FS-06 OPEN-21**. The 12° this fixture pins is the
+DirectWrite/GDI API default standing in as OPEN-21's documented fallback, not a measurement.
