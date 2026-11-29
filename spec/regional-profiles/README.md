@@ -4,6 +4,12 @@ One file per profile, validated against `schemas/regional-profile.v1.schema.json
 CLI and reachable as `--regional-profile <name>`. FS-10 §2 states the flag; FS-02 §16.4 states what a
 profile composes and what it deliberately does not.
 
+**The schema is enforced, not just cited.** The CLI embeds it beside these files and holds every
+profile document to it — a user's file earns exit 3 naming the field and the rule it broke, and one of
+these, which is this repository's file rather than a user's, is a broken build. So a preset committed
+here with a field missing, a value the schema's lengths or ranges reject, or a field the schema does
+not declare does not ship: it stops the first run that names any profile at all.
+
 ## What a profile is for
 
 Excel does not have one code for every built-in `numFmtId`. Six of them — 5–8, 42 and 44 — carry the
@@ -61,8 +67,8 @@ reason: the alternative is silently rendering month names from a culture nobody 
 
 ## Fields
 
-`schemas/regional-profile.v1.schema.json` is the contract and describes every field. The short
-version of which ones do work today:
+`schemas/regional-profile.v1.schema.json` is the contract, describes every field, and is what a
+profile file is refused against. The short version of which ones do work today:
 
 | field | composes |
 |---|---|

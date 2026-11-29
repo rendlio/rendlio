@@ -192,6 +192,16 @@
          out the whole set, so a rename is a red build rather than an empty catalogue. -->
     <EmbeddedResource Include="../../spec/regional-profiles/*.json"
                       LogicalName="Rendlio.Cli.regional-profiles.%(Filename).json" />
+
+    <!-- The schema those presets and every user-written profile file are held to. Embedded for the
+         same two reasons the presets are — no deployment in which it is missing, no copy under src/
+         that drifts from the normative one — and for a third of its own: it is the rules
+         RegionalProfileSchema enforces, so a document shipped in one place and enforced from
+         another would be two contracts. FS-10 §2's row names it as the file's schema and
+         docs/public/regional-profiles.md calls it "the full contract"; this item is what makes
+         those sentences true of a published binary rather than of this checkout. -->
+    <EmbeddedResource Include="../../schemas/regional-profile.v1.schema.json"
+                      LogicalName="Rendlio.Cli.regional-profile.v1.schema.json" />
   </ItemGroup>
 
 </Project>
