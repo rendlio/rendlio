@@ -59,7 +59,7 @@ Resolution is memoised per conversion in `Dictionary<FontKey, ResolvedFont>`. Re
 | monospace | Liberation Mono | §2's Courier-metric fixed-pitch face |
 | sans | Carlito | §2's Calibri-metric sans, which is also step 6's last resort and the Normal style of most workbooks |
 
-It is a **fallback and reports as one**: reason `fallback`, W5003 (warn), and the requested family appends to `fonts.missing[]`, exactly as step 6 does — the requested family really is absent and `--fonts-dir` really is the user's remedy. What it changes is the *kind* of face the user gets, not the honesty of the report. The requested style is honoured within the class's family by §1's style rule, so a bold request for an unmapped serif family gets Liberation Serif Bold; before 5b existed the same request got Carlito Regular.
+It is a **fallback and reports as one**: reason `fallback`, W5003 (warn), and the requested family appends to `fonts.missing[]`, exactly as step 6 does — the requested family really is absent and `--fonts-dir` really is the user's remedy. What it changes is the *kind* of face the user gets, not the honesty of the report. The requested style is honoured within the class's family by §1's style rule, so a bold request for an unmapped serif family gets Liberation Serif Bold; before 5b existed the same request got Carlito Regular. That rule is the whole of it, §14 included: a class target lacking the requested face would be a reported downgrade with the missing attribute synthesised over it, against the target's name. None of the three lacks one — Carlito, Liberation Serif and Liberation Mono each ship all four faces (§2) — so no 5b resolution synthesises anything with this bundled set, which is a fact about §2 and not a second rule here.
 
 The class is decided by the first of these that answers:
 
@@ -78,7 +78,9 @@ The table is a **published list, not a heuristic**, for the reason §3 gives for
 
 **Family matching (steps 1–3):** compare the requested family against OpenType `name` IDs 16 then 1 (typographic family, then family), Unicode case-fold, trimmed. **Style matching:** exact (Bold, Italic) match on `OS/2.fsSelection`/`head.macStyle`; if the family matches but the exact style face is absent, pick by preference order Regular → Bold → Italic → BoldItalic (first available), emit W5009 (info), reason stays `null` (family honoured), **and synthesise the attribute the chosen face does not carry** — §14. The occurrence is `F-TXT-synthetic-style` `approximated` with a detail naming what was synthesised; metrics stay the chosen face's, which is what §14 says and why the pick above is unaffected by it.
 
-**Synthesis belongs to this decision and to no other, and `ResolvedFont.Synthetic` is therefore carried out of it rather than recomputed.** The steps that ask a family for the *requested* style reach the paragraph above and are the whole of §14's trigger: steps 1–3, step 4's substitute family and step 5's covering family, each reporting its W5009 against the family it chose. **Step 6 does not**, because §1 defines it as `Carlito Regular` and it asks for exactly that key — an exact match, no W5009, and nothing synthesised. A bold request that reaches step 6 is drawn upright, and the deviation it carries is the one step 6 already reports: the family was not found at all, so `fallback`, W5003, and a `fonts.missing[]` row. Recomputing the flags downstream from `Requested` against `UsedBold`/`UsedItalic` would say otherwise — that pair is `true` on step 6's path too — and would embolden a page no report entry mentions, which is the silent approximation FS-00 §10 forbids. Whether step 6 *should* honour the requested style inside Carlito, whose four faces §2 bundles, is a change to step 6's sentence above and is out of scope here; §14.3 records it and names the item.
+**Synthesis belongs to this decision and to no other, and `ResolvedFont.Synthetic` is therefore carried out of it rather than recomputed.** The steps that ask a family for the *requested* style reach the paragraph above and are the whole of §14's trigger: steps 1–3, step 4's substitute family, step 5's covering family and step 5b's class family, each reporting its W5009 against the family it chose. **Step 6 does not**, because §1 defines it as `Carlito Regular` and it asks for exactly that key — an exact match, no W5009, and nothing synthesised. A bold request that reaches step 6 is drawn upright, and the deviation it carries is the one step 6 already reports: the family was not found at all, so `fallback`, W5003, and a `fonts.missing[]` row. Recomputing the flags downstream from `Requested` against `UsedBold`/`UsedItalic` would say otherwise — that pair is `true` on step 6's path too — and would embolden a page no report entry mentions, which is the silent approximation FS-00 §10 forbids. Since 5b answers everything the scanned steps decline, a workbook reaches step 6 only through §6.4's chain — a range no bundled face covers — and whether *that* tail should honour the requested style inside Carlito, whose four faces §2 bundles, is a change to step 6's sentence above and is out of scope here; §14.3 records it and names the item.
+
+**The W5009 and the `F-TXT-synthetic-style` occurrence belong to the step that *uses* the face, not to the one that matched it.** §6.4's chain asks each bundled family for the requested style and only then asks whether that family covers the range, so a family it walks past drew nothing: a W5009 naming a face the page does not carry, and an `approximated` entry for ink nobody applied, are both reports of a decision that was not taken (FS-00 §10). The style match therefore travels with the candidate and is reported where the resolution is created — which is also why a candidate the chain discards leaves the once-per-(family, style) cadence below untouched, and a later resolution that really does use that face still says so.
 
 **Reporting contract:** every resolution whose `UsedFamily != Requested.Family` appends to compat-report `fonts.substitutions[{requested, used, reason}]` (reason exactly one of `metric-substitute`, `fallback`, `missing-default`) and emits the matching W5xxx once per (requested family, reason) pair per conversion. Fonts requested but resolved only by step 5/5b/6 also append the family to `fonts.missing[]`.
 
@@ -289,6 +291,7 @@ Input: one visual line segment (FS-03 has already applied wrapping and produced 
    - **M1:** no reordering. If any character in the cell has Bidi_Class R or AL, emit W5005 once per cell and record feature `F-TXT-rtl` with status `unsupported` at that location; render in logical order, `dir = ltr`.
    - **M4:** full UAX#9 — compute embedding levels with base direction = RTL when `sheetView/@rightToLeft="1"` or the cell's `alignment/@readingOrder=2`, else LTR; reorder subruns by level; set `TextRun.dir = rtl` for odd-level runs. **RTL alignment flip rule:** under `rightToLeft="1"`, horizontal alignment `general` maps text cells to right-aligned and numeric cells to left-aligned, and explicit left/right alignments are mirrored; `indent` applies from the mirrored edge.
 4. **Font itemization (after script itemization).** For each script subrun, walk clusters; a maximal contiguous cluster range not covered by the resolved font's `cmap` is re-resolved through §1 steps 3→6 restricted to fonts covering that range — the bundled families in §2's order, ending at the last resort. **ADR-018 widened what that chain can answer, and the widening is visible in output.** Until it landed the chain was Carlito → Caladea → last resort, neither of which draws Hebrew or Arabic, so a right-to-left cell rendered `.notdef` and raised W5004. Liberation Sans covers both, so those cells now draw real glyphs — in logical order with `dir = ltr`, which is what step 3's M1 rule says to do with them, and with W5005 and `F-TXT-rtl` `unsupported` unchanged beside them. The hop itself reports as any other does: a `fallback` substitution row naming Carlito → Liberation Sans and one W5003, and **not** a `fonts.missing[]` entry, because Carlito was resolved by step 3. Each distinct font produces a separate shaping run and, if the family differs from the request, a `fallback` substitution record + W5003. A family reached this way is appended to `fonts.missing[]` **only when this conversion resolved it only by step 5/6** — §1's reporting contract, whose word *only* is load-bearing. A hop re-resolves an uncovered **range**, not the request: a family steps 1–4 already answered is in `fonts[]`, in use and embedded, so naming it missing would tell the user to install a font that is present and would put one family on both lists of one report. The substitutions row and the W5003 beside it are a different question and still fire, because §1 hangs those on `UsedFamily != Requested.Family` and for that range the family really did change.
+   **A family the chain walks past reports nothing at all.** Each candidate is asked for the requested style before it is asked about coverage, and the style it was asked for may not be one it ships — Selawik has no italic (§2) — so the style match travels with the candidate and the resolution that is finally *created* raises the W5009 and the `F-TXT-synthetic-style` occurrence (§1, §14). A range that ends on Selawik is drawn sheared and says so; a range Selawik does not cover is drawn by whatever does, and the report does not name a face the page never carried.
    **The clusters are shaped clusters, not characters.** The subrun is shaped once with the resolved font (step 5) and a cluster that comes back carrying `.notdef` is the uncovered one: a cluster, not a character, is what a font can or cannot draw. Carlito's `cmap` maps no U+0301 yet Carlito draws `e`+U+0301 as one composed glyph, so a character-level `cmap` walk would send the accent alone down the chain and put one family's letter under another family's accent. The `cmap` is the oracle on the *other* side of the question: "restricted to fonts covering that range" is a `cmap` query over the candidate faces, answered by the same subtable-preference rule §4 states for `gid(d)`. Ranges that end on the same face are then merged, because "each distinct font produces a separate shaping run" splits where the font changes and not where the question was asked.
 5. **Shape** each (script, font, style) run with HarfBuzzSharp: direction LTR (M1) or per bidi level (M4); script and language from itemization; features `kern=1, liga=1, calt=1, dlig=0, hlig=0, smcp=0` — no optional/discretionary ligatures. This mirrors observed Excel behaviour but is recorded as a decision to verify: OPEN-3 builds a fixture with a diagnostic font whose kern/liga/dlig substitutions are visually distinct, renders it in Excel, and encodes the confirmed feature set here.
 6. **Emit glyphs.** For each shaped run create IR `TextRun{fontId, sizePt, rgba, xPt, yBaselinePt, dir, unicode, glyphs[]}` where `unicode` is the run's original UTF-16 substring (for FS-07 ToUnicode), and each glyph is `{gid, advPt, dxPt, dyPt}` with `advPt = hb_advance/upem × sizePt` and offsets likewise. The cluster map (glyph→character range) is retained internally for §8 and for FS-07's gid→unicode mapping.
@@ -417,15 +420,24 @@ when the request is bold and the chosen face is not; oblique when the request is
 chosen face is not. Both when both. The converse is never synthesised — see §14.3.
 
 **Only §1's style matching reaches here, and the flags travel from there.** The trigger is a family
-that matched with a face inside it that did not — steps 1–3, step 4's substitute family and step 5's
-covering family, all of which ask a family for the requested style. **Step 6 asks for `Carlito
-Regular` by name**, so it matches exactly, raises no W5009 and synthesises nothing: a styled request
-nothing else answered is drawn upright and unemboldened, and what it reports instead is §1 step 6's
-own `fallback` substitution, W5003 and `fonts.missing[]` row. `ResolvedFont.Synthetic` is set where
-that W5009 is raised and is `None` everywhere else, rather than being recovered afterwards from
-`Requested` against the used face: those two also differ on step 6's path, where no renderer was ever
-asked to make up the difference, and a page emboldened there would carry a deviation the compat
+that matched with a face inside it that did not — steps 1–3, step 4's substitute family, step 5's
+covering family and step 5b's class family, all of which ask a family for the requested style. (5b's
+three targets each ship all four faces, so with §2's bundled set that step never has anything to
+synthesise; it is named because it asks, not because it reaches.) **Step 6 asks for `Carlito
+Regular` by name**, so it matches exactly, raises no W5009 and synthesises nothing: a styled range
+that ends there — §6.4's chain, which is the only way a workbook reaches step 6 now that 5b answers
+everything the scanned steps decline — is drawn upright and unemboldened, and what it reports instead
+is §1 step 6's own `fallback` substitution, W5003 and `fonts.missing[]` row.
+`ResolvedFont.Synthetic` is decided where that style matching runs and is `None` everywhere else,
+rather than being recovered afterwards from `Requested` against the used face: those two also differ on step 6's path, where no renderer was
+ever asked to make up the difference, and a page emboldened there would carry a deviation the compat
 report does not name (FS-00 §10, FS-09 §6). §14.3 states what that leaves open.
+
+**And it is raised by the step that draws with the face.** §6.4's chain matches a family, asks it for
+the requested style, and only then asks whether it covers the range — so the same decision can end in
+a face that is used or in a face that is walked past. §1 hangs the W5009 and the occurrence on the
+former, because a synthesis entry for outlines that never reached a page describes ink the document
+does not carry.
 
 **Metrics are the chosen face's, unchanged.** Advance widths, `hmtx`, kerning and every §5 ratio are
 read off the face that was resolved; §14 changes the ink and not the layout, so a synthetic-bold run
@@ -502,15 +514,18 @@ axis. **Inside a family §1 matched**, a face that carries a real bold is used a
 when none exists — which is what keeps a `sizePt/32` stroke from standing in for outlines the
 resolved family ships.
 
-**Outside one, the question does not arise here, and one case of it is left open.** §1 step 6 is
-`Carlito Regular` by definition and consults no other face, so a bold cell naming a family nothing
-resolved is drawn upright and unemboldened — not emboldened, and not given Carlito Bold either,
-although §2 bundles it. That is §1 step 6's substitution and is reported as one (`fallback`, W5003,
-`fonts.missing[]`); it is stated here because a reader arriving at §14 from a page like that would
-otherwise have to derive it. Whether step 6 should instead honour the requested style inside Carlito
-is a change to §1 step 6's own sentence and to every last-resort golden in the tree, so it is not
-decided by §14: it is **RE-1194**, filed, which weighs that change against the alternative of
-synthesising over a face whose real bold the engine holds.
+**Outside one, the question does not arise here, and one case of it is left open.** A bold cell
+naming a family nothing resolved is answered by §1 step 5b, which asks its class family for the
+requested style: an unmapped sans family takes Carlito **Bold**, an unmapped serif one Liberation
+Serif Bold, and nothing is synthesised because those faces are real. What is left at step 6 is §6.4's
+tail — a range no bundled face covers — where `Carlito Regular` is asked for by name and consults no
+other face, so a styled request that ends there is drawn upright and unemboldened: not emboldened,
+and not given Carlito Bold either, although §2 bundles it. That is §1 step 6's substitution and is
+reported as one (`fallback`, W5003, `fonts.missing[]`); it is stated here because a reader arriving at
+§14 from a page like that would otherwise have to derive it. Whether that tail should instead honour
+the requested style inside Carlito is a change to §1 step 6's own sentence and to every last-resort
+golden in the tree, so it is not decided by §14: it is **RE-1194**, filed, which weighs that change
+against the alternative of synthesising over a face whose real bold the engine holds.
 
 **The embedded font program is untouched.** §11's subset is the face that was resolved, and FS-07
 §4's font descriptor describes that face — `Flags`' `Italic` bit comes from `IrFont.Italic`, which is

@@ -60,15 +60,21 @@ public sealed class SyntheticStyleFontIdentityTests
         // The other direction, and the reason the flags JOIN the identity rather than replace it:
         // a face is still embedded once per way it is drawn, so the sharing FS-06 §1's comment
         // promises — "two families that both fall back to Carlito Regular share an id and are
-        // embedded once" — has to survive §14. Two families no source has both reach the last
-        // resort, neither synthesises anything, and they are one id exactly as before.
+        // embedded once" — has to survive §14. Two families no source has both land on Carlito
+        // Regular, neither synthesises anything, and they are one id exactly as before.
+        //
+        // They land there through step 5b rather than step 6 — neither family is in §3's table and
+        // neither classifies, so both take the sans class, whose target is the same Carlito step 6
+        // would have ended at (FS-06 §1). The face and the claim are unchanged; the step that hands
+        // it over is not.
         var run = new ResolverRun(TestOptions.Default);
 
         ResolvedFont first = run.Resolve("Rendlio Absent Alpha");
         ResolvedFont second = run.Resolve("Rendlio Absent Beta");
 
-        first.Source.ShouldBe(FontSource.LastResort);
-        second.Source.ShouldBe(FontSource.LastResort);
+        first.Source.ShouldBe(FontSource.FamilyClass);
+        second.Source.ShouldBe(FontSource.FamilyClass);
+        first.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
         first.Synthetic.ShouldBe(SyntheticStyle.None);
         second.Synthetic.ShouldBe(SyntheticStyle.None);
 

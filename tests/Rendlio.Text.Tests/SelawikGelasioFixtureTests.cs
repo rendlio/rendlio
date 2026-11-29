@@ -1,3 +1,4 @@
+using Rendlio.Ir;
 using Rendlio.Report;
 
 namespace Rendlio.Text.Tests;
@@ -155,16 +156,40 @@ public sealed class ResolveSelawikGelasioFixtureTests
         run.Report.Fonts.Substitutions.ShouldAllBe(
             row => row.Reason == FontSubstitutionReason.MetricSubstitute);
 
-        // Six faces for eight cells: Gelasio's four, and Selawik's Regular and Bold — the two
-        // italic cells fold onto the Regular the preference order gave them.
+        // EIGHT faces for eight cells. Gelasio's four are four real faces; Selawik's four are its
+        // Regular, its Bold, and its Regular twice more — once sheared for the italic cell, once
+        // emboldened and sheared for the bold-italic one. FS-06 §1 assigns an id per way a face is
+        // drawn and §14's flags are part of that identity (RE-1150), so the two italic cells no
+        // longer fold onto the Regular the preference order gave them: they carry different ink,
+        // and the flags are a per-font handoff on both FS-07 seams, so one id could not have said
+        // both. It costs this workbook two more fonts[] rows and two more embedded subsets of one
+        // face, which is the honest count of what the page draws.
         run.Resolver.ToIrFonts().Select(static font => (font.Family, font.Weight, font.Italic)).ShouldBe(
         [
             (Selawik, 400, false),
             (Selawik, 700, false),
+            (Selawik, 400, false),
+            (Selawik, 400, false),
             (Gelasio, 400, false),
             (Gelasio, 700, false),
             (Gelasio, 400, true),
             (Gelasio, 700, true),
+        ]);
+
+        // The IR row is (family, weight, italic) and three of those four Selawik rows are the same
+        // three values — what FS-07 draws differently with them rides beside the bytes, on the face
+        // source both back-ends reach the font through — so the rows are told apart here, where the
+        // resolutions are.
+        run.Resolver.Faces.Select(static font => font.Synthetic).ShouldBe(
+        [
+            SyntheticStyle.None,
+            SyntheticStyle.None,
+            SyntheticStyle.Oblique,
+            SyntheticStyle.Bold | SyntheticStyle.Oblique,
+            SyntheticStyle.None,
+            SyntheticStyle.None,
+            SyntheticStyle.None,
+            SyntheticStyle.None,
         ]);
     }
 }
