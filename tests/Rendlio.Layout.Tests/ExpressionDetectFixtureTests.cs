@@ -28,10 +28,16 @@ public sealed class ExpressionDetectFixtureTests
     [Fact]
     public void W2502_is_raised_once_with_FS_04s_own_wording()
     {
+        // The wording moved with FS-04's amended row and the disposition did not: §5.11 gives W2502
+        // a `{reason}` hole so the report says WHY a CF expression was not evaluated, and at this
+        // milestone the reason is the first cause on FS-11 §2.7's preflight list — there is no
+        // engine to hand the formula to. Still one warning, still `warn`, still located at the
+        // rule's own range, and the feature is still `unsupported`.
         ReportWarning warning = Run().Warning(CfWarnings.ExpressionNeedsRecalc);
 
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("Expression CF rule requires recalculation; rule not applied");
+        warning.Message.ShouldBe(
+            "CF expression not evaluated (" + CfRuleCollection.ExpressionUnevaluatedReason + "); rule not applied");
         warning.Location.ShouldBe(ReportLocation.ForCell(CfFixtureNames.ExpressionDetectSheet, "A1:A3"));
     }
 
