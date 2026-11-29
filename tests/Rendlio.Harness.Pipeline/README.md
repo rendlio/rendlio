@@ -557,16 +557,21 @@ voids the sheet's whole set. And where the extent is *wider* than the cells the 
 that residual is `OPEN-27`'s, because the seam gets one extent and the pages are indexed into it, so
 demanding the used range instead would leave such a print area unplaceable and refuse the sheet. A
 range *beginning* past the extent contributes no region and no diagnostic: it meets no page. A chart
-frame is refused instead, and the asymmetry is deliberate: nothing under `src/` reads a drawing
-anchor, so there is no engine behaviour of any shape to mirror and a clip there would be a guess.
+frame is refused instead, and the asymmetry is deliberate — narrowly so since RE-1147. The engine
+does read drawing anchors now (`Rendlio.Ooxml.DrawingReader` into `Sheet.Drawings`, resolved by
+FS-03 §14's `AnchorGeometry`), but all it does with one is extend a used range: §12's layer 7 is
+still empty and no op names a frame, so there is still no engine behaviour of a frame's *position on
+a page* to mirror and a clip there would still be a guess.
 **With one exception, and it is the same argument the CF sentence above makes:** on a sheet that
 printed **no page at all** the frame is no region and no diagnostic either. Such a sheet's grid is
 empty, so every anchor on it is past the metrics; there is no page for the frame to be missing from;
 and refusing would discard every region on every *other* sheet, this source being never partially
 available. Nothing is clipped and no rectangle is guessed at — the frame simply appears nowhere in
-the document, which is what FS-03 §4.2 says of a sheet with no significant cell, clause (e)'s
-drawing anchor being `(M1S)` and a documented no-op in `PrintRegions`. The
-clip is not recorded per region — the HRN table is closed, W2509 is the engine's code, and a
+the document. RE-1147 changed which shape that is: clause (e) is implemented, so a worksheet whose
+only content is an embedded chart now *does* have a significant cell and *does* paginate, and a
+sheet with no pages is one §4.3 gave none — FS-10's `--sheets` excluded it, or it is hidden, or
+nothing on it is significant. The clip is not recorded per region — the HRN table is closed,
+W2509 is the engine's code, and a
 `clipped` flag on `ProbeRegion` would widen a seam three sources share for one producer's benefit;
 `OPEN-27` is where that trade is written down.
 

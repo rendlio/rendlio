@@ -97,7 +97,10 @@ public sealed class CliChartFlaggingTests : IDisposable
             .ShouldBe(ReportStatus.UnsupportedContent.ToToken());
 
         // One sentence per part, located on the part — FS-09 §2's `objectId`, because a chart part
-        // belongs to no cell and which sheet anchors it is not knowable without opening the drawing.
+        // belongs to no cell; which sheet anchors it is knowable only from the drawing's own
+        // anchors, and this stage is handed a part graph rather than a model. `DrawingReader`
+        // resolves that (`DrawingFrame.ChartPartName`) a stage later, after the worksheet the
+        // drawing hangs off has been read, so the decision here is unchanged — see `ChartParts`.
         JsonElement warning = Warnings(report, ChartWarnings.ChartNotRendered)
             .Where(candidate => string.Equals(
                 candidate.GetProperty("location").GetProperty("objectId").GetString(),

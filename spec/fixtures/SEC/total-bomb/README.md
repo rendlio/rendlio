@@ -62,9 +62,10 @@ SEC/billion-laughs and SEC/entry-bomb, each of which RE-194 fixed by declaring i
 part — that cannot be fixed by wiring here, and the reason is arithmetic rather than oversight:
 
 - The run-wide cap needs **more than 2 GB moved through one run**. At M1 the part graph inflates
-  the workbook, its worksheets, the shared strings, the styles and the theme. Media and drawing
-  parts are `PartReadMode.Recorded` — present in the graph by id, bytes untouched (FS-01 §2.1) —
-  so no relationship makes these seventeen `.bin` parts count against anything.
+  the workbook, its worksheets, the shared strings, the styles, the theme and — since FS-03 §14
+  landed — the drawings. Media parts are `PartReadMode.Recorded` — present in the graph by id,
+  bytes untouched (FS-01 §2.1) — so no relationship makes these seventeen `.bin` parts count
+  against anything.
 - Restructuring them as seventeen 128 MiB **worksheets** does not work either. The walk parses
   each part it finishes reading, so the first 128 MiB of deflate filler would be refused as
   malformed XML long before the run-wide counter mattered: the right refusal for the wrong
