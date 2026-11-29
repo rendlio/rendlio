@@ -7,8 +7,9 @@ this path to hold: the **registration record** for the machine actually running 
 
 It was written to be filled in rather than read as already true, and every value in §1 below was
 filled from the machine it registers — none was copied from a probe run on some other machine, and
-the two digests and the ten regional values were taken with `oracle-runner rig-state` rather than by
-hand (§3 items 6, 7 and 7a).
+the two digests and ten of the twelve regional values were taken with `oracle-runner rig-state`
+rather than by hand (§3 items 6, 7 and 7a); the other two regional values are read from the
+registry directly, because that reader does not print them, and their rows say so.
 
 **Status: registered 2026-11-27, not qualified.** The rig is the operator's own Windows 11
 workstation, `DEV-PC` — see the workstation ruling in §1. §1 is complete, the build is
@@ -21,12 +22,15 @@ lock rather than by a separate profile.
 Every one of those is recorded where it belongs rather than waived, and the five unticked boxes in
 §3 are the list.
 
-**§1 gained ten rows on 2026-11-27 (RE-1145): the machine's regional settings.** FS-13 §2.1 registers
+**§1 gained twelve rows for the machine's regional settings: ten on 2026-11-27 (RE-1145), two more
+on 2026-11-28 (RE-1154).** FS-13 §2.1 registers
 what identifies a baseline, and the rig's date, time, list and currency patterns do — FS-02 §16.3
-composes eleven built-in number-format ids out of them. They are read by the same `rig-state` reader
-the two digests come from and copied into every `oracle.json` sidecar, so the registration and the
-baselines cannot disagree except by a real change to the machine. Their ten values were read off the
-machine on 2026-11-28, with that reader — §3 item 7a. Nothing about the rows already here moves.
+composes eleven built-in number-format ids out of them. Ten of them are read by the same
+`rig-state` reader the two digests come from and copied into every `oracle.json` sidecar, so the
+registration and the baselines cannot disagree except by a real change to the machine. All twelve
+values were read off the machine on 2026-11-28 — the ten with that reader (§3 item 7a), and
+`sTimeFormat` and the locale name from the registry directly, because `rig-state` does not print
+those two. Nothing about the rows already here moves.
 
 ## 0. Precedence
 
@@ -96,8 +100,8 @@ edit here.
 | Regional — decimal separator | `.` | `sDecimal`. |
 | Regional — digit-group separator | `,` | `sThousand`. |
 | Regional — locale id | `00000409` | `Locale`, eight hex digits as the registry holds it. The one row of the block a reader can look up; the other nine are what Excel actually composed from, which is why they are registered as values rather than derived from this one. |
-| Regional — time format | | `sTimeFormat` — the long-time pattern, which none of the ten rows above carries. FS-02 §16.4 reads the machine's time pattern and separator when it composes built-in `numFmtId`s 20–22, so it is an input to every oracle PDF with a clock in it. **Not printed by `oracle-runner rig-state`** — read from `HKCU\Control Panel\International` directly; see the provenance note below this table. |
-| Regional — locale name | | `Get-Culture` — the locale's BCP-47 name, beside the eight hex digits of the `Regional — locale id` row above. The two are read by different means and say the same thing, so each is a check on the other, and a reader gets the tag without a lookup. **Not printed by `oracle-runner rig-state`** — read with `Get-Culture` on the machine. |
+| Regional — time format | `HH:mm:ss` | `sTimeFormat` — the long-time pattern, which none of the ten rows above carries. FS-02 §16.4 reads the machine's time pattern and separator when it composes built-in `numFmtId`s 20–22, so it is an input to every oracle PDF with a clock in it. **Not printed by `oracle-runner rig-state`** — read from `HKCU\Control Panel\International` directly; see the provenance note below this table. |
+| Regional — locale name | `en-US` (LCID 1033) | `Get-Culture` — the locale's BCP-47 name, beside the eight hex digits of the `Regional — locale id` row above. The two are read by different means and say the same thing, so each is a check on the other, and a reader gets the tag without a lookup. **Not printed by `oracle-runner rig-state`** — read with `Get-Culture` on the machine. |
 | Office display languages / proofing packs | UI en-US. Resource cultures installed: de-DE, en-US, es-ES, fr-FR, it-IT, ro-RO. **ja-JP is NOT installed** — §3 item 5. | The locales the rig can export under. See §3, item 5. |
 | Office signed-in account | `<maintainer account>` (kept out of this public record) — Microsoft 365 Business, product `O365BusinessRetail` | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
 | Operator | Dimitrie Vatra | The person accountable for the machine. A name, not contact details — nothing here needs more. |
@@ -105,16 +109,26 @@ edit here.
 
 Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
 record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
-reading taken on this machine: the twelve commissioning rows on 2026-11-27, and the ten
-`Regional —` rows on 2026-11-28, which is the day the `rig-state` output that prints them was taken
-(§3 item 7a). The five §3 items that could not be completed are unticked and say why rather than
-being left to look done.
+reading taken on this machine: the twelve commissioning rows on 2026-11-27, and the twelve
+`Regional —` rows on 2026-11-28 — ten of them on the day the `rig-state` output that prints them
+was taken (§3 item 7a), the other two read from the registry the same day. The five §3 items that
+could not be completed are unticked and say why rather than being left to look done. A row added
+after commissioning is registered on the same terms as the rest — read off the machine in front of
+you, dated, and re-takeable — or it is not added.
 
 **Where each value came from.** Machine name, font directory and the two digests: `oracle-runner
-rig-state`. The ten regional values: the same `rig-state`, reading
-`HKCU\Control Panel\International` — the *user* locale of the interactive session an export runs
-in, which is what Excel composes FS-02 §16.3's ids out of, and not the system default or a managed
-culture. Windows edition and build: `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
+rig-state`. The twelve regional values: ten from the same `rig-state`, reading
+`HKCU\Control Panel\International`; the other two — `sTimeFormat` and the locale name — from
+`Get-ItemProperty 'HKCU:\Control Panel\International'` and `Get-Culture` on the machine, on the
+date their rows state, because `rig-state` does not print those two yet. All twelve describe the
+*user* locale of the interactive session an export runs in, which is what Excel composes FS-02
+§16.3's ids out of, and not the system default or a managed culture. The two read by hand carry a
+second, independent reading the way the Excel build does: the FS-01 OPEN-4 probe recorded `en-US`,
+`dd/MM/yyyy`, `HH:mm`, `HH:mm:ss` and `$` on 2026-11-27 from a committed driver
+(`docs/internal/oracle-probes/FS-01-open-4-10.md` §1.1), and both agree with it a day later. When
+the runner learns to print them, those two rows are re-taken from its output the way the two hash
+rows are, and the two readings are compared rather than one silently replacing the other. Windows
+edition and build: `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
 (`DisplayVersion`, `CurrentBuild`, `UBR`) with the edition from `Win32_OperatingSystem.Caption` —
 that registry key's own `ProductName` still reads "Windows 10 Pro" on Windows 11 and is not the
 reading. Theme: `AppsUseLightTheme` read back from the registry path §2 rule 8 names, with high
@@ -269,7 +283,7 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       `resolvedPaletteHash` line of the same `rig-state` output, and the same rule about not
       computing it another way. Record the `machine` and `fontDirectory` lines in §1 too: they say
       which machine and which directory the two digests were taken on.
-- [x] **7a. Regional settings captured**, recorded in the ten `Regional —` rows of §1 — the
+- [x] **7a. Regional settings captured**, recorded in ten of §1's twelve `Regional —` rows — the
       `regional.*` lines of the same `rig-state` output, and the same rule about not reading them
       another way. They come from `HKCU\Control Panel\International`, which is the *user* locale of
       the interactive session the export runs in; a value read from a managed culture, from the
@@ -309,7 +323,7 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       a sidecar agrees with, and nothing downstream may run before it passes.
 
       **The smoke of 2026-11-27 (§7.3) predates item 7a**, so what it checked was items 4, 6 and 7:
-      its sidecar is a v1 and carries no regional block to compare against. The ten `Regional —`
+      its sidecar is a v1 and carries no regional block to compare against. The twelve `Regional —`
       rows are registered and cross-checked against a second reading of the same registry key
       (item 7a); they have not yet met a sidecar. The next export is the first that carries them,
       and §7.2 step 4 is where they are compared.
@@ -633,7 +647,7 @@ beside it describes the machine §1 registers. **No result below may be filled i
    | `machine` | §1's "Machine name" row |
    | `fontListHash` | §1's "Font-list hash" row |
    | `resolvedPaletteHash` | §1's "Resolved system palette hash" row |
-   | `regional` | §1's ten `Regional —` rows, cell for cell — one reading, so read it as one |
+   | `regional` | §1's ten `rig-state` `Regional —` rows, cell for cell — one reading, so read it as one |
 
    A disagreement on either hash, or on any cell of the regional block, is the cross-check working:
    the machine has changed since §1 was filled in, or §1 was filled in from somewhere that is not
@@ -646,7 +660,8 @@ beside it describes the machine §1 registers. **No result below may be filled i
    Excel did not export.
 
    **This comparison is only meaningful because both sides come from the same reader.** §1's two
-   hash rows and its ten `Regional —` rows are filled from `oracle-runner rig-state` (§3 items 6, 7
+   hash rows and the ten `Regional —` rows the sidecar carries are filled from `oracle-runner
+   rig-state` (§3 items 6, 7
    and 7a) and the sidecar's are written by the export path, and those two call the same code over
    the same directory and the same registry. If §1 was filled by hand, or with another tool, or by
    copying an earlier sidecar, this step tells you nothing: the first two disagree for a reason that

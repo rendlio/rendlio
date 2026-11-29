@@ -23,7 +23,9 @@ namespace Rendlio.Cli;
 /// <para><b>Every refusal is exit 3 and names the value.</b> A preset that does not exist, a file
 /// that will not parse, a field a schema rule rejects, a pattern FS-02 §16.4 has no measured
 /// translation for — each is a usage error carrying what was typed, because the alternative to
-/// refusing is rendering dates composed from something nobody stated (FS-00 §3 R2).</para>
+/// refusing is rendering dates composed from something nobody stated (FS-00 §3 R2). The third of
+/// those is <see cref="RegionalProfileSchema"/>'s, which holds a document to the schema this
+/// assembly ships rather than to a second copy of its rules written here.</para>
 /// </remarks>
 internal static class RegionalProfiles
 {
@@ -66,10 +68,11 @@ internal static class RegionalProfiles
     /// <remarks>
     /// Computed inside <see cref="Embedded"/> rather than held in a static field here, and the
     /// distinction is load-bearing rather than stylistic: an eager field on this type would run
-    /// <see cref="Embedded"/>'s initialiser <em>during</em> this type's, which reaches
-    /// <see cref="TextFields"/> before its own initialiser has run and reads null. That is the
-    /// order-dependence <see cref="Embedded"/>'s remarks exist to avoid, and a field here would
-    /// have reintroduced it from the other side.
+    /// <see cref="Embedded"/>'s initialiser — every shipped preset parsed and validated against the
+    /// schema — <em>during</em> this type's, so the cost of the catalogue would be paid by every run
+    /// that so much as names this class. Lazy, it is paid by the runs that pass
+    /// <c>--regional-profile</c> and by no others, which is the same reason
+    /// <see cref="Embedded"/>'s own remarks give for nesting it.
     /// </remarks>
     internal static IReadOnlyList<string> PresetNames => Embedded.Names;
 
@@ -141,12 +144,19 @@ internal static class RegionalProfiles
     /// <param name="why">Why it was refused, on failure.</param>
     /// <returns>Whether the document parsed.</returns>
     /// <remarks>
-    /// Read field by field against the schema's own names rather than deserialized onto the record,
-    /// for two reasons a reader should not have to derive. A missing field would otherwise arrive
-    /// as a default — an empty separator, a zero LCID — and a profile is a record of a machine, so
-    /// a silent default is a claim about a machine nobody made. And the schema names the fields in
-    /// camelCase where the record names them in Pascal, so a matching policy would be a third place
-    /// that has to agree with the schema.
+    /// <para><b>The schema decides what a document may say</b> — <see cref="RegionalProfileSchema"/>
+    /// holds it to the shipped <c>schemas/regional-profile.v1.schema.json</c> before a field is
+    /// read, so "malformed" in FS-10 §2's row means what that document says and not what this
+    /// method happens to check. Both routes in pass through here, and the two deserve different
+    /// treatment: a user's file is a usage error (exit 3, the message below), while a shipped preset
+    /// that broke a rule is a broken build, which is what <see cref="Embedded"/> turns the same
+    /// <c>false</c> into.</para>
+    /// <para>Read field by field against the schema's own names rather than deserialized onto the
+    /// record, for two reasons a reader should not have to derive. A missing field would otherwise
+    /// arrive as a default — an empty separator, a zero LCID — and a profile is a record of a
+    /// machine, so a silent default is a claim about a machine nobody made. And the schema names the
+    /// fields in camelCase where the record names them in Pascal, so a matching policy would be a
+    /// third place that has to agree with the schema.</para>
     /// </remarks>
     internal static bool TryParse(
         ReadOnlySpan<byte> utf8,
@@ -176,105 +186,62 @@ internal static class RegionalProfiles
                 return false;
             }
 
-            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
-            var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
-
-            foreach (string name in TextFields)
+            if (!RegionalProfileSchema.Shipped.TryValidate(root, origin, out why))
             {
-                if (!Text(root, name, origin, fields, out why))
-                {
-                    return false;
-                }
-            }
-
-            foreach (string name in NumberFields)
-            {
-                if (!Number(root, name, origin, numbers, out why))
-                {
-                    return false;
-                }
+                return false;
             }
 
             profile = new RegionalProfile(
-                Name: fields["name"],
-                Culture: fields["culture"],
-                Lcid: numbers["lcid"],
-                ShortDate: fields["shortDate"],
-                LongDate: fields["longDate"],
-                ShortTime: fields["shortTime"],
-                LongTime: fields["longTime"],
-                DateSeparator: fields["dateSeparator"],
-                TimeSeparator: fields["timeSeparator"],
-                ListSeparator: fields["listSeparator"],
-                DecimalSeparator: fields["decimalSeparator"],
-                GroupSeparator: fields["groupSeparator"],
-                CurrencySymbol: fields["currencySymbol"],
-                CurrencyPositivePattern: numbers["currencyPositivePattern"],
-                CurrencyNegativePattern: numbers["currencyNegativePattern"],
-                Am: fields["am"],
-                Pm: fields["pm"],
-                FirstDayOfWeek: numbers["firstDayOfWeek"]);
+                Name: Text(root, "name"),
+                Culture: Text(root, "culture"),
+                Lcid: Number(root, "lcid"),
+                ShortDate: Text(root, "shortDate"),
+                LongDate: Text(root, "longDate"),
+                ShortTime: Text(root, "shortTime"),
+                LongTime: Text(root, "longTime"),
+                DateSeparator: Text(root, "dateSeparator"),
+                TimeSeparator: Text(root, "timeSeparator"),
+                ListSeparator: Text(root, "listSeparator"),
+                DecimalSeparator: Text(root, "decimalSeparator"),
+                GroupSeparator: Text(root, "groupSeparator"),
+                CurrencySymbol: Text(root, "currencySymbol"),
+                CurrencyPositivePattern: Number(root, "currencyPositivePattern"),
+                CurrencyNegativePattern: Number(root, "currencyNegativePattern"),
+                Am: Text(root, "am"),
+                Pm: Text(root, "pm"),
+                FirstDayOfWeek: Number(root, "firstDayOfWeek"));
         }
 
         why = null;
         return true;
     }
 
-    /// <summary>The schema's string-valued fields, in its own order.</summary>
-    private static readonly string[] TextFields =
-    [
-        "name", "culture", "shortDate", "longDate", "shortTime", "longTime",
-        "dateSeparator", "timeSeparator", "listSeparator", "decimalSeparator",
-        "groupSeparator", "currencySymbol", "am", "pm",
-    ];
+    /// <summary>A validated document's string field.</summary>
+    /// <remarks>
+    /// Total after <see cref="RegionalProfileSchema.TryValidate"/> has passed the document, and
+    /// deliberately written to throw rather than to re-check: the field is present because the
+    /// schema requires it and it is a string because the schema declares it, so a guard here would
+    /// be a second opinion on a question already settled — one that could go on looking right while
+    /// the check that matters was removed.
+    /// </remarks>
+    private static string Text(JsonElement root, string name) => root.GetProperty(name).GetString()!;
 
-    /// <summary>The schema's integer-valued fields, in its own order.</summary>
-    private static readonly string[] NumberFields =
-    [
-        "lcid", "currencyPositivePattern", "currencyNegativePattern", "firstDayOfWeek",
-    ];
-
-    private static bool Text(
-        JsonElement root,
-        string name,
-        string origin,
-        Dictionary<string, string> into,
-        [NotNullWhen(false)] out string? why)
-    {
-        if (!root.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.String)
-        {
-            why = $"'{origin}' has no string field '{name}'";
-            return false;
-        }
-
-        into[name] = value.GetString()!;
-        why = null;
-        return true;
-    }
-
-    private static bool Number(
-        JsonElement root,
-        string name,
-        string origin,
-        Dictionary<string, int> into,
-        [NotNullWhen(false)] out string? why)
-    {
-        if (!root.TryGetProperty(name, out JsonElement value)
-            || value.ValueKind != JsonValueKind.Number
-            || !value.TryGetInt32(out int number))
-        {
-            why = $"'{origin}' has no integer field '{name}'";
-            return false;
-        }
-
-        into[name] = number;
-        why = null;
-        return true;
-    }
+    /// <summary>A validated document's integer field — total for the reason <see cref="Text"/> is.</summary>
+    private static int Number(JsonElement root, string name) => root.GetProperty(name).GetInt32();
 
     /// <summary>
     /// Derives a profile from .NET's data for a culture — the <c>windows-default:</c> arm.
     /// </summary>
+    /// <remarks>
+    /// <b>Not a document, so not held to the document schema.</b>
+    /// <c>schemas/regional-profile.v1.schema.json</c> describes the file form, and this arm builds a
+    /// value from <see cref="CultureInfo"/> instead — nothing here was written by a user, so there
+    /// is nothing to refuse them for. It would not pass either: the name below carries the
+    /// <c>windows-default:</c> prefix, and the schema's <c>name</c> pattern admits no colon. That is
+    /// deliberate on both sides. The prefix says in the report's own echo which arm produced the
+    /// profile, and the pattern exists to keep FS-10 §7.1's <c>&lt;name&gt;@&lt;digest&gt;</c> id
+    /// unambiguous — a job a colon does not threaten and an <c>@</c> does.
+    /// </remarks>
     private static bool TryDerive(
         string tag,
         [NotNullWhen(true)] out RegionalProfile? profile,
