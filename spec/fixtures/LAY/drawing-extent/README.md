@@ -182,6 +182,15 @@ degenerate rectangle and the anchors that state no rectangle at all.
 `tests/Rendlio.Ooxml.Tests/DrawingReaderTests.cs` carries the read: the element vocabulary, groups
 as one frame, `mc:AlternateContent`, a malformed coordinate, and the two relationship resolutions.
 
+`tests/Rendlio.Engine.Tests/DrawingExtentConversionTests.cs` carries the same claim through
+`ConversionEngine.Convert` instead of through the layout stage: two pages off the protocol's own
+report, the two text ops at the golden's `164.4` and `268.3248`, and — as the control — this
+package with its drawing removed at one page and every op exactly 112.5 pt (columns `A` and `B`) to
+the left. It is a second arm and not a duplicate. The assertions above close over a Normal face the
+layout suite calibrates for itself; a conversion closes over the FS-06 §1 resolver's face and
+`NormalFont.SizePtOf` of these styles, and §14 resolves every anchor against grid metrics built
+from that face — so a rectangle certified under one of them is not certified under the other.
+
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the wired arm — the only arm `LayoutEngine` has, since
