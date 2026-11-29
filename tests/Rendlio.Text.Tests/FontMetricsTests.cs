@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rendlio.Ir;
 
 namespace Rendlio.Text.Tests;
 
@@ -705,7 +706,8 @@ public sealed class FontMetricsTests
             Source: FontSource.Bundled,
             SubstitutionReason: null,
             FontBytes: face.ReadBytes(),
-            SourceSha256: face.Sha256);
+            SourceSha256: face.Sha256,
+            Synthetic: SyntheticStyle.None);
     }
 
     /// <summary>A resolved font over arbitrary bytes, for the faces the bundled set does not contain.</summary>
@@ -721,5 +723,6 @@ public sealed class FontMetricsTests
             Source: FontSource.UserDir,
             SubstitutionReason: null,
             FontBytes: fontBytes,
-            SourceSha256: new string('0', 64));
+            SourceSha256: new string('0', 64),
+            Synthetic: SyntheticStyle.None);
 }

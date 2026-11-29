@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Rendlio.Ir;
 using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
@@ -239,7 +240,8 @@ public sealed class MdwCalibrationTests
         Source: FontSource.Bundled,
         SubstitutionReason: null,
         FontBytes: bytes ?? CarlitoRegular.Value,
-        SourceSha256: string.Empty);
+        SourceSha256: string.Empty,
+        Synthetic: SyntheticStyle.None);
 
     /// <summary>
     /// The bundled Carlito Regular, read once — the face FS-06 §3 substitutes for Calibri, and the

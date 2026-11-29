@@ -1615,7 +1615,8 @@ public sealed class FontSubsetterTests
             FontSource.UserDir,
             SubstitutionReason: null,
             fontFile,
-            Convert.ToHexString(SHA256.HashData(fontFile)).ToLowerInvariant());
+            Convert.ToHexString(SHA256.HashData(fontFile)).ToLowerInvariant(),
+            SyntheticStyle.None);
 
         return new FontSubsetter(run.Resolver, run.Builder)
             .Subset(face, retainedGids, new SortedDictionary<ushort, string>(), Location);

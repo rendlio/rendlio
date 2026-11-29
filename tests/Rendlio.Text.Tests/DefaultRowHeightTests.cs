@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
+using Rendlio.Ir;
 
 namespace Rendlio.Text.Tests;
 
@@ -863,6 +864,7 @@ public sealed class DefaultRowHeightTests
             Source: FontSource.Bundled,
             SubstitutionReason: null,
             FontBytes: face.ReadBytes(),
-            SourceSha256: face.Sha256);
+            SourceSha256: face.Sha256,
+            Synthetic: SyntheticStyle.None);
     }
 }
