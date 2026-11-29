@@ -93,8 +93,9 @@ public sealed class CfMatcherTests
     [Fact]
     public void An_expression_rule_matches_nothing()
     {
-        // §5: "expression = M4 (unsupported + W2502 at M1)". It must not match, because a rule that
-        // matched could claim a facet or — carrying stopIfTrue — truncate the cell's candidates.
+        // §5.11: a rule the preflight refuses is "not applied", and with no evaluator integrated in
+        // this build that is every expression rule. It must not match, because a rule that matched
+        // could claim a facet or — carrying stopIfTrue — truncate the cell's candidates.
         foreach (CellValue value in EveryValueClass())
         {
             Match(Rule(CfRuleType.Expression), value).ShouldBeFalse(value.ToString());

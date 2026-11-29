@@ -100,7 +100,10 @@ internal static class CfMatcher
             // same reason W2504 does: it is a fact about the rule and not about a cell.
             CfRuleType.TimePeriod => CfTimePeriod.Matches(rule.Rule.TimePeriod, value, context.Evaluation),
 
-            // §5: "expression = M4 (unsupported + W2502 at M1, still detected and reported)". The
+            // §5.11: an expression rule is evaluated through the external engine, and one its
+            // preflight refuses is "not applied" — which, with no evaluator integrated in this
+            // build, is every one of them. The refusal is reported once per rule when the sheet's
+            // rules are collected (CfRuleCollection), for the reason W2503 is above. The
             // rule stays in the sheet's sorted list and never matches, so it can neither claim a
             // facet nor stopIfTrue-truncate a cell's candidates — which is what "rule not applied"
             // means for a rule whose own truncation would otherwise be an effect.

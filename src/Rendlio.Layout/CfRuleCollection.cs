@@ -57,9 +57,15 @@ internal sealed record CfCompiledRule(
 /// </summary>
 internal static class CfRuleCollection
 {
-    /// <summary>FS-09 §3 detail for an <c>expression</c> rule.</summary>
+    /// <summary>
+    /// FS-09 §3 detail for an <c>expression</c> rule this build cannot evaluate. It names the same
+    /// cause as <see cref="ExpressionUnevaluatedReason"/> because it is the same refusal seen from
+    /// the other side of the report — §5.11 makes the rule M1 and evaluated, and recalculation is
+    /// not what it waits for, so a detail citing M4 would contradict the section it cites.
+    /// </summary>
     internal const string ExpressionDetail =
-        "expression conditional-format rules need a recalculated value (FS-04 §5, M4); the rule is not applied";
+        "no conditional-format expression evaluator is integrated in this build, so the rule's "
+        + "condition was not evaluated (FS-04 §5.11); the rule is not applied";
 
     /// <summary>
     /// W2502's <c>{reason}</c> for an <c>expression</c> rule at this milestone. FS-04 §5.11 makes
@@ -708,7 +714,7 @@ internal static class CfRuleCollection
         report.Add(Features.F_CF_ColorScale, FeatureStatus.Rendered, location);
     }
 
-    /// <summary>§5: an <c>expression</c> rule needs recalculation (M4) and is not applied.</summary>
+    /// <summary>§5.11: an <c>expression</c> rule this build cannot evaluate is not applied.</summary>
     private static void ReportExpressionRule(string sheetName, CfRule rule, ReportBuilder report)
     {
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);

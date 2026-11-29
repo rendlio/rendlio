@@ -38,8 +38,8 @@ internal static class CfCfvo
 {
     /// <summary>FS-09 §3 detail for a rule refused because a <c>formula</c> cfvo is not a literal.</summary>
     internal const string FormulaDetail =
-        "a formula conditional-format value object that is not a bare numeric literal needs a "
-        + "recalculated value (FS-04 §4, M4); the rule is not applied";
+        "a formula conditional-format value object that is not a bare numeric literal was not "
+        + "evaluated: no evaluator is integrated in this build (FS-04 §4); the rule is not applied";
 
     /// <summary>FS-09 §3 detail for a rule refused because a cfvo states no usable number.</summary>
     internal const string MalformedDetail =

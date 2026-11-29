@@ -323,9 +323,10 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     /// to ask about and never what the answer is.
     /// </para>
     /// <para>
-    /// <b>What it declines.</b> An <c>expression</c> rule, which needs a recalculated value (§5,
-    /// M4) and which <see cref="CfMatcher"/> declines at every cell — the shape that would otherwise
-    /// cost one evaluation per covered cell for an answer settled before any of them. A
+    /// <b>What it declines.</b> An <c>expression</c> rule, whose condition this build does not
+    /// evaluate (§5.11) and which <see cref="CfMatcher"/> declines at every cell — the shape that
+    /// would otherwise cost one evaluation per covered cell for an answer settled before any of
+    /// them. A
     /// <c>colorScale</c> whose stop count is outside §5.8's 2 or 3, which is the same shape: reported
     /// unsupported, not marked refused, and declined at every cell because there is no ramp. A rule
     /// §4 or §5.10 refused outright. And the case §4.2(d) is specifically about: a rule whose
