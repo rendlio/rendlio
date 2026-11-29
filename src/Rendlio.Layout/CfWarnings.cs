@@ -46,7 +46,7 @@ public sealed record CfWarning(string Code, WarningSeverity Severity, string Tem
 public static class CfWarnings
 {
     /// <summary>
-    /// A <c>formula</c> cfvo this front refuses before the engine is asked — §4's Open 36 fallback,
+    /// A <c>formula</c> cfvo this front refuses before the engine is asked — §4's Open 44 fallback,
     /// a relative reference in a threshold resolved once per rule — or §1's unread x14 rule content;
     /// the rule is not applied. <b>Not</b> a <c>cellIs</c> operand: §5.1 evaluates a computed one
     /// and <see cref="ExpressionNeedsRecalc"/> carries the refusal when the engine cannot.
