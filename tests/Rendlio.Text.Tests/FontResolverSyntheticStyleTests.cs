@@ -18,11 +18,22 @@ namespace Rendlio.Text.Tests;
 /// </para>
 /// <para>
 /// <b>Why the detail is asserted as well as the flag.</b> The flag is what the back-ends act on; the
-/// detail is what a customer reads. They are computed from the same two comparisons in two places —
-/// <c>FontResolver.Synthetic</c> a few statements before the record exists, and
-/// <see cref="ResolvedFont.Synthetic"/> on it — and
-/// <see cref="The_reported_detail_and_the_resolved_flag_are_one_rule"/> is what holds those two
-/// spellings to each other over every pair.
+/// detail is what a user reads. One value produces both —
+/// <c>FontResolver.Synthetic</c>, evaluated once at the downgrade and carried to the occurrence and
+/// to <see cref="ResolvedFont.Synthetic"/> alike — but the detail is prose built from it, and prose
+/// can name the wrong verb;
+/// <see cref="The_reported_detail_and_the_resolved_flag_are_one_rule"/> is what holds the two to
+/// each other over every pair.
+/// </para>
+/// <para>
+/// <b>The matrix is step 1's, and the steps below it are asserted separately.</b> Every row above
+/// resolves through <c>--fonts-dir</c>, where §1's style matching is what chooses the face. Steps 5
+/// and 6 choose theirs by a key they wrote themselves — "bundled Carlito Regular" — so no style
+/// matching runs there and §14 is not reached, which is why
+/// <see cref="A_request_only_step_6_answers_synthesises_nothing_and_is_reported_as_a_substitution"/>
+/// and the two <c>ResolveScriptFallback</c> facts below it exist: the flags are carried from the
+/// decision that reports them, and those are the paths where a derived flag would have fired with
+/// nothing reported.
 /// </para>
 /// </remarks>
 public sealed class FontResolverSyntheticStyleTests
@@ -95,7 +106,7 @@ public sealed class FontResolverSyntheticStyleTests
         resolved.Synthetic.ShouldBe(expected);
 
         // Metrics stay the chosen face's — FS-06 §14 moves ink, not layout — so the flags say
-        // nothing about which face was used. That is the pair the flags are derived from.
+        // nothing about which face was used. That is the pair the downgrade compared.
         resolved.UsedBold.ShouldBe(shipped.HasFlag(SyntheticStyle.Bold));
         resolved.UsedItalic.ShouldBe(shipped.HasFlag(SyntheticStyle.Oblique));
     }
@@ -132,8 +143,8 @@ public sealed class FontResolverSyntheticStyleTests
         entry.ShouldNotBeNull();
         entry.Detail.ShouldNotBeNull();
 
-        // The two spellings of one rule, held to each other: what the detail claims was synthesised,
-        // read back as flags, is what the record carries.
+        // The prose and the flags, held to each other: what the detail claims was synthesised, read
+        // back as flags, is what the record carries.
         FlagsNamedBy(entry.Detail).ShouldBe(expected);
         resolved.Synthetic.ShouldBe(expected);
     }
@@ -207,6 +218,145 @@ public sealed class FontResolverSyntheticStyleTests
         run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated).ShouldNotBeNull();
         run.Warnings(TextWarnings.StyleFaceMissing).Count.ShouldBe(1);
     }
+
+    /// <summary>The four styles a request can ask for, as (bold, italic).</summary>
+    /// <returns>One row per style.</returns>
+    public static TheoryData<bool, bool> EveryRequestedStyle() => new()
+    {
+        { false, false },
+        { true, false },
+        { false, true },
+        { true, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(EveryRequestedStyle))]
+    public void A_request_only_step_6_answers_synthesises_nothing_and_is_reported_as_a_substitution(
+        bool bold,
+        bool italic)
+    {
+        // FS-06 §1 step 6 is defined as "bundled Carlito Regular" and asks for exactly that key, so
+        // its match is EXACT and §1's style matching never runs: no W5009, and §14 is not reached.
+        // The deviation is real and is reported — it is the one §1 names, a family that was not
+        // found at all — so `F-TXT-resolution` is `approximated`, W5003 fires, and the family is on
+        // fonts.missing[].
+        //
+        // This is the row that separates "carried from the decision that reported it" from the
+        // obvious `Requested.Bold && !UsedBold`: that expression is TRUE here (asserted below), so a
+        // derived flag would embolden and shear this page with nothing in features[] or warnings[]
+        // to say it had — the silent approximation FS-00 §10 forbids.
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont resolved = run.Resolve(ShapedRuns.AbsentFamily, bold, italic);
+
+        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
+        resolved.SubstitutionReason.ShouldBe("fallback");
+
+        resolved.Synthetic.ShouldBe(SyntheticStyle.None);
+        run.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty();
+        run.FeatureEntries.Select(entry => entry.Id).ShouldNotContain(Features.F_TXT_SyntheticStyle);
+
+        // The premise, stated so a row cannot pass by the request having quietly lost its style:
+        // the request is the one this row names, and the face it got carries neither attribute. On
+        // the three styled rows that is exactly the pair a derived flag would read as "synthesise";
+        // the fourth is the control, where it reads nothing and the row holds for a second reason.
+        resolved.Requested.Bold.ShouldBe(bold);
+        resolved.Requested.Italic.ShouldBe(italic);
+        resolved.UsedBold.ShouldBeFalse();
+        resolved.UsedItalic.ShouldBeFalse();
+
+        // And the substitution half, which is what the report says instead.
+        run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull();
+        run.Warnings(TextWarnings.FontNotAvailable).Count.ShouldBe(1);
+        run.Report.Fonts.Missing.ShouldContain(ShapedRuns.AbsentFamily);
+    }
+
+    [Fact]
+    public void Two_absent_families_asking_for_different_styles_still_share_the_last_resorts_id()
+    {
+        // The consequence of the row above, and the reason it is not merely a reporting question:
+        // FS-06 §1's ids are per way a face is drawn, so if step 6 synthesised, a bold request and a
+        // regular one landing on the one last-resort face would be two ids — two fonts[] rows and
+        // two embedded copies of Carlito Regular — for a difference in ink no report mentions.
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont regular = run.Resolve("Rendlio Absent Alpha");
+        ResolvedFont boldRequest = run.Resolve("Rendlio Absent Beta", bold: true);
+
+        boldRequest.Source.ShouldBe(FontSource.LastResort);
+        boldRequest.IrFontId.ShouldBe(
+            regular.IrFontId,
+            "step 6 draws the Regular face for both requests, so there is one way it is drawn and "
+            + "one id — FS-06 §14 is not reached here and cannot split it.");
+
+        run.Resolver.Faces.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_styled_request_whose_range_no_bundled_face_covers_reaches_step_6_unsynthesised()
+    {
+        // The same rule at FS-06 §6.4's entry point, which is a different method — the shaper's
+        // re-resolution of an uncovered cluster range (`ResolveScriptFallback`) has its own step-6
+        // tail, and it too asks for Carlito Regular by name. Sharper than the row above because the
+        // family here is HONOURED: `Carlito` bold in, Carlito Regular out, no substitution row at
+        // all, and before RE-1150's fix the weight would have been made up on the spot in silence.
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont resolved = run.Resolver.ResolveScriptFallback(
+            new FontKey(ShapedRuns.BundledFamily, Bold: true, Italic: true),
+            [UncoveredByEveryBundledFace],
+            TestLocations.Cell);
+
+        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
+        resolved.SubstitutionReason.ShouldBeNull();
+
+        resolved.UsedBold.ShouldBeFalse();
+        resolved.UsedItalic.ShouldBeFalse();
+        resolved.Synthetic.ShouldBe(SyntheticStyle.None);
+
+        run.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty();
+        run.FeatureEntries.Select(entry => entry.Id).ShouldNotContain(Features.F_TXT_SyntheticStyle);
+    }
+
+    [Fact]
+    public void A_styled_hop_that_finds_a_covering_family_takes_that_familys_real_face()
+    {
+        // The other half of §6.4's chain, and the control for the row above: when the hop DOES find
+        // a family, it asks that family for the requested style, so a bundled family carrying all
+        // four faces answers with the real Bold Italic and there is nothing to synthesise. This is
+        // what makes "step 6 synthesises nothing" a statement about step 6 rather than about the
+        // fallback chain having no style in it at all — the chain has one, and here it is honoured.
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont resolved = run.Resolver.ResolveScriptFallback(
+            new FontKey(ShapedRuns.BundledFamily, Bold: true, Italic: true),
+            [CoveredOnlyByTheSecondBundledFamily],
+            TestLocations.Cell);
+
+        resolved.Source.ShouldBe(FontSource.ScriptFallback);
+        resolved.UsedFamily.ShouldNotBe(ShapedRuns.BundledFamily);
+
+        resolved.UsedBold.ShouldBeTrue();
+        resolved.UsedItalic.ShouldBeTrue();
+        resolved.Synthetic.ShouldBe(SyntheticStyle.None);
+
+        run.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty();
+        run.FeatureEntries.Select(entry => entry.Id).ShouldNotContain(Features.F_TXT_SyntheticStyle);
+    }
+
+    /// <summary>
+    /// U+A730 LATIN LETTER SMALL CAPITAL F — mapped by no bundled face, so a §6.4 hop over it walks
+    /// the whole chain and ends at step 6. The same character <c>ShapingCoverageTests</c> uses.
+    /// </summary>
+    private const int UncoveredByEveryBundledFace = 0xA730;
+
+    /// <summary>
+    /// U+0301 COMBINING ACUTE ACCENT — Caladea's <c>cmap</c> maps it and Carlito's does not, so a
+    /// hop out of Carlito over it lands on the other bundled family rather than on step 6.
+    /// </summary>
+    private const int CoveredOnlyByTheSecondBundledFamily = 0x0301;
 
     /// <summary>The detail one downgrade of the Regular-only family reports.</summary>
     /// <param name="bold">Whether to ask for bold.</param>

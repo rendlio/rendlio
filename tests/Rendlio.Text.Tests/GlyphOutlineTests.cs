@@ -1446,7 +1446,8 @@ public sealed class GlyphOutlineTests
                 Source: FontSource.Bundled,
                 SubstitutionReason: null,
                 FontBytes: face.ReadBytes(),
-                SourceSha256: face.Sha256),
+                SourceSha256: face.Sha256,
+                Synthetic: SyntheticStyle.None),
             out GlyphOutlineSource? outlines).ShouldBeTrue($"'{file}' carries TrueType outlines.");
 
         return outlines!;
@@ -1475,5 +1476,6 @@ public sealed class GlyphOutlineTests
             Source: FontSource.UserDir,
             SubstitutionReason: null,
             FontBytes: fontBytes,
-            SourceSha256: new string('0', 64));
+            SourceSha256: new string('0', 64),
+            Synthetic: SyntheticStyle.None);
 }

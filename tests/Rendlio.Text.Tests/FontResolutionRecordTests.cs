@@ -1,3 +1,5 @@
+using Rendlio.Ir;
+
 namespace Rendlio.Text.Tests;
 
 /// <summary>
@@ -109,7 +111,8 @@ public sealed class FontResolutionRecordTests
             Source: FontSource.MetricSubstitute,
             SubstitutionReason: "metric-substitute",
             FontBytes: [],
-            SourceSha256: new string('0', 64));
+            SourceSha256: new string('0', 64),
+            Synthetic: SyntheticStyle.None);
 
         substituted.UsedFamily.ShouldNotBe(substituted.Requested.Family);
         substituted.SubstitutionReason.ShouldBeOneOf("metric-substitute", "fallback", "missing-default");
@@ -135,5 +138,6 @@ public sealed class FontResolutionRecordTests
             Source: FontSource.MetricSubstitute,
             SubstitutionReason: "metric-substitute",
             FontBytes: bytes,
-            SourceSha256: digest);
+            SourceSha256: digest,
+            Synthetic: SyntheticStyle.None);
 }

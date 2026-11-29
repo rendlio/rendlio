@@ -218,5 +218,6 @@ public sealed class ContourDecoderAgreementTests
             Source: FontSource.Bundled,
             SubstitutionReason: null,
             FontBytes: bytes,
-            SourceSha256: face.Sha256);
+            SourceSha256: face.Sha256,
+            Synthetic: SyntheticStyle.None);
 }

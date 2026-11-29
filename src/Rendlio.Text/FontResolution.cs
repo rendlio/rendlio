@@ -113,6 +113,39 @@ public enum FontSource
 /// Lowercase hex SHA-256 of <paramref name="FontBytes"/> — becomes IR <c>fonts[].sourceSha256</c>
 /// (FS-08 §3), and one of the two operands of FS-06 §11.5's subset tag.
 /// </param>
+/// <param name="Synthetic">
+/// <para>
+/// What the two FS-07 back-ends synthesise when they draw this face (FS-06 §14), as decided by the
+/// resolution that produced it.
+/// </para>
+/// <para>
+/// <b>Carried, not derived — and that is FS-06 §14's scope rather than a style choice.</b> The
+/// obvious spelling is <c>Requested.Bold &amp;&amp; !UsedBold</c>, and it is wrong: it fires on
+/// every step whose face was never asked to match the request's style. FS-06 §1 step 6 is defined
+/// as "bundled Carlito Regular" and asks for exactly that key, so a bold request that reaches it
+/// gets an <em>exact</em> match against a Regular face and no W5009 — the weight went missing in a
+/// family substitution the report already names, not in a style downgrade. Derived, this property
+/// would have both back-ends embolden that page with nothing in <c>features[]</c> or
+/// <c>warnings[]</c> to show for it, which is the silent approximation FS-00 §10 forbids. So the
+/// value comes from FS-06 §1's style matching, where the W5009 and the
+/// <c>F-TXT-synthetic-style</c> occurrence are raised, and is <see cref="SyntheticStyle.None"/>
+/// everywhere that matching did not run.
+/// </para>
+/// <para>
+/// A downgrade the other way round is <c>None</c> too, and is still a downgrade: a request for the
+/// regular face of a family whose only face is bold reports W5009 and
+/// <c>F-TXT-synthetic-style</c> <c>approximated</c> like any other, because the text is drawn in a
+/// weight it did not ask for — but nothing un-emboldens an outline and neither back-end tries
+/// (FS-06 §14.3), so there is nothing here for them to do.
+/// </para>
+/// <para>
+/// It is a property of the resolution and therefore of the IR font id, because FS-06 §1 puts it
+/// into the face identity an id is assigned per: two requests that reach one face and need
+/// different ink — <c>Sans</c> and <c>Sans bold</c> over a family whose only face is Regular — are
+/// two ids, not one. That is what lets both handoffs carry it once per font rather than once per
+/// run without losing a request that shared a face with another.
+/// </para>
+/// </param>
 public sealed record ResolvedFont(
     int IrFontId,
     FontKey Requested,
@@ -122,30 +155,5 @@ public sealed record ResolvedFont(
     FontSource Source,
     string? SubstitutionReason,
     byte[] FontBytes,
-    string SourceSha256)
-{
-    /// <summary>
-    /// What the back-ends synthesise when they draw this face, because the request asked for it
-    /// and the face does not carry it (FS-06 §1, §14).
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Derived rather than stored, so the answer cannot come to disagree with the two pairs of
-    /// booleans it is about: an attribute is synthesised exactly when it was requested and the
-    /// chosen face lacks it. The converse never is — a request for the regular face served by the
-    /// only face a family has, a bold one, still reports the FS-06 §1 downgrade and still carries
-    /// <c>F-TXT-synthetic-style</c> as <c>approximated</c>, but nothing can un-embolden an
-    /// outline and neither back-end tries (FS-06 §14.3).
-    /// </para>
-    /// <para>
-    /// It is a property of the resolution and therefore of the IR font id, because FS-06 §1 puts
-    /// it into the face identity an id is assigned per: two requests that reach one face and need
-    /// different ink — <c>Sans</c> and <c>Sans bold</c> over a family whose only face is Regular —
-    /// are two ids, not one. That is what lets both handoffs carry it once per font rather than
-    /// once per run without losing a request that shared a face with another.
-    /// </para>
-    /// </remarks>
-    public SyntheticStyle Synthetic =>
-        (Requested.Bold && !UsedBold ? SyntheticStyle.Bold : SyntheticStyle.None)
-        | (Requested.Italic && !UsedItalic ? SyntheticStyle.Oblique : SyntheticStyle.None);
-}
+    string SourceSha256,
+    SyntheticStyle Synthetic);
