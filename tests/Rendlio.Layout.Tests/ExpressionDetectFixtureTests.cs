@@ -101,5 +101,64 @@ public sealed class ExpressionDetectFixtureTests
         expression.DxfId.ShouldBe(0);
     }
 
+    [Fact]
+    public void W2502s_reason_names_a_cause_rather_than_leaving_FS_04s_hole_empty()
+    {
+        // The assertion above builds its expectation out of the very constant the call site passes,
+        // so it is true whatever that constant says: emptied to "", the shipped report would read
+        // "CF expression not evaluated (); rule not applied" and that assertion — and the one in
+        // CfWarningsTests beside it, which formats the template with an argument of its own — would
+        // both stay green. So take the message apart on the two literal halves of the registered
+        // template, which CfWarningsTests holds to FS-04's own W2502 row, and judge what the engine
+        // actually put between them.
+        string[] halves = Template(CfWarnings.ExpressionNeedsRecalc).Split("{0}");
+
+        halves.Length.ShouldBe(2, "W2502's template states exactly one hole, and it is §5.11's {reason}");
+
+        string message = Run().Warning(CfWarnings.ExpressionNeedsRecalc).Message;
+
+        message.ShouldStartWith(halves[0]);
+        message.ShouldEndWith(halves[1]);
+
+        // §5.11's Refusal paragraph lists the causes {reason} may name and gives exactly one of them
+        // a hole of its own: the cause that belongs to the whole rule, "stated alone, because naming
+        // a construct would suggest the others were fine". That is the cause at this milestone.
+        // Selected by that hole rather than by the words around it, so a re-wording in FS-04 carries
+        // this assertion with it, and a second such form reddens here rather than passing quietly.
+        string reason = message[halves[0].Length..^halves[1].Length];
+        string[] form = EngineUnavailableForm().Split("{detail}");
+
+        form.Length.ShouldBe(2);
+        reason.ShouldStartWith(form[0]);
+        reason[form[0].Length..].ShouldNotBeNullOrWhiteSpace(
+            "§5.11 gives that cause a {detail} of its own, and an empty one names nothing");
+    }
+
+    /// <summary>W2502's registered template, which <c>CfWarningsTests</c> holds to FS-04's row.</summary>
+    private static string Template(string code) => CfWarnings.Rows
+        .Single(row => string.Equals(row.Code, code, StringComparison.Ordinal))
+        .Template;
+
+    /// <summary>
+    /// The one refusal cause FS-04 §5.11 spells with a <c>{detail}</c> hole of its own — the one
+    /// that belongs to the rule as a whole. Sliced out of that section so no other part of the
+    /// document can contribute a form.
+    /// </summary>
+    private static string EngineUnavailableForm()
+    {
+        const string heading = "\n### 5.11 expression";
+        string document = LayoutRepoPaths.Doc("docs/FS/FS-04-conditional-formatting.md");
+
+        int start = document.IndexOf(heading, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, "FS-04 §5.11 is where this fixture's rule is disposed of");
+
+        int end = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
+        string section = end < 0 ? document[start..] : document[start..end];
+
+        return section.Split('`')
+            .Where(static (span, index) => index % 2 == 1 && span.Contains("{detail}", StringComparison.Ordinal))
+            .ShouldHaveSingleItem();
+    }
+
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.ExpressionDetect);
 }
