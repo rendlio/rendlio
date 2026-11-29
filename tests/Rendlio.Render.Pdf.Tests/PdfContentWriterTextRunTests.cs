@@ -169,7 +169,8 @@ public sealed class PdfContentWriterTextRunTests
             new SortedDictionary<ushort, string> { [33] = "R" },
             new Dictionary<ushort, ushort> { [0] = 1229, [33] = 1139 },
             2048,
-            64);
+            64,
+              SyntheticStyle.None);
         IrTextOp two = Run(0.0, 0.0, Glyph(33, 6.6738), Glyph(33, 6.6738)) with { SizePt = 12.0 };
         IrTextOp three = Run(0.0, 0.0, Glyph(33, 6.6738), Glyph(33, 6.6738), Glyph(33, 6.6738)) with { SizePt = 12.0 };
 

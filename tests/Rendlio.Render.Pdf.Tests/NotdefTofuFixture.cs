@@ -80,7 +80,8 @@ internal static class NotdefTofuFixture
         built.Payload.GidToUnicode,
         built.Payload.GidToAdvance,
         built.Payload.UnitsPerEm,
-        built.Payload.GlyphCount);
+        built.Payload.GlyphCount,
+        SyntheticStyle.None);
 
     /// <summary>The page's text ops, in paint order.</summary>
     /// <param name="built">The fixture.</param>

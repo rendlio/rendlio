@@ -60,7 +60,8 @@ public sealed class Fs07NotdefFallbackTests
         new SortedDictionary<ushort, string> { [0] = "⌘", [1] = "a", [2] = "b" },
         new Dictionary<ushort, ushort> { [0] = 500, [1] = 500, [2] = 600 },
         UnitsPerEm,
-        glyphCount: 8);
+        glyphCount: 8,
+        SyntheticStyle.None);
 
     [Fact]
     public void A_missing_glyph_in_a_CFF_font_is_omitted_rather_than_crashing_the_page()

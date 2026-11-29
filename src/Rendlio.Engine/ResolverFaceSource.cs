@@ -1,3 +1,4 @@
+using Rendlio.Ir;
 using Rendlio.Render.Png;
 using Rendlio.Text;
 
@@ -62,4 +63,19 @@ internal sealed class ResolverFaceSource : IFontFaceSource
     /// face — that would be a page silently rendered in a font the document never asked for.
     /// </exception>
     public ReadOnlyMemory<byte> FaceBytes(int fontId) => _fonts.GetFace(fontId).FontBytes;
+
+    /// <summary>What FS-06 §14 leaves the raster back-end to synthesise for one IR font id.</summary>
+    /// <param name="fontId">The id as it appears in IR <c>fonts[].id</c> and <c>text.fontId</c>.</param>
+    /// <returns>The flags, off the same <c>ResolvedFont</c> <see cref="FaceBytes"/> reads.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// No face carries that id, raised and passed through for the reason <see cref="FaceBytes"/>
+    /// gives.
+    /// </exception>
+    /// <remarks>
+    /// The PDF sibling gets the same value off the same record, through
+    /// <c>FontSubset.Synthetic</c> — <c>FontSubsetter</c> reads
+    /// <c>ResolvedFont.Synthetic</c> exactly as this does — so the two back-ends cannot be told
+    /// different things about one font.
+    /// </remarks>
+    public SyntheticStyle SyntheticStyleOf(int fontId) => _fonts.GetFace(fontId).Synthetic;
 }

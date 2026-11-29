@@ -895,7 +895,8 @@ public static class WorkbookConversion
                     subset.GidToUnicode,
                     subset.GidToAdvance,
                     subset.UnitsPerEm,
-                    subset.GlyphCount));
+                    subset.GlyphCount,
+                    subset.Synthetic));
         }
 
         return payloads;

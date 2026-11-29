@@ -1,3 +1,4 @@
+using Rendlio.Ir;
 using SkiaSharp;
 
 namespace Rendlio.Render.Png.Tests;
@@ -50,6 +51,16 @@ internal sealed class CarlitoFaceSource : IFontFaceSource
     /// <summary>The font ids this source has been asked for, in order, including repeats.</summary>
     internal IReadOnlyList<int> Asked => _asked;
 
+    /// <summary>
+    /// What FS-06 §14 makes this back-end synthesise for the one face, answered for every id.
+    /// <see cref="SyntheticStyle.None"/> unless a row sets it, which is what keeps every row
+    /// written before RE-1150 measuring the same pixels.
+    /// </summary>
+    internal SyntheticStyle Synthetic { get; init; }
+
+    /// <inheritdoc/>
+    public SyntheticStyle SyntheticStyleOf(int fontId) => Synthetic;
+
     /// <inheritdoc/>
     public ReadOnlyMemory<byte> FaceBytes(int fontId)
     {
@@ -77,6 +88,9 @@ internal sealed class NotAFontSource : IFontFaceSource
 {
     /// <inheritdoc/>
     public ReadOnlyMemory<byte> FaceBytes(int fontId) => "not an sfnt"u8.ToArray();
+
+    /// <inheritdoc/>
+    public SyntheticStyle SyntheticStyleOf(int fontId) => SyntheticStyle.None;
 }
 
 /// <summary>

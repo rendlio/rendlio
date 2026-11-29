@@ -963,12 +963,14 @@ public sealed class WorkbookProbeReaderTests
         // Re-counted 2026-11-27: RE-1149 added three TXT fixtures, all hand-authored, RE-1148
         // one authored package under PARSE/plain-excel-exit-0, RE-1151 four generator-authored
         // sparkline workbooks under CF/, RE-1152 four generator-authored sheet-export workbooks
-        // under LAY/ and RE-1147 one under LAY/drawing-extent — so the two totals moved by
-        // thirteen each, and the Excel-save count, the only one the OPEN-26 argument rests on,
-        // did not move at all. That is the shape a refresh of this census should have, and it
-        // is why the three cardinals are asserted separately rather than as one tuple.
-        census.Workbooks.ShouldBe(204, RefreshTheProse);
-        census.Packages.ShouldBe(196, RefreshTheProse);
+        // under LAY/, RE-1147 one under LAY/drawing-extent and RE-1150 the two TXT
+        // fixtures under synthetic-bold and synthetic-oblique — so the two totals moved
+        // by fifteen each, and the Excel-save count, the only one the OPEN-26 argument
+        // rests on, did not move at all. That is the shape a refresh of this census
+        // should have, and it is why the three cardinals are asserted separately rather
+        // than as one tuple.
+        census.Workbooks.ShouldBe(206, RefreshTheProse);
+        census.Packages.ShouldBe(198, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(8, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice

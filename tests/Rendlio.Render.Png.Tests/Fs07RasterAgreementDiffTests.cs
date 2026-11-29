@@ -496,7 +496,8 @@ public sealed class Fs07RasterAgreementDiffTests
                 unicode,
                 advances,
                 UnitsPerEm,
-                (ushort)(advances.Keys.Max() + 1)));
+                (ushort)(advances.Keys.Max() + 1),
+                SyntheticStyle.None));
     }
 
     /// <summary>The committed page.</summary>

@@ -671,7 +671,7 @@ public static class Features
     /// <summary>deterministic glyph subsetting for embedding (FS-06, milestone M1).</summary>
     public const string F_TXT_Subset = "F-TXT-subset";
 
-    /// <summary>synthetic bold/oblique (FS-06, milestone OUT).</summary>
+    /// <summary>synthetic bold/oblique (FS-06, milestone M1).</summary>
     public const string F_TXT_SyntheticStyle = "F-TXT-synthetic-style";
 
     /// <summary>opt-in system font lookup (FS-06, milestone M1).</summary>
@@ -1134,7 +1134,7 @@ public static class Features
         new(F_TXT_Shaping, "M1"),
         new(F_TXT_Strike, "M1"),
         new(F_TXT_Subset, "M1"),
-        new(F_TXT_SyntheticStyle, "OUT"),
+        new(F_TXT_SyntheticStyle, "M1"),
         new(F_TXT_SystemFonts, "M1"),
         new(F_TXT_Underline, "M1"),
         new(F_TXT_Vertalign, "M1"),

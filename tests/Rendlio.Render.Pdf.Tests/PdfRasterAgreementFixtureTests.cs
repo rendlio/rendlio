@@ -624,7 +624,8 @@ public sealed class PdfRasterAgreementFixtureTests
                 // maxp.numGlyphs of the stand-in program: one past the highest gid this
                 // handoff defines, so FS-07 §7 row 6's CIDSet is exactly as wide as the
                 // payload's glyphs and no wider.
-                (ushort)(advances.Keys.Max() + 1)),
+                (ushort)(advances.Keys.Max() + 1),
+                                                 SyntheticStyle.None),
         };
     }
 

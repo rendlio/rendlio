@@ -1,3 +1,5 @@
+using Rendlio.Ir;
+
 namespace Rendlio.Render.Pdf;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace Rendlio.Render.Pdf;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why this type exists at all.</b> Its seven members are <c>Rendlio.Text.FontSubset</c>'s seven
+/// <b>Why this type exists at all.</b> Its eight members are <c>Rendlio.Text.FontSubset</c>'s eight
 /// payload members, in order, and that class's own remarks call the seam settled. This is not a
 /// second design of it: <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and <c>Rendlio.Model</c>,
 /// so <c>Rendlio.Render.Pdf</c> naming <c>FontSubset</c> would put stages 1 and 2 in an emitter's
@@ -44,6 +46,11 @@ namespace Rendlio.Render.Pdf;
 /// <paramref name="UnitsPerEm"/> is: it lives in <paramref name="SubsetBytes"/>' <c>maxp</c> and
 /// reading it there would be a second sfnt reader.
 /// </param>
+/// <param name="Synthetic">
+/// What FS-06 §14 leaves this back-end to synthesise for the font (FS-06 §11.6). Per font rather
+/// than per run: FS-08 §3 gives each requested <c>(family, bold, italic)</c> its own <c>fonts[]</c>
+/// row, so every run of one id is synthesised identically.
+/// </param>
 public sealed record PdfFontPayload(
     ReadOnlyMemory<byte> SubsetBytes,
     string SubsetTag,
@@ -51,4 +58,5 @@ public sealed record PdfFontPayload(
     IReadOnlyDictionary<ushort, string> GidToUnicode,
     IReadOnlyDictionary<ushort, ushort> GidToAdvance,
     ushort UnitsPerEm,
-    ushort GlyphCount);
+    ushort GlyphCount,
+    SyntheticStyle Synthetic);

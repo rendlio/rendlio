@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
 
@@ -81,7 +82,8 @@ internal static class CommittedHandoff
             unicode,
             advances,
             (ushort)root.GetProperty("unitsPerEm").GetInt32(),
-            (ushort)root.GetProperty("glyphCount").GetInt32());
+            (ushort)root.GetProperty("glyphCount").GetInt32(),
+                                                             SyntheticStyle.None);
 
         return (fontId, payload);
     }

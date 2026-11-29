@@ -1593,6 +1593,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/synthetic-bold/input.xlsx",
+      "sha256": "d43d30ed174655ea1a4c2023351dd9c6ad18c9d296583129d0154f69dee0711a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/synthetic-bold/README.md §\"Excel verdict\" — the FS-06 §14.1 workbook: three inline-string cells of digits over a family whose only face is Regular, asked for once in Regular and twice in Bold at 11 and 24 pt. An ordinary hand-authored package of the shape its TXT/ siblings carry — content types, package and workbook relationships, one worksheet, a style table and a schema-complete theme part — and nothing in it is meant to be refused: a <b/> toggle over a font name Excel does not have is the commonest thing a workbook can say, and Excel answers it with its own synthetic bold, which is the behaviour §14 exists for. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt. What the run says is only that Excel LOADS these bytes — how heavy its synthetic bold is remains unmeasured, and is FS-06 OPEN-20.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/synthetic-oblique/input.xlsx",
+      "sha256": "a4ccde227326a238909972cad6c512f338c791912d2bf36a495e3fa8a555f5f8",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/synthetic-oblique/README.md §\"Excel verdict\" — the FS-06 §14.2 workbook: three inline-string cells of digits over the same Regular-only family as its synthetic-bold sibling, asked for in Regular, in Italic and in Bold Italic. The package shape is that sibling's and the two differ only in their style table's toggles; nothing in it is meant to be refused, and Excel answers the missing faces with its own shear. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt. The run says only that Excel LOADS these bytes — the lean it draws is unmeasured, and is FS-06 OPEN-20.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/underline-variants/input.xlsx",
       "sha256": "689ef2615befc76211994d4e85e6190b0f612797c7655a3d711a31e1e245aa35",
       "verdict": "opens",

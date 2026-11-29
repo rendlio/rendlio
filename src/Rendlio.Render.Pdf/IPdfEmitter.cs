@@ -156,9 +156,9 @@ public sealed record PdfDocMeta(
 /// second way to spell <c>/BaseFont</c> (RE-688).
 /// </para>
 /// <para>
-/// <b>Font bytes arrive as parameters, not through a project reference.</b> The six
+/// <b>Font bytes arrive as parameters, not through a project reference.</b> The seven
 /// <see cref="EmbedFont"/> arguments after the <see cref="IrFont"/> are
-/// <c>Rendlio.Text.FontSubset</c>'s six payload members in order (FS-06 §11.6), keyed by the
+/// <c>Rendlio.Text.FontSubset</c>'s seven payload members in order (FS-06 §11.6), keyed by the
 /// record's <c>Id</c>; but <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and
 /// <c>Rendlio.Model</c>, so an emitter that named the type would reach stages 1 and 2 and break
 /// FS-00 §3 R1. The engine — the one project that references everything — does the mapping.
@@ -222,10 +222,21 @@ public interface IPdfEmitter : IDisposable
     /// <paramref name="unitsPerEm"/> it is inside <paramref name="subsetBytes"/> and is handed over
     /// rather than read there (FS-06 §11.6). Never zero.
     /// </param>
+    /// <param name="synthetic">
+    /// What FS-06 §14 leaves this back-end to synthesise, because FS-06 §1's style matching could
+    /// not give the request the face it asked for: <see cref="SyntheticStyle.Bold"/> makes §4's
+    /// text row draw in render mode 2 at <c>SyntheticStyleGeometry.BoldStrokeEmFraction</c> of the
+    /// em, <see cref="SyntheticStyle.Oblique"/> puts
+    /// <c>SyntheticStyleGeometry.ObliqueShear</c> into every <c>Tm</c> this font's runs write.
+    /// Handed over rather than derived for the reason <paramref name="gidToAdvance"/> is: the
+    /// subset describes the face that <em>was</em> used and so does
+    /// <paramref name="font"/> (FS-08 §3), so nothing on this side of the seam records what was
+    /// asked for.
+    /// </param>
     public void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
                    IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode,
                    IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm,
-                   ushort glyphCount);
+                   ushort glyphCount, SyntheticStyle synthetic);
 
     /// <summary>
     /// Registers one image. Called once per <c>DocumentIr.Images</c> entry, in array order, after
