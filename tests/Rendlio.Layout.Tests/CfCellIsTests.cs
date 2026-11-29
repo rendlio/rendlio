@@ -646,9 +646,11 @@ public sealed class CfCellIsTests
         Match(literal, new CellValue.Number(5)).ShouldBeFalse();
         Match(function, new CellValue.Number(5)).ShouldBeFalse();
 
-        // They differ only in which of two true things the report says. §5.1 picks the computed
-        // operand for a doubly-broken rule: the more specific fact, and the one M4 has to answer
-        // for. So the grammar refusal still has an operand to quote and the arity one does not.
+        // They differ only in which of two true things the report says. While a computed operand is
+        // still a refusal this front picks it for a doubly-broken rule — the more specific fact — so
+        // the grammar refusal still has an operand to quote and the arity one does not. §5.1 has
+        // reversed that on paper: once computed operands are evaluated the arity is the only refusal
+        // left and the rule is F-CF-cellis's, which is the front that moves the two lines below.
         CfCellIs.RefusedOperand(literal).ShouldBeNull();
         CfCellIs.RefusedOperand(function).ShouldNotBeNull().Str.ShouldBe("SUM(A1:A2)");
     }
