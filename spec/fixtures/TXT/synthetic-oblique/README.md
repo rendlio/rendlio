@@ -58,6 +58,12 @@ Both fronts are pinned in their own suites, for the FS-00 §3 R1 reason the sibl
   `−shear · y` about **each glyph's own origin**, with the baseline point not displaced at all, and
   the raised-glyph case FS-06 §14.2's pivot clause turns on.
 
+Each of those is handed the flag, because a front may not know where it came from. The journey
+itself — resolution to subset to each back-end — is pinned from this workbook's own bytes in
+`tests/Rendlio.Engine.Tests/SyntheticStyleConversionTests.cs`, which converts the file and finds the
+shear in the emitted PDF's `Tm` and the lean in the emitted PNG's pixels, with the upright cell
+beside them unmoved in both.
+
 ## Excel verdict
 
 Desktop Excel opens this workbook. The package shape is its `TXT/synthetic-bold` sibling's and the
