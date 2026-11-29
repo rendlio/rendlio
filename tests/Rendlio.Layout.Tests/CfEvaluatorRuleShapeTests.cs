@@ -393,8 +393,14 @@ public sealed class CfEvaluatorRuleShapeTests
         // §5.1 refuses a `cellIs` rule whose operator and operand count do not pair, in either
         // direction, so a second operand on an `equal` rule is not applied whatever it holds — no
         // match, no claim, and nothing painted. What the two shapes differ in is the report entry:
-        // a computed operand is W2501's subject wherever it sits, and §5.1 picks it over the count
-        // for a doubly-broken rule because it is the more specific and the more actionable fact.
+        // while a computed operand is still a refusal this front picks it over the count for a
+        // doubly-broken rule, because it is the more specific and the more actionable fact.
+        //
+        // The computed row is the one §5.1 has already reversed on paper: the section now evaluates
+        // a computed operand rather than refusing it, so the front that hands one to an engine
+        // leaves the arity as the only refusal and gives this rule to F_CF_Cellis with ArityDetail.
+        // That front flips the `true` row below and leaves the `false` row alone. Everything this
+        // test asserts about the rule NOT being applied holds either way.
         //
         // Pinned together because they used to disagree about more than the entry: while a surplus
         // literal was ignored, the same rule with a function in the same position was dropped.

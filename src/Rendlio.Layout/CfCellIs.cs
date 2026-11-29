@@ -70,10 +70,16 @@ internal static class CfCellIs
         "a cellIs rule states no @operator, or a formula-operand count its operator does not take "
         + "(FS-04 §5.1, Open 16); the rule is not applied";
 
-    /// <summary>FS-09 §3 detail for a computed operand (§5.1, FS-04 Scope's M4 row).</summary>
+    /// <summary>
+    /// FS-09 §3 detail for a computed operand this build cannot evaluate. It names the same cause as
+    /// <see cref="CfRuleCollection.ExpressionDetail"/> and for the same reason — §5.1 makes a
+    /// computed operand M1 and evaluated, and recalculation is not what it waits for, so a detail
+    /// citing M4 would contradict the section it cites.
+    /// </summary>
     internal const string ExpressionOperandDetail =
-        "a cellIs operand is a function, arithmetic, or a sheet-qualified reference, none of which "
-        + "FS-04 §5.1's operand grammar admits without recalculation (M4); the rule is not applied";
+        "a cellIs operand is a function, arithmetic, or a sheet-qualified reference, and no "
+        + "conditional-format expression evaluator is integrated in this build, so it was not "
+        + "evaluated (FS-04 §5.1); the rule is not applied";
 
     /// <summary>
     /// The first operand §5.1's grammar refuses, in document order, or <see langword="null"/>.
@@ -87,13 +93,21 @@ internal static class CfCellIs
     /// rule stating two refused operands is one refusal with one cause to quote.</para>
     /// <para><b>Every operand, not only the ones the operator reads.</b> §5.1 states the operand
     /// grammar over a <c>cellIs</c> rule's operands and does not scope it to the arity, so a
-    /// <c>&lt;formula&gt;</c> holding a function or a sheet-qualified reference is W2501's subject
+    /// <c>&lt;formula&gt;</c> holding a function or a sheet-qualified reference is a computed operand
     /// wherever it sits. That can only matter on a rule whose count already fails
     /// <see cref="IsApplicable"/> — a surplus operand is a refusal on its own terms (§5.1 reads "do
     /// not pair" symmetrically), so there is no shape in which a <c>&lt;formula&gt;</c> is ignored
     /// here and fatal there. What it decides is which of two true things the report says about a
-    /// doubly-broken rule, and §5.1 picks the computed operand: it is the more specific fact, the
-    /// actionable one, and the one M4's recalc front has to answer for.</para>
+    /// doubly-broken rule, and while both are still refusals this front picks the computed operand:
+    /// it is the more specific fact and the actionable one.</para>
+    /// <para><b>And that pick is the half §5.1 has already reversed.</b> The section now evaluates a
+    /// computed operand instead of refusing it, so once the front that hands one to an engine lands
+    /// there is only one refusal left — the arity — and §5.1 gives a doubly-broken rule to
+    /// <c>F-CF-cellis</c> with <see cref="ArityDetail"/>, settled from <c>@operator</c> and the child
+    /// count alone before any operand is read. That front moves this paragraph, the doubly-broken
+    /// assertions in <c>CfCellIsTests</c> and <c>CfEvaluatorRuleShapeTests</c>, and nothing else: a
+    /// rule broken only on the count, and one broken only on the operand, keep the entries they have
+    /// today.</para>
     /// </remarks>
     internal static CfOperand? RefusedOperand(CfRule rule)
     {

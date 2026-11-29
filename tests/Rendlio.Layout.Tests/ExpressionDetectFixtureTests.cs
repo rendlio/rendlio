@@ -5,7 +5,10 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <c>spec/fixtures/CF/expression-detect</c> — FS-04 §5's disposition of <c>expression</c>:
-/// "unsupported + W2502 at M1, still detected and reported with F-CF-expression".
+/// "M1, evaluated through the external engine per §5.11 — rendered against F-CF-expression when it
+/// ran, unsupported + W2502 once per rule when §5.11's preflight refused it". No evaluator is
+/// integrated in this build, so the preflight refuses on its first listed cause and this fixture
+/// asserts the second limb; the fixture's README states which change flips it.
 /// </summary>
 /// <remarks>
 /// Gate G1's second criterion is pass/fail on this fixture (URS §2: the report must "correctly flag

@@ -116,7 +116,10 @@ public sealed class CellIsOperatorsFixtureTests
     {
         // Gate G1's second criterion (URS §2: "correctly flag 100% of deliberately-unsupported
         // fixtures") for FS-04 Scope's row "cellIs operands outside §5.1's grammar: functions,
-        // arithmetic, or a sheet-qualified reference → Detect → unsupported".
+        // arithmetic, or a sheet-qualified reference → In — evaluated through the external engine
+        // (FS-11 §2.7); refused and reported per rule when the engine cannot evaluate one". No
+        // evaluator is integrated in this build, so the operand is refused rather than evaluated
+        // and the entry below is that refusal — see the fixture README for which change flips it.
         FeatureEntry entry = Run().Feature(Features.F_CF_CellisExpr, FeatureStatus.Unsupported);
 
         entry.Count.ShouldBe(1);

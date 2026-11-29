@@ -27,8 +27,20 @@ anything to say about.
 ## Ground truth
 
 FS-04 §5.1's operator list and comparison table, and FS-04 Scope's row *"cellIs operands outside
-§5.1's grammar: functions, arithmetic, or a sheet-qualified reference → Detect → unsupported"*.
+§5.1's grammar: functions, arithmetic, or a sheet-qualified reference → In — evaluated through the
+external engine (FS-11 §2.7); refused and reported per rule when the engine cannot evaluate one"*.
 Targeted assertions in `tests/Rendlio.Layout.Tests/CellIsOperatorsFixtureTests.cs`.
+
+No expression evaluator is integrated in this build, so `SUM(A1:A2)` in column D is **refused rather
+than evaluated**, and the refusal is what this fixture asserts below. Today that refusal is
+**W2501**, with the wording quoted under "Expectation at this milestone" — which is the one thing
+FS-04's amended Warning table now says W2501 is *not* for ("**Not** §5.1's operands: a computed one
+is evaluated, and a refused one is W2502's"). The build is a front behind the section, not in
+conflict with it. **The change that integrates the engine is the one that flips it:** `SUM(A1:A2)`
+is inside any formatting profile, so the operand stops being refused at all and column D's two rules
+both run; a rule the preflight *does* refuse moves to **W2502** with a `{reason}` naming the cause,
+per FS-04 §5.1's "when the engine refuses one" paragraph. Until then every line under "Expectation
+at this milestone" stays exactly as it is.
 
 **Gate G1's second criterion is pass/fail on column D** — URS §2 requires the compat report to
 "correctly flag 100% of deliberately-unsupported fixtures" — so the three halves of that claim are
