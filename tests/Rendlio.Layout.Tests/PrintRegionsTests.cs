@@ -490,6 +490,64 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
+    public void A_frame_outside_an_explicit_print_area_does_not_extend_it()
+    {
+        // §4.2's clauses derive a used range and §4.1 reaches them only when no print area is
+        // defined, so (e)'s rectangle must not touch a declared one: an explicit area is "not
+        // trimmed", and it is not grown either. Nothing else in the tree pairs a frame with a
+        // print area — before §14 landed, the seam's answer was empty on every sheet and the
+        // question could not be got wrong.
+        //
+        // Both arms, because the first alone would pass against a seam that was never wired: the
+        // control is the same sheet and the same frame with the name removed, where the frame does
+        // move the answer.
+        var frame = new AnchoredRange(Range("D10", "F20"));
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]);
+        DefinedName[] names =
+        [
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                "Sheet1!$A$1:$B$2",
+                [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "B2"))]),
+        ];
+
+        SheetPrintRegions declared = Run(sheet, LayoutReport.Builder(), names, frame);
+        declared.Source.ShouldBe(PrintRegionSource.PrintArea);
+        declared.Areas.ShouldBe([Range("A1", "B2")]);
+
+        SheetPrintRegions derived = Run(sheet, LayoutReport.Builder(), names: null, frame);
+        derived.Source.ShouldBe(PrintRegionSource.UsedRange);
+        derived.Areas.ShouldBe([Range("A1", "F20")]);
+    }
+
+    [Fact]
+    public void A_frame_does_not_reach_a_whole_axis_areas_intersection_with_the_used_range()
+    {
+        // §4.1's whole-axis rule meets the filled-in axis with FS-01 §3's used range — the
+        // rectangle the CELLS span, which SheetExtent's own remarks distinguish from §4.2's — and
+        // (e) contributes to the second only. A picture below the last row must not page out the
+        // rows between it and the cells on a sheet whose producer asked for four whole columns.
+        var frame = new AnchoredRange(Range("A50", "D60"));
+        Sheet sheet = Of([PlainRow(3, TestSheets.Text("B3", "x"))]);
+        DefinedName[] names =
+        [
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                "Sheet1!$A:$D",
+                [new NameArea("Sheet1", NameAreaKind.ColumnRange, Range("A1", "D1048576"))]),
+        ];
+
+        Run(sheet, LayoutReport.Builder(), names, frame).Areas.ShouldBe([Range("A3", "D3")]);
+
+        // The control, for the reason the test above gives: the same frame with no area reaches
+        // row 60, so the line above is about where the rectangle is allowed and not about a seam
+        // that answers nothing.
+        Run(sheet, LayoutReport.Builder(), names: null, frame).Areas.ShouldBe([Range("A3", "D60")]);
+    }
+
+    [Fact]
     public void A_gradient_fill_makes_its_cell_significant_and_a_stopless_one_does_not()
     {
         // FS-03 OPEN-20's implemented reading: §4.2(b) is stated over patternType and a
@@ -1010,8 +1068,15 @@ public sealed class PrintRegionsTests
     private static SheetPrintRegions Run(
         Sheet sheet,
         ReportBuilder report,
-        IReadOnlyList<DefinedName>? names = null) =>
-        PrintRegions.For(sheet, names ?? [], Table, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, report);
+        IReadOnlyList<DefinedName>? names = null,
+        IDrawingFacets? drawings = null) =>
+        PrintRegions.For(
+            sheet,
+            names ?? [],
+            Table,
+            NoConditionalFormatFacets.Instance,
+            drawings ?? NoDrawingFacets.Instance,
+            report);
 
     /// <summary>A conditional-formatting seam that paints one fixed rectangle.</summary>
     private sealed class PaintedRange(CellRange painted) : IConditionalFormatFacets
@@ -1020,6 +1085,16 @@ public sealed class PrintRegionsTests
         {
             ArgumentNullException.ThrowIfNull(sheet);
             return painted;
+        }
+    }
+
+    /// <summary>A §4.2(e) seam that anchors one fixed rectangle.</summary>
+    private sealed class AnchoredRange(CellRange anchored) : IDrawingFacets
+    {
+        public CellRange? AnchorBounds(Sheet sheet)
+        {
+            ArgumentNullException.ThrowIfNull(sheet);
+            return anchored;
         }
     }
 }
