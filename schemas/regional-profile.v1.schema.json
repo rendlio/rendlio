@@ -73,7 +73,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 8,
-      "description": "The machine's date separator. Recorded; composes no id today - ids 15-17 move with the regional lever but the function from settings to separator is unmeasured (FS-02 OPEN-38)."
+      "description": "The machine's date separator. Recorded; composes no id today - ids 15-17 move with the regional lever but the function from settings to separator is unmeasured (FS-02 OPEN-27)."
     },
     "timeSeparator": {
       "type": "string",

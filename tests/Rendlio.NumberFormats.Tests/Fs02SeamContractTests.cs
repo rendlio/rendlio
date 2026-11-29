@@ -53,6 +53,19 @@ public sealed class Fs02SeamContractTests
     /// <summary>The fixture README OPEN-6's task names alongside the suite.</summary>
     private const string TextAtReadme = "spec/fixtures/NUM/text-at/README.md";
 
+    /// <summary>
+    /// The trees outside <c>docs/FS</c> that cite FS-02's Open-decisions register by name. Roots
+    /// rather than file names, so a preset, a schema or a NUM fixture added later is swept without
+    /// this list being edited — <c>schemas/</c> is here because a renumber once missed it and
+    /// nothing in the tree noticed.
+    /// </summary>
+    private static readonly string[] QualifiedCitationRoots =
+    [
+        "schemas",
+        "spec/regional-profiles",
+        "spec/fixtures/NUM",
+    ];
+
     /// <summary>The sentence FS-12 §5 rests its no-override ruling on.</summary>
     private const string OverrideUniversal = "Every override in the rows above decides";
 
@@ -122,6 +135,16 @@ public sealed class Fs02SeamContractTests
     /// <summary>An <c>OPEN-n</c> citation, wherever a source file or a fixture README makes one.</summary>
     private static readonly Regex OpenCitation = new(
         @"OPEN-(?<number>[0-9]+)",
+        RegexOptions.None);
+
+    /// <summary>
+    /// A citation that names FS-02's register and then a row of it — the only form whose number
+    /// this module's table is the oracle for. Bold and <c>&lt;b&gt;</c> are admitted because the
+    /// citing files are Markdown, JSON and doc comments, and the gap is <c>\s+</c> so a citation
+    /// broken over two prose lines is still read.
+    /// </summary>
+    private static readonly Regex QualifiedOpenCitation = new(
+        @"FS-02\s+(?:\*\*|<b>)?OPEN-(?<number>[0-9]+)",
         RegexOptions.None);
 
     /// <summary>
@@ -1190,6 +1213,65 @@ public sealed class Fs02SeamContractTests
                         $"{suite} cites OPEN-{number}, which FS-02 pins to {owner}");
                 }
             }
+        }
+    }
+
+    [Fact]
+    public void Every_qualified_citation_outside_the_FS_tree_names_a_row_the_register_has()
+    {
+        // The other half of the renumber hazard the test above is written against, and the half
+        // that has actually shipped. That one asks whether a citation reaches the *right* row among
+        // FS-02's own; this asks whether it reaches one at all. `regional-profile.v1.schema.json`
+        // kept a drafting id — `OPEN-38` — through a renumber whose sed covered `src tests spec`
+        // and not `schemas`, and an OPEN number is not repo-wide unique: FS-01 and FS-03 both have
+        // a live OPEN-38, so it resolved to an unrelated row rather than dangling, which is the
+        // worse failure. That file is published under an `$id` a user is sent to.
+        //
+        // Only *qualified* citations are read — `FS-02` and then the number. An unqualified
+        // `OPEN-n` in a file this module owns can still mean another register's row
+        // (`BuiltInFormatCodes` cites FS-01 OPEN-37 that way), so the qualifier is what makes
+        // FS-02's table the right oracle for the number that follows it.
+        HashSet<string> register =
+        [
+            .. RepoPaths.Lines(Fs02)
+                .Select(static line => OpenLine.Match(line))
+                .Where(static row => row.Success)
+                .Select(static row => row.Groups["number"].Value),
+        ];
+
+        // Read before anything is compared against it: an empty or over-permissive register admits
+        // every citation, which is the one way this sweep could pass while blind. Contiguity is the
+        // durable form of that guard — asserting that `38` is *absent* would state a fact about
+        // FS-02's future and red the day the register legitimately reaches a 38th row.
+        register.Count.ShouldBeGreaterThan(20);
+        register.ShouldContain("27");
+        register
+            .Select(static number => int.Parse(number, CultureInfo.InvariantCulture))
+            .Max()
+            .ShouldBe(register.Count);
+
+        foreach (string root in QualifiedCitationRoots)
+        {
+            int cited = 0;
+            foreach (string document in RepoPaths.Documents(root))
+            {
+                foreach (Match citation in QualifiedOpenCitation.Matches(RepoPaths.Text(document)))
+                {
+                    cited++;
+                    string number = citation.Groups["number"].Value;
+                    register.ShouldContain(
+                        number,
+                        $"{document} cites FS-02 OPEN-{number}, which FS-02's Open-decisions "
+                            + "table has no row for");
+                }
+            }
+
+            // Per root rather than over the total: a root that moves or is renamed would otherwise
+            // leave this sweeping nothing while the other two keep it green.
+            cited.ShouldBeGreaterThan(
+                0,
+                $"{root} makes no qualified FS-02 OPEN citation — either the root moved or the "
+                    + "citation form changed, and this sweep is passing over nothing");
         }
     }
 

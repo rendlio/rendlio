@@ -43,6 +43,23 @@ internal static class RepoPaths
     internal static string Relative(string absolute) =>
         Path.GetRelativePath(Root, absolute).Replace(Path.DirectorySeparatorChar, '/');
 
+    /// <summary>
+    /// Every <c>*.md</c> and <c>*.json</c> under a repo-relative directory, repo-relative and
+    /// ordinal-sorted, or empty when the directory does not exist. The prose and data files an
+    /// FS citation can be written into, as distinct from <see cref="Sources"/>' code.
+    /// </summary>
+    internal static IEnumerable<string> Documents(string relativeDirectory)
+    {
+        string directory = File(relativeDirectory);
+        return Directory.Exists(directory)
+            ? Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                .Where(static path => path.EndsWith(".md", StringComparison.Ordinal)
+                    || path.EndsWith(".json", StringComparison.Ordinal))
+                .Select(Relative)
+                .Order(StringComparer.Ordinal)
+            : [];
+    }
+
     /// <summary>Every <c>*.cs</c> under a repo-relative directory, or empty when it has none.</summary>
     internal static IEnumerable<string> Sources(string relativeDirectory)
     {
