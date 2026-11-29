@@ -72,7 +72,8 @@ public sealed class SecFixtureTests
     /// <remarks>
     /// One entry, FS-12 OPEN-15: <c>SEC/total-bomb</c> needs more than 2 GB moved through one run
     /// to reach the run-wide cap, and at M1 the graph only inflates the workbook, its worksheets,
-    /// the shared strings, the styles and the theme. The other three bombs were on this list
+    /// the shared strings, the styles, the theme and — since FS-03 §14 landed — the drawings. Its
+    /// seventeen bomb parts are media, which stay <c>Recorded</c>. The other three bombs were on this list
     /// until RE-194 declared their shared-string part; keeping the list explicit rather than
     /// deriving it from a run is what makes adding to it a deliberate act.
     /// </remarks>

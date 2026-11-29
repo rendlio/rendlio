@@ -552,9 +552,14 @@ internal static class WorkbookProbeMapping
     /// That residual is <c>OPEN-27</c>'s, not this method's: the seam is handed one extent and the
     /// pages are indexed into it, so requiring the used range instead would leave such a print area
     /// unplaceable and refuse the sheet outright.</para>
-    /// <para>A chart frame gets the opposite treatment because there is no engine behaviour of any
-    /// shape to mirror — nothing under <c>src/</c> reads a drawing anchor at all — so on a sheet
-    /// that <em>printed</em>, an anchor outside the metrics stays a refusal rather than a guess.
+    /// <para>A chart frame gets the opposite treatment, and since RE-1147 the reason for it is
+    /// narrower than it was. The engine <em>does</em> read drawing anchors now —
+    /// <c>Rendlio.Ooxml.DrawingReader</c> takes them into <c>Sheet.Drawings</c> and FS-03 §14's
+    /// <c>AnchorGeometry</c> resolves each to a rectangle — but all it does with one is extend a
+    /// used range: §12's layer 7 is still empty and no op the engine emits names a frame. So there
+    /// is still no engine behaviour of a frame's <em>position on a page</em> to mirror, and on a
+    /// sheet that <em>printed</em>, an anchor outside the metrics stays a refusal rather than a
+    /// guess.
     /// <strong>On a sheet that printed no page it does not</strong>, and that is not a clip either:
     /// such a sheet's grid is empty, so every anchor on it is past the metrics, and there is no page
     /// for the frame to be missing from. <c>WorkbookProbeSource.Collect</c>'s chart arm is where that
@@ -950,12 +955,15 @@ internal sealed class WorkbookProbeSource : IRegionSource
                         // for. No region and no diagnostic, exactly as the CF arm below answers a
                         // range beginning past the grid: this is a measurement about the document.
                         //
-                        // Ordinary input, not a hostile shape: FS-03 §4.2 clause (e) — a drawing
-                        // anchor makes a cell significant — is (M1S) and `PrintRegions` implements
-                        // it as a documented no-op, so a worksheet whose only content is an
-                        // embedded chart has no significant cell, emits zero pages and W3021,
-                        // while the workbook half still finds its frame through the drawing
-                        // relationship.
+                        // Ordinary input, not a hostile shape — though since RE-1147 not for the
+                        // reason this comment used to give. FS-03 §4.2 clause (e) is implemented:
+                        // a drawing anchor's rectangle joins the used range, so a worksheet whose
+                        // only content is an embedded chart now DOES have a significant cell and
+                        // does paginate. What still reaches this arm is a sheet the document
+                        // printed no page of for one of §4.3's own reasons — FS-10's `--sheets`
+                        // excluded it, or it is hidden, or nothing on it is significant — while
+                        // the workbook half still finds its frame through the drawing
+                        // relationship, because that half reads the package and not the pages.
                         //
                         // OPEN-27 is unnarrowed by this. A frame the metrics of a sheet that DID
                         // print do not reach is still refused below, because there a page exists

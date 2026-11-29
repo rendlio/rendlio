@@ -216,8 +216,10 @@ public sealed class WorkbookProbeTests
     [Fact]
     public void A_chart_frame_past_the_metrics_is_still_refused_and_not_clipped()
     {
-        // The asymmetry OPEN-27 turns on: nothing under src/ reads a drawing anchor, so there is no
-        // engine behaviour to mirror and a clipped frame would be a guess about where a chart is.
+        // The asymmetry OPEN-27 turns on. Since RE-1147 the engine reads drawing anchors, but all
+        // it does with one is extend a used range — nothing draws a frame and no op names one — so
+        // there is still no engine behaviour of a frame's position to mirror, and a clipped frame
+        // would still be a guess about where on the page a chart is.
         // A CF range beside it on the same sheet does not rescue the run.
         //
         // Column 10 and row 14, not 9 and 13: an anchor may legitimately sit on the TRAILING edge
@@ -660,10 +662,13 @@ public sealed class WorkbookProbeTests
         // the other sheet's regions too, this source being never partially available, under a
         // diagnostic that sends the reader to the grid instead of to a sheet nobody printed.
         //
-        // Not a contrived shape: FS-03 §4.2 clause (e) — "(M1S) a drawing anchor rectangle (FS-05)
-        // intersects it" — is a documented no-op in `PrintRegions`, so a worksheet whose only
-        // content is an embedded chart has no significant cell and emits zero pages (W3021) while
-        // the workbook half still reads its frame off the drawing relationship.
+        // Not a contrived shape, though RE-1147 changed which shape it is. FS-03 §4.2 clause (e) —
+        // "(M1S) a drawing anchor rectangle (FS-05) intersects it" — is implemented now, over
+        // `Sheet.Drawings`, so a worksheet whose only content is an embedded chart HAS a
+        // significant cell and does paginate. A sheet
+        // with no pages is one §4.3 gave none: FS-10's `--sheets` excluded it, or it is hidden, or
+        // nothing on it is significant. The workbook half still reads its frame off the drawing
+        // relationship in every one of those cases, because it reads the package and not the pages.
         RegionSourceOutcome outcome = new WorkbookProbeSource(
             new StubReader(new WorkbookProbeSet(
                 [new ChartFrame("Chartless", new AnchorCell(3, 0.0, 4, 0.0), new AnchorCell(5, 0.0, 6, 0.0), null, null)],

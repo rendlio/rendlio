@@ -320,8 +320,10 @@ public sealed class LayoutProbeGeometryTests
         // the grids from the pages — so every drawing anchor on it is past the metrics. A chart arm
         // that refused over one would discard every region in the workbook, because the source is
         // never partially available, under a diagnostic naming the grid instead of the sheet nobody
-        // printed. FS-03 §4.2 clause (e) is a documented no-op in PrintRegions, so a worksheet whose
-        // only content is a chart is exactly this shape.
+        // printed. Since RE-1147 FS-03 §4.2 clause (e) is implemented, so a chart-only worksheet is
+        // no longer this shape — its frame's rectangle joins the used range and the sheet
+        // paginates. The shape this arm takes is the one `Unprinted` below builds and FS-10 §2
+        // makes ordinary: a `--sheets` selection naming no sheet this workbook has.
         (WorkbookModel model, StyleTable styles) = Read(CfWorkbook);
 
         // Anchored far past any grid this workbook can produce, so nothing places it either way and
@@ -664,8 +666,9 @@ public sealed class LayoutProbeGeometryTests
     /// <remarks>
     /// <see cref="Options"/> with a <c>sheets</c> filter naming a sheet the workbook does not have.
     /// FS-03 §4.2's own route to the same state — a sheet with no significant cell — needs a fixture
-    /// this tree does not hold (clause (e), the drawing anchor, is the case that reaches it and is a
-    /// documented no-op), and the two arrive at the same empty page list.
+    /// this tree does not hold, and RE-1147 moved it further away rather than nearer: clause (e) is
+    /// implemented, so a sheet carrying a drawing anchor is now one that <em>does</em> paginate.
+    /// Both routes arrive at the same empty page list, which is all this helper needs.
     /// </remarks>
     private static LayoutProbeGeometry Unprinted(WorkbookModel model, StyleTable styles) => new(
         model,
