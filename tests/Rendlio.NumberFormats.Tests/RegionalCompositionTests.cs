@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 
 namespace Rendlio.NumberFormats.Tests;
@@ -184,8 +185,13 @@ public sealed class RegionalCompositionTests
     /// A field §16.4's measurement does not translate is refused, not approximated.
     /// </summary>
     /// <remarks>
-    /// The messages name the field, because the host turns the exception into FS-10 §4's usage
-    /// error and a user who cannot tell which of five patterns was rejected cannot fix it.
+    /// <para>The messages name the field, because the host turns the exception into FS-10 §4's
+    /// usage error and a user who cannot tell which of five patterns was rejected cannot fix it.
+    /// </para>
+    /// <para>The last four rows are the minute and second widths. §6 read <c>mm</c> and <c>ss</c>
+    /// in all four passes and nothing else, so a one-character field — or none at all — is as
+    /// unmeasured as a three-character hour, and composing <c>mm</c> over it would put a width in
+    /// the output that no machine stated.</para>
     /// </remarks>
     [Theory]
     [InlineData("ggyy/MM/dd", "HH:mm", "HH:mm:ss", "$", "ShortDate")]
@@ -194,6 +200,10 @@ public sealed class RegionalCompositionTests
     [InlineData("M/d/yyyy", "mm only", "HH:mm:ss", "$", "ShortTime")]
     [InlineData("M/d/yyyy", "HH:mm", "hhh:mm:ss", "$", "LongTime")]
     [InlineData("M/d/yyyy", "HH:mm", "HH:mm:ss", "a\"b", "CurrencySymbol")]
+    [InlineData("M/d/yyyy", "H.m", "HH:mm:ss", "$", "ShortTime")]
+    [InlineData("M/d/yyyy", "HH", "HH:mm:ss", "$", "ShortTime")]
+    [InlineData("M/d/yyyy", "HH:mm", "HH:mm:s", "$", "LongTime")]
+    [InlineData("M/d/yyyy", "HH:mm", "HH:mm", "$", "LongTime")]
     public void A_pattern_the_measurement_does_not_translate_is_refused_naming_the_field(
         string shortDate,
         string shortTime,
@@ -232,13 +242,44 @@ public sealed class RegionalCompositionTests
     /// <see cref="BuiltInFormatCodes.Resolve"/> with no composition is what it was before §16.4 —
     /// the claim FS-02 §16.4 and FS-10 §2 both make, that a run without the option is unchanged.
     /// </summary>
+    /// <remarks>
+    /// Asserted against §16's table rather than against a second call of the same method: a
+    /// no-profile arm compared with itself is green under any implementation of it, including the
+    /// one arm this file exists to keep honest. <c>Pinned</c> is anchored to §16's printed codes by
+    /// <c>BuiltInFormatCodesTests.Every_code_section_16_prints_is_transcribed_verbatim</c>, so the
+    /// expected side here is the section, one indirection away.
+    /// </remarks>
     [Fact]
     public void Resolution_without_a_composition_is_section_16_s_pinned_table()
     {
         foreach (int id in Enumerable.Range(0, 59))
         {
+            EffectiveNumberFormat expected = BuiltInFormatCodes.Pinned.TryGetValue(id, out string? pinned)
+                ? new EffectiveNumberFormat(
+                    id,
+                    pinned,
+                    NumberFormatOrigin.BuiltIn,
+                    BuiltInFormatCodes.MachineComposedIds.Contains(id))
+                : new EffectiveNumberFormat(
+                    id,
+                    BuiltInFormatCodes.Pinned[BuiltInFormatCodes.ReservedAliases[id]],
+                    NumberFormatOrigin.Approximated,
+                    BuiltInFormatCodes.MachineComposedIds.Contains(BuiltInFormatCodes.ReservedAliases[id]));
+
             BuiltInFormatCodes.Resolve(customFormats: null, id, composed: null)
-                .ShouldBe(BuiltInFormatCodes.Resolve(customFormats: null, id));
+                .ShouldBe(expected, Invariant(id));
+            BuiltInFormatCodes.Resolve(customFormats: null, id, composed: null)
+                .ComposedFrom.ShouldBeNull(Invariant(id));
+        }
+
+        // Non-vacuity: the left-hand side above is sensitive to the third argument. Every id §16.4
+        // composes answers differently under one, so a `Resolve` that ignored the composition —
+        // or a sweep that had quietly stopped reading it — cannot satisfy both this and the file.
+        RegionalComposition composed = BuiltInFormatCodes.Compose(ProbePassTwo);
+        foreach (int id in composed.Codes.Keys)
+        {
+            BuiltInFormatCodes.Resolve(customFormats: null, id, composed)
+                .ShouldNotBe(BuiltInFormatCodes.Resolve(customFormats: null, id, composed: null), Invariant(id));
         }
     }
 
@@ -306,4 +347,6 @@ public sealed class RegionalCompositionTests
             Am: "AM",
             Pm: "PM",
             FirstDayOfWeek: 0);
+
+    private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

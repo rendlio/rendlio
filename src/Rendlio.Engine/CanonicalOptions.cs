@@ -286,8 +286,8 @@ public static class CanonicalOptions
     /// render differently. Echoing only the name would give both the same FS-07 §8.2 document ID,
     /// which is the failure the <c>--title</c> and <c>--pages</c> rows of §7.1 are each written to
     /// avoid. The name is kept beside it so a reader of a report can still see which profile ran.</para>
-    /// <para>Sixteen characters rather than all sixty-four: the value is an identity over a
-    /// seventeen-field record, not a security claim, and a report line a human reads is worth
+    /// <para>Sixteen characters rather than all sixty-four: the value is an identity over an
+    /// eighteen-field record, not a security claim, and a report line a human reads is worth
     /// keeping legible. Halving a SHA-256 is the standard way to do that and 64 bits is far past
     /// what this key can collide in.</para>
     /// <para>Over the profile's canonical form, built and serialized by <b>this</b> type — one
