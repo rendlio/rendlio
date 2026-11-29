@@ -31,9 +31,9 @@ namespace Rendlio.Text.Tests;
 /// chooses its face by a key it wrote itself — "bundled Carlito Regular" — so no style matching
 /// runs there and §14 is not reached, which is why
 /// <see cref="A_request_only_step_6_answers_synthesises_nothing_and_is_reported_as_a_substitution"/>
-/// and the <c>ResolveScriptFallback</c> facts below it exist: the flags are carried from the
-/// decision that reports them, and those are the paths where a derived flag would have fired with
-/// nothing reported. Step 5b is on the other side of that line —
+/// and the <c>ResolveScriptFallback</c> facts below it exist: the flag and the report come out of
+/// one value that travelled from the step which chose the face, and those are the paths where a
+/// derived flag would have fired with nothing reported. Step 5b is on the other side of that line —
 /// <see cref="A_request_no_source_carries_is_answered_by_step_5b_at_the_style_it_asked_for"/> —
 /// because it asks its class family for the requested style the way every family-matching step does.
 /// </para>

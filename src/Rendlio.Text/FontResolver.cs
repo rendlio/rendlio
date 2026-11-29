@@ -902,14 +902,17 @@ public sealed class FontResolver
     /// and this is the step where none was.
     /// </para>
     /// <para>
-    /// <b>A workbook no longer arrives here, and that is step 5b's doing.</b> Every request the
-    /// four scanned steps decline is answered by the family-class fallback, which does ask its
+    /// <b>No workbook reaches this method any more, and that is step 5b's doing.</b> Every request
+    /// the four scanned steps decline is answered by the family-class fallback, which does ask its
     /// target family for the requested style — so the bold cell this step used to draw upright now
-    /// takes Carlito Bold through 5b's sans class. What still ends here is FS-06 §6.4's chain, whose
-    /// step-6 tail is reached when no bundled face covers a range, and a build whose bundled set has
-    /// lost 5b's target family. Whether THAT tail should honour the requested style inside Carlito
-    /// is a change to FS-06 §1's definition of this step and to every last-resort golden in the
-    /// tree, so it is not decided here; FS-06 §14.3 records it and RE-1194 carries it.
+    /// takes Carlito Bold through 5b's sans class, and <see cref="ResolveUncached"/> calls this
+    /// method only when 5b's own target family is missing from the bundled set, which is a broken
+    /// build rather than a workbook. FS-06 §1 step 6 itself is still reached, by §6.4's chain over
+    /// a range no bundled face covers — the same rule, written inline in
+    /// <see cref="ResolveScriptFallback"/> because that chain decides <c>fonts.missing[]</c> for
+    /// itself. Whether THAT tail should honour the requested style inside Carlito is a change to
+    /// FS-06 §1's definition of this step and to every last-resort golden in the tree, so it is not
+    /// decided here; FS-06 §14.3 records it and RE-1194 carries it.
     /// </para>
     /// </remarks>
     /// <param name="key">The request nothing else answered.</param>
