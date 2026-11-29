@@ -148,6 +148,19 @@ public sealed class Fs02SeamContractTests
         RegexOptions.None);
 
     /// <summary>
+    /// A row of the register as a <i>citable</i> row, which is <see cref="OpenLine"/>'s set plus
+    /// the rows that have been struck. The convention on resolving a row is to keep its number in
+    /// the table and strike it — <c>| ~~OPEN-13~~ **RESOLVED** (RE-392) |</c> in FS-06 — and four
+    /// modules carry such rows today: FS-06 (13, 18), FS-08 (1, 3) and FS-10 (8) in this
+    /// <c>OPEN-n</c> form, and FS-04 in the bare-numeric form its own register uses. A citation of
+    /// a struck row is correct, so a register read without them would call it dead; FS-02 has none
+    /// yet, which is exactly why this has to be written before it does.
+    /// </summary>
+    private static readonly Regex CitableOpenRow = new(
+        @"^\|\s*~{0,2}OPEN-(?<number>[0-9]+)~{0,2}[\s|]",
+        RegexOptions.None);
+
+    /// <summary>
     /// An Open-decisions row identified by its number alone, for the reads that need the row's whole
     /// line. <see cref="OpenRow"/> splits the row into cells and cannot be used where the text may
     /// contain a pipe of its own — OPEN-22's <c>|v|</c> is one.
@@ -1234,7 +1247,7 @@ public sealed class Fs02SeamContractTests
         HashSet<string> register =
         [
             .. RepoPaths.Lines(Fs02)
-                .Select(static line => OpenLine.Match(line))
+                .Select(static line => CitableOpenRow.Match(line))
                 .Where(static row => row.Success)
                 .Select(static row => row.Groups["number"].Value),
         ];
