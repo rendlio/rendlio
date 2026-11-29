@@ -119,6 +119,13 @@ internal static class RegionalComposer
     /// <c>dd/MM/yyyy</c> → <c>dd/mm/yyyy</c> and <c>yyyy.MM.dd</c> → <c>yyyy.mm.dd</c>.
     /// A field this method has no measured translation for is <b>refused</b> rather than dropped or
     /// guessed at — the caller turns that into a usage error naming the character.
+    /// <para><b>Why the year width is checked and the day and month widths are not.</b> A year run
+    /// is refused outside <c>yy</c>/<c>yyyy</c> because §10 has those two and nothing else to
+    /// translate a <c>yyy</c> into. Day and month runs need no such gate: §4's grammar table
+    /// already defines every width including the over-long ones — "runs ≥5 behave as
+    /// <c>dddd</c>", "runs ≥6 behave as <c>mmmm</c>" — so a run this copies through is a run the
+    /// compiler has a normative answer for, and refusing it would refuse a pattern §4 can render.
+    /// Verbatim is the rule; the gate exists only where verbatim has no target.</para>
     /// </remarks>
     private static string DateCode(string pattern, string field)
     {
@@ -229,6 +236,14 @@ internal static class RegionalComposer
     /// hypothesis a profile can express and a fixed colon is the one it cannot; FS-02
     /// <b>OPEN-27</b> carries the discovery task that separates them, and every preset in the tree
     /// carries <c>:</c> anyway, so no shipped preset turns on the answer.</para>
+    /// <para><b>The minute and second widths are checked, not assumed.</b> All four readings used
+    /// <c>mm</c> and <c>ss</c>, so 2 is the only width §6 measured for either — and emitting
+    /// <c>mm</c> for a pattern that said <c>m</c> would be composing a machine's time from a width
+    /// that machine did not state. An absent or differently-wide field is refused exactly as an
+    /// unmeasured hour width is, which is the same answer §16.4 gives everywhere it has no
+    /// measurement: a usage error naming the field, not a guess. Every shipped preset and every
+    /// <c>windows-default:</c> pattern in the tree is <c>mm</c>/<c>ss</c>, so nothing shipped
+    /// reaches these arms.</para>
     /// </remarks>
     private static string TimeCode(string pattern, RegionalProfile profile, bool seconds, string field)
     {
@@ -244,6 +259,15 @@ internal static class RegionalComposer
             throw Refused(field, pattern, $"an hour field of {run} characters; §6 measured 1 and 2");
         }
 
+        // Every field is checked before any of the code is built, so a refusal cannot depend on how
+        // far the builder happened to get, and the composed half below stays the straight-line
+        // statement of the rule that it was.
+        int minute = MeasuredTwo(pattern, hour + run, 'm', "minute", field);
+        if (seconds)
+        {
+            MeasuredTwo(pattern, minute, 's', "second", field);
+        }
+
         var code = new StringBuilder();
         code.Append('h', run).Append(profile.TimeSeparator).Append("mm");
         if (seconds)
@@ -252,6 +276,33 @@ internal static class RegionalComposer
         }
 
         return code.ToString();
+    }
+
+    /// <summary>
+    /// Checks that the next <paramref name="letter"/> field after <paramref name="from"/> is the
+    /// two-character one §6 measured, and returns the index just past it.
+    /// </summary>
+    /// <param name="pattern">The profile's time pattern.</param>
+    /// <param name="from">Where to start looking — just past the field already consumed.</param>
+    /// <param name="letter">The field character: <c>m</c> for minutes, <c>s</c> for seconds.</param>
+    /// <param name="name">The field's name, for the refusal message.</param>
+    /// <param name="field">The <see cref="RegionalProfile"/> field being translated.</param>
+    /// <returns>The index just past the run, so the next field is searched for after it.</returns>
+    private static int MeasuredTwo(string pattern, int from, char letter, string name, string field)
+    {
+        int at = pattern.IndexOf(letter, from);
+        if (at < 0)
+        {
+            throw Refused(field, pattern, $"no {name} field");
+        }
+
+        int run = Run(pattern, at);
+        if (run != 2)
+        {
+            throw Refused(field, pattern, $"a {name} field of {run} character(s); §6 measured 2");
+        }
+
+        return at + run;
     }
 
     private static int Run(string pattern, int start)

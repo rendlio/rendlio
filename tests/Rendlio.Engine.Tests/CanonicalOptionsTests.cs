@@ -389,15 +389,6 @@ public sealed class CanonicalOptionsTests
     };
 
     /// <summary>
-    /// Every movable row of the form, as the single change that moves it: the key the row must
-    /// reach, and a run that is the defaults with that one row moved and nothing else.
-    /// </summary>
-    /// <remarks>
-    /// The values are <see cref="Distinct"/>'s and <see cref="Capped"/>'s, one at a time. A row
-    /// added to §7.1 is a row added here, or
-    /// <see cref="Every_option_row_reaches_its_own_key_and_no_other"/>'s coverage check reddens.
-    /// </remarks>
-    /// <summary>
     /// One machine, for the <c>regionalProfile</c> row — FS-02 §16.4's input, carried as a value.
     /// </summary>
     private static RegionalProfile SwissMachine { get; } = new(
@@ -420,6 +411,15 @@ public sealed class CanonicalOptionsTests
         Pm: "PM",
         FirstDayOfWeek: 1);
 
+    /// <summary>
+    /// Every movable row of the form, as the single change that moves it: the key the row must
+    /// reach, and a run that is the defaults with that one row moved and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// The values are <see cref="Distinct"/>'s and <see cref="Capped"/>'s, one at a time. A row
+    /// added to §7.1 is a row added here, or
+    /// <see cref="Every_option_row_reaches_its_own_key_and_no_other"/>'s coverage check reddens.
+    /// </remarks>
     private static IEnumerable<(string Key, ConvertOptions Options, ResourceLimits Limits)> MovedRows()
     {
         ResourceLimits defaults = ResourceLimits.Defaults;

@@ -93,6 +93,12 @@ public sealed class RegionalProfileCommandTests : IDisposable
     /// The echo carries the profile's canonical id — its name and a digest of its content
     /// (FS-10 §7.1).
     /// </summary>
+    /// <remarks>
+    /// The second half is the claim the digest exists for, and it needs two <b>files</b> to make:
+    /// two presets differ in their names too, so an id built from the name alone would separate
+    /// them and the assertion would pass on a constant digest. Same name, different content ⇒
+    /// different id is what justifies §7.1 letting the profile into the FS-07 §8.2 document ID.
+    /// </remarks>
     [Fact]
     public void The_echo_carries_the_profiles_name_and_a_digest_of_its_content()
     {
@@ -105,12 +111,44 @@ public sealed class RegionalProfileCommandTests : IDisposable
         echoed.Length.ShouldBe(OperatorProfile.Length + 1 + 16);
         echoed[(OperatorProfile.Length + 1)..].ShouldAllBe(static c => char.IsAsciiHexDigitLower(c));
 
-        // Two presets that differ only in their short date must not share an id — which is the
-        // whole reason the digest is there rather than just the name.
-        Read("echo.json").GetProperty("options").GetProperty("regionalProfile").GetString()
-            .ShouldNotBe(Convert("other.json", "--regional-profile", "en-US") is var _
-                ? Read("other.json").GetProperty("options").GetProperty("regionalProfile").GetString()
-                : null);
+        // One name, two short dates: the pair that would render differently and, without the
+        // digest, report the same id and take the same document ID.
+        string first = EchoedIdOfFile("shared-name-a", shortDate: "dd.MM.yyyy");
+        string second = EchoedIdOfFile("shared-name-b", shortDate: "M-d-yy");
+
+        first.ShouldStartWith("customer@");
+        second.ShouldStartWith("customer@");
+        first.ShouldNotBe(second);
+    }
+
+    /// <summary>
+    /// Writes a profile file that differs from its siblings in <paramref name="shortDate"/> and
+    /// nothing else — the <c>name</c> is deliberately shared — and returns the id its run echoed.
+    /// </summary>
+    /// <param name="stem">The scratch file names to use, unique per call and outside the digest.</param>
+    /// <param name="shortDate">The one field that moves.</param>
+    /// <returns>The run's <c>options.regionalProfile</c>.</returns>
+    private string EchoedIdOfFile(string stem, string shortDate)
+    {
+        string path = Path.Combine(_scratch, stem + ".profile.json");
+        File.WriteAllText(
+            path,
+            $$"""
+            {
+              "name": "customer", "culture": "de-CH", "lcid": 2055,
+              "shortDate": "{{shortDate}}", "longDate": "dddd, d. MMMM yyyy",
+              "shortTime": "HH:mm", "longTime": "HH:mm:ss",
+              "dateSeparator": ".", "timeSeparator": ":", "listSeparator": ";",
+              "decimalSeparator": ".", "groupSeparator": "'", "currencySymbol": "CHF",
+              "currencyPositivePattern": 2, "currencyNegativePattern": 2,
+              "am": "AM", "pm": "PM", "firstDayOfWeek": 1
+            }
+            """);
+
+        Convert(stem + ".json", "--regional-profile", path);
+
+        return Read(stem + ".json").GetProperty("options")
+            .GetProperty("regionalProfile").GetString()!;
     }
 
     /// <summary>
