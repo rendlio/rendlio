@@ -439,8 +439,9 @@ internal static class TextFixtures
     /// The same family deliberately. A control cell that asked for a different family would prove
     /// only that a different request behaves differently; asking for the same one proves FS-06
     /// §10's detection keys on the SCRIPT of the run. Its glyphs come from the bundled Carlito
-    /// either way — by §1 step 6 when there is no directory, by a §6.4 hop out of the CJK face when
-    /// there is — and it reports no <c>F-TXT-cjk</c> entry and no W5006 in either variant.
+    /// either way — by §1 step 5b's sans class when there is no directory, by a §6.4 hop out of the
+    /// CJK face when there is — and it reports no <c>F-TXT-cjk</c> entry and no W5006 in either
+    /// variant.
     /// </remarks>
     internal const string AsciiControlText = "ASCII";
 

@@ -512,15 +512,16 @@ public sealed class FontResolver
 
                 // The chain asks each bundled family for the requested STYLE, so a family that
                 // matched but lacks the face is FS-06 §1's style downgrade and §14 runs over it,
-                // reported against the chosen family's name. Unreachable while §2's eight faces
-                // cover all four styles of both bundled families — carried on `candidate` rather
-                // than written down as None here, so that a third bundled family with fewer faces
-                // is synthesised and reported without a second rule being written in this method.
+                // reported against the chosen family's name. ADR-018 made that reachable: Selawik
+                // ships an upright weight pair and no italic, so an italic range this family DOES
+                // cover is drawn sheared and says so. A family the `continue` above walks past says
+                // nothing at all, because `Select` only carries the downgrade and `Create` — which
+                // a discarded candidate never reaches — is what reports it.
                 return FallbackTo(requested, candidate, family, FontSource.ScriptFallback, location, missing);
             }
 
             // Step 6, as in `LastResort`: the key names Carlito Regular, so this is an exact match,
-            // `Select` reports no downgrade, and nothing is synthesised over it.
+            // `Select` finds no downgrade to carry, and nothing is synthesised over it.
             var carlitoRegular = new FontKey(LastResortFamily, Bold: false, Italic: false);
             StepFace lastResort = Select(BundledFaces(), carlitoRegular, location, StepRules.Bundled)
                 ?? throw new InvalidOperationException(
@@ -647,7 +648,7 @@ public sealed class FontResolver
         bool honoured = StringComparer.OrdinalIgnoreCase.Equals(chosenFamily, requested.Family);
         if (honoured)
         {
-            return Create(requested, face, source, requested.Family, substitutionReason: null);
+            return Create(requested, face, source, requested.Family, substitutionReason: null, location);
         }
 
         ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing);
@@ -656,7 +657,8 @@ public sealed class FontResolver
             face,
             source,
             chosenFamily,
-            FontSubstitutionReason.Fallback.ToToken());
+            FontSubstitutionReason.Fallback.ToToken(),
+            location);
     }
 
     /// <summary>
@@ -783,7 +785,8 @@ public sealed class FontResolver
                     substitute,
                     FontSource.MetricSubstitute,
                     substitution.UsedFamily,
-                    substitution.Reason.ToToken());
+                    substitution.Reason.ToToken(),
+                    location);
             }
         }
 
@@ -796,6 +799,13 @@ public sealed class FontResolver
         // fallback and reports as one: reason `fallback`, W5003, and the family appended to
         // fonts.missing[] — the requested family really is not available and the user's remedy
         // really is to supply it through --fonts-dir.
+        //
+        // It asks for the requested STYLE inside the class's family, through the same `Select` as
+        // every other step, so FS-06 §14 applies here exactly as it does to step 4's substitute
+        // family: a class target lacking the face would be a reported downgrade with the missing
+        // attribute synthesised over it. None of the three does — Carlito, Liberation Serif and
+        // Liberation Mono each ship all four faces — so the flag is None for every 5b resolution
+        // this bundled set can produce, which is a fact about §2 and not a second rule here.
         FontKey classKey = FamilyClassKey(key);
         if (Select(BundledFaces(), classKey, location, StepRules.Bundled) is { } classified)
         {
@@ -806,7 +816,8 @@ public sealed class FontResolver
                 classified,
                 FontSource.FamilyClass,
                 classKey.Family,
-                FontSubstitutionReason.Fallback.ToToken());
+                FontSubstitutionReason.Fallback.ToToken(),
+                location);
         }
 
         // Step 6 — the last resort, reached from here only when step 5b's target family is absent
@@ -883,7 +894,7 @@ public sealed class FontResolver
     /// <remarks>
     /// <para>
     /// <b>The key names the Regular face and that is the whole of step 6's style rule</b>, so the
-    /// match below is exact, <see cref="Select"/> reports no downgrade, and FS-06 §14 synthesises
+    /// match below is exact, <see cref="Select"/> finds no downgrade, and FS-06 §14 synthesises
     /// nothing here — a bold request that reaches this step is drawn upright and unemboldened, as
     /// it was before §14 existed. That is not a silence: the family the workbook named was not
     /// found at all, which this step reports as a <c>fallback</c> substitution with W5003 beside it
@@ -891,9 +902,14 @@ public sealed class FontResolver
     /// and this is the step where none was.
     /// </para>
     /// <para>
-    /// Whether step 6 should instead honour the requested style inside Carlito — which ships all
-    /// four faces — is a change to FS-06 §1's definition of this step and to every last-resort
-    /// golden in the tree, so it is not decided here; FS-06 §14.3 records it and RE-1194 carries it.
+    /// <b>A workbook no longer arrives here, and that is step 5b's doing.</b> Every request the
+    /// four scanned steps decline is answered by the family-class fallback, which does ask its
+    /// target family for the requested style — so the bold cell this step used to draw upright now
+    /// takes Carlito Bold through 5b's sans class. What still ends here is FS-06 §6.4's chain, whose
+    /// step-6 tail is reached when no bundled face covers a range, and a build whose bundled set has
+    /// lost 5b's target family. Whether THAT tail should honour the requested style inside Carlito
+    /// is a change to FS-06 §1's definition of this step and to every last-resort golden in the
+    /// tree, so it is not decided here; FS-06 §14.3 records it and RE-1194 carries it.
     /// </para>
     /// </remarks>
     /// <param name="key">The request nothing else answered.</param>
@@ -913,25 +929,27 @@ public sealed class FontResolver
             face,
             FontSource.LastResort,
             LastResortFamily,
-            FontSubstitutionReason.Fallback.ToToken());
+            FontSubstitutionReason.Fallback.ToToken(),
+            location);
     }
 
     /// <summary>
-    /// FS-06 §1's family and style matching over one step's faces, with the fsType gate and the
-    /// style-preference order applied and reported where they fire, and the chosen face's bytes
-    /// read.
+    /// FS-06 §1's family and style matching over one step's faces, with the fsType gate applied and
+    /// reported, the style-preference order applied and carried, and the chosen face's bytes read.
     /// </summary>
     /// <param name="faces">The step's faces, in the step's own scan order.</param>
     /// <param name="key">The request this step is answering.</param>
     /// <param name="location">Where the request came from.</param>
     /// <param name="rules">The step's rules.</param>
     /// <returns>
-    /// The face and what FS-06 §14 synthesises over it, or <see langword="null"/> when this step
-    /// has none. This is the <em>only</em> producer of a non-<see cref="SyntheticStyle.None"/>
-    /// value in the front, which is what keeps §14 scoped to the decision that raises the W5009 and
-    /// the <c>F-TXT-synthetic-style</c> occurrence beside it: a step that asks for a key it already
-    /// knows the answer to — step 6's <c>Carlito Regular</c> — matches exactly, and nothing is
-    /// synthesised over a face nobody asked to be styled.
+    /// The face and the key it was matched against when the style-preference order fired, or
+    /// <see langword="null"/> when this step has no face for the family. This is the <em>only</em>
+    /// producer of a downgrade in the front, which is what keeps FS-06 §14 scoped to §1's style
+    /// matching: a step that asks for a key it already knows the answer to — step 6's
+    /// <c>Carlito Regular</c> — matches exactly, and nothing is synthesised over a face nobody
+    /// asked to be styled. The W5009 and the <c>F-TXT-synthetic-style</c> occurrence are raised by
+    /// <see cref="Create"/>, because a candidate FS-06 §6.4's chain rejects for coverage never
+    /// becomes a resolution and has nothing to report.
     /// </returns>
     private StepFace? Select(
         IReadOnlyList<FontCandidate> faces,
@@ -980,17 +998,14 @@ public sealed class FontResolver
                 continue;
             }
 
-            if (!downgraded)
-            {
-                return new StepFace(chosen, SyntheticStyle.None);
-            }
-
-            // Computed once, here, and carried to the report and to the record alike: FS-06 §14 is
-            // what this step is about to make the back-ends do, and the occurrence below is FS-09
-            // §6's entry at the moment of decision for exactly that.
-            SyntheticStyle synthetic = Synthetic(key, chosen.Flags);
-            ReportStyleDowngrade(key, chosen, synthetic, location);
-            return new StepFace(chosen, synthetic);
+            // The downgrade travels with the face and is reported by `Create`, where the face is
+            // committed to a resolution: FS-06 §6.4's chain asks a bundled family for the requested
+            // style and may then reject the face it got for coverage, and a W5009 or an
+            // F-TXT-synthetic-style occurrence for a face that draws nothing is a report about ink
+            // the page does not carry. Carried as the KEY this step matched rather than a flag,
+            // because the report names the style asked of THIS family — FS-06 §3's "at the nearest
+            // weight" rows ask a substitute for a bold the request did not.
+            return new StepFace(chosen, downgraded ? key : null);
         }
 
         return null;
@@ -1111,18 +1126,19 @@ public sealed class FontResolver
     /// chosen face does not carry.
     /// </summary>
     /// <remarks>
-    /// Called once per downgrade, from <see cref="Select"/>, and the result travels from there to
-    /// both consumers — the occurrence's detail and <see cref="ResolvedFont.Synthetic"/>. One
-    /// evaluation rather than one per consumer, so the detail a customer reads and the flags the
-    /// back-ends act on are the same value and not two spellings of one rule;
+    /// The one rule behind <see cref="StepFace.Synthetic"/>, and <see cref="Create"/> evaluates it
+    /// once and hands that value to both consumers — the occurrence's detail and
+    /// <see cref="ResolvedFont.Synthetic"/>. One evaluation rather than one per consumer, so the
+    /// detail a user reads and the flags the back-ends act on are the same value and not two
+    /// spellings of one rule;
     /// <c>FontResolverSyntheticStyleTests.The_reported_detail_and_the_resolved_flag_are_one_rule</c>
     /// holds them to each other over every request/face pair anyway, because the detail is prose
     /// and prose can be wrong about the flag it was built from.
     /// </remarks>
-    /// <param name="key">The request.</param>
+    /// <param name="key">The key the step asked its family for.</param>
     /// <param name="used">The chosen face's style flags.</param>
     /// <returns>The flags.</returns>
-    private static SyntheticStyle Synthetic(FontKey key, SfntFaceFlags used) =>
+    private static SyntheticStyle SynthesisedOver(FontKey key, SfntFaceFlags used) =>
         (key.Bold && !used.Bold ? SyntheticStyle.Bold : SyntheticStyle.None)
         | (key.Italic && !used.Italic ? SyntheticStyle.Oblique : SyntheticStyle.None);
 
@@ -1256,7 +1272,7 @@ public sealed class FontResolver
         // contract turns on `UsedFamily != Requested.Family`, and echoing the font's own name-table
         // spelling would make a case difference read as a substitution. Trimmed, because `Resolve`
         // trimmed the request before any of this ran.
-        return Create(key, face, source, key.Family, substitutionReason: null);
+        return Create(key, face, source, key.Family, substitutionReason: null, location);
     }
 
     private ResolvedFont Create(
@@ -1264,9 +1280,23 @@ public sealed class FontResolver
         StepFace chosen,
         FontSource source,
         string usedFamily,
-        string? substitutionReason)
+        string? substitutionReason,
+        ReportLocation location)
     {
-        (FontCandidate face, SyntheticStyle synthetic) = chosen;
+        (FontCandidate face, FontKey? downgraded) = chosen;
+        SyntheticStyle synthetic = chosen.Synthetic;
+
+        // Every caller of this method is committing the face to a resolution, and this is the only
+        // method they all go through — which is why FS-06 §1's style downgrade is reported HERE and
+        // not where `Select` decided it. §6.4's chain asks each bundled family for the requested
+        // style before it asks whether that family covers the range, so a family it then walks past
+        // — Selawik, asked for an italic it does not ship, over a range it does not cover — would
+        // otherwise leave a W5009 and an `approximated` occurrence behind for a face that draws
+        // nothing. The report belongs to the face the page carries (FS-00 §10, FS-09 §6).
+        if (downgraded is { } asked)
+        {
+            ReportStyleDowngrade(asked, face, synthetic, location);
+        }
 
         // A face is distinct by the tuple IrFont carries AND by what FS-06 §14 synthesises over it,
         // so one id means one fonts[] row and one way of drawing it: two families that both fall
@@ -1278,8 +1308,8 @@ public sealed class FontResolver
         // not drawn the same: one is emboldened and the other is not. Without them both requests
         // take the first id, `_faces` keeps whichever resolved first, and every back-end asking by
         // id is told the page needs nothing synthesised. They come from the step that chose the
-        // face and reported the downgrade, so a face nothing is synthesised over is identified
-        // exactly as it was before §14 existed (RE-1150).
+        // face — and are reported at the top of this method, out of the same value — so a face
+        // nothing is synthesised over is identified exactly as it was before §14 existed (RE-1150).
         //
         // Every ResolvedFont from one face shares that face's byte array, because the candidate
         // read its file once — at the moment the first resolution chose it — and held what it read.
@@ -1531,24 +1561,41 @@ public sealed class FontResolver
     }
 
     /// <summary>
-    /// One FS-06 §1 step's answer: the face it chose, and what FS-06 §14 synthesises over that face
-    /// because the step's own style matching could not give the request the face it asked for.
+    /// One FS-06 §1 step's answer: the face it chose, and — when the step's own style matching could
+    /// not give the request the face it asked for — the key it was asked for, which is what FS-06
+    /// §14 is synthesised from and what the W5009 beside it names.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>The two travel together because a step is the only thing that knows both.</b> §14's flags
-    /// are decided by <see cref="ChooseStyle"/>'s downgrade and reported by
-    /// <see cref="ReportStyleDowngrade"/> in the same breath, and they are <em>not</em> recoverable
-    /// from the resolution afterwards: <c>Requested.Bold &amp;&amp; !UsedBold</c> also holds for a
-    /// step that never asked for the request's style at all — step 6 asks for Carlito Regular by
-    /// name — so deriving them later emboldens pages no report mentions. Paired here, a caller
-    /// cannot hand one step's face to another step's flags, and a step that reports nothing carries
+    /// are decided by <see cref="ChooseStyle"/>'s downgrade and are <em>not</em> recoverable from
+    /// the resolution afterwards: <c>Requested.Bold &amp;&amp; !UsedBold</c> also holds for a step
+    /// that never asked for the request's style at all — step 6 asks for Carlito Regular by name —
+    /// so deriving them later emboldens pages no report mentions. Paired here, a caller cannot hand
+    /// one step's face to another step's flags, and a step that downgraded nothing carries
     /// <see cref="SyntheticStyle.None"/> by construction.
+    /// </para>
+    /// <para>
+    /// <b><see cref="Synthetic"/> is computed from <see cref="Downgraded"/> rather than stored
+    /// beside it</b>, so the flags the back-ends act on and the fact that a downgrade happened
+    /// cannot disagree: there is one stored fact and one rule over it, and
+    /// <see cref="Create"/> hands the same value to <see cref="ReportStyleDowngrade"/> and to
+    /// <see cref="ResolvedFont.Synthetic"/>.
     /// </para>
     /// </remarks>
     /// <param name="Face">The face, with its bytes read.</param>
-    /// <param name="Synthetic">What FS-06 §14 synthesises over it. <c>None</c> unless this step downgraded.</param>
-    private readonly record struct StepFace(FontCandidate Face, SyntheticStyle Synthetic);
+    /// <param name="Downgraded">
+    /// The key this step matched, when the style-preference order answered in place of an exact
+    /// match; <see langword="null"/> when the face is the one the step asked for. It is the key the
+    /// STEP asked for and not the workbook's request — FS-06 §3's "at the nearest weight" rows ask
+    /// a substitute family for a bold the request did not, and the W5009 names what was asked.
+    /// </param>
+    private readonly record struct StepFace(FontCandidate Face, FontKey? Downgraded)
+    {
+        /// <summary>What FS-06 §14 synthesises over <see cref="Face"/> — <c>None</c> unless this step downgraded.</summary>
+        internal SyntheticStyle Synthetic =>
+            Downgraded is { } asked ? SynthesisedOver(asked, Face.Flags) : SyntheticStyle.None;
+    }
 
     /// <summary>
     /// What makes two resolutions the same face, and therefore the same <c>IrFontId</c>: the tuple

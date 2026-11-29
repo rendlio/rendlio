@@ -127,9 +127,9 @@ public enum FontSource
 /// family substitution the report already names, not in a style downgrade. Derived, this property
 /// would have both back-ends embolden that page with nothing in <c>features[]</c> or
 /// <c>warnings[]</c> to show for it, which is the silent approximation FS-00 §10 forbids. So the
-/// value comes from FS-06 §1's style matching, where the W5009 and the
-/// <c>F-TXT-synthetic-style</c> occurrence are raised, and is <see cref="SyntheticStyle.None"/>
-/// everywhere that matching did not run.
+/// value comes from FS-06 §1's style matching — the decision the W5009 and the
+/// <c>F-TXT-synthetic-style</c> occurrence beside it describe — and is
+/// <see cref="SyntheticStyle.None"/> everywhere that matching did not run.
 /// </para>
 /// <para>
 /// A downgrade the other way round is <c>None</c> too, and is still a downgrade: a request for the
