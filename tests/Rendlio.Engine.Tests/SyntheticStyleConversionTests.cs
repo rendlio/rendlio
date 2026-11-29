@@ -27,10 +27,10 @@ namespace Rendlio.Engine.Tests;
 /// report for RE-1150.
 /// </para>
 /// <para>
-/// <b>Why the assertions are behavioural rather than a pinned digest.</b> FS-06 OPEN-20 is going to
+/// <b>Why the assertions are behavioural rather than a pinned digest.</b> FS-06 OPEN-21 is going to
 /// move both constants once the rig measures Excel's, and a digest per fixture would then be four
 /// opaque numbers to re-measure with no statement of intent left behind. What is asserted here
-/// survives OPEN-20 unchanged: that the stroke reaches the content stream and scales with the run's
+/// survives OPEN-21 unchanged: that the stroke reaches the content stream and scales with the run's
 /// own size, that the lean reaches the raster and the baseline does not move, and that the regular
 /// cell beside each of them is untouched. The exact width and the exact shear are
 /// <c>Rendlio.Ir.Tests.SyntheticStyleGeometryTests</c>' subject and are not restated here.
@@ -110,7 +110,7 @@ public sealed class SyntheticStyleConversionTests
         // The two numbers are written out rather than computed from
         // SyntheticStyleGeometry.BoldStrokeWidthPt, which is the value the writer itself uses: an
         // expectation derived from the subject would agree with it however wrong both were. They
-        // are OPEN-20's, so this row is meant to red when the rig measures Excel's emboldening —
+        // are OPEN-21's, so this row is meant to red when the rig measures Excel's emboldening —
         // and to say, when it does, that the pen reaching the file is the one FS-06 §14.1 states.
         objects[1].ShouldContain("0.3438 w");
         objects[2].ShouldContain("0.75 w");
@@ -131,7 +131,7 @@ public sealed class SyntheticStyleConversionTests
         // tan(12°) at FS-07 §8's four decimal places. Written out for the reason the two pen widths
         // above are: this is what a reader of the file sees, and an expectation computed from
         // SyntheticStyleGeometry.ObliqueShear — the writer's own operand — could not disagree with
-        // it. OPEN-20 owns the 12°, so this row reds when the rig replaces it.
+        // it. OPEN-21 owns the 12°, so this row reds when the rig replaces it.
         objects[1].ShouldContain("1 0 0.2126 -1 ");
         objects[2].ShouldContain("1 0 0.2126 -1 ");
 

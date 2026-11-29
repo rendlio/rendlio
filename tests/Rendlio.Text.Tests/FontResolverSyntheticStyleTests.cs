@@ -183,7 +183,7 @@ public sealed class FontResolverSyntheticStyleTests
         // The detail is FS-09 §6's "what actually happened" and a user's only account of why a
         // page does not match Excel exactly. Each names the attribute and cites the subsection that
         // defines the construction, so a reader can reach the `1/32` and the 12° — and, through
-        // them, FS-06 OPEN-20's statement that both are provisional.
+        // them, FS-06 OPEN-21's statement that both are provisional.
         Detail(bold: true, italic: false).ShouldContain("bold was synthesised by emboldening its outlines (FS-06 §14.1).");
         Detail(bold: false, italic: true).ShouldContain("italic was synthesised by shearing its outlines (FS-06 §14.2).");
 

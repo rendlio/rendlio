@@ -447,7 +447,7 @@ weights do not re-space a line.
 **Both constants live in one place**, `Rendlio.Ir.SyntheticStyleGeometry`, because FS-07's two
 back-ends must apply the same numbers and FS-00 §4 forbids them to reference each other — the home
 `GlyphPlacement` and `EmitterStrokeState` already took, for the argument FS-07 §4 records. Both are
-**provisional**: see OPEN-20.
+**provisional**: see OPEN-21.
 
 ### 14.1 Synthetic bold
 
@@ -466,7 +466,7 @@ FS-07 §4 writes this as text render mode 2 with that line width; FS-07 §11 dra
 fill-and-stroke paint over the same outline. The two are the same construction — fill, then a
 centred stroke of one width — so the fronts produce one shape.
 
-`1/32` is the **documented fallback of OPEN-20**, not a measurement of Excel's emboldening. It is
+`1/32` is the **documented fallback of OPEN-21**, not a measurement of Excel's emboldening. It is
 recorded as such in every occurrence: the text is drawn, with a deviation, which is FS-09 §3's
 `approximated`.
 
@@ -482,7 +482,7 @@ shear = tan(12°) = 0.212556561670022125259591660570…      // SyntheticStyleGe
 height *h* above the baseline moves *h · shear* towards the lean and a point on the baseline does not
 move at all. Advances are untouched; the pen walks the line exactly as it does for the upright face.
 
-12° is the DirectWrite/GDI default lean, and like §14.1's fraction it is **OPEN-20's documented
+12° is the DirectWrite/GDI default lean, and like §14.1's fraction it is **OPEN-21's documented
 fallback** rather than a reading of Excel.
 
 **The pivot is the glyph's origin and not the run's baseline**, which are the same point for every

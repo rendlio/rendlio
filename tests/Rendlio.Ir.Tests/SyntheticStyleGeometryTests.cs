@@ -149,7 +149,7 @@ public sealed class SyntheticStyleGeometryTests
     [Fact]
     public void The_two_numbers_are_spelled_in_this_type_and_nowhere_else_in_the_engine()
     {
-        // FS-06 OPEN-20's promise: both constants are provisional, so a re-measurement has to have
+        // FS-06 OPEN-21's promise: both constants are provisional, so a re-measurement has to have
         // one place to move them. A back-end that inlined `/ 32` or the shear's digits would leave
         // that promise false and the two fronts free to drift apart afterwards.
         string[] engine =
