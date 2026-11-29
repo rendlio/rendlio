@@ -91,7 +91,7 @@ public sealed partial class CliOptionsEchoFixtureTests
     /// </remarks>
     private const string ExpectedEcho =
         """
-        {"activeSheet":false,"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","licenseMode":"evaluation","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
+        {"activeSheet":false,"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","licenseMode":"evaluation","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"off","referenceDate":"2026-08-19","regionalProfile":null,"sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
         """;
 
     // ---- row 1: the recognised-name set is FS-10 §7's, both ways -----------------------------

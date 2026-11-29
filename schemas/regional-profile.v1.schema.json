@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rendlio.org/schemas/regional-profile.v1.schema.json",
+  "title": "Rendlio Sheets regional profile",
+  "description": "One machine's regional settings, as a value. FS-02 §16.4 composes built-in numFmtIds 5-8, 14, 20, 21, 22, 42 and 44 from it; FS-10 §2's --regional-profile is what passes one in. Every field is required: a profile is a record of a machine, and a partial record is one nobody can re-take a reading against.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "culture",
+    "lcid",
+    "shortDate",
+    "longDate",
+    "shortTime",
+    "longTime",
+    "dateSeparator",
+    "timeSeparator",
+    "listSeparator",
+    "decimalSeparator",
+    "groupSeparator",
+    "currencySymbol",
+    "currencyPositivePattern",
+    "currencyNegativePattern",
+    "am",
+    "pm",
+    "firstDayOfWeek"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "The profile's identity. FS-10 §7.1's regionalProfile key is this name, an '@', and a digest of the whole profile - so a name is a label and never the identity on its own. A preset's name is its file stem."
+    },
+    "culture": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35,
+      "description": "The BCP-47 tag this profile implies for --culture when the command line gives none. A tag FS-02 §15.4's snapshot has no row for is refused (exit 3) rather than approximated."
+    },
+    "lcid": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "The Windows LCID of the culture, as the machine reports it. Recorded; composes no id."
+    },
+    "shortDate": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The EFFECTIVE short-date pattern in Windows/.NET spelling, separators already substituted - 'M-d-yy', not 'M/d/yy' plus a separate separator. Built-in id 14 is composed from it verbatim (month 'M' becomes Excel's 'm'), and id 22 from it and shortTime. A field with no measured translation - an era designator, a one- or three-character year - is refused (exit 3) rather than guessed at."
+    },
+    "longDate": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The effective long-date pattern. Recorded; composes no id - no built-in numFmtId was measured to follow it."
+    },
+    "shortTime": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The effective short-time pattern. Built-in id 20 takes its hour-field width; the separator comes from timeSeparator and any AM/PM designator is dropped, both as measured."
+    },
+    "longTime": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The effective long-time pattern. Built-in id 21 is composed from it the same way id 20 is composed from shortTime."
+    },
+    "dateSeparator": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8,
+      "description": "The machine's date separator. Recorded; composes no id today - ids 15-17 move with the regional lever but the function from settings to separator is unmeasured (FS-02 OPEN-38)."
+    },
+    "timeSeparator": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8,
+      "description": "The machine's time separator - what ids 20 and 21 are composed with."
+    },
+    "listSeparator": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8,
+      "description": "The machine's list separator. Recorded; composes no id."
+    },
+    "decimalSeparator": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8,
+      "description": "The machine's decimal separator. Recorded; the engine formats numbers through FS-02 §15.4's culture snapshot, which --culture selects."
+    },
+    "groupSeparator": {
+      "type": "string",
+      "maxLength": 8,
+      "description": "The machine's digit-group separator. Recorded, as above; may be empty, which is a real setting."
+    },
+    "currencySymbol": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16,
+      "description": "The machine's currency symbol - what ids 5-8, 42 and 44 carry in place of the '$' FS-02 §16 pins. Emitted verbatim where the format grammar reads it as a literal and quoted where it does not."
+    },
+    "currencyPositivePattern": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15,
+      "description": ".NET's positive-currency pattern index. Recorded; composes no id - the probe moved the symbol and left its placement where §16 pins it."
+    },
+    "currencyNegativePattern": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15,
+      "description": ".NET's negative-currency pattern index. Recorded; composes no id, as above."
+    },
+    "am": {
+      "type": "string",
+      "maxLength": 16,
+      "description": "The machine's AM designator. Recorded; composes no id - ids 20 and 21 drop the designator, as measured. May be empty."
+    },
+    "pm": {
+      "type": "string",
+      "maxLength": 16,
+      "description": "The machine's PM designator. Recorded; composes no id. May be empty."
+    },
+    "firstDayOfWeek": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6,
+      "description": "The machine's first day of the week, Sunday = 0. Recorded; composes no id."
+    }
+  }
+}

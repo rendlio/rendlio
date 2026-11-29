@@ -87,7 +87,7 @@ public sealed class NumberFormatWarningsTests
         (string Code, string Severity, string Template)[] rows = Table();
 
         rows.Length.ShouldBe(CodeRowStart.Count(Section()));
-        rows.Length.ShouldBe(12);
+        rows.Length.ShouldBe(13);
         rows.Select(static row => row.Code).ShouldBe(
             NumberFormatWarnings.Rows.Select(static row => row.Code),
             customMessage: "The module publishes FS-02's rows in FS order, so a row inserted in the "
@@ -201,6 +201,7 @@ public sealed class NumberFormatWarningsTests
             NumberFormatWarnings.SystemFormatExpanded,
             NumberFormatWarnings.DateSerialOutOfRange,
             NumberFormatWarnings.BuiltInMachineComposed,
+            NumberFormatWarnings.BuiltInProfileComposed,
         ];
 
         constants.Order(StringComparer.Ordinal).ShouldBe(
@@ -225,14 +226,19 @@ public sealed class NumberFormatWarningsTests
             published.ShouldContain(code, kind.ToString());
         }
 
-        // Every code has a kind EXCEPT W2112, and the exception is §5's carrier table rather than
-        // an oversight: §16.3 raises it only at id → code resolution, upstream of Compile, so there
-        // is no CompiledFormat for a kind to travel on. W2103 is in the index because its other
-        // half — §15 rule 1's LCID high bits — does fire inside Compile. Spelled as an exact list
-        // so a second code losing its kind still fails.
+        // Every code has a kind EXCEPT W2112 and W2113, and the exception is §5's carrier table
+        // rather than an oversight: §16.3 and §16.4 raise them only at id → code resolution,
+        // upstream of Compile, so there is no CompiledFormat for a kind to travel on. W2103 is in
+        // the index because its other half — §15 rule 1's LCID high bits — does fire inside
+        // Compile. Spelled as an exact list so a third code losing its kind still fails.
         index.Values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
             .ShouldBe(
-                published.Except([NumberFormatWarnings.BuiltInMachineComposed], StringComparer.Ordinal)
+                published.Except(
+                        [
+                            NumberFormatWarnings.BuiltInMachineComposed,
+                            NumberFormatWarnings.BuiltInProfileComposed,
+                        ],
+                        StringComparer.Ordinal)
                     .Order(StringComparer.Ordinal));
 
         // W2102 is the code three kinds share, because §1 splits a kind per feature id the code

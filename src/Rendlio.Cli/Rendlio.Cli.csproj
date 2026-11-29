@@ -180,4 +180,18 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- FS-10 §2's regional-profile presets. Included from spec/ rather than copied under src/
+         because FS-02 §16.4 names `spec/regional-profiles/` as the normative artefact and the
+         generator writes there: a copy here would be a second one, and the copy that drifts is
+         always the one nobody is looking at. Same arrangement as Rendlio.Layout's cf-icons.json.
+
+         LogicalName is stated rather than left to the SDK's default, which for a file outside the
+         project cone is derived from the link path and would change silently on an unrelated
+         directory move. RegionalProfiles.ResourcePrefix spells the prefix out and the tests spell
+         out the whole set, so a rename is a red build rather than an empty catalogue. -->
+    <EmbeddedResource Include="../../spec/regional-profiles/*.json"
+                      LogicalName="Rendlio.Cli.regional-profiles.%(Filename).json" />
+  </ItemGroup>
+
 </Project>

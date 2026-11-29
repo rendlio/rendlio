@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Rendlio.NumberFormats;
 using Rendlio.Report;
 
 namespace Rendlio.Engine;
@@ -264,6 +265,23 @@ public sealed record ConvertOptions
     /// or <c>RENDLIO_CULTURE</c>, default <see cref="DefaultCulture"/>.
     /// </summary>
     public string Culture { get; init; } = DefaultCulture;
+
+    /// <summary>
+    /// The machine whose regional settings FS-02 §16.3's thirteen built-in <c>numFmtId</c>s are
+    /// composed from — <c>--regional-profile</c>, resolved by the host to a value. Null by default,
+    /// which leaves FS-02 §16's pinned codes standing.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A value, and only ever a value.</b> FS-00 §3 R4 forbids engine code to read the
+    /// machine it runs on, so a profile cannot be discovered here: the host resolves a preset, a
+    /// file or <c>windows-default:&lt;culture&gt;</c> and hands the result over, exactly as it
+    /// hands over <see cref="ReferenceDate"/> rather than letting the engine read a clock.</para>
+    /// <para><b>Not a second <see cref="Culture"/>.</b> The two answer different questions and both
+    /// are honoured: the culture decides what a <c>mmmm</c> token prints, the profile decides what
+    /// the format code for id 14 <em>is</em>. A profile carries a culture of its own and the host
+    /// applies it when the command line gave no <c>--culture</c> (FS-10 §2).</para>
+    /// </remarks>
+    public RegionalProfile? RegionalProfile { get; init; }
 
     /// <summary>
     /// User font directories, in FS-06 §1 resolution order — <c>--fonts-dir</c> (repeatable) or

@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -80,6 +82,12 @@ public static class CanonicalOptions
     /// <summary><c>--reference-date</c>.</summary>
     public const string ReferenceDateKey = "referenceDate";
 
+    /// <summary>
+    /// <c>--regional-profile</c> — the profile's canonical id, or <c>null</c> when the run passed
+    /// none. See <see cref="IdOf"/> for the form and why it carries a digest.
+    /// </summary>
+    public const string RegionalProfileKey = "regionalProfile";
+
     /// <summary><c>RENDLIO_SANDBOX</c> (FS-12 §16) — a mode, not a ceiling, hence a key.</summary>
     public const string SandboxKey = "sandbox";
 
@@ -123,6 +131,7 @@ public static class CanonicalOptions
         RangesKey,
         RecalculateKey,
         ReferenceDateKey,
+        RegionalProfileKey,
         SandboxKey,
         SheetsKey,
         SplitSheetsKey,
@@ -143,6 +152,9 @@ public static class CanonicalOptions
         Indented = false,
         Encoder = JavaScriptEncoder.Default,
     };
+
+    /// <summary>How many hex characters of the profile digest <see cref="IdOf"/> keeps.</summary>
+    private const int IdDigestLength = 16;
 
     /// <summary>UTF-8 without a BOM — the byte form of FS-10 §7.1 rule 6.</summary>
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -192,6 +204,7 @@ public static class CanonicalOptions
             [ReferenceDateKey] = options.ReferenceDate?.ToString(
                 RendlioBuild.ReleaseDateFormat,
                 CultureInfo.InvariantCulture),
+            [RegionalProfileKey] = options.RegionalProfile is null ? null : IdOf(options.RegionalProfile),
             [SandboxKey] = options.Sandbox,
             [SheetsKey] = options.Sheets is null ? null : Strings(options.Sheets),
             [SplitSheetsKey] = options.SplitSheets,
@@ -258,6 +271,66 @@ public static class CanonicalOptions
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     public static byte[] ToUtf8(ConvertOptions options, ResourceLimits limits) =>
         ToUtf8(From(options, limits));
+
+    /// <summary>
+    /// A profile's canonical id: its <see cref="RegionalProfile.Name"/>, an <c>@</c>, and the first
+    /// sixteen lowercase hex characters of SHA-256 over its canonical form.
+    /// </summary>
+    /// <param name="profile">The run's profile.</param>
+    /// <returns>The id, e.g. <c>de-CH@a1b2c3d4e5f60718</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
+    /// <remarks>
+    /// <para><b>The digest is not decoration — the name alone would be a defect of exactly the kind
+    /// §7.1 exists to catch.</b> A profile read from a file is a value the user edits, so two runs
+    /// of the same command line with the same profile <em>name</em> can compose different codes and
+    /// render differently. Echoing only the name would give both the same FS-07 §8.2 document ID,
+    /// which is the failure the <c>--title</c> and <c>--pages</c> rows of §7.1 are each written to
+    /// avoid. The name is kept beside it so a reader of a report can still see which profile ran.</para>
+    /// <para>Sixteen characters rather than all sixty-four: the value is an identity over a
+    /// seventeen-field record, not a security claim, and a report line a human reads is worth
+    /// keeping legible. Halving a SHA-256 is the standard way to do that and 64 bits is far past
+    /// what this key can collide in.</para>
+    /// <para>Over the profile's canonical form, built and serialized by <b>this</b> type — one
+    /// encoder, one key rule, one escaping set, so the digest cannot drift from the options form it
+    /// sits in.</para>
+    /// </remarks>
+    public static string IdOf(RegionalProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+
+        byte[] digest = SHA256.HashData(ToUtf8(FormOf(profile)));
+
+        // Convert.ToHexStringLower arrived in .NET 9 and this assembly still ships a net8.0 leg
+        // (FS-00 §5), so the case conversion is explicit — invariant, because CA1311 is an error
+        // repo-wide and a document ID may not depend on the host's culture.
+        return profile.Name + "@" + Convert.ToHexString(digest).ToLowerInvariant()[..IdDigestLength];
+    }
+
+    /// <summary>
+    /// The profile as a §7.1-shaped object: one flat JSON object, every field present, keys
+    /// ordinal-ascending (<see cref="Write"/> re-sorts), integers unsigned and unpadded.
+    /// </summary>
+    private static JsonObject FormOf(RegionalProfile profile) => new()
+    {
+        ["am"] = profile.Am,
+        ["culture"] = profile.Culture,
+        ["currencyNegativePattern"] = profile.CurrencyNegativePattern,
+        ["currencyPositivePattern"] = profile.CurrencyPositivePattern,
+        ["currencySymbol"] = profile.CurrencySymbol,
+        ["dateSeparator"] = profile.DateSeparator,
+        ["decimalSeparator"] = profile.DecimalSeparator,
+        ["firstDayOfWeek"] = profile.FirstDayOfWeek,
+        ["groupSeparator"] = profile.GroupSeparator,
+        ["lcid"] = profile.Lcid,
+        ["listSeparator"] = profile.ListSeparator,
+        ["longDate"] = profile.LongDate,
+        ["longTime"] = profile.LongTime,
+        ["name"] = profile.Name,
+        ["pm"] = profile.Pm,
+        ["shortDate"] = profile.ShortDate,
+        ["shortTime"] = profile.ShortTime,
+        ["timeSeparator"] = profile.TimeSeparator,
+    };
 
     private static void Write(Utf8JsonWriter writer, JsonObject form)
     {

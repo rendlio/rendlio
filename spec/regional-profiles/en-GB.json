@@ -1,0 +1,20 @@
+{
+  "name": "en-GB",
+  "culture": "en-GB",
+  "lcid": 2057,
+  "shortDate": "dd/MM/yyyy",
+  "longDate": "dddd, d MMMM yyyy",
+  "shortTime": "HH:mm",
+  "longTime": "HH:mm:ss",
+  "dateSeparator": "/",
+  "timeSeparator": ":",
+  "listSeparator": ",",
+  "decimalSeparator": ".",
+  "groupSeparator": ",",
+  "currencySymbol": "£",
+  "currencyPositivePattern": 0,
+  "currencyNegativePattern": 1,
+  "am": "am",
+  "pm": "pm",
+  "firstDayOfWeek": 1
+}

@@ -97,7 +97,7 @@ entry is not ink, and `out.pdf` is the same 13 216 bytes it was before the entry
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = cd966a067352179bf083cfebb1eb9186a78bb716dac175cb4a3e772d9cf6dd2c
+sha256(out.pdf) = 3824e2285016c887c29b953c406b461755a96190018d24298f7f2f4d25452bd4
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** —

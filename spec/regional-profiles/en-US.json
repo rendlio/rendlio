@@ -1,0 +1,20 @@
+{
+  "name": "en-US",
+  "culture": "en-US",
+  "lcid": 1033,
+  "shortDate": "M/d/yyyy",
+  "longDate": "dddd, MMMM d, yyyy",
+  "shortTime": "h:mm tt",
+  "longTime": "h:mm:ss tt",
+  "dateSeparator": "/",
+  "timeSeparator": ":",
+  "listSeparator": ",",
+  "decimalSeparator": ".",
+  "groupSeparator": ",",
+  "currencySymbol": "$",
+  "currencyPositivePattern": 0,
+  "currencyNegativePattern": 1,
+  "am": "AM",
+  "pm": "PM",
+  "firstDayOfWeek": 0
+}

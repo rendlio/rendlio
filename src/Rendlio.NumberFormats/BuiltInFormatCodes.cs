@@ -61,12 +61,28 @@ public enum NumberFormatOrigin
 /// <paramref name="Origin"/> on purpose. A reserved id that aliases a machine-composed one is both
 /// approximated and machine-composed, and owes both warnings — they are two different facts about
 /// it, and FS-02 OPEN-25 (c) says so of ids 32–35 in as many words.</para>
+/// <para>Still true — and still the reason W2112 or W2113 is owed — when a
+/// <see cref="RegionalProfile"/> composed the code: the id's dependence on a machine is a fact
+/// about Excel, not about whether this run happened to be told what that machine was. Which of the
+/// two happened is <paramref name="ComposedFrom"/>.</para>
+/// </param>
+/// <param name="ComposedFrom">
+/// <para>The <see cref="RegionalProfile.Name"/> that composed <paramref name="Code"/>, or
+/// <see langword="null"/> when FS-02 §16's pinned string stands — which is every resolution the
+/// host passed no profile for, and every machine-composed id a profile cannot answer (15–17, per
+/// FS-02 OPEN-27).</para>
+/// <para>This is what separates the two reports §16.3 owes. Null with
+/// <paramref name="MachineComposed"/> set is the pin, and the caller emits <b>W2112</b> and records
+/// <c>F-NUM-builtin</c> <c>approximated</c>; non-null is a composition from a value the host
+/// supplied, and the caller emits <b>W2113</b> and grades that id <c>rendered</c> — nothing was
+/// approximated, the machine's own answer was used.</para>
 /// </param>
 public sealed record EffectiveNumberFormat(
     int Id,
     string Code,
     NumberFormatOrigin Origin,
-    bool MachineComposed = false);
+    bool MachineComposed = false,
+    string? ComposedFrom = null);
 
 /// <summary>
 /// FS-02 §16's built-in <c>numFmtId</c> table and FS-01 §6.3's effective-id ladder over it.
@@ -246,6 +262,40 @@ public static class BuiltInFormatCodes
         || (ReservedAliases.TryGetValue(id, out int alias) && MachineComposedIds.Contains(alias));
 
     /// <summary>
+    /// The codes a <see cref="RegionalProfile"/> answers, composed from it — FS-02 §16.3's ids, as
+    /// <c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §6.1 measured them.
+    /// </summary>
+    /// <param name="profile">One machine's regional settings, carried as a value.</param>
+    /// <returns>
+    /// <para>Id → composed code, for <b>ten</b> of <see cref="MachineComposedIds"/>' thirteen: the
+    /// six currency ids (5–8, 42, 44), the short date (14), the two times (20, 21) and the
+    /// date-time (22).</para>
+    /// <para>Ids <b>15, 16 and 17 are not in it</b>, and their absence is the point. §6.2 records
+    /// that their separator moves with the regional lever <em>and</em> that "the function from
+    /// settings to separator is not established by this probe" — so composing them would pin a
+    /// second guess on top of §16's. They keep §16's string and keep reporting it as a pin
+    /// (FS-02 OPEN-27).
+    /// </para>
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A pattern on the profile carries a field §16.3's measurement does not translate — an era
+    /// designator, a one- or three-character year, a time with no hour. The message names the field
+    /// and the character; FS-10 §2 turns it into a usage error rather than rendering something
+    /// invented.
+    /// </exception>
+    /// <remarks>
+    /// Pure, and deliberately not cached: a run resolves one profile and the host composes it once
+    /// to validate it, so a cache would hold exactly one entry for the life of a process that never
+    /// asks twice.
+    /// </remarks>
+    public static RegionalComposition Compose(RegionalProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return new RegionalComposition(profile, RegionalComposer.Compose(profile));
+    }
+
+    /// <summary>
     /// Applies FS-01 §6.3's effective-id ladder: the workbook's own <c>numFmts</c> first, then
     /// FS-02 §16's built-in table, else <see cref="General"/>.
     /// </summary>
@@ -254,26 +304,36 @@ public static class BuiltInFormatCodes
     /// declared none. A custom entry <b>wins</b> over a built-in id it collides with, silently.
     /// </param>
     /// <param name="id">The <c>numFmtId</c> a cell format names.</param>
+    /// <param name="composed">
+    /// <para>The run's composed codes — <see cref="Compose"/>'s output — or <see langword="null"/>
+    /// when the host passed no <c>--regional-profile</c>, which is the default and reproduces this
+    /// method's behaviour byte for byte.</para>
+    /// <para>Composed once by the host and passed in, rather than a <see cref="RegionalProfile"/>
+    /// composed per call: id → code resolution runs once per referenced id per conversion and per
+    /// cell in the layout, and re-deriving thirteen strings at each of those would be work with one
+    /// possible answer. It is also what keeps this module a pure function of its arguments.</para>
+    /// </param>
     /// <returns>
-    /// The code to compile, the step that supplied it, and whether that code is a machine-composed
-    /// pin. Together they say what the caller owes the report; this method records nothing itself.
+    /// The code to compile, the step that supplied it, whether that code is machine-composed, and
+    /// which of §16.3's two answers it took. Together they say what the caller owes the report;
+    /// this method records nothing itself.
     /// </returns>
-    public static EffectiveNumberFormat Resolve(IReadOnlyDictionary<int, string>? customFormats, int id)
+    public static EffectiveNumberFormat Resolve(
+        IReadOnlyDictionary<int, string>? customFormats,
+        int id,
+        RegionalComposition? composed = null)
     {
         if (customFormats is not null && customFormats.TryGetValue(id, out string? custom))
         {
             // The file said what it wanted, so nothing was substituted and nothing was composed
-            // from a machine — even on an id §16 would otherwise have answered from settings.
+            // from a machine — even on an id §16 would otherwise have answered from settings, and
+            // even under a profile. §16's override sentence is over the whole section.
             return new EffectiveNumberFormat(id, custom, NumberFormatOrigin.Custom);
         }
 
         if (Pinned.TryGetValue(id, out string? pinned))
         {
-            return new EffectiveNumberFormat(
-                id,
-                pinned,
-                NumberFormatOrigin.BuiltIn,
-                MachineComposedIds.Contains(id));
+            return Built(id, pinned, NumberFormatOrigin.BuiltIn, id, composed);
         }
 
         if (ReservedAliases.TryGetValue(id, out int alias))
@@ -283,14 +343,42 @@ public static class BuiltInFormatCodes
             // does the same renumbering, which is what makes this an alias rather than a guess at a
             // string — and it is why ids 32–35 print a time. What the per-locale answer is stays
             // FS-01 OPEN-37's, and §16's "M5 replaces this with real CJK data" is where it lands.
-            return new EffectiveNumberFormat(
-                id,
-                Pinned[alias],
-                NumberFormatOrigin.Approximated,
-                MachineComposedIds.Contains(alias));
+            //
+            // A profile reaches an alias through the id it aliases, for the same reason §16.2 gives
+            // for everything else it inherits: "an alias is a code, not a second table", so a
+            // reserved id takes the aliased id's code AND everything true of that code. It stays
+            // `Approximated` regardless — the CJK data is still missing, and a profile answers a
+            // different question from the one W2103 asks.
+            return Built(id, Pinned[alias], NumberFormatOrigin.Approximated, alias, composed);
         }
 
         return new EffectiveNumberFormat(id, General, NumberFormatOrigin.Unknown);
+    }
+
+    /// <summary>
+    /// One built-in arm's result: §16's pin, or the profile's composition of the id that answers it.
+    /// </summary>
+    /// <param name="id">The id being resolved — what the result reports itself as.</param>
+    /// <param name="pinned">§16's string for <paramref name="source"/>.</param>
+    /// <param name="origin">Which arm of the ladder this is.</param>
+    /// <param name="source">
+    /// The id the code comes from: <paramref name="id"/> itself on the pinned arm, and the aliased
+    /// id on the reserved one. Both the machine-composed test and the composition lookup are over
+    /// this, which is what makes a reserved id inherit them rather than re-derive them.
+    /// </param>
+    /// <param name="composed">The run's composition, or null when the host passed no profile.</param>
+    private static EffectiveNumberFormat Built(
+        int id,
+        string pinned,
+        NumberFormatOrigin origin,
+        int source,
+        RegionalComposition? composed)
+    {
+        bool machineComposed = MachineComposedIds.Contains(source);
+
+        return composed is not null && composed.Codes.TryGetValue(source, out string? fromProfile)
+            ? new EffectiveNumberFormat(id, fromProfile, origin, machineComposed, composed.Name)
+            : new EffectiveNumberFormat(id, pinned, origin, machineComposed);
     }
 
     /// <summary>

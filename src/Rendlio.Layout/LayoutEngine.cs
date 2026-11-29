@@ -1,5 +1,6 @@
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
@@ -68,6 +69,15 @@ namespace Rendlio.Layout;
 /// <param name="CfReferenceDate">FS-04 §5.7's <b>R</b>, resolved by <see cref="CfReferenceDate.Resolve"/>.</param>
 /// <param name="EngineVersion">FS-08 §3's <c>meta.engineVersion</c>.</param>
 /// <param name="SourceSha256">FS-08 §3's <c>meta.sourceSha256</c>: the input workbook's digest, lowercase hex.</param>
+/// <param name="Regional">
+/// <para>The run's <c>--regional-profile</c> composition (FS-10 §2, FS-02 §16.4), or
+/// <see langword="null"/> when the command line passed none — which is the default and renders
+/// exactly as this stage did before the option existed.</para>
+/// <para>It travels beside <paramref name="Styles"/> rather than on it because <c>Rendlio.Model</c>
+/// may not reference <c>Rendlio.NumberFormats</c> (FS-00 §4), and it travels at all because the
+/// style read's report and this stage's render have to agree about what a machine-composed id
+/// resolved to: the report names a code, and the cell has to print that code.</para>
+/// </param>
 public sealed record LayoutInputs(
     StyleTable Styles,
     ResolvedFont NormalFace,
@@ -77,7 +87,8 @@ public sealed record LayoutInputs(
     ResourceLimits Limits,
     DateOnly CfReferenceDate,
     string EngineVersion,
-    string SourceSha256);
+    string SourceSha256,
+    RegionalComposition? Regional = null);
 
 /// <summary>
 /// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in

@@ -1,0 +1,20 @@
+{
+  "name": "zh-CN",
+  "culture": "zh-CN",
+  "lcid": 2052,
+  "shortDate": "yyyy/M/d",
+  "longDate": "yyyy年M月d日dddd",
+  "shortTime": "HH:mm",
+  "longTime": "HH:mm:ss",
+  "dateSeparator": "/",
+  "timeSeparator": ":",
+  "listSeparator": ",",
+  "decimalSeparator": ".",
+  "groupSeparator": ",",
+  "currencySymbol": "¥",
+  "currencyPositivePattern": 0,
+  "currencyNegativePattern": 1,
+  "am": "上午",
+  "pm": "下午",
+  "firstDayOfWeek": 1
+}

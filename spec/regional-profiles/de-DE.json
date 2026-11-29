@@ -1,0 +1,20 @@
+{
+  "name": "de-DE",
+  "culture": "de-DE",
+  "lcid": 1031,
+  "shortDate": "dd.MM.yyyy",
+  "longDate": "dddd, d. MMMM yyyy",
+  "shortTime": "HH:mm",
+  "longTime": "HH:mm:ss",
+  "dateSeparator": ".",
+  "timeSeparator": ":",
+  "listSeparator": ";",
+  "decimalSeparator": ",",
+  "groupSeparator": ".",
+  "currencySymbol": "€",
+  "currencyPositivePattern": 3,
+  "currencyNegativePattern": 8,
+  "am": "AM",
+  "pm": "PM",
+  "firstDayOfWeek": 1
+}

@@ -46,7 +46,24 @@ public sealed class Fs02BatteryAuditTests
     private const int RowCount = 50;
 
     /// <summary>How many fixture ids FS-02's Fixtures table ledgers.</summary>
-    private const int LedgerCount = 23;
+    /// <remarks>
+    /// 25 since RE-1154 added §16.4's two regional-profile fixtures. Those two carry no
+    /// <c>input.xlsx</c> and no <c>expected-strings.json</c> — they are a profile, a code and a
+    /// value, and their READMEs say why a workbook would need an Excel verdict this tree cannot
+    /// take — so they are ledgered like every other row and claim no §18 row, which is the arm the
+    /// loop below already handles for a fixture whose assertions name none.
+    /// </remarks>
+    private const int LedgerCount = 25;
+
+    /// <summary>
+    /// How many of those take FS-02's second fixture shape — <c>expected.json</c> and no workbook.
+    /// </summary>
+    /// <remarks>
+    /// §16.4's two regional-profile fixtures, and nothing else. Counted rather than named so the
+    /// claim is "two of the twenty-five" rather than "these two are allowed": a third appearing
+    /// without a decision is what this number is here to catch.
+    /// </remarks>
+    private const int CodesAndValuesCount = 2;
 
     /// <summary>How far past a <c>§18</c> reference a README's row run may sit.</summary>
     private const int ReadmeWindow = 140;
@@ -405,17 +422,19 @@ public sealed class Fs02BatteryAuditTests
     [Fact]
     public void Every_fixture_FS02s_Fixtures_table_names_is_committed_with_its_input_readme_and_assertions()
     {
-        // FS-02's Fixtures table opens "All under spec/fixtures/NUM/<id>/ (input.xlsx +
-        // expected.ir.json and/or expected-strings assertions + README.md)". Every NUM fixture takes
-        // the expected-strings arm, so those three files are the whole of what a ledger row promises
-        // — and this is the front's fixture-debt line: twenty-three rows, twenty-three directories, no
-        // row still owed. Fs02SeamContractTests checks the registry link for the fixtures that
-        // exist; what it cannot check is a row whose directory was never committed, because it skips
-        // exactly those.
+        // FS-02's Fixtures table opens with the two shapes a NUM fixture may take: a WORKBOOK
+        // fixture (input.xlsx + expected-strings assertions + README.md) and a CODES-AND-VALUES
+        // fixture (expected.json + README.md, no workbook), the second for a claim whose subject is
+        // a format code and the value it prints. This is the front's fixture-debt line — every
+        // ledgered row is a committed directory in one of those two shapes, with no row still owed.
+        // Fs02SeamContractTests checks the registry link for the fixtures that exist; what it
+        // cannot check is a row whose directory was never committed, because it skips exactly those.
         string[] ledger = Ledger();
 
         ledger.Length.ShouldBe(LedgerCount, "rows of FS-02's Fixtures table.");
         ledger.Distinct(StringComparer.Ordinal).Count().ShouldBe(ledger.Length, "a duplicate ledger row.");
+
+        var workbookFixtures = new List<string>();
 
         foreach (string fixture in ledger)
         {
@@ -423,16 +442,33 @@ public sealed class Fs02BatteryAuditTests
 
             Directory.Exists(directory).ShouldBeTrue(
                 $"FS-02's Fixtures table ledgers {fixture} and spec/fixtures/{fixture}/ is not committed.");
-            File.Exists(Path.Combine(directory, NumFixtures.InputFileName)).ShouldBeTrue(
-                $"{fixture} has no {NumFixtures.InputFileName}.");
             File.Exists(Path.Combine(directory, "README.md")).ShouldBeTrue($"{fixture} has no README.md.");
-            File.Exists(Path.Combine(directory, ExpectedStrings.FileName)).ShouldBeTrue(
-                $"{fixture} has no {ExpectedStrings.FileName}.");
 
-            // Present is not enough: a committed but empty assertion file is fixture debt wearing a
-            // fixture's clothes.
-            ExpectedStrings.Load(fixture).Cases.Length.ShouldBeGreaterThan(0, $"{fixture} asserts nothing.");
+            if (File.Exists(Path.Combine(directory, NumFixtures.InputFileName)))
+            {
+                workbookFixtures.Add(fixture);
+                File.Exists(Path.Combine(directory, ExpectedStrings.FileName)).ShouldBeTrue(
+                    $"{fixture} has no {ExpectedStrings.FileName}.");
+
+                // Present is not enough: a committed but empty assertion file is fixture debt
+                // wearing a fixture's clothes.
+                ExpectedStrings.Load(fixture).Cases.Length.ShouldBeGreaterThan(0, $"{fixture} asserts nothing.");
+                continue;
+            }
+
+            // The other shape, and it owes an assertion file of its own — a directory carrying only
+            // a README is fixture debt in the same clothes, and the test that reads expected.json
+            // would skip it silently.
+            File.Exists(Path.Combine(directory, "expected.json")).ShouldBeTrue(
+                $"{fixture} has neither {NumFixtures.InputFileName} nor expected.json, so it "
+                + "is neither of FS-02's two fixture shapes.");
         }
+
+        // The second shape is the exception, so it is counted: a workbook fixture that quietly lost
+        // its input.xlsx would otherwise pass through the branch above as a codes-and-values one.
+        workbookFixtures.Count.ShouldBe(
+            LedgerCount - CodesAndValuesCount,
+            "workbook fixtures — FS-02's Fixtures table's first shape.");
     }
 
     [Fact]

@@ -1,0 +1,20 @@
+{
+  "name": "ja-JP",
+  "culture": "ja-JP",
+  "lcid": 1041,
+  "shortDate": "yyyy/MM/dd",
+  "longDate": "yyyy年M月d日dddd",
+  "shortTime": "H:mm",
+  "longTime": "H:mm:ss",
+  "dateSeparator": "/",
+  "timeSeparator": ":",
+  "listSeparator": ",",
+  "decimalSeparator": ".",
+  "groupSeparator": ",",
+  "currencySymbol": "￥",
+  "currencyPositivePattern": 0,
+  "currencyNegativePattern": 1,
+  "am": "午前",
+  "pm": "午後",
+  "firstDayOfWeek": 0
+}

@@ -155,6 +155,11 @@ public static class StyleTableReader
     /// selects (§6.4). Passing none sends such a colour down §6.7's theme-slot-unavailable arm,
     /// which is <b>W2002</b> and the context default.
     /// </param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), or <see langword="null"/> for
+    /// FS-02 §16's pinned codes. §16.4's two reports — <b>W2112</b> for a pin and <b>W2113</b> for a
+    /// composition — are decided from it, and so is whether <c>F-NUM-builtin</c> is graded at all.
+    /// </param>
     /// <returns>
     /// The style table, or <see cref="StyleTable.Synthetic"/> when the workbook points at no style
     /// part (FS-01 §6.1).
@@ -170,7 +175,8 @@ public static class StyleTableReader
         OpcPartGraph graph,
         ResourceGovernor governor,
         ReportBuilder report,
-        ResolvedTheme? theme = null)
+        ResolvedTheme? theme = null,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -192,7 +198,7 @@ public static class StyleTableReader
             // ends the run before this.
             ?? throw new InvalidOperationException("The style part yielded no content.");
 
-        return pass.Complete();
+        return pass.Complete(regional);
     }
 
     /// <summary>
@@ -301,7 +307,12 @@ public static class StyleTableReader
         }
 
         /// <summary>Assembles the table and raises the findings the whole part decides.</summary>
-        internal StyleTable Complete()
+        /// <param name="regional">
+        /// The run's FS-02 §16.4 composition, or <see langword="null"/> for §16's pinned codes. The
+        /// effective-id resolution below is asked of it, so the codes this part reports are the
+        /// codes the render will use.
+        /// </param>
+        internal StyleTable Complete(RegionalComposition? regional)
         {
             CollectOutOfRangeStyleXfIds();
 
@@ -397,7 +408,8 @@ public static class StyleTableReader
             // rather than a separate membership test beside it — two answers to "does this id name
             // a format" is how an id ends up carrying both codes, or neither.
             List<EffectiveNumberFormat> effective =
-                [.. _referencedNumberFormatIds.Select(id => BuiltInFormatCodes.Resolve(table.NumberFormats, id))];
+                [.. _referencedNumberFormatIds.Select(id =>
+                    BuiltInFormatCodes.Resolve(table.NumberFormats, id, regional))];
             List<EffectiveNumberFormat> unknown =
                 [.. effective.Where(static one => one.Origin == NumberFormatOrigin.Unknown)];
             List<EffectiveNumberFormat> approximated =
@@ -408,8 +420,15 @@ public static class StyleTableReader
             // one is approximated for want of CJK data AND pinned out of several real answers, and
             // OPEN-25 (c) requires both to be said. Filtering one list two ways would make the pair
             // exclusive and silently drop whichever test ran second.
+            // §16.3's two answers, split rather than branched on at the emit site: an id whose
+            // code the run's profile composed is not the same finding as one §16 pinned a string
+            // for, and the F-NUM-builtin grade below turns on which of the two lists is non-empty.
+            // A profile that answers some of a workbook's machine-composed ids and not others —
+            // ids 15-17 are always in the second list (FS-02 OPEN-27) — puts entries in both.
             List<EffectiveNumberFormat> machineComposed =
-                [.. effective.Where(static one => one.MachineComposed)];
+                [.. effective.Where(static one => one.MachineComposed && one.ComposedFrom is null)];
+            List<EffectiveNumberFormat> profileComposed =
+                [.. effective.Where(static one => one.ComposedFrom is not null)];
 
             foreach (EffectiveNumberFormat one in unknown)
             {
@@ -449,6 +468,24 @@ public static class StyleTableReader
                         NumberFormatWarnings.BuiltInMachineComposed,
                         severity,
                         [one.Id, one.Code],
+                        _location);
+                }
+            }
+
+            // §16.4's half. Not a deviation and so not graded below, but still said: the code these
+            // ids rendered through came from a value the command line supplied, and a report that
+            // named the profile nowhere would leave a reader unable to tell which machine's answer
+            // they are looking at.
+            if (profileComposed.Count > 0)
+            {
+                WarningSeverity profileSeverity =
+                    NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInProfileComposed);
+                foreach (EffectiveNumberFormat one in profileComposed)
+                {
+                    report.Warn(
+                        NumberFormatWarnings.BuiltInProfileComposed,
+                        profileSeverity,
+                        [one.Id, one.ComposedFrom!, one.Code],
                         _location);
                 }
             }

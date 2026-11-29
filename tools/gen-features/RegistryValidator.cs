@@ -40,10 +40,25 @@ internal sealed class RegistryValidator
 
     private const string EmitterInputFile = "input.ir.json";
 
+    /// <summary>
+    /// A codes-and-values fixture's document (FS-02 §Fixtures' second shape): the rows a fixture
+    /// asserts when its subject is a format code and the value it prints rather than a file.
+    /// </summary>
+    /// <remarks>
+    /// File-keyed and area-agnostic, for the reason <c>gen.json</c> and <c>input.ir.json</c> are:
+    /// no area owns the shape. FS-02 §16.4's two regional-profile fixtures are the whole of it
+    /// today — a profile, a code and a value, with no workbook because a committed one would need
+    /// an <c>spec/excel-verdicts.json</c> verdict and a verdict needs the FS-13 §2 rig. It is an
+    /// alternative rather than an exemption, exactly as the other two are: a directory with none of
+    /// the four is still REG004, and the finding names all four.
+    /// </remarks>
+    private const string CodesAndValuesFile = "expected.json";
+
     private const string LicenceInputFile = "input.license";
 
     /// <summary>The input slot outside <c>IR/</c>, in the order REG004 offers the alternatives.</summary>
-    private static readonly string[] AreaInputFiles = [WorkbookInputFile, GeneratedInputFile, EmitterInputFile];
+    private static readonly string[] AreaInputFiles =
+        [WorkbookInputFile, GeneratedInputFile, EmitterInputFile, CodesAndValuesFile];
 
     private readonly string _repoRoot;
     private readonly Registry _registry;

@@ -1,0 +1,20 @@
+{
+  "name": "de-CH",
+  "culture": "de-CH",
+  "lcid": 2055,
+  "shortDate": "dd.MM.yyyy",
+  "longDate": "dddd, d. MMMM yyyy",
+  "shortTime": "HH:mm",
+  "longTime": "HH:mm:ss",
+  "dateSeparator": ".",
+  "timeSeparator": ":",
+  "listSeparator": ";",
+  "decimalSeparator": ".",
+  "groupSeparator": "’",
+  "currencySymbol": "CHF",
+  "currencyPositivePattern": 2,
+  "currencyNegativePattern": 2,
+  "am": "AM",
+  "pm": "PM",
+  "firstDayOfWeek": 1
+}
