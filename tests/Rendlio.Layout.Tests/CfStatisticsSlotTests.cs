@@ -277,7 +277,7 @@ public sealed class CfStatisticsSlotTests
             {
                 ColorScale = spec with
                 {
-                    Cfvos = [new Cfvo(CfvoType.Num, null, true), spec.Cfvos[1]],
+                    Cfvos = [new Cfvo(CfvoType.Num, null, true, null), spec.Cfvos[1]],
                 },
             });
 

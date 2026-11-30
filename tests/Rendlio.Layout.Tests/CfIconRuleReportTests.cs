@@ -44,7 +44,7 @@ public sealed class CfIconRuleReportTests
         // answer to that question.
         (CompatibilityReport report, CfEvaluator evaluator) = Run(Icons(spec => spec with
         {
-            Cfvos = [new Cfvo(CfvoType.Percentile, 101, Gte: true)],
+            Cfvos = [new Cfvo(CfvoType.Percentile, 101, Gte: true, Formula: null)],
         }));
 
         FeatureEntry entry = Occurrence(report, Features.F_CF_IconSet);
@@ -81,7 +81,7 @@ public sealed class CfIconRuleReportTests
         // receives, with the `unsupported` entry beside it saying the opposite about the same rule.
         (CompatibilityReport report, CfEvaluator evaluator) = Run(Icons(spec => spec with
         {
-            Cfvos = [spec.Cfvos[0], new Cfvo(CfvoType.Num, null, Gte: true), spec.Cfvos[2]],
+            Cfvos = [spec.Cfvos[0], new Cfvo(CfvoType.Num, null, Gte: true, Formula: null), spec.Cfvos[2]],
         }));
 
         Occurrences(report, Features.F_CF_IconSet)

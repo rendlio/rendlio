@@ -425,14 +425,26 @@ public sealed class Fs04FixtureWiringTests
     [Fact]
     public void FS_04s_open_decision_14_records_what_the_unread_content_flag_cannot_carry()
     {
-        // §1 routes "any other x14-only rule content" to W2507/W2501 and §2 records the fact as one
-        // boolean, which cannot separate §5.10's custom icons (approximated, still rendered) from
-        // §4's formula cfvo (unsupported, not applied). The routing shipped keys on the matched
-        // classic rule instead, and W2501's operand-shaped template takes a fixed subject — both
-        // inferences, so both are written down here rather than left in a code comment.
-        OpenRow(14).ShouldContain("CarriesUnreadContent", Case.Sensitive);
-        OpenRow(14).ShouldContain("W2507", Case.Sensitive);
-        OpenRow(14).ShouldContain("W2501", Case.Sensitive);
+        // §1 routes "any other x14-only rule content" to W2507/W2501 and §2 recorded the fact as
+        // one boolean, which could not separate §5.10's custom icons (approximated, still
+        // rendered) from §4's formula cfvo (unsupported, not applied). The routing shipped keys on
+        // the matched classic rule instead, and W2501's operand-shaped template takes a fixed
+        // subject — both inferences, so both are written down here rather than left in a code
+        // comment.
+        string row = OpenRow(14);
+
+        row.ShouldContain("CarriesUnreadContent", Case.Sensitive);
+        row.ShouldContain("W2507", Case.Sensitive);
+        row.ShouldContain("W2501", Case.Sensitive);
+
+        // The carrier half landed with the parse front, and the row has to say so or it reads as a
+        // request for something the tree already has. What it must NOT say is that the row is
+        // closed: `CfTwinMerge` still routes on the classic rule's type and still passes
+        // `UnreadContentSubject`, so the two inferences above are live and this file's other
+        // assertions about them are the ones that would go quiet.
+        row.ShouldContain("CfUnreadX14Content", Case.Sensitive);
+        row.ShouldContain("RE-1177", Case.Sensitive);
+        CfTwinMerge.UnreadContentSubject.ShouldBe("x14:cfRule content");
     }
 
     [Fact]
@@ -826,7 +838,7 @@ public sealed class Fs04FixtureWiringTests
     /// <summary>The FS-09 §3 detail §5.10's count mismatch reports, as the engine builds it.</summary>
     private static string CountMismatchDetail()
     {
-        Cfvo cfvo = new(CfvoType.Percent, 0, Gte: true);
+        Cfvo cfvo = new(CfvoType.Percent, 0, Gte: true, Formula: null);
         IconSetSpec threeAgainstFour = new("4Rating", [cfvo, cfvo, cfvo], ShowValue: true, Reverse: false);
 
         return CfIconSelection.Refusal(threeAgainstFour).ShouldNotBeNull().Detail;

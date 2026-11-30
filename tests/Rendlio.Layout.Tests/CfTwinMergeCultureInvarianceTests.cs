@@ -146,14 +146,14 @@ public sealed class CfTwinMergeCultureInvarianceTests
         CfRuleExtension[] twins =
         [
             // Both halves agree — the id in the other ASCII case, the sqref in two pieces.
-            Twin(DottedId, unread: false, "A3:A4", "A1:A2"),
+            Twin(DottedId, unread: CfUnreadX14Content.None, "A3:A4", "A1:A2"),
 
             // The id selects two rules and the cells select neither: W2514's counted arm.
-            Twin(OtherId, unread: false, "Z1:Z2"),
+            Twin(OtherId, unread: CfUnreadX14Content.None, "Z1:Z2"),
 
             // Unmatchable and carrying content §1 does not read: both reports, one of them the
             // content routing's.
-            Twin("{NOBODY}", unread: true, "D1"),
+            Twin("{NOBODY}", unread: CfUnreadX14Content.Other, "D1"),
         ];
 
         var report = new ReportBuilder(CfWarnings.Messages);
@@ -199,8 +199,8 @@ public sealed class CfTwinMergeCultureInvarianceTests
 
     /// <summary>FS-04 §1's classic default column, as the parse leaves a <c>dataBar</c> with no twin.</summary>
     private static DataBarSpec ClassicBar() => new(
-        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true),
-        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true),
+        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
+        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null),
         Fill: Rgba.FromRgb(0x638EC6u),
         MinLength: 10,
         MaxLength: 90,
@@ -237,7 +237,7 @@ public sealed class CfTwinMergeCultureInvarianceTests
         IconSet: null,
         TwinId: twinId);
 
-    private static CfRuleExtension Twin(string? id, bool unread, params string[] ranges) => new(
+    private static CfRuleExtension Twin(string? id, CfUnreadX14Content unread, params string[] ranges) => new(
         id,
         CfRuleType.DataBar,
         Ranges(ranges),

@@ -133,7 +133,7 @@ public sealed class CfCfvoTests
         // scale would paint from while the report says the rule was not applied. The refusal
         // assertion is the control: it is what makes these four the types whose null @val §4
         // refuses, as against the four above whose null is the shape of the element.
-        CfCfvo.Refusal(new Cfvo(type, null, true), 1).ShouldNotBeNull();
+        CfCfvo.Refusal(new Cfvo(type, null, true, null), 1).ShouldNotBeNull();
 
         Resolve(type, null, Positive).ShouldBeNull();
     }
@@ -148,7 +148,7 @@ public sealed class CfCfvoTests
         // FS-04 §2: "Val=null for min/max/autoMin/autoMax". Their null is the shape of the element
         // rather than a fault in it, so reading "no number" as "malformed" would refuse every
         // ordinary two-colour scale in every workbook.
-        CfCfvo.Refusal(new Cfvo(type, null, true), 1).ShouldBeNull();
+        CfCfvo.Refusal(new Cfvo(type, null, true, null), 1).ShouldBeNull();
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class CfCfvoTests
         // rule is unsupported (W2501)". FS-01's parse has already applied §5.1's number production,
         // so a null here IS "otherwise" — nothing re-reads the attribute text, and there is none
         // left to re-read.
-        CfCfvoRefusal refusal = CfCfvo.Refusal(new Cfvo(CfvoType.Formula, null, true), 2)
+        CfCfvoRefusal refusal = CfCfvo.Refusal(new Cfvo(CfvoType.Formula, null, true, null), 2)
             .ShouldNotBeNull();
 
         refusal.Code.ShouldBe(CfWarnings.OperandNotLiteralOrCellRef);
@@ -176,7 +176,7 @@ public sealed class CfCfvoTests
         // The other side of §4's split: "Missing/non-numeric @val where required → W2505, rule not
         // applied". Same null on the record, a different code — which is why the mapping is by type
         // rather than by the null.
-        CfCfvoRefusal refusal = CfCfvo.Refusal(new Cfvo(type, null, true), 1).ShouldNotBeNull();
+        CfCfvoRefusal refusal = CfCfvo.Refusal(new Cfvo(type, null, true, null), 1).ShouldNotBeNull();
 
         refusal.Code.ShouldBe(CfWarnings.MalformedCfvo);
         refusal.MessageArgument.ShouldBe($"cfvo 1 ({spelling}) states no numeric @val");
@@ -192,7 +192,7 @@ public sealed class CfCfvoTests
         // outside 0–100 the index it computes is off the array — so the file states a threshold §4
         // gives no meaning to, and the rule is not applied rather than the value being clamped into
         // range behind the operator's back.
-        CfCfvoRefusal refusal = CfCfvo.Refusal(new Cfvo(CfvoType.Percentile, value, true), 3)
+        CfCfvoRefusal refusal = CfCfvo.Refusal(new Cfvo(CfvoType.Percentile, value, true, null), 3)
             .ShouldNotBeNull();
 
         refusal.Code.ShouldBe(CfWarnings.MalformedCfvo);
@@ -209,7 +209,7 @@ public sealed class CfCfvoTests
         // The bounds are inclusive: §4's r = p/100 × (n−1) is 0 at p = 0 and n−1 at p = 100, both
         // of which land on a value of the array. A refusal that used `< 0 || >= 100` would refuse
         // the commonest three-colour scale's top threshold.
-        CfCfvo.Refusal(new Cfvo(CfvoType.Percentile, value, true), 1).ShouldBeNull();
+        CfCfvo.Refusal(new Cfvo(CfvoType.Percentile, value, true, null), 1).ShouldBeNull();
     }
 
     [Fact]
@@ -254,15 +254,15 @@ public sealed class CfCfvoTests
         Should.Throw<ArgumentNullException>(static () => CfCfvo.Of(null!));
         Should.Throw<ArgumentNullException>(static () => CfCfvo.Refusal(null!, 1));
         Should.Throw<ArgumentOutOfRangeException>(static () =>
-            CfCfvo.Refusal(new Cfvo(CfvoType.Min, null, true), 0));
+            CfCfvo.Refusal(new Cfvo(CfvoType.Min, null, true, null), 0));
         Should.Throw<ArgumentNullException>(static () => CfCfvo.Resolve(null!, Positive));
         Should.Throw<ArgumentNullException>(static () =>
-            CfCfvo.Resolve(new Cfvo(CfvoType.Min, null, true), null!));
+            CfCfvo.Resolve(new Cfvo(CfvoType.Min, null, true, null), null!));
     }
 
     private static CfRangeStatistics Over(params double[] values) =>
         CfSheet.Over(CfSheet.OfColumn("A", values), "A1", "A9");
 
     private static double? Resolve(CfvoType type, double? value, CfRangeStatistics statistics) =>
-        CfCfvo.Resolve(new Cfvo(type, value, true), statistics);
+        CfCfvo.Resolve(new Cfvo(type, value, true, null), statistics);
 }

@@ -120,8 +120,8 @@ public sealed class CfDataBarTests
         // one-unit span, which is the point of it: u stays defined.
         DataBarSpec degenerate = ClassicBar() with
         {
-            Min = new Cfvo(CfvoType.Num, 10, Gte: true),
-            Max = new Cfvo(CfvoType.Num, 2, Gte: true),
+            Min = new Cfvo(CfvoType.Num, 10, Gte: true, Formula: null),
+            Max = new Cfvo(CfvoType.Num, 2, Gte: true, Formula: null),
         };
 
         CfDataBar.Bounds(degenerate, Over(10, 20, 30)).ShouldBe((10.0, 11.0));
@@ -742,8 +742,8 @@ public sealed class CfDataBarTests
 
     /// <summary>FS-04 §1's classic default column, as the parse leaves a <c>dataBar</c> with no twin.</summary>
     private static DataBarSpec ClassicBar() => new(
-        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true),
-        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true),
+        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
+        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null),
         Fill: Blue,
         MinLength: 10,
         MaxLength: 90,

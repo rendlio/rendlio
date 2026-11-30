@@ -234,7 +234,7 @@ public sealed class CfEvaluatorRuleShapeTests
         CfRule refused = scales[0] with
         {
             ColorScale = mismatched
-                ? spec with { Cfvos = [.. spec.Cfvos, new Cfvo(CfvoType.Percentile, 50, true)] }
+                ? spec with { Cfvos = [.. spec.Cfvos, new Cfvo(CfvoType.Percentile, 50, true, null)] }
                 : null,
         };
 
@@ -285,7 +285,7 @@ public sealed class CfEvaluatorRuleShapeTests
         string what) =>
         RefusedScale(
             new ColorScaleSpec(
-                [.. Enumerable.Repeat(new Cfvo(CfvoType.Min, null, true), valueObjects)],
+                [.. Enumerable.Repeat(new Cfvo(CfvoType.Min, null, true, null), valueObjects)],
                 [.. Enumerable.Repeat(Rgba.FromRgb(0xFF, 0, 0), colors)]),
             what);
 

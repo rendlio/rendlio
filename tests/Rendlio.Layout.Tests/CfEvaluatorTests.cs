@@ -78,7 +78,7 @@ public sealed class CfEvaluatorTests
             Type: CfRuleType.DataBar,
             Ranges: [new CellRange(new CellRef(1, 2), new CellRef(4, 2))],
             DataBar: null,
-            CarriesUnreadContent: false);
+            UnreadContent: CfUnreadX14Content.None);
         var spy = new RecordingTwinMerge();
 
         var evaluator = CfEvaluator.Create(

@@ -977,7 +977,8 @@ public sealed class CfPaintedBoundsTests
                 [.. Enumerable.Range(0, cfvos).Select(static at => new Cfvo(
                     at == 0 ? CfvoType.Min : CfvoType.Max,
                     Val: null,
-                    Gte: true))],
+                    Gte: true,
+                    Formula: null))],
                 [.. Enumerable.Range(0, cfvos).Select(static at => at == 0 ? Rgba.White : Rgba.Black)]);
 
         return new CfBlock(
@@ -1014,8 +1015,8 @@ public sealed class CfPaintedBoundsTests
 
     /// <summary>FS-04 §1's classic default column, as the parse leaves a <c>dataBar</c> with no twin.</summary>
     private static DataBarSpec ClassicBar() => new(
-        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true),
-        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true),
+        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
+        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null),
         Fill: Rgba.FromRgb(0x00_638EC6u),
         MinLength: 10,
         MaxLength: 90,

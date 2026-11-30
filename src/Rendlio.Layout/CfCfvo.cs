@@ -77,11 +77,15 @@ internal static class CfCfvo
     /// <exception cref="ArgumentNullException"><paramref name="cfvo"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is below 1.</exception>
     /// <remarks>
-    /// <para>W2501's hole is <c>{formula}</c> and §2's <see cref="Cfvo"/> cannot hold the element's
-    /// text — the parse keeps a <c>formula</c> cfvo's unusable <c>@val</c> nowhere, and an
-    /// <c>xm:f</c> child nowhere either. So the hole carries what identifies the refused operand
-    /// instead: its place among the rule's value objects and its type. FS-04 §4 states that
-    /// convention rather than leaving it to this call site.</para>
+    /// <para>W2501's hole is <c>{formula}</c> and the hole carries what <em>identifies</em> the
+    /// refused operand rather than quoting it: its place among the rule's value objects and its
+    /// type. That was once forced — §2's <see cref="Cfvo"/> held the type and the parsed number
+    /// and nothing else, so there was no text to quote — and since RE-1177 put the text on
+    /// <see cref="Cfvo.Formula"/> it is a choice. FS-04 §4 keeps it and states the convention here
+    /// rather than leaving it to this call site: "a threshold is identified by where it sits in the
+    /// rule, the refusal above is a statement about that position rather than about the characters
+    /// in it, and a cfvo formula is the one construct here that has no operand-shaped
+    /// spelling".</para>
     /// <para>A <c>percentile</c> whose <c>@val</c> is outside 0–100 is refused here as well.
     /// §4's <c>percentile(V, p)</c> is defined by an index into the sorted values and steps off the
     /// array on either side of that range; the FS states no clamp, and clamping would be this

@@ -370,9 +370,9 @@ public sealed class CfIconBoxTests
     private static IconSetSpec IconsOf() => new(
         "3TrafficLights1",
         [
-            new Cfvo(CfvoType.Percent, 0, true),
-            new Cfvo(CfvoType.Num, 33, true),
-            new Cfvo(CfvoType.Num, 67, true),
+            new Cfvo(CfvoType.Percent, 0, true, null),
+            new Cfvo(CfvoType.Num, 33, true, null),
+            new Cfvo(CfvoType.Num, 67, true, null),
         ],
         ShowValue: true,
         Reverse: false);

@@ -127,8 +127,8 @@ public sealed class DataBarClassicDefaultsFixtureTests
         foreach ((string label, DataBarSpec bar) in Bars())
         {
             bar.Fill.ShouldBe(Rgba.FromRgb(0x0000FFu), label);
-            bar.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true), label);
-            bar.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true), label);
+            bar.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null), label);
+            bar.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null), label);
         }
     }
 

@@ -58,7 +58,13 @@ public enum CfRuleType
     /// <summary><c>iconSet</c> (§5.10).</summary>
     IconSet,
 
-    /// <summary><c>expression</c> — requires recalculation, M4 (§5, W2502).</summary>
+    /// <summary>
+    /// <c>expression</c> — "M1, evaluated through the external engine per §5.11" (§5): the rule's
+    /// condition is the text of <c>cfRule/formula[1]</c>, which reaches the model as this rule's
+    /// one <see cref="CfOperandKind.Expression"/> operand. <c>rendered</c> against
+    /// <c>F-CF-expression</c> when it ran, <c>unsupported</c> + W2502 once per rule when §5.11's
+    /// preflight refused it.
+    /// </summary>
     Expression,
 }
 
@@ -157,8 +163,10 @@ public enum CfvoType
     Percentile,
 
     /// <summary>
-    /// <c>formula</c> — resolved only when <c>@val</c> is a bare numeric literal; otherwise the
-    /// whole rule is unsupported (§4, FS-04's W2501).
+    /// <c>formula</c> — resolved here only when the text is a bare numeric literal, which lands in
+    /// <see cref="Cfvo.Val"/>. Anything else is a formula and lands verbatim in
+    /// <see cref="Cfvo.Formula"/> for §4 to resolve through the external engine; until an engine is
+    /// integrated the whole rule is unsupported (§4, FS-04's W2501).
     /// </summary>
     Formula,
 
@@ -171,7 +179,7 @@ public enum CfvoType
 
 /// <summary>
 /// How a <see cref="CfOperand"/>'s payload is to be read — the four literal shapes FS-04 §5.1's
-/// operand grammar admits, plus the one it refuses.
+/// operand grammar admits, plus the one outside it.
 /// </summary>
 public enum CfOperandKind
 {
@@ -191,17 +199,19 @@ public enum CfOperandKind
     /// §5.1's <c>cellref</c> production — an address on the rule's own sheet, in
     /// <see cref="CfOperand.Ref"/>, with its two <c>$</c> markers on
     /// <see cref="CfOperand.ColAbsolute"/> and <see cref="CfOperand.RowAbsolute"/>.
-    /// A <em>sheet-qualified</em> reference is not this kind:
-    /// §5.1 puts one out of scope at M1 and refuses the whole rule, so it arrives as
-    /// <see cref="Expression"/> with its text verbatim (FS-04 Open 10 (b), resolved — §5.1's
-    /// last paragraph).
+    /// A <em>sheet-qualified</em> reference is not this kind, and is no longer refused for it:
+    /// "an operand that <em>is</em> a <c>cellref</c> is resolved here, by the two <c>$</c> markers
+    /// and the Δ rule above, and no engine is asked for it" — so this kind is §5.1's literal
+    /// grammar's fast path, and a sheet-qualified reference arrives as <see cref="Expression"/>
+    /// with its text verbatim and is evaluated (FS-04 §5.1, Open 10 (b) superseded).
     /// </summary>
     Reference,
 
     /// <summary>
     /// Not one of §5.1's four productions — a function call, arithmetic, or the sheet-qualified
-    /// reference §5.1 refuses. <see cref="CfOperand.Str"/> carries the <c>formula</c> element's
-    /// text verbatim, which is what FS-04's W2501 quotes; nothing is coerced into a value.
+    /// reference §5.1 sends here. <see cref="CfOperand.Str"/> carries the <c>formula</c> element's
+    /// text verbatim, because §5.1 hands that text to the external engine; nothing is coerced into
+    /// a value.
     /// </summary>
     Expression,
 }
@@ -241,13 +251,32 @@ public enum DataBarAxisPosition
 /// <see cref="CfvoType.Min"/>, <see cref="CfvoType.Max"/>, <see cref="CfvoType.AutoMin"/> and
 /// <see cref="CfvoType.AutoMax"/>, which take no value. For the other four types null means the
 /// element stated no usable number — which §4 splits by type: a
-/// <see cref="CfvoType.Formula"/> whose <c>@val</c> is not a bare numeric literal is FS-04's
-/// W2501, and a missing or non-numeric <c>@val</c> on the rest is its W2505.
+/// <see cref="CfvoType.Formula"/> whose <c>@val</c> is not a bare numeric literal states its
+/// threshold in <see cref="Formula"/> instead, and a missing or non-numeric <c>@val</c> on the
+/// rest is FS-04's W2505.
 /// </param>
 /// <param name="Gte">
 /// <c>@gte</c>, default <see langword="true"/> — "meaningful only for iconSet thresholds" (§1).
 /// </param>
-public sealed record Cfvo(CfvoType Type, double? Val, bool Gte);
+/// <param name="Formula">
+/// The value object's formula exactly as the file wrote it, or <see langword="null"/> when it
+/// stated none — "the <c>@val</c> of a <c>type="formula"</c> cfvo whose text is not a bare
+/// numeric literal, or the text of an <c>x14:cfvo</c>'s <c>xm:f</c> child (§1), trimmed of
+/// surrounding whitespace and otherwise unnormalised, because the engine parses it" (FS-04 §2).
+/// <see cref="Val"/> is null whenever this is not, and this is null whenever <see cref="Val"/> is
+/// not; §4 resolves the text through the external engine and enters the typed result into cfvo
+/// resolution as a <see cref="CfvoType.Num"/> of that value would be.
+/// </param>
+/// <remarks>
+/// <b>Why the parse keeps text it cannot use.</b> Before this member the text was dropped here and
+/// §4 had nothing to resolve but the number, so a threshold the file stated reached the engine as
+/// a silence. Normalising it would be this front tokenising a formula, which FS-11 §1 reserves to
+/// detection — hence verbatim but for the trim. An element stating <em>both</em> carriers states
+/// one threshold twice and FS-04 §1 gives no precedence: its documented fallback (Open 45) is that
+/// each element's own carrier wins — <c>@val</c> on a <c>cfvo</c>, <c>xm:f</c> on an
+/// <c>x14:cfvo</c> — so exactly one of the two members is ever populated.
+/// </remarks>
+public sealed record Cfvo(CfvoType Type, double? Val, bool Gte, string? Formula);
 
 /// <summary>
 /// One <c>cellIs</c> operand: a <c>cfRule/formula</c> child classified against FS-04 §5.1's
@@ -559,6 +588,47 @@ public sealed record CfDataBarExtension(
     IReadOnlyList<Cfvo> Cfvos);
 
 /// <summary>
+/// Which content of an <c>x14:cfRule</c> subtree FS-04 §1's x14 read list does not name — the
+/// subject FS-04's W2507/W2501 report, named rather than counted (FS-04 Open 14).
+/// </summary>
+/// <remarks>
+/// <para><b>The element, never the subtree.</b> Open 14's branch is "widen
+/// <see cref="CfRuleExtension"/> to name the unread element (an enum, not the subtree — FS-01 §3
+/// owns the read list and this must not become a second parse of x14)". So each member names an
+/// element the reader <em>met and did not read</em>, at the one level it walks, and nothing is
+/// modelled from inside it. A flags enum and not a plain one because a rule may hold more than one
+/// such element, and an OR is order-free where "the first one seen" would make the report depend
+/// on document order.</para>
+/// <para><b>Why <see cref="CfIconList"/> is narrow.</b> §5.10's shape is
+/// <c>x14:iconSet</c>/<c>x14:cfIcon</c>, and an <c>x14:iconSet</c> is not descended into — so that
+/// shape arrives as <see cref="IconSet"/>. This member is the <c>x14:cfIcon</c> a producer writes
+/// as a direct child of <c>x14:cfRule</c>; separating the two is what keeps the enum a statement
+/// about what was seen rather than about what was inferred.</para>
+/// </remarks>
+[Flags]
+public enum CfUnreadX14Content
+{
+    /// <summary>Everything the subtree holds is on §1's read list.</summary>
+    None = 0,
+
+    /// <summary>An <c>x14:iconSet</c> child of the <c>x14:cfRule</c> — §5.10's W2507 case.</summary>
+    IconSet = 1,
+
+    /// <summary>An <c>x14:colorScale</c> child of the <c>x14:cfRule</c>.</summary>
+    ColorScale = 2,
+
+    /// <summary>An <c>x14:cfIcon</c> child of the <c>x14:cfRule</c> itself.</summary>
+    CfIconList = 4,
+
+    /// <summary>
+    /// Anything else: another <c>x14:cfRule</c> child (an <c>xm:f</c>, an <c>x14:dxf</c>, …), or a
+    /// child of the <c>x14:dataBar</c> that is neither <c>x14:cfvo</c> nor one of §1's four
+    /// colours.
+    /// </summary>
+    Other = 8,
+}
+
+/// <summary>
 /// One <c>x14:cfRule</c> from the sheet's <c>extLst</c> (FS-04 §1) — the unmerged parallel
 /// carrier the twin-merge reads.
 /// </summary>
@@ -578,12 +648,13 @@ public sealed record CfDataBarExtension(
 /// <param name="DataBar">
 /// The <c>x14:dataBar</c> child, or <see langword="null"/> when the rule carries none.
 /// </param>
-/// <param name="CarriesUnreadContent">
-/// Whether the <c>x14:cfRule</c> subtree holds content §1's read list does not name — any child
-/// of <c>x14:cfRule</c> other than <c>x14:dataBar</c> (<c>x14:iconSet</c>, <c>x14:colorScale</c>,
-/// <c>x14:cfIcon</c>, …), any child of <c>x14:dataBar</c> other than the four listed colours and
-/// <c>x14:cfvo</c>, or an <c>x14:cfvo</c> carrying an <c>xm:f</c>. §1 sends "any other x14-only
-/// rule content" to FS-04's W2507/W2501, so the fact is detected here and reported there.
+/// <param name="UnreadContent">
+/// Which content §1's read list does not name the <c>x14:cfRule</c> subtree was found to hold, or
+/// <see cref="CfUnreadX14Content.None"/> when it holds none. §1 sends "any other x14-only rule
+/// content" to FS-04's W2507/W2501, so the fact is detected here and reported there — and it is
+/// an enum rather than a boolean so that the report can name the element (FS-04 Open 14 (b)).
+/// An <c>x14:cfvo</c> carrying an <c>xm:f</c> is <em>not</em> among them since RE-1177: §1 puts
+/// that text on the read list and it reaches <see cref="Cfvo.Formula"/>.
 /// </param>
 /// <remarks>
 /// <b>Never merged onto the classic rule.</b> FS-04 §1 owns the override — "when a twin exists,
@@ -601,4 +672,4 @@ public sealed record CfRuleExtension(
     CfRuleType? Type,
     IReadOnlyList<CellRange> Ranges,
     CfDataBarExtension? DataBar,
-    bool CarriesUnreadContent);
+    CfUnreadX14Content UnreadContent);
