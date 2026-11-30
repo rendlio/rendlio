@@ -286,6 +286,333 @@ public sealed class MdwCalibrationTests
         probe.ShouldContain("16.0.20326.20132");
     }
 
+    [Fact]
+    public void The_probe_record_states_the_126_readings_the_table_transcribes()
+    {
+        // The third side of the triangle, and the one nothing held. §2.1's printed table and
+        // MdwCalibration.Rows are pinned to each other by the census above; §4 of the record — the
+        // rig's own readings, and the only place any of these numbers came from — was checked for
+        // the nine family *names* and not for a single pixel, so a digit mistyped on the way out of
+        // the rig and into either of the other two was caught by eye and by eye only once.
+        //
+        // A table whose entire authority is "these are measurements, and here is the run that took
+        // them" cannot leave the run's record out of the machine's reach.
+        string section = Section(ProbeRecord, "## 4. The table", "## 5. ");
+
+        section.ShouldContain(
+            "Sizes are 8, 9, 10, 11, 12, 13, 14 pt in that order throughout.",
+            customMessage: "§4's nine tables carry no size header of their own — this sentence is "
+                + "what keys their seven columns, so the parse below rests on it.");
+
+        List<Reading> readings = ProbeRecordReadings();
+
+        readings.Count.ShouldBe(
+            126,
+            "§4 is nine families at seven sizes in two slopes; a table that stopped matching the "
+            + "row pattern would silently shrink this census instead of failing it.");
+
+        MdwCalibration.Rows
+            .Select(static row => (row.Family, row.SizePt, row.Bold, row.MdwPx))
+            .ShouldBe(
+                readings.Select(static reading =>
+                    (reading.Family, reading.SizePt, reading.Bold, reading.NinetySixDpiPx)),
+                ignoreOrder: true);
+    }
+
+    [Fact]
+    public void The_probe_records_step_3_column_is_what_the_engine_still_measures()
+    {
+        // §4's Δ column is the whole argument for the table's existence: it is the distance between
+        // what Excel measured and what this engine measures unaided, and "49 of the 126 cells move"
+        // is the sentence that made a nine-family sweep worth running rather than OPEN-1's four.
+        // Both were arithmetic done by hand, once, by two readers.
+        //
+        // Here the middle column is re-measured — over the very faces §4 names, through the very
+        // method §2.1 step 3 calls — so the record cannot quietly stop being true about this tree.
+        // It is the bundled faces that make it possible: all five substitutes §4 names ship in
+        // FS-06 §2's set, so nothing here depends on the rig or on a font the box happens to have.
+        List<Reading> readings = ProbeRecordReadings();
+        readings.Count.ShouldBe(126);
+
+        foreach (Reading reading in readings)
+        {
+            string what =
+                $"{reading.Family} {reading.SizePt} pt bold={reading.Bold}, over {reading.StepThreeFace}";
+
+            FontMeasurement.MeasureMaxDigitWidthPx(SubstituteFace(reading), reading.SizePt)
+                .ShouldBe(reading.StepThreePx, what);
+
+            (reading.NinetySixDpiPx - reading.StepThreePx).ShouldBe(
+                reading.DeltaPx,
+                customMessage: $"§4's Δ is (96-dpi reading − step 3) and it says so; {what}");
+        }
+
+        // And §4.10's two cardinals, which are the record's own summary of the column above and are
+        // stated in prose that no gate reached.
+        readings.Count(static reading => reading.DeltaPx != 0).ShouldBe(49);
+        Section(ProbeRecord, "### 4.10 ", "## 5. ").ShouldContain("**49 of the 126 cells move**");
+
+        (string Family, bool Bold)[] unchanged =
+        [
+            .. readings
+                .GroupBy(static reading => (reading.Family, reading.Bold))
+                .Where(static pair => pair.All(static reading => reading.DeltaPx == 0))
+                .Select(static pair => pair.Key)
+                .OrderBy(static key => key.Family, StringComparer.Ordinal),
+        ];
+
+        unchanged.ShouldBe(
+            [("Times New Roman", true)],
+            customMessage: "§4.10 calls this the control that says the other seventeen (family, "
+                + "slope) pairs are measuring something real rather than an artefact.");
+
+        Section(ProbeRecord, "### 4.10 ", "## 5. ").ShouldContain(
+            "Only **one** of the eighteen (family, slope) pairs is unchanged end to end: Times New "
+            + "Roman bold");
+    }
+
+    [Fact]
+    public void Every_calibrated_row_is_reached_through_the_seam_for_its_own_family()
+    {
+        // The census holds the table as data. This holds it as behaviour, which is a different
+        // claim: before the rig reported, exactly one tuple had ever crossed SheetGridBuilder's
+        // seam, so the lookup has never been exercised at a size other than 11, for a bold key, or
+        // for a family whose name carries a space — and four of the nine carry one.
+        List<string> discriminating = [];
+
+        foreach (MdwCalibration.Row row in MdwCalibration.Rows)
+        {
+            string what = $"{row.Family} {row.SizePt} pt bold={row.Bold}";
+            ResolvedFont asked = Font(requested: row.Family, used: "Carlito", bold: row.Bold);
+
+            SheetGridBuilder.MeasureMdw(asked, row.SizePt).ShouldBe(row.MdwPx, what);
+
+            // The control that stops the assertion above from passing on a table nobody consults.
+            // The same request under a name the table cannot hold falls through to §2.1 step 3 over
+            // the face that will actually be drawn, so wherever the two answers differ the
+            // assertion above is reading the table rather than coinciding with the measurement.
+            int measured = SheetGridBuilder.MeasureMdw(
+                Font(requested: row.Family + " Nonesuch", used: "Carlito", bold: row.Bold),
+                row.SizePt);
+
+            measured.ShouldBe(
+                Math.Max(1, FontMeasurement.MeasureMaxDigitWidthPx(asked, row.SizePt)),
+                what);
+
+            if (measured != row.MdwPx)
+            {
+                discriminating.Add(row.Family);
+            }
+        }
+
+        discriminating.Distinct().OrderBy(static family => family, StringComparer.Ordinal).ShouldBe(
+            MdwCalibration.Rows
+                .Select(static row => row.Family)
+                .Distinct()
+                .OrderBy(static family => family, StringComparer.Ordinal),
+            customMessage: "every family needs at least one size where Excel's reading and this "
+                + "engine's own measurement disagree, or that family's fourteen rows could be "
+                + "deleted outright with the assertions above still green.");
+    }
+
+    [Fact]
+    public void Nothing_in_the_tree_still_says_the_calibration_table_is_one_row()
+    {
+        // OPEN-1's rig turned one row into 126, and every sentence in the tree that counted the
+        // table counted it at one. Two sweeps have already gone after that class on this change —
+        // the first found "the single row" and fixed five sites, the second reported the class
+        // clear — and both matched a phrase where the claim is a pattern, so "the one calibrated
+        // row" and "one M1 row" walked straight through both.
+        //
+        // A test rather than a grep because the sentences are load-bearing: each one tells a reader
+        // why a committed expectation is the number it is, and a reader who believes it goes
+        // looking for a table with one row in it.
+        Regex.IsMatch("MDW 7 is the one calibrated row", TableIsOneRow).ShouldBeTrue(
+            "the pattern's own file is excluded from the sweep below, so without this a broken "
+            + "pattern and a clean tree are the same green.");
+        Regex.IsMatch("is one row of the calibration table FS-03 §2.1 step 2 states", TableIsOneRow)
+            .ShouldBeFalse("the corrected shape must pass, or the fix cannot be written.");
+
+        List<string> stale = [];
+
+        foreach (string path in ProseFiles())
+        {
+            string text = System.IO.File.ReadAllText(path);
+
+            // Flattened rather than read line by line: prose and comment wrapping puts a newline in
+            // the middle of a sentence, which is how a sweep of this very class has already been
+            // defeated in this repo. Newlines become spaces one for one, so the offsets still index
+            // the original and the line number below is the real one.
+            string flattened = text.Replace('\r', ' ').Replace('\n', ' ');
+
+            foreach (Match match in Regex.Matches(flattened, TableIsOneRow))
+            {
+                int line = text.Take(match.Index).Count(static character => character == '\n') + 1;
+                stale.Add($"{RepoPaths.Relative(path)}:{line}: {match.Value}");
+            }
+        }
+
+        stale.ShouldBeEmpty(
+            $"FS-03 §2.1 step 2's table holds {MdwCalibration.Rows.Count} rows since OPEN-1's sweep. "
+            + "Every line below still describes it as one; the shape a corrected sentence takes is "
+            + "spec/fixtures/LAY/col-width-mdw/README.md's \"is one row of the calibration table "
+            + "FS-03 §2.1 step 2 states\"."
+            + Environment.NewLine
+            + string.Join(Environment.NewLine, stale));
+    }
+
+    /// <summary>
+    /// The claim class OPEN-1's sweep falsified everywhere at once: <b>that FS-03 §2.1 step 2's
+    /// table is one row</b>. Anchored on the quantifier, then one of the table's own words, then
+    /// the noun, in that order — which is what leaves the two shapes a <em>corrected</em> sentence
+    /// takes alone, since both of those put the noun first.
+    /// </summary>
+    private const string TableIsOneRow =
+        @"\b(?:one|single|only)\b[^.\n]{0,20}\b(?:calibrated|calibration|M1)\b[^.\n]{0,10}\brow\b";
+
+    /// <summary>This file, which has to spell out the phrase it forbids everywhere else.</summary>
+    private const string SweepExcludes = "MdwCalibrationTests.cs";
+
+    /// <summary>
+    /// Every file in the tree that carries prose about the engine. Markdown, C# and project files
+    /// only — goldens and workbooks are machine-written and hold no sentences — and
+    /// <c>docs/internal/</c> is excluded on purpose: those are dated records of what was true when
+    /// they were written, not claims about this tree.
+    /// </summary>
+    /// <returns>Absolute paths, in a stable order.</returns>
+    private static string[] ProseFiles()
+    {
+        HashSet<string> extensions = new(
+            [".md", ".cs", ".csproj", ".ps1"], StringComparer.OrdinalIgnoreCase);
+        List<string> files = [];
+
+        foreach (string root in (string[])["spec", "src", "tests", "tools", "docs/FS", "docs/adr"])
+        {
+            string directory = RepoPaths.File(root);
+            if (!Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            files.AddRange(Directory
+                .EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                .Where(path =>
+                    extensions.Contains(Path.GetExtension(path))
+                    && !path.Contains(
+                        $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
+                        StringComparison.Ordinal)
+                    && !path.Contains(
+                        $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
+                        StringComparison.Ordinal)
+                    && !string.Equals(Path.GetFileName(path), SweepExcludes, StringComparison.Ordinal)));
+        }
+
+        files.Count.ShouldBeGreaterThan(
+            1000, "the sweep has to reach the tree, not an empty enumeration.");
+
+        return [.. files.Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>One cell of §4 of the probe record: one family, one slope, one size.</summary>
+    /// <param name="Family">The family the rig measured, from the section heading.</param>
+    /// <param name="StepThreeFace">The face §2.1 step 3 measures instead, from the column header.</param>
+    /// <param name="SizePt">The size, keyed by column position.</param>
+    /// <param name="Bold">Whether the row is the bold one.</param>
+    /// <param name="NinetySixDpiPx">Excel's MDW at 96 dpi — the number the table transcribes.</param>
+    /// <param name="StepThreePx">What unhinted HarfBuzz measures over <paramref name="StepThreeFace"/>.</param>
+    /// <param name="DeltaPx">The record's own Δ, which it states as the first minus the second.</param>
+    private sealed record Reading(
+        string Family,
+        string StepThreeFace,
+        double SizePt,
+        bool Bold,
+        int NinetySixDpiPx,
+        int StepThreePx,
+        int DeltaPx);
+
+    /// <summary>Parses §4's nine tables out of the probe record.</summary>
+    /// <returns>One entry per (family, slope, size).</returns>
+    private static List<Reading> ProbeRecordReadings()
+    {
+        string section = Section(ProbeRecord, "## 4. The table", "## 5. ");
+        List<Reading> readings = [];
+
+        foreach (Match block in Regex.Matches(
+            section,
+            @"^### 4\.[0-9]+ (?<family>[^—\r\n]+?) — (?<body>.*?)(?=^### |\z)",
+            RegexOptions.Multiline | RegexOptions.Singleline))
+        {
+            string family = block.Groups["family"].Value;
+            string body = block.Groups["body"].Value;
+
+            Match face = Regex.Match(body, @"\| step 3 \((?<face>[^)]+)\) \|");
+            face.Success.ShouldBeTrue(
+                $"§4's {family} table has to name the face step 3 measures, in its own header.");
+
+            foreach (Match row in Regex.Matches(
+                body,
+                @"^\| (?<slope>regular|bold) \| (?<dpi96>[^|]+) \| [^|]+ \| (?<step3>[^|]+) \| (?<delta>[^|]+) \|",
+                RegexOptions.Multiline))
+            {
+                int[] ninetySix = Cells(row.Groups["dpi96"].Value);
+                int[] stepThree = Cells(row.Groups["step3"].Value);
+                int[] delta = Cells(row.Groups["delta"].Value);
+
+                foreach (int[] cells in (int[][])[ninetySix, stepThree, delta])
+                {
+                    cells.Length.ShouldBe(
+                        CalibratedSizesPt.Length,
+                        $"§4's {family} {row.Groups["slope"].Value} row must state one value per "
+                        + "calibrated size in every column.");
+                }
+
+                for (int i = 0; i < CalibratedSizesPt.Length; i++)
+                {
+                    readings.Add(new Reading(
+                        family,
+                        face.Groups["face"].Value,
+                        CalibratedSizesPt[i],
+                        row.Groups["slope"].Value == "bold",
+                        ninetySix[i],
+                        stepThree[i],
+                        delta[i]));
+                }
+            }
+        }
+
+        return readings;
+    }
+
+    /// <summary>Reads one cell of a §4 row: seven whole numbers, some emphasised, some signed.</summary>
+    /// <param name="cell">The cell's markdown.</param>
+    /// <returns>The numbers it states.</returns>
+    private static int[] Cells(string cell) =>
+    [
+        .. cell
+            .Replace("**", string.Empty, StringComparison.Ordinal)
+            .Replace('−', '-')
+            .Replace("+", string.Empty, StringComparison.Ordinal)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(static text => int.Parse(text, System.Globalization.CultureInfo.InvariantCulture)),
+    ];
+
+    /// <summary>The bundled face §4 names as what step 3 measures for a reading's family.</summary>
+    /// <param name="reading">The reading.</param>
+    /// <returns>A resolved font carrying that face's bytes.</returns>
+    private static ResolvedFont SubstituteFace(Reading reading) => Font(
+        requested: reading.Family,
+        used: reading.StepThreeFace,
+        bold: reading.Bold,
+        bytes: SubstituteBytes.GetOrAdd(
+            (reading.StepThreeFace, reading.Bold),
+            static key => BundledFonts.Faces
+                .Single(face => face.Family == key.Family && face.Bold == key.Bold && !face.Italic)
+                .ReadBytes()));
+
+    /// <summary>The substitute faces, read once each rather than 126 times.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Family, bool Bold), byte[]>
+        SubstituteBytes = new();
+
     /// <summary>
     /// A resolved font, as FS-06 §1 would have produced it: a family the workbook asked for, a
     /// family that was actually found, and the bytes of the face that will be drawn.
