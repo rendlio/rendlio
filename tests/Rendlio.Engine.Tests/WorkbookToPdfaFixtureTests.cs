@@ -58,8 +58,9 @@ public sealed class WorkbookToPdfaFixtureTests
     /// reduced to one workbook under the other profile.
     /// </summary>
     /// <remarks>
-    /// <b>Re-measured at RE-1152.</b> FS-10 §7.1 gained three keys — <c>activeSheet</c>,
-    /// <c>ranges</c>, <c>splitSheets</c> — and FS-07 §8.2 derives a deterministic document's
+    /// <b>Re-measured at RE-1152, and again at RE-1154.</b> FS-10 §7.1 gained three keys at the
+    /// first — <c>activeSheet</c>, <c>ranges</c>, <c>splitSheets</c> — and a fourth,
+    /// <c>regionalProfile</c>, at the second; FS-07 §8.2 derives a deterministic document's
     /// <c>/ID</c> from <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c>, so every key added to
     /// the form moves this digest for an unchanged command line. §7.1 says so outright and calls it
     /// an ordinary change before first public release. Nothing else about the document moved: the
@@ -67,7 +68,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "a350e9bf157f4c69d53f30305b511c4e9f27bc2790ab1a502ee74791eb984ad3";
+        "c52a500fb728d5298bd8b1715988463cbf0782c01410f78e8bca2aee19fd19ba";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -468,7 +469,7 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "3824e2285016c887c29b953c406b461755a96190018d24298f7f2f4d25452bd4",
+                "2e8637417e0c31ac7b2762a1beecb757e029333544dc4eeb2703b12288a7f1c7",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }
