@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Report;
 using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
@@ -414,6 +416,104 @@ public sealed class MdwCalibrationTests
                 + "engine's own measurement disagree, or that family's fourteen rows could be "
                 + "deleted outright with the assertions above still green.");
     }
+
+    [Fact]
+    public void The_acceptance_sheets_column_A_fits_its_page_on_the_Arial_11_row()
+    {
+        // RE-1158's acceptance, held as arithmetic instead of as a report. The workbook it names is
+        // a third-party template and is not committed (licence; RE-1156 is the filed item for a
+        // protected home), so what is pinned is the sheet's own column spec, read out of its parts
+        // and recorded beside the rig's reading in the internal test notes §2:
+        //
+        //   About   xl/worksheets/sheet2.xml  <col min="1" max="1" width="87" customWidth="1"/>
+        //   Normal  xl/styles.xml fonts[0]    Arial, sz 11, non-italic (cellStyleXfs[0] → fontId 0)
+        //   Excel   ColumnWidth 86.36 chars, Width 522 pt; body 540 pt (Letter 612, margins 36/36)
+        //
+        // Before OPEN-1's sweep this column was laid out from §2.1 step 3's measurement of the face
+        // that would be drawn — 9 px for the real Arial on the operator's box — and the sheet
+        // overflowed the page at 587 pt. The row the rig measured is 8 px, and 8 px is Excel's 522.
+        SheetGrid grid = SheetGridBuilder.Build(
+            AcceptanceSheet(),
+            new CellRange(new CellRef(1, 1), new CellRef(1, 1)),
+            Font(requested: "Arial", used: "Liberation Sans"),
+            AcceptanceNormalSizePt,
+            new ReportBuilder(WarningMessageTable.Empty));
+
+        grid.MdwPx.ShouldBe(
+            8, "the Arial 11 row of §2.1 step 2's table is the one this sheet's Normal font asks for");
+        grid.Cols.ShouldHaveSingleItem().WidthPt.ShouldBe(
+            ExcelAcceptanceColumnAWidthPt,
+            customMessage: "Excel prints this column at 522 pt and the rig read it there; a table "
+                + "row that moved would move this sheet with it.");
+        grid.Cols[0].WidthPt.ShouldBeLessThan(
+            AcceptanceBodyWidthPt,
+            customMessage: "the acceptance is that column A fits the body of the page Excel prints "
+                + "it on, not merely that it is 522 pt.");
+
+        // The arm that says why the row is load-bearing rather than decorative: the same stored
+        // width under the MDW the miss path produced does not fit, and misses by the 587 pt the
+        // operator's report measured. Same formula, one pixel apart (§2.1's own ±1 px warning).
+        double missPath = GridMath.PointsFromPixels(
+            GridMath.PixelsFromCharacters(AcceptanceColumnAWidthChars, mdwPx: 9));
+
+        missPath.ShouldBe(587.25);
+        missPath.ShouldBeGreaterThan(AcceptanceBodyWidthPt);
+    }
+
+    /// <summary>The acceptance sheet's Normal size — <c>xl/styles.xml</c> <c>fonts[0]/sz/@val</c>.</summary>
+    private const double AcceptanceNormalSizePt = 11.0;
+
+    /// <summary>The acceptance sheet's column A, in stored character units.</summary>
+    private const double AcceptanceColumnAWidthChars = 87.0;
+
+    /// <summary>
+    /// What Excel itself prints that column at, read on the rig (<c>Range.Width</c>, 2026-11-28).
+    /// </summary>
+    private const double ExcelAcceptanceColumnAWidthPt = 522.0;
+
+    /// <summary>
+    /// The body of the page Excel prints it on: Letter 612 pt less the sheet's own 36 pt side
+    /// margins, read on the rig with the width above.
+    /// </summary>
+    private const double AcceptanceBodyWidthPt = 540.0;
+
+    /// <summary>
+    /// The acceptance sheet reduced to what FS-03 §2 reads: one column span stating the width the
+    /// workbook stores for column A, and one row stating nothing.
+    /// </summary>
+    /// <returns>The sheet.</returns>
+    private static Sheet AcceptanceSheet() => new(
+        Index: 0,
+        SheetId: 1,
+        Name: "About",
+        SheetKind.Worksheet,
+        SheetVisibility.Visible,
+        RightToLeft: false,
+        new SheetFormat(
+            DefaultRowHeightPt: 12.45,
+            CustomHeight: false,
+            BaseColumnWidth: null,
+            DefaultColumnWidthChars: 9.0,
+            ZeroHeight: false),
+        [new ColumnSpan(
+            1, 1, AcceptanceColumnAWidthChars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)],
+        [new Row(
+            1,
+            HeightPt: null,
+            Hidden: false,
+            CustomHeight: false,
+            StyleXf: 0,
+            CustomFormat: false,
+            OutlineLevel: 0,
+            Cells: [])],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
+        Print: null,
+        SheetDetections.None,
+        Drawings: []);
 
     [Fact]
     public void Nothing_in_the_tree_still_says_the_calibration_table_is_one_row()
