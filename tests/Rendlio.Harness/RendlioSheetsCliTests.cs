@@ -15,10 +15,12 @@ namespace Rendlio.Harness;
 /// the command line reaches a real engine, that the exit code and the compat report come back, and
 /// that the document rasterises. What they cannot establish is fidelity, and they do not claim
 /// to.</para>
-/// <para><strong>No corpus file is touched.</strong> RUBRIC v1.0.0 §12 is unsigned, and no fidelity
-/// result may be produced or circulated until it is (M1-WORK-PLAN §1.2). A unit fixture is not a
-/// corpus file (FS-13 §1.1 keeps the tiers distinct), and a band A over a document paired with
-/// itself is a statement about the pipeline rather than about the engine.</para>
+/// <para><strong>No corpus file is touched.</strong> No fidelity result may be produced or
+/// circulated while RUBRIC §12 is unsigned (M1-WORK-PLAN §1.2); §12 was signed on 2026-11-27
+/// (RE-1144) and these rows are unchanged by it, because none of them was ever reaching for a
+/// corpus file. A unit fixture is not a corpus file (FS-13 §1.1 keeps the tiers distinct), and a
+/// band A over a document paired with itself is a statement about the pipeline rather than about
+/// the engine.</para>
 /// </remarks>
 public sealed class RendlioSheetsCliTests
 {

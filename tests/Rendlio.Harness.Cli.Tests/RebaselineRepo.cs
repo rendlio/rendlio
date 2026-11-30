@@ -18,9 +18,9 @@ namespace Rendlio.Harness.Cli.Tests;
 /// whole vocabulary these rows need, and it borrows every derivation those fixtures' READMEs already
 /// make.</para>
 /// <para><strong>The attestation it writes is true of this directory and of nothing else.</strong>
-/// The committed <c>spec/harness-config.yaml</c> still records <c>signedDate: null</c>; a run over a
-/// real corpus tree is refused, and <c>ConfigTests</c> holds that against RUBRIC §12's blank
-/// signature rows.</para>
+/// A run over a real corpus tree is refused — since RE-1144 at the oracle pin rather than at the
+/// signature, because RUBRIC §12 is signed and no rig is registered. The <c>signed</c> parameter
+/// below is what keeps the signature arm reachable at all.</para>
 /// </remarks>
 internal sealed class RebaselineRepo : IDisposable
 {
@@ -39,8 +39,9 @@ internal sealed class RebaselineRepo : IDisposable
 
     /// <summary>Creates the repository.</summary>
     /// <param name="signed">
-    /// Whether <c>rubric.signedDate</c> is set. False is the committed state and refuses any run
-    /// whose inputs are not prepared fixtures.
+    /// Whether <c>rubric.signedDate</c> is set. False refuses any run whose inputs are not prepared
+    /// fixtures; the committed config has been signed since RE-1144, so false is now this class's
+    /// own arrangement rather than a copy of it.
     /// </param>
     /// <param name="pinned">The <c>&lt;build&gt;-&lt;channelCode&gt;</c> to pin, or null for none.</param>
     /// <param name="oraclePath">

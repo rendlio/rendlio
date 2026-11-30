@@ -10,12 +10,15 @@ namespace Rendlio.Harness.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para><strong>Nothing built here scores a corpus file.</strong> The attestation this writes is
-/// true of its own directory and of nothing else: the committed <c>spec/harness-config.yaml</c>
-/// still records <c>signedDate: null</c>, and <c>ConfigTests</c> holds it against RUBRIC §12's blank
-/// signature rows. What it buys is the only view of the scoring path that exists while the rubric is
-/// unsigned — a two-PDF pair copied out of <c>spec/fixtures/HARNESS/</c>, an oracle record over it,
-/// and a font profile of one fabricated file. No corpus workbook, no Excel oracle, no artefact that
-/// outlives the test.</para>
+/// true of its own directory and of nothing else. What it buys is the only view of the scoring path
+/// that exists on a repository with no oracle rig — a two-PDF pair copied out of
+/// <c>spec/fixtures/HARNESS/</c>, an oracle record over it, and a font profile of one fabricated
+/// file. No corpus workbook, no Excel oracle, no artefact that outlives the test.</para>
+/// <para><strong>Why it still writes its own <c>signedDate</c>.</strong> RUBRIC §12 was signed on
+/// 2026-11-27 (RE-1144), so the committed config would grant the corpus authority. The
+/// <c>signed</c> parameter stays because the rows that exercise the refusal need a repository the
+/// gate says no to, and taking it from the committed file would have made those rows lapse the day
+/// the operator signed — which is the day they became the only ones left.</para>
 /// <para>The rubric it writes states the version the committed one states, read at construction, so
 /// the two cannot drift and the version check is exercised against a real value.</para>
 /// <para><strong>Shared by two suites, and that is the point of the pair.</strong>

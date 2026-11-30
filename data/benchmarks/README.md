@@ -28,21 +28,33 @@ which aggregates the `runs/<engineVersion>/<profile>/<id>/score.json` documents 
 (FS-13 §1.2, §5.1). A developer can run it over a local run tree, and should not commit the result.
 
 The nightly is where it belongs and `.github/workflows/corpus-nightly.yml` does not run it yet: the
-step ahead of it is `harness run --nightly`, which refuses over any corpus with exit 2 while
-`docs/RUBRIC.md` §12 carries three blank signature rows, and a workflow step after a step that exits
-2 is a step nobody sees. So the wiring waits on the signature rather than on an implementation —
-every verb of FS-13 §7 is implemented — and it waits on exactly the precondition below that the
-first dated file in here waits on, so one act clears both.
+step ahead of it is `harness run --nightly`, which still refuses over any corpus with exit 2, and a
+workflow step after a step that exits 2 is a step nobody sees. The reason moved on 2026-11-27
+(RE-1144): it used to be `docs/RUBRIC.md` §12's blank signature rows, and §12 is now signed, so the
+refusal is the gate behind it — `oracle.build` in `spec/harness-config.yaml` is unpinned because no
+Excel oracle rig is registered (FS-13 §2.1). So the wiring still waits on a precondition rather than
+on an implementation — every verb of FS-13 §7 is implemented — and it is the same precondition the
+first dated file in here waits on, so one act still clears both.
 
-## Nothing is in here yet, and that is a rule rather than a gap
+## Nothing is in here yet, because no export has run
 
-`docs/RUBRIC.md` v1.0.0 §12 carries three blank signature rows. The rubric is signed by the steering
-group **before** any fidelity result exists, precisely so that it can never be adjusted to fit one, so
-no aggregate over corpus files may be produced or circulated while those rows are blank. That is
-mechanical, not remembered: `export-benchmarks` checks the signature gate before it resolves the
-corpus root and before it opens a single score document, and refuses with exit code 2 naming the gate
-(FS-13 §3.1's rubric-signature gate, §4.2's exit codes). The first `<yyyy-MM-dd>.json` committed here
-is therefore a post-signature act, and no run in this repository can produce one before then.
+There is no aggregate in this tree because nothing has been scored to aggregate. That is now the
+whole of the reason, and it is a smaller one than it used to be.
+
+Until 2026-11-27 the reason was a **rule**: `docs/RUBRIC.md` v1.0.0 §12 carried three blank signature
+rows, and the rubric is signed **before** any fidelity result exists — precisely so that it can never
+be adjusted to fit one — so no aggregate over corpus files could be produced or circulated at all.
+§12 was signed on that date (RE-1144) and the rule is discharged. It was never a matter of anybody
+remembering it: `export-benchmarks` checks the signature gate before it resolves the corpus root and
+before it opens a single score document, that gate is still there, and setting `rubric.signedDate`
+back to null in `spec/harness-config.yaml` re-arms it exactly as it was.
+
+What stops a first file today is a **fact**: no Excel oracle rig is registered, so
+`spec/harness-config.yaml` pins no `oracle.build`, so `harness score` refuses every corpus file one
+gate further on (FS-13 §2.1, §2.3) with the same exit code 2 — and an export with no `score.json`
+under `runs/` refuses for a reason of its own rather than writing an empty scoreboard. The first
+`<yyyy-MM-dd>.json` committed here follows the first clean scored run, and this section is rewritten
+in the same change that commits it.
 
 ## Two consecutive runs
 

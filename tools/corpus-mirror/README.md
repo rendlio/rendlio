@@ -65,10 +65,11 @@ dotnet build src/Rendlio.Cli
 pwsh -File tools/corpus-mirror/flagging-probe.ps1
 ```
 
-It is a **measurement, not a gate**, and it is not scoring: `docs/RUBRIC.md` v1.0.0 §12 carries three
-blank signature rows and `spec/harness-config.yaml` records `rubric.signedDate: null`, so no fidelity
-number may exist. It exits 0 whatever it finds — the finding is the output, and the reading it gave
-on 2026-10-30 is `docs/internal/corpus-intake/gap-batch-2.md` §3.1.
+It is a **measurement, not a gate**, and it is not scoring: a fidelity number comes out of
+`harness score`, which refuses every corpus file while no Excel oracle rig is registered (FS-13
+§2.1), and this probe produces nothing of the kind either way. It exits 0 whatever it finds — the
+finding is the output, and the reading it gave on 2026-10-30 is
+`docs/internal/corpus-intake/gap-batch-2.md` §3.1.
 
 The same missing render is why an **absent** tag is two findings, and the report says which. An
 `absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects

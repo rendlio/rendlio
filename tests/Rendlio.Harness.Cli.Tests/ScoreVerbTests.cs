@@ -8,9 +8,15 @@ namespace Rendlio.Harness.Cli.Tests;
 /// it.
 /// </summary>
 /// <remarks>
-/// <para><strong>Nothing here scores a corpus file.</strong> The refusal rows run against the
-/// committed configuration, whose <c>rubric.signedDate</c> is null, and prove that the refusal
-/// happens before the engine is asked for anything. The pass-through rows run against a
+/// <para><strong>Nothing here scores a corpus file.</strong> RUBRIC §12 was signed on 2026-11-27
+/// (RE-1144), so the committed configuration no longer refuses on the signature — it refuses on the
+/// gate BEHIND it, the unpinned <c>oracle.build</c> of FS-13 §2.1, and the rows that used to assert
+/// the first now assert the second and assert that the first is gone. That is the same fact the old
+/// rows carried and not a weaker one: what they were really pinning is that a corpus run gets no
+/// further than a gate, and which gate it is is now the oracle rig's. The ordering the signature
+/// gate is built for — signature ahead of oracle pin — survives on a synthetic repository where
+/// both are missing at once, because that is the only place it is still observable. The
+/// pass-through rows run against a
 /// <em>synthetic repository</em> built in a temp directory: a two-PDF pair copied out of
 /// <c>spec/fixtures/HARNESS/</c>, an attestation that is true of nothing outside that directory,
 /// and a font profile of one fabricated file. No corpus workbook, no Excel oracle, no artefact that
@@ -89,7 +95,7 @@ public sealed class ScoreVerbTests
     private const string CfWorkbook = "spec/fixtures/CF/dup-unique/input.xlsx";
 
     [Fact]
-    public void The_committed_config_refuses_a_corpus_run_and_names_the_gate()
+    public void The_committed_config_clears_the_signature_gate_and_stops_at_the_oracle_pin()
     {
         using var corpus = new TestCorpus();
         corpus.WriteValidPublicEntry(Id);
@@ -98,10 +104,19 @@ public sealed class ScoreVerbTests
             "score", "--profile", Profile, "--corpus", corpus.Root, "--repo-root", TestCorpus.RepoRoot);
 
         // 2, not 1: FS-13 §4.2's gate failure means the corpus said no, and it was never asked.
+        // Still 2 after the signature, because the reason moved rather than lifted.
         run.ExitCode.ShouldBe(Program.ExitInfrastructure);
         run.Stdout.ShouldBeEmpty("a run that judged nothing must not write a verdict");
-        run.Stderr.ShouldContain("RUBRIC §12");
-        run.Stderr.ShouldContain("rubric.signedDate");
+
+        // The signature gate is PASSED — asserted as an absence, because that is what changed. A
+        // row that only asserted the new message would still pass if the old refusal came back
+        // alongside it.
+        run.Stderr.ShouldNotContain("rubric.signedDate", Case.Sensitive);
+        run.Stderr.ShouldNotContain("RUBRIC §12", Case.Sensitive);
+
+        // And the gate behind it is the one that now answers: no rig is registered, so there is no
+        // baseline to score against (FS-13 §2.1, §2.3). Registering one is the next act, not this one.
+        run.Stderr.ShouldContain("pins no oracle build");
     }
 
     [Fact]
@@ -131,7 +146,37 @@ public sealed class ScoreVerbTests
         outcome.Scored.ShouldBeEmpty("a run that judged nothing has no band for a gate to compare");
         adapter.Renders.ShouldBe(0, "the engine must not run for a corpus file the gate refused");
         stdout.ToString().ShouldBeEmpty();
-        stderr.ToString().ShouldContain("rubric.signedDate");
+
+        // Since RE-1144 the gate that stops it is the oracle pin rather than the signature; what
+        // this row is about is unchanged, because both sit ahead of the first render and the
+        // assertion that matters is the counting adapter above.
+        stderr.ToString().ShouldContain("pins no oracle build");
+        stderr.ToString().ShouldNotContain("rubric.signedDate", Case.Sensitive);
+    }
+
+    [Fact]
+    public async Task The_signature_gate_answers_ahead_of_the_oracle_pin_when_both_are_missing()
+    {
+        // The ordering FS-13 §3.1 insists on, and the one row that can still see it. Until RE-1144
+        // the committed configuration was unsigned AND unpinned, so every run over it demonstrated
+        // this for free; now that it is signed, the two gates can only be made to disagree here.
+        //
+        // It is not a preference about messages. An operator who reads "pins no oracle build" goes
+        // and registers a rig, and on the day they finish, a repository whose RUBRIC §12 nobody had
+        // signed would start scoring — the signature gate passed silently, because it was never the
+        // thing that spoke. So when both are missing, the signature is what is named.
+        using var repo = new SyntheticRepo(signed: false, pinned: false);
+        repo.WriteEntry(Id, IdenticalPair);
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("RUBRIC §12");
+        stderr.ShouldContain("rubric.signedDate");
+        stderr.ShouldNotContain("pins no oracle build", Case.Sensitive);
+        repo.Renders.ShouldBe(0);
+        Directory.Exists(Path.Combine(repo.Root, "runs")).ShouldBeFalse();
     }
 
     [Fact]

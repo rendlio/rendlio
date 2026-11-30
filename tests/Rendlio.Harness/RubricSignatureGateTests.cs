@@ -5,10 +5,14 @@ namespace Rendlio.Harness;
 /// <c>RubricVersion</c> is read with.
 /// </summary>
 /// <remarks>
-/// RUBRIC v1.0.0 §12 carries three blank signature rows. Building and fixture-testing the scorer is
-/// in scope; producing or circulating a corpus scoring result before the three signatures exist is
-/// not. Everything below is about making that mechanical rather than remembered — a rule of this
-/// shape is broken by the run nobody recalled it applied to.
+/// Producing or circulating a corpus scoring result before RUBRIC §12 is signed is forbidden.
+/// Everything below is about making that mechanical rather than remembered — a rule of this shape
+/// is broken by the run nobody recalled it applied to.
+///
+/// <para>§12 was signed on 2026-11-27 (RE-1144) and not one row here changed, which is the property
+/// they were written for: every arm passes its own <c>signedDate</c>, so the suite states what the
+/// gate does in BOTH states rather than what the repository happens to be in. The committed value is
+/// <c>ConfigTests</c>' subject, and what a verb does with it is <c>ScoreVerbTests</c>'.</para>
 /// </remarks>
 public sealed class RubricSignatureGateTests
 {
@@ -63,7 +67,7 @@ public sealed class RubricSignatureGateTests
     }
 
     [Fact]
-    public void A_prepared_pair_under_the_fixture_tree_may_be_scored_while_the_rubric_is_unsigned()
+    public void A_prepared_pair_under_the_fixture_tree_may_be_scored_even_with_no_signature()
     {
         // The exemption FS-13 §Fixtures earns: a HARNESS pair is two committed PDFs with no corpus
         // file and no Excel oracle behind it, so scoring one produces no fidelity result about

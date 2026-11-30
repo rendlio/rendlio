@@ -68,10 +68,11 @@ internal sealed partial class BandBaselineJson : JsonSerializerContext
 /// problem — because a field nobody declared in a committed gate input is a field nobody decided
 /// belonged there.</para>
 /// <para><strong>An empty baseline is valid, and is what is committed.</strong> No corpus file has
-/// ever been scored: RUBRIC §12 carries three blank signature rows, so <c>harness score</c> refuses
-/// every corpus file with exit 2 and there is no band to record. A reader that treated
-/// <c>entries: []</c> as "not configured yet" would make the first real population indistinguishable
-/// from a bug — and the first population is exactly what a clean signed run writes here.</para>
+/// ever been scored: no oracle rig is registered, so <c>harness score</c> refuses every corpus file
+/// with exit 2 and there is no band to record. (Until 2026-11-27 it refused one gate earlier, on
+/// RUBRIC §12's signature.) A reader that treated <c>entries: []</c> as "not configured yet" would
+/// make the first real population indistinguishable from a bug — and the first population is
+/// exactly what the first clean run writes here.</para>
 /// <para><strong>Rows are ordinal by <c>(fileId, profile)</c> on the way out</strong>, whatever order
 /// they arrived in, so that two runs that reach the same conclusion write the same bytes and a
 /// reviewer of the auto-update diff sees the bands that moved rather than a reshuffle.</para>

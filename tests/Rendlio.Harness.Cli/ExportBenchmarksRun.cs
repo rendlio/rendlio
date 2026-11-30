@@ -12,9 +12,10 @@ namespace Rendlio.Harness.Cli;
 /// own.</strong> An aggregate over corpus files is a fidelity result about the engine — it is the
 /// document the public scoreboard is built from — so <see cref="RubricSignatureGate"/> runs before
 /// the corpus root is resolved, before the registry is read and before a single <c>score.json</c>
-/// is opened. RUBRIC v1.0.0 §12 carries three blank signature rows, so the verb's whole answer to a
-/// run tree that holds a score is that refusal, and no dated aggregate can be produced to be
-/// committed or circulated.</para>
+/// is opened. While RUBRIC §12 is unsigned, the verb's whole answer to a run tree that holds a
+/// score is that refusal, and no dated aggregate can be produced to be committed or circulated.
+/// §12 was signed on 2026-11-27 (RE-1144); what keeps <c>data/benchmarks/</c> empty now is that
+/// nothing has been scored to aggregate, no oracle rig being registered.</para>
 /// <para><strong>The one thing ahead of it is the tree walk, and that ordering is structural.</strong>
 /// <see cref="RubricSignatureGate.Check"/> is given the list of documents the run would read, and
 /// that list is what <see cref="Documents"/> produces — so the gate cannot precede it. The

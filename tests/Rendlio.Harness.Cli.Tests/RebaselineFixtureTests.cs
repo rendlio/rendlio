@@ -154,7 +154,9 @@ public sealed class RebaselineFixtureTests
         // FS-13 §Fixtures' prepared inputs have no corpus file and no Excel oracle behind them, so
         // scoring one produces no fidelity result about anything. The exemption is decided by where
         // the documents are, under the repo the run resolved — and this repository's attestation is
-        // null, exactly as the committed one is.
+        // null, which is the harder case: the exemption has to carry the run on its own, with no
+        // signature standing behind it. (The committed config has recorded one since RE-1144, so
+        // this arrangement is now deliberately unlike it rather than a copy of it.)
         using var repo = new FixtureRepo();
 
         File.ReadAllText(Path.Combine(repo.Root, "spec", "harness-config.yaml"))

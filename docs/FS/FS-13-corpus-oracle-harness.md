@@ -623,7 +623,10 @@ record above leaves to the emitter.**
    arm by the same rule and not by a precedence of its own: RUBRIC gives exactly one suppression
    (§11 rule 2, which suppresses M6 and nothing else), and §4 says the floor "never excuses findings
    under any other rule".
-4. **THE RUBRIC-SIGNATURE GATE.** RUBRIC v1.0.0 §12 carries three blank signature rows.
+4. **THE RUBRIC-SIGNATURE GATE.** No fidelity result over a corpus file may be produced or
+   circulated until RUBRIC §12 is signed. (It was signed on 2026-11-27, RE-1144; the gate is
+   unchanged and re-arms the moment `rubric.signedDate` is null again, which is what makes it a
+   recorded decision rather than a constant.)
    `harness score` — and `harness run`, in both its modes, through the scoring legs it is made of
    — **refuses**, with §4.2's exit code
    2 and a message naming the gate, unless `spec/harness-config.yaml` records both a
@@ -834,13 +837,14 @@ section's. `RunVerbTests` covers both halves — the refusal end to end, and the
 three published documents over a hand-built confidential row, which is a defensive test and not
 evidence that a run can produce one.
 
-**The rubric-signature gate sits in front of all of it.** `harness score` refuses every corpus file
-with exit 2 while RUBRIC §12 carries three blank signature rows (§3.1), so on this repository today
-`run --nightly` produces no band, compares nothing, and touches neither the baseline nor the marker —
-and says so in one line rather than reporting a clean corpus. The first population of
-`spec/corpus-baseline.json` is the first clean run after those signatures exist: every file is
-`Introduced`, every band is recorded, and no row is a regression, which is what makes the committed
-empty baseline the honest starting state rather than a stub.
+**Two gates sit in front of all of it, in this order.** `harness score` refuses every corpus file
+with exit 2 while RUBRIC §12 is unsigned (§3.1), and then again while no oracle build is pinned
+(§2.3). §12 was signed on 2026-11-27 (RE-1144) and no rig is registered, so on this repository today
+it is the second that answers — and `run --nightly` still produces no band, compares nothing, and
+touches neither the baseline nor the marker, saying so in one line rather than reporting a clean
+corpus. The first population of `spec/corpus-baseline.json` is the first clean run after a rig
+exists: every file is `Introduced`, every band is recorded, and no row is a regression, which is what
+makes the committed empty baseline the honest starting state rather than a stub.
 
 ---
 
@@ -1029,11 +1033,12 @@ on a rule rather than on a fact.** It runs §3 steps 1–6 over the entries `--i
 every entry in the tree, writing `runs/<engineVersion>/<profile>/<id>/` per §1.2: the candidate
 render, its `score.json`, and — where the file has a chart or CF candidate — the `adjudication.json`
 of `OPEN-4`. Every `score.json` is re-read and validated against §3.1 after it is written
-(`HRN010`). What it will not do while RUBRIC §12 carries three blank signature rows is score a
-corpus file at all: §3.1's rubric-signature gate is checked before the oracle pin, before the font
-profile and before any candidate is rendered, and its refusal is exit 2 with the gate named. So on
-this repository today the verb's whole answer to a corpus is that refusal, which is the intended
-answer and is what its tests assert. The rig is the operator's
+(`HRN010`). What it will not do while RUBRIC §12 is unsigned is score a corpus file at all:
+§3.1's rubric-signature gate is checked before the oracle pin, before the font profile and before any
+candidate is rendered, and its refusal is exit 2 with the gate named. §12 was signed on 2026-11-27
+(RE-1144), so today the verb's whole answer to a corpus is the next refusal down — §2.3's unpinned
+oracle build, same exit 2, one gate later — which is the intended answer and is what its tests
+assert, ordering included. The rig is the operator's
 own licensed Windows machine with an interactive desktop session (§2.1), which no workflow and no
 development worktree has, so `export` is operator-run by construction rather than by policy.
 
@@ -1105,9 +1110,9 @@ only `--nightly` touches `spec/corpus-baseline.json` and `spec/merge-freeze.json
 §4.1's budget and §4.2's waiver expiry, both of which the FS states as functions of wall-clock time;
 everything else in the tool remains a pure function of committed inputs, and
 `tests/Rendlio.Harness.Cli/README.md` §15 records the carve-out and its cost. What it answers over a
-corpus today is `score`'s refusal — the rubric-signature gate of §3.1 — with one line naming it,
-because a gate producing bands under an unsigned rubric would be producing exactly the results the
-signature exists to precede.
+corpus today is `score`'s refusal, with one line naming it — §2.3's unpinned oracle build since
+2026-11-27, and §3.1's rubric-signature gate before that, because a gate producing bands under an
+unsigned rubric would be producing exactly the results the signature exists to precede.
 
 **Amended 2026-11-22 (RE-660): `competitors` is the seventh implemented verb, and it refuses for a
 reason of its own.** It runs §6's benchmark: resolve the competitor `--name` names in
@@ -1248,7 +1253,7 @@ no `score.json` fragment — the fragment is named after what the row expects, w
 | OPEN-4 | Automation level for chart/CF structural adjudication on non-fixture corpus files. **Documented fallback, implemented (RE-631):** the two-reviewer protocol of §3.1, and the harness adjudicates nothing. Step 6 flags candidates from the region metrics it already has — every `M-CHART-STRUCT` and `M-CF-VISUAL`, and every finding whose `Region` intersects a chart probe box or a CF range — and writes them for a corpus file as `adjudication.json` beside its `score.json`: one row per candidate carrying the code, the attribution, the rectangle and the measured detail, with `reviewerOne`, `reviewerTwo`, `adjudication` and `adjudicatedOn` empty for the two humans. A flagged candidate is a finding in `score.json` at its RUBRIC severity **before** any reviewer sees it, which is the conservative direction and the one §4.2's waiver procedure already fits. **No series-mark counting and no axis-label parsing is built**, here or anywhere: that is this row's discovery task, and building it before the prototype has run is the plan's named risk 5. | Prototype series-mark counting + axis-label parsing on 20 chart corpus files; if precision ≥ 0.9 vs two-reviewer adjudication, automate; else keep two-reviewer protocol. **Owner: the FS-13 front steward** (§7 of `docs/DEVELOPMENT.md`) — the prototype is effort-bound rather than calendar-bound, but it is blocked twice over: on the corpus holding 20 chart files with oracles (§1.7's chart-family counts are M4) and on RUBRIC §12's signatures, because measuring precision against two-reviewer adjudication means producing chart findings over corpus renders, which M1-WORK-PLAN §1.2 forbids until they exist. Not yet run; no precision figure exists on any file. |
 | OPEN-5 | Confidential storage hardening detail (key management, audit alerting, runner network policy) | Security design doc for `corpus-confidential`; steering sign-off before the first confidential file is accepted |
 | OPEN-6 | Competitor list + EULA benchmark-clause clearance (candidates: LibreOffice headless, Aspose.Cells, Syncfusion XlsIO, GemBox.Spreadsheet, SpreadsheetGear). **Owner: legal review**, per COR-30/GOV-03 — nothing in this repository can answer it, and reading a competitor's licence documentation to try is itself forbidden (`docs/DEVELOPMENT.md` §5). **Documented fallback, implemented (RE-660):** `tools/competitors.lock.json` is committed pinning **nothing**, and while it pins nothing `harness competitors` can run nothing — a name it does not pin is refused as an infrastructure error before any corpus is read, so §6.4's "never published" holds by construction rather than by anybody remembering it. **No adapter for any candidate is implemented**, here or anywhere: an adapter drives a competitor product, and obtaining one is an operator step this row gates. The manifest names no candidate either, including in its worked `example` row — a name in that file reads as a decision this review has not made, and `CompetitorLockTests` reddens on all five. What lifts the fallback is a decided list plus `legal/benchmark-clearance.md`, and then a pin whose `licenceRef` points into it. | Legal review per COR-30/GOV-03 of each licence's benchmark-publication terms; record cleared set + basis in `legal/benchmark-clearance.md` |
-| OPEN-7 | SSIM parameter sensitivity vs the fixed 0.97 floor (window size, σ). **Documented fallback, implemented:** §3 step 4's parameters ship verbatim — 11×11 Gaussian, σ = 1.5, K1 = 0.01, K2 = 0.03, L = 255, stride 1, no downsampling — as FS-cited constants in `tests/Rendlio.Harness.Pipeline/Ssim.cs`, and they are **not** declared in `spec/harness-config.yaml`. That file is §1.2's pin list, its reader rejects an undeclared key, and putting a movable face on a number before anyone has measured it would invite the one edit this row exists to prevent: moving a parameter until a measurement comes out. The parameters move when the sweep says so, in a pull request against this module; **the RUBRIC floor itself does not move** in either case. | Parameter sweep over 50 seed pairs with known-good and known-bad renders; confirm the fixed 0.9700 floor separates them; then fix the parameters in harness config. **Owner: the FS-13 front steward** (§7 of `docs/DEVELOPMENT.md` — this is arbitration, not measurement on the rig, and it is effort-bound rather than calendar-bound now that the §3 step 4 metric exists). **The seed pairs are synthetic or fixture material and the sweep is not run against corpus files while RUBRIC §12 is unsigned** — a sweep over corpus renders would be a fidelity result, and M1-WORK-PLAN §1.2 forbids producing one before the signatures exist. Not yet run; no sensitivity figures exist on any parameter. |
+| OPEN-7 | SSIM parameter sensitivity vs the fixed 0.97 floor (window size, σ). **Documented fallback, implemented:** §3 step 4's parameters ship verbatim — 11×11 Gaussian, σ = 1.5, K1 = 0.01, K2 = 0.03, L = 255, stride 1, no downsampling — as FS-cited constants in `tests/Rendlio.Harness.Pipeline/Ssim.cs`, and they are **not** declared in `spec/harness-config.yaml`. That file is §1.2's pin list, its reader rejects an undeclared key, and putting a movable face on a number before anyone has measured it would invite the one edit this row exists to prevent: moving a parameter until a measurement comes out. The parameters move when the sweep says so, in a pull request against this module; **the RUBRIC floor itself does not move** in either case. | Parameter sweep over 50 seed pairs with known-good and known-bad renders; confirm the fixed 0.9700 floor separates them; then fix the parameters in harness config. **Owner: the FS-13 front steward** (§7 of `docs/DEVELOPMENT.md` — this is arbitration, not measurement on the rig, and it is effort-bound rather than calendar-bound now that the §3 step 4 metric exists). **The seed pairs are synthetic or fixture material and the sweep is not run against corpus files** — a sweep over corpus renders would be a fidelity result. While RUBRIC §12 was unsigned M1-WORK-PLAN §1.2 forbade producing one outright; since the signature of 2026-11-27 the constraint is simply that no oracle rig is registered, so there are no corpus renders to sweep. This row is not ruled on by that signature either way. Not yet run; no sensitivity figures exist on any parameter. |
 | OPEN-8 | Oracle **rig** interactive-session reliability (auto-logon persistence, lock/screensaver suppression, update reboots). The "VM" this row was written against is superseded by §2.1's RE-493 amendment; the question is unchanged, because §2.1's interactive-session, no-lock, no-sleep and no-focus-steal requirements bind a local machine exactly as they bound a VM. | 72-hour soak test of the runner across forced reboots; document the surviving configuration in `docs/ops/oracle-rig.md`. **The procedure is written** — `docs/ops/oracle-rig.md` §4, including the session-disconnect and idle-timer interventions and the columns to record. **Owner: the operator**; execution needs the commissioned rig and three days of wall-clock, and the result is recorded there. Not yet run — no soak result exists. |
 | OPEN-9 | Which code a corpus entry gets when `meta.yaml` is present and `workbook.xlsx` is not. §1.3 states the mirror case (a file without a sidecar) and not this one. **Documented fallback, implemented:** HRN005 against the entry, reason "neither workbook.xlsx / workbook.xlsm is there, so the recorded sha256 cannot be verified" — rule 2 cannot be evaluated without the bytes, so the sidecar is not valid *for that entry*; the entry is excluded and the run fails, matching §1.3's consequence. The reason names both of §1.2's spellings because the case is that neither is present; the mirror case, both present at once, is §1.2's own rule and takes HRN005 under a reason of its own. | Decide at first corpus intake (§1.5), when it is known whether the case arises from a partial blob fetch (infrastructure, arguably exit 2) or from an authoring mistake (a gate failure). If the former, this wants a code of its own in the Warning-codes table rather than HRN005's wording stretched over it. |
 | OPEN-10 | Whether `harness validate` enforces that the declared `sizeClass` agrees with the workbook's length. §1.4 defines the four bands; §1.3's rule list does not name a rule for the declaration. **Documented fallback, implemented:** a disagreement is HRN005 with the declared band, the measured length and the band it falls in. Unenforced the field is decoration, and it is the field a run budget is planned from. | Confirm at the first ≥100-file corpus (§1.7): if the field turns out to be derivable rather than declared, the sidecar drops it and this rule with it; if it stays declared, add it to §1.3's numbered rules as rule 6 so it is no longer riding on HRN005 by inference. |

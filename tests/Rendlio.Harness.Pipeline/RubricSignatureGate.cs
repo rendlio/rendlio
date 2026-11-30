@@ -122,13 +122,13 @@ internal static class RubricDocument
 /// </param>
 /// <param name="FixtureOnly">
 /// Whether every input was a prepared pair under <c>spec/fixtures/HARNESS/</c>. True is the
-/// self-test shape, which is exempt from the signature requirement by construction; false means the
-/// three signatures of RUBRIC §12 are on record.
+/// self-test shape, which is exempt from the signature requirement by construction; false means
+/// RUBRIC §12's signature is on record.
 /// </param>
 /// <remarks>
 /// <para><strong>There is no other way to make one.</strong> <see cref="RubricSignatureGate.Check"/>
 /// is the only constructor call, and <see cref="ScoreDocument.Compose"/> requires one — so a
-/// <c>score.json</c> for a corpus file cannot be composed, let alone written, while the rubric is
+/// <c>score.json</c> for a corpus file cannot be composed, let alone written, whenever the rubric is
 /// unsigned. The same shape <c>ActiveFontProfile</c> uses on the other gate of FS-13 §2.5: a run
 /// that may not score has no value to score with, rather than a boolean somebody has to remember to
 /// read.</para>
@@ -136,8 +136,8 @@ internal static class RubricDocument
 internal sealed record ScoringAuthority(string RubricVersion, bool FixtureOnly);
 
 /// <summary>
-/// The rubric-signature gate: RUBRIC v1.0.0 §12 is unsigned, and no fidelity result over a corpus
-/// file may be produced or circulated until it is not.
+/// The rubric-signature gate: no fidelity result over a corpus file may be produced or circulated
+/// until RUBRIC §12 is signed and <c>spec/harness-config.yaml</c> records the date.
 /// </summary>
 /// <remarks>
 /// <para><strong>Why this is mechanical and not a note in a README.</strong> The rubric is signed
@@ -146,6 +146,11 @@ internal sealed record ScoringAuthority(string RubricVersion, bool FixtureOnly);
 /// breaks it is the run nobody remembered was forbidden. So the attestation is a value in
 /// <c>spec/harness-config.yaml</c> that an operator sets once the signatures exist, and the absence
 /// of it is a refusal with FS-13 §4.2's exit code 2 — nothing was judged.</para>
+/// <para><strong>It is signed, and this code did not change.</strong> RUBRIC v1.0.0 §12 was signed
+/// on 2026-11-27 and the config records the date (RE-1144), so the corpus arm now returns an
+/// authority where it used to return a refusal. That is the whole of the difference: the value
+/// moved, the gate did not, and nulling the date again re-arms the refusal with no code change —
+/// which is what makes this a recorded decision rather than a build-time constant.</para>
 /// <para><strong>Two conditions, and they fail differently.</strong> The signature is about
 /// <em>whether</em> a corpus may be scored at all. The version match is about <em>which</em>
 /// document the score would be computed under, and it is checked on every run, fixture ones
@@ -180,8 +185,7 @@ internal static class RubricSignatureGate
     /// to.
     /// </param>
     /// <param name="signedDate">
-    /// <c>rubric.signedDate</c>: the date all three signatures of RUBRIC §12 were obtained, or null
-    /// while the rubric is unsigned.
+    /// <c>rubric.signedDate</c>: the date RUBRIC §12 was signed, or null while it is not.
     /// </param>
     /// <param name="documentVersion">The version <see cref="RubricDocument"/> read out of the rubric.</param>
     /// <param name="inputs">
@@ -227,10 +231,10 @@ internal static class RubricSignatureGate
         if (signedDate is null)
         {
             return Refused(
-                "RUBRIC §12's three signature rows are blank and " + ConfigKey + " is null, so no "
-                    + "fidelity result over a corpus file may be produced or circulated. "
-                    + Named(corpus) + " Set " + ConfigKey + " once the signatures exist; runs over "
-                    + FixtureTreeRelativePath + "/ do not need it.");
+                "RUBRIC §12 is unsigned as far as this repository records it — " + ConfigKey
+                    + " is null — so no fidelity result over a corpus file may be produced or "
+                    + "circulated. " + Named(corpus) + " Set " + ConfigKey + " once the signature "
+                    + "exists; runs over " + FixtureTreeRelativePath + "/ do not need it.");
         }
 
         return new Result(new ScoringAuthority(documentVersion, FixtureOnly: false), null);

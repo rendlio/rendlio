@@ -245,11 +245,12 @@ internal sealed record DiffPipelineRequest(
 /// <see cref="DiffPipelineState"/> — including the page pairs steps 4–5 read and the media-box
 /// deltas step 5e's drift rule takes — and the two <c>stepsSkipped</c> entries FS-13 §3 step 3
 /// fixes.</para>
-/// <para><strong>Nothing here scores a corpus.</strong> RUBRIC v1.0.0 §12 carries three blank
-/// signature rows, and no fidelity result may be produced or circulated before they are filled
-/// (M1-WORK-PLAN §1.2). This type measures; the verb that emits and publishes a score is the one
-/// that has to check <c>spec/harness-config.yaml</c>'s <c>rubric.signedDate</c>, and it is a
-/// sibling change. Until then the only inputs it sees are fixtures and unit-fixture workbooks.</para>
+/// <para><strong>Nothing here scores a corpus.</strong> No fidelity result may be produced or
+/// circulated before RUBRIC §12 is signed (M1-WORK-PLAN §1.2) — it was, on 2026-11-27 — and none
+/// has been, because no oracle rig is registered. This type measures either way; the verb that
+/// emits and publishes a score is the one that checks <c>spec/harness-config.yaml</c>'s
+/// <c>rubric.signedDate</c>. The only inputs this type sees are fixtures and unit-fixture
+/// workbooks.</para>
 /// </remarks>
 internal static class DiffPipeline
 {

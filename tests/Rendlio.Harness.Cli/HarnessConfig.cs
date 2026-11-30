@@ -62,16 +62,17 @@ internal sealed record HarnessPaths(string Corpus, string Oracle, string Runs, s
 /// </summary>
 /// <param name="Version">The rubric version, matching the header of <c>docs/RUBRIC.md</c>.</param>
 /// <param name="SignedDate">
-/// The date all three signatures were obtained, or null while the rubric is unsigned.
+/// The date RUBRIC §12 was signed, or null while it is not.
 /// </param>
 /// <remarks>
-/// RUBRIC v1.0.0 §12 carries three blank signature rows. The rubric is signed BEFORE any fidelity
-/// result exists precisely so it cannot be adjusted to fit one, so no scoring output may exist while
-/// this is null — the check belongs to the verb that emits scores, and this is the slot it reads.
+/// The rubric is signed BEFORE any fidelity result exists precisely so it cannot be adjusted to fit
+/// one, so no scoring output may exist while this is null — the check belongs to the verb that emits
+/// scores, and this is the slot it reads. The committed file records 2026-11-27 (RE-1144); nulling
+/// it again re-arms the refusal, which is the whole of how the decision is reversed.
 /// </remarks>
 internal sealed record RubricAttestation(string Version, DateOnly? SignedDate)
 {
-    /// <summary>Whether the three signatures of RUBRIC §12 are on record.</summary>
+    /// <summary>Whether RUBRIC §12's signature is on record.</summary>
     internal bool IsSigned => SignedDate is not null;
 }
 

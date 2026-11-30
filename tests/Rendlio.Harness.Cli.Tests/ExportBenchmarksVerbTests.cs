@@ -9,11 +9,12 @@ namespace Rendlio.Harness.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para><strong>Nothing here produces an aggregate over a corpus file.</strong> The refusal rows run
-/// against the committed configuration, whose <c>rubric.signedDate</c> is null, and prove that the
-/// refusal is what a real invocation gets. Every other row runs against a synthetic repository whose
-/// attestation is true of its own temp directory and of nothing else — the arrangement
-/// <c>ScoreVerbTests</c> uses, and for the same reason: it is the only view of the export that exists
-/// while RUBRIC §12 carries three blank signature rows.</para>
+/// against a synthetic repository with the attestation removed, which is the only place the
+/// signature refusal is still reachable: RUBRIC §12 was signed on 2026-11-27 (RE-1144), so the
+/// committed configuration clears that gate. Every other row runs against a synthetic repository
+/// whose attestation is true of its own temp directory and of nothing else — the arrangement
+/// <c>ScoreVerbTests</c> uses, and for the same reason: it is the only view of the export that
+/// exists on a repository with no scored corpus.</para>
 /// <para>RUBRIC §10's own worked example is <see cref="Rubric10WorkedExampleTests"/>. This suite is
 /// the verb's mechanics: what it writes, what it refuses, and what it may not name.</para>
 /// </remarks>
@@ -44,9 +45,10 @@ public sealed class ExportBenchmarksVerbTests
     [Fact]
     public void The_verb_refuses_a_run_tree_while_the_rubric_is_unsigned()
     {
-        // The committed spec/harness-config.yaml records signedDate: null, so this is the answer a
-        // real invocation gets — and it is checked before the corpus root, before the registry and
-        // before a document is opened, which is why a machine with no corpus checkout still sees it.
+        // The refusal is checked before the corpus root, before the registry and before a document
+        // is opened, which is why a machine with no corpus checkout would still see it. Driven on a
+        // synthetic repository because the committed config has been signed since RE-1144; what a
+        // real invocation gets today is the empty-tree refusal two rows down.
         // The one thing ahead of it is the tree walk, whose own question is which documents the run
         // would read; the gate needs that list, and an empty tree has a better answer of its own.
         using SyntheticRepo repo = Repo(signed: false);
@@ -799,15 +801,18 @@ public sealed class ExportBenchmarksVerbTests
     }
 
     [Fact]
-    public void The_committed_scoreboard_tree_holds_no_aggregate_while_the_rubric_is_unsigned()
+    public void The_committed_scoreboard_tree_and_its_readme_say_the_same_thing()
     {
-        // The rule data/benchmarks/README.md states has two halves: no aggregate over corpus files
-        // may be PRODUCED or CIRCULATED while RUBRIC §12's three signature rows are blank. Every
-        // other row in this suite exercises the first half — the verb's own gate. The second half is
-        // a property of the repository and not of a run: a file written by hand, or committed out of
-        // a developer's local run tree, is circulated in exactly the same way and meets no gate at
-        // all. rubric.signedDate is the recorded state of §12 and ConfigTests holds the two
-        // together, so this reads the same rule off the committed tree.
+        // CIRCULATION, which is the half no gate can reach: a file written by hand, or committed out
+        // of a developer's local run tree, is circulated exactly as a published one and meets no
+        // verb. Until RE-1144 the rule was "none while RUBRIC §12 is unsigned", and the signature
+        // discharged it — leaving this row true of every possible tree and therefore worth nothing.
+        //
+        // So it is re-aimed at the claim that is now live and can still fail: data/benchmarks/
+        // README.md tells a reader the tree is empty, and a tree that stopped being empty while the
+        // README still said so would be a published document that is false about itself. Stated as
+        // an implication in that direction only, because committing the first dated aggregate is an
+        // operator act this row must not block — it must only insist the README moves with it.
         string directory = Path.Combine(TestCorpus.RepoRoot, "data", "benchmarks");
 
         Directory.Exists(directory).ShouldBeTrue(
@@ -815,10 +820,9 @@ public sealed class ExportBenchmarksVerbTests
         File.Exists(Path.Combine(directory, "README.md")).ShouldBeTrue();
         File.Exists(Path.Combine(directory, "schema.md")).ShouldBeTrue();
 
-        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(TestCorpus.RepoRoot);
-        loaded.Findings.ShouldBeEmpty();
-
-        bool signed = loaded.Config.ShouldNotBeNull().Rubric.IsSigned;
+        // The README's own sentence — what a reader of the scoreboard tree is told about it.
+        bool claimsEmpty = File.ReadAllText(Path.Combine(directory, "README.md"))
+            .Contains("Nothing is in here yet", StringComparison.Ordinal);
 
         string[] committed =
         [
@@ -828,14 +832,14 @@ public sealed class ExportBenchmarksVerbTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        // The implication rather than an unconditional emptiness: once the steering group signs §12
-        // the first dated file is an operator act and this row must not stand in its way. Until then
-        // it is non-vacuous, because `signed` is false on this repository — the state ConfigTests
-        // asserts and this row consumes.
-        (!signed && committed.Length > 0).ShouldBeFalse(
-            "RUBRIC §12 is unsigned, so no aggregate may be circulated (FS-13 §5.1, "
-                + ExportBenchmarksRun.DirectoryRelativePath + "/README.md), but the tree holds "
-                + string.Join(", ", committed) + ".");
+        // Non-vacuous today because `claimsEmpty` is true of the committed README: the antecedent
+        // holds, so the emptiness really is being asserted. Whoever commits the first aggregate
+        // rewrites that heading in the same change and this row lifts by itself.
+        (claimsEmpty && committed.Length > 0).ShouldBeFalse(
+            ExportBenchmarksRun.DirectoryRelativePath + "/README.md still says nothing is in here "
+                + "yet, but the tree holds " + string.Join(", ", committed)
+                + ". Publishing an aggregate means rewriting that section in the same change "
+                + "(FS-13 §5.1).");
     }
 
     [Fact]

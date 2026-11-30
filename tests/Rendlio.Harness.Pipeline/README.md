@@ -176,12 +176,13 @@ lift; it acquired a second project to hold. The binary's absence is a named fail
 (it is not under `src/`), and it behaves as if they did apart from the stated `Process.Start`. A
 raster cache key that read the clock would be no key at all.
 
-**No corpus file is scored.** RUBRIC v1.0.0 §12 carries three blank signature rows, and no fidelity
-result may be produced or circulated until they are filled (M1-WORK-PLAN §1.2). Since step 6 that is
-**structural** rather than a rule to remember: `ScoreDocument.Compose` takes a `ScoringAuthority`,
-the only way to obtain one is `RubricSignatureGate.Check`, and the gate refuses any input outside
-`spec/fixtures/HARNESS/` while `spec/harness-config.yaml` records no `rubric.signedDate` — so there
-is no value a corpus `score.json` could be composed with. §15 has the rest. The only inputs this
+**No corpus file is scored.** No fidelity result may be produced or circulated while RUBRIC §12 is
+unsigned (M1-WORK-PLAN §1.2). Since step 6 that is **structural** rather than a rule to remember:
+`ScoreDocument.Compose` takes a `ScoringAuthority`, the only way to obtain one is
+`RubricSignatureGate.Check`, and the gate refuses any input outside `spec/fixtures/HARNESS/` while
+`spec/harness-config.yaml` records no `rubric.signedDate` — so there is no value a corpus
+`score.json` could be composed with. §12 was signed on 2026-11-27 (RE-1144) and the mechanism is
+untouched; what this project sees is unchanged, because its inputs are fixtures. §15 has the rest. The only inputs this
 pipeline sees today are `spec/fixtures/HARNESS/` pairs and committed unit-fixture workbooks. A unit
 fixture is not a corpus file — FS-13 §1.1 keeps the tiers distinct — and a band A over a document
 paired with itself is a statement about the pipeline, not about the engine.
@@ -924,7 +925,9 @@ about what leaves a run, so this hands back bytes and the verb checks them befor
 makes the rule structural. Two conditions, failing differently:
 
 - **The signature** says *whether* a corpus may be scored. Absent `rubric.signedDate`, any input
-  outside `spec/fixtures/HARNESS/` is refused.
+  outside `spec/fixtures/HARNESS/` is refused. The committed config has recorded a date since
+  2026-11-27 (RE-1144), so the refusal is reachable from here only by passing a null explicitly —
+  which every row that exercises it does.
 - **The version** says *which* document the verdict is computed under, and is checked on every run,
   fixture ones included: `rubric.version` in the config must equal what `docs/RUBRIC.md`'s header
   states, which `RubricDocument` parses rather than restating. A fixture verdict under a rubric that

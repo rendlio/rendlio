@@ -1,8 +1,16 @@
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// <c>spec/harness-config.yaml</c> — that it loads, that its pins say what the documents they were
-/// copied from say, and that the one value still deliberately unset is still unset.
+/// <c>spec/harness-config.yaml</c> — that it loads, and that its pins say what the documents they
+/// were copied from say.
+///
+/// <para>Two values in it were deliberately unset for most of this repository's life, and neither
+/// is any more: both were filled on 2026-11-27. The oracle <c>build</c> and <c>channel</c> carry
+/// what the commissioning registered in <c>docs/ops/oracle-rig.md</c> §1 (RE-1143), and
+/// <c>rubric.signedDate</c> carries the date RUBRIC §12 was signed on (RE-1144). Both are asserted
+/// here rather than described, and in both directions — an equivalence row holds each against the
+/// document it was copied from, and a head-on row says which of the two states the repository is
+/// in, so blanking the source and nulling the pin together could not pass unnoticed.</para>
 /// </summary>
 public sealed class ConfigTests
 {
@@ -145,10 +153,12 @@ public sealed class ConfigTests
     }
 
     [Fact]
-    public void The_rubric_is_recorded_as_unsigned_while_its_signature_rows_are_blank()
+    public void The_recorded_signature_state_is_the_one_the_rubrics_own_rows_are_in()
     {
-        // RUBRIC §12 carries three signature rows. No scoring output may exist before all three, so
-        // the harness records the fact rather than assuming it.
+        // RUBRIC §12 carries three signature rows and the config records whether they are filled.
+        // Two copies of one fact, so this compares them — in the direction that is true today and in
+        // the one that was true before RE-1144. The row is an equivalence rather than an assertion
+        // of either state, which is why signing the rubric did not require rewriting it.
         string rubric = File.ReadAllText(Absolute(Rubric));
         int section = rubric.IndexOf("## 12. Signature", StringComparison.Ordinal);
         section.ShouldBeGreaterThan(-1, $"{Rubric} has no '## 12. Signature' heading.");
@@ -158,8 +168,32 @@ public sealed class ConfigTests
         Committed.Rubric.IsSigned.ShouldBe(
             !blank,
             blank
-                ? $"{Rubric} §12 still has blank signature rows, so rubric.signedDate must stay null."
+                ? $"{Rubric} §12 has blank signature rows, so rubric.signedDate must be null."
                 : $"{Rubric} §12 has been signed — record the date in spec/harness-config.yaml.");
+    }
+
+    [Fact]
+    public void The_rubric_is_signed_and_the_date_is_the_one_section_12_states()
+    {
+        // The state the repository is actually in since RE-1144, asserted head-on rather than left
+        // to the equivalence above — which would hold just as well if someone blanked §12 and
+        // nulled the date together. This is the row that says WHICH of the two states this is, and
+        // it is the precondition every scoring verb is gated on: a corpus run gets past the
+        // rubric-signature gate because of this value and nothing else.
+        DateOnly signed = Committed.Rubric.SignedDate.ShouldNotBeNull(
+            $"{Rubric} §12 is signed, so spec/harness-config.yaml must record the date.");
+
+        signed.ShouldBe(new DateOnly(2026, 11, 27));
+
+        // And the document states the same date in both places it states one. A config date that
+        // drifted from §12's would attest a signature no reader of the rubric can find. The literal
+        // is safe to spell because the line above pins the value it has to match.
+        const string Iso = "2026-11-27";
+        string rubric = File.ReadAllText(Absolute(Rubric));
+
+        rubric.ShouldContain($"**Applies from:** {Iso}");
+        rubric[rubric.IndexOf("## 12. Signature", StringComparison.Ordinal)..]
+            .ShouldContain($"| {Iso} |");
     }
 
     [Fact]
