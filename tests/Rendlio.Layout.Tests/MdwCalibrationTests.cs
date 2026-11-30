@@ -36,29 +36,72 @@ public sealed class MdwCalibrationTests
     private const int MeasuredCarlitoElevenMdwPx = 8;
 
     [Fact]
-    public void The_M1_table_holds_exactly_the_one_row_FS03_prints()
+    public void The_table_is_exactly_the_rows_FS03_prints()
     {
-        // §2.1 step 2: "M1 table: Calibri, 11, regular → 7 px. (Grown via OPEN-1.)" Both halves are
-        // asserted — the value, and that there is only one. A second row landing without OPEN-1
-        // having reported is an invented Excel measurement, which is the thing this table is most
-        // exposed to and the thing nothing else in the build would notice.
-        Match stated = Regex.Match(
+        // The census, and the successor to the one-row assertion this test used to make. That
+        // assertion's job was to make an invented row impossible before OPEN-1's rig had reported;
+        // the rig reported on 2026-11-28, so the job passes to a double entry — §2.1 prints the
+        // whole 126-row table and this parses it back out, so a row that moves in code and not in
+        // the FS (or the other way) fails here with the family and the size in the message.
+        //
+        // Parsed rather than restated on purpose. A third copy of the numbers in this file would
+        // make the FS and the code agree with *it* instead of with each other, and would pass a
+        // transcription error straight through.
+        List<(string Family, double SizePt, bool Bold, int MdwPx)> stated = [];
+
+        foreach (Match row in Regex.Matches(
             Section(Fs03, "### 2.1 ", "### 2.2 "),
-            @"M1 table: `(?<family>[A-Za-z ]+), (?<size>[0-9.]+), (?<slope>[a-z]+) → (?<px>[0-9]+) px`",
-            RegexOptions.None);
+            @"^\| (?<family>[A-Za-z ]+) \| (?<slope>regular|bold) \| (?<px>[0-9]+(?: \| [0-9]+)*) \|$",
+            RegexOptions.Multiline))
+        {
+            int[] pixels = [.. row.Groups["px"].Value
+                .Split(" | ")
+                .Select(static cell => int.Parse(cell, System.Globalization.CultureInfo.InvariantCulture))];
 
-        stated.Success.ShouldBeTrue("FS-03 §2.1 step 2 must still print the M1 calibration row.");
+            pixels.Length.ShouldBe(
+                CalibratedSizesPt.Length,
+                $"FS-03 §2.1's {row.Groups["family"].Value} row must state one MDW per calibrated size.");
 
-        MdwCalibration.Row row = MdwCalibration.Rows.ShouldHaveSingleItem();
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                stated.Add((
+                    row.Groups["family"].Value,
+                    CalibratedSizesPt[i],
+                    row.Groups["slope"].Value == "bold",
+                    pixels[i]));
+            }
+        }
 
-        row.Family.ShouldBe(stated.Groups["family"].Value);
-        row.SizePt.ShouldBe(double.Parse(stated.Groups["size"].Value, System.Globalization.CultureInfo.InvariantCulture));
-        row.MdwPx.ShouldBe(int.Parse(stated.Groups["px"].Value, System.Globalization.CultureInfo.InvariantCulture));
+        stated.Count.ShouldBe(
+            126,
+            "FS-03 §2.1's calibration table is nine families at seven sizes in two slopes; a row or "
+            + "a column that stopped matching the pattern would silently shrink this census instead "
+            + "of failing it.");
 
-        stated.Groups["slope"].Value.ShouldBe("regular");
-        row.Bold.ShouldBeFalse();
-        row.Italic.ShouldBeFalse();
+        MdwCalibration.Rows
+            .Select(static row => (row.Family, row.SizePt, row.Bold, row.MdwPx))
+            .ShouldBe(stated, ignoreOrder: true);
+
+        // No italic row, at all: OPEN-1's discovery task named the bold variants, the sweep measured
+        // no italic face, and an italic Normal font therefore takes §2.1 step 3.
+        MdwCalibration.Rows.ShouldAllBe(static row => !row.Italic);
+
+        // And the row every worked example downstream is built on is in it, unchanged.
+        stated.ShouldContain(("Calibri", 11.0, false, 7));
     }
+
+    /// <summary>
+    /// The sizes FS-03 §2.1's calibration table states, in the order its columns state them. Read
+    /// out of the FS's own header row rather than declared here, so a column added or reordered
+    /// there moves this with it instead of silently mis-keying every row of the census above.
+    /// </summary>
+    private static readonly double[] CalibratedSizesPt =
+    [
+        .. Regex
+            .Matches(Section(Fs03, "### 2.1 ", "### 2.2 "), @"\| ([0-9]+) pt ")
+            .Select(static match =>
+                double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)),
+    ];
 
     [Fact]
     public void Every_calibrated_row_cites_where_its_number_came_from()
@@ -81,6 +124,13 @@ public sealed class MdwCalibrationTests
         // a machine with no Calibri resolves to Carlito, so the two readings give different
         // answers on the same input — and the difference is not a rounding, it is 7 versus 8, which
         // is 75 px versus 86 for the FS's own worked-example column.
+        //
+        // The rig settled which way Excel goes, and it goes the other way: given ONE stored width
+        // of 10.69140625 Excel reports 59.5714 pt while the Normal record names Calibri and 64.2857
+        // pt for the same bytes with the name changed to one the machine cannot resolve. So Excel
+        // re-runs §2.2 on open against the face it resolved, and Rendlio deliberately does not —
+        // FS-00 §3 R4 makes the IR a pure function of (model, options), and this is the assertion
+        // that says so out loud rather than leaving it to be inferred a second time.
         ResolvedFont calibriOnCarlito = Font(requested: "Calibri", used: "Carlito");
 
         SheetGridBuilder.MeasureMdw(calibriOnCarlito, 11.0).ShouldBe(
@@ -114,10 +164,21 @@ public sealed class MdwCalibrationTests
 
     [Theory]
 
-    // The size has to match, and the neighbouring sizes are not the calibrated one — Carlito's own
-    // measurement is what they get, which for 10 pt and 12 pt is 7 and 9.
+    // Inside the calibrated band, each size is its own reading and the neighbours are not it: the
+    // sweep measured Calibri at 12 pt as 8 px where step 3 measures Carlito at 9.
     [InlineData(10.0, 7)]
-    [InlineData(12.0, 9)]
+    [InlineData(12.0, 8)]
+
+    // Outside 8..14 pt there is no row and step 3 answers, over the face that will be drawn. These
+    // two are the boundary: 7 pt is one below the table and 15 pt one above, and Carlito measures
+    // 5 and 11 there. Without them the assertion above would also pass on a table that had been
+    // quietly extrapolated past the sizes the rig ran.
+    [InlineData(7.0, 5)]
+    [InlineData(15.0, 11)]
+
+    // A size the rig cannot have measured, because Excel's own font-size control does not offer it.
+    // Step 3, again: FS-03 §1's EPS is a tolerance for representation, not a nearest-row search.
+    [InlineData(11.5, 8)]
 
     // Within EPS of 11 is 11: the size is a double off an xsd:double attribute, and a hashed key
     // would turn one representation step into the whole ±1 px cliff.
@@ -127,20 +188,25 @@ public sealed class MdwCalibrationTests
         SheetGridBuilder.MeasureMdw(Font(requested: "Calibri", used: "Carlito"), sizePt).ShouldBe(expected);
 
     [Fact]
-    public void A_bold_or_italic_Calibri_is_not_the_calibrated_row()
+    public void A_bold_Calibri_is_calibrated_and_an_italic_one_is_not()
     {
-        // §2.1 step 2's key is a four-tuple and the M1 table has the regular row only. A bold
-        // Normal font therefore takes step 3 — which is the honest answer until OPEN-1's rig
-        // reports the bold variants it is explicitly asked to collect.
-        SheetGridBuilder.MeasureMdw(Font("Calibri", "Carlito", bold: true), 11.0)
-            .ShouldBe(MeasuredCarlitoElevenMdwPx);
+        // §2.1 step 2's key is a four-tuple, and the sweep filled two of its four slopes. The bold
+        // row is now a reading — Excel measures Calibri's bold digits at the same advance as its
+        // regular ones, which is what a tabular-figures design does and is why this assertion looks
+        // like the regular one.
+        SheetGridBuilder.MeasureMdw(Font("Calibri", "Carlito", bold: true), 11.0).ShouldBe(7);
+
+        // Italic is not, and must keep taking step 3's measurement of the face that will be drawn.
+        // This is the guard on the thing the table is most exposed to: an italic row interpolated
+        // from the regular one would be an invented Excel measurement, and it would be invisible.
         SheetGridBuilder.MeasureMdw(Font("Calibri", "Carlito", italic: true), 11.0)
             .ShouldBe(MeasuredCarlitoElevenMdwPx);
 
         RepoPaths.Text(Fs03).ShouldContain(
-            "(+bold variants)",
-            customMessage: "OPEN-1's discovery task is what adds them; a bold row appearing before "
-                + "it has reported is an invented measurement.");
+            "An **italic** Normal font, a size **outside 8–14 pt**, and a family not listed all take "
+            + "step 3",
+            customMessage: "FS-03 §2.1 states what the table deliberately does not cover; a row "
+                + "added outside that is an invented measurement.");
     }
 
     [Fact]
@@ -186,32 +252,38 @@ public sealed class MdwCalibrationTests
     }
 
     [Fact]
-    public void The_probe_record_OPEN_1_needs_exists_and_names_what_the_rig_must_collect()
+    public void The_probe_record_carries_the_readings_the_table_rests_on()
     {
-        // OPEN-1's discovery task cannot be automated — it needs a human, a licensed
-        // desktop Excel and Excel-written files. The instruction sheet is the deliverable that
-        // stands in for it, on the FS-06 OPEN-4 precedent, and it is worthless if it drifts from
-        // the table it is about. So the two are held together: every font family the FS's own
-        // discovery task names has to appear in the record.
+        // Every row of the table is a rig reading, and the readings live in one file. The three
+        // things that have to agree — §2.1's table, MdwCalibration.Rows, and §4 of the record — are
+        // held pairwise: the census above holds the first two to each other, and this holds the
+        // third to both, so a row cannot move anywhere without its evidence moving with it.
         string probe = RepoPaths.Text(ProbeRecord);
 
-        foreach (string family in (string[])["Arial", "Times", "Aptos", "Calibri"])
+        // Every family the table calibrates has to appear in the record, which is where its seven
+        // numbers were read. Taken from the table rather than listed, so a family added to one and
+        // not the other fails here rather than going unnoticed.
+        foreach (string family in MdwCalibration.Rows.Select(static row => row.Family).Distinct())
         {
-            probe.ShouldContain(family, customMessage: $"OPEN-1's row names {family}.");
+            probe.ShouldContain(family, customMessage: $"the record has to carry {family}'s readings.");
         }
 
-        // And the record has to say what the code currently does, or the rig operator is comparing
-        // readings against nothing.
+        // And the record has to say what the code does with them, or a later rig operator is
+        // comparing readings against nothing.
         probe.ShouldContain(nameof(MdwCalibration));
         probe.ShouldContain("OPEN-1");
 
-        // The row itself is still open. A record that resolved it would say so in FS-03's table,
-        // and this front is not the one that may.
+        // The row is resolved, and FS-03's table is where that is recorded. The date is in the
+        // assertion because a resolution with no date is not one: the record states the Excel build
+        // and the rig it ran on for that day, and the two are read together or neither means
+        // anything.
         Regex.IsMatch(
                 RepoPaths.Text(Fs03),
-                @"^\| OPEN-1 \| MDW calibration for non-Calibri Normal fonts",
+                @"^\| OPEN-1 \| \*\*Resolved 2026-11-28\.\*\* MDW calibration for non-Calibri Normal fonts",
                 RegexOptions.Multiline)
-            .ShouldBeTrue("FS-03's OPEN-1 row is amended by the discovery PR, not by this front.");
+            .ShouldBeTrue("FS-03's OPEN-1 row records the resolution; the record below is its evidence.");
+
+        probe.ShouldContain("16.0.20326.20132");
     }
 
     /// <summary>

@@ -460,15 +460,20 @@ public sealed class ResolveAptosFixtureTests
                 FontSubstitutionReason.MissingDefault),
         ]);
 
-        // W5001 once per family, and its message says what the reader will actually see.
+        // W5001 once per family, and its message says what the reader will actually see. Since
+        // 2026-11-28 that is glyph shapes and line breaks, and NOT column widths: FS-03 OPEN-1's
+        // sweep measured Excel's own MDW for both of these families, so an Aptos Normal style now
+        // gets Excel's column grid out of FS-03 §2.1's table while Carlito draws the letters.
         run.Warnings(TextWarnings.NoMetricCompatibleSubstitute)
             .Select(static warning => warning.Message)
             .ShouldBe(
             [
-                "Font 'Aptos' has no metric-compatible substitute; used 'Carlito'. Column widths "
-                + "and line breaks may drift from Excel.",
-                "Font 'Aptos Narrow' has no metric-compatible substitute; used 'Carlito'. Column "
-                + "widths and line breaks may drift from Excel.",
+                "Font 'Aptos' has no metric-compatible substitute; used 'Carlito'. Glyph shapes "
+                + "differ from Excel and line breaks may drift; column widths follow Excel's own "
+                + "metrics for 'Aptos' where they have been measured.",
+                "Font 'Aptos Narrow' has no metric-compatible substitute; used 'Carlito'. Glyph "
+                + "shapes differ from Excel and line breaks may drift; column widths follow Excel's "
+                + "own metrics for 'Aptos Narrow' where they have been measured.",
             ]);
         run.Warnings(TextWarnings.NoMetricCompatibleSubstitute)
             .Select(static warning => warning.Severity)

@@ -373,6 +373,29 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 + "\"re-derive rather than trust\" claim depends on it existing.");
     }
 
+    /// <summary>
+    /// The other Excel-authored workbooks in the tree: FS-03 OPEN-1's MDW sweep, added 2026-11-28.
+    /// </summary>
+    /// <remarks>
+    /// They are here so the sweep below stays a <em>closed</em> set. This test's point is that an
+    /// Excel save arriving under <c>spec/fixtures/</c> is a deliberate act with a record behind it,
+    /// and the way to keep saying that once a second such act happens is to name it, not to loosen
+    /// the assertion to "at least these eight". These eight measure a column width and carry no
+    /// reading of a default row height at all — different question, different record
+    /// (<c>docs/internal/oracle-probes/FS-03-open-1-mdw.md</c>), same rule about their bytes.
+    /// </remarks>
+    private static readonly string[] Fs03Open1MdwProbes =
+    [
+        "LAY/mdw-probes/input-aptos-11-bold.xlsx",
+        "LAY/mdw-probes/input-aptos-11.xlsx",
+        "LAY/mdw-probes/input-arial-10-bold.xlsx",
+        "LAY/mdw-probes/input-arial-10.xlsx",
+        "LAY/mdw-probes/input-calibri-11-bold.xlsx",
+        "LAY/mdw-probes/input-times-new-roman-12-bold.xlsx",
+        "LAY/mdw-probes/input-times-new-roman-12.xlsx",
+        "LAY/mdw-probes/input.xlsx",
+    ];
+
     [Fact]
     public void The_only_Excel_authored_workbooks_under_spec_fixtures_are_this_sweeps_FS06_OPEN2()
     {
@@ -407,13 +430,17 @@ public sealed class Fs06Open2ProbeEvidenceTests
             .Select(path => Path.GetRelativePath(fixtures, path).Replace(Path.DirectorySeparatorChar, '/'))
             .Order(StringComparer.Ordinal)
             .ShouldBe(
-                Readings.Select(static reading => $"{Fixture}/{reading.File}").Order(StringComparer.Ordinal),
-                "the set of Excel-authored workbooks under spec/fixtures/ has moved. These eight are "
-                + "the only Excel readings of a default row height in this repository, and all eight "
-                + "were authored at 168 dpi — which is why the record says FS-06 §5's "
-                + "anchor is PREDICTED by §7's device-pixel model rather than observed. A ninth "
-                + "workbook here may well be the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, "
-                + "the record §7, FS-06 §5 and FS-03 §3.1 all change with it.");
+                Readings.Select(static reading => $"{Fixture}/{reading.File}")
+                    .Concat(Fs03Open1MdwProbes)
+                    .Order(StringComparer.Ordinal),
+                "the set of Excel-authored workbooks under spec/fixtures/ has moved. This sweep's "
+                + "eight are the only Excel readings of a default ROW HEIGHT in this repository, and "
+                + "all eight were authored at 168 dpi — which is why the record says FS-06 §5's "
+                + "anchor is PREDICTED by §7's device-pixel model rather than observed. A ninth here "
+                + "may well be the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, the record §7, "
+                + "FS-06 §5 and FS-03 §3.1 all change with it. The LAY/mdw-probes eight are a "
+                + "different measurement and say nothing about row height; they are listed so this "
+                + "set stays closed rather than open.");
 
         // The one declaration in this tree that says so in as many words, bound to its own row so a
         // second occurrence elsewhere could not stand in for it.

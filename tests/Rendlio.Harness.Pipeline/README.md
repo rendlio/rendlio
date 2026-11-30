@@ -498,11 +498,12 @@ source unavailable with the part and the count in the `HRN013`. One test row per
 resolved case and one per walk for the drop, for exactly the reason the decorator exists.
 
 **Measured 2026-11-22, re-counted 2026-11-27 (RE-1149 added three fixtures, RE-1148 one, RE-1151
-four, RE-1152 four, RE-1147 one, RE-1150 two), and it is why `OPEN-26` is narrowed rather than
-closed.** The cardinals below are gated rather than recorded — `WorkbookProbeReaderTests` walks the
-whole of `spec/fixtures/` and asserts each one, so a ninth Excel save or the first wrapped drawing
-part reddens instead of leaving this paragraph quietly false. Of 206 workbooks
-under `spec/fixtures/`, 198 open as packages and **eight** are desktop-Excel saves; all eight carry
+four, RE-1152 four, RE-1147 one, RE-1150 two, and RE-1158 eight desktop-Excel saves), and it is why
+`OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than recorded —
+`WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
+save or the first wrapped drawing part reddens instead of leaving this paragraph quietly false. Of
+214 workbooks under `spec/fixtures/`, 206 open as packages and **sixteen** are desktop-Excel saves;
+all sixteen carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. Zero of the eight

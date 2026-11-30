@@ -36,10 +36,39 @@ The file stores column widths in units of 1/256 of the **Maximum Digit Width (MD
 Algorithm `MeasureMdw(normalFont)`:
 
 1. Resolve the Normal font: `styles.xml` `cellStyles/cellStyle[@builtinId="0"]` → its `xfId` into `cellStyleXfs` → `fontId` → font record (family, size pt, bold, italic). Resolution and font matching are FS-01/FS-06; this module receives the resolved physical font.
-2. If `(familyName, sizePt, bold, italic)` is in the built-in calibration table, use the constant. M1 table: `Calibri, 11, regular → 7 px`. (Grown via OPEN-1.)
+2. If `(familyName, sizePt, bold, italic)` is in the built-in calibration table below, use the constant.
 3. Otherwise shape each of the ten digits U+0030..U+0039 individually with FS-06 (HarfBuzz, default features) at `sizePt`; convert each advance to pixels: `advPx = advPt * 96 / 72`; `MDW = max(1, Ceiling(max(advPx)))` — round **up** to a whole pixel.
 
-Hinting differences between GDI (what Excel measured with) and unhinted HarfBuzz metrics can shift MDW by ±1 px, which shifts every column — hence the calibration table and OPEN-1.
+Hinting differences between GDI (what Excel measured with) and unhinted HarfBuzz metrics can shift MDW by ±1 px, which shifts every column — hence the calibration table.
+
+**The calibration table.** Nine Normal families at 8–14 pt in regular and bold — 126 rows, every one a reading taken from desktop Excel on the FS-13 §2.1 rig (OPEN-1, resolved 2026-11-28; [`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../internal/oracle-probes/FS-03-open-1-mdw.md) is the record, and §4 of it is where these numbers come from). This table **is** the requirement: `MdwCalibration.Rows` holds exactly these rows and nothing else, and `MdwCalibrationTests.The_table_is_exactly_the_rows_FS03_prints` reads them out of this document rather than restating them.
+
+| Normal family | slope | 8 pt | 9 pt | 10 pt | 11 pt | 12 pt | 13 pt | 14 pt |
+|---|---|---|---|---|---|---|---|---|
+| Calibri | regular | 6 | 6 | 7 | 7 | 8 | 9 | 10 |
+| Calibri | bold | 6 | 6 | 7 | 7 | 8 | 9 | 10 |
+| Aptos | regular | 6 | 6 | 7 | 8 | 9 | 9 | 10 |
+| Aptos | bold | 6 | 6 | 7 | 8 | 9 | 9 | 10 |
+| Aptos Narrow | regular | 6 | 6 | 7 | 7 | 8 | 9 | 10 |
+| Aptos Narrow | bold | 6 | 6 | 7 | 7 | 8 | 9 | 10 |
+| Arial | regular | 6 | 7 | 7 | 8 | 9 | 9 | 11 |
+| Arial | bold | 6 | 7 | 7 | 8 | 9 | 9 | 11 |
+| Segoe UI | regular | 6 | 6 | 7 | 8 | 9 | 9 | 10 |
+| Segoe UI | bold | 6 | 7 | 7 | 9 | 9 | 10 | 11 |
+| Verdana | regular | 7 | 8 | 8 | 10 | 10 | 11 | 12 |
+| Verdana | bold | 8 | 9 | 9 | 11 | 11 | 12 | 14 |
+| Century Gothic | regular | 6 | 7 | 7 | 8 | 9 | 9 | 11 |
+| Century Gothic | bold | 6 | 7 | 7 | 8 | 9 | 10 | 11 |
+| Times New Roman | regular | 6 | 6 | 6 | 7 | 8 | 9 | 9 |
+| Times New Roman | bold | 6 | 6 | 7 | 8 | 8 | 9 | 10 |
+| Cambria | regular | 6 | 7 | 7 | 8 | 9 | 9 | 11 |
+| Cambria | bold | 7 | 7 | 8 | 9 | 9 | 10 | 11 |
+
+`Calibri, 11, regular → 7 px` is the row every worked example in §2.2 and §2.3 is built on, and it is the row the sweep had to reproduce before any of the others could be believed.
+
+**Nothing outside the table is interpolated.** An **italic** Normal font, a size **outside 8–14 pt**, and a family not listed all take step 3, because the sweep measured none of them; OPEN-1's discovery task named the bold variants and not the italic ones, and a row inferred from its neighbours would be an invented Excel measurement.
+
+**The table is keyed on the family the file names, and Excel's is keyed on the face Excel resolved.** That is a measured divergence, not an inference. The rig took one stored width of `10.69140625`, which Excel reports as **59.5714 pt** while the Normal font record names Calibri and as **64.2857 pt** for the same bytes with only the family name changed to one the machine cannot resolve — so Excel re-runs §2.2's `px(w)` on **open**, against whatever face it resolved, and a workbook's printed column widths move with the reading machine's font inventory. FS-00 §3 R4 forbids Rendlio that: the IR is a pure function of (model, options), so the requested family is the key even when the drawn face is a substitute. FS-06 §3's substitution warning is where the reader is told, and it says so.
 
 ### 2.2 File width → pixels → points
 
@@ -772,6 +801,7 @@ That is a claim about 45 directories, so it is **held by a test rather than by p
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
 | col-width-mdw | §2.2 formula, Calibri 11 | width 10.7109375 → 75 px → 56.25 pt exactly |
+| mdw-probes | §2.1's calibration table, end to end over bytes **desktop Excel wrote** | the eight workbooks OPEN-1's discovery task names, promoted out of the sweep that resolved it (`docs/internal/oracle-probes/FS-03-open-1-mdw.md` §7). `input.xlsx` is the Calibri 11 member and carries the golden: seven columns typed in Excel at 1, 2, 5, 8, 10, 20 and 50 characters, so the golden is §2.1's MDW 7 and §2.2's `px(w)` run over stored widths **Excel** chose rather than over a width this repository wrote down. The other seven are the same seven columns under the other three families and the four bold slopes; they carry no golden of their own, because what they are evidence *of* is what Excel stored, which is a property of their bytes and is re-derived by the driver's `-Verb read` rather than by this engine |
 | col-default-base | §2.3 absence path | no defaultColWidth → 64 px → 48 pt columns |
 | col-default-explicit | §2.3 presence path | defaultColWidth 10 → 70 px → 52.5 pt |
 | col-hidden-outline | §2.4, collapse | hidden + collapsed-group cols are 0 pt; pagination unaffected |
@@ -839,7 +869,7 @@ That is a claim about 45 directories, so it is **held by a test rather than by p
 
 | # | Question | Discovery task |
 |---|---|---|
-| OPEN-1 | MDW calibration for non-Calibri Normal fonts (GDI hinting vs HarfBuzz ±1 px) | Collect Excel-written files with Normal = Arial 10, Times 12, Aptos 11, Calibri 11 (+bold variants); derive Excel's MDW from stored widths of known-char columns; diff against §2.1 step 3; extend the calibration table |
+| OPEN-1 | **Resolved 2026-11-28.** MDW calibration for non-Calibri Normal fonts (GDI hinting vs HarfBuzz ±1 px). Discovery task as issued: "Collect Excel-written files with Normal = Arial 10, Times 12, Aptos 11, Calibri 11 (+bold variants); derive Excel's MDW from stored widths of known-char columns; diff against §2.1 step 3; extend the calibration table." | Done on the FS-13 §2.1 rig, and the table is §2.1's. Desktop Excel authored 126 workbooks — nine families × 8–14 pt × regular/bold — each with seven columns typed to exact character widths; Excel's MDW was read two independent ways per workbook (the slope of `Range.Width`, and §2.2's reverse formula inverted over the stored `cols/col/@width`) and the two agree on every cell. Record: [`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../internal/oracle-probes/FS-03-open-1-mdw.md). **The run also found what the task did not anticipate, and §2.1's numbers depend on it:** Excel measures the Normal font at the *display's* dpi in whole device pixels, so a scaled rig cannot read a 96-dpi MDW by authoring alone — the 168-dpi rig reads Calibri 11 as 13 device px, not as §2.1's 7. GDI is therefore the instrument and Excel the oracle: GDI reproduces Excel's own reading on **all 126** cells at the rig's dpi (§3 of the record), and is then read at the 96 dpi §2.1 defines MDW in, with Calibri 11 → 7 and Arial 10 → 7 as the two controls known before the run. **What stays open and is filed separately:** §2.2's `+5` padding is not a constant either — the same 126 cells fit `pad = 2·floor((MDW+3)/4) + 1`, which is 5 exactly at MDW 6–8 and 7 at MDW 9–12, and every calibrated row above with an MDW of 9 or more is therefore a column the engine may still size one to two pixels narrow. That is §2.2's constant rather than this row's table, it is unmeasured at 96 dpi, and it is its own change. Italic Normal fonts and sizes outside 8–14 pt were not measured and take step 3. |
 | OPEN-2 | Exact width of one indent unit | Fixture LAY/indent-units: Excel-print to PDF, measure text x-offsets for indent 1..5 across fonts/sizes; encode the constant (candidate hypotheses: 2× space advance; 3× space advance; MDW-based) |
 | OPEN-3 | Auto row height: exact line-height formula, padding, rounding; and validation of the "stored ht as minimum" trust rule | Fixture LAY/row-auto-metrics grid (fonts × sizes × 1–4 lines), compare Excel-printed row extents; also run generator-written corpus (no `@ht`) through Excel and diff. **§3.2 step 4's padding is FS-06 §5's `ROW_PADDING_PX` in this module's units** (`1.5` pt = 2 px), so the two rows share evidence and want closing in one edit: FS-06 OPEN-2's oracle sweep (RE-479) is tabled in [`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../internal/oracle-probes/FS-06-open-2-row-padding.md) and bears directly here. It found (a) that Excel stores a whole number of **device** pixels at the host display's DPI, so a padding fitted on readings from a scaled display encodes that display — the sweep box was at 168 dpi and its Calibri 11 pt reading is 14.6 pt, not the 15.0 this module's §3.1 states; and (b) that Excel gives Arial and Times New Roman different heights although FS-06 §5 derives one line height for both, so no additive padding — here or there — can be exact across families. Step 4 stays as written and stays provisional; a refit must move both modules together. |
 | OPEN-4 | Shrink-to-fit minimum size and step quantization | Fixture LAY/shrink-to-fit: very long strings in 30/20/10 px cells; measure rendered glyph sizes in Excel PDF output |

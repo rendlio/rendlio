@@ -24,7 +24,7 @@ FS-02 **OPEN-1, 2, 3, 5, 6, 7, 8, 9** went the same way: dispatched on 2026-11-0
 dependency edge whose premise was that a pinned rig existed by then, and refused for the same
 reason, with no driver written because a read-out path that has never been executed cannot be
 claimed to work. **Both refusals are dated records, not live blockers:** FS-13 §2.1's rig was
-commissioned on 2026-11-25 (RE-1143), `spec/harness-config.yaml` pins `16.0.20326.20132-CC`,
+commissioned on 2026-11-27 (RE-1143), `spec/harness-config.yaml` pins `16.0.20326.20132-CC`,
 and each record carries a banner above its §1 saying so. The rows are still unrun — for want
 of a run now, not of a rig. Record:
 [`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`](../../docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md).
@@ -43,6 +43,15 @@ anything is queued behind the rig again.
 FS-01 **OPEN-4** and **OPEN-10** (the built-in `numFmtId` space, and negative serials in both date
 systems, measured 2026-10-27) — record:
 [`docs/internal/oracle-probes/FS-01-open-4-10.md`](../../docs/internal/oracle-probes/FS-01-open-4-10.md).
+FS-03 **OPEN-1** (Excel's Maximum Digit Width for the Normal cell style's font — nine families at
+8–14 pt in regular and bold, measured 2026-11-28 and **resolved**) — record:
+[`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
+**The first run on the commissioned rig**, and the first here whose answer could not be read out of
+Excel directly: Excel measures the Normal font at the *display's* dpi in whole device pixels, so a
+168-dpi rig reads Calibri 11 as 13 px where FS-03 §2.1 wants 7. The driver therefore qualifies GDI
+against Excel on all 126 cells at the rig's dpi and then reads it at 96 — the pattern to borrow when
+an oracle answer turns out to be host-dependent, and §3 of that record is the argument for why it is
+a measurement rather than an inference.
 
 ## 1. Why PowerShell scripts and not a `rendlio.sln` project
 
@@ -72,6 +81,7 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | `fs04-open-9.ps1` | FS-04 OPEN-9 — the five `DataBarSpec` members a classic-only `dataBar` has no stated value for | `export`, `model`, `calibrate`, `all` |
 | `fs04-open-1-8.ps1` | FS-04 OPEN-1, 2, 4, 5, 6, 7, 8 — matching semantics and data-bar/icon geometry, over nine committed probe inputs | `verdicts`, `display`, `export`, `all` |
 | `fs06-open-2.ps1` | FS-06 OPEN-2 — what Excel stores as `sheetFormatPr/@defaultRowHeight` across Normal-style font sizes | `author`, `read`, `fonts`, `all` |
+| `fs03-open-1-mdw.ps1` | FS-03 OPEN-1 — Excel's Maximum Digit Width for the Normal font, over nine families at 8–14 pt in two slopes. `author` needs Excel; `calibrate` checks GDI against what `author` recorded, cell by cell; `measure` reads the qualified instrument at 96 dpi and prints the table as the C# initialiser it becomes; `read` re-derives the committed evidence with no Excel; `absent` settles what Excel does with a Normal family it cannot resolve, on save and on open. `-OutputDirectory` exists because Excel writes the saving directory into `xl/workbook.xml` — author anything destined for `spec/fixtures/` somewhere neutral | `author`, `calibrate`, `measure`, `read`, `absent`, `all` |
 | `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
 | `corpus-batch-open.ps1` | not an open decision — the FS-13 §1.5 step-5 pre-flight: does Excel open the synthetic corpus batch's workbooks at all | (none; `-First`, `-Report`) |
 | `fs02-probe-inputs.ps1` | not an open decision — the seven FS-02 probe-tier inputs (OPEN-1, 2, 3, 5, 6, 8, 9): regenerate them into `corpus/probe/FS-02/` through the test project's opt-in switch and ask Excel whether it loads them, one fresh instance per file. The one driver here whose *inputs* land outside `oracle-output/`: they go to `corpus/probe/`, the git-ignored probe tier FS-13 §1.2 declares for an input that must assert nothing, and the record's SHA-256 table is what identifies the bytes measured. `bisect` re-derives §13.1 of the load record instead: twenty one-cell workbooks that attribute `text-sections`' refusal to a shape, the first nine read out of that input's own bytes | `write`, `open`, `all`, `bisect` |

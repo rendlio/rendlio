@@ -91,8 +91,9 @@ public static class TextWarnings
     [
         new(
             NoMetricCompatibleSubstitute,
-            "Font '{0}' has no metric-compatible substitute; used '{1}'. Column widths and line "
-            + "breaks may drift from Excel."),
+            "Font '{0}' has no metric-compatible substitute; used '{1}'. Glyph shapes differ from "
+            + "Excel and line breaks may drift; column widths follow Excel's own metrics for '{0}' "
+            + "where they have been measured."),
         new(MetricCompatibleSubstitution, "Font '{0}' substituted by metric-compatible '{1}'."),
         new(FontNotAvailable, "Font '{0}' not available; fell back to '{1}'."),
         new(

@@ -343,20 +343,28 @@ public sealed partial class MetricSubstitutionTableTests
     }
 
     [Fact]
-    public void W5001_says_that_widths_and_breaks_will_drift()
+    public void W5001_says_that_glyphs_differ_and_that_widths_follow_Excel_where_measured()
     {
         // The one message §3 says something extra about: Aptos has no metric-compatible open
         // substitute, so the warning has to say what the reader will actually see. The template is
         // FS-06's own wording, registered by the §1 front; this pins that the rendered sentence
         // still carries it.
+        //
+        // It stopped saying "column widths may drift" on 2026-11-28, because for THIS family they
+        // no longer do: FS-03 OPEN-1's sweep measured Excel's own MDW for Aptos, so an Aptos Normal
+        // style gets Excel's column grid out of FS-03 §2.1's table while Carlito draws the glyphs.
+        // The clause is hedged ("where they have been measured") rather than flat, because this
+        // module raises W5001 for four families and only two of them are in that table — and it
+        // cannot tell which case it is in: it sees a family, not a sheet, and FS-03 sits above it.
         var run = new ResolverRun(TestOptions.Default);
 
         run.Resolve(TextFixtures.AptosFamily);
 
         ReportWarning warning = run.Warnings(TextWarnings.NoMetricCompatibleSubstitute).ShouldHaveSingleItem();
         warning.Message.ShouldBe(
-            "Font 'Aptos' has no metric-compatible substitute; used 'Carlito'. Column widths and "
-            + "line breaks may drift from Excel.");
+            "Font 'Aptos' has no metric-compatible substitute; used 'Carlito'. Glyph shapes differ "
+            + "from Excel and line breaks may drift; column widths follow Excel's own metrics for "
+            + "'Aptos' where they have been measured.");
     }
 
     [Theory]
@@ -437,8 +445,9 @@ public sealed partial class MetricSubstitutionTableTests
             .ShouldHaveSingleItem(requested);
         drift.Severity.ShouldBe(WarningSeverity.Warn, requested);
         drift.Message.ShouldBe(
-            $"Font '{requested}' has no metric-compatible substitute; used '{used}'. Column widths "
-            + "and line breaks may drift from Excel.",
+            $"Font '{requested}' has no metric-compatible substitute; used '{used}'. Glyph shapes "
+            + "differ from Excel and line breaks may drift; column widths follow Excel's own "
+            + $"metrics for '{requested}' where they have been measured.",
             requested);
         run.Warnings(TextWarnings.MetricCompatibleSubstitution).ShouldBeEmpty(requested);
 

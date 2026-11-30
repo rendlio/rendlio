@@ -490,6 +490,70 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",
+      "sha256": "97d73fdb23ab7e26d593a30a9da96699beddfe26c610082ce40166f457cd955c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Aptos 11 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/mdw-probes/input-aptos-11.xlsx",
+      "sha256": "56fcf5c99a74c41538805635332ac137c511671c7b4c58f5359c172b2d8a0752",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Aptos 11 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/mdw-probes/input-arial-10-bold.xlsx",
+      "sha256": "1a4aea9f284863105aaa4744864ab6130fd076d47fc77e202afa7fc6d255f74f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Arial 10 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/mdw-probes/input-arial-10.xlsx",
+      "sha256": "97578aa142ae20108cd354968fa46a44b8a4bdd9a1a1dc934be4c6eb2dbdbb71",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Arial 10 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/mdw-probes/input-calibri-11-bold.xlsx",
+      "sha256": "38d1400f0a293574324aef5cb6b224924ee9204e16c83e8ea500cd8476fb79bb",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Calibri 11 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12-bold.xlsx",
+      "sha256": "86eb52af6f639152d0981d3b830a3fdb27813c1f1af27d548218599fd867e501",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Times New Roman 12 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12.xlsx",
+      "sha256": "9202642cb96abd880b2dfcef790bcc5b346f23fc5f8d84ec1bf0d8848611d2cd",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Times New Roman 12 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/mdw-probes/input.xlsx",
+      "sha256": "f84289975ba8e18ab944d665ed1e03a4bc3b473b32e90e14e8ce4f38ce6ec41a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Calibri 11 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/merged-layout/input.xlsx",
       "sha256": "677a2c05a4fda3b5440bfd95b12e11944c7c3fdfb591bb59427e0b7869d8c1a9",
       "verdict": "opens",

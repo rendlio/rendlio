@@ -36,18 +36,28 @@ public sealed class CommittedWorkbookCompressionTests
     private const ushort Stored = 0;
 
     /// <summary>
-    /// The eight workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
+    /// The sixteen workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
     /// </summary>
     /// <remarks>
-    /// FS-06 OPEN-2's row-height sweep: each file is a reading, and the bytes Excel produced are
-    /// the evidence — <c>Fs06Open2ProbeEvidenceTests</c> hashes them against
-    /// <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c> and asserts that these are
-    /// the only Excel-authored workbooks in the tree. Re-packing one would destroy the thing it is
-    /// for. They are also outside the defect: nothing in this repository re-packs them, so their
-    /// bytes cannot become a function of a .NET runtime.
+    /// <para>Two oracle sweeps, and in both each file is a reading whose evidence is the bytes Excel
+    /// produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes the row-height eight against
+    /// <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c> and asserts that these sixteen
+    /// are the only Excel-authored workbooks in the tree. Re-packing one would destroy the thing it
+    /// is for. They are also outside the defect: nothing in this repository re-packs them, so their
+    /// bytes cannot become a function of a .NET runtime.</para>
+    /// <para>FS-06 OPEN-2's row-height sweep is the first eight; FS-03 OPEN-1's MDW sweep
+    /// (<c>docs/internal/oracle-probes/FS-03-open-1-mdw.md</c>, 2026-11-28) is the second.</para>
     /// </remarks>
     private static readonly string[] ExcelAuthored =
     [
+        "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",
+        "spec/fixtures/LAY/mdw-probes/input-aptos-11.xlsx",
+        "spec/fixtures/LAY/mdw-probes/input-arial-10-bold.xlsx",
+        "spec/fixtures/LAY/mdw-probes/input-arial-10.xlsx",
+        "spec/fixtures/LAY/mdw-probes/input-calibri-11-bold.xlsx",
+        "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12-bold.xlsx",
+        "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12.xlsx",
+        "spec/fixtures/LAY/mdw-probes/input.xlsx",
         "spec/fixtures/TXT/default-row-height-excel-sweep/input-10pt.xlsx",
         "spec/fixtures/TXT/default-row-height-excel-sweep/input-12pt.xlsx",
         "spec/fixtures/TXT/default-row-height-excel-sweep/input-14pt.xlsx",

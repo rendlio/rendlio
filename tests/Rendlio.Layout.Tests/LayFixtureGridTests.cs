@@ -4,7 +4,7 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The five committed <c>spec/fixtures/LAY/</c> workbooks measured end to end — bytes through
+/// The six committed <c>spec/fixtures/LAY/</c> workbooks measured end to end — bytes through
 /// <c>WorksheetReader</c> into <see cref="SheetGridBuilder"/> — against the metrics FS-03 §2.2,
 /// §2.3, §2.4, §3.1 and §3.3 state.
 /// </summary>
@@ -78,6 +78,43 @@ public sealed class LayFixtureGridTests
         grid.Cols.ShouldBe([
             new ColMetric(1, 56.25, Hidden: false),
             new ColMetric(2, DerivedDefaultWidthPt, Hidden: false),
+        ]);
+    }
+
+    [Fact]
+    public void MdwProbes_reaches_the_seven_widths_from_bytes_desktop_Excel_wrote()
+    {
+        // The same arithmetic as the test above, over stored widths **Excel** chose rather than
+        // ones this repository wrote down. `LAY/mdw-probes/input.xlsx` is the Calibri 11 member of
+        // FS-03 OPEN-1's sweep: seven columns typed in desktop Excel at 1, 2, 5, 8, 10, 20 and 50
+        // characters, saved by Excel, promoted unmodified
+        // (docs/internal/oracle-probes/FS-03-open-1-mdw.md §7).
+        //
+        // That provenance is the whole point of asserting it a second time. Every other width in
+        // this class comes from a package this project generated to a width this project chose, so
+        // the chain is checked against its own input; here the input is Excel's answer, and column 5
+        // lands on **56.25 pt** — §2.2's worked example, reproduced from a width Excel stored rather
+        // than from the number the FS prints beside it.
+        //
+        // There is a golden beside these bytes and it cannot make this assertion: the sheet has no
+        // cells, so FS-03 §4.2 trims the printed range to nothing and the IR has no pages at all. A
+        // width with no content on it is invisible to a serialized comparison and visible here.
+        SheetGrid grid = Measure("LAY/mdw-probes", columns: 7, rows: 1).Grid;
+
+        grid.MdwPx.ShouldBe(MdwPx);
+
+        // No @defaultColWidth and no @baseColWidth in Excel's own save, so §2.3 branch 2 derives the
+        // default — the same 48 pt the hand-authored `col-default-base` fixture reaches.
+        grid.DefaultColWidthPt.ShouldBe(DerivedDefaultWidthPt);
+
+        grid.Cols.ShouldBe([
+            new ColMetric(1, 9.0, Hidden: false),
+            new ColMetric(2, 14.25, Hidden: false),
+            new ColMetric(3, 30.0, Hidden: false),
+            new ColMetric(4, 45.75, Hidden: false),
+            new ColMetric(5, 56.25, Hidden: false),
+            new ColMetric(6, 108.75, Hidden: false),
+            new ColMetric(7, 266.25, Hidden: false),
         ]);
     }
 
