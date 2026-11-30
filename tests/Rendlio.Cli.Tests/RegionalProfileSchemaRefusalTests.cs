@@ -207,6 +207,81 @@ public sealed class RegionalProfileSchemaRefusalTests : IDisposable
     }
 
     /// <summary>
+    /// The <c>pattern</c> rule is enforced in the dialect the schema declares — a <c>name</c> a
+    /// conforming reader rejects is refused here too.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The dialect is stated in the document.</b> The shipped schema declares
+    /// <c>"$schema": "https://json-schema.org/draft/2020-12/schema"</c>, whose <c>pattern</c> keyword
+    /// is defined against the <b>ECMA-262</b> regular-expression dialect, and
+    /// <see cref="RegionalProfileSchema"/> stakes itself on reading that document rather than
+    /// restating it — "a rule added there is enforced here without an edit". A rule enforced in a
+    /// different dialect is restated, not read, and the restatement is invisible because both halves
+    /// look right on their own.</para>
+    /// <para><b>Why this is not dialect lawyering.</b> The consequence is the defect the pattern was
+    /// added to close. FS-10 §7.1 builds the echoed <c>options.regionalProfile</c> as a name, an
+    /// <c>@</c> and sixteen hex characters; a name a line terminator gets into makes that id a
+    /// two-line value, so a consumer reading the report line-wise, logging the id, or putting it in
+    /// a file name receives something the contract says cannot occur — and the run renders, exits 1
+    /// and reports the id with nothing said, which is the silent acceptance FS-00 §3 R2 and this
+    /// whole option are written against.</para>
+    /// <para><b>Every row but one already holds</b>, and they are here rather than dropped for two
+    /// reasons: so that the failing row's cause is attributable to the anchor rather than to control
+    /// characters in general, and so that a fix which over-corrects — refusing a name for a
+    /// character the pattern admits — reddens instead of passing. The row that fails is the single
+    /// trailing line feed, because .NET's <c>$</c> matches at the end of the input <em>or
+    /// immediately before a trailing line feed</em> where ECMA-262's matches only at the end. That
+    /// asymmetry is why <c>"acme\r\n"</c> below is refused today and <c>"acme\n"</c> is not.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData("a trailing line feed", "\"acme\\n\"")]
+    [InlineData("a trailing carriage return and line feed", "\"acme\\r\\n\"")]
+    [InlineData("a trailing carriage return", "\"acme\\r\"")]
+    [InlineData("two trailing line feeds", "\"acme\\n\\n\"")]
+    [InlineData("a line feed with a character after it", "\"acme\\nx\"")]
+    [InlineData("a leading line feed", "\"\\nacme\"")]
+    [InlineData("a trailing tab", "\"acme\\t\"")]
+    [InlineData("a trailing space", "\"acme \"")]
+    [InlineData("a trailing next-line", "\"acme\\u0085\"")]
+    [InlineData("a trailing line separator", "\"acme\\u2028\"")]
+    public void A_name_the_declared_dialect_rejects_is_refused(string label, string json)
+    {
+        string path = Write(Slug(label), "name", json);
+
+        CliRun run = Convert(Slug(label), path, "--culture", BasePreset);
+
+        run.ExitCode.ShouldBe(
+            ReportStatus.InvalidInput.ToExitCode(),
+            $"a name of {json} does not match the schema's pattern under the ECMA-262 dialect its "
+            + "$schema declares, so FS-10 §2 makes the file malformed — exit 3 — rather than a "
+            + "profile whose echoed FS-10 §7.1 id carries the character.");
+        run.Diagnostics.ShouldContain(CliGrammar.RegionalProfileOption);
+    }
+
+    /// <summary>
+    /// The control for the rows above: the same name without the trailing character is
+    /// <b>accepted</b>, and its echoed id is the FS-10 §7.1 form.
+    /// </summary>
+    /// <remarks>
+    /// Without this every row above could be exit 3 because the scratch path was wrong or the
+    /// command line was malformed, and the theory would assert nothing about the pattern.
+    /// </remarks>
+    [Fact]
+    public void The_name_those_rows_are_built_from_is_accepted()
+    {
+        CliRun run = Convert("plain-name", Write("plain-name", "name", "\"acme\""), "--culture", BasePreset);
+
+        run.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode(), "'acme' matches the schema's pattern.");
+
+        string? echoed = Read("plain-name").GetProperty("options").GetProperty("regionalProfile").GetString();
+
+        echoed.ShouldNotBeNull();
+        echoed.ShouldStartWith("acme@");
+        echoed.ShouldNotContain("\n", Case.Sensitive);
+        echoed.ShouldNotContain("\r", Case.Sensitive);
+    }
+
+    /// <summary>
     /// Writes the base preset with one field replaced, and returns the path.
     /// </summary>
     /// <param name="stem">The scratch file name, unique per row.</param>
