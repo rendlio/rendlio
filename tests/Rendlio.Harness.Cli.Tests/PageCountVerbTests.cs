@@ -6,10 +6,12 @@ namespace Rendlio.Harness.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>The same two-world arrangement <see cref="ScoreVerbTests"/> uses, and for the same reason.
-/// The refusal row runs against the committed configuration, whose <c>rubric.signedDate</c> is null,
-/// and proves the refusal happens before the engine is asked for anything. The measuring rows run
-/// against a synthetic repository in a temp directory: a prepared oracle sidecar, a prepared compat
-/// report, and an attestation that is true of nothing outside it.</para>
+/// The signature-refusal row runs against a <em>synthetic</em> repository whose
+/// <c>rubric.signedDate</c> is null — the committed one was signed on 2026-11-27 (RE-1144), so that
+/// arm is only reachable on a repository built to have it — and proves the refusal happens before
+/// the engine is asked for anything. The measuring rows run against a synthetic repository in a
+/// temp directory too: a prepared oracle sidecar, a prepared compat report, and an attestation that
+/// is true of nothing outside it.</para>
 /// <para>What is asserted is the verb's own contract — which files it counts, what it prints, what
 /// it refuses, and which of FS-13 §4.2's three exit codes each outcome takes. The pairing rule
 /// itself is <c>SheetPageCountTests</c>' in <c>tests/Rendlio.Harness</c>, against the committed
@@ -23,9 +25,10 @@ public sealed class PageCountVerbTests
     [Fact]
     public async Task It_refuses_an_unsigned_rubric_before_the_engine_is_asked_for_anything()
     {
-        // The committed configuration: signedDate null. A C-SHEET-PAGE-COUNT is a RUBRIC §3.1
-        // CRITICAL about a corpus file, and §3.1's gate forbids PRODUCING one — so the refusal has
-        // to land ahead of the render, not in front of the printing.
+        // A synthetic repository with signedDate null — which is what keeps this arm reachable now
+        // that the committed configuration is signed (RE-1144). A C-SHEET-PAGE-COUNT is a RUBRIC
+        // §3.1 CRITICAL about a corpus file, and §3.1's gate forbids PRODUCING one — so the refusal
+        // has to land ahead of the render, not in front of the printing.
         using var repo = new SyntheticRepo(signed: false);
         repo.SheetPagesOf[Id] = [new OracleSheetPages("Summary", true, 2)];
         repo.WriteEntry(Id, Pair);
@@ -194,6 +197,9 @@ public sealed class PageCountVerbTests
         // Program's own `pagecount` arm: a dispatcher that never routed the verb — or routed it and
         // dropped the outcome's exit code — would leave this whole file green while
         // `harness pagecount` did nothing at all. ScoreVerbTests holds `score` the same way.
+        //
+        // No --profile, so this also runs on DefaultPageCountProfile — `ms-fonts`, whose FS-13 §2.5
+        // lock is committed unregistered, which is why the refusal below is the same on every box.
         using var corpus = new TestCorpus();
         corpus.WriteValidPublicEntry(Id);
 
@@ -202,8 +208,16 @@ public sealed class PageCountVerbTests
 
         run.ExitCode.ShouldBe(Program.ExitInfrastructure);
         run.Stdout.ShouldBeEmpty("a refused run prints no table");
-        run.Stderr.ShouldContain("RUBRIC §12");
-        run.Stderr.ShouldContain("rubric.signedDate");
+
+        // It refused on the signature until 2026-11-27 and this row asserted that. RUBRIC §12 was
+        // signed (RE-1144) and the oracle build pinned at the rig's commissioning (RE-1143), so
+        // what refuses now is the profile lock behind both — asserted together with the absence of
+        // the two cleared gates, because the exit code alone cannot tell the three apart.
+        run.Stderr.ShouldNotContain("RUBRIC §12", Case.Sensitive);
+        run.Stderr.ShouldNotContain("rubric.signedDate", Case.Sensitive);
+        run.Stderr.ShouldNotContain("pins no oracle build", Case.Sensitive);
+        run.Stderr.ShouldContain("FNT003");
+        run.Stderr.ShouldContain(Program.DefaultPageCountProfile);
     }
 
     [Fact]

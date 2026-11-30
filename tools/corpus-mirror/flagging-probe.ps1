@@ -29,9 +29,11 @@
     reading them as one finding overstates the product's silence. Both still fail §8, which asks for
     the entry to be present and does not care why it is not.
 
-    It is a MEASUREMENT, not a gate, and it is not scoring: `docs/RUBRIC.md` v1.0.0 §12 carries three
-    blank signature rows and `spec/harness-config.yaml` records `rubric.signedDate: null`, so no
-    fidelity number may exist. What this produces is the per-tag verdict table the honest-flagging
+    It is a MEASUREMENT, not a gate, and it is not scoring: a fidelity number comes out of
+    `harness score`, which still refuses every corpus file — RUBRIC §12 was signed on 2026-11-27
+    (RE-1144) and the oracle build pinned the same day (RE-1143), so the refusal is now FS-13 §2.5's
+    font-profile lock, `ms-fonts` being unregistered — and this probe produces nothing of the kind
+    either way. What this produces is the per-tag verdict table the honest-flagging
     population was authored to produce, and it exits 0 whatever it finds — the finding is the output.
 
 .PARAMETER Report

@@ -9,7 +9,8 @@ namespace Rendlio.Harness.Cli;
 /// <remarks>
 /// <para><strong>The gate comes first, before anything is rendered.</strong> No fidelity result
 /// over a corpus file may be produced or circulated while RUBRIC §12 is unsigned. §12 was signed on
-/// 2026-11-27 (RE-1144), so what stops a corpus run here is now the oracle pin one step further on;
+/// 2026-11-27 (RE-1144) and the oracle pin behind it was set the same day (RE-1143), so what stops
+/// a corpus run here is now FS-13 §2.5's font-profile lock, two steps further on;
 /// the order is unchanged and deliberately so, because an operator who registered a rig while the
 /// rubric was still unsigned must not thereby start scoring.
 /// So <see cref="RubricSignatureGate"/> runs before the oracle pin

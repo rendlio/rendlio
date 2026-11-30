@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Rendlio.Tools.FontProfiles;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -8,21 +9,29 @@ namespace Rendlio.Harness.Cli.Tests;
 /// it.
 /// </summary>
 /// <remarks>
-/// <para><strong>Nothing here scores a corpus file.</strong> RUBRIC §12 was signed on 2026-11-27
-/// (RE-1144), so the committed configuration no longer refuses on the signature — it refuses on the
-/// gate BEHIND it, the unpinned <c>oracle.build</c> of FS-13 §2.1, and the rows that used to assert
-/// the first now assert the second and assert that the first is gone. That is the same fact the old
-/// rows carried and not a weaker one: what they were really pinning is that a corpus run gets no
-/// further than a gate, and which gate it is is now the oracle rig's. The ordering the signature
-/// gate is built for — signature ahead of oracle pin — survives on a synthetic repository where
-/// both are missing at once, because that is the only place it is still observable. The
-/// pass-through rows run against a
+/// <para><strong>Nothing here scores a corpus file.</strong> Two of the gates in front of that were
+/// cleared on 2026-11-27: RUBRIC §12 was signed (RE-1144) and the oracle build was pinned at the
+/// rig's commissioning (RE-1143). What refuses the committed configuration today is the gate behind
+/// both, FS-13 §2.5's font-profile lock, and the rows that used to assert the signature now assert
+/// that one and assert that the signature is gone. That is the same fact the old rows carried and
+/// not a weaker one: what they were really pinning is that a corpus run gets no further than a gate,
+/// and which gate it is has moved twice without the rows' subject changing. The ordering the
+/// signature gate is built for — signature ahead of oracle pin — survives on a synthetic repository
+/// where both are missing at once, because that is the only place it is still observable.</para>
+/// <para><strong>The committed-config rows ask for <c>ms-fonts</c>, and that choice is load-bearing.</strong>
+/// Its refusal is a committed fact — <c>spec/font-profiles/ms-fonts/fonts.lock.json</c> records
+/// <c>"state": "unregistered"</c> and an empty <c>fonts</c> array, so the answer is the same on every
+/// machine. <c>ofl-only</c>'s is not: its lock is recorded, and whether the run then stops at
+/// <c>FNT001</c> depends on whether that box has fetched the git-ignored ~51 MB under
+/// <c>fonts/ofl-only</c> (ADR-014). A row keyed on the second would pass here and fail on a
+/// developer's box that had run <c>fetch.ps1</c>.</para>
+/// <para>The pass-through rows run against a
 /// <em>synthetic repository</em> built in a temp directory: a two-PDF pair copied out of
 /// <c>spec/fixtures/HARNESS/</c>, an attestation that is true of nothing outside that directory,
 /// and a font profile of one fabricated file. No corpus workbook, no Excel oracle, no artefact that
 /// outlives the test. What is under test is the wiring — that the verb really runs steps 1–6 and
-/// really writes a <c>score.json</c> — and there is no other way to see it while the rubric is
-/// unsigned.</para>
+/// really writes a <c>score.json</c> — and there is no other way to see it while no corpus file may
+/// be scored.</para>
 /// <para><strong>The verb is driven through <see cref="ScoreRun.ExecuteAsync"/> where the assertion
 /// is about ordering</strong>, because a counting adapter is the only way to say "the engine was
 /// never started" rather than "no output appeared".</para>
@@ -30,6 +39,17 @@ namespace Rendlio.Harness.Cli.Tests;
 public sealed class ScoreVerbTests
 {
     private const string Profile = SyntheticRepo.DefaultProfile;
+
+    /// <summary>
+    /// The profile the rows driven against the <em>committed</em> configuration ask for.
+    /// </summary>
+    /// <remarks>
+    /// <c>ms-fonts</c> rather than <see cref="Profile"/>, because its FS-13 §2.5 refusal is a
+    /// committed fact and <c>ofl-only</c>'s is not — the class remarks give the reasoning. It is
+    /// also the profile the release threshold is read on (RUBRIC §12, Profile binding).
+    /// </remarks>
+    private const string CommittedProfile = FontProfile.MsFonts;
+
     private const string Id = "PUB-0001";
 
     /// <summary>The release the synthetic repository pins — RUBRIC §8's release under test.</summary>
@@ -95,28 +115,41 @@ public sealed class ScoreVerbTests
     private const string CfWorkbook = "spec/fixtures/CF/dup-unique/input.xlsx";
 
     [Fact]
-    public void The_committed_config_clears_the_signature_gate_and_stops_at_the_oracle_pin()
+    public void The_committed_config_clears_the_signature_gate_and_the_pin_and_stops_at_the_profile_lock()
     {
         using var corpus = new TestCorpus();
         corpus.WriteValidPublicEntry(Id);
 
         ToolRun run = TestCorpus.Run(
-            "score", "--profile", Profile, "--corpus", corpus.Root, "--repo-root", TestCorpus.RepoRoot);
+            "score",
+            "--profile",
+            CommittedProfile,
+            "--corpus",
+            corpus.Root,
+            "--repo-root",
+            TestCorpus.RepoRoot);
 
         // 2, not 1: FS-13 §4.2's gate failure means the corpus said no, and it was never asked.
-        // Still 2 after the signature, because the reason moved rather than lifted.
+        // Still 2 after the signature and after the pin, because the reason moved rather than lifted.
         run.ExitCode.ShouldBe(Program.ExitInfrastructure);
         run.Stdout.ShouldBeEmpty("a run that judged nothing must not write a verdict");
 
-        // The signature gate is PASSED — asserted as an absence, because that is what changed. A
-        // row that only asserted the new message would still pass if the old refusal came back
-        // alongside it.
+        // Both cleared gates are asserted as ABSENCES, because that is what changed about them and
+        // a row that only asserted the new message would still pass if an old refusal came back
+        // alongside it. The signature (RE-1144) …
         run.Stderr.ShouldNotContain("rubric.signedDate", Case.Sensitive);
         run.Stderr.ShouldNotContain("RUBRIC §12", Case.Sensitive);
 
-        // And the gate behind it is the one that now answers: no rig is registered, so there is no
-        // baseline to score against (FS-13 §2.1, §2.3). Registering one is the next act, not this one.
-        run.Stderr.ShouldContain("pins no oracle build");
+        // … and the oracle pin behind it, set at the rig's commissioning (RE-1143). This row
+        // asserted that refusal for one day; it is the second gate in a row to be cleared without
+        // the row's actual subject — that a corpus run gets no further than a gate — changing.
+        run.Stderr.ShouldNotContain("pins no oracle build", Case.Sensitive);
+
+        // What answers today is the gate behind both: FS-13 §2.5's font-profile lock. `ms-fonts` is
+        // unregistered — its committed lock records no font, because `font-profiles record` refused
+        // on a rig with no Aptos — so nothing may be scored under it.
+        run.Stderr.ShouldContain("FNT003");
+        run.Stderr.ShouldContain(CommittedProfile);
     }
 
     [Fact]
@@ -137,7 +170,7 @@ public sealed class ScoreVerbTests
             Committed,
             corpus.Root,
             "temp-corpus",
-            new ScoreRun.Options(Profile, null),
+            new ScoreRun.Options(CommittedProfile, null),
             stdout,
             stderr,
             _ => adapter);
@@ -147,10 +180,11 @@ public sealed class ScoreVerbTests
         adapter.Renders.ShouldBe(0, "the engine must not run for a corpus file the gate refused");
         stdout.ToString().ShouldBeEmpty();
 
-        // Since RE-1144 the gate that stops it is the oracle pin rather than the signature; what
-        // this row is about is unchanged, because both sit ahead of the first render and the
-        // assertion that matters is the counting adapter above.
-        stderr.ToString().ShouldContain("pins no oracle build");
+        // Which gate stops it has moved twice — the signature until RE-1144, the oracle pin until
+        // RE-1143, FS-13 §2.5's profile lock now. What this row is about is unchanged by any of
+        // that, because all three sit ahead of the first render and the assertion that matters is
+        // the counting adapter above.
+        stderr.ToString().ShouldContain("FNT003");
         stderr.ToString().ShouldNotContain("rubric.signedDate", Case.Sensitive);
     }
 

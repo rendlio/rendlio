@@ -24,9 +24,9 @@ namespace Rendlio.Harness.Cli.Tests;
 /// be "corrected" alone — the discipline this repo applies to every machine-parsed doc cardinal.</para>
 /// <para><strong>Nothing here scores a corpus file.</strong> The synthetic repository attests a
 /// signature that is true of its own temp directory and of nothing else. The committed config has
-/// been signed since RE-1144, but no oracle rig is registered, so a corpus run is still refused a
-/// gate later — and these rows would read the same either way, because none of them names a corpus
-/// file.</para>
+/// been signed since RE-1144 and the oracle build pinned since RE-1143, but the <c>ms-fonts</c> font
+/// profile is unregistered, so a corpus run is still refused two gates later — and these rows would
+/// read the same either way, because none of them names a corpus file.</para>
 /// </remarks>
 public sealed class Rubric10WorkedExampleTests
 {

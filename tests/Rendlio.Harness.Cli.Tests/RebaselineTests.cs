@@ -10,9 +10,10 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <para><strong>Nothing here scores a corpus file.</strong> The trees are two halves of the
 /// committed <c>spec/fixtures/HARNESS/</c> pairs copied into a temp repository whose attestation is
 /// true of that directory and of nothing else — the arrangement <see cref="ScoreVerbTests"/> uses,
-/// and for the same reason: no oracle rig is registered, so this is the only view of the measuring
-/// path that exists. RUBRIC §12's signature (RE-1144) did not change that; it moved which gate a
-/// corpus run stops at.</para>
+/// and for the same reason: no corpus file has ever been scored, so this is the only view of the
+/// measuring path that exists. Neither RUBRIC §12's signature (RE-1144) nor the oracle pin set at
+/// the rig's commissioning (RE-1143) changed that; between them they moved which gate a corpus run
+/// stops at, twice.</para>
 /// <para><strong>What each row borrows.</strong> A file's band and its finding codes are already
 /// derived, per pair, in that pair's own README and already held against RUBRIC by
 /// <c>ScoreDocumentTests</c>. What is under test here is the <em>tree</em> layer above them: which
@@ -303,8 +304,10 @@ public sealed class RebaselineTests
     public void An_unsigned_rubric_refuses_before_a_tree_is_read_and_writes_nothing()
     {
         // An oracle-vs-oracle diff over corpus trees is scoring output — the bands are RUBRIC §6's —
-        // so RUBRIC §12's blank signature rows stop it, with nothing written. A refusal that arrived
-        // after the report had been written would be a refusal to publish.
+        // so an unsigned RUBRIC §12 stops it, with nothing written. A refusal that arrived after the
+        // report had been written would be a refusal to publish. Driven on a synthetic UNSIGNED
+        // repository because the committed configuration is signed (RE-1144): that is the only way
+        // this arm is still reachable, and the gate re-arms if the date goes back to null.
         using var repo = new RebaselineRepo(signed: false);
         repo.WithUnchanged("PUB-0001").WithDrifted("PUB-0002");
 

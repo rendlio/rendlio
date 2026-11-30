@@ -204,8 +204,8 @@ jobs:
             {
               echo '## FS-13 §4.1 rule 2 — smoke gate'
               echo
-              echo '_The gate wrote no summary: it judged nothing. The step log says why — while'
-              echo 'RUBRIC §12 is unsigned that is the rubric-signature refusal, FS-13 §3.1._'
+              echo '_The gate wrote no summary: it judged nothing. The step log says why: one of the'
+              echo 'gates FS-13 puts ahead of a corpus run refused it, and that line names which._'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 

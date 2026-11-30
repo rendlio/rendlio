@@ -514,9 +514,10 @@ public sealed class RunVerbTests
         // The scoring legs refuse first (FS-13 §3.1's rubric-signature gate); the verb's own line
         // is what makes a workflow log say why, instead of leaving a reader to work it out from a
         // leg's message. Driven on a synthetic unsigned repository because RUBRIC §12 was signed on
-        // 2026-11-27 (RE-1144) — over the committed config this verb now refuses at the oracle pin
-        // behind the signature, and the verb's own line is deliberately the same either way, which
-        // is why it no longer names a gate.
+        // 2026-11-27 (RE-1144) — over the committed config this verb refuses further down, at FS-13
+        // §2.5's font-profile lock, the oracle pin between the two having been set the same day
+        // (RE-1143). The verb's own line is deliberately the same whichever gate answered, which is
+        // why it no longer names one.
         using var repo = new SyntheticRepo(signed: false);
         repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
 
@@ -713,8 +714,8 @@ public sealed class RunVerbTests
 
         // The rubric-signature refusal, reached before any candidate is rendered — so this row
         // needs no adapter and no engine. It is this repository's refusal because the repository is
-        // built unsigned; over the committed config the oracle pin answers instead, one gate later
-        // and with the same exit code.
+        // built unsigned; over the committed config FS-13 §2.5's font-profile lock answers instead,
+        // two gates later and with the same exit code.
         run.ExitCode.ShouldBe(Program.ExitInfrastructure);
         run.Stderr.ShouldContain("RUBRIC §12 is unsigned as far as this repository records it");
         run.Stderr.ShouldContain("no band was produced");

@@ -93,8 +93,10 @@ field of the fragment. Nothing here is hand-checked against a transcription.
 ## Provenance
 
 Nothing here was measured, and nothing here could be: no corpus file has ever been scored, because
-no Excel oracle rig is registered to export one against (FS-13 §2.1). Until 2026-11-27 RUBRIC §12's
-blank signature rows forbade it outright as well; §12 is signed now and the fact is unchanged, which
+the `ms-fonts` font profile is unregistered and FS-13 §2.5 lets nothing be scored under a profile
+that is not a verified closed set. Until 2026-11-27 RUBRIC §12's blank signature rows forbade it
+outright as well, and the oracle build was unpinned besides; §12 was signed and the rig commissioned
+on that date (RE-1144, RE-1143) and the fact is unchanged, which
 is why this fixture is unchanged. Every band in the two documents is chosen to place one
 shape of §4.2 rule 3 in front of the arithmetic. `PUB-0001` and `PUB-0113`-style ids are FS-13's own
 example ids (§1.2, §1.3), chosen so a reader with the FS open recognises them.

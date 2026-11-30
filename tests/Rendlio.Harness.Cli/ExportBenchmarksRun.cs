@@ -15,7 +15,8 @@ namespace Rendlio.Harness.Cli;
 /// is opened. While RUBRIC §12 is unsigned, the verb's whole answer to a run tree that holds a
 /// score is that refusal, and no dated aggregate can be produced to be committed or circulated.
 /// §12 was signed on 2026-11-27 (RE-1144); what keeps <c>data/benchmarks/</c> empty now is that
-/// nothing has been scored to aggregate, no oracle rig being registered.</para>
+/// nothing has been scored to aggregate, the <c>ms-fonts</c> font profile being unregistered
+/// (FS-13 §2.5).</para>
 /// <para><strong>The one thing ahead of it is the tree walk, and that ordering is structural.</strong>
 /// <see cref="RubricSignatureGate.Check"/> is given the list of documents the run would read, and
 /// that list is what <see cref="Documents"/> produces — so the gate cannot precede it. The

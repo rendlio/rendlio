@@ -29,10 +29,12 @@ which aggregates the `runs/<engineVersion>/<profile>/<id>/score.json` documents 
 
 The nightly is where it belongs and `.github/workflows/corpus-nightly.yml` does not run it yet: the
 step ahead of it is `harness run --nightly`, which still refuses over any corpus with exit 2, and a
-workflow step after a step that exits 2 is a step nobody sees. The reason moved on 2026-11-27
-(RE-1144): it used to be `docs/RUBRIC.md` §12's blank signature rows, and §12 is now signed, so the
-refusal is the gate behind it — `oracle.build` in `spec/harness-config.yaml` is unpinned because no
-Excel oracle rig is registered (FS-13 §2.1). So the wiring still waits on a precondition rather than
+workflow step after a step that exits 2 is a step nobody sees. The reason moved twice on 2026-11-27.
+It used to be `docs/RUBRIC.md` §12's blank signature rows, and §12 was signed (RE-1144); then it was
+the unpinned `oracle.build` in `spec/harness-config.yaml`, and the rig was commissioned and the
+build pinned the same day (RE-1143). What refuses now is the gate behind both — FS-13 §2.5's
+font-profile lock, with `ms-fonts` unregistered and its committed lock recording no font. So the
+wiring still waits on a precondition rather than
 on an implementation — every verb of FS-13 §7 is implemented — and it is the same precondition the
 first dated file in here waits on, so one act still clears both.
 
@@ -49,9 +51,10 @@ remembering it: `export-benchmarks` checks the signature gate before it resolves
 before it opens a single score document, that gate is still there, and setting `rubric.signedDate`
 back to null in `spec/harness-config.yaml` re-arms it exactly as it was.
 
-What stops a first file today is a **fact**: no Excel oracle rig is registered, so
-`spec/harness-config.yaml` pins no `oracle.build`, so `harness score` refuses every corpus file one
-gate further on (FS-13 §2.1, §2.3) with the same exit code 2 — and an export with no `score.json`
+What stops a first file today is a **fact**: the `ms-fonts` font profile is unregistered — its
+committed lock records no font, so it is not the closed set of locked bytes FS-13 §2.5 requires —
+and `harness score` refuses every corpus file two gates further on (§2.5) with the same exit code
+2 — and an export with no `score.json`
 under `runs/` refuses for a reason of its own rather than writing an empty scoreboard. The first
 `<yyyy-MM-dd>.json` committed here follows the first clean scored run, and this section is rewritten
 in the same change that commits it.

@@ -36,8 +36,9 @@ internal enum RunMode
 /// summary, the updated baseline and the freeze marker. Everything a reader of a red nightly needs
 /// is in a file on disk rather than in a shell line inside a YAML.</para>
 /// <para><strong>What it answers today.</strong> <see cref="ScoreRun"/> refuses every corpus file
-/// with exit 2 before rendering anything — on RUBRIC §12's signature until 2026-11-27, and on the
-/// unpinned oracle build since (RE-1144, FS-13 §2.1) — and this verb's whole answer over any corpus
+/// with exit 2 before rendering anything — on RUBRIC §12's signature until 2026-11-27 (RE-1144), on
+/// the unpinned oracle build until the rig was commissioned the same day (RE-1143), and on FS-13
+/// §2.5's font-profile lock since — and this verb's whole answer over any corpus
 /// is that refusal with one line naming it. That is the intended answer either way: a gate that
 /// produced bands it had not measured would be reporting a clean corpus.</para>
 /// </remarks>
@@ -176,8 +177,9 @@ internal static class NightlyRun
             // line; naming the class of reason here means the workflow's log says why rather than
             // leaving the reader to find it in a score leg. Deliberately NOT naming a particular
             // gate: this line outlived that once already — it said "the rubric-signature gate"
-            // until RUBRIC §12 was signed (RE-1144) and the unpinned oracle build became the one
-            // that answers.
+            // until RUBRIC §12 was signed (RE-1144) — and the gate that answers has moved twice
+            // since, to the oracle pin and then, once that was set too (RE-1143), to FS-13 §2.5's
+            // font-profile lock. Naming one here would only start that over.
             stderr.WriteLine(
                 verb + ": no band was produced, so FS-13 §4.2's comparison did not run and neither"
                     + " the baseline nor the freeze marker was touched. The reason is the refusal"
