@@ -12,7 +12,7 @@ namespace Rendlio.Text.Tests;
 /// <para>
 /// Every substitute family §3 named until now shipped all four styles, so §1's style-preference
 /// order — "Regular → Bold → Italic → BoldItalic (first available)", W5009, and the
-/// <c>F-TXT-synthetic-style</c> entry FS-00 §7 owes — was unreachable from step 4 and could only be
+/// <c>F-TXT-synthetic-style</c> entry FS-09 §3 owes — was unreachable from step 4 and could only be
 /// exercised through a hand-written face. Selawik ships an upright weight pair and no italic
 /// (FS-06 §2, ADR-018), so the italic Segoe UI cells reach it for real, and the report says so
 /// against <b>Selawik</b> rather than against Segoe UI: the family was matched, and it was the

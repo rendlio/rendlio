@@ -1112,11 +1112,6 @@ public sealed class FontResolver
         // deviation, because a stroked outline is not the weight a type designer drew and a shear
         // is not an italic. What changed is which deviation the detail names; the entry, its status
         // and its cadence are what they were.
-        //
-        // It is also the ONLY place the engine raises it, and `synthetic` is the same value the
-        // ResolvedFont will carry, so the page and the report cannot come apart: `Select` is the
-        // only producer of a non-None flag and it produces one only on the line above this call,
-        // so a face the back-ends embolden is a face this entry described.
         _report.Add(
             Features.F_TXT_SyntheticStyle,
             FeatureStatus.Approximated,

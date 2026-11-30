@@ -575,7 +575,7 @@ public sealed partial class MetricSubstitutionTableTests
                     {
                         // §1's preference order ran, and it says so: W5009 against the SUBSTITUTE's
                         // name, because that is the family whose face was missing, with the
-                        // F-TXT-synthetic-style entry FS-00 §7 owes beside it.
+                        // F-TXT-synthetic-style entry FS-09 §3 owes beside it.
                         ReportWarning downgrade = run.Warnings(TextWarnings.StyleFaceMissing)
                             .ShouldHaveSingleItem($"{requested} {bold}/{italic}");
                         downgrade.Message.ShouldContain(row.UsedFamily);
