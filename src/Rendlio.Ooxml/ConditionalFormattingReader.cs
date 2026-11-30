@@ -95,6 +95,11 @@ internal sealed class ConditionalFormattingReader
     /// the id together — "the rule counts one <c>approximated</c> occurrence against the feature
     /// its type is registered under" — so the entry is raised once per rule against its
     /// <c>F-CF-*</c> id and never per cfvo, which <see cref="ReportBuilder.Add"/> would count.
+    /// <para>Scoped, as §1 scopes it, to the value object the rule <em>renders</em> from: the
+    /// classic <c>cfvo</c> children of the child §5 reads for its <c>@type</c>. A cfvo in another
+    /// child of the same rule reached no rendering to deviate from, and an <c>x14:cfvo</c>'s pair
+    /// is kept out of the bar altogether while Open 13 stands — see <see cref="ReadExtensionRule"/>,
+    /// where the x14 direction's entry would otherwise be raised.</para>
     /// </summary>
     internal const string TwoCarrierCfvoDetail =
         "A conditional-format value object states its threshold both in @val and in an xm:f child. "
@@ -313,7 +318,6 @@ internal sealed class ConditionalFormattingReader
 
         CfDataBarExtension? bar = null;
         CfUnreadX14Content unread = CfUnreadX14Content.None;
-        bool discardedCarrier = false;
         Children(reader, () =>
         {
             if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, DataBarElement))
@@ -327,19 +331,20 @@ internal sealed class ConditionalFormattingReader
                 return false;
             }
 
-            bar = ReadExtensionDataBar(reader, location, ref unread, ref discardedCarrier);
+            bar = ReadExtensionDataBar(reader, location, ref unread);
             return true;
         });
 
-        // Open 45's occurrence for the x14 half, once per x14:cfRule. `F-CF-data-bar` and not a
-        // dispatch on @type: x14:dataBar is the only element on §1's x14 read list this reader
-        // enters at all, so a discarded x14:cfvo carrier is always a data bar's — which is the
-        // feature the row's "the feature its type is registered under" names for it.
-        if (discardedCarrier)
-        {
-            _report.Add(Features.F_CF_DataBar, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
-        }
-
+        // Open 45's occurrence is the classic direction's alone, and §1 now says so. An x14:cfvo
+        // belongs to the twin's own pair, and §1's twin-merge bullet keeps that pair out of the
+        // bar while Open 13 stands — "whether the twin's two x14:cfvo children replace the classic
+        // Min/Max pair is Open 13, and until it is settled they do not". So the carrier this
+        // element discarded was one of two readings of a threshold nothing renders from either
+        // way, and `approximated` — FS-09 §3's "rendered, but a documented deviation applies" —
+        // would charge a bar that is exactly the bar the classic pair asked for. What the merge
+        // declines is the pair, whole, and that is Open 13's occurrence, raised where the decision
+        // is (CfTwinMerge.Apply). The entry comes back with Open 13's answer, at the merge and not
+        // here: this front cannot see whether the twin matches a rule at all.
         return new CfRuleExtension(id, type, [], bar, unread);
     }
 
@@ -366,8 +371,7 @@ internal sealed class ConditionalFormattingReader
     private CfDataBarExtension ReadExtensionDataBar(
         XmlReader reader,
         ReportLocation location,
-        ref CfUnreadX14Content unread,
-        ref bool discardedCarrier)
+        ref CfUnreadX14Content unread)
     {
         const string path = "x14:dataBar";
 
@@ -419,7 +423,12 @@ internal sealed class ConditionalFormattingReader
         Rgba? negativeBorder = null;
         Rgba? axisColor = null;
         CfUnreadX14Content sawUnread = CfUnreadX14Content.None;
-        bool discarded = false;
+
+        // The answer to Open 45's contest for an x14:cfvo, taken and not passed on — the caller's
+        // comment says why the x14 direction charges nothing while Open 13 stands. Named the way
+        // `ignored` is in the three classic readers below, for the same reason: the parameter is
+        // the shared reader's, and this call site is the one with no use for its answer.
+        bool ignoredDiscard = false;
 
         Children(reader, () =>
         {
@@ -438,7 +447,7 @@ internal sealed class ConditionalFormattingReader
                         location,
                         extension: true,
                         ref sawUnread,
-                        ref discarded));
+                        ref ignoredDiscard));
                     return true;
 
                 case BorderColorElement:
@@ -464,7 +473,6 @@ internal sealed class ConditionalFormattingReader
         });
 
         unread |= sawUnread;
-        discardedCarrier |= discarded;
         return new CfDataBarExtension(
             minLength,
             maxLength,
@@ -527,7 +535,14 @@ internal sealed class ConditionalFormattingReader
         IconSetSpec? iconSet = null;
         string? twinId = null;
         bool barIncomplete = false;
-        bool discardedCarrier = false;
+
+        // One flag per cfvo-bearing child and not one for the rule, because the occurrence below
+        // is owed for the child §5 reads for this rule's @type and for no other: a <dataBar> hung
+        // on a `colorScale` rule is read into the model the same way a <colorScale> hung on a
+        // `cellIs` rule is, and neither is a child that rendered.
+        bool scaleDiscarded = false;
+        bool barDiscarded = false;
+        bool iconsDiscarded = false;
 
         Children(reader, () =>
         {
@@ -547,18 +562,18 @@ internal sealed class ConditionalFormattingReader
                     return true;
 
                 case ColorScaleElement:
-                    colorScale = ReadColorScale(reader, location, out bool scaleDiscarded);
-                    discardedCarrier |= scaleDiscarded;
+                    colorScale = ReadColorScale(reader, location, out bool scaleDiscardedHere);
+                    scaleDiscarded |= scaleDiscardedHere;
                     return true;
 
                 case DataBarElement:
-                    dataBar = ReadDataBar(reader, location, out barIncomplete, out bool barDiscarded);
-                    discardedCarrier |= barDiscarded;
+                    dataBar = ReadDataBar(reader, location, out barIncomplete, out bool barDiscardedHere);
+                    barDiscarded |= barDiscardedHere;
                     return true;
 
                 case IconSetElement:
-                    iconSet = ReadIconSet(reader, location, out bool iconsDiscarded);
-                    discardedCarrier |= iconsDiscarded;
+                    iconSet = ReadIconSet(reader, location, out bool iconsDiscardedHere);
+                    iconsDiscarded |= iconsDiscardedHere;
                     return true;
 
                 case ExtensionListElement:
@@ -587,28 +602,29 @@ internal sealed class ConditionalFormattingReader
         // FS-04 Open 45's occurrence, once per rule and "against the feature its type is registered
         // under". After the drop check above, because a rule this reader could not represent
         // rendered nothing for a discarded threshold to have approximated. The three arms are the
-        // only rule types §5 gives a cfvo-bearing child: a <colorScale> hung on a `cellIs` rule is
-        // a child §5 never reads, so nothing that rendered took the winner's threshold and there is
-        // no occurrence to record against `cellIs`.
-        if (discardedCarrier)
+        // only rule types §5 gives a cfvo-bearing child, and each is paired with its own child's
+        // answer: §5 reads a rule's <colorScale>, <dataBar> or <iconSet> by the rule's @type, so a
+        // <colorScale> hung on a `cellIs` rule — or a <dataBar> hung on a `colorScale` one, which
+        // this reader attaches just as readily — is a child §5 never reads, nothing that rendered
+        // took the winner's threshold, and there is no occurrence to record for it. `approximated`
+        // is FS-09 §3's "rendered, but a documented deviation applies", and the deviation has to be
+        // in what the feature rendered.
+        switch (kind)
         {
-            switch (kind)
-            {
-                case CfRuleType.ColorScale:
-                    _report.Add(Features.F_CF_ColorScale, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
-                    break;
+            case CfRuleType.ColorScale when scaleDiscarded:
+                _report.Add(Features.F_CF_ColorScale, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
+                break;
 
-                case CfRuleType.DataBar:
-                    _report.Add(Features.F_CF_DataBar, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
-                    break;
+            case CfRuleType.DataBar when barDiscarded:
+                _report.Add(Features.F_CF_DataBar, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
+                break;
 
-                case CfRuleType.IconSet:
-                    _report.Add(Features.F_CF_IconSet, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
-                    break;
+            case CfRuleType.IconSet when iconsDiscarded:
+                _report.Add(Features.F_CF_IconSet, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
+                break;
 
-                default:
-                    break;
-            }
+            default:
+                break;
         }
 
         return new CfRule(
@@ -693,7 +709,8 @@ internal sealed class ConditionalFormattingReader
     /// <param name="location">Where the rule is.</param>
     /// <param name="discardedCarrier">
     /// Set when one of the cfvos stated both of §1's carriers — FS-04 Open 45, whose occurrence
-    /// the rule raises once (see <see cref="ReadValueObject"/>).
+    /// the rule raises once (see <see cref="ReadValueObject"/>), and only where this is the child
+    /// §5 reads for the rule's <c>@type</c>.
     /// </param>
     private ColorScaleSpec ReadColorScale(XmlReader reader, ReportLocation location, out bool discardedCarrier)
     {
@@ -727,7 +744,8 @@ internal sealed class ConditionalFormattingReader
     /// <param name="incomplete">Set when the element states fewer than two cfvos or no colour.</param>
     /// <param name="discardedCarrier">
     /// Set when one of the cfvos stated both of §1's carriers — FS-04 Open 45, whose occurrence
-    /// the rule raises once (see <see cref="ReadValueObject"/>).
+    /// the rule raises once (see <see cref="ReadValueObject"/>), and only where this is the child
+    /// §5 reads for the rule's <c>@type</c>.
     /// </param>
     private DataBarSpec? ReadDataBar(
         XmlReader reader,
@@ -831,7 +849,8 @@ internal sealed class ConditionalFormattingReader
     /// <param name="location">Where the rule is.</param>
     /// <param name="discardedCarrier">
     /// Set when one of the cfvos stated both of §1's carriers — FS-04 Open 45, whose occurrence
-    /// the rule raises once (see <see cref="ReadValueObject"/>).
+    /// the rule raises once (see <see cref="ReadValueObject"/>), and only where this is the child
+    /// §5 reads for the rule's <c>@type</c>.
     /// </param>
     private IconSetSpec ReadIconSet(XmlReader reader, ReportLocation location, out bool discardedCarrier)
     {
@@ -887,7 +906,10 @@ internal sealed class ConditionalFormattingReader
     /// Exactly one of <c>Val</c> and <c>Formula</c> is therefore ever populated, and the discarded
     /// carrier is FS-04's to report as that row's <c>approximated</c> occurrence — raised by the
     /// rule this cfvo belongs to, because the row counts rules and not value objects, so all this
-    /// method does with the fact is hand it up in <paramref name="discardedCarrier"/>.</para>
+    /// method does with the fact is hand it up in <paramref name="discardedCarrier"/> — to a caller
+    /// that has a rendering to charge it to. The three classic readers hand it on to the rule; the
+    /// x14 one drops it, because §1 keeps the twin's own pair out of the bar while Open 13 stands
+    /// (see <see cref="ReadExtensionRule"/>).</para>
     /// <para><b>An <c>xm:f</c> whose text trims to empty states no threshold</b>, and that one
     /// answer decides both halves: it is not kept on <c>Formula</c> — a <c>""</c> would be a
     /// formula text the file never wrote, and §4 would hand the engine an empty string to parse —

@@ -234,7 +234,7 @@ public sealed class CfTwinMerge : ICfTwinMerge
             return rule;
         }
 
-        if (StatesOtherThresholds(classic, extension.Cfvos))
+        if (rule.Type == CfRuleType.DataBar && StatesOtherThresholds(classic, extension.Cfvos))
         {
             // §1's "a twin that states its own thresholds" bullet, which is the report half of
             // Open 13's documented fallback: "the bar renders from the classic pair, and the rule
@@ -242,9 +242,20 @@ public sealed class CfTwinMerge : ICfTwinMerge
             // with Open 13 named in the detail". Raised here and not at the parse because the
             // decision is here — Override below keeps the classic Min/Max, and until it runs the
             // twin's pair is only carried, not yet declined.
-            CfFeatures.Report(
-                report,
-                rule.Type,
+            //
+            // Gated on the rule's own @type, which is the other half of §1's scope: this pass
+            // reaches any rule carrying a classic DataBarSpec, because the twin key matches on id
+            // and cells and never on type and the parse attaches a <dataBar> child whatever @type
+            // says — but §5 draws a bar for a `dataBar` rule alone (CfRuleCollection's visual
+            // pass), so on any other type the declined pair reached nothing that rendered.
+            // `approximated` is FS-09 §3's "rendered, but a documented deviation applies", and a
+            // rule that draws no bar has no inexact bar to charge. Refuse's `unsupported` below
+            // still dispatches on the type, and the asymmetry is the status: it withholds the
+            // whole rule, so whatever that rule would have rendered is what went unrendered.
+            // With the gate the id is a constant — "the feature its type is registered under" is
+            // F-CF-data-bar for every rule that reaches this line.
+            report.Add(
+                Features.F_CF_DataBar,
                 FeatureStatus.Approximated,
                 CfRanges.Locate(sheetName, rule.Ranges),
                 TwinThresholdsDetail);
