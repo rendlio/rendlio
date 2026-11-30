@@ -16,7 +16,7 @@
          current culture (§1: a pure function of (model, options); FS-00 §3 R4). The Turkish
          dotted/dotless i is what makes it falsifiable: FS-03 §2.1 step 2's calibration table folds
          a font family name, and a culture-aware comparer folds "CALIBRI" differently from
-         StringComparer.OrdinalIgnoreCase — which would drop the one calibrated row and change
+         StringComparer.OrdinalIgnoreCase — which would drop the table's Calibri 11 row and change
          every column width in the sheet. Under the repo-wide InvariantGlobalization every named
          culture collapses to the invariant one (and in .NET 10 the constructor refuses outright),
          so the assertions could not run at all. This test project opts out — the same reason and

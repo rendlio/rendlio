@@ -26,9 +26,10 @@ namespace Rendlio.Layout.Tests;
 /// <c>internal</c> in the sibling's file, for the same reason.
 /// </para>
 /// <para>
-/// <b>Every workbook declares Calibri 11 as its Normal font</b> — FS-03 §2.1 step 2's one calibrated
-/// row, MDW 7 px — and states <c>sheetFormatPr/@defaultRowHeight="15"</c>, so every default column is
-/// 48 pt and every default row 15 pt and each expected page boundary below is FS-03's own arithmetic.
+/// <b>Every workbook declares Calibri 11 as its Normal font</b> — the row FS-03 §2.1 step 2's
+/// calibration table reads at MDW 7 px — and states <c>sheetFormatPr/@defaultRowHeight="15"</c>, so
+/// every default column is 48 pt and every default row 15 pt and each expected page boundary below
+/// is FS-03's own arithmetic.
 /// A stated column width is written the way §2.2's reverse formula spells a character count:
 /// 20 characters is <c>20.7109375</c>, which is 145 px and <b>108.75 pt</b>.
 /// </para>
@@ -804,8 +805,8 @@ internal static class PaginationFixtures
 
     /// <summary>
     /// The smallest <c>styles.xml</c> desktop Excel accepts without repairing, with the Normal
-    /// style's font stated: Calibri 11 — FS-03 §2.1 step 2's one calibrated row. The shape
-    /// <c>tests/Rendlio.Ooxml.Tests/LayoutFixtures.cs</c> already knows Excel opens.
+    /// style's font stated: Calibri 11, which FS-03 §2.1 step 2's calibration table reads at MDW
+    /// 7 px. The shape <c>tests/Rendlio.Ooxml.Tests/LayoutFixtures.cs</c> already knows Excel opens.
     /// </summary>
     private static string StylesPart() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{Main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""";

@@ -127,7 +127,7 @@ public sealed class LayoutFixtureTests
 
         font.Element(Main + "name")!.Attribute("val")!.Value.ShouldBe(
             LayoutFixtures.NormalFontName,
-            $"{fixture}: the family FS-03 §2.1 step 2's one calibrated row is keyed on.");
+            $"{fixture}: the family every LAY fixture's calibration-table row is keyed on.");
         font.Element(Main + "sz")!.Attribute("val")!.Value.ShouldBe(
             LayoutFixtures.NormalFontSizePt.ToString(CultureInfo.InvariantCulture),
             $"{fixture}: the size that row is keyed on.");

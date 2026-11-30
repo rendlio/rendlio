@@ -66,7 +66,7 @@ after the group — which is also why `ColMetric` carries `Index` rather than re
 reported differently: `F-LAY-col-hidden` is an occurrence and a legitimately zero-width column is
 not.
 
-MDW 7 is the one calibrated row; the OPEN-1 caveat in
+MDW 7 is the Calibri 11 row of FS-03 §2.1 step 2's calibration table; the ground-truth caveat in
 [`col-width-mdw/README.md`](../col-width-mdw/README.md#ground-truth) applies.
 
 ## Provenance

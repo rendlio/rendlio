@@ -48,8 +48,8 @@ the package is written from those records, so the workbook a reader opens and th
 assertions run over cannot come apart. Seven parts: `[Content_Types].xml`, `_rels/.rels`,
 `xl/workbook.xml`, `xl/_rels/workbook.xml.rels`, `xl/worksheets/sheet1.xml`,
 `xl/worksheets/sheet2.xml` and `xl/styles.xml`. There is deliberately **no theme part**
-(`spec/fixtures/README.md` §3), and the styles part states the Normal font as Calibri 11 — FS-03 §2.1
-step 2's one calibrated row.
+(`spec/fixtures/README.md` §3), and the styles part states the Normal font as Calibri 11, which
+FS-03 §2.1 step 2's calibration table reads at MDW 7 px.
 
 The package is packed **stored** (`spec/fixtures/README.md` §4), so its bytes are a function of the
 declaration alone; `PaginationFixtureRegeneration.The_committed_bytes_are_what_the_generator_produces`

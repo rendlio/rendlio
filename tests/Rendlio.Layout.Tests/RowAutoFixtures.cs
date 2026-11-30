@@ -690,7 +690,8 @@ internal static class RowAutoFixtures
 
     /// <summary>
     /// The five fonts this fixture declares and the smallest <c>styles.xml</c> Excel accepts around
-    /// them. Font 0 is the Normal style's — Calibri 11, FS-03 §2.1 step 2's one calibrated row.
+    /// them. Font 0 is the Normal style's — Calibri 11, which FS-03 §2.1 step 2's calibration table
+    /// reads at MDW 7 px.
     /// </summary>
     private static string StylesPart()
     {

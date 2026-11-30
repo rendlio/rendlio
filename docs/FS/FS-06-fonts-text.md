@@ -128,7 +128,7 @@ Licence handling: the full OFL 1.1 texts (one per family, with copyright headers
 
 **"(matching style)"** is §1's style rule applied to the substitute exactly as to any other request; it is written on the rows where it is the whole story. **"(at the nearest weight)"** is the two rows whose requested family is a heavier *named weight* of a family this table already maps: Arial Black is weight 900 and Segoe UI Semibold is 600, their substitute families offer 400 and 700, and 700 is the nearer for both — so those two rows take the bold face whatever weight the request carried, and the italic half of the request is unaffected. A *width* variant is not a weight variant and takes nothing from this, which is why Aptos Narrow's row does not carry it.
 
-**Nearest weight is why those two rows are `missing-default` and not `metric-substitute`, and the distinction is the whole point of the Reason column.** Liberation Sans is a metric clone of **Arial**, and Selawik of **Segoe UI**; neither upstream publishes a clone of the heavier named weight, and a named weight carries its own advance widths. So Arial Black at Liberation Sans Bold, and Segoe UI Semibold at Selawik Bold, are the nearest faces available and not metrically compatible ones — the same position Aptos is in, two rows up, and W5002's "substituted by metric-compatible" would state at `info` the one thing that is not true of them. The face those rows take is unchanged; what changes is that the report says, at `warn`, that widths and breaks will drift. A row whose substitute gains a real clone of the named weight moves back to `metric-substitute` by editing this table and nothing else.
+**Nearest weight is why those two rows are `missing-default` and not `metric-substitute`, and the distinction is the whole point of the Reason column.** Liberation Sans is a metric clone of **Arial**, and Selawik of **Segoe UI**; neither upstream publishes a clone of the heavier named weight, and a named weight carries its own advance widths. So Arial Black at Liberation Sans Bold, and Segoe UI Semibold at Selawik Bold, are the nearest faces available and not metrically compatible ones — the same position Aptos is in, two rows up, and W5002's "substituted by metric-compatible" would state at `info` the one thing that is not true of them. The face those rows take is unchanged; what changes is that the report says, at `warn`, that no metric-compatible substitute was found — and, since FS-03 §2.1's table holds no row for either family, their widths and breaks drift with the shapes. A row whose substitute gains a real clone of the named weight moves back to `metric-substitute` by editing this table and nothing else.
 
 Family comparison for this table is case-insensitive, exact string (no prefix matching) — "Calibri Light" is not Calibri and "Times" is not "Times New Roman". A family with no row here is **§1 step 5b's**, sorted by class and answered with a bundled face of the right kind, as a reported fallback rather than as a substitution.
 
@@ -176,13 +176,15 @@ occurrence is the **only** fidelity claim the report carries.
 **Why the split falls there.** FS-09 §3 grades `rendered` as "faithful per the FS rule for this
 feature", so the measure is the rule — and read alone that would make all eleven rows `rendered`,
 since a resolution that took the table did exactly what the table says. What stops it is that four
-of the eleven rows *say of themselves* that they cost something: W5001's message is required, two
-paragraphs above, to state **for each of them** that column widths and line breaks "will drift from
-Excel's output". A rule whose own warning text admits a cost is not one a conversion can be faithful
-to *and* faithful overall, and the `approximated` occurrence is where that admission is booked. What
-it books is not a matter of taste: drifting advances move column widths, line breaks and therefore
-page breaks, which is the geometry every module downstream of this one builds on. The other seven
-rows admit no such cost, and §2 bundles the face each of them points at for exactly that reason.
+of the eleven rows *say of themselves* that they cost something: §3 requires W5001's message to state
+**for each of them** "what the reader will actually see", and what it states is that glyph shapes
+"differ from Excel" and line breaks "may drift". A rule whose own warning text admits a cost is not
+one a conversion can be faithful to *and* faithful overall, and the `approximated` occurrence is
+where that admission is booked. What it books is not a matter of taste: drifting advances move line
+breaks and therefore page breaks, and for a family FS-03 §2.1's calibration table does not hold they
+move the column grid with them — which is the geometry every module downstream of this one builds
+on. The other seven rows admit no such cost, and §2 bundles the face each of them points at for
+exactly that reason.
 
 **§3 states this split itself, in its own words, and §3.1 only names the consequence.** Two
 sentences above do the work: "**Four rows have no metric-compatible open substitute** … The other
