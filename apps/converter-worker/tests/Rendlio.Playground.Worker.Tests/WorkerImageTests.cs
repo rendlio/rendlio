@@ -990,6 +990,65 @@ public sealed class WorkerImageTests
         }
     }
 
+    [Theory]
+    // The two live out-of-cone includes RE-1255 measured, in the spelling each project file uses.
+    [InlineData("../../spec/regional-profiles/*.json", "../../spec/regional-profiles")]
+    [InlineData("../../schemas/regional-profile.v1.schema.json", "../../schemas/regional-profile.v1.schema.json")]
+    // Backslashes, because src/Rendlio.Layout writes its include that way and a reader that splits
+    // on one separator resolves that one against the wrong directory on a Linux runner.
+    [InlineData(@"..\..\spec\icons\cf-icons.json", @"..\..\spec\icons\cf-icons.json")]
+    [InlineData(@"..\..\spec\icons\*.json", "../../spec/icons")]
+    // `?` is a wildcard too, and an intermediate wildcard asks for the directory above it.
+    [InlineData("../../spec/icons/cf-icon?.json", "../../spec/icons")]
+    [InlineData("../../spec/*/cf-icons.json", "../../spec")]
+    // The branch nothing in this repo exercises, and the one the in-cone filter is written for.
+    [InlineData("*.json", "")]
+    [InlineData("**/*.cs", "")]
+    public void Given_an_include_wildcards_When_its_wildcard_free_ancestor_is_taken_Then_it_names_the_directory_the_context_owes(
+        string include,
+        string expected)
+    {
+        // ForeignFileIncludes asks this of every include before resolving it, and the answer decides
+        // what the build stage's COPY set is held to. Two of these rows are exercised by the repo as
+        // it stands; the rest are not, and the last two are the reason this is a Theory rather than
+        // a reading of the live project files: `*.json` beside a project file truncates to the
+        // EMPTY string, which resolves back to the project's own directory, and it is only the
+        // caller's equality clause that then drops it as in-cone. The empty string is the input that
+        // makes that clause necessary, so it is pinned here rather than left to the day an include
+        // first spells it.
+        WildcardFreeAncestor(include).ShouldBe(
+            expected,
+            $"'{include}' should ask the build context for '{expected}'.");
+    }
+
+    [Fact]
+    public void Given_an_include_truncates_to_nothing_When_it_is_resolved_Then_only_equality_can_see_it_is_in_cone()
+    {
+        // The premise the in-cone filter rests on, and the half of it that is platform-sensitive
+        // (DEVELOPMENT §6 row 2): an include truncating to "" resolves to the project's own
+        // directory EXACTLY — no trailing separator — so `StartsWith(directory + separator)` cannot
+        // see it and the equality clause beside it is load-bearing rather than defensive. Whether
+        // the two strings are even comparable is a BCL question this composes rather than argues:
+        // `Path.Combine(RepoRoot, "src/…/x.csproj")` leaves mixed separators on Windows and it is
+        // `Path.GetDirectoryName` normalising them that makes the comparison hold. Measured on both
+        // platforms — this assembly runs under the Linux leg too.
+        //
+        // What this does NOT do is catch the equality clause being deleted: no include in this repo
+        // wildcards its first segment, so `foreign` is unchanged either way today. It pins the
+        // reason the clause is there, so that a reader who finds it redundant has the measurement
+        // instead of the argument.
+        string absolute = Path.Combine(RepoRoot, "src/Rendlio.Cli/Rendlio.Cli.csproj");
+        string directory = Path.GetDirectoryName(absolute).ShouldNotBeNull();
+
+        string resolved = Path.GetFullPath(
+            Path.Combine(directory, WildcardFreeAncestor("*.json").Replace('\\', Path.DirectorySeparatorChar)));
+
+        resolved.ShouldBe(directory, "a first-segment wildcard resolves to the project's own directory.");
+        resolved.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal).ShouldBeFalse(
+            "the StartsWith half of the in-cone filter cannot see this case, which is why the "
+            + "equality half exists — if this ever goes true, that clause may be dropped.");
+    }
+
     [Fact]
     public void Given_the_build_stage_publishes_by_repo_relative_path_When_its_copy_destinations_are_read_Then_none_of_them_moves_a_source()
     {
