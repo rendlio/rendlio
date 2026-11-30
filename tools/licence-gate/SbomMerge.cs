@@ -376,11 +376,24 @@ internal static class SbomMerge
     /// (<c>arrow-array</c>, <c>unicode-ident</c>), so this is the first tree the gate will police,
     /// not a hypothetical.
     /// </para>
+    /// <para>
+    /// Both the shape and the value are read off <see cref="SpdxExpression.Conjuncts"/>, never off
+    /// the attestation as spelled. A single id written with redundant parentheses or padding —
+    /// <c>(MIT)</c> — normalises to one conjunct, so every rule in <c>check</c> accepts it, and
+    /// writing that spelling back out would put into <c>license.id</c> exactly what an <c>id</c>
+    /// may not be: a string the enumeration does not carry. Emitting the conjuncts closes both
+    /// branches, since <c>(MIT) AND Unicode-3.0</c> has the same spelling problem in an
+    /// <c>expression</c> that merely happens to be legal there.
+    /// </para>
     /// </summary>
-    private static JsonArray Licences(string licence) =>
-        SpdxExpression.Conjuncts(licence).Count > 1
-            ? [new JsonObject { ["expression"] = licence }]
-            : [new JsonObject { ["license"] = new JsonObject { ["id"] = licence } }];
+    private static JsonArray Licences(string licence)
+    {
+        IReadOnlyList<string> conjuncts = SpdxExpression.Conjuncts(licence);
+        string spdx = string.Join(" AND ", conjuncts);
+        return conjuncts.Count > 1
+            ? [new JsonObject { ["expression"] = spdx }]
+            : [new JsonObject { ["license"] = new JsonObject { ["id"] = spdx } }];
+    }
 
     /// <summary>
     /// The value of <paramref name="name"/> if it is a JSON string, otherwise null. Every other
