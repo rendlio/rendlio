@@ -1855,9 +1855,23 @@ public sealed class WorkerImageTests
                     .Select(WildcardFreeAncestor)
                     .Select(include => Path.GetFullPath(
                         Path.Combine(directory, include.Replace('\\', Path.DirectorySeparatorChar))))
-                    .Where(resolved => !resolved.StartsWith(
-                        directory + Path.DirectorySeparatorChar,
-                        StringComparison.Ordinal))
+                    // In-cone is everything BELOW the directory AND the directory itself, and the
+                    // second half is not redundant. `WildcardFreeAncestor` truncates an include
+                    // whose FIRST segment wildcards to the empty string, and
+                    // `Path.GetFullPath(Path.Combine(dir, ""))` is `dir` exactly, with no trailing
+                    // separator — so `StartsWith` alone keeps it, and this would report a
+                    // project's own directory as foreign to itself. Nothing reds on that today:
+                    // no include in the repo wildcards its first segment, and the COPY set carries
+                    // every published project's directory anyway, so `Carries` below is satisfied.
+                    // What it costs is the `ShouldNotBeEmpty` premise its caller asserts — the
+                    // guard whose own comment argues this derivation must not be able to empty
+                    // itself unnoticed. One `*.json` beside any project file in the closure would
+                    // hold that guard up for free, and permanently.
+                    .Where(resolved =>
+                        !resolved.StartsWith(
+                            directory + Path.DirectorySeparatorChar,
+                            StringComparison.Ordinal)
+                        && !string.Equals(resolved, directory, StringComparison.Ordinal))
                     .Select(resolved => Path.GetRelativePath(RepoRoot, resolved)
                         .Replace(Path.DirectorySeparatorChar, '/'));
             })
