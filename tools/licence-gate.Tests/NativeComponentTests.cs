@@ -277,6 +277,33 @@ public sealed class NativeComponentTests
         SpdxExpression.IsSatisfiedBy(expression, reliedOn).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("Apache-2.0 WITH", "Apache-2.0")]
+    [InlineData("MIT)", "MIT")]
+    [InlineData("MIT Apache-2.0", "MIT")]
+    [InlineData("MIT OR Apache-2.0 Zlib", "MIT")]
+    [InlineData("()", "MIT")]
+    [InlineData("mit", "MIT")]
+    [InlineData("MIT", "mit")]
+    [InlineData("MIT", "()")]
+    [InlineData("MIT OR Apache-2.0", "MIT OR Apache-2.0")]
+    public void An_expression_the_reader_cannot_fully_consume_admits_nothing(string expression, string reliedOn)
+    {
+        // The fail-closed posture, as rows rather than as a paragraph: an expression this reader
+        // does not wholly understand must not be able to admit a crate, because the alternative is
+        // a licence nobody read being accepted by a parser that gave up halfway. Each row is a
+        // distinct way of not being understood — an exception with no id after it, a close with no
+        // open, a token left over, a licence spelled in the wrong case — and the fourth is the one
+        // that needs `ParseOr` to keep evaluating a disjunct it does not need: `MIT` satisfies the
+        // expression's left half, so a reader that short-circuited would return true and never
+        // notice the `Zlib` it had not consumed.
+        //
+        // The last two are the same rule on the other operand. An attestation that normalises to no
+        // conjuncts at all grants nothing, and one that still offers a CHOICE is not an
+        // attestation: the point of recording a licence is to say which alternative Rendlio took.
+        SpdxExpression.IsSatisfiedBy(expression, reliedOn).ShouldBeFalse();
+    }
+
     // ---- The policy schema ----
 
     [Fact]
@@ -680,6 +707,43 @@ public sealed class NativeComponentTests
             .GetProperty("expression")
             .GetString()
             .ShouldBe("MIT AND Unicode-3.0");
+    }
+
+    [Fact]
+    public void An_attestation_that_normalises_to_nothing_is_DEP004_and_never_reaches_the_bom()
+    {
+        // The other end of the normalisation the row above pins. `(MIT)` loses its punctuation and
+        // stays a licence; `()` loses its punctuation and is not one. It is not blank, so the
+        // loader's own blank-field rule lets it through — `IsNullOrWhiteSpace("()")` is false — and
+        // everything downstream reads it through `Conjuncts`, which returns NO conjuncts for it.
+        //
+        // That empty list has to be a refusal rather than a vacuous pass in both of the places it
+        // is read. In `check`, `conjuncts.All(...)` over an empty list is true, so the count is
+        // tested first and DEP004 names the crate; DEP011 fires beside it because a crate's own
+        // expression cannot be satisfied by a relied-on set with nothing in it. In `sbom-merge`,
+        // `string.Join` over an empty list is `""`, which as a CycloneDX `license.id` would be a
+        // schema-invalid component asserting that a crate is under no licence at all — so the
+        // guard that matters is that the merge never runs. Nothing here proves itself: the BOM's
+        // bytes are compared before and after.
+        using TestRepo repo = Tree(native: NativeJson.Replace(
+            "{ \"name\": \"serde\", \"version\": \"1.0.229\", \"licence\": \"MIT\" }",
+            "{ \"name\": \"serde\", \"version\": \"1.0.229\", \"licence\": \"()\" }",
+            StringComparison.Ordinal));
+        repo.Write(Bom, BomJson);
+        byte[] before = File.ReadAllBytes(repo.Absolute(Bom));
+
+        ToolRun check = repo.Run("check", "--no-nuspec-check");
+
+        check.ExitCode.ShouldBe(1, check.Stderr);
+        check.Findings.ShouldContain(finding => finding.StartsWith(
+            $"DEP004: spec/dependency-policy.json: nativeComponents '{Id}': crate 'serde' 1.0.229 "
+            + "relies on '()', which is not in the allowed list",
+            StringComparison.Ordinal));
+
+        ToolRun merge = repo.Run("sbom-merge", "--sbom", Bom);
+
+        merge.ExitCode.ShouldBe(1, merge.Stdout);
+        File.ReadAllBytes(repo.Absolute(Bom)).ShouldBe(before);
     }
 
     [Fact]
