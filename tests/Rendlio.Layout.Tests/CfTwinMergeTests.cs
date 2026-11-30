@@ -1,4 +1,7 @@
+using System.Globalization;
+using Rendlio.Harness;
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -308,6 +311,47 @@ public sealed class CfTwinMergeTests
             report);
 
         Feature(CfRun.Seal(report), Features.F_CF_DataBar).Status.ShouldBe(FeatureStatus.Approximated);
+    }
+
+    [Fact]
+    public void A_twin_stating_formula_thresholds_is_reported_where_it_used_to_be_refused()
+    {
+        // §1's bullet names three shapes — "a twin stating `formula`, `autoMin` or `autoMax` cfvos
+        // over a classic min/max pair" — and the three tests above drive only the two `auto` ones.
+        // `formula` is the arm that changed hands: an x14:cfvo states it in an `xm:f` child, which
+        // was off §1's read list until RE-1177, so this twin used to carry unread content and this
+        // merge used to refuse the rule whole (W2501, unsupported, formatting stripped). Now the
+        // rule renders, and this entry is the whole difference between "renders from the classic
+        // pair" and a substitution the report never mentions.
+        CfDataBarExtension stated = Unstated with
+        {
+            Cfvos =
+            [
+                new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "MIN($B$1:$B$9)"),
+                new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "MAX($B$1:$B$9)*0.8"),
+            ],
+        };
+        var report = new ReportBuilder(CfWarnings.Messages);
+
+        CfRule merged = CfTwinMerge.Instance
+            .Merge([Bar(1, TwinId, "C1:C10")], [Twin(stated, TwinId, "C1:C10")], "Sheet1", report)
+            .ShouldHaveSingleItem();
+
+        // The rule survives whole, and the classic pair is what it renders from.
+        DataBarSpec bar = merged.DataBar.ShouldNotBeNull();
+
+        bar.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null));
+        bar.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null));
+        merged.DxfId.ShouldBe(Bar(1, TwinId, "C1:C10").DxfId);
+
+        CompatibilityReport built = CfRun.Seal(report);
+
+        Feature(built, Features.F_CF_DataBar).Status.ShouldBe(FeatureStatus.Approximated);
+
+        // And the refusal it replaced is gone — asserted as the absence of any warning, because
+        // W2501 arriving here again would mean the rule was withheld and the entry is describing a
+        // bar that was never drawn.
+        built.Warnings.ShouldBeEmpty();
     }
 
     [Fact]
@@ -718,6 +762,107 @@ public sealed class CfTwinMergeTests
         run.Sheet.ConditionalFormattingExtensions[0].DataBar.ShouldNotBeNull().MinLength.ShouldBe(0);
         run.Sheet.ConditionalFormattingExtensions[1].UnreadContent
             .ShouldBe(CfUnreadX14Content.IconSet);
+    }
+
+    [Fact]
+    public void A_twin_stating_its_thresholds_in_xm_f_crosses_the_parse_seam_and_is_reported_once()
+    {
+        // Where the two halves of RE-1177 actually meet, and the only test in this assembly that
+        // makes them meet: the parse decides that an `xm:f` is read content and fills
+        // Cfvo.Formula, and this merge decides what a twin stating its own thresholds costs. Every
+        // other test on both sides hands its own side a model it wrote — so a parse that stopped
+        // clearing the unread flag, or one that never filled Formula, would leave both suites green
+        // while a real file went back to being refused whole. No committed workbook carries this
+        // shape (PARSE/cf-blocks-parse's only `xm:f` sits inside an x14:iconSet the walk never
+        // enters), so the bytes are built here.
+        CfRunResult run = CfRun.Of(FormulaTwinWorkbook(), CfRun.Limits);
+
+        // The parse half. `None` is the assertion that matters: before §1's read list reached
+        // `xm:f` this twin carried unread content, and Apply would have taken Refuse below.
+        CfRuleExtension twin = run.Sheet.ConditionalFormattingExtensions.ToList().ShouldHaveSingleItem();
+
+        twin.UnreadContent.ShouldBe(CfUnreadX14Content.None);
+        twin.DataBar.ShouldNotBeNull().Cfvos.ShouldBe([
+            new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "MIN($A$1:$A$4)"),
+            new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
+        ]);
+
+        // The merge half. The rule still renders, and it renders from the classic pair.
+        DataBarSpec bar = run.Rules.ToList().ShouldHaveSingleItem().DataBar.ShouldNotBeNull();
+
+        bar.Min.Type.ShouldBe(CfvoType.Min);
+        bar.Max.Type.ShouldBe(CfvoType.Max);
+
+        // The twin's other two attributes did override, so the match really happened — without this
+        // the two assertions above would also pass on a twin the key never selected.
+        bar.MinLength.ShouldBe(0);
+        bar.Gradient.ShouldBeFalse();
+
+        // And the bar did render: §5.9's visual pass records a solid bar `rendered`, which is what
+        // makes the entry below "rendered, but a documented deviation applies" (FS-09 §3) rather
+        // than a deviation charged to something that drew nothing.
+        run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Rendered).ShouldBeTrue();
+
+        // The substitution is in the report exactly once, with Open 13's detail. The count is a
+        // real assertion only because the twin states `gradient="0"`: a gradient bar raises a
+        // second (F-CF-data-bar, approximated) of its own from §5.9's W2506, whose aggregation
+        // with this one is FS-09 OPEN-7 and not this test's subject.
+        FeatureEntry approximated = run.Feature(Features.F_CF_DataBar, FeatureStatus.Approximated);
+
+        approximated.Detail.ShouldBe(CfTwinMerge.TwinThresholdsDetail);
+        approximated.Count.ShouldBe(1);
+
+        // W2501 is the code this path used to raise; its absence is what "no longer refused" means.
+        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(0);
+        run.Count(CfWarnings.UnmatchableTwin).ShouldBe(0);
+    }
+
+    /// <summary>
+    /// One sheet, one classic <c>dataBar</c> rule on <c>A1:A4</c>, and the <c>x14:cfRule</c> twin
+    /// that keys to it — whose first <c>x14:cfvo</c> states its threshold in an <c>xm:f</c>.
+    /// </summary>
+    /// <returns>The container bytes.</returns>
+    /// <remarks>
+    /// <para>The two <c>ext</c> uris are FS-04 §1's own, quoted from the section rather than taken
+    /// from the parse front's constants — which this assembly cannot see anyway, and which would
+    /// make the fixture agree with the reader by construction instead of with the FS.</para>
+    /// <para>The twin states <c>gradient="0"</c>, which is not decoration: §1's classic default
+    /// column makes a bar with no twin a gradient one, and §5.9 records a second
+    /// <c>(F-CF-data-bar, approximated)</c> for every gradient bar it draws (W2506). A solid bar
+    /// leaves the aggregate with one occurrence, so the caller's count assertion is about the twin
+    /// and not about the two entries FS-09 OPEN-7 is open over.</para>
+    /// </remarks>
+    private static byte[] FormulaTwinWorkbook()
+    {
+        const string twin = "{6E1E9AD0-2E3C-4E1E-9A3F-1E5B0C2D4A77}";
+        const string classicTwinUri = "{B025F937-C7B1-47D3-B67F-A62EFF666E3E}";
+        const string x14Uri = "{78C0D931-6437-407d-A8EE-F0AAD7539E65}";
+
+        string fs04 = LayoutRepoPaths.Doc(Fs04);
+        fs04.ShouldContain(classicTwinUri, Case.Sensitive);
+        fs04.ShouldContain(x14Uri, Case.Sensitive);
+
+        string worksheet = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{OoxmlNamespaces.SpreadsheetMl}"><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c></row><row r="4"><c r="A4"><v>4</v></c></row></sheetData><conditionalFormatting sqref="A1:A4"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar><extLst><ext uri="{classicTwinUri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}"><x14:id>{twin}</x14:id></ext></extLst></cfRule></conditionalFormatting><extLst><ext uri="{x14Uri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{twin}"><x14:dataBar minLength="0" gradient="0"><x14:cfvo type="formula"><xm:f>MIN($A$1:$A$4)</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A4</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst></worksheet>""");
+
+        return ZipBuilder.Build(
+            ZipEntrySpec.Text(
+                "[Content_Types].xml",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{OoxmlNamespaces.ContentTypes}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>"""),
+            ZipEntrySpec.Text(
+                "_rels/.rels",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="rId1" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>"""),
+            ZipEntrySpec.Text(
+                "xl/workbook.xml",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
+            ZipEntrySpec.Text(
+                "xl/_rels/workbook.xml.rels",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="rId1" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/styles" Target="styles.xml"/></Relationships>"""),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", worksheet),
+            ZipEntrySpec.Text(
+                "xl/styles.xml",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{OoxmlNamespaces.SpreadsheetMl}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>"""));
     }
 
     /// <summary>Every warning the builder recorded, in the order the report publishes them.</summary>
