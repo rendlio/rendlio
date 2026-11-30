@@ -112,10 +112,11 @@ release: M1
 # rather than asked for. It is no longer null, so the rubric-signature gate PASSES. The oracle pin
 # it used to stand in front of is set too — `oracle.build` above, registered at the 2026-11-27
 # commissioning (RE-1143) — so the next refusal a corpus run meets is the one behind both: the
-# `ms-fonts` profile lock, still unregistered because `font-profiles record` refused with FNT007,
-# the rig having no `Aptos` (see the fontProfiles comment above). That order is unchanged and is
-# the point: the signature gate was always ahead of the oracle pin so that an operator could never
-# fix the second and pass the first without anyone reading §12.
+# profile lock of §2.5. Under `ms-fonts` that is FNT003, the profile being unregistered; its lock
+# is empty because `font-profiles record` itself refused with FNT007 on a rig with no `Aptos` (see
+# the fontProfiles comment above). That order is unchanged and is the point: the signature gate was
+# always ahead of the oracle pin so that an operator could never fix the second and pass the first
+# without anyone reading §12.
 #
 # Setting this back to null re-arms the refusal, which is how the ruling is overturned if the
 # steering group ever wants it back. Runs whose every input is a prepared pair under
