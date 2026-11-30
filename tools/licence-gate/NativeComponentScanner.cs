@@ -18,6 +18,18 @@ internal static class NativeComponentScanner
     /// <summary>The lock file Cargo writes, and the file the inverse sweep looks for.</summary>
     internal const string CargoLockName = "Cargo.lock";
 
+    /// <summary>
+    /// The one subtree the sweep does not enter, as a repo-relative forward-slashed path. It holds
+    /// the discovery memos' measurement inputs — the spike probe crates ADR-019 §Decision 7 tells a
+    /// future version bump to RE-RUN — and a lock file is what running one produces. Nothing under
+    /// <c>docs/</c> reaches a shipped artifact, so a probe's resolve graph is evidence about an
+    /// upstream rather than a tree this repo builds and ships; DEP017 would name a remedy
+    /// (declare a <c>nativeComponents</c> entry) that is wrong for it in both directions, since the
+    /// entry would attest a component that ships nothing. The probes' locks are gitignored besides,
+    /// so this carve-out only ever covers a developer's own scratch.
+    /// </summary>
+    internal const string ProbeRoot = "docs/internal/discovery";
+
     /// <summary>What one scan produced.</summary>
     /// <param name="Inventory">The observed facts.</param>
     /// <param name="Findings">DEP001 findings for an input that could not be read.</param>
@@ -43,12 +55,19 @@ internal static class NativeComponentScanner
     }
 
     /// <summary>
-    /// Every <c>Cargo.lock</c> in the repo, as repo-relative forward-slashed paths in ordinal
-    /// order. Whole-tree rather than scoped to one root, because a crate tree has no fixed home the
-    /// way <c>src/</c> is the vendored sweep's: FS-11 §5 puts the built library in
+    /// Every <c>Cargo.lock</c> present in the working tree, as repo-relative forward-slashed paths
+    /// in ordinal order. Whole-tree rather than scoped to one root, because a crate tree has no
+    /// fixed home the way <c>src/</c> is the vendored sweep's: FS-11 §5 puts the built library in
     /// <c>runtimes/&lt;rid&gt;/native/</c> and says nothing about where its sources live. Build
     /// output and VCS state are skipped for the reason <see cref="RepoScanner"/> skips them — a
-    /// lock file under <c>target/</c> or <c>artifacts/</c> is a copy with no provenance of its own.
+    /// lock file under <c>target/</c> or <c>artifacts/</c> is a copy with no provenance of its own
+    /// — and <see cref="ProbeRoot"/> is skipped for a reason of its own.
+    /// <para>
+    /// It reads the FILESYSTEM, not the index: an uncommitted lock counts. That is the direction
+    /// that makes DEP017 worth having, because the commit that first brings a crate tree into the
+    /// repo is exactly the one that has not declared it yet — and the developer running the gate
+    /// before that commit is who the finding is for.
+    /// </para>
     /// </summary>
     internal static IReadOnlyList<string> FindCargoLockFiles(string repoRoot)
     {
@@ -79,11 +98,14 @@ internal static class NativeComponentScanner
         foreach (string child in children)
         {
             string name = Path.GetFileName(child);
-            if (!RepoScanner.SkippedDirectories.Contains(name, StringComparer.OrdinalIgnoreCase)
-                && !string.Equals(name, "target", StringComparison.OrdinalIgnoreCase))
+            if (RepoScanner.SkippedDirectories.Contains(name, StringComparer.OrdinalIgnoreCase)
+                || string.Equals(name, "target", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(RepoLocator.Relative(repoRoot, child), ProbeRoot, StringComparison.OrdinalIgnoreCase))
             {
-                Walk(repoRoot, child, found);
+                continue;
             }
+
+            Walk(repoRoot, child, found);
         }
     }
 

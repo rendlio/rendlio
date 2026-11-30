@@ -288,6 +288,76 @@ public sealed class RealRepositoryTests
     }
 
     [Fact]
+    public void Every_attested_crate_tree_is_watched_by_the_cargo_ecosystem()
+    {
+        // FS-12 §15.2 asks for weekly Cargo update PRs, and .github/dependabot.yml carries the
+        // ecosystem — but `directory:` is a path Dependabot resolves and nothing else does. A
+        // shim that landed anywhere other than ADR-019 decision 10's path would leave the
+        // ecosystem permanently silent while reading as configured, and silence from a
+        // bump-watcher is indistinguishable from an upstream that has not moved. So the two are
+        // required to agree, here, from both files rather than from either one's prose.
+        //
+        // Vacuous while the register is `[]` — as The_committed_policy_declares_every_crate_tree_in_this_repo
+        // is — and it turns on with the same commit DEP017 does: the one that brings the shim.
+        DependencyPolicy policy = LoadPolicy();
+
+        List<string> watched = CargoDirectories();
+
+        // Asserted whole rather than as "not empty", because the loop below is vacuous while the
+        // register is `[]` and a reader that silently parsed nothing would read the same as a
+        // config with nothing in it. This is also the pin on ADR-019 decision 10's path: moving the
+        // crate tree is an edit to that decision, not to this file alone.
+        watched.ShouldBe(
+            ["/native/rendlio-recalc-shim"],
+            "the `cargo` ecosystem in .github/dependabot.yml no longer watches ADR-019 decision "
+            + "10's path. FS-12 §15.2 requires the ecosystem, and decision 10 fixes where the "
+            + "shim's crate sources live — change both together or neither.");
+
+        // The lock's directory is what Dependabot is pointed at — it resolves the manifest beside
+        // it — and `directory:` is repo-absolute, so the leading slash is the file's own spelling.
+        foreach (NativeComponent component in policy.NativeComponents)
+        {
+            int slash = component.CargoLock.LastIndexOf('/');
+            string directory = "/" + (slash < 0 ? string.Empty : component.CargoLock[..slash]);
+
+            watched.ShouldContain(
+                directory,
+                $"nativeComponents '{component.Id}' attests a crate tree at '{component.CargoLock}' "
+                + "that no `cargo` ecosystem in .github/dependabot.yml watches, so its upstreams "
+                + $"are never bumped. Add a `- package-ecosystem: \"cargo\"` block with `directory: "
+                + $"\"{directory}\"`, or move the crate to a directory one already names.");
+        }
+    }
+
+    /// <summary>
+    /// Every <c>cargo</c> ecosystem's <c>directory:</c> in the committed Dependabot config. Read
+    /// with a line reader rather than a YAML parser for the reason the tool has no
+    /// <c>PackageReference</c> at all (ADR-007): this file is hand-maintained in one shape, two
+    /// keys of one block sequence, and a parser is a dependency the gate's own suite would have to
+    /// justify.
+    /// </summary>
+    private static List<string> CargoDirectories()
+    {
+        var found = new List<string>();
+        bool cargo = false;
+
+        foreach (string raw in File.ReadAllLines(Path.Combine(RepoRoot.Path, ".github", "dependabot.yml")))
+        {
+            string line = raw.Trim();
+            if (line.StartsWith("- package-ecosystem:", StringComparison.Ordinal))
+            {
+                cargo = line.Contains("\"cargo\"", StringComparison.Ordinal);
+            }
+            else if (cargo && line.StartsWith("directory:", StringComparison.Ordinal))
+            {
+                found.Add(line["directory:".Length..].Trim().Trim('"'));
+            }
+        }
+
+        return found;
+    }
+
+    [Fact]
     public void The_native_sweep_actually_fires_on_a_crate_tree_the_policy_does_not_name()
     {
         // The test above passes on a repo with no crate tree at all, which is this one — so on its

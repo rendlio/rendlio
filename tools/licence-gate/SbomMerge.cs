@@ -329,6 +329,15 @@ internal static class SbomMerge
     /// RustSec advisory database. The licence is the policy's attestation rather than the crate's
     /// raw expression, because the attestation is the alternative Rendlio relies on and the two
     /// have been checked against each other (DEP011) before this line is reached.
+    /// <para>
+    /// A crate attestation — alone among the three kinds of component this file writes — may be a
+    /// CONJUNCTION (<c>MIT AND Unicode-3.0</c>), because <see cref="PolicyEvaluator"/> checks a
+    /// crate row conjunct by conjunct while a vendored asset's and a native library's own licence
+    /// are matched against the allow-list whole. CycloneDX encodes the two cases differently, and
+    /// the difference is not cosmetic: <c>license.id</c> admits one SPDX identifier from a closed
+    /// enumeration, so a conjunction written there is a schema-invalid BOM and a licence no
+    /// consumer's scanner can match. <see cref="Licences"/> is where that choice is made.
+    /// </para>
     /// </summary>
     private static JsonObject Crate(NativeComponent component, CrateAttestation crate)
     {
@@ -340,10 +349,7 @@ internal static class SbomMerge
             ["version"] = crate.Version,
             ["purl"] = $"pkg:cargo/{crate.Name}@{crate.Version}",
             ["scope"] = "required",
-            ["licenses"] = new JsonArray
-            {
-                new JsonObject { ["license"] = new JsonObject { ["id"] = crate.Licence } },
-            },
+            ["licenses"] = Licences(crate.Licence),
         };
 
         var properties = new JsonArray();
@@ -355,6 +361,26 @@ internal static class SbomMerge
 
         return library;
     }
+
+    /// <summary>
+    /// One CycloneDX <c>licenses</c> array for an attested licence, in whichever of the format's
+    /// two mutually exclusive shapes the attestation actually is.
+    /// <para>
+    /// A <c>licenses[]</c> element is <c>{"license": {"id": …}}</c> — one identifier drawn from
+    /// CycloneDX's SPDX enumeration — OR <c>{"expression": …}</c>, an SPDX expression. A single id
+    /// takes the first shape, because that is the one a consumer's tooling matches against its
+    /// licence tables. Anything with more than one conjunct takes the second: <c>MIT AND
+    /// Unicode-3.0</c> is in no enumeration, so writing it as an <c>id</c> produces a document that
+    /// fails schema validation and a licence field that reads as an unknown single licence rather
+    /// than as the two obligations it is. ADR-019's measured tree contains two such crates
+    /// (<c>arrow-array</c>, <c>unicode-ident</c>), so this is the first tree the gate will police,
+    /// not a hypothetical.
+    /// </para>
+    /// </summary>
+    private static JsonArray Licences(string licence) =>
+        SpdxExpression.Conjuncts(licence).Count > 1
+            ? [new JsonObject { ["expression"] = licence }]
+            : [new JsonObject { ["license"] = new JsonObject { ["id"] = licence } }];
 
     /// <summary>
     /// The value of <paramref name="name"/> if it is a JSON string, otherwise null. Every other

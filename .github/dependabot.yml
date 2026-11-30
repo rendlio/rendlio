@@ -54,6 +54,14 @@ updates:
   # the `Microsoft.Office.Interop.*` ban and the `.icm` sweep extension are: a supply-chain rule that
   # covers only what has already arrived stops covering the tree on the next commit.
   #
+  # The path is NOT a guess: ADR-019 decision 10 fixes the shim's crate sources at
+  # native/rendlio-recalc-shim/, and licence-gate.Tests
+  # (`Every_attested_crate_tree_is_watched_by_the_cargo_ecosystem`) reads this file and requires
+  # every `nativeComponents` entry's `cargoLock` directory to appear here as a `cargo` `directory:`.
+  # That assertion is what keeps deliberate silence (no shim yet) distinguishable from accidental
+  # silence (a shim that landed somewhere else) — from the outside the two look identical, because
+  # a bump-watcher aimed at a directory nothing creates just never opens a PR.
+  #
   # What makes a Cargo bump reviewable rather than a version edit nobody can judge: the licence gate
   # (tools/licence-gate, FS-12 §15.6) reads the committed Cargo.lock against
   # spec/dependency-policy.json's `nativeComponents` attestation, so a bump that moves a crate — or
