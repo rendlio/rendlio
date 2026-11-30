@@ -48,7 +48,7 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class LayFixtureGridTests
 {
-    /// <summary>The Normal font every LAY fixture declares (FS-03 §2.1 step 2's one M1 row).</summary>
+    /// <summary>The Normal font every LAY fixture declares (the Calibri row of FS-03 §2.1 step 2).</summary>
     /// <remarks>
     /// That every committed package really declares it is not assumed here: it is pinned per fixture
     /// by <c>Rendlio.Ooxml.Tests.LayoutFixtureTests</c>, which reads <c>cellStyles</c> through to
@@ -59,7 +59,7 @@ public sealed class LayFixtureGridTests
     /// <summary>The Normal size every LAY fixture declares, in points.</summary>
     private const double NormalSizePt = 11.0;
 
-    /// <summary>Excel's MDW for (Calibri, 11, regular) — FS-03 §2.1 step 2's one M1 row.</summary>
+    /// <summary>Excel's MDW for (Calibri, 11, regular) — one row of FS-03 §2.1 step 2's table.</summary>
     private const int MdwPx = 7;
 
     /// <summary>§2.3 branch 2's default at MDW 7: <c>8×7+5 = 61 → 64 px → 48 pt</c>.</summary>
