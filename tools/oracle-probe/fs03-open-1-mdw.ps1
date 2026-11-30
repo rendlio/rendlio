@@ -5,11 +5,11 @@
 
 .DESCRIPTION
     FS-03 §2.1 stores column widths in units of 1/256 of the MDW of the Normal font, "measured in
-    pixels at 96 dpi", and ships a calibration table whose only row is the one §2.1 step 2 prints
-    (Calibri 11 regular -> 7 px). OPEN-1's discovery task is the sweep that grows it: "Collect
-    Excel-written files with Normal = Arial 10, Times 12, Aptos 11, Calibri 11 (+bold variants);
-    derive Excel's MDW from stored widths of known-char columns; diff against §2.1 step 3; extend
-    the calibration table."
+    pixels at 96 dpi", and shipped a calibration table whose only row was the one §2.1 step 2 prints
+    (Calibri 11 regular -> 7 px) until this driver's sweep grew it to 126. OPEN-1's discovery task is
+    that sweep: "Collect Excel-written files with Normal = Arial 10, Times 12, Aptos 11, Calibri 11
+    (+bold variants); derive Excel's MDW from stored widths of known-char columns; diff against §2.1
+    step 3; extend the calibration table."
 
     This driver is that sweep, and it has a problem the task does not anticipate, which is why it
     has four verbs rather than one.
@@ -76,6 +76,12 @@ param(
     [string] $Verb = 'all',
 
     # Narrow the matrix — the full one is 126 workbooks and Excel is the slow part.
+    #
+    # PASS THESE THROUGH -Command, NOT -File. `pwsh -File … -Sizes 10,11` hands the binder the single
+    # string "10,11", and [int[]] parses that as the one number 1011 with the comma read as a group
+    # separator — a run that measures 1011 pt and labels it nothing. `pwsh -File … -Sizes 10 11` binds
+    # 10 and drops 11. Only `pwsh -Command "& ./fs03-open-1-mdw.ps1 -Sizes 10,11"` binds two sizes.
+    # `-Verb all`, the documented re-take, takes neither parameter and is unaffected.
     [string[]] $Families,
     [int[]] $Sizes,
 
@@ -647,15 +653,64 @@ function Invoke-Measure {
             -ForegroundColor $(if ($calibri -eq 7 -and $arial -eq 7) { 'Green' } else { 'Red' })
         Write-Host ("$($rows.Count) measurable rows of $((Get-Cells | Measure-Object).Count) cells.")
 
-        # The same table again, shaped as the `MdwCalibration.Rows` collection initialiser it becomes,
-        # so the transcription into C# is a copy rather than a retype. Rows whose bold reading equals
-        # their regular one are still emitted: FS-03 §2.1 step 2's key is a four-tuple, and a bold
-        # Normal font that took step 3's measurement instead would be a different number.
+        # The same table again, shaped as the `Add(...)` calls `MdwCalibration.BuildRows` is made of,
+        # so the transcription into C# is a copy rather than a retype — one line per family, seven
+        # regular readings then seven bold, aligned the way the committed file aligns them. A family
+        # whose bold readings all equal its regular ones is still emitted as two arrays: FS-03 §2.1
+        # step 2's key is a four-tuple, and a bold Normal font that took step 3's measurement instead
+        # would be a different number.
+        #
+        # The arrays are POSITIONAL over `MdwCalibration.CalibratedSizesPt`, which is 8..14 pt, so a
+        # cell this run could not measure may NOT be quietly dropped out of one: the readings behind
+        # it would shift by a size each and the shift would read as a measurement. A family with a
+        # hole in it is therefore named rather than emitted — an unlisted family takes §2.1 step 3's
+        # own measurement, which is the honest answer for a cell no rig read — and a run narrowed
+        # with -Sizes emits nothing at all, because every line it could print would be positional
+        # over a different size list than the engine's.
         Write-Host ''
-        Write-Host '--- as MdwCalibration.Rows ---' -ForegroundColor Cyan
-        foreach ($row in $rows) {
-            Write-Host ('        new Row("{0}", {1}.0, Bold: {2}, Italic: false, MdwPx: {3}, Evidence: Rig),' -f `
-                    $row.Family, $row.SizePt, $row.Bold.ToString().ToLowerInvariant(), $row.MdwPx)
+        Write-Host '--- as MdwCalibration.BuildRows ---' -ForegroundColor Cyan
+        $sizesEmitted = if ($Sizes) { $Sizes } else { $AllSizes }
+        $familiesEmitted = if ($Families) { $Families } else { $AllFamilies }
+        if ((@($sizesEmitted) -join ',') -ne '8,9,10,11,12,13,14') {
+            Write-Host ('NOT EMITTED: the engine indexes these arrays by CalibratedSizesPt = 8, 9, 10, ' +
+                "11, 12, 13, 14 pt and this run measured $(@($sizesEmitted) -join ', '). " +
+                'Re-run without -Sizes for lines that can be pasted.') -ForegroundColor Yellow
+        }
+        else {
+            $measured = @{}
+            foreach ($row in $rows) { $measured["$($row.Family)|$($row.SizePt)|$($row.Bold)"] = $row.MdwPx }
+
+            Write-Host '        //                        8   9  10  11  12  13  14 pt'
+            foreach ($family in $familiesEmitted) {
+                $regularPx = [System.Collections.Generic.List[int]]::new()
+                $boldPx = [System.Collections.Generic.List[int]]::new()
+                $holes = [System.Collections.Generic.List[string]]::new()
+                foreach ($sizePt in $sizesEmitted) {
+                    foreach ($isBold in @($false, $true)) {
+                        $key = "$family|$sizePt|$isBold"
+                        if (-not $measured.ContainsKey($key)) {
+                            $holes.Add(('{0} pt{1}' -f $sizePt, $(if ($isBold) { ' bold' } else { '' })))
+                        }
+                        elseif ($isBold) { $boldPx.Add([int] $measured[$key]) }
+                        else { $regularPx.Add([int] $measured[$key]) }
+                    }
+                }
+
+                if ($holes.Count -gt 0) {
+                    Write-Host ('        // NOT EMITTED — {0}: {1} not measured on this box.' -f `
+                            $family, ($holes -join ', ')) -ForegroundColor Yellow
+                    continue
+                }
+
+                # `Add("<family>", ` padded to the committed file's column with a filler comment. The
+                # two long family names overrun it and take the minimal `/**/`, which is what the
+                # file does with them too.
+                $prefix = '        Add("{0}", ' -f $family
+                $pad = 33 - $prefix.Length
+                $filler = if ($pad -ge 4) { '/*' + (' ' * ($pad - 4)) + '*/' } else { '/**/' }
+                Write-Host ('{0}{1} [{2}], [{3}]);' -f `
+                        $prefix, $filler, ($regularPx -join ', '), ($boldPx -join ', '))
+            }
         }
     }
     finally { Unregister-CloudFonts }

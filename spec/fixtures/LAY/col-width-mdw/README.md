@@ -16,7 +16,7 @@ One workbook carrying the FS's own example width and nothing that could shadow i
 
 | what the package says | why |
 |---|---|
-| Normal cell style → font 0 → `<name val="Calibri"/>`, `<sz val="11"/>` | the one row of FS-03 §2.1 step 2's calibration table, so the sheet's MDW is **7 px** and the arithmetic below is the document's rather than this fixture's |
+| Normal cell style → font 0 → `<name val="Calibri"/>`, `<sz val="11"/>` | the Calibri 11 regular row of FS-03 §2.1 step 2's calibration table, so the sheet's MDW is **7 px** and the arithmetic below is the document's rather than this fixture's |
 | `<col min="1" max="1" width="10.7109375" customWidth="1"/>` | §2.2's worked example, spelled exactly as the FS spells it |
 | **no `col` entry for column B** | so the same sheet also shows §2.3's default beside the stated width — two of §2.4's steps in one file |
 | no `@defaultColWidth` on `sheetFormatPr` | column B's width has to come from §2.3's *derivation*; an attribute would make it a second stated width |
@@ -31,7 +31,9 @@ make.
 
 **FS-03 §2.2's own arithmetic, at FS-03 §2.1 step 2's own MDW. Not an observation of Excel.** This
 is the important caveat for this whole area: the *formula* is the FS's, and the *one* constant it
-needs — Excel's MDW for Calibri 11 — is the single row FS-03 §2.1 step 2 states. Everything below
+needs — Excel's MDW for Calibri 11 — is one row of the calibration table FS-03 §2.1 step 2 states.
+That table was a single row when this fixture was written and is 126 since RE-1158's rig sweep; the
+row this fixture spends is unchanged at 7 px, which is why nothing below moved. Everything below
 follows from those two by arithmetic that a reader can check by hand.
 
 ```

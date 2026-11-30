@@ -7,9 +7,10 @@ namespace Rendlio.Layout;
 /// <remarks>
 /// <para>
 /// <b>This type is data.</b> Every row lives in <see cref="Rows"/> and nothing else in the module
-/// knows a family name or a pixel count, so growing the table under OPEN-1 was an edit to one
-/// collection initialiser and never a change to any code path. That is deliberate: OPEN-1's
-/// discovery task produced a list of measurements, and a list of measurements should land as a list.
+/// knows a family name or a pixel count, so growing the table under OPEN-1 was an edit to the nine
+/// literal arrays <see cref="BuildRows"/> expands and never a change to any code path. That is
+/// deliberate: OPEN-1's discovery task produced a list of measurements, and a list of measurements
+/// should land as a list.
 /// </para>
 /// <para>
 /// <b>Why a table at all.</b> §2.1 step 3 can measure any face — that is what
