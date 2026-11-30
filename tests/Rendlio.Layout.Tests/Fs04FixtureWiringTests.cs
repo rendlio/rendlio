@@ -58,6 +58,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.TextRules)]
     [InlineData(CfFixtureNames.DupUnique)]
     [InlineData(CfFixtureNames.ExpressionDetect)]
+    [InlineData(CfFixtureNames.ExpressionRefused)]
     [InlineData(CfFixtureNames.PivotDetect)]
     [InlineData(CfFixtureNames.CellIsOperators)]
     [InlineData(CfFixtureNames.CellIsCellRef)]
@@ -107,6 +108,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_TextMatch, CfFixtureNames.TextRules)]
     [InlineData(Features.F_CF_DupUnique, CfFixtureNames.DupUnique)]
     [InlineData(Features.F_CF_Expression, CfFixtureNames.ExpressionDetect)]
+    [InlineData(Features.F_CF_Expression, CfFixtureNames.ExpressionRefused)]
+    [InlineData(Features.F_CF_Expression, CfExpressionBudgetFixture.Fixture)]
     [InlineData(Features.F_CF_Pivot, CfFixtureNames.PivotDetect)]
     [InlineData(Features.F_CF_Dxf, CfFixtureNames.PriorityStop)]
     [InlineData(Features.F_CF_Cellis, CfFixtureNames.CellIsOperators)]
@@ -161,11 +164,16 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.ColorScale)]
     [InlineData(CfFixtureNames.IconSetsAll)]
 
+    [InlineData(CfFixtureNames.ExpressionRefused)]
+
     // FS-04 §8's three, which have no `input.xlsx` to check above and no ledger row below — a
     // generated fixture's `gen.json` is the fixture — but owe the table a row like every other.
+    // `CF/expression-budget` is generated for the same reason and owes one too, though it breaches
+    // no *published* cap and so is not one of `CfCapFixtures`'.
     [InlineData(CfCapFixtures.CapRules)]
     [InlineData(CfCapFixtures.CapStats)]
     [InlineData(CfCapFixtures.CapEvaluations)]
+    [InlineData(CfExpressionBudgetFixture.Fixture)]
     public void FS_04s_own_Fixtures_table_names_each_one(string fixture)
     {
         // The FS is the requirement, and its Fixtures table is where a reader looks for what a

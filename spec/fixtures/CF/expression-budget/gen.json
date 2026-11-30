@@ -1,0 +1,16 @@
+{
+  "generator": "Rendlio.Layout.Tests.CfExpressionBudgetFixture",
+  "fixture": "CF/expression-budget",
+  "limit": "RENDLIO_MAX_CF_EVALUATIONS",
+  "warning": "W2512",
+  "parameters": {
+    "expressionRules": 5,
+    "populatedRows": 20,
+    "evaluatedPairs": 100,
+    "loweredCap": 60,
+    "refusedRulePriority": 1,
+    "sqref": "A1:A20",
+    "ruleType": "expression",
+    "refusedRuleType": "colorScale"
+  }
+}

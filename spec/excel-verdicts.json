@@ -106,6 +106,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/expression-refused/excel-refused.xlsx",
+      "sha256": "189cad03c4a6c5d37cc5af1ad74eb7e953baef5e0f7b16490e018b0ac9e2f7ab",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §10.1 and spec/fixtures/CF/expression-refused/README.md §\"Excel verdict\" — the four causes on FS-11 §3.3's preflight list that desktop Excel itself will not load: a structured reference (Table1[@Col]), a formula one character past FS-11 §3.2's 8,192, CHOOSE with 256 arguments, and the parser rejection $A1>>2. Each was isolated by packaging it alone against a control built from an empty cause list, which differs from every probed package by exactly one cfRule and opens; the other eight causes open on their own and live in this fixture's input.xlsx, which is why there are two workbooks. Correcting any of the four would delete the row's own subject matter — the same trade spec/fixtures/CF/blanks-errors and spec/fixtures/STY/fonts-theme-scheme record.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/expression-refused/input.xlsx",
+      "sha256": "a2d68e377c490df7093b851250f7f078d1e47cc3746194c4b0d53eaa8b14f86c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §10.1 and spec/fixtures/CF/expression-refused/README.md §\"Excel verdict\" — the eight causes on FS-11 §3.3's preflight list that desktop Excel does load, beside the rule the formatting profile accepts and a notContainsBlanks control. Nothing in this package is meant to be refused: the formulas Rendlio will decline are ordinary formula text to Excel, and its externalLinks part carries a cached value rather than a live link. The four shapes Excel does refuse are kept out of it, in this fixture's excel-refused.xlsx, so this row's verdict is a statement about these eight and not about them.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/icon-sets-all/input.xlsx",
       "sha256": "4f52f3950b78177c54ae6285a2d7cb8e862fefd2004445e29411110281837ceb",
       "verdict": "opens",

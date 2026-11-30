@@ -1,0 +1,183 @@
+# CF/expression-budget
+
+**Exercises:** FS-04 §8's third cap — the (rule × cell) evaluation budget per sheet
+(`RENDLIO_MAX_CF_EVALUATIONS`, default 10,000,000) — from the side that *spends* it:
+
+> **An engine evaluation of a (rule, cell) pair is one of those pairs and costs one unit**, whether
+> the rule is an `expression` one (§5.11), a `cellIs` one with a computed operand (§5.1) or neither
+> … Preparing a rule's formula, preflighting it and resolving its `formula` cfvos are **per-rule**
+> work done before the walk and cost this cap nothing … **A rule refused at preflight never enters
+> the walk and spends nothing at all.**
+
+**Registered under:** `F-CF-expression`.
+
+**Expected outcome:** a hundred units for five `expression` rules over twenty cells; nothing at all
+for the rule this front refuses; **W2512** once against a lowered cap, naming the quantity, the cap
+and the variable; the run continuing past the breach.
+
+**Generated, not committed** — `gen.json` carries the numbers the fixture is.
+
+## Intent
+
+Six rules over twenty cells, in one `conditionalFormatting` block on `A1:A20`:
+
+```xml
+<sheetData>
+  <row r="1"><c r="A1"><v>1</v></c></row>
+  … 19 more, ascending …
+</sheetData>
+<conditionalFormatting sqref="A1:A20">
+  <cfRule type="colorScale" priority="1">
+    <colorScale><cfvo type="percentile" val="150"/><cfvo type="max"/>…</colorScale>
+  </cfRule>
+  <cfRule type="expression" priority="2"><formula>$A1&gt;0</formula></cfRule>
+  … priorities 3–6, thresholds 1–4 …
+</conditionalFormatting>
+```
+
+5 × 20 = **100** (rule × cell) pairs that an engine is asked about, and 20 more that it is not.
+
+**The metered quantity is a product, and 100 is the only number that says so.** 120 is what the
+sheet would cost if the refused rule spent; 20 is what a per-cell meter would report; 5 is what a
+per-rule one would. So the fixture needs more than one rule *and* more than one cell, and it needs
+the two counts to be different from each other — which is the whole reason it is five and twenty
+rather than, say, ten and ten.
+
+**One rule is refused before the walk, and it is at the top of the priority order.** `@priority="1"`
+means every one of the twenty cells meets it first, so a build that let it spend would cost twenty
+extra units rather than hiding behind the rules above it. Its `colorScale` states a `percentile`
+`cfvo` at `@val="150"`: FS-04 §4 defines `percentile(V, p)` as an index into the sorted values and
+states no range for `p`, and outside 0–100 the index addresses no element — so the rule is refused
+with **W2505** and counted `unsupported` against `F-CF-color-scale` (**FS-04 Open 24**).
+
+**Why a `colorScale` and not an `expression` rule.** FS-11 §3.3's per-rule preflight does not exist
+in this build. Every `expression` rule here is declined by the matcher answering `false` for the
+type — which happens *after* the meter has taken its unit — so today an `expression` rule is not the
+kind of refusal §8's last sentence is about. A malformed `cfvo` **is**: it is the one refusal
+today's code already routes through the flag the evaluation loop tests *before* metering. That flag
+is the mechanism §8's sentence describes, and it is what the layout child will put `expression`
+rules through. See *Expectation at this milestone*.
+
+**The five conditions are evaluable on purpose.** `$A1>0` … `$A1>4` state no function at all, so
+they breach nothing on FS-11 §3.3's list and sit nowhere near §3.2's three structural limits. A rule
+an arriving preflight would refuse would take itself out of the count and this fixture with it — the
+refusals are `CF/expression-refused`'s subject, and this one is about what an evaluation *costs*.
+Five different thresholds rather than five copies of one, so a build that collapsed identical rules
+would show up as a changed rule count rather than as a changed budget.
+
+## Ground truth
+
+**The cap is lowered to the fixture rather than the fixture raised to the cap.** The published cap
+is ten million; a workbook crossing it with `expression` rules is `CF/cap-evaluations`' half-megabyte
+of repetition again, and the claim here is about *which rules spend*, not about how many. FS-12 §5's
+precedence (CLI flag > environment variable > default) is applied by the host and the module is
+handed a resolved record, which is what lets the assertions state a number instead of a process
+environment.
+
+**Where the breach lands is arithmetic, not observation.** Each cell costs 5 — the refused rule
+spends nothing — so:
+
+| | |
+|---|---|
+| cells evaluated in full | 60 ÷ 5 = **12** |
+| the pair that crosses the cap | the **61st**, on the first `expression` rule of row 13 |
+| where the walk stops | that rule's index, so rows 14–20 cost nothing |
+| **units spent in total** | **61** = cap + 1 |
+
+**cap + 1, not cap + 2**, and the difference is the refused rule once more. When the budget trips,
+the skip point moves to the *breaching rule's* index — index 1 here, not 0 — so on the next cell the
+`colorScale` at index 0 is still reached, still refused, and still free, and the rule after it is
+already past the skip point. A sheet whose first rule spends pays one more unit there, which is
+exactly what `CF/cap-evaluations` measures (10,000,002 against a ten-million cap). Two fixtures, two
+numbers, one cause.
+
+**Nothing here crosses any other cap**, and nothing crosses this one at the published caps: 6 rules
+against 65,536, a 20-cell domain against 4,000,000, and 100 pairs against 10,000,000. That is why
+the metering claim is asserted under the *published* caps — where the counter after a full sweep is
+the product and nothing else — and the reporting claim under the lowered one.
+
+## Why generated
+
+Not size: this package is a few kilobytes. Two other reasons, and either would be enough.
+
+**It could not be an Excel-authored workbook.** The rule at `@priority="1"` exists to be refused, and
+desktop Excel repairs or declines a `percentile` `cfvo` stating `@val="150"` rather than writing
+one — so the construct the fixture turns on is one Excel will not author. A generated fixture has no
+committed bytes and therefore no `spec/excel-verdicts.json` row, which is the convention the three
+`CF/cap-*` fixtures and the `SEC/` scale fixtures already follow; there is nothing to probe and
+nothing to pin a verdict to.
+
+**And the fixture *is* its numbers.** Everything above is arithmetic over four of them — five rules,
+twenty rows, a hundred pairs, a cap of sixty — and none is legible inside a ZIP container.
+`gen.json` puts them in front of the reader, and
+`ExpressionBudgetFixtureTests.The_gen_json_describes_the_fixture_the_generator_writes` holds every
+field of it to the constant it names, so a retune cannot leave the declaration describing a workbook
+that no longer crosses anything.
+
+## Provenance
+
+Generated by `tests/Rendlio.Layout.Tests/CfExpressionBudgetFixture.cs`
+(`CfExpressionBudgetFixture.Workbook`) over `tests/Rendlio.Harness/ZipBuilder.cs`. No theme part,
+for the reason `spec/fixtures/README.md` §3 gives, and no `dxfs`: no rule here states a `@dxfId`,
+because the fixture is about which rules *run* and not about what they paint.
+
+**Deliberately not one of `CfCapFixtures`' three.** Those breach a *published* cap — that is what
+makes each of them a hostile file — and this one breaches nothing at the published caps. Folding it
+into that generator would put it inside
+`CapFixtureTests.Each_fixture_is_over_one_cap_and_under_the_other_two`, where it is false by
+construction.
+
+```bash
+dotnet test tests/Rendlio.Layout.Tests -f net10.0 --filter FullyQualifiedName~ExpressionBudgetFixtureTests
+```
+
+## Expectation at this milestone
+
+This programme (RE-1153) moves these expectations in **two** steps. Everything below is asserted
+**today** in `tests/Rendlio.Layout.Tests/ExpressionBudgetFixtureTests.cs`; nothing is skipped, and
+each guard names the phase that reddens it.
+
+**Now — before phase 3d.** The five `expression` rules spend, and they spend for a reason that will
+not survive: the matcher answers `false` for the type unconditionally, but it answers *after*
+`CfCaps.MayEvaluate` has already taken the unit. The numbers are right and the mechanism behind them
+is temporary.
+
+- Collection — six rules compiled, the refused rule's two `cfvo`s read, W2502 raised five times and
+  W2505 once — spends **0**. That is §8's "prepare … costs this cap nothing" and its "resolving its
+  `formula` cfvos" in the only form available here: **no `formula`-typed `cfvo` is resolved at this
+  milestone at all**, because nothing evaluates one — FS-04 §4 refuses it outright (W2501), which
+  makes it a *refused rule* rather than a resolved threshold. So that clause of §8 is pinned as far
+  as this build reaches and no further; the fixture that will close it is `CF/cfvo-formula`, which
+  `F-CF-cfvo-formula` is registered against.
+- A full sweep under the published caps spends exactly **100**.
+- The refused `colorScale` spends **0** of those, and is `unsupported` against `F-CF-color-scale`.
+- Under `RENDLIO_MAX_CF_EVALUATIONS` = 60: **W2512** once at `error`, reading
+  `CF limit exceeded (61 rule-by-cell evaluations on the sheet; limit is 60
+  (RENDLIO_MAX_CF_EVALUATIONS)); remaining rules skipped`.
+- Five `skipped` occurrences under `F-CF-expression` — one per rule the breach cuts — beside the
+  five `unsupported` ones those rules already earned (FS-04 **Open 29**: a rule cut mid-sheet keeps
+  both). `F-CF-color-scale` gains no `skipped` occurrence, because the skip point never reaches
+  index 0.
+- The run **continues**: every cell after the breach is answered, and costs nothing.
+- Verdict `unsupported-content` / exit **2** — from the six `unsupported` occurrences, *not* from the
+  cap. §8's own half is `warnings` / 1, because FS-09 §4 takes no severity and §8 asks for
+  `skipped`; that conflict is FS-04 **Open 29** and `docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md`.
+
+**At phase 3d — the layout child.** FS-11 §3.3's per-rule preflight arrives, and at that phase's
+merge point there is no native library and `spec/recalc-profile-v1.yaml`'s `formatting` scope is
+empty — so **every `expression` rule is refused at preflight**. A refused rule is skipped *before*
+the meter, so the counter goes to **0**, the lowered cap is never crossed and there is no W2512.
+`Each_expression_rule_spends_one_unit_per_cell` and `The_lowered_cap_is_crossed_and_reported_once`
+are what redden on it.
+
+That is a dip, not the destination — and it is the same phase that first makes
+`Only_a_rule_the_front_refuses_spends_nothing` true of an `expression` rule, which is the claim
+FS-04 §8's last sentence actually makes. At 3d the metering itself is provable only through an
+injected fake: one that spends a unit per evaluated pair through the same callback the real adapter
+uses, and nothing for a prepare or a refused rule.
+
+**At phase 3f — the programme acceptance.** The join of the adapter and the certified profile. The
+five conditions are evaluated for real, and the same two numbers come back — a hundred pairs, a cap
+crossed at the sixty-first — this time because an engine was asked a hundred questions. Both guards
+above go green again, and W2512 is then an end-to-end claim rather than a statement about a
+`MayEvaluate` call that preceded a `false`.

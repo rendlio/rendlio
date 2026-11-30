@@ -739,12 +739,13 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-11-27, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 214 workbooks under <c>spec/fixtures/</c>, 206 open as packages and <strong>sixteen</strong>
+    /// Of 216 workbooks under <c>spec/fixtures/</c>, 208 open as packages and <strong>sixteen</strong>
     /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The first two totals move
-    /// whenever a fixture is added — they last did on 2026-11-27 — and the third moved for the
-    /// first time on the same day, when the FS-03 §2.1 digit-width sweep promoted eight more Excel
-    /// saves into <c>spec/fixtures/LAY/mdw-probes/</c>; it is the one the paragraph below rests on,
-    /// and the paragraph survived the doubling unchanged. All sixteen carry an
+    /// whenever a fixture is added — they last did on 2026-11-28, when the FS-03 §2.1 digit-width
+    /// sweep added eight and RE-1180's <c>CF/expression-refused</c> added two more from one
+    /// directory — and the third moved for the first time on the same day, when that sweep promoted
+    /// its eight into <c>spec/fixtures/LAY/mdw-probes/</c>; it is the one the paragraph below rests
+    /// on, and the paragraph survived the doubling unchanged. All sixteen carry an
     /// <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a
     /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
     /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records the

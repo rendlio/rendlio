@@ -20,10 +20,12 @@ namespace Rendlio.Ooxml.Tests;
 /// FS-04 owns what these workbooks are <em>for</em>, and this project owns only how a package is put
 /// together. Same split, and the same reason, as <see cref="TextFixtures"/> and
 /// <c>tests/Rendlio.Text.Tests</c>.</para>
-/// <para><b>One workbook per directory, with one exception.</b> <see cref="CellIsCellRef"/> holds
+/// <para><b>One workbook per directory, with two exceptions.</b> <see cref="CellIsCellRef"/> holds
 /// two, because FS-12 §5's used-range cap forbids §5.1's two wraps sharing a sheet — see
-/// <see cref="CellIsRowWrapFile"/>. <see cref="Files"/> is what the regeneration walks; use it
-/// rather than assuming <c>input.xlsx</c>.</para>
+/// <see cref="CellIsRowWrapFile"/>; <see cref="ExpressionRefused"/> holds two because four of its
+/// twelve causes are shapes desktop Excel will not load, and the ledger's verdict is per workbook —
+/// see <see cref="ExpressionRefusedExcelRefusedFile"/>. <see cref="Files"/> is what the
+/// regeneration walks; use it rather than assuming <c>input.xlsx</c>.</para>
 /// <para><b>No theme part in any of them.</b> None references a theme colour or a scheme font, so a
 /// theme would be a part nothing reads — and a hand-written theme is the single most expensive
 /// mistake this tree has made (<c>spec/fixtures/README.md</c> §3). <see cref="DataBarClassicDefaults"/>
@@ -115,6 +117,15 @@ internal static partial class CfFixtures
 
     /// <summary>The sheet name <see cref="ExpressionDetect"/> declares.</summary>
     internal const string ExpressionDetectSheet = "Expr";
+
+    /// <summary>
+    /// FS-04 §5.11's Refusal paragraph — one <c>expression</c> rule per cause on FS-11 §3.3's
+    /// preflight list, each over its own row, beside the ordinary rule the list does not reach.
+    /// </summary>
+    internal const string ExpressionRefused = "CF/expression-refused";
+
+    /// <summary>The sheet name <see cref="ExpressionRefused"/>'s workbooks declare.</summary>
+    internal const string ExpressionRefusedSheet = "Refused";
 
     /// <summary>
     /// FS-04 §Scope — a <c>conditionalFormatting</c> block declaring <c>@pivot="1"</c>, whose rules
@@ -260,6 +271,7 @@ internal static partial class CfFixtures
         TextRules,
         DupUnique,
         ExpressionDetect,
+        ExpressionRefused,
         PivotDetect,
         CellIsOperators,
         CellIsCellRef,
@@ -281,8 +293,9 @@ internal static partial class CfFixtures
 
     /// <summary>
     /// Every workbook a fixture's directory holds, by file name — one entry for all but
-    /// <see cref="CellIsCellRef"/>, which needs two for the reason
-    /// <see cref="CellIsRowWrapFile"/> gives.
+    /// <see cref="CellIsCellRef"/> and <see cref="ExpressionRefused"/>, which need two for the
+    /// reasons <see cref="CellIsRowWrapFile"/> and <see cref="ExpressionRefusedExcelRefusedFile"/>
+    /// give.
     /// </summary>
     /// <param name="fixture">The <c>AREA/name</c> id of one of <see cref="All"/>.</param>
     /// <returns>The files, in the order they are written.</returns>
@@ -293,6 +306,11 @@ internal static partial class CfFixtures
         [
             ("input.xlsx", Build(fixture)),
             (CellIsRowWrapFile, BuildCellIsRowWrap()),
+        ],
+        ExpressionRefused =>
+        [
+            ("input.xlsx", Build(fixture)),
+            (ExpressionRefusedExcelRefusedFile, BuildExpressionRefused(ExpressionRefusedExcelRefusedCauses)),
         ],
         _ => [("input.xlsx", Build(fixture))],
     };
@@ -313,6 +331,7 @@ internal static partial class CfFixtures
         TextRules => BuildTextRules(),
         DupUnique => BuildDupUnique(),
         ExpressionDetect => BuildExpressionDetect(),
+        ExpressionRefused => BuildExpressionRefused(ExpressionRefusedOpenCauses),
         PivotDetect => BuildPivotDetect(),
         CellIsOperators => BuildCellIsOperators(),
         CellIsCellRef => BuildCellIsCellRef(),
@@ -999,6 +1018,468 @@ internal static partial class CfFixtures
         xml.Append("</worksheet>");
         return Package(ExpressionDetectSheet, xml.ToString(), MinimalStyles(FacetDxfs));
     }
+
+    // -------------------------------------------------------------------------------------------
+    // CF/expression-refused — FS-04 §5.11's Refusal paragraph, one rule per cause.
+    // -------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One rule of <see cref="ExpressionRefused"/>: a cause on FS-11 §3.3's preflight list, and the
+    /// <c>cfRule/formula</c> text that reaches it.
+    /// </summary>
+    /// <param name="Key">
+    /// The cause's short name. The fixture's README keys its table on it and
+    /// <c>ExpressionRefusedFixtureTests</c> keys its row-to-cause map on it, so a cause that moved
+    /// rows moves both.
+    /// </param>
+    /// <param name="Formula">
+    /// The formula's text, <em>unescaped</em>: every one of these carries a comparison operator and
+    /// one carries an <c>&amp;</c>, so the markup is written through <see cref="Escape"/> rather
+    /// than spelt with entities here, where a reader is checking the formula against FS-11's list.
+    /// </param>
+    /// <param name="ExcelOpens">
+    /// Whether desktop Excel loads a package stating this rule and nothing else unusual —
+    /// <b>observed</b>, one cause at a time, against the control package this generator produces
+    /// for an empty cause list. The four that are <see langword="false"/> are why the fixture is two
+    /// workbooks; <c>spec/fixtures/CF/expression-refused/README.md</c> §"Excel verdict" carries the
+    /// run and <see cref="ExpressionRefusedExcelRefusedFile"/> is where they live.
+    /// </param>
+    internal sealed record CfRefusalCause(string Key, string Formula, bool ExcelOpens);
+
+    /// <summary>
+    /// FS-11 §3.2's structural parser limits, restated as the three formulas that pass them. The
+    /// numbers are FS-11's own — length ≤ 8,192 characters, nesting depth ≤ 64, arguments per
+    /// function ≤ 255 — and each formula here is exactly one past the one it names.
+    /// </summary>
+    /// <remarks>
+    /// Written out rather than read from the document, because a generator that took its
+    /// parameters from the cap it is meant to breach could not falsify it; the
+    /// <em>assertion</em> side reads FS-11 and measures the committed formula against it
+    /// (<c>ExpressionRefusedFixtureTests</c>), which is where the two have to agree.
+    /// </remarks>
+    private const int StructuralLengthTerms = 4_094;
+
+    /// <summary>The nesting depth <see cref="NestedIfFormula"/> reaches — one past FS-11 §3.2's 64.</summary>
+    private const int StructuralNestingDepth = 65;
+
+    /// <summary>
+    /// The argument count <see cref="ManyArgumentFormula"/> gives <c>CHOOSE</c> — one past FS-11
+    /// §3.2's 255, counting the index argument the function takes first.
+    /// </summary>
+    private const int StructuralArgumentCount = 256;
+
+    /// <summary>The defined name <see cref="ExpressionRefused"/> references and no part defines.</summary>
+    internal const string UnresolvableName = "nosuchname";
+
+    /// <summary>
+    /// The three cause keys a workbook's <em>parts</em> follow: the two that need one of their own,
+    /// and the one that needs a second range of cells. Named rather than spelt at the four sites
+    /// that test for them, because a key typed twice is a workbook silently missing the part its
+    /// cause depends on.
+    /// </summary>
+    internal const string ExternalReferenceCause = "external-reference";
+
+    /// <summary><inheritdoc cref="ExternalReferenceCause" path="/summary"/></summary>
+    internal const string ArrayFormulaCause = "array-formula";
+
+    /// <summary><inheritdoc cref="ExternalReferenceCause" path="/summary"/></summary>
+    internal const string StructuredReferenceCause = "structured-reference";
+
+    /// <summary>The table <see cref="ExpressionRefused"/>'s structured reference names.</summary>
+    internal const string StructuredReferenceTable = "Table1";
+
+    /// <summary>That table's one column, and the header cell <c>D1</c> holds.</summary>
+    internal const string StructuredReferenceColumn = "Col";
+
+    /// <summary>
+    /// Every cause, in the row order the workbook states them: cause <c>n</c> is the rule at
+    /// priority <c>n</c> over the single cell <c>A{n}</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>One rule per cause and one row per rule, because FS-04 §5.11 raises W2502 once per
+    /// refused rule and FS-04 locates it at the rule's own ranges: rules sharing a
+    /// range would produce warnings a report reader could not tell apart, and the fixture's whole
+    /// subject is that <c>{reason}</c> names <em>that</em> rule's cause and no other.</para>
+    /// <para>The list is FS-11 §3.3's, in its order: the profile check (step 2's
+    /// <c>Used \ Profile</c>), then §3.4's excluded-by-design categories, then the five
+    /// unconditional violations, then §3.2's three structural caps. <c>BAHTTEXT</c> is the one
+    /// function here that is merely <em>outside</em> profile v1 rather than excluded from it by
+    /// definition — the distinction §3.4's opening sentence draws.</para>
+    /// </remarks>
+    internal static IReadOnlyList<CfRefusalCause> ExpressionRefusedCauses { get; } =
+    [
+        new("out-of-profile-function", "BAHTTEXT($A1)=\"x\"", ExcelOpens: true),
+        new("excluded-rng", "RAND()>0.5", ExcelOpens: true),
+        new("excluded-indirect", "INDIRECT(\"A\"&ROW())>0", ExcelOpens: true),
+        new("excluded-offset", "OFFSET($A$1,0,0)>0", ExcelOpens: true),
+        new(ExternalReferenceCause, "[1]Sheet1!$A$1>0", ExcelOpens: true),
+        new(ArrayFormulaCause, "SUM($A$1:$A$3*$B$1:$B$3)>0", ExcelOpens: true),
+        new(
+            StructuredReferenceCause,
+            StructuredReferenceTable + "[@" + StructuredReferenceColumn + "]>0",
+            ExcelOpens: false),
+        new("unresolvable-name", "$A1>" + UnresolvableName, ExcelOpens: true),
+        new("structural-length", LongFormula(), ExcelOpens: false),
+        new("structural-nesting", NestedIfFormula(), ExcelOpens: true),
+        new("structural-arguments", ManyArgumentFormula(), ExcelOpens: false),
+        new("parser-rejection", "$A1>>2", ExcelOpens: false),
+    ];
+
+    /// <summary>
+    /// The causes <see cref="ExpressionRefused"/>'s <c>input.xlsx</c> states — the ones desktop
+    /// Excel loads, so the ordinary half of the fixture sits in an ordinary workbook.
+    /// </summary>
+    internal static IReadOnlyList<CfRefusalCause> ExpressionRefusedOpenCauses { get; } =
+        [.. ExpressionRefusedCauses.Where(static cause => cause.ExcelOpens)];
+
+    /// <summary>
+    /// The causes <see cref="ExpressionRefusedExcelRefusedFile"/> states — the ones desktop Excel
+    /// will not load, kept out of <c>input.xlsx</c> so one deliberately-refused shape cannot take
+    /// the other eight down with it.
+    /// </summary>
+    internal static IReadOnlyList<CfRefusalCause> ExpressionRefusedExcelRefusedCauses { get; } =
+        [.. ExpressionRefusedCauses.Where(static cause => !cause.ExcelOpens)];
+
+    /// <summary>
+    /// The second workbook of <see cref="ExpressionRefused"/>: the four causes Excel refuses.
+    /// </summary>
+    /// <remarks>
+    /// Its own file for the reason <c>spec/fixtures/README.md</c> §1 gives — the ledger's question
+    /// is per workbook, so a package mixing a declared refusal with eight ordinary rules can only
+    /// be declared <c>refuses-by-design</c> as a whole, and the eight would then be riding on a
+    /// verdict that says nothing about them. Both workbooks carry the same parts, the same cells
+    /// and the same two lowest-priority rules; only the causes differ, and each cause keeps the
+    /// row and the priority it has in <see cref="ExpressionRefusedCauses"/>, so the fixture reads
+    /// as one table split across two files.
+    /// </remarks>
+    internal const string ExpressionRefusedExcelRefusedFile = "excel-refused.xlsx";
+
+    /// <summary>
+    /// The one <c>expression</c> rule of <see cref="ExpressionRefused"/> that states nothing on
+    /// FS-11 §3.3's list — the same condition <see cref="ExpressionDetect"/> states.
+    /// </summary>
+    internal const string ExpressionRefusedEvaluableFormula = "$A1>1";
+
+    /// <summary>
+    /// <see cref="ExpressionRefused"/>'s first priority after the causes: the evaluable
+    /// <c>expression</c> rule.
+    /// </summary>
+    internal static int ExpressionRefusedEvaluablePriority => ExpressionRefusedCauses.Count + 1;
+
+    /// <summary>
+    /// <see cref="ExpressionRefused"/>'s last priority: the <c>notContainsBlanks</c> control, which
+    /// is not an <c>expression</c> rule at all and so is applied at every milestone.
+    /// </summary>
+    internal static int ExpressionRefusedControlPriority => ExpressionRefusedCauses.Count + 2;
+
+    /// <summary>The <c>@sqref</c> the two lowest-priority rules cover — every row a cause sits on.</summary>
+    internal static string ExpressionRefusedColumn => string.Create(
+        CultureInfo.InvariantCulture,
+        $"A1:A{ExpressionRefusedCauses.Count}");
+
+    /// <summary>
+    /// <see cref="ExpressionRefused"/> — one <c>expression</c> rule per cause on FS-11 §3.3's
+    /// preflight list, each over its own row, under two rules that cover every one of those rows.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Two rules under the causes, because they answer two different questions.</b> The
+    /// <c>expression</c> rule at <see cref="ExpressionRefusedEvaluablePriority"/> is the one FS-04's
+    /// Fixtures table calls "a rule the formatting profile does accept": its condition states
+    /// nothing on §3.3's list, so it is what separates "this front refuses the rules §5.11 names"
+    /// from "this front refuses every expression rule". The <c>notContainsBlanks</c> at
+    /// <see cref="ExpressionRefusedControlPriority"/> is the control that is answerable <em>now</em>:
+    /// it is not an <c>expression</c> rule, no milestone refuses it, and its claim on every cell is
+    /// what makes "a refused rule does not take the sheet down" a fact rather than a hope. FS-11
+    /// §3.3 step 3 refuses a <em>workbook</em> whose closure holds one violation; §5.11 refuses a
+    /// <em>rule</em>, and these two rules are the contrast.</para>
+    /// <para><b>The table and the external link are parts, not formula text</b>, and each workbook
+    /// carries only the ones its own causes need. A structured reference naming no table, and an
+    /// external reference with no <c>externalLinks</c> part, would each reach a preflight as
+    /// something else — an unresolvable name, which row 8 already states — so the workbook holding
+    /// row 7 defines <c>Table1</c> over <c>D1:D4</c> and the one holding row 5 carries an
+    /// <c>externalLink</c> part. Both are detect-only parts to FS-01 §2.2 and each is reported: a
+    /// table as W1026 and <c>F-PARSE-tables</c> <b><c>unsupported</c></b>, an external link as
+    /// W1011 and two <c>skipped</c> occurrences. Only the first of those is an <c>unsupported</c>
+    /// occurrence, and keeping it out of <c>input.xlsx</c> is why the two parts are per workbook
+    /// rather than shared: FS-09 §4 reaches exit 2 on one such occurrence, so a table part beside
+    /// the eight ordinary causes would make "the refusals take the run to exit 2" true whatever the
+    /// CF front did with them.</para>
+    /// </remarks>
+    /// <param name="causes">The causes this workbook states, in priority order.</param>
+    /// <returns>The container bytes.</returns>
+    private static byte[] BuildExpressionRefused(IReadOnlyList<CfRefusalCause> causes)
+    {
+        bool table = States(causes, StructuredReferenceCause);
+        bool externalLink = States(causes, ExternalReferenceCause);
+        bool secondRange = States(causes, ArrayFormulaCause);
+        int rows = ExpressionRefusedCauses.Count;
+        string farColumn = table ? "D" : secondRange ? "B" : "A";
+
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<worksheet xmlns="{Main}" xmlns:r="{OfficeDocumentRelationships}">""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<dimension ref="A1:{farColumn}{rows}"/>""");
+        xml.Append("""<sheetViews><sheetView workbookViewId="0"/></sheetViews>""");
+        xml.Append("""<sheetFormatPr defaultRowHeight="15"/>""");
+
+        xml.Append("<sheetData>");
+        for (int row = 1; row <= rows; row++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{row}"><c r="A{row}"><v>{row}</v></c>""");
+
+            // B1:B3 is the array-shaped formula's second range; D1:D4 is the table the structured
+            // reference names, its header written inline so the package needs no sharedStrings part.
+            if (secondRange && row <= 3)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""<c r="B{row}"><v>{row}</v></c>""");
+            }
+
+            if (table && row == 1)
+            {
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<c r="D1" t="inlineStr"><is><t>{StructuredReferenceColumn}</t></is></c>""");
+            }
+            else if (table && row <= 4)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""<c r="D{row}"><v>{row - 1}</v></c>""");
+            }
+
+            xml.Append("</row>");
+        }
+
+        xml.Append("</sheetData>");
+
+        // One block per cause, each over the single cell whose row it sits on, so the report's
+        // locations are what tell two refusals apart.
+        foreach (CfRefusalCause cause in causes)
+        {
+            // Row and priority are the cause's position in the whole list, not its position in
+            // this workbook's subset: the fixture is one table of twelve causes that happens to be
+            // stored in two files, and a cause that changed rows when it moved file would make the
+            // README's table describe neither.
+            int priority = PriorityOf(cause);
+
+            xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="A{priority}">""");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<cfRule type="expression" dxfId="0" priority="{priority}"><formula>{Escape(cause.Formula)}</formula></cfRule>""");
+            xml.Append("</conditionalFormatting>");
+        }
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{ExpressionRefusedColumn}">""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<cfRule type="expression" dxfId="1" priority="{ExpressionRefusedEvaluablePriority}"><formula>{Escape(ExpressionRefusedEvaluableFormula)}</formula></cfRule>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{ExpressionRefusedColumn}">""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<cfRule type="notContainsBlanks" dxfId="2" priority="{ExpressionRefusedControlPriority}"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        // CT_Worksheet puts tableParts after conditionalFormatting.
+        if (table)
+        {
+            xml.Append("""<tableParts count="1"><tablePart r:id="rId1"/></tableParts>""");
+        }
+
+        xml.Append("</worksheet>");
+
+        List<(string PartName, string Type)> types =
+        [
+            ("/xl/workbook.xml", TestPackage.WorkbookType),
+            ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
+            ("/xl/styles.xml", StylesContentType),
+        ];
+
+        List<Rel> workbookRels =
+        [
+            Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
+            Rel.Office("rId2", "styles", "styles.xml"),
+        ];
+
+        List<(string Name, string Content)> parts = [];
+
+        if (table)
+        {
+            types.Add(("/xl/tables/table1.xml", TableContentType));
+            parts.Add(("xl/tables/table1.xml", StructuredReferenceTablePart()));
+            parts.Add((
+                "xl/worksheets/_rels/sheet1.xml.rels",
+                TestPackage.Rels(Rel.Office("rId1", "table", "../tables/table1.xml"))));
+        }
+
+        if (externalLink)
+        {
+            types.Add(("/xl/externalLinks/externalLink1.xml", ExternalLinkContentType));
+            workbookRels.Add(Rel.Office(ExternalLinkRelId, "externalLink", "externalLinks/externalLink1.xml"));
+            parts.Add(("xl/externalLinks/externalLink1.xml", ExternalLinkPart()));
+            parts.Add((
+                "xl/externalLinks/_rels/externalLink1.xml.rels",
+                TestPackage.Rels(new Rel(
+                    "rId1",
+                    RelationshipRegistry.OfficeDocumentPrefix + "externalLinkPath",
+                    ExternalLinkTarget,
+                    External: true))));
+        }
+
+        return TestPackage.Of(
+        [
+            ("[Content_Types].xml", TestPackage.ContentTypes([.. types])),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", ExpressionRefusedWorkbook(externalLink)),
+            ("xl/_rels/workbook.xml.rels", TestPackage.Rels([.. workbookRels])),
+            ("xl/worksheets/sheet1.xml", xml.ToString()),
+            .. parts,
+            ("xl/styles.xml", MinimalStyles(FacetDxfs)),
+        ]);
+    }
+
+    /// <summary>Whether a workbook's cause list states one particular cause.</summary>
+    /// <param name="causes">The causes the workbook states.</param>
+    /// <param name="key">One of <see cref="ExpressionRefusedCauses"/>' keys.</param>
+    /// <returns>Whether it is among them.</returns>
+    private static bool States(IReadOnlyList<CfRefusalCause> causes, string key) =>
+        causes.Any(cause => string.Equals(cause.Key, key, StringComparison.Ordinal));
+
+    /// <summary>The row a cause sits on, which is also its <c>@priority</c>: its 1-based position.</summary>
+    /// <param name="cause">One of <see cref="ExpressionRefusedCauses"/>.</param>
+    /// <returns>The 1-based position.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The cause is not one of them.</exception>
+    internal static int PriorityOf(CfRefusalCause cause)
+    {
+        int at = ExpressionRefusedCauses.ToList().IndexOf(cause);
+        ArgumentOutOfRangeException.ThrowIfNegative(at, nameof(cause));
+        return at + 1;
+    }
+
+    /// <summary>
+    /// <see cref="ExpressionRefused"/>'s workbook part: the one sheet, and — for the workbook that
+    /// states row 5 — the <c>externalReferences</c> entry that makes <c>[1]</c> a book rather than
+    /// a typo.
+    /// </summary>
+    /// <param name="externalLink">Whether this workbook carries the <c>externalLink</c> part.</param>
+    /// <returns>The part's text.</returns>
+    /// <remarks>
+    /// <c>CT_Workbook</c>'s sequence puts <c>externalReferences</c> after <c>sheets</c>, which a
+    /// desktop Excel schema check enforces and Rendlio's own read does not — stated here for the
+    /// reason <see cref="Styles"/> gives about <c>dxfs</c>.
+    /// </remarks>
+    private static string ExpressionRefusedWorkbook(bool externalLink)
+    {
+        string references = externalLink
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<externalReferences><externalReference r:id="{ExternalLinkRelId}"/></externalReferences>""")
+            : string.Empty;
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{ExpressionRefusedSheet}" sheetId="1" r:id="rId1"/></sheets>{references}</workbook>""");
+    }
+
+    /// <summary>The workbook <c>[1]</c> names — a relative path, never dereferenced by anything.</summary>
+    internal const string ExternalLinkTarget = "Source.xlsx";
+
+    /// <summary>
+    /// The relationship id the <c>externalLink</c> part takes, and the one
+    /// <c>externalReference/@r:id</c> states — the workbook's third, after the sheet and the styles.
+    /// </summary>
+    private const string ExternalLinkRelId = "rId3";
+
+    private const string TableContentType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml";
+
+    private const string ExternalLinkContentType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml";
+
+    /// <summary>
+    /// The table <c>Table1[@Col]</c> resolves through: one column over <c>D1:D4</c>, its header the
+    /// inline string <c>D1</c> holds.
+    /// </summary>
+    private static string StructuredReferenceTablePart() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><table xmlns="{Main}" id="1" name="{StructuredReferenceTable}" displayName="{StructuredReferenceTable}" ref="D1:D4" totalsRowShown="0"><autoFilter ref="D1:D4"/><tableColumns count="1"><tableColumn id="1" name="{StructuredReferenceColumn}"/></tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>""");
+
+    /// <summary>
+    /// The external book <c>[1]</c> indexes, with one cached value so the reference is one a reader
+    /// could satisfy from the package — which is what makes the refusal a decision rather than a
+    /// missing cache.
+    /// </summary>
+    private static string ExternalLinkPart() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><externalLink xmlns="{Main}"><externalBook xmlns:r="{OfficeDocumentRelationships}" r:id="rId1"><sheetNames><sheetName val="Sheet1"/></sheetNames><sheetDataSet><sheetData sheetId="0"><row r="1"><cell r="A1"><v>1</v></cell></row></sheetData></sheetDataSet></externalBook></externalLink>""");
+
+    /// <summary>
+    /// A condition one character past FS-11 §3.2's 8,192: <c>$A1</c>, then
+    /// <see cref="StructuralLengthTerms"/> additions of zero, then the comparison.
+    /// </summary>
+    /// <remarks>
+    /// <c>+0</c> rather than a wider term so the formula breaches <em>only</em> the length cap: the
+    /// nesting depth stays at zero and no function is called at all, which is what stops a reader
+    /// having to decide which of the three §3.2 limits this row is about.
+    /// </remarks>
+    private static string LongFormula()
+    {
+        var formula = new StringBuilder("$A1");
+        for (int term = 0; term < StructuralLengthTerms; term++)
+        {
+            formula.Append("+0");
+        }
+
+        return formula.Append(">0").ToString();
+    }
+
+    /// <summary>
+    /// <see cref="StructuralNestingDepth"/> nested <c>IF</c>s — one past FS-11 §3.2's 64 — over a
+    /// formula well inside the length cap, so this row too breaches exactly one limit.
+    /// </summary>
+    private static string NestedIfFormula()
+    {
+        var formula = new StringBuilder();
+        for (int depth = 0; depth < StructuralNestingDepth; depth++)
+        {
+            formula.Append("IF($A1>0,");
+        }
+
+        formula.Append("TRUE");
+        for (int depth = 0; depth < StructuralNestingDepth; depth++)
+        {
+            formula.Append(",FALSE)");
+        }
+
+        return formula.ToString();
+    }
+
+    /// <summary>
+    /// <c>CHOOSE</c> with <see cref="StructuralArgumentCount"/> arguments — one past FS-11 §3.2's
+    /// 255, counting the index the function takes first.
+    /// </summary>
+    private static string ManyArgumentFormula()
+    {
+        var formula = new StringBuilder("CHOOSE(1");
+        for (int argument = 1; argument < StructuralArgumentCount; argument++)
+        {
+            formula.Append(",1");
+        }
+
+        return formula.Append(")>0").ToString();
+    }
+
+    /// <summary>
+    /// XML element content for a formula this generator states unescaped, so the causes above read
+    /// as FS-11 §3.3 spells them rather than as entities.
+    /// </summary>
+    /// <param name="text">The formula.</param>
+    /// <returns>The escaped text.</returns>
+    private static string Escape(string text) => text
+        .Replace("&", "&amp;", StringComparison.Ordinal)
+        .Replace("<", "&lt;", StringComparison.Ordinal)
+        .Replace(">", "&gt;", StringComparison.Ordinal);
 
     /// <summary>
     /// <see cref="PivotDetect"/> — a <c>@pivot="1"</c> block whose two rules are skipped, beside an
