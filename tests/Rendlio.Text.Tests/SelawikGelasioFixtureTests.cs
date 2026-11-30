@@ -116,9 +116,10 @@ public sealed class ResolveSelawikGelasioFixtureTests
             "Style bold italic of 'Selawik' not available; used 'regular'.",
         ]);
 
-        // And FS-00 §7's entry for the one point in the engine where a synthetic-oblique renderer
-        // would have been asked to run. `approximated`, because the text IS drawn — with the wrong
-        // slant, which is the documented deviation FS-09 §3 defines that status by.
+        // And the `F-TXT-synthetic-style` entry FS-09 §3 owes, one per italic Segoe UI cell: FS-06
+        // §14.2 shears the upright Regular both of them were given — and §14.1 emboldens the
+        // bold-italic one as well — so the text IS drawn, with a synthesised slant rather than a
+        // designed italic. That is the documented deviation `approximated` names.
         run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated)
             .ShouldNotBeNull().Count.ShouldBe(2);
     }
