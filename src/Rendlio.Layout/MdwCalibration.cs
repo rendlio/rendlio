@@ -8,7 +8,7 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>This type is data.</b> Every row lives in <see cref="Rows"/> and nothing else in the module
 /// knows a family name or a pixel count, so growing the table under OPEN-1 was an edit to the nine
-/// literal arrays <see cref="BuildRows"/> expands and never a change to any code path. That is
+/// <c>Add</c> lines <see cref="BuildRows"/> expands and never a change to any code path. That is
 /// deliberate: OPEN-1's discovery task produced a list of measurements, and a list of measurements
 /// should land as a list.
 /// </para>
@@ -106,10 +106,10 @@ internal static class MdwCalibration
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Laid out one line per (family, slope) rather than one line per row so that it can be read
-    /// against §4 of the probe record, which prints the same nine families as the same nine pairs of
-    /// seven numbers. A 126-line collection initialiser could not be checked against anything by
-    /// eye, and by-eye is how a transcription error in a measured table is caught.
+    /// Laid out one line per family rather than one line per row so that it can be read against §4
+    /// of the probe record, which prints the same nine families as the same nine pairs of seven
+    /// numbers. A 126-line collection initialiser could not be checked against anything by eye, and
+    /// by-eye is how a transcription error in a measured table is caught.
     /// </para>
     /// <para>
     /// Two shapes in here are readings and not typos, and both look like copy-paste in a diff.
