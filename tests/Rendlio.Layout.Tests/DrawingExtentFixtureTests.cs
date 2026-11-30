@@ -133,6 +133,51 @@ public sealed class DrawingExtentFixtureTests
     }
 
     /// <summary>
+    /// The two frames that resolve to no image part are <em>shapes</em> — the construct
+    /// <c>F-LAY-shape</c> lists this directory for.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Nothing asserted this until RE-784 gave the construct an id. The test above reads the same
+    /// two frames and says only that their <c>ImagePartName</c> is null, which a connector, a group
+    /// shape or an anchor child the reader did not recognise would satisfy just as well, and
+    /// <see cref="DrawingFrame.Graphic"/> being <c>None</c> rules a chart and a diagram out rather
+    /// than ruling a shape in. So the id whose one fixture is this directory rested on a property
+    /// of the committed bytes that no test read.
+    /// </para>
+    /// <para>
+    /// Three sentences go false together if it drifts, and the registry gate sees none of them: the
+    /// entry's own <c>fixtures: [LAY/drawing-extent]</c>, FS-03 §14's "whose committed
+    /// <c>drawing1.xml</c> carries two <c>xdr:sp</c> beside its two <c>xdr:pic</c>", and the
+    /// directory README's copy of that sentence. <c>REG002</c> counts a listed directory and never
+    /// opens it — and this fixture's package is generated from <see cref="LayoutFixtures"/>, so a
+    /// frame declaration changed from <c>Shape</c> to <c>Picture</c> and regenerated would leave
+    /// the suite green with an id registered against a workbook that no longer carries it.
+    /// </para>
+    /// <para>
+    /// The whole sequence is asserted rather than the two shapes alone, because the claim is about
+    /// what this package is composed of — two pictures and two shapes, in the document order §14
+    /// reads them in — and a sequence cannot be satisfied by a frame that moved.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_shapes_F_LAY_shape_is_registered_against_are_in_the_committed_package()
+    {
+        IReadOnlyList<DrawingFrameKind> kinds =
+            [.. Parsed.Drawings.Select(static frame => frame.Kind)];
+
+        DrawingFrameKind[] expected =
+        [
+            DrawingFrameKind.Picture,
+            DrawingFrameKind.Shape,
+            DrawingFrameKind.Shape,
+            DrawingFrameKind.Picture,
+        ];
+
+        kinds.ShouldBe(expected);
+    }
+
+    /// <summary>
     /// §4.2(e) is what moves the rectangle, and not the sheet's grid or its two cells: the same
     /// sheet with its frames removed answers the control arm through the wired seam too.
     /// </summary>
