@@ -137,6 +137,8 @@ Sheet selection and order come from FS-10 (`--sheets`, `--active-sheet`; **defau
 
 Until M1S a chartsheet in the selection contributes **zero pages** and `sheets[].printed=false` — however it got into the selection, so a chartsheet named by `--sheets`, resolved by `--active-sheet` or reached by `--split-sheets` is this clause's case and not a new one, and the split mode writes no document for it because a sheet with no pages has no document to write. It raises no warning code of this module's — the table below has no row for a chartsheet — and **no feature occurrence of this module's either**: FS-01 §4.9 already records `F-LAY-chartsheet` `unsupported` (beside `W1024`, exit 2) for exactly the chartsheets that are in the print selection, and that occurrence is §4.3's honest flag for gate G1. A second one under the same id, status and location is never additive — it doubles the entry's `count` and names the sheet twice.
 
+**A hidden sheet has no `F-*` id of its own and needs none**, which RE-784 states here rather than leaving to be inferred: RE-663's first corpus intake found `@state="hidden"` in 7 of its 328 admitted workbooks and `veryHidden` in 1, and reported both as constructs no registry row names. What a hidden sheet prints is decided by this clause and by nothing after it — the word *visible* qualifies the default, an explicit selection overrides it, and from there the sheet paginates exactly as any other because no rule in §4, §5 or §6 reads `@state` a second time. So the construct moves a sheet's **membership** of the set, which `F-LAY-cli-sheet-export` already names (FS-10; fixture `LAY/hidden-sheet-selection`, whose workbook hides two of its four sheets and prints each when named), and not how any sheet renders. A sheet the default left out is not silent about it either: it carries `sheets[].printed=false`, which is this clause's own record.
+
 ## 5. Page setup
 
 All from `xl/worksheets/sheetN.xml` `pageSetup`, `pageMargins`, `printOptions`, `sheetPr/pageSetUpPr`. The `r:id` link to `printerSettings*.bin` is ignored (device-specific binary; everything print-semantic is in the XML).
@@ -442,6 +444,8 @@ Widths: 1 px = 0.75 pt, 2 px = 1.5 pt, 3 px = 2.25 pt. `double` = two 0.75 pt li
 
 That one exception is stated in full here rather than left to the implementation. Its input is `SheetDetections.Background`, which FS-01 §3's `picture` row sets from the element's presence alone — the relationship is never resolved, because nothing prints it. Per sheet that states the element, exactly **one** `W3015` (info) and **one** `F-LAY-background` occurrence at status **`skipped`**. `skipped` and not `unsupported`: FS-09 §3 defines it as "present but intentionally outside conversion semantics (not a fidelity gap)", and Excel does not print a background either — so the page Rendlio Sheets draws *is* the page Excel draws, and nothing is lost. `unsupported` would claim a gap that does not exist and would cost the run exit 2 (FS-10 §4) for a construct that changes no pixel. A sheet that states no `picture` produces neither entry, which is the rest of §10's rule and is asserted as hard as the exception.
 
+**No artefact in §10's list carries an `F-*` id, and RE-784 made that explicit.** RE-663's first corpus intake found `sheetView/pane` — frozen and split panes — in 20 of its 328 admitted workbooks and `sheetPr/@tabColor` in 12, and reported each as a construct no registry row names. Both stay unnamed, for the reason the first paragraph already gives rather than for a new one: an id exists to carry a deviation, FS-00 §7 makes the report a list of deviations, and a construct with zero print semantics produces none — a row for either could only ever be reported at `rendered`, the one status FS-09 §3 reserves for content the engine did honour, so the row would say nothing a reader could act on and would put a second sentence about a no-op in every report. The background image stays §10's one exception, at `skipped`, for the reason stated above. FS-01 §4.9 carries the same table for the constructs that fall on the parse side of the split.
+
 ## 11. Headers & footers
 
 ### 11.1 Content model and parsing
@@ -651,6 +655,25 @@ This module owns the anchor → page-rectangle math consumed by images (FS-01 §
 
 **Corners are ordered before the rectangle is used.** An `xdr:to` above or left of its `xdr:from`, or an `xdr:ext` written negative, yields the bounding box of the two corners rather than a rectangle of negative extent — which is what "the rect is their bounding box" already says for the two-cell case, applied to all three. A rectangle with no area on either axis intersects nothing (OPEN-49), and one hanging past the grid is clamped to it, as §4.1 clamps a stated range — to the outermost column and row that have any *extent*, which on a sheet whose grid reaches its own far edge is `XFD`/1 048 576 and on one whose trailing columns are hidden is the last column that is not (**OPEN-52**, which also states what a frame anchored on an axis with no extent at all covers: nothing).
 
+**The six ids this section owns for what a drawing frame holds (RE-784).** Until RE-784 the registry named rasters, metafiles and embedded objects — `F-IMG-picture`, `F-IMG-transcode`, `F-IMG-metafile`, `F-PARSE-embedded-objects` — and named DrawingML geometry not at all, so 21 of RE-663's 328 admitted workbooks carried printable shapes nothing in the registry could report. Six rows close that, one per construct an anchor's child can be, all at milestone **M1S**, which is this section's own:
+
+| id | the anchored child it names |
+|---|---|
+| `F-LAY-shape` | `xdr:sp` — an autoshape, preset or custom geometry |
+| `F-LAY-textbox` | `xdr:sp` whose `cNvSpPr/@txBox` is set, and the `xdr:txBody` in it. The model does not split the two today — `DrawingFrameKind.Shape` is documented as "a DrawingML shape **or** text box" — so which of these two ids an `xdr:sp` earns is a distinction the reader has still to grow |
+| `F-LAY-connector` | `xdr:cxnSp` |
+| `F-LAY-group-shape` | `xdr:grpSp`, and the child transform its members are placed through |
+| `F-LAY-smartart` | `xdr:graphicFrame` whose `a:graphicData/@uri` is the diagram one |
+| `F-LAY-form-control` | a form control's shape — button, checkbox, list box — wherever the producer wrote it |
+
+**Why `LAY`, and why this module — both decisions rather than defaults.** The area is `LAY` and not a new `DRW` one, so neither FS-00 §7's area list nor `schemas/compat-report.v1.schema.json`'s id pattern moves for six rows. The owning module is this one because a frame's answer at every milestone before it paints is a *rectangle*, which is what this section computes, while FS-01 §2.1 owns a picture's presence because it is the section that opens the part — the split `Rendlio.Model.DrawingFrameKind` already documents, "the images front owns `Picture`, and the shape front owns the rest".
+
+The two rows that could have gone the other way are `F-LAY-smartart` and `F-LAY-form-control`, and they are here because **FS-01 has already said so**: a SmartArt diagram is reached through five further parts and a form control through a `ctrlProps` one, and FS-01 §2.4's hand-off table assigns every one of those six parts to the "drawing layer" by name. So this is FS-01's own routing rather than a second reading of it — a frame arrives as an anchored child with a rectangle whatever is behind it, and what it *prints* is the frame while the parts behind it are the content that fills it. `F-PARSE-embedded-objects` keeps OLE and ActiveX and is not widened onto controls: that row is about an embedded object's cached image, `F-LAY-form-control` is about the shape a native form control is drawn as, and the two name different things.
+
+**What the six do not cover, stated so the next row is not minted by surprise.** They name three of `DrawingFrameKind`'s content kinds — `Shape` (as two ids), `Connector`, `GroupShape` — and one arm of a fourth, `GraphicFrame` where `GraphicFrameContent` is `SmartArt`; `Chart` is FS-05's. The remainder has no `F-LAY-*` row and does not get one here: an `xdr:graphicFrame` whose `@uri` is neither, which is a table (`F-PARSE-tables`), an OLE object (`F-PARSE-embedded-objects`) or a `@uri` nothing names; `xdr:contentPart`, an ISF/ink part, which nothing names at all; and `Unknown`, an anchor with a content child this reader does not recognise or with none, which occupies a rectangle and is not a construct. RE-663's intake met none of the three, so each is a gap with no measurement behind it — **RE-1228** is the front that decides them with FS-19.
+
+**What the six report today is nothing, which is the state RE-784 left on purpose.** Layer 7 is empty, so no op the engine emits names a frame and this section records no occurrence for one; minting the ids is the registry act a report entry needs first, and the entry itself is **RE-1157**'s. Their fixtures are the same shape of debt held in the open: `F-LAY-shape` lists `LAY/drawing-extent`, whose committed `drawing1.xml` carries two `xdr:sp` beside its two `xdr:pic`, and the other five list none, so `gen-features validate --gate G1` reports them as REG002 — that gate's fixture-writing backlog by design (`docs/FEATURE-REGISTRY-TOOLING.md` §6.1) and not a second gap. **RE-1228** authors them with FS-19 and retags all six off M1S onto the milestone that front commits to, and the rows move to its table with it.
+
 **An anchor that does not state the elements its own kind is defined by yields no rectangle** — a `oneCellAnchor` with no `xdr:ext`, a `twoCellAnchor` missing a corner, an `absoluteAnchor` without both. This section states the maths over elements that are present and defines nothing for one that is not; substituting a zero would place the frame at the sheet origin, which is a position the file never gave it.
 
 ## Feature registry entries
@@ -701,6 +724,12 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | F-LAY-comments-print | Printed cell comments (`cellComments` ≠ none) | M6 |
 | F-LAY-background | Sheet background image (detected, never printed) | M1 |
 | F-LAY-chartsheet | Chartsheet single-page print | M1S |
+| F-LAY-shape | DrawingML autoshape (`xdr:sp`) drawn in its anchor rectangle | M1S |
+| F-LAY-textbox | DrawingML text box (`xdr:sp` with `txBox`) and its text body | M1S |
+| F-LAY-connector | DrawingML connector (`xdr:cxnSp`) drawn in its anchor rectangle | M1S |
+| F-LAY-group-shape | DrawingML group shape (`xdr:grpSp`) and its child transform | M1S |
+| F-LAY-smartart | SmartArt diagram frame (`xdr:graphicFrame` over diagram `graphicData`) | M1S |
+| F-LAY-form-control | Form-control shapes in a worksheet drawing (button, checkbox, list box) | M1S |
 
 ## Warning codes
 

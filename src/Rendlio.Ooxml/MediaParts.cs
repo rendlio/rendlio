@@ -192,10 +192,12 @@ public static class MediaParts
                 case MediaFormat.PassThrough:
                 default:
                     // §2.1's pass-through half. Nothing draws a picture at this milestone either,
-                    // so a JPEG or a PNG is absent from the output as surely as a BMP is — but the
-                    // registry has no id for "an anchored picture is present" and both IMG rows are
-                    // about a codec this payload does not need. Minting one is FS-01's own call,
-                    // not this stage's, and §2.1's new paragraph names it as the remaining gap.
+                    // so a JPEG or a PNG is absent from the output as surely as a BMP is. The id
+                    // for "an anchored picture is present" now exists — Features.F_IMG_Picture,
+                    // minted by RE-784 as FS-01 OPEN-38 (b)'s registry half — and this stage is
+                    // still deliberately silent: §2.1's M1 table reads `none` / `none` for a
+                    // pass-through payload, and the occurrence that changes it lands with the
+                    // fixture OPEN-38 (b) asks for, together, in RE-1157.
                     break;
             }
         }
