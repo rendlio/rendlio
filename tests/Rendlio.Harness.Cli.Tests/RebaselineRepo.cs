@@ -18,8 +18,10 @@ namespace Rendlio.Harness.Cli.Tests;
 /// whole vocabulary these rows need, and it borrows every derivation those fixtures' READMEs already
 /// make.</para>
 /// <para><strong>The attestation it writes is true of this directory and of nothing else.</strong>
-/// A run over a real corpus tree is refused — since RE-1144 at the oracle pin rather than at the
-/// signature, because RUBRIC §12 is signed and no rig is registered. The <c>signed</c> parameter
+/// RUBRIC §12 was signed on 2026-11-27 (RE-1144), so a run over a real corpus tree is no longer
+/// refused at the signature — and this verb has no gate behind it, because it compares two exported
+/// oracle trees and renders nothing, so it never refuses at the oracle pin or at FS-13 §2.5's
+/// font-profile lock the way <c>score</c> does. What it needs is two of those trees. The <c>signed</c> parameter
 /// below is what keeps the signature arm reachable at all.</para>
 /// </remarks>
 internal sealed class RebaselineRepo : IDisposable

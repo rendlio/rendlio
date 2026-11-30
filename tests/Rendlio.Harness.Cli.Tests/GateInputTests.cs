@@ -13,9 +13,10 @@ namespace Rendlio.Harness.Cli.Tests;
 /// will read at 02:30, which are these. Each of the three is loaded through the exact call the verb
 /// makes, from the real repo root.</para>
 /// <para><strong>Empty is the honest state and is asserted as such.</strong> No corpus file has ever
-/// been scored — until RE-1144 because RUBRIC §12 was unsigned, and since it was signed because no
-/// oracle rig is registered, so <c>harness score</c> still refuses every corpus file one gate later
-/// (FS-13 §2.1). Either way a baseline row or a waiver here today would be a record of a measurement
+/// been scored — until RE-1144 because RUBRIC §12 was unsigned, then because no oracle build was
+/// pinned, and since both were cleared on 2026-11-27 because the <c>ms-fonts</c> font profile is
+/// unregistered, so <c>harness score</c> still refuses every corpus file two gates later
+/// (FS-13 §2.5). Either way a baseline row or a waiver here today would be a record of a measurement
 /// nobody took. The rows below say that out loud, so the first real population arrives as a
 /// deliberate diff rather than as a file quietly filling up.</para>
 /// </remarks>
@@ -32,9 +33,10 @@ public sealed class GateInputTests
         BandBaselineDocument document = loaded.Document.ShouldNotBeNull();
         document.SchemaVersion.ShouldBe(BandBaseline.SupportedVersion);
         document.Entries.ShouldBeEmpty(
-            "no corpus file has been scored: no oracle rig is registered, so `harness score` "
-                + "refuses every one of them and there is no band to record. The first population "
-                + "is the first clean run after the rig exists (FS-13 §2.1, §4.2).");
+            "no corpus file has been scored: the `ms-fonts` font profile is unregistered, so "
+                + "`harness score` refuses every one of them and there is no band to record. The "
+                + "first population is the first clean run after that lock is recorded "
+                + "(FS-13 §2.5, §4.2).");
     }
 
     [Fact]

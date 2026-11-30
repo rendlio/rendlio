@@ -162,9 +162,20 @@ All ten verbs of FS-13 §7 parse, route and are implemented.
 | `harness export-benchmarks` | implemented — and refuses a run tree while RUBRIC §12 is unsigned, and today an empty one for a reason of its own (§12 below) |
 
 Six of the ten answer a refusal today and that is not the same as being unimplemented: they
-parse, route and carry their FS section out to the end, and what stops them is a rule rather than a
-gap — RUBRIC §12's blank signatures for `rebaseline`, `score`, `pagecount`, both modes of `run` and
-`export-benchmarks`, FS-13 `OPEN-6`'s undecided competitor list for `competitors`.
+parse, route and carry their FS section out to the end, and what stops them is a rule or a missing
+precondition rather than a gap. RUBRIC §12's blank signatures were that rule for five of them until
+2026-11-27. §12 is signed now (RE-1144) and FS-13 §2.3's oracle build is pinned (RE-1143), so what
+stops `score`, `pagecount` and both modes of `run` is the gate behind both — FS-13 §2.5's
+font-profile lock, `ms-fonts` being unregistered and its lock recording no font. `rebaseline` has no
+gate behind the signature at all: it compares two exported oracle trees and renders nothing, so what
+it needs is two of them under `oracle/`. `export-benchmarks` refuses an empty run tree for a reason
+of its own (§12 below), and `competitors` stops on FS-13 `OPEN-6`'s undecided competitor list.
+
+The rows above state the signature rule **conditionally**, which is why they did not go false on
+2026-11-27 and are left as they are. They deliberately carry no "and today at …" suffix: which gate
+answers is now different for `score` and for `rebaseline`, so one suffix could not be true of all
+four rows, and four separate ones would go stale the day the `ms-fonts` lock is recorded. The
+paragraph above is where that reading is kept, in one place.
 
 **Why a verb routed before it was implemented.** The grammar is the contract a workflow and an
 operator's muscle memory are written against, and FS-13 §7 settled it ahead of the implementations
@@ -591,8 +602,9 @@ list has no directory for one, and a cache root invented here would be a path no
 
 **The rubric-signature gate is the first thing that can stop the run.** No fidelity result over a
 corpus file may be produced or circulated while RUBRIC §12 is unsigned. §12 was signed on 2026-11-27
-(RE-1144), so it is no longer the gate that stops a run here — the unpinned oracle build behind it
-is — but it is still the first one checked, and that ordering is the point rather than an accident.
+(RE-1144), so it is no longer the gate that stops a run here — FS-13 §2.5's font-profile lock is,
+with §2.3's oracle pin between them and cleared on the same date (RE-1143) — but it is still the
+first one checked, and that ordering is the point rather than an accident.
 So the verb checks `rubric.signedDate` and
 `rubric.version` in `spec/harness-config.yaml` against the version `docs/RUBRIC.md`'s header states
 **before** it looks at the oracle pin, before it verifies a font profile, and before it renders
@@ -813,11 +825,14 @@ verb consumes it. What this file adds is arithmetic, and there is not one thresh
 
 **Its refusals are `score`'s, plus one of its own.** The rubric-signature gate runs before the corpus
 root is resolved, before the registry is read and before a document is opened — an aggregate is the
-public scoreboard's own input, so producing one is exactly what RUBRIC §12's blank signatures forbid,
-and a refusal issued after the file had been written would be a refusal to *publish*. So the verb's
-whole answer **to a run tree that holds a score** is that refusal, which is what
+public scoreboard's own input, so producing one while RUBRIC §12 is unsigned is exactly what §12
+forbids, and a refusal issued after the file had been written would be a refusal to *publish*. So
+while the rubric is unsigned the verb's whole answer **to a run tree that holds a score** is that
+refusal, which is what
 `ExportBenchmarksVerbTests.The_verb_refuses_a_run_tree_while_the_rubric_is_unsigned` asserts — over a
-synthetic tree with one score in it, because that is the arrangement the sentence is about.
+synthetic tree with one score in it, because that is the arrangement the sentence is about. §12 was
+signed on 2026-11-27 (RE-1144), so that arm is reachable only on a repository built to have it; the
+gate is unchanged and re-arms the moment `rubric.signedDate` is null again.
 
 **What you will actually see typing it here is the other exit 2.** The one thing ahead of the gate is
 the tree walk, and it has to be: the gate's own question is which documents the run would read, and
@@ -937,9 +952,9 @@ carries a threshold.
 ### The baseline, and how it gets its first row
 
 `spec/corpus-baseline.json` is committed empty, and that is the honest state rather than a stub: no
-corpus file has ever been scored, because no oracle rig is registered — and before 2026-11-27,
-because RUBRIC §12 was unsigned as well. The first population is the first clean run after a rig
-exists — every file comes back `Introduced`,
+corpus file has ever been scored, because the `ms-fonts` font profile is unregistered (FS-13 §2.5) —
+and before 2026-11-27, because RUBRIC §12 was unsigned and no oracle build was pinned. The first
+population is the first clean run after that lock is recorded — every file comes back `Introduced`,
 every band is recorded, and no row is a regression. Rows are one per `(fileId, profile)`, ordinal, so
 the auto-update diff a reviewer reads shows the bands that moved and not a reshuffle.
 
@@ -1061,9 +1076,11 @@ report the render wrote (FS-09 §2, `schemaVersion` 1.1). They are paired by she
 ordinal is Excel's `Worksheets` position and FS-09's `index` is the workbook's, and the two differ
 the moment a workbook has a chart sheet. A hidden oracle sheet is excluded rather than compared.
 
-**What it refuses.** RUBRIC §12's blank signatures, before the oracle pin and before any render —
-the gate §10 describes, for the same reason: a `C-SHEET-PAGE-COUNT` is a RUBRIC §3.1 CRITICAL about a
-corpus file. A v1 sidecar (no `sheetPages`) is an `HRN005` and the file is not counted: this verb's
+**What it refuses.** An unsigned RUBRIC §12, before the oracle pin and before any render — the gate
+§10 describes, for the same reason: a `C-SHEET-PAGE-COUNT` is a RUBRIC §3.1 CRITICAL about a corpus
+file. §12 has been signed since 2026-11-27 (RE-1144), so what this verb answers a corpus today is
+the refusal two gates further on, FS-13 §2.5's font-profile lock — `--profile` defaults to
+`ms-fonts` here, which is unregistered. A v1 sidecar (no `sheetPages`) is an `HRN005` and the file is not counted: this verb's
 whole output is the per-sheet comparison, and a file with nothing on the oracle side would otherwise
 print as a file whose sheets all agreed. Exit codes are FS-13 §4.2's — 0 when every compared sheet
 agreed, 1 when one did not or an error-severity diagnostic was recorded, 2 for the refusals that

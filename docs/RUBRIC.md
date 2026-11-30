@@ -50,11 +50,13 @@ severity and the band it produces; what the second code adds is which sheet the 
 FS-13 §3 step 3 can now measure because the oracle sidecar carries a per-sheet reading. §12's amendment
 rule binds this document's thresholds and it does not move one: the same files, at the same counts,
 receive the same severities and the same bands before and after. The version therefore stays at
-**1.0.0**, which is also what the three blank signature rows in §12 require of a change made today —
-there is no signature to invalidate and none to re-collect, and bumping the number would put
-`spec/harness-config.yaml`'s `rubric.version` attestation out of step with a document nobody has
+**1.0.0**, which is also what §12's then-blank signature rows required of a change made that day —
+there was no signature to invalidate and none to re-collect, and bumping the number would have put
+`spec/harness-config.yaml`'s `rubric.version` attestation out of step with a document nobody had
 signed either version of. **A change that moved a threshold, a band boundary, or a severity would not
-be eligible for this note**, and neither is any edit made after §12 is filled in.
+be eligible for this note**, and neither is any edit made after §12 is filled in — which it now is,
+later the same day, and the signature §12 records is a signature of this document with this note in
+it.
 
 ### 3.2 MAJOR — any one of:
 
@@ -149,14 +151,22 @@ By signing, each signatory accepts this rubric, version 1.0.0, as the sole accep
 
 | Role | Name | Signature | Date |
 |---|---|---|---|
-| Steering member 1 | Dimitrie Vatra (operator, sole steering member) | signed by delegation | 2026-11-27 |
+| Steering member 1 | Dimitrie Vatra (operator, sole steering member) | signed by delegation, operator instruction of 2026-11-27 (tracker RE-1144) | 2026-11-27 |
 | Steering member 2 | n/a — single-member steering | n/a — single-member steering | n/a — single-member steering |
 | Steering member 3 | n/a — single-member steering | n/a — single-member steering | n/a — single-member steering |
 
 The three rows are the form this section was written in, and the steering group turned out to have
-one member: Dimitrie Vatra. Rows 2 and 3 are recorded `n/a` rather than deleted, because the shape of
+one member: Dimitrie Vatra. Rows 2 and 3 are recorded `n/a` rather than deleted,
+because the shape of
 the table is what a later reader compares a re-signature against. The signature is by delegation and
 the delegating instruction is on record under the tracker reference in row 1.
+
+**What was signed.** This document as it stands at the commit that filled in the table above,
+version 1.0.0 — which includes the editorial note of 2026-11-27 under §3 (RE-1145: C1 gained a second
+finding code, no threshold moved, no version bump) and the **Profile binding** paragraph below. Both
+are part of the signed text rather than amendments to it: both were written while this section was
+still blank, and the preamble's amendment rule binds a *signed* rubric. From this signature onward
+that rule is live — no edit to v1.0.0 without a version bump and a re-signature, editorial or not.
 
 **Profile binding.** Scores are produced and published **per font profile** — `ms-fonts` and
 `ofl-only`, the two FS-13 §2.5 defines — and never as one blended number over both. That much §7

@@ -247,7 +247,8 @@ internal sealed record DiffPipelineRequest(
 /// fixes.</para>
 /// <para><strong>Nothing here scores a corpus.</strong> No fidelity result may be produced or
 /// circulated before RUBRIC §12 is signed (M1-WORK-PLAN §1.2) — it was, on 2026-11-27 — and none
-/// has been, because no oracle rig is registered. This type measures either way; the verb that
+/// has been, because FS-13 §2.5's font-profile lock refuses a corpus run two gates further on.
+/// This type measures either way; the verb that
 /// emits and publishes a score is the one that checks <c>spec/harness-config.yaml</c>'s
 /// <c>rubric.signedDate</c>. The only inputs this type sees are fixtures and unit-fixture
 /// workbooks.</para>

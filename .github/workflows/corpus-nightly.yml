@@ -201,10 +201,14 @@ jobs:
       # a regression would fail the job here and none of §4.2 rule 3's consequences would run, which
       # is the one failure mode the whole section is written to prevent.
       #
-      # Exit 2 is the answer today and is the intended one: RUBRIC §12 carries three blank signature
-      # rows, so the rubric-signature gate refuses every corpus file before anything is rendered and
-      # the verb says so in one line. The steps below all read the verb's own documents, and on a
-      # refusal it writes none — so a blocked run touches neither the baseline nor the marker.
+      # Exit 2 is the answer today and is the intended one. Which gate gives it has moved twice and
+      # the ordering has not: the rubric-signature gate answered until RUBRIC §12 was signed on
+      # 2026-11-27 (RE-1144), the oracle pin until the rig was commissioned the same day (RE-1143),
+      # and what refuses now is the gate behind both — FS-13 §2.5's font-profile lock, with
+      # `ms-fonts` unregistered (FNT003, its lock records no font). All three refuse every corpus
+      # file before anything is rendered and the verb says so in one line. The steps below all read
+      # the verb's own documents, and on a refusal it writes none — so a blocked run touches neither
+      # the baseline nor the marker.
       - name: Score corpus against RUBRIC bands
         id: gate
         continue-on-error: true
@@ -232,8 +236,9 @@ jobs:
             if [ -f runs/nightly/summary.md ]; then
               cat runs/nightly/summary.md
             else
-              echo '_The gate wrote no summary: it judged nothing. Its own line above says why —'
-              echo 'while RUBRIC §12 is unsigned that is the rubric-signature refusal, FS-13 §3.1._'
+              echo '_The gate wrote no summary: it judged nothing. Its own line above says why: one'
+              echo 'of the gates FS-13 puts ahead of a corpus run refused it, and that line names'
+              echo 'which. Deliberately not named here — it has moved twice already._'
             fi
             echo
             echo "Coverage step (FS-13 §1.7, informational — OPEN-18): ${{ steps.coverage.outcome }}"

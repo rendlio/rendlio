@@ -11,7 +11,7 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <remarks>
 /// <para><strong>Nothing built here scores a corpus file.</strong> The attestation this writes is
 /// true of its own directory and of nothing else. What it buys is the only view of the scoring path
-/// that exists on a repository with no oracle rig — a two-PDF pair copied out of
+/// that exists on a repository where no corpus file may be scored — a two-PDF pair copied out of
 /// <c>spec/fixtures/HARNESS/</c>, an oracle record over it, and a font profile of one fabricated
 /// file. No corpus workbook, no Excel oracle, no artefact that outlives the test.</para>
 /// <para><strong>Why it still writes its own <c>signedDate</c>.</strong> RUBRIC §12 was signed on
