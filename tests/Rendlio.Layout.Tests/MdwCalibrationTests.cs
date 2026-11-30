@@ -503,6 +503,50 @@ public sealed class MdwCalibrationTests
             + string.Join(Environment.NewLine, stale));
     }
 
+    [Fact]
+    public void No_prose_file_still_says_W5001_names_column_widths_as_drifting()
+    {
+        // The third sentence-class this table falsified at a distance, and the only one of the
+        // three without a guard — which is why a sweep that went looking for it still left a
+        // copy standing in a normative FS. W5001 stopped promising drifted column widths on
+        // 2026-11-28: for a family §2.1's table holds, the grid is Excel's own reading and the
+        // substitute's advances do not reach it.
+        //
+        // Every wording below sits on a line this branch does not otherwise touch, so each one
+        // is reachable again by a replay taking the side of a conflict that predates the
+        // change — which is exactly how the FS-06 copy outlived two sweeps.
+        //
+        // Literal wordings rather than a pattern, for the reason OpenOneUnanswered gives: a
+        // true sentence about drift has no bounded phrasing, and a regex loose enough to reach
+        // every paraphrase would report a green meaning less than this one does.
+        Section(Fs06, "| W5001 |", "| W5002 |")
+            .Contains("column widths follow Excel's own metrics", StringComparison.Ordinal)
+            .ShouldBeTrue(
+                "the premise of the sweep below: FS-06 §7's own template is what makes these "
+                + "wordings false. If W5001 ever goes back to promising drift, they become "
+                + "true again and this test is what to delete.");
+
+        List<string> stale = [];
+
+        foreach (string path in ProseFiles())
+        {
+            string flattened = System.IO.File.ReadAllText(path)
+                .Replace('\r', ' ')
+                .Replace('\n', ' ');
+
+            stale.AddRange(W5001NamesDriftingWidths
+                .Where(claim => flattened.Contains(claim, StringComparison.Ordinal))
+                .Select(claim => $"{RepoPaths.Relative(path)}: {claim}"));
+        }
+
+        stale.ShouldBeEmpty(
+            "W5001 names drifting glyph shapes and line breaks, and says column widths follow "
+            + "Excel's own metrics where FS-03 §2.1's table has measured them. Every line "
+            + "below still describes it as the warning that promised drifting column widths."
+            + Environment.NewLine
+            + string.Join(Environment.NewLine, stale));
+    }
+
     /// <summary>
     /// The wordings that called FS-03 OPEN-1 unanswered, one per sentence the tree carried. Both
     /// are <c>spec/fixtures/LAY/col-width-mdw/README.md</c>'s, the fixture whose whole subject is
@@ -513,6 +557,22 @@ public sealed class MdwCalibrationTests
     [
         "FS-03 OPEN-1 is open",
         "What the rig has to collect to close that",
+    ];
+
+    /// <summary>
+    /// The wordings that described W5001 as the warning promising drifted column widths — one
+    /// per sentence the tree carried before the message changed on 2026-11-28. Four are from
+    /// the sweep that changed it (FS-06 §3 and §3.1, <c>TXT/resolve-aptos</c>'s README and
+    /// <c>FontResolver.MetricSubstitutionDetail</c>); the fifth is FS-06 OPEN-20's, which that
+    /// sweep missed because the row carrying it needed no edit to become false.
+    /// </summary>
+    private static readonly string[] W5001NamesDriftingWidths =
+    [
+        "the harm W5001 names (column widths and line breaks drifting)",
+        "that column widths and line breaks \"will drift from",
+        "states that column widths and line breaks may drift",
+        "that widths and breaks will drift",
+        "so column widths and line breaks may drift",
     ];
 
     /// <summary>

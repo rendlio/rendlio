@@ -57,7 +57,7 @@ public sealed class FontResolver
     /// </summary>
     private const string SubstitutionDetail =
         "A requested font family was not available and resolution substituted another whose metrics "
-        + "differ, so advances and the widths and breaks derived from them move; "
+        + "differ, so advances, and the text widths and breaks derived from them, move; "
         + "fonts.substitutions[] names each requested/used pair and its reason (FS-06 §1, §3.1).";
 
     /// <summary>
