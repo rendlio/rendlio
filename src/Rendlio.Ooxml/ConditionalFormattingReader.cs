@@ -26,8 +26,14 @@ namespace Rendlio.Ooxml;
 /// resolve, a missing dxf, an unknown icon set. Faithful model building is not a deviation and
 /// reports nothing at all. Two things are: an attribute value outside its declared set, which is
 /// FS-01's own W2010 (OPEN-19's reading, through <see cref="XmlAttributes"/>), and content this
-/// reader had to <em>drop</em>, which is a <c>F-PARSE-worksheet</c> occurrence at the moment of
-/// the decision (FS-00 §3, FS-09).</para>
+/// reader had to <em>drop</em>, which owes an occurrence at the moment of the decision (FS-00 §3,
+/// FS-09). <b>Which feature that occurrence lands on is FS-04's to say, not this file's.</b> The
+/// default is <c>F-PARSE-worksheet</c> — markup this reader could not construct a model from is a
+/// fact about the parse — but where FS-04 names the id, FS-04 wins: Open 45's discarded cfvo
+/// carrier is "one <c>approximated</c> occurrence against the feature its type is registered
+/// under", so it is raised against the rule's own <c>F-CF-*</c> id (see
+/// <see cref="ReadValueObject"/>). A house rule about this reader does not outrank an FS
+/// sentence about a row.</para>
 /// <para><b>What gets dropped.</b> Only what cannot be constructed: a <c>cfRule</c> with no
 /// usable <c>@type</c> or <c>@priority</c>, a <c>dataBar</c> missing one of the two <c>cfvo</c>
 /// or its colour, and a block whose <c>@sqref</c> addresses nothing. A <c>colorScale</c> with a
@@ -85,7 +91,10 @@ internal sealed class ConditionalFormattingReader
     /// the fallback — each element's own carrier wins — and the loser is discarded here, which is
     /// content this reader dropped and therefore owes an entry at the decision (FS-00 §3, FS-09).
     /// <c>approximated</c> and not <c>unsupported</c>: the threshold the winner states is applied
-    /// and the rule still renders, which is FS-09 §3's second row.
+    /// and the rule still renders, which is FS-09 §3's second row. The row states the cadence and
+    /// the id together — "the rule counts one <c>approximated</c> occurrence against the feature
+    /// its type is registered under" — so the entry is raised once per rule against its
+    /// <c>F-CF-*</c> id and never per cfvo, which <see cref="ReportBuilder.Add"/> would count.
     /// </summary>
     internal const string TwoCarrierCfvoDetail =
         "A conditional-format value object states its threshold both in @val and in an xm:f child. "
@@ -304,6 +313,7 @@ internal sealed class ConditionalFormattingReader
 
         CfDataBarExtension? bar = null;
         CfUnreadX14Content unread = CfUnreadX14Content.None;
+        bool discardedCarrier = false;
         Children(reader, () =>
         {
             if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, DataBarElement))
@@ -317,9 +327,18 @@ internal sealed class ConditionalFormattingReader
                 return false;
             }
 
-            bar = ReadExtensionDataBar(reader, location, ref unread);
+            bar = ReadExtensionDataBar(reader, location, ref unread, ref discardedCarrier);
             return true;
         });
+
+        // Open 45's occurrence for the x14 half, once per x14:cfRule. `F-CF-data-bar` and not a
+        // dispatch on @type: x14:dataBar is the only element on §1's x14 read list this reader
+        // enters at all, so a discarded x14:cfvo carrier is always a data bar's — which is the
+        // feature the row's "the feature its type is registered under" names for it.
+        if (discardedCarrier)
+        {
+            _report.Add(Features.F_CF_DataBar, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
+        }
 
         return new CfRuleExtension(id, type, [], bar, unread);
     }
@@ -347,7 +366,8 @@ internal sealed class ConditionalFormattingReader
     private CfDataBarExtension ReadExtensionDataBar(
         XmlReader reader,
         ReportLocation location,
-        ref CfUnreadX14Content unread)
+        ref CfUnreadX14Content unread,
+        ref bool discardedCarrier)
     {
         const string path = "x14:dataBar";
 
@@ -399,6 +419,7 @@ internal sealed class ConditionalFormattingReader
         Rgba? negativeBorder = null;
         Rgba? axisColor = null;
         CfUnreadX14Content sawUnread = CfUnreadX14Content.None;
+        bool discarded = false;
 
         Children(reader, () =>
         {
@@ -411,7 +432,13 @@ internal sealed class ConditionalFormattingReader
             switch (reader.LocalName)
             {
                 case ValueObjectElement:
-                    cfvos.Add(ReadValueObject(reader, "x14:cfvo", location, extension: true, ref sawUnread));
+                    cfvos.Add(ReadValueObject(
+                        reader,
+                        "x14:cfvo",
+                        location,
+                        extension: true,
+                        ref sawUnread,
+                        ref discarded));
                     return true;
 
                 case BorderColorElement:
@@ -437,6 +464,7 @@ internal sealed class ConditionalFormattingReader
         });
 
         unread |= sawUnread;
+        discardedCarrier |= discarded;
         return new CfDataBarExtension(
             minLength,
             maxLength,
@@ -499,6 +527,7 @@ internal sealed class ConditionalFormattingReader
         IconSetSpec? iconSet = null;
         string? twinId = null;
         bool barIncomplete = false;
+        bool discardedCarrier = false;
 
         Children(reader, () =>
         {
@@ -518,15 +547,18 @@ internal sealed class ConditionalFormattingReader
                     return true;
 
                 case ColorScaleElement:
-                    colorScale = ReadColorScale(reader, location);
+                    colorScale = ReadColorScale(reader, location, out bool scaleDiscarded);
+                    discardedCarrier |= scaleDiscarded;
                     return true;
 
                 case DataBarElement:
-                    dataBar = ReadDataBar(reader, location, out barIncomplete);
+                    dataBar = ReadDataBar(reader, location, out barIncomplete, out bool barDiscarded);
+                    discardedCarrier |= barDiscarded;
                     return true;
 
                 case IconSetElement:
-                    iconSet = ReadIconSet(reader, location);
+                    iconSet = ReadIconSet(reader, location, out bool iconsDiscarded);
+                    discardedCarrier |= iconsDiscarded;
                     return true;
 
                 case ExtensionListElement:
@@ -550,6 +582,33 @@ internal sealed class ConditionalFormattingReader
         {
             Dropped(location);
             return null;
+        }
+
+        // FS-04 Open 45's occurrence, once per rule and "against the feature its type is registered
+        // under". After the drop check above, because a rule this reader could not represent
+        // rendered nothing for a discarded threshold to have approximated. The three arms are the
+        // only rule types §5 gives a cfvo-bearing child: a <colorScale> hung on a `cellIs` rule is
+        // a child §5 never reads, so nothing that rendered took the winner's threshold and there is
+        // no occurrence to record against `cellIs`.
+        if (discardedCarrier)
+        {
+            switch (kind)
+            {
+                case CfRuleType.ColorScale:
+                    _report.Add(Features.F_CF_ColorScale, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
+                    break;
+
+                case CfRuleType.DataBar:
+                    _report.Add(Features.F_CF_DataBar, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
+                    break;
+
+                case CfRuleType.IconSet:
+                    _report.Add(Features.F_CF_IconSet, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
+                    break;
+
+                default:
+                    break;
+            }
         }
 
         return new CfRule(
@@ -630,11 +689,18 @@ internal sealed class ConditionalFormattingReader
     }
 
     /// <summary>A <c>colorScale</c> child: cfvos and colours, both in document order (§1, §5.8).</summary>
-    private ColorScaleSpec ReadColorScale(XmlReader reader, ReportLocation location)
+    /// <param name="reader">The reader, positioned on the <c>colorScale</c> start tag.</param>
+    /// <param name="location">Where the rule is.</param>
+    /// <param name="discardedCarrier">
+    /// Set when one of the cfvos stated both of §1's carriers — FS-04 Open 45, whose occurrence
+    /// the rule raises once (see <see cref="ReadValueObject"/>).
+    /// </param>
+    private ColorScaleSpec ReadColorScale(XmlReader reader, ReportLocation location, out bool discardedCarrier)
     {
         var cfvos = new List<Cfvo>();
         var colors = new List<Rgba>();
         CfUnreadX14Content ignored = CfUnreadX14Content.None;
+        bool discarded = false;
 
         Children(reader, () => Named(reader, SpreadsheetMl, ValueObjectElement)
             ? Keep(() => cfvos.Add(ReadValueObject(
@@ -642,10 +708,12 @@ internal sealed class ConditionalFormattingReader
                 ColorScaleElement + "/cfvo",
                 location,
                 extension: false,
-                ref ignored)))
+                ref ignored,
+                ref discarded)))
             : Named(reader, SpreadsheetMl, ColorElement)
                 && Keep(() => colors.Add(ReadColor(reader, ColorScaleElement + "/color", location))));
 
+        discardedCarrier = discarded;
         return new ColorScaleSpec(cfvos, colors);
     }
 
@@ -654,7 +722,18 @@ internal sealed class ConditionalFormattingReader
     /// carry the two <c>cfvo</c> and the colour <see cref="DataBarSpec"/> needs, which is the one
     /// dataBar shape this reader cannot represent.
     /// </summary>
-    private DataBarSpec? ReadDataBar(XmlReader reader, ReportLocation location, out bool incomplete)
+    /// <param name="reader">The reader, positioned on the <c>dataBar</c> start tag.</param>
+    /// <param name="location">Where the rule is.</param>
+    /// <param name="incomplete">Set when the element states fewer than two cfvos or no colour.</param>
+    /// <param name="discardedCarrier">
+    /// Set when one of the cfvos stated both of §1's carriers — FS-04 Open 45, whose occurrence
+    /// the rule raises once (see <see cref="ReadValueObject"/>).
+    /// </param>
+    private DataBarSpec? ReadDataBar(
+        XmlReader reader,
+        ReportLocation location,
+        out bool incomplete,
+        out bool discardedCarrier)
     {
         const string path = DataBarElement;
 
@@ -678,11 +757,20 @@ internal sealed class ConditionalFormattingReader
         var cfvos = new List<Cfvo>();
         var colors = new List<Rgba>();
         CfUnreadX14Content ignored = CfUnreadX14Content.None;
+        bool discarded = false;
 
         Children(reader, () => Named(reader, SpreadsheetMl, ValueObjectElement)
-            ? Keep(() => cfvos.Add(ReadValueObject(reader, path + "/cfvo", location, extension: false, ref ignored)))
+            ? Keep(() => cfvos.Add(ReadValueObject(
+                reader,
+                path + "/cfvo",
+                location,
+                extension: false,
+                ref ignored,
+                ref discarded)))
             : Named(reader, SpreadsheetMl, ColorElement)
                 && Keep(() => colors.Add(ReadColor(reader, path + "/color", location))));
+
+        discardedCarrier = discarded;
 
         // §1: "2 cfvo + 1 color". Counted rather than taken from the front, so a second colour is
         // a reported drop and not a value quietly ignored.
@@ -739,7 +827,13 @@ internal sealed class ConditionalFormattingReader
     }
 
     /// <summary>An <c>iconSet</c> child (§1). <c>@percent</c> is ignored: cfvo types decide (§1).</summary>
-    private IconSetSpec ReadIconSet(XmlReader reader, ReportLocation location)
+    /// <param name="reader">The reader, positioned on the <c>iconSet</c> start tag.</param>
+    /// <param name="location">Where the rule is.</param>
+    /// <param name="discardedCarrier">
+    /// Set when one of the cfvos stated both of §1's carriers — FS-04 Open 45, whose occurrence
+    /// the rule raises once (see <see cref="ReadValueObject"/>).
+    /// </param>
+    private IconSetSpec ReadIconSet(XmlReader reader, ReportLocation location, out bool discardedCarrier)
     {
         const string path = IconSetElement;
 
@@ -758,9 +852,17 @@ internal sealed class ConditionalFormattingReader
 
         var cfvos = new List<Cfvo>();
         CfUnreadX14Content ignored = CfUnreadX14Content.None;
+        bool discarded = false;
         Children(reader, () => Named(reader, SpreadsheetMl, ValueObjectElement)
-            && Keep(() => cfvos.Add(ReadValueObject(reader, path + "/cfvo", location, extension: false, ref ignored))));
+            && Keep(() => cfvos.Add(ReadValueObject(
+                reader,
+                path + "/cfvo",
+                location,
+                extension: false,
+                ref ignored,
+                ref discarded))));
 
+        discardedCarrier = discarded;
         return new IconSetSpec(setName, cfvos, showValue, reverse);
     }
 
@@ -783,14 +885,22 @@ internal sealed class ConditionalFormattingReader
     /// classic <c>cfvo</c> the <c>xm:f</c> is out-of-schema markup and §1's classic bullet — "
     /// <c>&lt;cfvo&gt;</c>: <c>@type</c>, <c>@val</c>, <c>@gte</c>" — names no child at all.
     /// Exactly one of <c>Val</c> and <c>Formula</c> is therefore ever populated, and the discarded
-    /// carrier is FS-04's to report as that row's <c>approximated</c> occurrence.</para>
+    /// carrier is FS-04's to report as that row's <c>approximated</c> occurrence — raised by the
+    /// rule this cfvo belongs to, because the row counts rules and not value objects, so all this
+    /// method does with the fact is hand it up in <paramref name="discardedCarrier"/>.</para>
+    /// <para><b>An <c>xm:f</c> whose text trims to empty states no threshold</b>, and that one
+    /// answer decides both halves: it is not kept on <c>Formula</c> — a <c>""</c> would be a
+    /// formula text the file never wrote, and §4 would hand the engine an empty string to parse —
+    /// and it is not a carrier the element discarded either, so it raises nothing. Keying the two
+    /// on one value is what keeps the report from asserting a discard the model did not make.</para>
     /// </remarks>
     private Cfvo ReadValueObject(
         XmlReader reader,
         string path,
         ReportLocation location,
         bool extension,
-        ref CfUnreadX14Content unread)
+        ref CfUnreadX14Content unread,
+        ref bool discardedCarrier)
     {
         CfvoType type = ValueObjectTypeOf(reader.GetAttribute("type"), path + "/@type", location);
         string? rawValue = reader.GetAttribute("val");
@@ -801,10 +911,12 @@ internal sealed class ConditionalFormattingReader
             location,
             fallback: true);
 
-        // First one kept: a second xm:f under one cfvo states the threshold twice over, and taking
-        // the last would make the answer depend on how far the reader had walked.
+        // The first xm:f that states a threshold is kept: a second states it twice over, and taking
+        // the last would make the answer depend on how far the reader had walked. "That states
+        // one" and not "that is there" — an empty child is not a threshold, here or anywhere else
+        // below.
         string? monikerFormula = null;
-        bool sawMoniker = false;
+        bool statedMoniker = false;
         CfUnreadX14Content other = CfUnreadX14Content.None;
         Children(reader, () =>
         {
@@ -815,17 +927,20 @@ internal sealed class ConditionalFormattingReader
                 return false;
             }
 
-            sawMoniker = true;
-            if (!extension)
+            // Read on both elements, kept on one. A classic cfvo's own carrier is @val and §1's
+            // classic bullet names no child at all, so its xm:f reaches no member — but whether it
+            // stated a threshold is exactly what decides Open 45's contest below, and a child left
+            // unread could not answer that.
+            string text = XmlText.Read(reader).Trim();
+            if (text.Length != 0)
             {
-                // A classic cfvo's own carrier is @val, and §1's classic bullet names no child at
-                // all — so this one is read past, and counted below only where it lost a contest.
-                other = CfUnreadX14Content.Other;
-                return false;
+                statedMoniker = true;
+                if (extension)
+                {
+                    monikerFormula ??= text;
+                }
             }
 
-            string text = XmlText.Read(reader).Trim();
-            monikerFormula ??= text.Length == 0 ? null : text;
             return true;
         });
 
@@ -843,17 +958,13 @@ internal sealed class ConditionalFormattingReader
         // Open 45's case, exactly as the row scopes it: an element carrying BOTH carriers. The
         // loser is discarded rather than handed on beside the winner — a record holding two
         // thresholds would leave every reader of it to re-decide the row — and discarded content
-        // owes an entry at the decision (FS-00 §3), which is here because after this line nothing
-        // downstream can see that the file stated two. `@val` on a type that takes none is not one
-        // of the two: §2 makes min/max/autoMin/autoMax valueless, so there was no threshold in it
-        // to lose.
-        bool statedBoth = sawMoniker
+        // owes an entry at the decision (FS-00 §3). The decision is here; the entry is the
+        // caller's, because Open 45 counts one occurrence per *rule* and a scale has as many
+        // cfvos as it has stops. `@val` on a type that takes none is not one of the two: §2 makes
+        // min/max/autoMin/autoMax valueless, so there was no threshold in it to lose.
+        discardedCarrier |= statedMoniker
             && rawValue is not null
             && type is not (CfvoType.Min or CfvoType.Max or CfvoType.AutoMin or CfvoType.AutoMax);
-        if (statedBoth)
-        {
-            _report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
-        }
 
         // §2: "Val is null in that case and Formula is null whenever Val is not".
         string? formula = FormulaOf(type, rawValue, monikerFormula, value);

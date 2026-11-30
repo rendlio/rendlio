@@ -711,26 +711,89 @@ public sealed class ConditionalFormattingReaderTests
         // because the rule still renders from the carrier that won (FS-09 §3's second row), and no
         // warning code, because FS-04's table has no row for the shape and minting one is what §1
         // declines to do for it.
+        //
+        // The id is the row's own: "one approximated occurrence against the feature its type is
+        // registered under". x14:dataBar is the only x14 element §1's read list gives this front
+        // that holds cfvos, so the x14 half is always the data bar's.
         WorksheetRunResult run = Run(Ext(ConditionalFormattingReader.X14ConditionalFormattingUri, content));
 
-        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
+        run.Feature(Features.F_CF_DataBar, FeatureStatus.Approximated)
             .Detail.ShouldBe(ConditionalFormattingReader.TwoCarrierCfvoDetail);
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
         run.Warnings.ShouldBeEmpty();
     }
 
-    [Fact]
-    public void A_classic_cfvo_stating_both_carriers_records_the_xm_f_it_discarded()
+    [Theory]
+
+    // The other two rule types §5 gives a cfvo-bearing child, so that all three arms of the
+    // dispatch are driven and none can be the one that fell back to the reader's own id.
+    [InlineData(
+        """<cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule>""",
+        Features.F_CF_ColorScale)]
+    [InlineData(
+        """<cfRule type="dataBar" priority="1"><dataBar><cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule>""",
+        Features.F_CF_DataBar)]
+    [InlineData(
+        """<cfRule type="iconSet" priority="1"><iconSet><cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule>""",
+        Features.F_CF_IconSet)]
+    public void A_classic_cfvo_stating_both_carriers_records_it_against_the_rules_own_feature(
+        string rule,
+        string featureId)
     {
         // The mirror, on the element whose own carrier is @val: it is the xm:f that loses, and the
-        // entry is owed for the same reason and reads the same way.
+        // entry is owed for the same reason and reads the same way. Open 45 names the id as well as
+        // the status — "against the feature its type is registered under" — so an occurrence
+        // against this front's own F-PARSE-worksheet would put the row's fact on a feature no CF
+        // rule type is registered under, and the same wording governs Open 13 in Rendlio.Layout.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}">{rule}</conditionalFormatting>"""));
+
+        run.Feature(featureId, FeatureStatus.Approximated)
+            .Detail.ShouldBe(ConditionalFormattingReader.TwoCarrierCfvoDetail);
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_classic_carrier_that_won_is_the_val_and_the_xm_f_is_gone()
+    {
+        // The model half of the row above: on a classic cfvo it is @val that survives, so the
+        // entry's "the rule renders from the carrier that won" is a statement about this Cfvo.
         WorksheetRunResult run = Run(string.Create(
             CultureInfo.InvariantCulture,
             $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));
 
-        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
-            .Detail.ShouldBe(ConditionalFormattingReader.TwoCarrierCfvoDetail);
         Rule(run).ColorScale.ShouldNotBeNull().Cfvos[0]
             .ShouldBe(new Cfvo(CfvoType.Formula, Val: 42, Gte: true, Formula: null));
+    }
+
+    [Fact]
+    public void Three_cfvos_each_stating_both_carriers_are_one_occurrence_and_not_three()
+    {
+        // Open 45's cadence, which is the half a per-cfvo call site gets wrong without ever being
+        // visible in a single-stop test: "the RULE counts one approximated occurrence". A scale has
+        // as many cfvos as it has stops, and ReportBuilder.Add raises the count per call.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="1"><xm:f>A1</xm:f></cfvo><cfvo type="formula" val="2"><xm:f>A2</xm:f></cfvo><cfvo type="formula" val="3"><xm:f>A3</xm:f></cfvo><color rgb="FF000000"/><color rgb="FF808080"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));
+
+        run.Feature(Features.F_CF_ColorScale, FeatureStatus.Approximated).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_rule_this_reader_dropped_records_no_discarded_carrier()
+    {
+        // A dataBar short of §1's "2 cfvo + 1 color" is dropped whole, and a rule that renders
+        // nothing approximated nothing — so the drop is the only entry the run carries. Raising
+        // both would have the report say the bar rendered from a threshold and that there was no
+        // bar.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>"""));
+
+        run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Approximated).ShouldBeFalse();
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported)
+            .Detail.ShouldBe(ConditionalFormattingReader.RuleDroppedDetail);
     }
 
     [Theory]
@@ -742,6 +805,11 @@ public sealed class ConditionalFormattingReaderTests
 
     // §2 makes autoMin/autoMax valueless, so the @val beside the xm:f held no threshold to lose.
     [InlineData("""<x14:cfvo type="autoMin" val="0"><xm:f>A1</xm:f></x14:cfvo>""")]
+
+    // An xm:f with no text states no threshold — the same answer Cfvo.Formula gets — so the @val
+    // beside it won no contest and the entry would assert a discard that did not happen.
+    [InlineData("""<x14:cfvo type="num" val="5"><xm:f/></x14:cfvo>""")]
+    [InlineData("""<x14:cfvo type="num" val="5"><xm:f>   </xm:f></x14:cfvo>""")]
     public void A_cfvo_that_discarded_no_carrier_reports_nothing(string cfvo)
     {
         WorksheetRunResult run = Run(Ext(
@@ -750,8 +818,42 @@ public sealed class ConditionalFormattingReaderTests
                 CultureInfo.InvariantCulture,
                 $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar>{{cfvo}}<x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
 
+        run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Approximated).ShouldBeFalse();
         run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
         run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_empty_xm_f_leaves_the_val_beside_it_on_the_model()
+    {
+        // The model half of the row above, and the one that makes the two agree: an empty xm:f
+        // states no threshold, so it is not the element's carrier winning empty — the @val is
+        // simply the only threshold stated, and it is kept. The other reading (an empty carrier
+        // wins and Val comes back null) is the one the entry would have been asserting.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="num" val="5"><xm:f/></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        Extensions(run).ShouldHaveSingleItem().DataBar.ShouldNotBeNull().Cfvos[0]
+            .ShouldBe(new Cfvo(CfvoType.Num, Val: 5, Gte: true, Formula: null));
+    }
+
+    [Fact]
+    public void The_first_xm_f_that_states_a_threshold_is_the_one_kept()
+    {
+        // "First one kept" means the first that states one: a second xm:f states the threshold
+        // twice over, and taking the last would make the answer depend on how far the reader had
+        // walked — but an empty child is not a statement to be first, here or in the entry above.
+        // Both orders, so neither reading can pass by accident.
+        Cfvo Read(string children) => Extensions(Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="formula">{{children}}</x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""))))
+            .ShouldHaveSingleItem().DataBar.ShouldNotBeNull().Cfvos[0];
+
+        Read("""<xm:f/><xm:f>A1</xm:f>""").Formula.ShouldBe("A1");
+        Read("""<xm:f>A1</xm:f><xm:f>A2</xm:f>""").Formula.ShouldBe("A1");
     }
 
     [Theory]
