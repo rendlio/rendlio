@@ -28,7 +28,7 @@ not to answer first.
 
 Every substitute family FS-06 §3 named before ADR-018 shipped all four styles, so **FS-06 §1's
 style-preference order was unreachable from step 4** — "Regular → Bold → Italic → BoldItalic (first
-available)", its `W5009`, and the `F-TXT-synthetic-style` entry FS-00 §7 owes could only be exercised
+available)", its `W5009`, and the `F-TXT-synthetic-style` entry FS-09 §3 owes could only be exercised
 through a hand-written face in a unit test. Upstream Selawik is an upright weight family and the two
 faces §2 vendors are its Regular and Bold, so an **italic Segoe UI request reaches that order for
 real**.

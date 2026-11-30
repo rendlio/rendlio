@@ -103,8 +103,10 @@ public sealed class ResolveFontsDirFixtureTests
         warning.Severity.ShouldBe(WarningSeverity.Info);
         warning.Message.ShouldBe($"Style bold of '{TextFixtures.SansFamily}' not available; used 'regular'.");
 
-        // The OUT feature's honest-flagging entry: a synthetic-bold renderer would have run exactly
-        // here, and this engine never synthesises one.
+        // FS-06 §14.1's emboldening runs over this downgrade, so the entry is `approximated` per
+        // FS-09 §3: the text IS drawn, in a weight no type designer drew. The flag that carries it
+        // to the back-ends is pinned on this same shape by `FontResolverSyntheticStyleTests` and
+        // `TXT/synthetic-bold`; what is read here is the occurrence the resolution raises.
         FeatureEntry entry = run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated)
             .ShouldNotBeNull();
         entry.Count.ShouldBe(1);
