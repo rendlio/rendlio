@@ -147,7 +147,7 @@ features:
   - { id: F-CF-dup-unique,        area: CF, title: "duplicateValues/uniqueValues",                          milestone: M1, fs: FS-04, fixtures: [CF/open-4-duplicate-keying, CF/dup-unique] }
   - { id: F-CF-dxf,               area: CF, title: "dxf facet composition",                                 milestone: M1, fs: FS-04, fixtures: [CF/priority-stop, CF/dxf-merge] }
   - { id: F-CF-errors,            area: CF, title: "containsErrors/notContainsErrors",                      milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors] }
-  - { id: F-CF-expression,        area: CF, title: "expression rules (external engine)",                    milestone: M1, fs: FS-04, fixtures: [CF/expression-detect] }
+  - { id: F-CF-expression,        area: CF, title: "expression rules (external engine)",                    milestone: M1, fs: FS-04, fixtures: [CF/expression-detect, CF/expression-refused, CF/expression-budget] }
   - { id: F-CF-icon-custom,       area: CF, title: "x14 custom icon lists",                                 milestone: M4, fs: FS-04, fixtures: [CF/icon-sets-all] }
   - { id: F-CF-icon-set,          area: CF, title: "built-in icon sets",                                    milestone: M1, fs: FS-04, fixtures: [CF/icon-sets-all, CF/open-7-icon-glyph-metrics] }
   - { id: F-CF-pivot,             area: CF, title: "pivot-table conditional formatting",                    milestone: M6, fs: FS-04, fixtures: [CF/pivot-detect] }

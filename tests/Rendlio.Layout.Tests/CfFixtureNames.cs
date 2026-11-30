@@ -112,6 +112,22 @@ internal static class CfFixtureNames
     /// <summary>The sheet <see cref="ExpressionDetect"/> declares.</summary>
     internal const string ExpressionDetectSheet = "Expr";
 
+    /// <summary>
+    /// FS-04 §5.11's Refusal paragraph — one <c>expression</c> rule per cause on FS-11 §3.3's
+    /// preflight list, each over its own row, under the evaluable rule and the ordinary control.
+    /// </summary>
+    internal const string ExpressionRefused = "CF/expression-refused";
+
+    /// <summary>The sheet both of <see cref="ExpressionRefused"/>'s workbooks declare.</summary>
+    internal const string ExpressionRefusedSheet = "Refused";
+
+    /// <summary>
+    /// <see cref="ExpressionRefused"/>'s second workbook — the four causes desktop Excel will not
+    /// load, kept out of <c>input.xlsx</c> so the ledger's verdict on the other eight is a verdict
+    /// about them. Which four, and the run that measured it, are in the fixture's README.
+    /// </summary>
+    internal const string ExpressionRefusedExcelRefusedFile = "excel-refused.xlsx";
+
     /// <summary>FS-04 §Scope — a <c>@pivot="1"</c> block, skipped and reported.</summary>
     internal const string PivotDetect = "CF/pivot-detect";
 
@@ -232,6 +248,7 @@ internal static class CfFixtureNames
         TextRules,
         DupUnique,
         ExpressionDetect,
+        ExpressionRefused,
         PivotDetect,
         CellIsOperators,
         CellIsCellRef,

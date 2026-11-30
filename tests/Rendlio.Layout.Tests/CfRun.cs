@@ -9,6 +9,11 @@ namespace Rendlio.Layout.Tests;
 /// <summary>What one CF fixture's parse-then-evaluate produced.</summary>
 /// <param name="Sheet">The sheet, as FS-01 §4.1 built it.</param>
 /// <param name="Styles">The workbook's style table, which the <c>@dxfId</c>s address.</param>
+/// <param name="Graph">
+/// The package's FS-01 §2.2 part graph, for a fixture whose subject includes a part this runner
+/// does not itself report — <see langword="null"/> for a result assembled from a synthetic
+/// <see cref="Sheet"/>, which has no package behind it and so no graph to have.
+/// </param>
 /// <param name="Evaluator">The FS-04 §3 evaluator over that sheet.</param>
 /// <param name="Report">
 /// The compat report, sealed in <see cref="ReportMode.Diagnose"/> so
@@ -18,19 +23,48 @@ namespace Rendlio.Layout.Tests;
 /// The accumulator <see cref="Report"/> was sealed from, still open.
 /// </param>
 /// <remarks>
-/// <see cref="Report"/> is sealed at the end of the parse-and-collect, so it holds everything a
+/// <para><see cref="Report"/> is sealed at the end of the parse-and-collect, so it holds everything a
 /// rule decides on its own and nothing any cell decided. FS-04 §8's two per-cell caps are recorded
 /// while cells are being evaluated, which is <em>after</em> that seal — so a test that drives cells
 /// re-seals through <see cref="Resealed"/> rather than reading <see cref="Report"/>, which would
-/// show it the report as it stood before the sweep.
+/// show it the report as it stood before the sweep.</para>
+/// <para><b>And it holds nothing FS-01 §2.2's detect-only stage decides</b>, because
+/// <see cref="CfRun.Of(byte[], ResourceLimits, ICfTwinMerge?, DateOnly?)"/> does not run that stage:
+/// <c>DetectOnlyParts.Report</c> has one caller in the engine (<c>WorkbookLoading</c>) and this
+/// runner stops at the worksheet. A fixture that carries a detect-only part and means something by
+/// it reaches those rows through <see cref="DetectOnly"/>, which is the same call the engine makes,
+/// over the same builder.</para>
 /// </remarks>
 internal sealed record CfRunResult(
     Sheet Sheet,
     StyleTable Styles,
+    OpcPartGraph? Graph,
     CfEvaluator Evaluator,
     CompatibilityReport Report,
     ReportBuilder Builder)
 {
+    /// <summary>
+    /// Runs FS-01 §2.2's detect-only stage over this package and re-seals — the rows a CF fixture's
+    /// own parts earn, which <see cref="Report"/> does not carry.
+    /// </summary>
+    /// <returns>The re-sealed report, detect-only rows included.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The result was assembled from a synthetic sheet, so there is no package to walk.
+    /// </exception>
+    /// <remarks>
+    /// Idempotent per part rather than per call (<c>DetectOnlyParts.Report</c> keeps its own
+    /// guards), so a test may reach it more than once without doubling a count.
+    /// </remarks>
+    internal CompatibilityReport DetectOnly()
+    {
+        DetectOnlyParts.Report(
+            Graph ?? throw new InvalidOperationException(
+                "This result was built from a synthetic sheet and has no part graph."),
+            Builder);
+
+        return Resealed();
+    }
+
     /// <summary>The report as it stands now — everything recorded since the run was built.</summary>
     /// <returns>The re-sealed report.</returns>
     internal CompatibilityReport Resealed() => CfRun.Seal(Builder);
@@ -243,7 +277,7 @@ internal static class CfRun
             workbook.DateSystem);
 
         var evaluator = CfEvaluator.Create(sheet, styles, builder, context, limits, twinMerge);
-        return new CfRunResult(sheet, styles, evaluator, builder.Build(Envelope(container)), builder);
+        return new CfRunResult(sheet, styles, graph, evaluator, builder.Build(Envelope(container)), builder);
     }
 
     /// <summary>

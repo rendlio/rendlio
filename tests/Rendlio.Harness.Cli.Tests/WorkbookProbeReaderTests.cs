@@ -960,22 +960,33 @@ public sealed class WorkbookProbeReaderTests
         // to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-11-28, and the enumeration is now seven landings deep: RE-1149's three
+        // Re-counted 2026-11-28, and the enumeration is now eight landings deep: RE-1149's three
         // hand-authored TXT fixtures and RE-1148's one authored package under
         // PARSE/plain-excel-exit-0 moved the first two totals and left the third alone; RE-1151's
         // four generator-authored sparkline workbooks under CF/, RE-1152's four generator-authored
         // sheet-export workbooks under LAY/, RE-1147's one under LAY/drawing-extent and RE-1150's
         // two under TXT/synthetic-bold and TXT/synthetic-oblique did the same; and RE-1158 — the
         // refresh this assertion was written for — promoted **eight desktop-Excel saves** into
-        // spec/fixtures/LAY/mdw-probes/. So the first two totals moved by twenty-three between them
-        // while the third moved by eight, all eight of them RE-1158's, and the Excel-save count
-        // doubles. The OPEN-26 argument survives that doubling rather than assuming it — every one
-        // of the eight carries the same x15ac:absPath wrapper, one mc:Choice Requires="x15" and no
-        // mc:Fallback, which is what the per-file assertions below walk. That is why the three
-        // cardinals are asserted separately rather than as one tuple: which of them moved says what
-        // kind of change happened.
-        census.Workbooks.ShouldBe(214, RefreshTheProse);
-        census.Packages.ShouldBe(206, RefreshTheProse);
+        // spec/fixtures/LAY/mdw-probes/. So those seven moved the first two totals by twenty-three
+        // between them while the third moved by eight, all eight of them RE-1158's, and the
+        // Excel-save count doubles. The OPEN-26 argument survives that doubling rather than
+        // assuming it — every one of the eight carries the same x15ac:absPath wrapper, one
+        // mc:Choice Requires="x15" and no mc:Fallback, which is what the per-file assertions below
+        // walk. That is why the three cardinals are asserted separately rather than as one tuple:
+        // which of them moved says what kind of change happened.
+        //
+        // The eighth landing is RE-1180's CF/expression-refused, which arrived the same day: one
+        // fixture directory holding TWO generator-authored workbooks — `input.xlsx` and the
+        // `excel-refused.xlsx` that carries the four causes desktop Excel will not load. Both
+        // totals moved by two and the Excel-save count did not move, which is the shape the seven
+        // before RE-1158 had and for the same reason: a generator wrote them. So the first two
+        // totals stand twenty-five above the 2026-11-22 measurement and the third stays at
+        // sixteen. The `excel-refused.xlsx` is also the tree's first committed workbook that
+        // desktop Excel refuses *by design* and that is not an `input.xlsx`, so it is worth saying
+        // explicitly that it is not an Excel save either — a file Excel declines is the opposite
+        // of a file Excel wrote.
+        census.Workbooks.ShouldBe(216, RefreshTheProse);
+        census.Packages.ShouldBe(208, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(16, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice

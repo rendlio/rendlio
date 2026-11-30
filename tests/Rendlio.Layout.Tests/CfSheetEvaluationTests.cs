@@ -556,6 +556,7 @@ public sealed class CfSheetEvaluationTests
             new CfRunResult(
                 sheet,
                 styles,
+                Graph: null,
                 CfEvaluator.Create(sheet, styles, report, CfRun.Context, CfRun.Limits),
                 CfRun.Seal(report),
                 report),
