@@ -251,9 +251,10 @@ public sealed partial class Fs01HonestFlaggingTests
         // Without this, a regex that matched nothing would report "no FS-01 row is missing a
         // fixture" and be believed. FS-01's registry table declares 40 ids — re-measured off the
         // table and the yaml together, which REG008 keeps equal — and the floor is that many rows
-        // found and every one of them carrying a milestone. It was 33 when this audit was written
-        // and is 40 since RE-784 added F-IMG-picture; a floor left behind is a reader that has
-        // stopped proving it reads the whole table.
+        // found and every one of them carrying a milestone. It was 33 when this audit was written,
+        // had drifted to 39 behind rows that landed after it, and is 40 since RE-784 added
+        // F-IMG-picture — six of the seven are that drift, one is this change. A floor left behind
+        // is a reader that has stopped proving it reads the whole table.
         IReadOnlyList<(string Id, string Fs, string Milestone, IReadOnlyList<string> Fixtures)> rows =
             [.. RegistryRows().Where(static row => string.Equals(row.Fs, "FS-01", StringComparison.Ordinal))];
 
