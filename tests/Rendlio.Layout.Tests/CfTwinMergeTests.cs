@@ -222,24 +222,35 @@ public sealed class CfTwinMergeTests
     }
 
     [Fact]
-    public void The_approximation_is_recorded_against_the_matched_rules_kind_and_not_the_twins()
+    public void A_rule_that_draws_no_bar_records_no_approximation_for_the_twins_thresholds()
     {
-        // Same wording as the refusal path's id — "the feature its type is registered under" — so
-        // the two x14 rows of §1 cannot answer with different features for one rule. Driven on a
-        // colorScale carrying a dataBar spec, which is the only way to tell the rule's kind from
-        // the twin's: CfRuleExtension.Type here says dataBar.
+        // §1's other scope half, and the shape that reaches it: the twin key matches on @id and on
+        // cells and never on type, and the parse attaches a <dataBar> child to whatever rule states
+        // one — so this merge is handed a `colorScale` rule carrying a classic DataBarSpec. §5
+        // draws a bar for a `dataBar` rule alone (CfRuleCollection's visual pass returns on any
+        // other type), so the pair this merge declined reached nothing that rendered:
+        // `approximated` is FS-09 §3's "rendered, but a documented deviation applies", and there is
+        // no inexact bar here to charge — against F-CF-color-scale, whose scale nothing touched,
+        // least of all. The refusal path below still dispatches on the rule's type, because
+        // withholding a rule withholds whatever that rule would have drawn.
         CfRule rule = Rule(CfRuleType.ColorScale, 1, TwinId, Ranges("C1:C10"), bar: ClassicBar());
         CfDataBarExtension withCfvos = Unstated with
         {
+            Border = true,
             Cfvos = [new Cfvo(CfvoType.AutoMin, Val: null, Gte: true, Formula: null)],
         };
         var report = new ReportBuilder(CfWarnings.Messages);
 
-        CfTwinMerge.Instance.Merge([rule], [Twin(withCfvos, TwinId, "C1:C10")], "Sheet1", report);
+        IReadOnlyList<CfRule> merged =
+            CfTwinMerge.Instance.Merge([rule], [Twin(withCfvos, TwinId, "C1:C10")], "Sheet1", report);
+
+        // The merge itself is untouched — the twin matched this rule and its @border overrode —
+        // so what the scope removed is the entry and not the match that would carry it.
+        merged.ShouldHaveSingleItem().DataBar.ShouldNotBeNull().Border.ShouldBeTrue();
 
         CompatibilityReport built = CfRun.Seal(report);
-        Feature(built, Features.F_CF_ColorScale).Status.ShouldBe(FeatureStatus.Approximated);
-        built.Features.ShouldAllBe(static entry => entry.Id != Features.F_CF_DataBar);
+        built.Features.ShouldBeEmpty();
+        built.Warnings.ShouldBeEmpty();
     }
 
     [Fact]

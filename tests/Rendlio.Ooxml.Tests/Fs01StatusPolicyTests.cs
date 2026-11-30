@@ -60,7 +60,7 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_STY_FillsGradient, [FeatureStatus.Approximated], "§7 names the gradient midpoint"),
         (Features.F_NUM_Builtin, [FeatureStatus.Approximated], "§6.3's ladder substitutes FS-02 §16's fallback code and the cell still renders, which is §7's third band; §16 grades that path `approximated` itself, and StyleTableReader refuses `rendered` because this stage performs no rendering"),
         (Features.F_CF_ColorScale, [FeatureStatus.Approximated], "FS-04 §1's Open 45: a value object that stated its threshold in BOTH carriers renders from the one its own element carries, so the scale is drawn from a threshold the file also contradicted — §7's third band, and the row states that status word itself. The id is FS-04's; §7 binds it here because this front is what records it"),
-        (Features.F_CF_DataBar, [FeatureStatus.Approximated], "the same row on a dataBar, classic and x14 alike — x14:dataBar is the only x14 element this front enters that holds cfvos"),
+        (Features.F_CF_DataBar, [FeatureStatus.Approximated], "the same row on a dataBar, and on the classic <dataBar> child alone: §1 scopes the occurrence to the value object the rule renders from, and it keeps an x14:cfvo pair out of the bar entirely while Open 13 stands, so the x14 direction's entry is the twin merge's to raise with Open 13's answer rather than this front's"),
         (Features.F_CF_IconSet, [FeatureStatus.Approximated], "the same row on an iconSet"),
 
         // ---- ids that carry more than one band, because the file decides which ----

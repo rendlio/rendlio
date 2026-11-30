@@ -697,28 +697,42 @@ public sealed class ConditionalFormattingReaderTests
 
     // The x14 side of Open 45: the xm:f wins and the @val beside it is gone from the model.
     [InlineData(
-        """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="formula" val="7"><xm:f>SUM(A1:A2)</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")]
+        """<x14:cfvo type="formula" val="7"><xm:f>SUM(A1:A2)</xm:f></x14:cfvo>""",
+        CfvoType.Formula,
+        "SUM(A1:A2)")]
 
     // And the same element stating a @val the reader could not have used either way: the loss is
     // that the file stated two carriers, not that one of them parsed.
     [InlineData(
-        """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="percent" val="not a number"><xm:f>A1</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")]
-    public void A_cfvo_stating_both_carriers_records_the_one_it_discarded(string content)
+        """<x14:cfvo type="percent" val="not a number"><xm:f>A1</xm:f></x14:cfvo>""",
+        CfvoType.Percent,
+        "A1")]
+    public void An_x14_cfvo_stating_both_carriers_decides_the_contest_and_charges_nothing(
+        string cfvo,
+        CfvoType type,
+        string formula)
     {
-        // FS-00 §3: the entry belongs at the moment of the decision, and this is the only moment
-        // there is — §2's Cfvo holds one threshold, so after the parse nothing downstream can tell
-        // an element that stated two from one that stated the winner alone. `approximated`,
-        // because the rule still renders from the carrier that won (FS-09 §3's second row), and no
-        // warning code, because FS-04's table has no row for the shape and minting one is what §1
-        // declines to do for it.
-        //
-        // The id is the row's own: "one approximated occurrence against the feature its type is
-        // registered under". x14:dataBar is the only x14 element §1's read list gives this front
-        // that holds cfvos, so the x14 half is always the data bar's.
-        WorksheetRunResult run = Run(Ext(ConditionalFormattingReader.X14ConditionalFormattingUri, content));
+        // Open 45's fallback is applied to this element — its own carrier, the xm:f, wins — and §1
+        // scopes the occurrence out of the x14 direction while Open 13 stands: the twin-merge
+        // bullet keeps the twin's own pair out of the bar ("until it is settled they do not"), so
+        // neither carrier of that pair is a threshold the bar renders from and `approximated` —
+        // FS-09 §3's "rendered, but a documented deviation applies" — would charge a bar that
+        // renders exactly the classic pair it always did. What the merge declines there is the
+        // pair, whole, and that is Open 13's entry (CfTwinMerge.Apply), raised where the decision
+        // is and where the twin's fate is known — a thing this front cannot see, since an
+        // unmatchable twin merges onto nothing at all.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar>{{cfvo}}<x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
 
-        run.Feature(Features.F_CF_DataBar, FeatureStatus.Approximated)
-            .Detail.ShouldBe(ConditionalFormattingReader.TwoCarrierCfvoDetail);
+        // The contest was really decided — the loser is off the model — so this pins a discard the
+        // report is silent about, and not a shape that never reached the branch.
+        Extensions(run).ShouldHaveSingleItem().DataBar.ShouldNotBeNull().Cfvos[0]
+            .ShouldBe(new Cfvo(type, Val: null, Gte: true, Formula: formula));
+
+        run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Approximated).ShouldBeFalse();
         run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
         run.Warnings.ShouldBeEmpty();
     }
@@ -751,6 +765,31 @@ public sealed class ConditionalFormattingReaderTests
 
         run.Feature(featureId, FeatureStatus.Approximated)
             .Detail.ShouldBe(ConditionalFormattingReader.TwoCarrierCfvoDetail);
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_discarding_cfvo_in_a_child_the_rules_type_does_not_render_records_nothing()
+    {
+        // The scope half of the row above. §5 reads a rule's <colorScale>, <dataBar> or <iconSet>
+        // by the rule's @type, and this reader attaches whichever of the three the file states —
+        // so a `colorScale` rule can carry a well-formed <dataBar> that nothing will ever draw.
+        // The cfvo that lost a carrier is inside that one, and `approximated` is FS-09 §3's
+        // "rendered, but a documented deviation applies": this scale rendered from its own two
+        // thresholds, exactly as the file stated them. An occurrence against F-CF-color-scale
+        // would put the loss on the feature that did not suffer it, and one against F-CF-data-bar
+        // would report a bar the rule does not draw.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale><dataBar><cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>"""));
+
+        // The discard really happened — the <dataBar>'s cfvo kept its @val and dropped the xm:f —
+        // so this pins which id the switch chose and not whether it was reached at all.
+        Rule(run).DataBar.ShouldNotBeNull().Min
+            .ShouldBe(new Cfvo(CfvoType.Formula, Val: 42, Gte: true, Formula: null));
+
+        run.HasFeature(Features.F_CF_ColorScale, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Approximated).ShouldBeFalse();
         run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
     }
 
@@ -798,25 +837,26 @@ public sealed class ConditionalFormattingReaderTests
 
     [Theory]
 
-    // One carrier only, on either element: nothing was discarded, so nothing is reported. These
-    // are the rows that keep the entry above from being raised on every formula cfvo in the wild.
-    [InlineData("""<x14:cfvo type="formula"><xm:f>SUM(A1:A2)</xm:f></x14:cfvo>""")]
-    [InlineData("""<x14:cfvo type="formula" val="A1+1"/>""")]
+    // One carrier only: nothing was discarded, so nothing is reported. These are the rows that
+    // keep the entry above from being raised on every formula cfvo in the wild.
+    [InlineData("""<cfvo type="formula"><xm:f>SUM(A1:A2)</xm:f></cfvo>""")]
+    [InlineData("""<cfvo type="formula" val="A1+1"/>""")]
 
     // §2 makes autoMin/autoMax valueless, so the @val beside the xm:f held no threshold to lose.
-    [InlineData("""<x14:cfvo type="autoMin" val="0"><xm:f>A1</xm:f></x14:cfvo>""")]
+    [InlineData("""<cfvo type="autoMin" val="0"><xm:f>A1</xm:f></cfvo>""")]
 
     // An xm:f with no text states no threshold — the same answer Cfvo.Formula gets — so the @val
     // beside it won no contest and the entry would assert a discard that did not happen.
-    [InlineData("""<x14:cfvo type="num" val="5"><xm:f/></x14:cfvo>""")]
-    [InlineData("""<x14:cfvo type="num" val="5"><xm:f>   </xm:f></x14:cfvo>""")]
+    [InlineData("""<cfvo type="num" val="5"><xm:f/></cfvo>""")]
+    [InlineData("""<cfvo type="num" val="5"><xm:f>   </xm:f></cfvo>""")]
     public void A_cfvo_that_discarded_no_carrier_reports_nothing(string cfvo)
     {
-        WorksheetRunResult run = Run(Ext(
-            ConditionalFormattingReader.X14ConditionalFormattingUri,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar>{{cfvo}}<x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
+        // Driven on the classic element, which is the direction §1 charges at all: on an x14:cfvo
+        // the occurrence is scoped out however the contest goes, so a negative written there would
+        // pass just as well on a reader that had stopped deciding the contest.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><cfRule type="dataBar" priority="1"><dataBar>{cfvo}<cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>"""));
 
         run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Approximated).ShouldBeFalse();
         run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
