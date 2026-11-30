@@ -27,7 +27,7 @@
     {
       "code": "W5001",
       "severity": "warn",
-      "message": "Font 'Aptos Narrow' has no metric-compatible substitute; used 'Carlito'. Column widths and line breaks may drift from Excel.",
+      "message": "Font 'Aptos Narrow' has no metric-compatible substitute; used 'Carlito'. Glyph shapes differ from Excel and line breaks may drift; column widths follow Excel's own metrics for 'Aptos Narrow' where they have been measured.",
       "location": { "sheet": null, "ref": null, "objectId": null }
     }
   ],

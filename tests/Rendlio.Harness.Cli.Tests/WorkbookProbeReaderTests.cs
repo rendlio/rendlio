@@ -956,22 +956,27 @@ public sealed class WorkbookProbeReaderTests
         //
         // A census and not a sample. Three normative sentences rest on these cardinals — FS-13
         // OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1, and WorkbookProbeReader.Dropped's
-        // remarks — so a ninth Excel save, or an Excel build that starts writing an mc:Fallback,
-        // has to redden here rather than leave three files quietly false.
+        // remarks — so a new Excel save, or an Excel build that starts writing an mc:Fallback, has
+        // to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-11-27: RE-1149 added three TXT fixtures, all hand-authored, RE-1148
-        // one authored package under PARSE/plain-excel-exit-0, RE-1151 four generator-authored
-        // sparkline workbooks under CF/, RE-1152 four generator-authored sheet-export workbooks
-        // under LAY/, RE-1147 one under LAY/drawing-extent and RE-1150 the two TXT
-        // fixtures under synthetic-bold and synthetic-oblique — so the two totals moved
-        // by fifteen each, and the Excel-save count, the only one the OPEN-26 argument
-        // rests on, did not move at all. That is the shape a refresh of this census
-        // should have, and it is why the three cardinals are asserted separately rather
-        // than as one tuple.
-        census.Workbooks.ShouldBe(206, RefreshTheProse);
-        census.Packages.ShouldBe(198, RefreshTheProse);
-        census.ExcelSaves.Count.ShouldBe(8, RefreshTheProse);
+        // Re-counted 2026-11-28, and the enumeration is now seven landings deep: RE-1149's three
+        // hand-authored TXT fixtures and RE-1148's one authored package under
+        // PARSE/plain-excel-exit-0 moved the first two totals and left the third alone; RE-1151's
+        // four generator-authored sparkline workbooks under CF/, RE-1152's four generator-authored
+        // sheet-export workbooks under LAY/, RE-1147's one under LAY/drawing-extent and RE-1150's
+        // two under TXT/synthetic-bold and TXT/synthetic-oblique did the same; and RE-1158 — the
+        // refresh this assertion was written for — promoted **eight desktop-Excel saves** into
+        // spec/fixtures/LAY/mdw-probes/. So the first two totals moved by twenty-three between them
+        // while the third moved by eight, all eight of them RE-1158's, and the Excel-save count
+        // doubles. The OPEN-26 argument survives that doubling rather than assuming it — every one
+        // of the eight carries the same x15ac:absPath wrapper, one mc:Choice Requires="x15" and no
+        // mc:Fallback, which is what the per-file assertions below walk. That is why the three
+        // cardinals are asserted separately rather than as one tuple: which of them moved says what
+        // kind of change happened.
+        census.Workbooks.ShouldBe(214, RefreshTheProse);
+        census.Packages.ShouldBe(206, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBe(16, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
         // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather

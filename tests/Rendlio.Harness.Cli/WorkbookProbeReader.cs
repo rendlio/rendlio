@@ -739,10 +739,12 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-11-27, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 206 workbooks under <c>spec/fixtures/</c>, 198 open as packages and <strong>eight</strong>
+    /// Of 214 workbooks under <c>spec/fixtures/</c>, 206 open as packages and <strong>sixteen</strong>
     /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The first two totals move
-    /// whenever a fixture is added — they last did on 2026-11-27 — and the third has not moved
-    /// since the measurement, which is the one the paragraph below rests on. All eight carry an
+    /// whenever a fixture is added — they last did on 2026-11-27 — and the third moved for the
+    /// first time on the same day, when the FS-03 §2.1 digit-width sweep promoted eight more Excel
+    /// saves into <c>spec/fixtures/LAY/mdw-probes/</c>; it is the one the paragraph below rests on,
+    /// and the paragraph survived the doubling unchanged. All sixteen carry an
     /// <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a
     /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
     /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records the
@@ -753,7 +755,8 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// arrived with <c>LAY/drawing-extent</c> (RE-1147) and is authored rather than a producer's
     /// save, so "not once here" is unchanged as a statement about real producers. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
-    /// <c>spec/fixtures/</c> rather than left as prose, so a ninth Excel save reddens here. FS-13
+    /// <c>spec/fixtures/</c> rather than left as prose, so a seventeenth Excel save reddens here —
+    /// which is how the eight that arrived on 2026-11-28 were found and checked one by one. FS-13
     /// <c>OPEN-26</c> holds the question that measurement opens: whether a §2.3 drop — content the
     /// <em>engine</em> does not read either — is a short measurement or an agreement with the
     /// engine. Answering it needs a <c>@Requires</c> or an <c>mc:Ignorable</c> the callback does not

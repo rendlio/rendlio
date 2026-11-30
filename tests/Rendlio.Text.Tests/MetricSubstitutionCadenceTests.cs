@@ -117,23 +117,29 @@ public sealed class MetricSubstitutionCadenceTests
                 (
                     TextWarnings.NoMetricCompatibleSubstitute,
                     WarningSeverity.Warn,
-                    "Font 'Aptos' has no metric-compatible substitute; used 'Carlito'. Column "
-                    + "widths and line breaks may drift from Excel."),
+                    "Font 'Aptos' has no metric-compatible substitute; used 'Carlito'. Glyph "
+                    + "shapes differ from Excel and line breaks may drift; column widths follow "
+                    + "Excel's own metrics for 'Aptos' where they have been measured."),
                 (
                     TextWarnings.NoMetricCompatibleSubstitute,
                     WarningSeverity.Warn,
                     "Font 'Aptos Narrow' has no metric-compatible substitute; used 'Carlito'. "
-                    + "Column widths and line breaks may drift from Excel."),
+                    + "Glyph shapes differ from Excel and line breaks may drift; column widths "
+                    + "follow Excel's own metrics for 'Aptos Narrow' where they have been measured."),
                 (
                     TextWarnings.NoMetricCompatibleSubstitute,
                     WarningSeverity.Warn,
                     "Font 'Arial Black' has no metric-compatible substitute; used 'Liberation "
-                    + "Sans'. Column widths and line breaks may drift from Excel."),
+                    + "Sans'. Glyph shapes differ from Excel and line breaks may drift; column "
+                    + "widths follow Excel's own metrics for 'Arial Black' where they have been "
+                    + "measured."),
                 (
                     TextWarnings.NoMetricCompatibleSubstitute,
                     WarningSeverity.Warn,
                     "Font 'Segoe UI Semibold' has no metric-compatible substitute; used 'Selawik'. "
-                    + "Column widths and line breaks may drift from Excel."),
+                    + "Glyph shapes differ from Excel and line breaks may drift; column widths "
+                    + "follow Excel's own metrics for 'Segoe UI Semibold' where they have been "
+                    + "measured."),
                 (
                     TextWarnings.MetricCompatibleSubstitution,
                     WarningSeverity.Info,
