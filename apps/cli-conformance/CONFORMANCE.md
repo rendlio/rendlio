@@ -132,12 +132,18 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   PATH, so the bare `rendlio` of FS-16 §5 step 3 keeps meaning one file; `apps-publish.yml` reads
   `PLAY_CLI_DIAGNOSE` back out of the image config and runs the binary it names.
 
-  Two build inputs rather than one, which a reader of "two config values" would not guess and swap
-  day inherits: the image build context needs `src/` **and** `spec/icons/`, because
-  `src/Rendlio.Layout` embeds `spec/icons/cf-icons.json` (FS-04 §5.10's normative artefact) and the
-  image's ignore file excludes `spec/`. Found by building the image, not by reading it — with
-  `COPY src/` alone the publish stops at `CSC : error CS1566`. Both COPY lines survive B2-20: only
-  the stub publish and the second `PLAY_CLI_*` value go away.
+  Four build inputs rather than one, which a reader of "two config values" would not guess and swap
+  day inherits: the image build context needs `src/` **and** three paths outside it, because three
+  engine projects embed a resource from outside their own cone while the image's ignore file
+  excludes the directories holding them. `src/Rendlio.Layout` embeds `spec/icons/cf-icons.json`
+  (FS-04 §5.10's normative artefact); `src/Rendlio.Cli` embeds
+  `schemas/regional-profile.v1.schema.json` (FS-10 §2's schema) and `spec/regional-profiles/*.json`
+  (FS-02 §16.4's presets). Found by building the image, not by reading it — with `COPY src/` alone
+  the publish stops at `CSC : error CS1566`, twice over, once per plain include. The third is a
+  wildcard and stops nothing: it matches no file and the CLI ships with an empty preset catalogue,
+  which is why RE-1255 taught `WorkerImageTests` to read a glob down to its directory rather than
+  skip it. All four COPY lines survive B2-20: only the stub publish and the second `PLAY_CLI_*`
+  value go away.
 
   The image was then built and asked, on the transition state: `command -v rendlio` answers
   `/opt/rendlio/rendlio`; `/opt/rendlio-real` is absent from `PATH`; the two settings' binaries

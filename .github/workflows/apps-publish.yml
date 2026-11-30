@@ -57,11 +57,22 @@ on:
       # under the four root rows below describes, on the largest input of the three publishes.
       # WorkerImageTests derives this row from the Dockerfile's own COPY set.
       - 'src/**'
-      # The one build input of that publish which is NOT under src/: src/Rendlio.Layout embeds
-      # spec/icons/cf-icons.json, the normative artefact FS-04 §5.10 names. Same derivation as the
-      # row above — the Dockerfile copies this directory, so a change to it changes what the image
-      # contains. Deliberately not `spec/**`: nothing here reads the fixture corpus.
+      # The three build inputs of that publish which are NOT under src/, one row each. Same
+      # derivation as the row above — the Dockerfile copies these directories, so a change to one
+      # changes what the image contains. Deliberately not `spec/**`: nothing here reads the fixture
+      # corpus.
+      #
+      # src/Rendlio.Layout embeds spec/icons/cf-icons.json, the normative artefact FS-04 §5.10
+      # names.
       - 'spec/icons/**'
+      # src/Rendlio.Cli embeds spec/regional-profiles/*.json (FS-02 §16.4's normative artefact) and
+      # schemas/regional-profile.v1.schema.json (FS-10 §2's schema for every profile document).
+      # Both arrived with RE-1154 and neither had a row until RE-1255: the schema failed the image
+      # build outright, and the presets are a wildcard include, which goes quiet rather than red
+      # when its directory is missing from the context — so an edit to either moved main and the
+      # registry went on serving an image built from the other one.
+      - 'spec/regional-profiles/**'
+      - 'schemas/regional-profile.v1.schema.json'
       - '.github/workflows/apps-publish.yml'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'

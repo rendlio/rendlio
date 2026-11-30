@@ -946,6 +946,17 @@ public sealed class WorkerImageTests
         // Silent to the same three gates the ProjectReference fact names, and worse than a dangling
         // reference in one respect: restore does not even warn. It is a compile error in a project
         // nobody edited, blamed on whoever last touched the Dockerfile.
+        //
+        // THERE ARE THREE OF THEM NOW, and the two RE-1154 added to `src/Rendlio.Cli` are why this
+        // derivation reads wildcards instead of dropping them (RE-1255). One is a plain path —
+        // `../../schemas/regional-profile.v1.schema.json`, FS-10 §2's schema — and it failed the
+        // image build exactly as cf-icons.json once did, on main, with nothing before the merge to
+        // catch it. The other is `../../spec/regional-profiles/*.json`, FS-02 §16.4's presets, and
+        // it is the case this fact was BLIND to twice over: the glob was skipped here, and a glob
+        // whose directory is absent from the build context matches nothing rather than failing, so
+        // the compiler says nothing either. The image would have published a CLI whose preset
+        // catalogue is empty. A guard that sees only the loud half of a class is the half that
+        // teaches everyone the class is handled.
         string[] foreign = ForeignFileIncludes(closure);
 
         // Its own premise, in the shape the ProjectReference half above already uses — and this
@@ -959,20 +970,23 @@ public sealed class WorkerImageTests
             "nothing the build stage publishes includes a file from outside its own directory any "
             + "more, so the loop below is holding nothing. src/Rendlio.Layout embeds "
             + "spec/icons/cf-icons.json (FS-04 §5.10 makes that file the normative artefact), "
-            + "which is the include this was written for; if it moved, or if its `Include` was "
+            + "which is the include this was written for, and src/Rendlio.Cli has since added two "
+            + "of its own under spec/ and schemas/; if they moved, or if an `Include` was "
             + "reformatted onto a second line, this is the notice to re-read the build stage's "
             + "COPY set rather than to delete the guard.");
 
         foreach (string include in foreign)
         {
             sources.Any(source => Carries(source, include)).ShouldBeTrue(
-                $"'{include}' is included as a file by a project the build stage publishes, from "
-                + "outside that project's own directory, and no COPY line puts it in the build "
-                + "context. Restore says nothing and the compiler then fails with `CS1566` (or "
-                + "loses the Content/None item silently), in a project the diff did not touch. "
-                + "Copy the directory holding it — and if the ignore file excludes an ancestor, "
-                + "re-include it there with a `!` line, which is a pattern this suite's reader "
-                + $"understands. The COPY set is: {string.Join(" | ", sources)}");
+                $"'{include}' is included by a project the build stage publishes, from outside "
+                + "that project's own directory — as itself, or as the directory a wildcard "
+                + "include globs — and no COPY line puts it in the build context. Restore says "
+                + "nothing. A plain include then fails the compiler with `CS1566` in a project the "
+                + "diff did not touch; a WILDCARD one fails nothing at all and publishes that "
+                + "resource set EMPTY, which is the worse half of the same break. Copy the "
+                + "directory holding it — and if the ignore file excludes an ancestor, re-include "
+                + "it there with a `!` line, which is a pattern this suite's reader understands. "
+                + $"The COPY set is: {string.Join(" | ", sources)}");
         }
     }
 
@@ -1813,12 +1827,21 @@ public sealed class WorkerImageTests
     /// <param name="projects">Repo-relative project paths, as <see cref="ProjectClosure"/> returns them.</param>
     /// <returns>The paths, repo-relative and <c>/</c>-separated, deduplicated and ordered.</returns>
     /// <remarks>
-    /// Only the ones that LEAVE the project's directory: an include under the project's own cone
-    /// travels with the directory the COPY set already names, and every project has dozens of them.
-    /// The item types are the ones that carry a path into the compiler or the output —
-    /// <c>EmbeddedResource</c>, <c>Content</c>, <c>None</c>, <c>Compile</c>. A wildcard include is
-    /// skipped rather than guessed at: this repo has none reaching outside a cone, and resolving
-    /// one would mean re-implementing MSBuild globbing here.
+    /// <para>Only the ones that LEAVE the project's directory: an include under the project's own
+    /// cone travels with the directory the COPY set already names, and every project has dozens of
+    /// them. The item types are the ones that carry a path into the compiler or the output —
+    /// <c>EmbeddedResource</c>, <c>Content</c>, <c>None</c>, <c>Compile</c>.</para>
+    /// <para><strong>A wildcard include is read down to its directory, not skipped</strong>, and
+    /// that is the correction RE-1255 paid for. This used to drop any include carrying a
+    /// <c>*</c> — "this repo has none reaching outside a cone", which src/Rendlio.Cli stopped
+    /// being true of the moment it embedded <c>../../spec/regional-profiles/*.json</c> — and the
+    /// skip is worse than the gap it was avoiding: a glob whose directory is missing from the
+    /// build context matches NOTHING and the publish succeeds, so the case this derivation cannot
+    /// see is exactly the one no compiler error will report either. Globbing is still not
+    /// re-implemented here: the answer the build context needs is which DIRECTORY has to be in it,
+    /// which is the include truncated at its first wildcard segment. A pattern that wildcards an
+    /// intermediate segment therefore asks for the whole directory above it — stricter than the
+    /// build needs, and loud rather than silent, which is the direction this fact errs in.</para>
     /// </remarks>
     private static string[] ForeignFileIncludes(string[] projects) =>
         [.. projects
@@ -1829,7 +1852,7 @@ public sealed class WorkerImageTests
                     ?? throw new InvalidOperationException($"'{project}' names no directory.");
 
                 return FileIncludes(Read(absolute))
-                    .Where(static include => !include.Contains('*', StringComparison.Ordinal))
+                    .Select(WildcardFreeAncestor)
                     .Select(include => Path.GetFullPath(
                         Path.Combine(directory, include.Replace('\\', Path.DirectorySeparatorChar))))
                     .Where(resolved => !resolved.StartsWith(
@@ -1840,6 +1863,30 @@ public sealed class WorkerImageTests
             })
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The part of an include that names something the build context has to carry: the path itself
+    /// when it holds no wildcard, and everything ABOVE the first wildcard segment when it does.
+    /// </summary>
+    /// <param name="include">One <c>Include</c> as written, with either separator.</param>
+    /// <returns>The path truncated at its first <c>*</c> or <c>?</c> segment.</returns>
+    /// <remarks>
+    /// An include whose FIRST segment wildcards returns the empty string, which resolves back to
+    /// the project's own directory and is then dropped as in-cone by the caller — which is right:
+    /// <c>*.json</c> beside the project file needs nothing of the context the project itself does
+    /// not already bring.
+    /// </remarks>
+    private static string WildcardFreeAncestor(string include)
+    {
+        string[] segments = include.Split('/', '\\');
+
+        int wildcard = Array.FindIndex(
+            segments,
+            static segment => segment.Contains('*', StringComparison.Ordinal)
+                || segment.Contains('?', StringComparison.Ordinal));
+
+        return wildcard < 0 ? include : string.Join('/', segments[..wildcard]);
+    }
 
     /// <summary>
     /// The <c>Include</c> of every file-carrying item a project file declares, whatever the item
