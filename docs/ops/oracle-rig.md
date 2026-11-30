@@ -23,14 +23,13 @@ Every one of those is recorded where it belongs rather than waived, and the five
 §3 are the list.
 
 **§1 gained twelve rows for the machine's regional settings: ten on 2026-11-27 (RE-1145), two more
-on 2026-11-28 (RE-1154).** FS-13 §2.1 registers
-what identifies a baseline, and the rig's date, time, list and currency patterns do — FS-02 §16.3
-composes eleven built-in number-format ids out of them. Ten of them are read by the same
-`rig-state` reader the two digests come from and copied into every `oracle.json` sidecar, so the
-registration and the baselines cannot disagree except by a real change to the machine. All twelve
-values were read off the machine on 2026-11-28 — the ten with that reader (§3 item 7a), and
-`sTimeFormat` and the locale name from the registry directly, because `rig-state` does not print
-those two. Nothing about the rows already here moves.
+on 2026-11-28 (RE-1154).** FS-13 §2.1 registers what identifies a baseline, and the rig's date,
+time, list and currency patterns do — FS-02 §16.3 composes eleven built-in number-format ids out
+of them. Ten of them are read by the same `rig-state` reader the two digests come from and copied
+into every `oracle.json` sidecar, so the registration and the baselines cannot disagree except by
+a real change to the machine. All twelve values were read off the machine on 2026-11-28 — the ten
+with that reader (§3 item 7a), and `sTimeFormat` and the locale name from the registry directly,
+because `rig-state` does not print those two. Nothing about the rows already here moves.
 
 ## 0. Precedence
 
