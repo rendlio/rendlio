@@ -238,6 +238,7 @@ public sealed class GateFailureTests
             }
           ],
           "vendoredAssets": [],
+          "nativeComponents": [],
           "packages": [{{packages}}]
         }
         """;

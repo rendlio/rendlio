@@ -89,7 +89,7 @@ public sealed class UsageTests
 
         string[] covered =
         [
-            .. SelfTest.Build(policy, scanned.Graph, Vendored(policy))
+            .. SelfTest.Build(policy, scanned.Graph, Vendored(policy), Native(policy))
                 .SelectMany(scenario => scenario.ExpectedCodes)
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal),
@@ -108,7 +108,7 @@ public sealed class UsageTests
         // and the iText scenario must stop finding DEP006.
         DependencyPolicy policy = PolicyLoader.Load(RepoRoot.Path).Policy.ShouldNotBeNull();
         RepoScanner.Result scanned = RepoScanner.Scan(RepoRoot.Path);
-        SelfTest.Scenario itext = SelfTest.Build(policy, scanned.Graph, Vendored(policy))
+        SelfTest.Scenario itext = SelfTest.Build(policy, scanned.Graph, Vendored(policy), Native(policy))
             .First(scenario => scenario.Name == "banned-id-itext");
 
         Codes(itext).ShouldContain("DEP006");
@@ -172,10 +172,19 @@ public sealed class UsageTests
     private static string[] Codes(SelfTest.Scenario scenario) =>
     [
         .. PolicyEvaluator
-            .Evaluate(scenario.Policy, scenario.Graph, scenario.Observed, scenario.RequireNuspec, scenario.Vendored)
+            .Evaluate(
+                scenario.Policy,
+                scenario.Graph,
+                scenario.Observed,
+                scenario.RequireNuspec,
+                scenario.Vendored,
+                scenario.Native)
             .Select(finding => finding.Code),
     ];
 
     private static VendoredInventory Vendored(DependencyPolicy policy) =>
         VendoredAssetScanner.Scan(RepoRoot.Path, policy).Inventory;
+
+    private static NativeInventory Native(DependencyPolicy policy) =>
+        NativeComponentScanner.Scan(RepoRoot.Path, policy).Inventory;
 }

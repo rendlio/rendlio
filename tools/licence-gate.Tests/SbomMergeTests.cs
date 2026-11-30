@@ -30,7 +30,9 @@ public sealed class SbomMergeTests
         ToolRun run = repo.Run("sbom-merge", "--sbom", Bom);
 
         run.ExitCode.ShouldBe(0, run.Stderr);
-        run.Stdout.ShouldBe($"licence-gate: merged 1 vendored component(s), 2 file(s), into {Bom}\n");
+        run.Stdout.ShouldBe(
+            "licence-gate: merged 1 vendored component(s), 2 file(s), 0 native component(s), "
+            + $"0 crate(s), into {Bom}\n");
 
         JsonElement component = Vendored(repo).Single(candidate => Name(candidate) == Ttf);
         component.GetProperty("type").GetString().ShouldBe("file");
@@ -292,8 +294,8 @@ public sealed class SbomMergeTests
 
         run.ExitCode.ShouldBe(3);
         run.Stderr.ShouldBe(
-            "usage: sbom-merge requires --sbom <path to the CycloneDX json the vendored components are "
-            + "merged into>\n");
+            "usage: sbom-merge requires --sbom <path to the CycloneDX json the vendored and native "
+            + "components are merged into>\n");
     }
 
     [Fact]
@@ -388,6 +390,7 @@ public sealed class SbomMergeTests
               "evidence": "acceptance fixture: OFL 1.1 read from the vendored text, not a real component"
             }
           ],
+          "nativeComponents": [],
           "packages": []
         }
         """;

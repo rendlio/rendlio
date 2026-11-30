@@ -209,6 +209,7 @@
       "why": "FS-06 §12's oracle: Unicode's own conformance data for UAX #14 at 15.1.0, committed whole (10,274 cases) with the licence text beside it, so 'UAX #14 conformant' is a measurement rather than a claim. Not a NuGet package and not under src/, so neither the package list above nor DEP015's binary sweep can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5, ADR-017). The Line_Break tables LineBreakProperty derives from the same UCD release are source rather than vendored files and carry their provenance in that type's own remarks - ADR-017 §Why a derived table is not a 'vendored file'."
     }
   ],
+  "nativeComponents": [],
   "packages": [
     {
       "id": "Azure.Core",

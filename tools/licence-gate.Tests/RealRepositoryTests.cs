@@ -226,7 +226,8 @@ public sealed class RealRepositoryTests
             new DependencyGraph([use], []),
             new Dictionary<string, NuspecLicence>(StringComparer.Ordinal),
             requireNuspec: false,
-            VendoredInventory.Empty);
+            VendoredInventory.Empty,
+            NativeInventory.Empty);
 
         Finding[] banned = [.. findings.Where(static finding => finding.Code == "DEP006")];
 
@@ -255,6 +256,64 @@ public sealed class RealRepositoryTests
         policy.Packages.ShouldAllBe(entry => entry.Evidence.Length > 10);
         policy.CiOnlyTools.ShouldAllBe(tool => tool.Evidence.Length > 10);
         policy.VendoredAssets.ShouldAllBe(asset => asset.Evidence.Length > 10);
+        policy.NativeComponents.ShouldAllBe(component => component.Evidence.Length > 10);
+    }
+
+    [Fact]
+    public void The_committed_policy_declares_every_crate_tree_in_this_repo()
+    {
+        // The native analogue of the vendored census below, read from the tree rather than from a
+        // list: FS-11 §5.1 puts a Rust cdylib between Rendlio and the external formula engine, and
+        // FS-12 §15.1 requires its Cargo.lock to be checked in — so a lock file here is a
+        // dependency graph of its own, and one no entry names is ninety-odd crates under no
+        // attestation.
+        //
+        // The register is EMPTY today, and that is the state this asserts rather than tolerates:
+        // the shim's first commit brings a Cargo.lock, and it will land red here until it brings a
+        // nativeComponents entry with it.
+        DependencyPolicy policy = LoadPolicy();
+
+        var named = new HashSet<string>(
+            policy.NativeComponents.Select(component => component.CargoLock),
+            StringComparer.Ordinal);
+
+        NativeComponentScanner
+            .FindCargoLockFiles(RepoRoot.Path)
+            .Where(lockFile => !named.Contains(lockFile))
+            .Order(StringComparer.Ordinal)
+            .ShouldBeEmpty();
+
+        policy.NativeComponents.ShouldAllBe(component =>
+            DocumentIn(component.Evidence).StartsWith("docs/adr/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_native_sweep_actually_fires_on_a_crate_tree_the_policy_does_not_name()
+    {
+        // The test above passes on a repo with no crate tree at all, which is this one — so on its
+        // own it is exactly the "present and inert" shape the interop-ban pair guards against. The
+        // rule that makes `nativeComponents: []` mean something is DEP017, and while nothing in the
+        // tree can trigger it, a sweep that quietly matched nothing would leave every command in
+        // this repo printing what it prints now, right up until the day a Cargo.lock landed clean.
+        //
+        // So the committed policy is run through the real rule rather than inspected. Nothing is
+        // written to the repo: the inventory is synthetic and the evaluator is pure.
+        IReadOnlyList<Finding> findings = PolicyEvaluator.Evaluate(
+            LoadPolicy(),
+            DependencyGraph.Empty,
+            new Dictionary<string, NuspecLicence>(StringComparer.Ordinal),
+            requireNuspec: false,
+            VendoredInventory.Empty,
+            new NativeInventory([], [], ["native/rendlio-recalc-shim/Cargo.lock"]));
+
+        findings
+            .Where(finding => finding.Code == "DEP017")
+            .ShouldHaveSingleItem(
+                "the committed policy does not raise DEP017 for an unnamed Cargo.lock. The section "
+                + "is in the file — the test above proves that — so it is present and inert, which "
+                + "is the one state nothing else in this repo can distinguish: no crate tree exists "
+                + "yet, so the gate's output is identical either way.")
+            .Text.ShouldContain("FS-11 §5", Case.Sensitive);
     }
 
     [Fact]

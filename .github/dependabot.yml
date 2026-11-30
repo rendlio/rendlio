@@ -12,6 +12,8 @@
 # no recorded licence in spec/dependency-policy.json, or whose licence is outside the
 # allowed set. A Dependabot PR that bumps a package into a new licence, or that pulls in a
 # new transitive dependency, goes red until spec/dependency-policy.json records the check.
+# The same holds for the `cargo` ecosystem below, against that file's `nativeComponents`
+# attestation rather than against its `packages` list.
 #
 # What still needs a HUMAN on a dependency PR: writing that record. The gate demands an
 # `evidence` field saying where the licence was read from, and (for anything new) an ADR
@@ -34,6 +36,43 @@ updates:
       # Minor + patch bumps arrive as one weekly PR; majors arrive individually so
       # breaking changes get their own review.
       nuget-non-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Cargo — FS-12 §15.2 ("weekly update PRs for NuGet, Cargo, and GitHub Actions"). The crate tree
+  # behind FS-11 §5.1's `rendlio-recalc-shim`, whose engine and pin are ADR-019's.
+  #
+  # INERT UNTIL THE SHIM LANDS, deliberately. `directory` names where the crate will live, and no
+  # Cargo.toml is there yet — this repo has no Rust source at all outside the dated spike probes
+  # under docs/internal/discovery/, which are evidence and are not built. Dependabot will log "no
+  # manifest found" for this ecosystem until the shim's first commit and then start proposing bumps;
+  # it fails no build and blocks no merge in the meantime. Declared ahead of the code for the reason
+  # the `Microsoft.Office.Interop.*` ban and the `.icm` sweep extension are: a supply-chain rule that
+  # covers only what has already arrived stops covering the tree on the next commit.
+  #
+  # What makes a Cargo bump reviewable rather than a version edit nobody can judge: the licence gate
+  # (tools/licence-gate, FS-12 §15.6) reads the committed Cargo.lock against
+  # spec/dependency-policy.json's `nativeComponents` attestation, so a bump that moves a crate — or
+  # pulls a new transitive one — goes red until the attestation moves with it, exactly as a NuGet
+  # bump does. Writing that record is still a HUMAN's job (see the NuGet note above).
+  - package-ecosystem: "cargo"
+    directory: "/native/rendlio-recalc-shim"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Zurich"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    groups:
+      # Same shape as the NuGet group: minor + patch as one weekly PR, majors individually. A crate
+      # tree of ~100 transitive dependencies would otherwise arrive as a PR stream nobody reads.
+      cargo-non-major:
         applies-to: version-updates
         patterns:
           - "*"

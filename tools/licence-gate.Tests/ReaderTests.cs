@@ -189,6 +189,7 @@ public sealed class ReaderTests
             { "id": "veraPDF", "patterns": ["*verapdf*"], "licence": "GPL-3.0-or-later", "evidence": "FS-00 §5: CI-only" }
           ],
           "vendoredAssets": [],
+          "nativeComponents": [],
           "packages": []
         }
         """;

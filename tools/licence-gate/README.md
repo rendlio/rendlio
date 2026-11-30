@@ -9,8 +9,8 @@ package: [`docs/adr/007-licence-policy-gate.md`](../../docs/adr/007-licence-poli
 
 **Status: implemented.** `check` and `self-test` run in CI on every build
 (`.github/workflows/build.yml`), before the build, so a banned dependency fails in seconds.
-`sbom-merge` runs later in the same job, next to the CycloneDX step, and is the vendored half of
-`docs/DEVELOPMENT.md` §5's "record it in an ADR + SBOM" (§9, §10).
+`sbom-merge` runs later in the same job, next to the CycloneDX step, and is the non-NuGet half of
+`docs/DEVELOPMENT.md` §5's "record it in an ADR + SBOM" (§9, §10, §11).
 
 ---
 
@@ -35,16 +35,19 @@ package: [`docs/adr/007-licence-policy-gate.md`](../../docs/adr/007-licence-poli
 
 ## 2. What it polices
 
-Three inputs, all already in the repo:
+Its inputs, all already in the repo:
 
 | Input | What it contributes |
 |---|---|
 | every `packages.lock.json` (one per project, 37 today) | the resolved graph per project per framework — `Direct`, `Transitive` and `CentralTransitive` entries all count; `Project` entries are project references and are skipped |
 | `Directory.Packages.props` | every `PackageVersion` pin, including pins nothing references yet |
-| `spec/dependency-policy.json` | the policy: allowed licences, banned licences, banned ids, CI-only tools, vendored non-NuGet components, and one recorded licence attestation per package |
+| `spec/dependency-policy.json` | the policy: allowed licences, banned licences, banned ids, CI-only tools, vendored non-NuGet components, native components and their crate attestations, and one recorded licence attestation per package |
 | the local NuGet cache (`$NUGET_PACKAGES` or `~/.nuget/packages`) | each restored package's own nuspec, for the licence cross-check |
 | each `vendoredAssets` entry's provenance manifest | one row per vendored file: its SPDX licence, upstream coordinates and SHA-256 (§9) |
 | every `*.icc` / `*.icm` / `*.ttf` / `*.otf` / `*.ttc` under `src/` | the inverse check — a vendored binary no entry declares (§9) |
+| each `nativeComponents` entry's committed `Cargo.lock` | every crate a native library's build resolves (§11) |
+| each `nativeComponents` entry's committed crate-licence snapshot | what each of those crates declares about its own licence — the crate's nuspec (§11) |
+| every `Cargo.lock` in the tree | the inverse check — a crate tree no entry names (§11) |
 
 Pins are policed as well as resolved packages — for the banned-id check, the missing-entry check
 **and the licence checks** — because central package management makes the pin the point where a
@@ -71,6 +74,14 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
     { "id": "Carlito", "licence": "OFL-1.1", "manifest": "src/…/Assets/manifest.json",
       "paths": ["src/…/Assets/Fonts/Carlito-Regular.ttf", …], "evidence": "…", "why": "…" }
   ],
+  "nativeComponents": [                    // native LIBRARIES built here, and their crates (§11)
+    { "id": "rendlio-recalc-shim", "licence": "MIT",
+      "upstreamUrl": "https://…", "upstreamTag": "v0.0.0", "upstreamCommit": "…",
+      "cargoLock": "native/…/Cargo.lock", "crateLicences": "native/…/cargo-licences.json",
+      "rids": ["linux-x64", …],
+      "crates": [{ "name": "serde", "version": "1.0.229", "licence": "MIT" }, …],
+      "evidence": "…", "why": "…" }
+  ],
   "packages": [
     { "id": "PdfPig", "licence": "Apache-2.0", "evidence": "…",
       "restriction": "projects-only", "projects": ["tests/Rendlio.Harness"], "why": "…" }
@@ -87,17 +98,22 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
     project directories). Requires a non-empty `projects` list.
 - `licence`, `evidence` and `restriction` are **mandatory** on every package entry; `id`,
   `patterns`, `licence` and `evidence` on every CI-only tool; `id`, `licence`, `manifest`, `paths`
-  and `evidence` on every vendored asset. `evidence` is the FS-00 §5 "licence check recorded"
+  and `evidence` on every vendored asset; and every field but `why` on every native component,
+  including a non-empty `rids` and a non-empty `crates` whose rows each carry `name`, `version` and
+  `licence`. `evidence` is the FS-00 §5 "licence check recorded"
   requirement in machine form — it must say where the licence was read from, because seven of the
   repo's packages declare no SPDX expression at all, and a font file carries none anywhere in its
   bytes, so neither can be admitted any other way.
 - Unknown fields are rejected. Entries are listed in **ordinal order by id** with no duplicates,
-  so adding a dependency is a one-line diff.
-- All three lists are **required and may be empty**: a repo that vendors nothing says so with `[]`.
-  A section deleted along with the components it described is a DEP002, not a silent return to no
-  coverage.
+  so adding a dependency is a one-line diff. A native component's `crates` rows are ordered and
+  duplicate-checked on `name/version` rather than on the name, because one crate at two versions is
+  an ordinary state of a crate tree and the two can be licensed differently.
+- All four lists are **required and may be empty**: a repo that vendors nothing says so with `[]`,
+  and so does one that ships no native library. A section deleted along with the components it
+  described is a DEP002, not a silent return to no coverage.
 - The policy is a **mirror of pins ∪ graph**: an entry matching neither is stale and fails. The
-  vendored section mirrors the tree instead, in both directions (§9).
+  vendored section mirrors the tree instead, in both directions (§9), and the native section
+  mirrors each component's own `Cargo.lock`, in both directions (§11).
 
 ## 4. CLI contract
 
@@ -126,13 +142,13 @@ usage:
   output are repo-relative with forward slashes on every OS. No timestamps, durations or
   machine/user details in any output.
 - Exact summary lines (stdout):
-  - clean: `licence-gate: dependency policy clean — {p} packages across {j} projects, {n} nuspec licences cross-checked, {v} vendored files declared, 0 errors`
+  - clean: `licence-gate: dependency policy clean — {p} packages across {j} projects, {n} nuspec licences cross-checked, {v} vendored files declared, {c} native crates attested, 0 errors`
   - violated (after the findings): `licence-gate: {e} error(s) — dependency policy violated`
   - unreadable input (after the findings): `licence-gate: {e} error(s) — an input could not be read, so no verdict was reached`
   - self-test, per scenario: `  ok    {name} -> {codes}` / `  FAIL  {name} -> expected {codes}, got {codes}`
   - self-test, pass: `licence-gate: self-test passed — {n} scenarios, every deliberate violation was caught`
   - self-test, fail: `licence-gate: self-test FAILED — {f} of {n} scenarios did not produce the expected findings`
-  - sbom-merge: `licence-gate: merged {c} vendored component(s), {f} file(s), into {path}`
+  - sbom-merge: `licence-gate: merged {c} vendored component(s), {f} file(s), {n} native component(s), {k} crate(s), into {path}`
 - Exit codes: `0` clean · `1` findings · `2` an input was unreadable · `3` usage error · `4`
   unexpected exception (prints the stack trace).
 - **Exit 2 means no verdict was reached, and it beats exit 1.** Any DEP001 — an unparseable policy,
@@ -145,22 +161,24 @@ usage:
 
 | Code | Meaning |
 |---|---|
-| DEP001 | An input could not be read or is not the shape expected (policy file, a lock file, the pins file, a `vendoredAssets` manifest, or a `--sbom` target that is not a CycloneDX document), an input is missing entirely — no lock file anywhere, or no `Directory.Packages.props` — or `sbom-merge` could not write the merged document back. Exit 2, no verdict. |
-| DEP002 | The policy file is malformed: bad JSON, unsupported `version`, missing/unknown field, bad `restriction`, `projects` without `projects-only` (or vice versa), duplicate id, ids out of ordinal order. |
-| DEP003 | A resolved package — or a `Directory.Packages.props` pin — has no entry in the policy file. Fail-closed: record the licence and the ADR. |
-| DEP004 | The recorded licence is not in `allowedLicences` — a `packages` entry's or a `vendoredAssets` entry's; the rule is about the record, not the surface it was recorded on. |
-| DEP005 | A banned licence family — a package's recorded licence, a `vendoredAssets` entry's, or `allowedLicences` itself being widened to one. |
+| DEP001 | An input could not be read or is not the shape expected (policy file, a lock file, the pins file, a `vendoredAssets` manifest, a `nativeComponents` entry's `Cargo.lock` or crate-licence snapshot, or a `--sbom` target that is not a CycloneDX document), an input is missing entirely — no lock file anywhere, or no `Directory.Packages.props` — or `sbom-merge` could not write the merged document back. Exit 2, no verdict. |
+| DEP002 | The policy file is malformed: bad JSON, unsupported `version`, missing/unknown field, bad `restriction`, `projects` without `projects-only` (or vice versa), a `crates` row that is not `{name, version, licence}`, duplicate id, ids out of ordinal order. |
+| DEP003 | A resolved package — or a `Directory.Packages.props` pin, or a crate a `nativeComponents` entry's `Cargo.lock` resolves — has no entry in the policy file. Fail-closed: record the licence and the ADR. |
+| DEP004 | The recorded licence is not in `allowedLicences` — a `packages` entry's, a `vendoredAssets` entry's, a `nativeComponents` entry's own, or one of its crate attestations'; the rule is about the record, not the surface it was recorded on. A crate attestation may be a CONJUNCTION (`MIT AND Unicode-3.0`), and then every conjunct has to be on the list. |
+| DEP005 | A banned licence family — a package's recorded licence, a `vendoredAssets` entry's, a `nativeComponents` entry's own or one conjunct of a crate attestation's, or `allowedLicences` itself being widened to one. |
 | DEP006 | A package id matches `bannedPackagePatterns` (`iText*`, `HyperFormula*`, `*GPL*`), whether resolved or merely pinned. |
 | DEP007 | A `not-in-src` package appears in a `src/**` project's graph. |
 | DEP008 | A `projects-only` package appears in a project outside its allowed list. |
 | DEP009 | A CI-only tool appears as a NuGet dependency (the message names the project, and says so explicitly when it is under `src/`), or is listed under `packages`. |
-| DEP010 | A policy entry matches nothing in the graph and nothing in the pins — stale; remove it. |
-| DEP011 | Two records of one licence disagree. For a package: the restored package's own SPDX expression against the recorded licence — relicensed, or the entry is wrong. A disjunction (`MIT OR Apache-2.0`) is a choice, so matching one disjunct is enough; a conjunction is not. **For a `vendoredAssets` entry there is no restored package and no nuspec** — it is the *manifest row's* licence against the policy entry's, and since the SBOM carries the row's, the two may not disagree (§9 rule 2). |
-| DEP012 | The restored package declares no licence at all — no SPDX expression, no licence file, no `licenseUrl`. It cannot satisfy FS-00 §5 under any attestation. |
+| DEP010 | A policy entry matches nothing in the graph and nothing in the pins — stale; remove it. Also a crate attestation its own component's `Cargo.lock` does not resolve. |
+| DEP011 | Two records of one licence disagree. For a package: the restored package's own SPDX expression against the recorded licence — relicensed, or the entry is wrong. A disjunction (`MIT OR Apache-2.0`) is a choice, so matching one disjunct is enough; a conjunction is not. **For a `vendoredAssets` entry there is no restored package and no nuspec** — it is the *manifest row's* licence against the policy entry's, and since the SBOM carries the row's, the two may not disagree (§9 rule 2). **For a crate** it is the committed licence snapshot's expression against the attestation, evaluated rather than compared (§11). |
+| DEP012 | The restored package declares no licence at all — no SPDX expression, no licence file, no `licenseUrl` — or a crate's snapshot row carries no expression. Neither can satisfy FS-00 §5 under any attestation. |
 | DEP013 | `--require-nuspec` and the package is not in the local cache, so nothing was cross-checked. |
 | DEP014 | A path a `vendoredAssets` entry declares is not in the tree. Paths are compared ordinally against a directory listing, never with `File.Exists`, so a difference of **case** counts — that drift passes on Windows and reds the case-sensitive runner (§9). |
 | DEP015 | A `*.icc` / `*.icm` / `*.ttf` / `*.otf` / `*.ttc` under `src/` that no `vendoredAssets` entry declares. An undeclared vendored binary ships without its licence, its evidence or the ADR that recorded it (`docs/DEVELOPMENT.md` §5). The message renders the list from `VendoredAssetScanner.VendorableExtensions`, so it names whatever the sweep currently covers. |
 | DEP016 | The policy and the manifest do not describe the same files, in either direction: a declared path with no manifest row, or a manifest row no entry declares. Either way the gate and the SBOM would be describing different sets. |
+| DEP017 | A `Cargo.lock` in the tree that no `nativeComponents` entry names. A crate tree here is built and shipped as a native library (FS-11 §5, FS-12 §15.1), so an unclaimed one is a whole dependency graph under no attestation — the §11 analogue of DEP015, and the rule that turns the section on when the first native component arrives. |
+| DEP018 | A component's `Cargo.lock` and its crate-licence snapshot do not describe the same crates, in either direction: a locked crate with no snapshot row (so nothing cross-checked its attestation), or a snapshot row the lock does not resolve (so the snapshot is stale). |
 
 ## 6. The two FS-00 §5 exceptions, as executed assertions
 
@@ -228,6 +246,15 @@ a prefix pattern would ban it.
   found (§9), that the binary sweep skips build output, and that a malformed or absent manifest is
   DEP001 rather than a verdict. Plus three end-to-end runs: an undeclared font fails the gate with
   exit 1, a declared one passes, and a GPL attestation on a vendored component fails.
+- `NativeComponentTests` — DEP003/DEP004/DEP005/DEP010/DEP011/DEP012/DEP017/DEP018 on a synthetic
+  policy, the `nativeComponents` schema rules, the SPDX evaluator against the real expressions
+  ADR-019's tree carries, and the two readers against a real temp tree: that a `Cargo.lock`'s
+  `[[package]]` blocks are read and its path-only members skipped, that a malformed lock or
+  snapshot is DEP001 rather than a verdict, and that the tree-wide sweep finds a lock file under a
+  directory no entry names. Plus three end-to-end runs — an undeclared crate tree fails the gate
+  with exit 1, a declared one passes and is counted, and a copyleft crate attestation fails naming
+  the crate — and the merge: the library component with its pin, one `purl`-bearing component per
+  crate, idempotency, and a policy the gate would reject leaving the BOM untouched.
 - `SbomMergeTests` — the merge: one component per declared file carrying the manifest's own hash,
   the upstream coordinates in `externalReferences`/`properties`, the generator's own components left
   alone, idempotency by `bom-ref` (two runs, identical bytes), a stale component dropped, a BOM with
@@ -247,9 +274,12 @@ a prefix pattern would ban it.
   declares exactly one licence text and that the OFL families each declare their own OFL 1.1 text;
   that the whole `allowedLicences` list is what FS-00 §5 says it is and that the reciprocal
   creative-commons family is banned — `CC0-1.0` was added for one component (ADR-016), and an
-  allow-list is only worth asserting whole; and that every `vendoredAssets` entry's `manifest` and cited `docs/adr/`
+  allow-list is only worth asserting whole; that every `vendoredAssets` entry's `manifest` and cited `docs/adr/`
   document actually exist — `evidence` is an opaque attestation to the gate, so a pointer at a
-  deleted ADR is the FS-00 §5 licence check reduced back to a reviewer's memory.
+  deleted ADR is the FS-00 §5 licence check reduced back to a reviewer's memory; and that every
+  `Cargo.lock` in the tree is named by a `nativeComponents` entry — which is vacuous while the
+  register is empty, so it is paired with a run of the **committed** policy over a synthetic unnamed
+  lock file, the only way to tell an empty register from an inert rule.
 
 ## 8. `self-test` — why a verb and not just tests
 
@@ -258,22 +288,27 @@ detect one. `self-test` takes the **real** policy and the **real** graph, inject
 violation per scenario, and asserts the exact DEP codes come out — through the same
 `PolicyEvaluator.Evaluate` that `check` uses. Nothing is mocked.
 
-The matrix (29 scenarios) covers: a clean graph; an unrecorded package; a GPL licence recorded in
+The matrix (38 scenarios) covers: a clean graph; an unrecorded package; a GPL licence recorded in
 the policy, both on a resolved package **and on a pin nothing references**; a licence outside the
 allow list, likewise on both surfaces; the allow list itself widened to a copyleft family;
 `iText7`; a `HyperFormula` pin; an id with `GPL` in the name; a test-only package reaching `src/`;
 PdfPig in `src/`, in another test project, and (clean) in the harness; veraPDF as a `src/`
 dependency, as a test dependency, and CycloneDX as a tool dependency; a CI-only tool listed under
 `packages`; a relicensed package; a package declaring no licence; an un-restored package; a stale
-entry; and seven on the vendored section — a licence outside the allow list, a licence in a banned
+entry; seven on the vendored section — a licence outside the allow list, a licence in a banned
 family, a component relicensed in its own manifest, a declared file that is not in the tree, a file
 in the tree its manifest does not record, a manifest row the policy does not declare, and an
-undeclared vendorable binary under `src/`.
+undeclared vendorable binary under `src/`; and nine on the native section — a component licence in
+a banned family, a crate attestation outside the allow list, a crate relicensed in its own snapshot,
+a crate declaring no licence at all, a locked crate with no attestation, an attestation the lock
+does not resolve, a locked crate the snapshot does not carry, a snapshot row the lock does not
+resolve, and a `Cargo.lock` no entry names.
 
-The vendored scenarios take the real policy's first entry, and **synthesise one when the policy
-declares none**, the way `Entry()` synthesises a package. A matrix whose scenarios quietly drop out
-on a repo that has not vendored anything yet is the same failure this verb exists to prevent, one
-level up.
+The vendored and native scenarios take the real policy's first entry of each kind, and
+**synthesise one when the policy declares none**, the way `Entry()` synthesises a package. A matrix
+whose scenarios quietly drop out on a repo that has not vendored anything yet is the same failure
+this verb exists to prevent, one level up — and the native half is in exactly that state today,
+which is why its fixture is not optional.
 
 The pin-licence scenarios exist because round-1 review proved that case passed: the pin path
 checked the id and the entry's existence but not its licence, and a pin appears in no lock file so
@@ -361,19 +396,95 @@ declared file, taking every field from the provenance manifest: `name` (the repo
 and `properties` carrying the component name, upstream commit and upstream path. There is no `purl`:
 these are files inside an assembly, not resolvable packages.
 
-- **It refuses to write a BOM `check` would reject.** The §9 rules run first, and any finding stops
-  the merge with the file untouched. FS-06's hard rule pointed at the artifact: a component that
-  cannot be represented is reported, never dropped.
-- **Idempotent by `bom-ref`.** Every component it writes is prefixed `vendored-asset:`; a merge
-  removes that whole set before appending the current one, so re-running the step, or running it
-  over a BOM that already carries an older declaration, converges instead of doubling. The prefix is
-  also what CI counts.
-- **Deterministic.** Components are appended in (component id, path) ordinal order and the file is
-  rewritten with LF endings, so two runs over one tree produce identical bytes. The BOM as a whole
-  is still not byte-reproducible — CycloneDX stamps `metadata.timestamp` and a random
-  `serialNumber` (ADR-006) — and re-serialising escapes non-ASCII as `\uXXXX`, which is the same
-  string to every parser.
+It then splices in the native half (§11): one `type: library` component per `nativeComponents`
+entry, carrying its licence, the upstream repository in `externalReferences` and the pinned tag,
+commit, `Cargo.lock` path and RID list in `properties`; and one `type: library` component per
+attested crate. A crate **does** have a resolvable coordinate, so it carries
+`purl: pkg:cargo/<name>@<version>` — which is what lets a consumer's scanner match it against the
+RustSec advisory database instead of reading a name out of a description.
+
+- **It refuses to write a BOM `check` would reject.** The §9 and §11 rules run first, and any
+  finding stops the merge with the file untouched. FS-06's hard rule pointed at the artifact: a
+  component that cannot be represented is reported, never dropped.
+- **Idempotent by `bom-ref`.** Every component it writes is prefixed `vendored-asset:`,
+  `native-component:` or `native-crate:`; a merge removes all three sets before appending the
+  current one, so re-running the step, or running it over a BOM that already carries an older
+  declaration, converges instead of doubling. The first prefix is also what CI counts.
+- **Deterministic.** Components are appended in (component id, path) ordinal order, then the native
+  ones in (component id, crate name/version) ordinal order, and the file is rewritten with LF
+  endings, so two runs over one tree produce identical bytes. The BOM as a whole is still not
+  byte-reproducible — CycloneDX stamps `metadata.timestamp` and a random `serialNumber` (ADR-006) —
+  and re-serialising escapes non-ASCII as `\uXXXX`, which is the same string to every parser.
 - **Both workflows run it**, `build.yml` and `release.yml`, each followed by a `jq -e` assertion
   that at least one vendored component is present. A merge step that silently stopped adding
   components would otherwise upload a BOM that reads as complete;
-  `SupplyChainWiringTests` asserts both halves of that wiring, in both files.
+  `SupplyChainWiringTests` asserts both halves of that wiring, in both files. There is deliberately
+  **no** such assertion for the native half yet: `nativeComponents` is empty, so a `length > 0`
+  over `native-crate:` would fail every build. Adding it belongs to the commit that adds the first
+  component, and until then the `{n} native component(s), {k} crate(s)` counts in the summary line
+  are what says the half is empty rather than silently dropped.
+
+## 11. `nativeComponents` — the crate trees no package graph can see
+
+FS-11 §5.1 puts a Rust `cdylib` — `rendlio-recalc-shim` — between Rendlio and the external formula
+engine ADR-019 chose, §5.3 ships it in `runtimes/<rid>/native/`, and FS-12 §15.1 requires its
+`Cargo.lock` to be checked in and the library to be built by Rendlio CI from a pinned upstream tag.
+A crate tree is a dependency graph in every sense FS-00 §5 cares about and in none that anything
+else here can see: `LockFileReader` reads `packages.lock.json`, `PinReader` reads
+`Directory.Packages.props`, and `dotnet-CycloneDX rendlio.sln` enumerates the NuGet graph. Ninety-
+odd crates would ship inside a binary in the product package, in no bill of materials and under no
+gate — the same shape as §9's, one supply chain over.
+
+One entry per shipped native library:
+
+| field | what it is |
+|---|---|
+| `id` | the component's name in a bill of materials, and the crate name the shim's own manifest declares |
+| `licence` | the SPDX id Rendlio relies on for the pinned upstream, checked against `allowedLicences` and `bannedLicencePatterns` exactly as a package's is |
+| `upstreamUrl` / `upstreamTag` / `upstreamCommit` | the pin. A tag is what FS-12 §15.1 requires; the commit is what the tag resolved to when the licence was read, so a moved tag is visible |
+| `cargoLock` | the committed lock file. An INPUT the gate reads, so an absent or malformed one is DEP001 and no verdict |
+| `crateLicences` | the committed licence snapshot — the shape `cargo license --json` writes, regenerated by the native build. It is to a crate what a restored package's nuspec is to a package |
+| `rids` | the runtime identifiers this library ships for |
+| `crates` | every crate the lock resolves, attested by name, exact version and the one licence alternative relied on |
+| `evidence` | where the licence was read from. The FS-00 §5 attestation, mandatory for the reason it is on every other entry |
+
+Four rules, and the fourth is what keeps the other three alive:
+
+1. **Every licence passes the FS-00 §5 rules** (DEP005 then DEP004) — the component's own and every
+   crate's. This is not theoretical for a crate tree: ADR-019 §The transitive crate tree measured `zlib-rs` (`Zlib`,
+   not on the allow list) in the default-feature tree of the very engine it chose, and the decision
+   turns on four cargo features being off by name.
+2. **The attestation and the lock describe the same crates**, in both directions (DEP003, DEP010).
+   Fail-closed, exactly as the NuGet half is: a crate the lock resolves and the policy does not
+   attest is a licence nobody recorded.
+3. **The attestation agrees with what the crate says about itself** (DEP011, DEP012), read from the
+   committed snapshot — and every locked crate has a row there to be read (DEP018). The agreement is
+   **evaluated, not compared**: Cargo's `license` field carries the legacy slash form
+   (`MIT/Apache-2.0`) and real conjunctions (`unicode-ident` is `(MIT OR Apache-2.0) AND
+   Unicode-3.0`), and string equality against one disjunct gives the wrong answer for both.
+   `SpdxExpression` parses the expression and asks whether the relied-on set satisfies it.
+4. **Every `Cargo.lock` in the tree is named by some entry** (DEP017). Without it the section is a
+   place to write things down, which rots in one commit — and this is the half that matters most
+   right now, because `nativeComponents` is `[]`: rules 1–3 are vacuous until a native library
+   exists, and DEP017 is what makes the commit that first brings a crate tree into the repo turn
+   them on whether or not it remembers to declare itself.
+
+Three boundaries, stated because each is a deliberate choice rather than an omission:
+
+- **A `Cargo.lock` records the resolve graph, which is a superset of what links.** ADR-019 §The transitive crate tree
+  measures the four linked trees per RID separately and names the crate the distinction matters for:
+  `r-efi` (`MIT OR Apache-2.0 OR LGPL-2.1-or-later`) is in Formualizer's resolve graph and in none
+  of the four. Attesting the superset is the conservative direction and the only one a committed
+  file supports — reproducing `cargo tree -e normal --target <triple>` is not a question a lock file
+  answers. The per-RID linked sets belong in the ADR, where they were measured.
+- **The lock reader is a line reader over the subset Cargo writes, not a TOML parser.** ADR-007
+  forbids this tool a dependency, and the file is machine-generated in one shape: `[[package]]`
+  headers and unindented `key = "value"` lines. A `[[package]]` with no `source` is a path or
+  workspace member — the shim's own crate — and is not a third-party dependency to attest; that is
+  Cargo's own distinction, not a heuristic.
+- **The sweep covers the whole tree**, minus build output, VCS state and `target/`. `vendoredAssets`
+  scopes its inverse check to `src/` because DEP015 is about what ships and `src/` is where shipped
+  assets live; a crate tree has no such home — FS-11 §5.3 names where the *built library* goes and
+  says nothing about its sources. The consequence is deliberate: a `Cargo.lock` committed for a
+  spike under `docs/internal/` would be a DEP017 too. A crate tree in the repo is a crate tree, and
+  the cheap answer for a spike is not to commit its lock.

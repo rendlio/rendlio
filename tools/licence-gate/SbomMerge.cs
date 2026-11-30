@@ -24,28 +24,49 @@ namespace Rendlio.Tools.LicenceGate;
 internal static class SbomMerge
 {
     /// <summary>
-    /// The <c>bom-ref</c> prefix every component this tool writes carries. It identifies the set on
-    /// re-merge and is what CI's post-merge assertion counts, so a silently dropped merge step
-    /// fails the build instead of uploading a BOM that is missing the half no other tool can see.
+    /// The <c>bom-ref</c> prefix every vendored-file component this tool writes carries. It
+    /// identifies the set on re-merge and is what CI's post-merge assertion counts, so a silently
+    /// dropped merge step fails the build instead of uploading a BOM that is missing the half no
+    /// other tool can see.
     /// </summary>
     private const string RefPrefix = "vendored-asset:";
+
+    /// <summary>The <c>bom-ref</c> prefix of a native library this repo builds and ships.</summary>
+    private const string NativeRefPrefix = "native-component:";
+
+    /// <summary>The <c>bom-ref</c> prefix of one crate linked into such a library.</summary>
+    private const string CrateRefPrefix = "native-crate:";
+
+    /// <summary>Every prefix the merge owns — removed wholesale before the current set is appended.</summary>
+    private static readonly string[] OwnedPrefixes = [RefPrefix, NativeRefPrefix, CrateRefPrefix];
 
     private const string ComponentType = "file";
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>What one merge produced.</summary>
-    /// <param name="Components">How many components were written.</param>
-    /// <param name="Findings">DEP001 findings for unreadable input, or the vendored-policy findings that stopped it.</param>
+    /// <param name="Components">How many vendored-file components were written.</param>
+    /// <param name="NativeComponents">How many native-library components were written.</param>
+    /// <param name="Crates">How many crate components were written.</param>
+    /// <param name="Findings">DEP001 findings for unreadable input, or the policy findings that stopped it.</param>
     /// <param name="Unreadable">True when the BOM could not be read or is not a CycloneDX document (exit 2).</param>
-    internal sealed record Result(int Components, IReadOnlyList<Finding> Findings, bool Unreadable);
+    internal sealed record Result(
+        int Components,
+        int NativeComponents,
+        int Crates,
+        IReadOnlyList<Finding> Findings,
+        bool Unreadable);
 
     /// <summary>
     /// Merges the components <paramref name="policy"/> declares into the BOM at
     /// <paramref name="sbomPath"/>, in place.
     /// </summary>
-    /// <param name="policy">The parsed policy — its <c>vendoredAssets</c> entries are the components.</param>
+    /// <param name="policy">
+    /// The parsed policy — its <c>vendoredAssets</c> and <c>nativeComponents</c> entries are the
+    /// components.
+    /// </param>
     /// <param name="vendored">What the scanner read from those entries' manifests.</param>
+    /// <param name="native">What the scanner read from the native components' lock files.</param>
     /// <param name="sbomPath">Absolute path of the CycloneDX json to rewrite.</param>
     /// <param name="displayPath">
     /// The path as the caller spelled it, used in every message. Output stays free of machine and
@@ -54,15 +75,16 @@ internal static class SbomMerge
     internal static Result Merge(
         DependencyPolicy policy,
         VendoredInventory vendored,
+        NativeInventory native,
         string sbomPath,
         string displayPath)
     {
         // A BOM that omits, misdescribes or mislicenses a component is worse than one that never
         // claimed to cover it, so the rules run before the write rather than after it.
-        IReadOnlyList<Finding> blocking = PolicyEvaluator.EvaluateVendored(policy, vendored);
+        IReadOnlyList<Finding> blocking = PolicyEvaluator.EvaluateMergeable(policy, vendored, native);
         if (blocking.Count > 0)
         {
-            return new Result(0, blocking, Unreadable: false);
+            return new Result(0, 0, 0, blocking, Unreadable: false);
         }
 
         string text;
@@ -102,7 +124,7 @@ internal static class SbomMerge
         {
             if (components[i] is JsonObject existing
                 && StringValue(existing, "bom-ref") is { } reference
-                && reference.StartsWith(RefPrefix, StringComparison.Ordinal))
+                && OwnedPrefixes.Any(prefix => reference.StartsWith(prefix, StringComparison.Ordinal)))
             {
                 components.RemoveAt(i);
             }
@@ -113,6 +135,22 @@ internal static class SbomMerge
         {
             components.Add(Component(row));
             written++;
+        }
+
+        int nativeWritten = 0;
+        int crates = 0;
+        foreach (NativeComponent component in policy.NativeComponents
+            .OrderBy(static component => component.Id, StringComparer.Ordinal))
+        {
+            components.Add(NativeLibrary(component));
+            nativeWritten++;
+
+            foreach (CrateAttestation crate in component.Crates
+                .OrderBy(static crate => crate.Key, StringComparer.Ordinal))
+            {
+                components.Add(Crate(component, crate));
+                crates++;
+            }
         }
 
         try
@@ -131,7 +169,7 @@ internal static class SbomMerge
             return Fatal(displayPath, Message.Dep001CannotWrite(displayPath, ex.Message));
         }
 
-        return new Result(written, [], Unreadable: false);
+        return new Result(written, nativeWritten, crates, [], Unreadable: false);
     }
 
     /// <summary>
@@ -230,6 +268,95 @@ internal static class SbomMerge
     }
 
     /// <summary>
+    /// One CycloneDX component for a native library this repo builds. <c>type: library</c> and no
+    /// <c>purl</c>: the artifact ships inside the package under <c>runtimes/&lt;rid&gt;/native/</c>
+    /// (FS-11 §5.3) and is resolvable from no registry. The pin the licence was read at — the
+    /// upstream repository, its tag and the commit that tag resolved to — travels with it, because
+    /// a native binary whose provenance is not in the BOM is the one component a consumer cannot
+    /// re-derive for themselves.
+    /// </summary>
+    private static JsonObject NativeLibrary(NativeComponent component)
+    {
+        var library = new JsonObject
+        {
+            ["type"] = "library",
+            ["bom-ref"] = NativeRefPrefix + component.Id,
+            ["name"] = component.Id,
+            ["description"] =
+                $"native library built from {component.UpstreamUrl} at {component.UpstreamTag}, "
+                + $"shipping for {string.Join(", ", component.Rids)}",
+            ["scope"] = "required",
+        };
+
+        if (component.Licence.Length > 0)
+        {
+            library["licenses"] = new JsonArray
+            {
+                new JsonObject { ["license"] = new JsonObject { ["id"] = component.Licence } },
+            };
+        }
+
+        if (component.UpstreamUrl.Length > 0)
+        {
+            library["externalReferences"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["type"] = "vcs",
+                    ["url"] = component.UpstreamUrl,
+                    ["comment"] = $"{component.UpstreamTag} at {component.UpstreamCommit}",
+                },
+            };
+        }
+
+        var properties = new JsonArray();
+        Property(properties, "rendlio:native:upstreamTag", component.UpstreamTag);
+        Property(properties, "rendlio:native:upstreamCommit", component.UpstreamCommit);
+        Property(properties, "rendlio:native:cargoLock", component.CargoLock);
+        Property(properties, "rendlio:native:rids", string.Join(" ", component.Rids));
+        if (properties.Count > 0)
+        {
+            library["properties"] = properties;
+        }
+
+        return library;
+    }
+
+    /// <summary>
+    /// One CycloneDX component for a crate linked into a native library. Unlike a vendored file
+    /// this one DOES have a resolvable coordinate — <c>pkg:cargo/name@version</c> — so it carries a
+    /// <c>purl</c>, which is what lets a consumer's vulnerability scanner match it against the
+    /// RustSec advisory database. The licence is the policy's attestation rather than the crate's
+    /// raw expression, because the attestation is the alternative Rendlio relies on and the two
+    /// have been checked against each other (DEP011) before this line is reached.
+    /// </summary>
+    private static JsonObject Crate(NativeComponent component, CrateAttestation crate)
+    {
+        var library = new JsonObject
+        {
+            ["type"] = "library",
+            ["bom-ref"] = $"{CrateRefPrefix}{component.Id}/{crate.Key}",
+            ["name"] = crate.Name,
+            ["version"] = crate.Version,
+            ["purl"] = $"pkg:cargo/{crate.Name}@{crate.Version}",
+            ["scope"] = "required",
+            ["licenses"] = new JsonArray
+            {
+                new JsonObject { ["license"] = new JsonObject { ["id"] = crate.Licence } },
+            },
+        };
+
+        var properties = new JsonArray();
+        Property(properties, "rendlio:native:component", component.Id);
+        if (properties.Count > 0)
+        {
+            library["properties"] = properties;
+        }
+
+        return library;
+    }
+
+    /// <summary>
     /// The value of <paramref name="name"/> if it is a JSON string, otherwise null. Every other
     /// shape error in this file is a deliberate DEP001, and <c>GetValue&lt;string&gt;()</c> would
     /// break that: on a node holding a number, an object or an array it throws
@@ -269,5 +396,5 @@ internal static class SbomMerge
     }
 
     private static Result Fatal(string displayPath, string text) =>
-        new(0, [Finding.At(displayPath, text)], Unreadable: true);
+        new(0, 0, 0, [Finding.At(displayPath, text)], Unreadable: true);
 }

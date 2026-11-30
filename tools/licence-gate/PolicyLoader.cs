@@ -19,6 +19,7 @@ internal static class PolicyLoader
         "bannedPackagePatterns",
         "ciOnlyTools",
         "vendoredAssets",
+        "nativeComponents",
         "packages",
     ];
 
@@ -27,6 +28,23 @@ internal static class PolicyLoader
     private static readonly string[] ToolFields = ["id", "patterns", "licence", "evidence", "why"];
 
     private static readonly string[] VendoredFields = ["id", "licence", "manifest", "paths", "evidence", "why"];
+
+    private static readonly string[] NativeFields =
+    [
+        "id",
+        "licence",
+        "upstreamUrl",
+        "upstreamTag",
+        "upstreamCommit",
+        "cargoLock",
+        "crateLicences",
+        "rids",
+        "crates",
+        "evidence",
+        "why",
+    ];
+
+    private static readonly string[] CrateFields = ["name", "version", "licence"];
 
     /// <summary>What one load produced: a policy, or the findings that stopped it.</summary>
     /// <param name="Policy">The parsed policy, or <see langword="null"/> when anything was wrong.</param>
@@ -91,12 +109,20 @@ internal static class PolicyLoader
             IReadOnlyList<string> bannedPackages = ReadStrings(root, "bannedPackagePatterns", findings, required: true);
             IReadOnlyList<CiOnlyTool> tools = ReadTools(root, findings);
             IReadOnlyList<VendoredAsset> vendored = ReadVendoredAssets(root, findings);
+            IReadOnlyList<NativeComponent> native = ReadNativeComponents(root, findings);
             IReadOnlyList<PolicyPackage> packages = ReadPackages(root, findings);
 
             return findings.Count > 0
                 ? new Result(null, findings, Unreadable: false)
                 : new Result(
-                    new DependencyPolicy(allowed, bannedLicences, bannedPackages, tools, vendored, packages),
+                    new DependencyPolicy(
+                        allowed,
+                        bannedLicences,
+                        bannedPackages,
+                        tools,
+                        vendored,
+                        native,
+                        packages),
                     findings,
                     Unreadable: false);
         }
@@ -187,6 +213,135 @@ internal static class PolicyLoader
             [.. assets.Select(static asset => asset.Id)],
             findings);
         return assets;
+    }
+
+    /// <summary>
+    /// The <c>nativeComponents</c> section — the crate trees behind the native libraries this repo
+    /// builds (FS-11 §5, FS-12 §15.1). Required, and allowed to be empty for the same reason
+    /// <c>vendoredAssets</c> is: a repo that ships no native library says so, and the section
+    /// disappearing along with the component it described must be a DEP002 rather than a silent
+    /// return to no coverage. While it IS empty the gate still watches the tree — a
+    /// <c>Cargo.lock</c> no entry names is DEP017 — so the first commit that adds a crate tree
+    /// turns the section on whether or not it remembers to declare itself.
+    /// </summary>
+    private static List<NativeComponent> ReadNativeComponents(JsonElement root, List<Finding> findings)
+    {
+        var components = new List<NativeComponent>();
+        if (!root.TryGetProperty(Message.NativeSection, out JsonElement array)
+            || array.ValueKind != JsonValueKind.Array)
+        {
+            findings.Add(Policy(Message.Dep002MissingField(Message.NativeSection)));
+            return components;
+        }
+
+        foreach (JsonElement element in array.EnumerateArray())
+        {
+            string? id = ReadString(element, "id");
+            string label = id ?? "(unnamed)";
+            RejectUnknownFields(element, NativeFields, findings, field => Message.Dep002EntryUnknownField(
+                Message.NativeSection, label, field, string.Join(", ", NativeFields)));
+
+            string? licence = ReadString(element, "licence");
+            string? upstreamUrl = ReadString(element, "upstreamUrl");
+            string? upstreamTag = ReadString(element, "upstreamTag");
+            string? upstreamCommit = ReadString(element, "upstreamCommit");
+            string? cargoLock = ReadString(element, "cargoLock");
+            string? crateLicences = ReadString(element, "crateLicences");
+            string? evidence = ReadString(element, "evidence");
+            List<string> rids = ReadStrings(element, "rids", findings, required: false);
+            ReportMissing(
+                Message.NativeSection,
+                label,
+                findings,
+                ("id", id),
+                ("licence", licence),
+                ("upstreamUrl", upstreamUrl),
+                ("upstreamTag", upstreamTag),
+                ("upstreamCommit", upstreamCommit),
+                ("cargoLock", cargoLock),
+                ("crateLicences", crateLicences),
+                ("evidence", evidence));
+            if (rids.Count == 0)
+            {
+                findings.Add(Policy(Message.Dep002EntryMissingField(Message.NativeSection, label, "rids")));
+            }
+
+            components.Add(new NativeComponent(
+                label,
+                licence ?? "",
+                upstreamUrl ?? "",
+                upstreamTag ?? "",
+                upstreamCommit ?? "",
+                cargoLock ?? "",
+                crateLicences ?? "",
+                rids,
+                ReadCrates(element, label, findings),
+                evidence ?? "",
+                ReadString(element, "why")));
+        }
+
+        CheckOrderAndDuplicates(
+            Message.NativeSection,
+            [.. components.Select(static component => component.Id)],
+            findings);
+        return components;
+    }
+
+    /// <summary>
+    /// One native component's <c>crates</c> attestation. Rows are ordered and duplicate-free on
+    /// <c>name/version</c> rather than on name alone: a crate tree legitimately carries one crate
+    /// at two versions (<c>getrandom</c>, <c>hashbrown</c> and <c>syn</c> all do in the tree
+    /// ADR-019 measured), and collapsing them would attest one version's licence for both.
+    /// </summary>
+    private static List<CrateAttestation> ReadCrates(JsonElement element, string label, List<Finding> findings)
+    {
+        var crates = new List<CrateAttestation>();
+        if (!element.TryGetProperty("crates", out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+        {
+            findings.Add(Policy(Message.Dep002EntryMissingField(Message.NativeSection, label, "crates")));
+            return crates;
+        }
+
+        bool any = false;
+        foreach (JsonElement crate in array.EnumerateArray())
+        {
+            any = true;
+            if (crate.ValueKind != JsonValueKind.Object)
+            {
+                findings.Add(Policy(Message.Dep002BadCrate(label, "(not an object)")));
+                continue;
+            }
+
+            string? name = ReadString(crate, "name");
+            string? version = ReadString(crate, "version");
+            string? licence = ReadString(crate, "licence");
+            RejectUnknownFields(crate, CrateFields, findings, field => Message.Dep002EntryUnknownField(
+                Message.NativeSection, $"{label}/{name ?? "(unnamed)"}", field, string.Join(", ", CrateFields)));
+
+            if (string.IsNullOrWhiteSpace(name)
+                || string.IsNullOrWhiteSpace(version)
+                || string.IsNullOrWhiteSpace(licence))
+            {
+                // Blank counts as absent, the way ReportMissing treats every other mandatory field:
+                // a crate attested with an empty licence would otherwise reach the evaluator and be
+                // reported as a licence that is not on the allow list, which names the wrong defect.
+                findings.Add(Policy(Message.Dep002BadCrate(label, name ?? "(unnamed)")));
+                continue;
+            }
+
+            crates.Add(new CrateAttestation(name, version, licence));
+        }
+
+        if (!any)
+        {
+            findings.Add(Policy(Message.Dep002EntryMissingField(Message.NativeSection, label, "crates")));
+        }
+
+        CheckOrderAndDuplicates(
+            $"{Message.NativeSection} '{label}' crates",
+            [.. crates.Select(static crate => crate.Key)],
+            findings);
+        return crates;
     }
 
     private static List<PolicyPackage> ReadPackages(JsonElement root, List<Finding> findings)

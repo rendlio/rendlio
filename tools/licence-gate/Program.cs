@@ -79,13 +79,23 @@ internal static class Program
             return ExitCode.Unreadable;
         }
 
-        // sbom-merge reads the policy and the manifests it names, and nothing else. It is not
-        // routed through the lock-file walk below: a malformed lock file has no bearing on whether
-        // ten vendored files can be described, and making the SBOM step depend on it would give the
-        // artifact a second way to go missing.
+        // The native crate trees (FS-11 §5, FS-12 §15.1). Scanned beside the vendored components
+        // and for the same reasons: both verbs evaluate them, and sbom-merge writes them.
+        NativeComponentScanner.Result native = NativeComponentScanner.Scan(repoRoot, loaded.Policy);
+        if (native.Unreadable)
+        {
+            Report(native.Findings, stderr);
+            stdout.WriteLine(Message.Unreadable(native.Findings.Count));
+            return ExitCode.Unreadable;
+        }
+
+        // sbom-merge reads the policy and the files it names, and nothing else. It is not routed
+        // through the lock-file walk below: a malformed packages.lock.json has no bearing on
+        // whether ten vendored files can be described, and making the SBOM step depend on it would
+        // give the artifact a second way to go missing.
         if (command.Verb == Verb.SbomMerge)
         {
-            return MergeSbom(command, repoRoot, loaded.Policy, assets.Inventory, stdout, stderr);
+            return MergeSbom(command, repoRoot, loaded.Policy, assets.Inventory, native.Inventory, stdout, stderr);
         }
 
         // Every finding RepoScanner produces is a DEP001 — an input it could not read. Stop here
@@ -102,8 +112,14 @@ internal static class Program
 
         return command.Verb switch
         {
-            Verb.SelfTest => RunSelfTest(loaded.Policy, scanned.Graph, assets.Inventory, stdout, stderr),
-            _ => Check(command, loaded.Policy, scanned, assets.Inventory, stdout, stderr),
+            Verb.SelfTest => RunSelfTest(
+                loaded.Policy,
+                scanned.Graph,
+                assets.Inventory,
+                native.Inventory,
+                stdout,
+                stderr),
+            _ => Check(command, loaded.Policy, scanned, assets.Inventory, native.Inventory, stdout, stderr),
         };
     }
 
@@ -112,6 +128,7 @@ internal static class Program
         DependencyPolicy policy,
         RepoScanner.Result scanned,
         VendoredInventory vendored,
+        NativeInventory native,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -125,7 +142,8 @@ internal static class Program
             scanned.Graph,
             observed,
             command.RequireNuspec,
-            vendored);
+            vendored,
+            native);
 
         if (findings.Count == 0)
         {
@@ -133,7 +151,8 @@ internal static class Program
                 distinct.Count,
                 PolicyEvaluator.ProjectCount(scanned.Graph),
                 observed.Count,
-                policy.VendoredAssets.Sum(static asset => asset.Paths.Count)));
+                policy.VendoredAssets.Sum(static asset => asset.Paths.Count),
+                policy.NativeComponents.Sum(static component => component.Crates.Count)));
             return ExitCode.Success;
         }
 
@@ -147,6 +166,7 @@ internal static class Program
         string repoRoot,
         DependencyPolicy policy,
         VendoredInventory vendored,
+        NativeInventory native,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -158,6 +178,7 @@ internal static class Program
         SbomMerge.Result merged = SbomMerge.Merge(
             policy,
             vendored,
+            native,
             Path.IsPathRooted(command.Sbom)
                 ? Path.GetFullPath(command.Sbom)
                 : RepoLocator.Absolute(repoRoot, display),
@@ -165,7 +186,12 @@ internal static class Program
 
         if (merged.Findings.Count == 0)
         {
-            stdout.WriteLine(Message.SbomMerged(policy.VendoredAssets.Count, merged.Components, display));
+            stdout.WriteLine(Message.SbomMerged(
+                policy.VendoredAssets.Count,
+                merged.Components,
+                merged.NativeComponents,
+                merged.Crates,
+                display));
             return ExitCode.Success;
         }
 
@@ -180,9 +206,12 @@ internal static class Program
         DependencyPolicy policy,
         DependencyGraph graph,
         VendoredInventory vendored,
+        NativeInventory native,
         TextWriter stdout,
         TextWriter stderr) =>
-        SelfTest.Run(policy, graph, vendored, stdout, stderr) == 0 ? ExitCode.Success : ExitCode.Findings;
+        SelfTest.Run(policy, graph, vendored, native, stdout, stderr) == 0
+            ? ExitCode.Success
+            : ExitCode.Findings;
 
     private static void Report(IEnumerable<Finding> findings, TextWriter stderr)
     {

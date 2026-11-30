@@ -279,9 +279,10 @@ public sealed class VendoredAssetTests
             Policy(Asset("Contoso", "OFL-1.1", miscased)));
 
         result.Inventory.Files.ShouldBeEmpty();
-        Codes(PolicyEvaluator.EvaluateVendored(
+        Codes(PolicyEvaluator.EvaluateMergeable(
             Policy(Asset("Contoso", "OFL-1.1", miscased)),
-            result.Inventory)).ShouldContain("DEP014");
+            result.Inventory,
+            NativeInventory.Empty)).ShouldContain("DEP014");
     }
 
     [Fact]
@@ -431,6 +432,7 @@ public sealed class VendoredAssetTests
             { "id": "veraPDF", "patterns": ["*verapdf*"], "licence": "GPL-3.0-or-later", "evidence": "FS-00 §5: CI-only" }
           ],
         {{(vendored is null ? "" : $"  \"vendoredAssets\": [{vendored}],")}}
+          "nativeComponents": [],
           "packages": []
         }
         """;
@@ -441,7 +443,8 @@ public sealed class VendoredAssetTests
             DependencyGraph.Empty,
             new Dictionary<string, NuspecLicence>(StringComparer.Ordinal),
             requireNuspec: false,
-            vendored);
+            vendored,
+            NativeInventory.Empty);
 
     private static IReadOnlyList<Finding> Findings(string json)
     {
@@ -459,6 +462,7 @@ public sealed class VendoredAssetTests
             ["*GPL*", "HyperFormula*", "iText*"],
             [],
             assets,
+            [],
             []);
 
     private static VendoredAsset Asset(string id, string licence, params string[] paths) =>

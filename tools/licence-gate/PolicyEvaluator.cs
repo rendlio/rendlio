@@ -23,12 +23,17 @@ internal static class PolicyEvaluator
     /// <see cref="VendoredInventory.Empty"/> makes the vendored rules vacuous, which is right for a
     /// synthetic graph and wrong for a real run — <see cref="Program"/> always passes a real scan.
     /// </param>
+    /// <param name="native">
+    /// What <see cref="NativeComponentScanner"/> observed about the native crate trees.
+    /// <see cref="NativeInventory.Empty"/> makes the native rules vacuous, on the same terms.
+    /// </param>
     internal static IReadOnlyList<Finding> Evaluate(
         DependencyPolicy policy,
         DependencyGraph graph,
         IReadOnlyDictionary<string, NuspecLicence> observed,
         bool requireNuspec,
-        VendoredInventory vendored)
+        VendoredInventory vendored,
+        NativeInventory native)
     {
         var findings = new List<Finding>();
 
@@ -39,6 +44,7 @@ internal static class PolicyEvaluator
         CheckPins(policy, graph, findings);
         CheckStaleEntries(policy, graph, findings);
         CheckVendoredAssets(policy, vendored, findings);
+        CheckNativeComponents(policy, native, findings);
 
         return [.. findings.Order(FindingComparer.Instance)];
     }
@@ -56,15 +62,20 @@ internal static class PolicyEvaluator
         graph.Uses.Select(static use => use.ProjectDirectory).Distinct(StringComparer.Ordinal).Count();
 
     /// <summary>
-    /// The vendored-asset rules on their own. <see cref="SbomMerge"/> runs them before it writes,
-    /// so the SBOM step cannot emit a bill of materials that <c>check</c> would reject — a
-    /// component the gate calls undeclared, undescribed or wrongly licensed is reported rather than
-    /// quietly left out of the artifact a consumer audits.
+    /// The rules over the two sections the SBOM merge writes from, on their own.
+    /// <see cref="SbomMerge"/> runs them before it writes, so the SBOM step cannot emit a bill of
+    /// materials that <c>check</c> would reject — a component the gate calls undeclared,
+    /// undescribed or wrongly licensed is reported rather than quietly left out of the artifact a
+    /// consumer audits.
     /// </summary>
-    internal static IReadOnlyList<Finding> EvaluateVendored(DependencyPolicy policy, VendoredInventory vendored)
+    internal static IReadOnlyList<Finding> EvaluateMergeable(
+        DependencyPolicy policy,
+        VendoredInventory vendored,
+        NativeInventory native)
     {
         var findings = new List<Finding>();
         CheckVendoredAssets(policy, vendored, findings);
+        CheckNativeComponents(policy, native, findings);
         return [.. findings.Order(FindingComparer.Instance)];
     }
 
@@ -392,6 +403,219 @@ internal static class PolicyEvaluator
             findings.Add(Finding.At(binary, Message.Dep015(binary, extensions)));
         }
     }
+
+    /// <summary>
+    /// The native components and their crate trees (FS-11 §5, FS-12 §15.1). The same four-rule
+    /// shape the vendored section has, over the inputs Cargo owns:
+    /// <list type="number">
+    /// <item>the component's own licence, and every crate's, passes the FS-00 §5 rules
+    /// (DEP005/DEP004) — a crate is as capable of arriving under a licence off the list as a package
+    /// is, and the default-feature tree of the very engine ADR-019 chose reaches one
+    /// (<c>zlib-rs</c>, licence <c>Zlib</c>) by two routes at once;</item>
+    /// <item>the committed <c>Cargo.lock</c> and the attestation describe the same crates, in both
+    /// directions (DEP003/DEP010) — fail-closed, exactly as the NuGet half is;</item>
+    /// <item>the attested licence agrees with what the crate declares about itself, read from the
+    /// committed snapshot (DEP011/DEP012), and every locked crate has a row there to be read
+    /// (DEP018);</item>
+    /// <item>every <c>Cargo.lock</c> in the tree is named by SOME entry (DEP017).</item>
+    /// </list>
+    /// The fourth is what keeps the other three alive while the register is empty: this repo ships
+    /// no native library yet, so rules 1–3 are vacuous — and the commit that first adds a crate
+    /// tree turns them on whether or not it remembers to declare the component.
+    /// <para>
+    /// A <c>Cargo.lock</c> records the RESOLVE graph, which is a superset of what links on any one
+    /// target: ADR-019 §The transitive crate tree measures the four linked trees separately and
+    /// names the crate (<c>r-efi</c>) that is in the resolve graph and in none of them. Attesting
+    /// the superset is the conservative direction and the one a committed file can support —
+    /// modelling <c>cargo tree -e normal --target …</c> per RID is not something a lock file
+    /// answers.
+    /// </para>
+    /// </summary>
+    private static void CheckNativeComponents(
+        DependencyPolicy policy,
+        NativeInventory native,
+        List<Finding> findings)
+    {
+        var named = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (NativeComponent component in policy.NativeComponents
+            .OrderBy(static component => component.Id, StringComparer.Ordinal))
+        {
+            named.Add(component.CargoLock);
+            CheckNativeLicence(policy, component, findings);
+
+            var locked = new Dictionary<string, LockedCrate>(StringComparer.Ordinal);
+            foreach (LockedCrate crate in native.LockedCrates.Where(crate => Resolves(component, crate)))
+            {
+                locked[crate.Key] = crate;
+            }
+
+            var rows = new Dictionary<string, CrateLicenceRow>(StringComparer.Ordinal);
+            foreach (CrateLicenceRow row in native.LicenceRows.Where(row => Describes(component, row)))
+            {
+                rows[row.Key] = row;
+            }
+
+            var attested = new HashSet<string>(
+                component.Crates.Select(static crate => crate.Key),
+                StringComparer.Ordinal);
+
+            foreach (CrateAttestation crate in component.Crates.OrderBy(static crate => crate.Key, StringComparer.Ordinal))
+            {
+                CheckCrateLicence(policy, component, crate, findings);
+
+                if (!locked.ContainsKey(crate.Key))
+                {
+                    findings.Add(Finding.At(
+                        Message.PolicyRelativePath,
+                        Message.Dep010Crate(component.Id, crate.Name, crate.Version, component.CargoLock)));
+                }
+
+                // No row is not reported here. A crate the lock resolves and the snapshot omits is
+                // DEP018 below, and a crate the lock does not resolve at all is the DEP010 just
+                // above — saying it a second time from this side would make one fact two findings.
+                if (!rows.TryGetValue(crate.Key, out CrateLicenceRow? row))
+                {
+                    continue;
+                }
+
+                if (row.DeclaresNothing)
+                {
+                    findings.Add(Finding.At(
+                        row.Snapshot,
+                        Message.Dep012Crate(row.Snapshot, component.Id, crate.Name, crate.Version)));
+                }
+                else if (!row.Permits(crate.Licence))
+                {
+                    findings.Add(Finding.At(
+                        row.Snapshot,
+                        Message.Dep011Crate(
+                            row.Snapshot,
+                            component.Id,
+                            crate.Name,
+                            crate.Version,
+                            crate.Licence,
+                            row.Expression!)));
+                }
+            }
+
+            foreach (LockedCrate crate in locked.Values
+                .OrderBy(static crate => crate.Key, StringComparer.Ordinal))
+            {
+                if (!attested.Contains(crate.Key))
+                {
+                    findings.Add(Finding.At(
+                        crate.LockFile,
+                        Message.Dep003Crate(crate.LockFile, component.Id, crate.Name, crate.Version)));
+                }
+
+                if (!rows.ContainsKey(crate.Key))
+                {
+                    findings.Add(Finding.At(
+                        crate.LockFile,
+                        Message.Dep018NoRow(
+                            crate.LockFile,
+                            component.Id,
+                            crate.Name,
+                            crate.Version,
+                            component.CrateLicences)));
+                }
+            }
+
+            foreach (CrateLicenceRow row in rows.Values
+                .Where(row => !locked.ContainsKey(row.Key))
+                .OrderBy(static row => row.Key, StringComparer.Ordinal))
+            {
+                findings.Add(Finding.At(
+                    row.Snapshot,
+                    Message.Dep018NoCrate(
+                        row.Snapshot,
+                        component.Id,
+                        row.Name,
+                        row.Version,
+                        component.CargoLock)));
+            }
+        }
+
+        foreach (string lockFile in native.CargoLockFiles
+            .Where(lockFile => !named.Contains(lockFile))
+            .Order(StringComparer.Ordinal))
+        {
+            findings.Add(Finding.At(lockFile, Message.Dep017(lockFile)));
+        }
+    }
+
+    /// <summary>
+    /// A native component's own recorded licence — the option Rendlio takes out of the pinned
+    /// upstream's disjunction. Banned family first so the message says why, then the allow list:
+    /// the same order, and the same reason, as <see cref="CheckRecordedLicence"/>.
+    /// </summary>
+    private static void CheckNativeLicence(
+        DependencyPolicy policy,
+        NativeComponent component,
+        List<Finding> findings)
+    {
+        if (FirstMatch(policy.BannedLicencePatterns, component.Licence) is { } banned)
+        {
+            findings.Add(Finding.At(
+                Message.PolicyRelativePath,
+                Message.Dep005Native(component.Id, component.Licence, banned)));
+        }
+        else if (!policy.AllowedLicences.Contains(component.Licence, StringComparer.Ordinal))
+        {
+            findings.Add(Finding.At(
+                Message.PolicyRelativePath,
+                Message.Dep004Native(component.Id, component.Licence, policy.AllowedLicenceList)));
+        }
+    }
+
+    /// <summary>
+    /// One attested crate's licence. A crate attestation may be a CONJUNCTION — the tree ADR-019
+    /// measured reaches <c>unicode-ident</c>, whose <c>(MIT OR Apache-2.0) AND Unicode-3.0</c> is
+    /// relied on as <c>MIT AND Unicode-3.0</c> — so every conjunct is checked on its own. A
+    /// conjunction grants only what all of its parts grant, which is why one banned conjunct bans
+    /// the whole row rather than being outvoted by the others.
+    /// </summary>
+    private static void CheckCrateLicence(
+        DependencyPolicy policy,
+        NativeComponent component,
+        CrateAttestation crate,
+        List<Finding> findings)
+    {
+        IReadOnlyList<string> conjuncts = SpdxExpression.Conjuncts(crate.Licence);
+        foreach (string conjunct in conjuncts)
+        {
+            if (FirstMatch(policy.BannedLicencePatterns, conjunct) is { } banned)
+            {
+                findings.Add(Finding.At(
+                    Message.PolicyRelativePath,
+                    Message.Dep005Crate(component.Id, crate.Name, crate.Version, crate.Licence, banned)));
+                return;
+            }
+        }
+
+        if (conjuncts.Count == 0 || !conjuncts.All(conjunct => policy.AllowedLicences.Contains(conjunct, StringComparer.Ordinal)))
+        {
+            findings.Add(Finding.At(
+                Message.PolicyRelativePath,
+                Message.Dep004Crate(
+                    component.Id,
+                    crate.Name,
+                    crate.Version,
+                    crate.Licence,
+                    policy.AllowedLicenceList)));
+        }
+    }
+
+    /// <summary>Whether one locked crate came from one component's own lock file.</summary>
+    private static bool Resolves(NativeComponent component, LockedCrate crate) =>
+        string.Equals(crate.Component, component.Id, StringComparison.Ordinal)
+        && string.Equals(crate.LockFile, component.CargoLock, StringComparison.Ordinal);
+
+    /// <summary>Whether one snapshot row came from one component's own licence snapshot.</summary>
+    private static bool Describes(NativeComponent component, CrateLicenceRow row) =>
+        string.Equals(row.Component, component.Id, StringComparison.Ordinal)
+        && string.Equals(row.Snapshot, component.CrateLicences, StringComparison.Ordinal);
 
     /// <summary>
     /// Whether one manifest row is part of one entry's record. Both halves matter: the row's
