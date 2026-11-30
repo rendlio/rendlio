@@ -80,6 +80,19 @@ internal sealed class ConditionalFormattingReader
         + "conditionalFormatting block whose @sqref addresses no cells. Formatting the file "
         + "states is therefore not applied.";
 
+    /// <summary>
+    /// The wording for a value object that stated its threshold twice. FS-04 §1's Open 45 gives
+    /// the fallback — each element's own carrier wins — and the loser is discarded here, which is
+    /// content this reader dropped and therefore owes an entry at the decision (FS-00 §3, FS-09).
+    /// <c>approximated</c> and not <c>unsupported</c>: the threshold the winner states is applied
+    /// and the rule still renders, which is FS-09 §3's second row.
+    /// </summary>
+    internal const string TwoCarrierCfvoDetail =
+        "A conditional-format value object states its threshold both in @val and in an xm:f child. "
+        + "FS-04 §1 gives no precedence (Open 45), so its documented fallback applies: each "
+        + "element's own carrier wins — @val on a cfvo, xm:f on an x14:cfvo — and the other is "
+        + "discarded. The rule renders from the carrier that won.";
+
     private const string SpreadsheetMl = OoxmlNamespaces.SpreadsheetMl;
 
     private const string ConditionalFormattingElement = "conditionalFormatting";
@@ -102,6 +115,18 @@ internal sealed class ConditionalFormattingReader
     private const string NegativeBorderColorElement = "negativeBorderColor";
     private const string AxisColorElement = "axisColor";
     private const string SqrefElement = "sqref";
+
+    /// <summary>
+    /// <c>x14:cfIcon</c> — §5.10's per-position custom icon. Never read; the name exists so the
+    /// carrier can say which unread element it met (FS-04 Open 14).
+    /// </summary>
+    private const string CustomIconElement = "cfIcon";
+
+    /// <summary>
+    /// <c>xm:f</c> — the <c>x14:cfvo</c> child §1's read list takes the threshold's formula text
+    /// from. In the <c>xm:</c> moniker namespace, like <c>xm:sqref</c> beside it.
+    /// </summary>
+    private const string FormulaMonikerElement = "f";
 
     private readonly ReportBuilder _report;
     private readonly ResolvedTheme? _theme;
@@ -278,15 +303,17 @@ internal sealed class ConditionalFormattingReader
         CfRuleType? type = RuleTypeOf(reader.GetAttribute("type"), "x14:cfRule/@type", location);
 
         CfDataBarExtension? bar = null;
-        bool unread = false;
+        CfUnreadX14Content unread = CfUnreadX14Content.None;
         Children(reader, () =>
         {
             if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, DataBarElement))
             {
                 // §1 reads exactly one x14 child. "Any other x14-only rule content" — an
-                // x14:iconSet, an x14:colorScale, an x14:cfIcon list — is detected for FS-04's
-                // W2507/W2501 and nothing is emitted here.
-                unread = true;
+                // x14:iconSet, an x14:colorScale, an x14:cfIcon list — is named for FS-04's
+                // W2507/W2501 and nothing is emitted here. Named at the level this walk reaches
+                // and no deeper: Open 14's branch is an enum over the element, "not the subtree",
+                // so an x14:iconSet is that and its own children are never looked at.
+                unread |= UnreadKindOf(reader);
                 return false;
             }
 
@@ -297,7 +324,30 @@ internal sealed class ConditionalFormattingReader
         return new CfRuleExtension(id, type, [], bar, unread);
     }
 
-    private CfDataBarExtension ReadExtensionDataBar(XmlReader reader, ReportLocation location, ref bool unread)
+    /// <summary>
+    /// Which <see cref="CfUnreadX14Content"/> the <c>x14:cfRule</c> child the reader is positioned
+    /// on is — FS-04 §1's "any other x14-only rule content", named (Open 14).
+    /// </summary>
+    private static CfUnreadX14Content UnreadKindOf(XmlReader reader)
+    {
+        if (!string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMlX14, StringComparison.Ordinal))
+        {
+            return CfUnreadX14Content.Other;
+        }
+
+        return reader.LocalName switch
+        {
+            IconSetElement => CfUnreadX14Content.IconSet,
+            ColorScaleElement => CfUnreadX14Content.ColorScale,
+            CustomIconElement => CfUnreadX14Content.CfIconList,
+            _ => CfUnreadX14Content.Other,
+        };
+    }
+
+    private CfDataBarExtension ReadExtensionDataBar(
+        XmlReader reader,
+        ReportLocation location,
+        ref CfUnreadX14Content unread)
     {
         const string path = "x14:dataBar";
 
@@ -348,20 +398,20 @@ internal sealed class ConditionalFormattingReader
         Rgba? negativeFill = null;
         Rgba? negativeBorder = null;
         Rgba? axisColor = null;
-        bool sawUnread = false;
+        CfUnreadX14Content sawUnread = CfUnreadX14Content.None;
 
         Children(reader, () =>
         {
             if (!string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMlX14, StringComparison.Ordinal))
             {
-                sawUnread = true;
+                sawUnread |= CfUnreadX14Content.Other;
                 return false;
             }
 
             switch (reader.LocalName)
             {
                 case ValueObjectElement:
-                    cfvos.Add(ReadValueObject(reader, "x14:cfvo", location, ref sawUnread));
+                    cfvos.Add(ReadValueObject(reader, "x14:cfvo", location, extension: true, ref sawUnread));
                     return true;
 
                 case BorderColorElement:
@@ -381,12 +431,12 @@ internal sealed class ConditionalFormattingReader
                     return true;
 
                 default:
-                    sawUnread = true;
+                    sawUnread |= CfUnreadX14Content.Other;
                     return false;
             }
         });
 
-        unread = unread || sawUnread;
+        unread |= sawUnread;
         return new CfDataBarExtension(
             minLength,
             maxLength,
@@ -584,10 +634,15 @@ internal sealed class ConditionalFormattingReader
     {
         var cfvos = new List<Cfvo>();
         var colors = new List<Rgba>();
-        bool ignored = false;
+        CfUnreadX14Content ignored = CfUnreadX14Content.None;
 
         Children(reader, () => Named(reader, SpreadsheetMl, ValueObjectElement)
-            ? Keep(() => cfvos.Add(ReadValueObject(reader, ColorScaleElement + "/cfvo", location, ref ignored)))
+            ? Keep(() => cfvos.Add(ReadValueObject(
+                reader,
+                ColorScaleElement + "/cfvo",
+                location,
+                extension: false,
+                ref ignored)))
             : Named(reader, SpreadsheetMl, ColorElement)
                 && Keep(() => colors.Add(ReadColor(reader, ColorScaleElement + "/color", location))));
 
@@ -622,10 +677,10 @@ internal sealed class ConditionalFormattingReader
 
         var cfvos = new List<Cfvo>();
         var colors = new List<Rgba>();
-        bool ignored = false;
+        CfUnreadX14Content ignored = CfUnreadX14Content.None;
 
         Children(reader, () => Named(reader, SpreadsheetMl, ValueObjectElement)
-            ? Keep(() => cfvos.Add(ReadValueObject(reader, path + "/cfvo", location, ref ignored)))
+            ? Keep(() => cfvos.Add(ReadValueObject(reader, path + "/cfvo", location, extension: false, ref ignored)))
             : Named(reader, SpreadsheetMl, ColorElement)
                 && Keep(() => colors.Add(ReadColor(reader, path + "/color", location))));
 
@@ -702,19 +757,40 @@ internal sealed class ConditionalFormattingReader
             location);
 
         var cfvos = new List<Cfvo>();
-        bool ignored = false;
+        CfUnreadX14Content ignored = CfUnreadX14Content.None;
         Children(reader, () => Named(reader, SpreadsheetMl, ValueObjectElement)
-            && Keep(() => cfvos.Add(ReadValueObject(reader, path + "/cfvo", location, ref ignored))));
+            && Keep(() => cfvos.Add(ReadValueObject(reader, path + "/cfvo", location, extension: false, ref ignored))));
 
         return new IconSetSpec(setName, cfvos, showValue, reverse);
     }
 
     /// <summary>
-    /// One <c>cfvo</c> or <c>x14:cfvo</c> (§1, §4). <paramref name="unread"/> is set when the
-    /// element carries an <c>xm:f</c> — a formula whose text this record cannot hold, which §1
-    /// sends to FS-04's W2501 rather than to a guess.
+    /// One <c>cfvo</c> or <c>x14:cfvo</c> (§1, §4), with the two carriers a value object states a
+    /// threshold in: <c>@val</c> and the text of an <c>xm:f</c> child.
     /// </summary>
-    private Cfvo ReadValueObject(XmlReader reader, string path, ReportLocation location, ref bool unread)
+    /// <remarks>
+    /// <para><b>Both carriers reach the model.</b> §1's x14 read list names "the text of an
+    /// <c>x14:cfvo</c>'s <c>xm:f</c> child, kept verbatim on §2's <c>Cfvo.Formula</c> and resolved
+    /// by §4 through the external engine", and §2 puts a classic <c>type="formula"</c> cfvo's
+    /// non-numeric <c>@val</c> in the same member. So neither is unread content any more, and
+    /// neither is normalised here: the engine parses the text and any tokenising in this front
+    /// would be the thing FS-11 §1 reserves to detection.</para>
+    /// <para><b>An element stating both states one threshold twice</b>, and §1 gives no precedence
+    /// — FS-04 <b>Open 45</b>. Its documented fallback is applied here: each element's own carrier
+    /// wins, <c>@val</c> on a <c>cfvo</c> and <c>xm:f</c> on an <c>x14:cfvo</c>. That is what
+    /// <paramref name="extension"/> is for, and it is why a classic <c>cfvo</c>'s <c>xm:f</c> is
+    /// read past: "neither element has the other's carrier in its own schema" (Open 45), so on a
+    /// classic <c>cfvo</c> the <c>xm:f</c> is out-of-schema markup and §1's classic bullet — "
+    /// <c>&lt;cfvo&gt;</c>: <c>@type</c>, <c>@val</c>, <c>@gte</c>" — names no child at all.
+    /// Exactly one of <c>Val</c> and <c>Formula</c> is therefore ever populated, and the discarded
+    /// carrier is FS-04's to report as that row's <c>approximated</c> occurrence.</para>
+    /// </remarks>
+    private Cfvo ReadValueObject(
+        XmlReader reader,
+        string path,
+        ReportLocation location,
+        bool extension,
+        ref CfUnreadX14Content unread)
     {
         CfvoType type = ValueObjectTypeOf(reader.GetAttribute("type"), path + "/@type", location);
         string? rawValue = reader.GetAttribute("val");
@@ -725,25 +801,95 @@ internal sealed class ConditionalFormattingReader
             location,
             fallback: true);
 
-        bool sawFormula = false;
+        // First one kept: a second xm:f under one cfvo states the threshold twice over, and taking
+        // the last would make the answer depend on how far the reader had walked.
+        string? monikerFormula = null;
+        bool sawMoniker = false;
+        CfUnreadX14Content other = CfUnreadX14Content.None;
         Children(reader, () =>
         {
-            sawFormula = sawFormula || Named(reader, OoxmlNamespaces.ExcelMonikers, "f");
-            return false;
+            if (!Named(reader, OoxmlNamespaces.ExcelMonikers, FormulaMonikerElement))
+            {
+                // Neither §1's classic cfvo bullet nor its x14 read list names any other child.
+                other = CfUnreadX14Content.Other;
+                return false;
+            }
+
+            sawMoniker = true;
+            if (!extension)
+            {
+                // A classic cfvo's own carrier is @val, and §1's classic bullet names no child at
+                // all — so this one is read past, and counted below only where it lost a contest.
+                other = CfUnreadX14Content.Other;
+                return false;
+            }
+
+            string text = XmlText.Read(reader).Trim();
+            monikerFormula ??= text.Length == 0 ? null : text;
+            return true;
         });
 
-        unread = unread || sawFormula;
+        unread |= other;
 
         // §2: "Val=null for min/max/autoMin/autoMax". For the other four a null means the element
-        // stated no number this reader could use, which §4 splits by type — W2501 for a formula
-        // that is not a bare numeric literal, W2505 for the rest. Both are FS-04's to raise.
+        // stated no number this reader could use, which §4 splits by type — the formula text below
+        // for a `formula` cfvo that carries one, W2505 for the rest. Both are FS-04's to raise.
         double? value = type switch
         {
             CfvoType.Min or CfvoType.Max or CfvoType.AutoMin or CfvoType.AutoMax => null,
             _ => NumberOf(rawValue),
         };
 
-        return new Cfvo(type, value, gte);
+        // Open 45's case, exactly as the row scopes it: an element carrying BOTH carriers. The
+        // loser is discarded rather than handed on beside the winner — a record holding two
+        // thresholds would leave every reader of it to re-decide the row — and discarded content
+        // owes an entry at the decision (FS-00 §3), which is here because after this line nothing
+        // downstream can see that the file stated two. `@val` on a type that takes none is not one
+        // of the two: §2 makes min/max/autoMin/autoMax valueless, so there was no threshold in it
+        // to lose.
+        bool statedBoth = sawMoniker
+            && rawValue is not null
+            && type is not (CfvoType.Min or CfvoType.Max or CfvoType.AutoMin or CfvoType.AutoMax);
+        if (statedBoth)
+        {
+            _report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
+        }
+
+        // §2: "Val is null in that case and Formula is null whenever Val is not".
+        string? formula = FormulaOf(type, rawValue, monikerFormula, value);
+        return new Cfvo(type, formula is null ? value : null, gte, formula);
+    }
+
+    /// <summary>
+    /// §2's <c>Cfvo.Formula</c>: the value object's threshold as text, or <see langword="null"/>
+    /// when it stated none this member carries.
+    /// </summary>
+    /// <param name="type">The <c>@type</c>, which decides whether <c>@val</c> can be a formula.</param>
+    /// <param name="rawValue">The <c>@val</c> as written.</param>
+    /// <param name="monikerFormula">The <c>xm:f</c> child's text, trimmed, or null.</param>
+    /// <param name="value">The number <paramref name="rawValue"/> resolved to, if any.</param>
+    /// <remarks>
+    /// The <c>xm:f</c> arm comes first because the caller only offers one for the element whose
+    /// carrier it is. The <c>@val</c> arm is narrow on purpose: a value that already resolved to a
+    /// number is not also a formula — §4: "text that parses as a bare numeric literal is that
+    /// number and nothing is evaluated" — and a non-numeric <c>@val</c> on any type but
+    /// <c>formula</c> is W2505's malformed threshold rather than an expression the file asked to
+    /// have evaluated.
+    /// </remarks>
+    private static string? FormulaOf(CfvoType type, string? rawValue, string? monikerFormula, double? value)
+    {
+        if (monikerFormula is not null)
+        {
+            return monikerFormula;
+        }
+
+        if (type != CfvoType.Formula || value is not null)
+        {
+            return null;
+        }
+
+        string text = rawValue?.Trim() ?? string.Empty;
+        return text.Length == 0 ? null : text;
     }
 
     /// <summary>

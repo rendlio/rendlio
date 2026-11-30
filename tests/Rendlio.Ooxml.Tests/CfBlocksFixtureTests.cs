@@ -145,9 +145,9 @@ public sealed class CfBlocksFixtureTests
         ColorScaleSpec scale = Rule(0, CfRuleType.ColorScale).ColorScale.ShouldNotBeNull();
 
         scale.Cfvos.ShouldBe([
-            new Cfvo(CfvoType.Min, Val: null, Gte: true),
-            new Cfvo(CfvoType.Percentile, Val: 50, Gte: true),
-            new Cfvo(CfvoType.Max, Val: null, Gte: true),
+            new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
+            new Cfvo(CfvoType.Percentile, Val: 50, Gte: true, Formula: null),
+            new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null),
         ]);
         scale.Colors.ShouldBe([
             Rgba.FromRgb(0xF8696Bu),
@@ -179,8 +179,8 @@ public sealed class CfBlocksFixtureTests
         bar.MinLength.ShouldBe(10);
         bar.MaxLength.ShouldBe(90);
         bar.ShowValue.ShouldBeTrue();
-        bar.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true));
-        bar.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true));
+        bar.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null));
+        bar.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null));
         bar.Fill.ShouldBe(Rgba.FromRgb(0x638EC6u));
     }
 
@@ -226,11 +226,11 @@ public sealed class CfBlocksFixtureTests
         icons.ShowValue.ShouldBeFalse();
         icons.Reverse.ShouldBeTrue();
         icons.Cfvos.ShouldBe([
-            new Cfvo(CfvoType.Percent, Val: 0, Gte: true),
+            new Cfvo(CfvoType.Percent, Val: 0, Gte: true, Formula: null),
 
             // @gte stated 0 — the one flag §1 defaults to 1 on a cfvo.
-            new Cfvo(CfvoType.Percent, Val: 33, Gte: false),
-            new Cfvo(CfvoType.Percent, Val: 67, Gte: true),
+            new Cfvo(CfvoType.Percent, Val: 33, Gte: false, Formula: null),
+            new Cfvo(CfvoType.Percent, Val: 67, Gte: true, Formula: null),
         ]);
     }
 
@@ -303,14 +303,16 @@ public sealed class CfBlocksFixtureTests
     [Fact]
     public void A_formula_cfvo_resolves_only_when_its_val_is_a_bare_numeric_literal()
     {
-        // §4: "formula whose @val parses as a bare numeric literal → that number, otherwise the
-        // whole rule is unsupported (W2501)". Both cfvos are type="formula"; only one has a
-        // number, and the other's null is what FS-04 keys W2501 on — no value is invented for it.
+        // §4: "text that parses as a bare numeric literal is that number and nothing is evaluated.
+        // Anything else is a formula: §2's Cfvo.Formula carries it". Both cfvos are
+        // type="formula"; only one has a number, and the other's text is kept rather than dropped
+        // — the null Val is still what FS-04 keys its refusal on, but the text the engine will
+        // need now reaches the model beside it. Neither is coerced into the other.
         ColorScaleSpec scale = Block(3).Rules[4].ColorScale.ShouldNotBeNull();
 
         scale.Cfvos.ShouldBe([
-            new Cfvo(CfvoType.Formula, Val: 42, Gte: true),
-            new Cfvo(CfvoType.Formula, Val: null, Gte: true),
+            new Cfvo(CfvoType.Formula, Val: 42, Gte: true, Formula: null),
+            new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "A1+1"),
         ]);
     }
 
@@ -358,8 +360,8 @@ public sealed class CfBlocksFixtureTests
 
         // The two types the x14 extension adds (§1, §4).
         bar.Cfvos.ShouldBe([
-            new Cfvo(CfvoType.AutoMin, Val: null, Gte: true),
-            new Cfvo(CfvoType.AutoMax, Val: null, Gte: true),
+            new Cfvo(CfvoType.AutoMin, Val: null, Gte: true, Formula: null),
+            new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
         ]);
     }
 
@@ -379,16 +381,19 @@ public sealed class CfBlocksFixtureTests
     }
 
     [Fact]
-    public void x14_content_FS_04_1_does_not_read_is_flagged_rather_than_guessed()
+    public void x14_content_FS_04_1_does_not_read_is_named_rather_than_guessed()
     {
         // §1: "Any other x14-only rule content → see W2507/W2501". The second twin is an
-        // x14:iconSet holding an x14:cfIcon and an xm:f cfvo, none of which §1's read list names,
-        // so the carrier says so and models none of it. The first twin is the control: everything
-        // in it is on the list, so the flag stays false.
-        Extensions()[0].CarriesUnreadContent.ShouldBeFalse();
+        // x14:iconSet, which §1's read list does not name, so the carrier says *which* element it
+        // met and models none of it — Open 14's branch, "an enum, not the subtree". The subtree is
+        // exactly what makes the naming visible here: the x14:cfIcon and the xm:f cfvo inside that
+        // iconSet are never reached, so the answer is IconSet and not CfIconList or Other, and a
+        // reader that descended into it would say so. The first twin is the control: everything in
+        // it is on the list, so nothing is named.
+        Extensions()[0].UnreadContent.ShouldBe(CfUnreadX14Content.None);
 
         CfRuleExtension icons = Extensions()[1];
-        icons.CarriesUnreadContent.ShouldBeTrue();
+        icons.UnreadContent.ShouldBe(CfUnreadX14Content.IconSet);
         icons.DataBar.ShouldBeNull();
     }
 
@@ -654,7 +659,7 @@ public sealed class CfBlocksFixtureTests
         foreach (CfRuleExtension entry in sheet.ConditionalFormattingExtensions)
         {
             text.Append(CultureInfo.InvariantCulture, $"x14 {entry.Id} {entry.Type} {Ranges(entry.Ranges)} ");
-            text.Append(CultureInfo.InvariantCulture, $"unread={entry.CarriesUnreadContent}\n");
+            text.Append(CultureInfo.InvariantCulture, $"unread={entry.UnreadContent}\n");
             if (entry.DataBar is not CfDataBarExtension bar)
             {
                 continue;
@@ -683,7 +688,7 @@ public sealed class CfBlocksFixtureTests
         ',',
         cfvos.Select(static cfvo => string.Create(
             CultureInfo.InvariantCulture,
-            $"{cfvo.Type}({cfvo.Val?.ToString("R", CultureInfo.InvariantCulture)},{cfvo.Gte})")));
+            $"{cfvo.Type}({cfvo.Val?.ToString("R", CultureInfo.InvariantCulture)},{cfvo.Gte},{cfvo.Formula})")));
 
     private static string Hex(Rgba? color) =>
         color is Rgba value ? value.Value.ToString("X8", CultureInfo.InvariantCulture) : "-";

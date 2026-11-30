@@ -153,9 +153,9 @@ public sealed class CfTwinMergeEffectTests
     {
         private readonly int _priority;
         private readonly CfDataBarExtension? _bar;
-        private readonly bool _unread;
+        private readonly CfUnreadX14Content _unread;
 
-        private TwinInjectingMerge(int priority, CfDataBarExtension? bar, bool unread)
+        private TwinInjectingMerge(int priority, CfDataBarExtension? bar, CfUnreadX14Content unread)
         {
             _priority = priority;
             _bar = bar;
@@ -165,14 +165,14 @@ public sealed class CfTwinMergeEffectTests
         /// <summary>A twin holding content §1's read list does not name — the W2501 path.</summary>
         /// <param name="priority">The rule to key it to.</param>
         /// <returns>The pre-pass.</returns>
-        internal static TwinInjectingMerge Refusing(int priority) => new(priority, bar: null, unread: true);
+        internal static TwinInjectingMerge Refusing(int priority) => new(priority, bar: null, unread: CfUnreadX14Content.Other);
 
         /// <summary>A twin stating the <c>x14:dataBar</c> given, and nothing §1 does not read.</summary>
         /// <param name="priority">The rule to key it to.</param>
         /// <param name="bar">The x14 half.</param>
         /// <returns>The pre-pass.</returns>
         internal static TwinInjectingMerge Stating(int priority, CfDataBarExtension bar) =>
-            new(priority, bar, unread: false);
+            new(priority, bar, unread: CfUnreadX14Content.None);
 
         public IReadOnlyList<CfRule> Merge(
             IReadOnlyList<CfRule> rules,
@@ -195,7 +195,7 @@ public sealed class CfTwinMergeEffectTests
                 Type: target.Type,
                 Ranges: target.Ranges,
                 DataBar: _bar,
-                CarriesUnreadContent: _unread);
+                UnreadContent: _unread);
 
             return CfTwinMerge.Instance.Merge(keyed, [carrier], sheetName, report);
         }

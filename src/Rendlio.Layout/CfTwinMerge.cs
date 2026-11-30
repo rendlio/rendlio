@@ -215,7 +215,7 @@ public sealed class CfTwinMerge : ICfTwinMerge
         string sheetName,
         ReportBuilder report)
     {
-        if (twin.CarriesUnreadContent)
+        if (twin.UnreadContent != CfUnreadX14Content.None)
         {
             return Refuse(rule, sheetName, report);
         }
@@ -283,11 +283,13 @@ public sealed class CfTwinMerge : ICfTwinMerge
     /// <para><b>W2504 does not also fire for the cleared <c>@dxfId</c></b>, and should not: §3 step
     /// 6's code says "formatting skipped", which W2501 has already said here with the reason. Two
     /// codes for one fact would make the report count a refusal twice.</para>
-    /// <para><b>W2501's <c>{formula}</c> hole is the known rough edge</b> — see FS-04 Open 13. The
-    /// carrier records that unread content exists as a single flag, so the merge cannot name the
-    /// element, and W2501's template is worded for a <c>cellIs</c>/<c>cfvo</c> operand. The subject
-    /// used is a fixed one naming the subtree; the actionable text is the feature entry's detail.
-    /// </para>
+    /// <para><b>W2501's <c>{formula}</c> hole is the known rough edge</b> — see FS-04 Open 14 (b),
+    /// whose template is worded for a <c>cellIs</c>/<c>cfvo</c> operand. The subject used is a
+    /// fixed one naming the subtree; the actionable text is the feature entry's detail. What the
+    /// carrier can supply has since widened: RE-1177 replaced its boolean with
+    /// <see cref="CfUnreadX14Content"/>, so <see cref="CfRuleExtension.UnreadContent"/> now names
+    /// the element this merge declined to read and the subject is printable. Spending it is the
+    /// front that owns the wording, not this one.</para>
     /// </remarks>
     private static CfRule Refuse(CfRule rule, string sheetName, ReportBuilder report)
     {
@@ -327,7 +329,7 @@ public sealed class CfTwinMerge : ICfTwinMerge
     /// </remarks>
     private static void ReportUnmatchedContent(CfRuleExtension twin, string sheetName, ReportBuilder report)
     {
-        if (!twin.CarriesUnreadContent)
+        if (twin.UnreadContent == CfUnreadX14Content.None)
         {
             return;
         }

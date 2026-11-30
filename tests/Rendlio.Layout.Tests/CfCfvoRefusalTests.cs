@@ -153,7 +153,7 @@ public sealed class CfCfvoRefusalTests
             {
                 ColorScale = spec with
                 {
-                    Cfvos = [new Cfvo(CfvoType.Num, null, true), new Cfvo(CfvoType.Percentile, -5, true)],
+                    Cfvos = [new Cfvo(CfvoType.Num, null, true, null), new Cfvo(CfvoType.Percentile, -5, true, null)],
                 },
             });
 
@@ -197,7 +197,7 @@ public sealed class CfCfvoRefusalTests
             {
                 ColorScale = spec with
                 {
-                    Cfvos = [new Cfvo(first, null, true), new Cfvo(second, null, true)],
+                    Cfvos = [new Cfvo(first, null, true, null), new Cfvo(second, null, true, null)],
                 },
             });
 
@@ -232,7 +232,7 @@ public sealed class CfCfvoRefusalTests
         CfRule bar = Rule(run, CfRuleType.DataBar);
         DataBarSpec spec = bar.DataBar.ShouldNotBeNull();
 
-        CfRule refused = bar with { DataBar = spec with { Min = new Cfvo(CfvoType.Num, null, true) } };
+        CfRule refused = bar with { DataBar = spec with { Min = new Cfvo(CfvoType.Num, null, true, null) } };
 
         (CompatibilityReport report, CfEvaluator evaluator) = Run(run, refused, bar);
 
@@ -270,7 +270,7 @@ public sealed class CfCfvoRefusalTests
 
         (CompatibilityReport report, CfEvaluator evaluator) = Run(
             run,
-            icons with { IconSet = spec with { Cfvos = [new Cfvo(CfvoType.Percentile, 101, true)] } });
+            icons with { IconSet = spec with { Cfvos = [new Cfvo(CfvoType.Percentile, 101, true, null)] } });
 
         Occurrence(report, Features.F_CF_IconSet).Status.ShouldBe(FeatureStatus.Unsupported);
         evaluator.Evaluate(A1.Parse("B2")).Icon.ShouldBeNull();
@@ -374,7 +374,7 @@ public sealed class CfCfvoRefusalTests
 
         return scale with
         {
-            ColorScale = spec with { Cfvos = [new Cfvo(type, value, true), spec.Cfvos[1]] },
+            ColorScale = spec with { Cfvos = [new Cfvo(type, value, true, null), spec.Cfvos[1]] },
         };
     }
 
@@ -385,7 +385,7 @@ public sealed class CfCfvoRefusalTests
     private static CfRule Refused(CfRuleType type)
     {
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
-        var malformed = new Cfvo(CfvoType.Num, null, true);
+        var malformed = new Cfvo(CfvoType.Num, null, true, null);
 
         // The fixture's own dxf id, moved onto the refused rule. Without it the "no F-CF-dxf entry"
         // half of the assertion would hold because the rule claims no differential format at all —

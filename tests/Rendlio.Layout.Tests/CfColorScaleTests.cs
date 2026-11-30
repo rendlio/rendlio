@@ -35,7 +35,7 @@ public sealed class CfColorScaleTests
         // lists — and hands the decision here, where every way of proceeding would invent a scale
         // the file does not state. Refused, and reported unsupported when the rules are collected.
         var scale = new ColorScaleSpec(
-            [.. Enumerable.Repeat(new Cfvo(CfvoType.Min, null, true), valueObjects)],
+            [.. Enumerable.Repeat(new Cfvo(CfvoType.Min, null, true, null), valueObjects)],
             [.. Enumerable.Repeat(Low, colors)]);
 
         CfColorScaleRamp.IsApplicable(scale).ShouldBeFalse(what);
@@ -206,14 +206,14 @@ public sealed class CfColorScaleTests
         CfColorScaleRamp
             .Build(
                 new ColorScaleSpec(
-                    [.. thresholds.Select(static value => new Cfvo(CfvoType.Num, value, true))],
+                    [.. thresholds.Select(static value => new Cfvo(CfvoType.Num, value, true, null))],
                     colors),
                 Statistics([]))
             .ShouldNotBeNull();
 
     /// <summary>A two-stop scale over the two cfvo types named, coloured Low then High.</summary>
     private static ColorScaleSpec TwoColour(CfvoType first, CfvoType second) => new(
-        [new Cfvo(first, null, true), new Cfvo(second, null, true)],
+        [new Cfvo(first, null, true, null), new Cfvo(second, null, true, null)],
         [Low, High]);
 
     /// <summary>§4 statistics over one column holding the given numbers, and one cell that is not.</summary>

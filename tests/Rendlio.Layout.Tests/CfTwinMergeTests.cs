@@ -167,15 +167,15 @@ public sealed class CfTwinMergeTests
         {
             Cfvos =
             [
-                new Cfvo(CfvoType.AutoMin, Val: null, Gte: true),
-                new Cfvo(CfvoType.AutoMax, Val: null, Gte: true),
+                new Cfvo(CfvoType.AutoMin, Val: null, Gte: true, Formula: null),
+                new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
             ],
         };
 
         DataBarSpec merged = MergedBar([Bar(1, TwinId, "C1:C10")], [Twin(withCfvos, TwinId, "C1:C10")]);
 
-        merged.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true));
-        merged.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true));
+        merged.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null));
+        merged.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null));
         merged.ShowValue.ShouldBeTrue();
     }
 
@@ -585,7 +585,8 @@ public sealed class CfTwinMergeTests
 
         run.Sheet.ConditionalFormattingExtensions.Count.ShouldBe(2);
         run.Sheet.ConditionalFormattingExtensions[0].DataBar.ShouldNotBeNull().MinLength.ShouldBe(0);
-        run.Sheet.ConditionalFormattingExtensions[1].CarriesUnreadContent.ShouldBeTrue();
+        run.Sheet.ConditionalFormattingExtensions[1].UnreadContent
+            .ShouldBe(CfUnreadX14Content.IconSet);
     }
 
     /// <summary>Every warning the builder recorded, in the order the report publishes them.</summary>
@@ -620,8 +621,8 @@ public sealed class CfTwinMergeTests
 
     /// <summary>FS-04 §1's classic default column, as the parse leaves a <c>dataBar</c> with no twin.</summary>
     private static DataBarSpec ClassicBar() => new(
-        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true),
-        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true),
+        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
+        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null),
         Fill: Rgba.FromRgb(0x638EC6u),
         MinLength: 10,
         MaxLength: 90,
@@ -641,9 +642,9 @@ public sealed class CfTwinMergeTests
     private static IconSetSpec Icons() => new(
         "3TrafficLights1",
         [
-            new Cfvo(CfvoType.Percent, 0.0, Gte: true),
-            new Cfvo(CfvoType.Percent, 33.0, Gte: true),
-            new Cfvo(CfvoType.Percent, 67.0, Gte: true),
+            new Cfvo(CfvoType.Percent, 0.0, Gte: true, Formula: null),
+            new Cfvo(CfvoType.Percent, 33.0, Gte: true, Formula: null),
+            new Cfvo(CfvoType.Percent, 67.0, Gte: true, Formula: null),
         ],
         ShowValue: true,
         Reverse: false);
@@ -674,19 +675,19 @@ public sealed class CfTwinMergeTests
 
     /// <summary>A carrier holding the <c>x14:dataBar</c> given.</summary>
     private static CfRuleExtension Twin(CfDataBarExtension bar, string? id, params string[] ranges) =>
-        new(id, CfRuleType.DataBar, Ranges(ranges), bar, CarriesUnreadContent: false);
+        new(id, CfRuleType.DataBar, Ranges(ranges), bar, UnreadContent: CfUnreadX14Content.None);
 
     /// <summary>A carrier holding no <c>x14:dataBar</c> at all.</summary>
     private static CfRuleExtension NoBar(string? id, params string[] ranges) =>
-        new(id, CfRuleType.DataBar, Ranges(ranges), DataBar: null, CarriesUnreadContent: false);
+        new(id, CfRuleType.DataBar, Ranges(ranges), DataBar: null, UnreadContent: CfUnreadX14Content.None);
 
     /// <summary>A carrier flagged as holding content FS-04 §1's read list does not name.</summary>
     private static CfRuleExtension Unread(string? id, params string[] ranges) =>
-        new(id, CfRuleType.DataBar, Ranges(ranges), Unstated, CarriesUnreadContent: true);
+        new(id, CfRuleType.DataBar, Ranges(ranges), Unstated, UnreadContent: CfUnreadX14Content.Other);
 
     /// <summary>An <c>x14:iconSet</c> twin — no <c>x14:dataBar</c>, and content §1 does not read.</summary>
     private static CfRuleExtension IconTwin(string? id, params string[] ranges) =>
-        new(id, CfRuleType.IconSet, Ranges(ranges), DataBar: null, CarriesUnreadContent: true);
+        new(id, CfRuleType.IconSet, Ranges(ranges), DataBar: null, UnreadContent: CfUnreadX14Content.IconSet);
 
     private static CfRule Bar(
         int priority,

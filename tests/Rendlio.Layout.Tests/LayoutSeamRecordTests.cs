@@ -885,8 +885,8 @@ public sealed class LayoutSeamRecordTests
 
     /// <summary>A <c>dataBar</c> spec at FS-04 §1's classic defaults, with an opaque fill.</summary>
     private static DataBarSpec Bar() => new(
-        Min: new Cfvo(CfvoType.Min, null, false),
-        Max: new Cfvo(CfvoType.Max, null, false),
+        Min: new Cfvo(CfvoType.Min, null, false, null),
+        Max: new Cfvo(CfvoType.Max, null, false, null),
         Fill: new Rgba(0x63_8E_C6_FFu),
         MinLength: 10,
         MaxLength: 90,
@@ -907,9 +907,9 @@ public sealed class LayoutSeamRecordTests
         SetName: "3TrafficLights1",
         Cfvos:
         [
-            new Cfvo(CfvoType.Percent, 0.0, true),
-            new Cfvo(CfvoType.Percent, 33.0, true),
-            new Cfvo(CfvoType.Percent, 67.0, true),
+            new Cfvo(CfvoType.Percent, 0.0, true, null),
+            new Cfvo(CfvoType.Percent, 33.0, true, null),
+            new Cfvo(CfvoType.Percent, 67.0, true, null),
         ],
         ShowValue: true,
         Reverse: false);

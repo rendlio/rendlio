@@ -319,7 +319,7 @@ public sealed class ConditionalFormattingReaderTests
 
         run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("cfvo/@type");
         Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().ColorScale.ShouldNotBeNull()
-            .Cfvos[0].ShouldBe(new Cfvo(CfvoType.Num, Val: null, Gte: true));
+            .Cfvos[0].ShouldBe(new Cfvo(CfvoType.Num, Val: null, Gte: true, Formula: null));
     }
 
     [Theory]
@@ -472,6 +472,38 @@ public sealed class ConditionalFormattingReaderTests
             .ShouldBe(new CfOperand(CfOperandKind.Expression, null, "NOT(ISERROR(A1))", null, null, false, false));
     }
 
+    [Theory]
+
+    // The plain shape Excel writes: no leading `=` on a cfRule/formula.
+    [InlineData("NOT(ISERROR(A1))")]
+
+    // A producer that writes one. §5.11 evaluates "the text of cfRule/formula[1]" and §5.1 keeps a
+    // computed operand's text "verbatim"; neither licenses stripping a character, and the engine
+    // is the front that owns what a leading `=` means (FS-11 §2.7).
+    [InlineData("=NOT(ISERROR(A1))")]
+
+    // Sheet-qualified — a `cellref` under §5.1's grammar until the sheet part, after which it is a
+    // computed operand and its text is what reaches the engine. Dropping the sheet name "silently
+    // retargets it at this sheet's own cell" (§5.1), which is the one repair explicitly forbidden.
+    [InlineData("'Na me'!$A$1")]
+
+    // Whitespace is *not* trimmed off an operand, unlike a cfvo's: the classifier trims to decide
+    // the kind, and Str keeps the element's text. Pinned so the two contracts stay distinguishable.
+    [InlineData("  SUM(A1:A2)  ")]
+    public void An_expression_rules_formula_text_reaches_the_model_exactly_as_the_file_wrote_it(
+        string formula)
+    {
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2"><cfRule type="expression" priority="1"><formula>{formula}</formula></cfRule></conditionalFormatting>"""));
+
+        CfOperand operand = Rule(run).Operands.ShouldHaveSingleItem();
+
+        operand.Kind.ShouldBe(CfOperandKind.Expression);
+        operand.Str.ShouldBe(formula);
+        run.Warnings.ShouldBeEmpty();
+    }
+
     [Fact]
     public void A_pivot_conditional_format_is_recorded_and_not_acted_on()
     {
@@ -559,7 +591,7 @@ public sealed class ConditionalFormattingReaderTests
         // x14 defaults" — 1 — where no twin states it, which is the same value an explicit 1 would
         // merge to. Its statedness carries nothing, so it is not modelled.
         bar.NegativeBarBorderColorSameAsPositive.ShouldBeTrue();
-        entry.CarriesUnreadContent.ShouldBeFalse();
+        entry.UnreadContent.ShouldBe(CfUnreadX14Content.None);
     }
 
     [Fact]
@@ -604,18 +636,190 @@ public sealed class ConditionalFormattingReaderTests
     }
 
     [Fact]
-    public void An_x14_cfvo_carrying_a_formula_flags_the_content_FS_04_1_does_not_read()
+    public void An_x14_cfvos_xm_f_is_read_onto_Cfvo_Formula_and_is_not_unread_content()
     {
-        // §1 reads "cfvo types autoMin/autoMax" and no formula text; Cfvo has nowhere to hold one.
-        // So the fact is flagged for FS-04's W2501 rather than turned into a threshold.
+        // §1's x14 read list now names "the text of an x14:cfvo's xm:f child, kept verbatim on
+        // §2's Cfvo.Formula and resolved by §4 through the external engine", so the element that
+        // was the worked example of unread content is content this front reads. Both halves are
+        // asserted, because either alone would pass a reader that kept the text and still flagged
+        // it, or that cleared the flag and dropped the text.
         WorksheetRunResult run = Run(Ext(
             ConditionalFormattingReader.X14ConditionalFormattingUri,
             """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="formula"><xm:f>SUM(A1:A2)</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
 
         CfRuleExtension entry = Extensions(run).ShouldHaveSingleItem();
 
-        entry.CarriesUnreadContent.ShouldBeTrue();
-        entry.DataBar.ShouldNotBeNull().Cfvos[0].ShouldBe(new Cfvo(CfvoType.Formula, Val: null, Gte: true));
+        entry.UnreadContent.ShouldBe(CfUnreadX14Content.None);
+        entry.DataBar.ShouldNotBeNull().Cfvos[0]
+            .ShouldBe(new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "SUM(A1:A2)"));
+
+        // The sibling states no threshold at all, and §2's "Formula is null whenever Val is not"
+        // reads the other way too: a type that takes no value takes no formula either.
+        entry.DataBar.ShouldNotBeNull().Cfvos[1]
+            .ShouldBe(new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null));
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Theory]
+
+    // §1's read-list sentence is not conditioned on @type — it is "the text of an x14:cfvo's xm:f
+    // child", full stop — so the absent @type that resolves to `num` still keeps the text. What
+    // §4 then does with a `num` whose threshold is a formula is §4's; dropping it here would
+    // decide that question by silence.
+    [InlineData("""<x14:cfvo><xm:f>MAX($B$1:$B$9)*0.8</xm:f></x14:cfvo>""", "MAX($B$1:$B$9)*0.8")]
+
+    // Whitespace around the text is the one normalisation §2 licenses ("trimmed of surrounding
+    // whitespace and otherwise unnormalised"). Nothing inside it moves.
+    [InlineData("""<x14:cfvo type="formula"><xm:f>  A1 + A2  </xm:f></x14:cfvo>""", "A1 + A2")]
+
+    // An empty xm:f states no threshold — a "" would be a formula text the file never wrote, and
+    // §4 would hand the engine an empty string to parse.
+    [InlineData("""<x14:cfvo type="formula"><xm:f/></x14:cfvo>""", null)]
+
+    // Open 45's fallback, on the element whose own carrier is xm:f: it wins over the @val beside
+    // it, and Val comes back null rather than both being populated.
+    [InlineData("""<x14:cfvo type="formula" val="7"><xm:f>SUM(A1:A2)</xm:f></x14:cfvo>""", "SUM(A1:A2)")]
+    public void An_x14_cfvos_own_carrier_is_its_xm_f(string cfvo, string? expected)
+    {
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar>{{cfvo}}<x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
+
+        Cfvo first = Extensions(run).ShouldHaveSingleItem().DataBar.ShouldNotBeNull().Cfvos[0];
+
+        first.Formula.ShouldBe(expected);
+        first.Val.ShouldBeNull();
+    }
+
+    [Theory]
+
+    // The x14 side of Open 45: the xm:f wins and the @val beside it is gone from the model.
+    [InlineData(
+        """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="formula" val="7"><xm:f>SUM(A1:A2)</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")]
+
+    // And the same element stating a @val the reader could not have used either way: the loss is
+    // that the file stated two carriers, not that one of them parsed.
+    [InlineData(
+        """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="percent" val="not a number"><xm:f>A1</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")]
+    public void A_cfvo_stating_both_carriers_records_the_one_it_discarded(string content)
+    {
+        // FS-00 §3: the entry belongs at the moment of the decision, and this is the only moment
+        // there is — §2's Cfvo holds one threshold, so after the parse nothing downstream can tell
+        // an element that stated two from one that stated the winner alone. `approximated`,
+        // because the rule still renders from the carrier that won (FS-09 §3's second row), and no
+        // warning code, because FS-04's table has no row for the shape and minting one is what §1
+        // declines to do for it.
+        WorksheetRunResult run = Run(Ext(ConditionalFormattingReader.X14ConditionalFormattingUri, content));
+
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
+            .Detail.ShouldBe(ConditionalFormattingReader.TwoCarrierCfvoDetail);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_classic_cfvo_stating_both_carriers_records_the_xm_f_it_discarded()
+    {
+        // The mirror, on the element whose own carrier is @val: it is the xm:f that loses, and the
+        // entry is owed for the same reason and reads the same way.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));
+
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
+            .Detail.ShouldBe(ConditionalFormattingReader.TwoCarrierCfvoDetail);
+        Rule(run).ColorScale.ShouldNotBeNull().Cfvos[0]
+            .ShouldBe(new Cfvo(CfvoType.Formula, Val: 42, Gte: true, Formula: null));
+    }
+
+    [Theory]
+
+    // One carrier only, on either element: nothing was discarded, so nothing is reported. These
+    // are the rows that keep the entry above from being raised on every formula cfvo in the wild.
+    [InlineData("""<x14:cfvo type="formula"><xm:f>SUM(A1:A2)</xm:f></x14:cfvo>""")]
+    [InlineData("""<x14:cfvo type="formula" val="A1+1"/>""")]
+
+    // §2 makes autoMin/autoMax valueless, so the @val beside the xm:f held no threshold to lose.
+    [InlineData("""<x14:cfvo type="autoMin" val="0"><xm:f>A1</xm:f></x14:cfvo>""")]
+    public void A_cfvo_that_discarded_no_carrier_reports_nothing(string cfvo)
+    {
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar>{{cfvo}}<x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
+
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Theory]
+
+    // §5.10's W2507 case, and the one FS-04 Open 14 (a) says the routing must stop inferring from
+    // the matched classic rule's type.
+    [InlineData("""<x14:iconSet iconSet="3Symbols"><x14:cfIcon iconSet="3Flags" iconId="0"/></x14:iconSet>""", CfUnreadX14Content.IconSet)]
+    [InlineData("""<x14:colorScale><x14:cfvo type="min"/><x14:cfvo type="max"/></x14:colorScale>""", CfUnreadX14Content.ColorScale)]
+
+    // A cfIcon the producer hung on the rule itself rather than inside an iconSet. Its own member,
+    // because it is a different element from the one above and the enum names what was met.
+    [InlineData("""<x14:cfIcon iconSet="3Flags" iconId="0"/>""", CfUnreadX14Content.CfIconList)]
+
+    // An x14 child §1 names nowhere, and a child in neither extension namespace.
+    [InlineData("""<x14:dxf/>""", CfUnreadX14Content.Other)]
+    [InlineData("""<xm:sqref>Z9</xm:sqref>""", CfUnreadX14Content.Other)]
+    public void An_unread_x14_cfRule_child_is_named_by_the_element_the_reader_met(
+        string child,
+        CfUnreadX14Content expected)
+    {
+        // Open 14's branch: "widen CfRuleExtension to name the unread element (an enum, not the
+        // subtree — FS-01 §3 owns the read list and this must not become a second parse of x14)".
+        // So each answer is the element at the level this walk reaches: the iconSet row carries an
+        // x14:cfIcon inside it and still answers IconSet, which is what "not the subtree" means.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="iconSet" id="{Z}">{{child}}</x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
+
+        Extensions(run).ShouldHaveSingleItem().UnreadContent.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Two_unread_x14_elements_are_both_named_whatever_order_they_are_written_in()
+    {
+        // The reason the carrier is a flags enum and not "the first one seen": a rule may hold
+        // more than one element off the read list, and an OR is order-free where a first-wins
+        // field would make the report depend on how the producer serialised the subtree.
+        const string icons = """<x14:iconSet iconSet="3Symbols"/>""";
+        const string scale = """<x14:colorScale/>""";
+
+        CfUnreadX14Content Read(string children) => Extensions(Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="iconSet" id="{Z}">{{children}}</x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""))))
+            .ShouldHaveSingleItem().UnreadContent;
+
+        Read(icons + scale).ShouldBe(CfUnreadX14Content.IconSet | CfUnreadX14Content.ColorScale);
+        Read(scale + icons).ShouldBe(CfUnreadX14Content.IconSet | CfUnreadX14Content.ColorScale);
+    }
+
+    [Fact]
+    public void An_x14_dataBar_child_off_the_read_list_is_the_rules_unread_content_too()
+    {
+        // §1's read list reaches inside the x14:dataBar — four colours and the cfvos — so a child
+        // of it that is not one of those is unread content of the rule, not of nothing. The bar
+        // itself is still read: the flag records what was skipped, it does not discard the element
+        // it was skipped inside.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar minLength="0"><x14:fillColor rgb="FF000000"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfRuleExtension entry = Extensions(run).ShouldHaveSingleItem();
+
+        entry.UnreadContent.ShouldBe(CfUnreadX14Content.Other);
+        entry.DataBar.ShouldNotBeNull().MinLength.ShouldBe(0);
     }
 
     [Fact]
@@ -746,7 +950,12 @@ public sealed class ConditionalFormattingReaderTests
         entry.Type.ShouldBe(CfRuleType.Expression);
         entry.Ranges.ShouldBe([new CellRange(new CellRef(1, 1), new CellRef(2, 1))]);
         entry.DataBar.ShouldBeNull();
-        entry.CarriesUnreadContent.ShouldBeTrue();
+
+        // `Other`, and this is the shape that keeps CfUnreadX14Content honest about its own scope:
+        // an xm:f is read where §1's list puts it — under an x14:cfvo — and nowhere else. Here it
+        // is a child of the x14:cfRule itself, which is an x14 expression rule's own condition and
+        // not a threshold, so it is content this front did not read.
+        entry.UnreadContent.ShouldBe(CfUnreadX14Content.Other);
         run.Warnings.ShouldBeEmpty();
     }
 
@@ -901,6 +1110,51 @@ public sealed class ConditionalFormattingReaderTests
         run.Warnings.ShouldBeEmpty();
     }
 
+    [Theory]
+
+    // §4: "text that parses as a bare numeric literal is that number and nothing is evaluated".
+    // The number goes to Val and no text is kept, so the two members never both state a threshold.
+    [InlineData("""<cfvo type="formula" val="42"/>""", 42.0, null)]
+
+    // §4's other arm, and the one the text was dropped on before: "anything else is a formula".
+    [InlineData("""<cfvo type="formula" val="A1+1"/>""", null, "A1+1")]
+
+    // Verbatim, and that includes an operator character a reader might be tempted to strip: the
+    // engine parses this text and any tokenising here is what FS-11 §1 reserves to detection.
+    [InlineData("""<cfvo type="formula" val="=SUM($A$1:$A$9)"/>""", null, "=SUM($A$1:$A$9)")]
+
+    // The one normalisation §2 licenses.
+    [InlineData("""<cfvo type="formula" val="  A1+1  "/>""", null, "A1+1")]
+
+    // An empty @val states no threshold in either member — a "" would be text the file never
+    // wrote, and it is W2505's missing @val rather than a formula.
+    [InlineData("""<cfvo type="formula" val=""/>""", null, null)]
+
+    // Open 45's fallback, on the element whose own carrier is @val: it wins over the xm:f beside
+    // it. §1's classic cfvo bullet names no child at all, so the xm:f is read past rather than
+    // preferred — the mirror of An_x14_cfvos_own_carrier_is_its_xm_f.
+    [InlineData("""<cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo>""", 42.0, null)]
+
+    // The same, with nothing in @val to win with: the classic element still has no xm:f in its
+    // schema, so it states no threshold and takes W2505 rather than borrowing the other carrier.
+    [InlineData("""<cfvo type="formula"><xm:f>SUM(A1:A2)</xm:f></cfvo>""", null, null)]
+
+    // Not a `formula` cfvo: a non-numeric @val on the other types is W2505's malformed threshold,
+    // which §4 states in the same breath, and never an expression the file asked to have run.
+    [InlineData("""<cfvo type="num" val="A1+1"/>""", null, null)]
+    [InlineData("""<cfvo type="percentile" val="A1+1"/>""", null, null)]
+    public void A_classic_cfvos_own_carrier_is_its_val(string cfvo, double? value, string? formula)
+    {
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><cfRule type="colorScale" priority="1"><colorScale>{cfvo}<cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));
+
+        Cfvo first = Rule(run).ColorScale.ShouldNotBeNull().Cfvos[0];
+
+        first.Val.ShouldBe(value);
+        first.Formula.ShouldBe(formula);
+    }
+
     [Fact]
     public void A_cfRule_extLst_stating_nothing_leaves_TwinId_null_and_the_rest_of_the_rule_read()
     {
@@ -944,7 +1198,7 @@ public sealed class ConditionalFormattingReaderTests
             $"""<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="num" val="{value}"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));
 
         Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().ColorScale.ShouldNotBeNull()
-            .Cfvos[0].ShouldBe(new Cfvo(CfvoType.Num, Val: null, Gte: true));
+            .Cfvos[0].ShouldBe(new Cfvo(CfvoType.Num, Val: null, Gte: true, Formula: null));
     }
 
     [Theory]

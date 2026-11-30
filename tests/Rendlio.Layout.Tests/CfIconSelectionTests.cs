@@ -276,7 +276,8 @@ public sealed class CfIconSelectionTests
         ShowValue: true,
         Reverse: false);
 
-    private static Cfvo Cfvo(CfvoType type, double value, bool gte = true) => new(type, value, gte);
+    private static Cfvo Cfvo(CfvoType type, double value, bool gte = true) =>
+        new(type, value, gte, Formula: null);
 
     /// <summary><c>count − 1</c> thresholds, so a spec built from them states <c>count</c> cfvos.</summary>
     private static double[] Thresholds(int count) =>
