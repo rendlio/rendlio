@@ -25,9 +25,11 @@ reached only once steps 1–3 have all declined.
 **1. W5001 says what the reader will actually see.** Aptos and Aptos Narrow are Excel's post-2024
 default families and have **no metric-compatible open substitute at all** — Carlito is metrically
 Calibri, not Aptos. So §3 gives these rows `missing-default` and the warn-level W5001, whose message
-states that column widths and line breaks may drift from Excel's output. That is the whole
-difference between this fixture and `resolve-metric-subst`, where the substitute preserves the
-metrics and the code is the info-level W5002.
+states that glyph shapes differ from Excel and line breaks may drift — and, since FS-03 OPEN-1's
+sweep measured Excel's own MDW for both families, that column widths follow Excel's own metrics
+where they have been measured. That is the whole difference between this fixture and
+`resolve-metric-subst`, where the substitute preserves the metrics and the code is the info-level
+W5002.
 
 **2. A step-4 hit is not a step-5/6 one.** FS-06 §1's reporting contract gives `fonts.missing[]` to
 "fonts requested but resolved only by step 5/6". Step 4 found a substitute, so **neither family

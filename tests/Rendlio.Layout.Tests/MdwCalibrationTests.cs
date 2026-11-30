@@ -461,6 +461,60 @@ public sealed class MdwCalibrationTests
             + string.Join(Environment.NewLine, stale));
     }
 
+    [Fact]
+    public void No_prose_file_repeats_a_wording_that_called_FS03_OPEN_1_unanswered()
+    {
+        // The other sentence the rig run falsified, and one the pattern above cannot see: OPEN-1 is
+        // resolved, so a file that still calls it open sends a reader off to wait for a measurement
+        // that has already been taken. It survived in a file this branch had itself rewritten.
+        //
+        // Literal wordings rather than a pattern, in the shape
+        // tests/Rendlio.Cli.Tests/LicencePackagingWiringTests.cs uses for the same kind of claim:
+        // "this is still open" has no bounded phrasing, and a regex loose enough to reach every
+        // paraphrase would report a green that means less than this one does. What this holds is
+        // narrow and says so — that the two sentences the tree actually carried do not come back,
+        // which is what a replay can do to them, since the side of a conflict they sit on is the
+        // side that predates the sweep.
+        Section(Fs03, "| OPEN-1 |", "| OPEN-2 |")
+            .Contains("**Resolved", StringComparison.Ordinal)
+            .ShouldBeTrue(
+                "the premise of the sweep below: FS-03's own row is what makes the wordings false. "
+                + "If OPEN-1 is ever reopened they become true again and this test is what to "
+                + "delete.");
+
+        List<string> stale = [];
+
+        foreach (string path in ProseFiles())
+        {
+            string flattened = System.IO.File.ReadAllText(path)
+                .Replace('\r', ' ')
+                .Replace('\n', ' ');
+
+            stale.AddRange(OpenOneUnanswered
+                .Where(claim => flattened.Contains(claim, StringComparison.Ordinal))
+                .Select(claim => $"{RepoPaths.Relative(path)}: {claim}"));
+        }
+
+        stale.ShouldBeEmpty(
+            "FS-03 OPEN-1 was resolved by the sweep this table came from, and the rig's readings "
+            + "are §2.1 step 2's table. Every line below still describes that measurement as one "
+            + "the rig has yet to take."
+            + Environment.NewLine
+            + string.Join(Environment.NewLine, stale));
+    }
+
+    /// <summary>
+    /// The wordings that called FS-03 OPEN-1 unanswered, one per sentence the tree carried. Both
+    /// are <c>spec/fixtures/LAY/col-width-mdw/README.md</c>'s, the fixture whose whole subject is
+    /// the constant the sweep measured — which is why the claim outlived the rig run there and not
+    /// anywhere else.
+    /// </summary>
+    private static readonly string[] OpenOneUnanswered =
+    [
+        "FS-03 OPEN-1 is open",
+        "What the rig has to collect to close that",
+    ];
+
     /// <summary>
     /// The claim class OPEN-1's sweep falsified everywhere at once: <b>that FS-03 §2.1 step 2's
     /// table is one row</b>. Anchored on the quantifier, then one of the table's own words, then

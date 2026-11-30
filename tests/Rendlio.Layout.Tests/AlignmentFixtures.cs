@@ -829,8 +829,8 @@ internal static class AlignmentFixtures
 
     /// <summary>
     /// The three fonts <see cref="IndentFonts"/> names, and the smallest <c>styles.xml</c> desktop
-    /// Excel accepts around them. Font 0 is the Normal style's — Calibri 11, FS-03 §2.1 step 2's one
-    /// calibrated row.
+    /// Excel accepts around them. Font 0 is the Normal style's — Calibri 11, which FS-03 §2.1
+    /// step 2's calibration table reads at MDW 7 px.
     /// </summary>
     private static string StylesPart()
     {

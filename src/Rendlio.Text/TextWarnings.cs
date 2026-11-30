@@ -27,10 +27,11 @@ namespace Rendlio.Text;
 public static class TextWarnings
 {
     /// <summary>
-    /// A requested family has no metric-compatible open substitute; widths and breaks will drift
-    /// (FS-06 §1 step 4, §3's four <c>missing-default</c> rows — Aptos and Aptos Narrow, which
-    /// nothing bundled clones, and Arial Black and Segoe UI Semibold, whose substitute clones the
-    /// family they are a named weight of and not the weight).
+    /// A requested family has no metric-compatible open substitute; shapes and line breaks drift,
+    /// and column widths with them for a family FS-03 §2.1's table does not measure (FS-06 §1
+    /// step 4, §3's four <c>missing-default</c> rows — Aptos and Aptos Narrow, which nothing
+    /// bundled clones, and Arial Black and Segoe UI Semibold, whose substitute clones the family
+    /// they are a named weight of and not the weight).
     /// </summary>
     public const string NoMetricCompatibleSubstitute = "W5001";
 

@@ -110,10 +110,20 @@ public sealed class FontResolver
     /// for the same reason <see cref="SubstitutionDetail"/> is: FS-09 §6 makes <c>detail</c>
     /// describe the rule that fired, and the two families are in <c>fonts.substitutions[]</c>.
     /// </summary>
+    /// <remarks>
+    /// The column-width clause is W5001's, word for word and hedged the same way, because the two
+    /// sentences land in one report and a reader owed one rule cannot be handed two. It stopped
+    /// saying widths drift on 2026-11-28: FS-03 OPEN-1's sweep measured Excel's own MDW for Aptos
+    /// and Aptos Narrow, so those two rows keep Excel's column grid while the outlines change. It
+    /// is hedged rather than flat for the reason W5001's is — four families reach this line, only
+    /// two are in FS-03 §2.1's table, and this module sees a family and not a sheet.
+    /// </remarks>
     private const string MetricSubstitutionDetail =
         "FS-06 §3's table mapped a requested family onto a bundled one that is not "
-        + "metric-compatible with it, so column widths and line breaks may drift from Excel's "
-        + "output; fonts.substitutions[] names each requested/used pair (FS-06 §3, §3.1).";
+        + "metric-compatible with it, so glyph shapes differ from Excel and line breaks may drift; "
+        + "column widths follow Excel's own metrics for the requested family where FS-03 §2.1's "
+        + "table has measured them. fonts.substitutions[] names each requested/used pair "
+        + "(FS-06 §3, §3.1).";
 
     /// <summary>
     /// The detail carried by every <c>F-TXT-metric-subst</c> <c>rendered</c> entry — FS-06 §3's

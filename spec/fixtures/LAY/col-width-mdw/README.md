@@ -52,11 +52,13 @@ defaultPx  = RoundUpToMultipleOf(61, 8) = 64 px
                                         = 48 pt
 ```
 
-**What is *not* ground truth here: the MDW itself, for any font but this one.** FS-03 OPEN-1 is open,
-and §2.1 warns that GDI hinting can shift MDW by ±1 px against the unhinted measurement FS-06 §4
-takes. This repo can show the gap rather than assert it — the metric substitute Rendlio actually
-draws, Carlito 11, measures 7.43359375 px, which ceils to **8** — so without the calibrated row this
-column would come out 86 px wide instead of 75. What the rig has to collect to close that is
+**What is *not* ground truth here: the MDW itself, for any font the table does not hold.** FS-03
+OPEN-1's sweep closed that for nine families at 8–14 pt in both slopes, and its readings *are* §2.1
+step 2's table; for anything outside it §2.1 step 3 still stands, on the unhinted measurement FS-06
+§4 takes, and §2.1 warns that GDI hinting can shift MDW by ±1 px against it. This repo can show the gap
+rather than assert it — the metric substitute Rendlio actually draws, Carlito 11, measures
+7.43359375 px, which ceils to **8** — so without the calibrated row this column would come out 86 px
+wide instead of 75. What the rig collected, and how, is
 [`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
 
 ## Provenance

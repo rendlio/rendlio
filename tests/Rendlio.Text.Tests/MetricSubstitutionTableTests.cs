@@ -367,6 +367,37 @@ public sealed partial class MetricSubstitutionTableTests
             + "'Aptos' where they have been measured.");
     }
 
+    [Fact]
+    public void The_approximated_detail_says_what_W5001_says_about_column_widths()
+    {
+        // One resolution, two sentences, one report: FS-09 §6's `detail` and §7's warning. Both
+        // said column widths drift until 2026-11-28. The warning stopped saying it and the detail
+        // did not, which put "column widths and line breaks may drift from Excel's output" beside
+        // "column widths follow Excel's own metrics for 'Aptos'" in one file, over one occurrence —
+        // and a reader owed the rule that fired cannot be handed two answers about the same grid.
+        //
+        // Pinned as agreement on the clause rather than as a second literal copy of the sentence:
+        // either wording stays editable, and what cannot happen is one of them moving alone.
+        const string widthClause = "column widths follow Excel's own metrics";
+
+        var run = new ResolverRun(TestOptions.Default);
+
+        run.Resolve(TextFixtures.AptosFamily);
+
+        string message = run.Warnings(TextWarnings.NoMetricCompatibleSubstitute)
+            .ShouldHaveSingleItem()
+            .Message;
+        string detail = run.Feature(Features.F_TXT_MetricSubst, FeatureStatus.Approximated)
+            .ShouldNotBeNull()
+            .Detail
+            .ShouldNotBeNull();
+
+        // Ordinal, and spelled out rather than through ShouldContain, whose string overload folds
+        // case — the clause is one the FS states, so an equal-but-recased copy is a second wording.
+        message.Contains(widthClause, StringComparison.Ordinal).ShouldBeTrue(message);
+        detail.Contains(widthClause, StringComparison.Ordinal).ShouldBeTrue(detail);
+    }
+
     [Theory]
     [InlineData("Arial", "Liberation Sans")]
     [InlineData("Helvetica", "Liberation Sans")]

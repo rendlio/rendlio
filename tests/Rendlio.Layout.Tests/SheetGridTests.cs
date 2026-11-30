@@ -55,7 +55,9 @@ public sealed class SheetGridTests
     /// <summary>The Normal size every LAY fixture declares.</summary>
     private const double NormalSizePt = 11.0;
 
-    /// <summary>Excel's MDW for that font — FS-03 §2.1 step 2's one M1 row.</summary>
+    /// <summary>
+    /// Excel's MDW for that font — the Calibri 11 row of FS-03 §2.1 step 2's calibration table.
+    /// </summary>
     private const int MdwPx = 7;
 
     /// <summary>

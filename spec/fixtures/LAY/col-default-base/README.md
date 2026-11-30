@@ -54,10 +54,10 @@ rather than a number stored anywhere. The FS states it as a requirement — "our
 The `+ 5` and the rounding belong to **this branch only**. §2.3 step 1 has neither, and says the
 asymmetry is the file format's rather than ours. See `col-default-explicit`, which is the other half.
 
-MDW 7 is the one calibrated row, and everything the OPEN-1 caveat in
-[`col-width-mdw/README.md`](../col-width-mdw/README.md#ground-truth) says applies here too — with a
-sharper edge, because this default seeds *every* column of the sheet: at the measured Carlito MDW of
-8 the derivation would give `8 × 8 + 5 = 69 → 72 px → 54 pt`.
+MDW 7 is the Calibri 11 row of FS-03 §2.1 step 2's calibration table, and everything the
+ground-truth caveat in [`col-width-mdw/README.md`](../col-width-mdw/README.md#ground-truth) says
+applies here too — with a sharper edge, because this default seeds *every* column of the sheet: at
+the measured Carlito MDW of 8 the derivation would give `8 × 8 + 5 = 69 → 72 px → 54 pt`.
 
 ## Provenance
 

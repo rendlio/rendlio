@@ -48,7 +48,7 @@ ours."* So a `@defaultColWidth` is **not** in the same units as a `col/@width`: 
 already has the writer's 5 px folded in (§2.2), and this attribute does not. Reconciling the two
 would widen every column of every workbook that states the attribute.
 
-MDW 7 is the one calibrated row; the OPEN-1 caveat in
+MDW 7 is the Calibri 11 row of FS-03 §2.1 step 2's calibration table; the ground-truth caveat in
 [`col-width-mdw/README.md`](../col-width-mdw/README.md#ground-truth) applies here too.
 
 ## Provenance
