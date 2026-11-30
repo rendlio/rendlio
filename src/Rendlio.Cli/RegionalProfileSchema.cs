@@ -25,6 +25,15 @@ namespace Rendlio.Cli;
 /// and a rule taken out stops being enforced in the same commit that removes it. The alternative —
 /// the same rules typed out in C# — is a second copy that drifts, and the drift is invisible
 /// precisely because both halves look right on their own.</para>
+/// <para><b>One rule is read in a dialect as well as read: <c>pattern</c>.</b> The document declares
+/// <c>"$schema": ".../draft/2020-12/schema"</c>, whose <c>pattern</c> keyword is defined against
+/// <b>ECMA-262</b> (§6.3.3), and .NET's engine is a different dialect — its <c>$</c> matches at the
+/// end of the input <em>or immediately before a trailing line feed</em>, so the shipped
+/// <c>name</c> rule handed to it as written admits a name ending in one, and FS-10 §7.1's canonical
+/// id then carries a line break through the report. <see cref="EcmaPattern"/> translates the rule
+/// into a .NET pattern of the same meaning and refuses, as a broken build, any construct whose two
+/// readings differ; so the paragraph above holds for this keyword too, and what is enforced is
+/// ECMA-262's reading of the schema's own text rather than .NET's reading of it.</para>
 /// <para><b>A keyword this validator does not implement is a broken build, not an unchecked
 /// rule.</b> <see cref="Parse"/> walks the schema's own keywords and throws for any it cannot
 /// enforce, so widening the schema's vocabulary cannot quietly widen what a profile file may
@@ -283,14 +292,29 @@ internal sealed class RegionalProfileSchema
                 throw Unenforceable($"field '{property.Name}' states a 'pattern' that is not a string");
             }
 
+            // The schema's dialect is ECMA-262 and .NET's engine is not it, so what is compiled is
+            // a translation of the rule rather than the rule's own text — see EcmaPattern for the
+            // one difference the shipped document is exposed to.
+            if (!EcmaPattern.TryTranslate(patternText, out string? translated, out string? foreign))
+            {
+                throw Unenforceable($"field '{property.Name}' states a 'pattern' {foreign}");
+            }
+
             try
             {
-                // CultureInvariant because a profile file is read the same way on every machine
-                // (FS-00 §3 R4) — the host's culture may not reach a character class.
-                pattern = new Regex(patternText, RegexOptions.CultureInvariant);
+                // NonBacktracking makes the linear-time guarantee structural: a 'pattern' stated
+                // beside no 'maxLength' would otherwise hand an unbounded string from a user's file
+                // to an unbounded backtracker, and the other cure — a wall-clock matchTimeout —
+                // would make a refusal depend on how busy the machine is (FS-00 §3 R4).
+                // CultureInvariant because a profile file is read the same way on every machine —
+                // the host's culture may not reach a character class.
+                pattern = new Regex(translated, RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
             }
-            catch (ArgumentException malformed)
+            catch (Exception malformed) when (malformed is ArgumentException or NotSupportedException)
             {
+                // NotSupportedException is what the linear-time engine raises for a construct it
+                // cannot run; EcmaPattern refuses every one of those first, so this is the second
+                // net rather than the first.
                 throw Unenforceable(
                     $"field '{property.Name}' states a 'pattern' .NET will not compile: {malformed.Message}",
                     malformed);
