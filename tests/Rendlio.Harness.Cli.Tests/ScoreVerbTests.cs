@@ -856,7 +856,8 @@ public sealed class ScoreVerbTests
     private static int Occurrences(string text, string needle) =>
         text.Split(needle, StringSplitOptions.None).Length - 1;
 
-    /// <summary>The committed configuration, which today attests no signature.</summary>
+    /// <summary>The committed configuration, as this repository's own reader loads it. What it
+    /// attests has moved twice and is the class remarks' subject, so it is not restated here.</summary>
     private static HarnessConfig Committed
     {
         get
