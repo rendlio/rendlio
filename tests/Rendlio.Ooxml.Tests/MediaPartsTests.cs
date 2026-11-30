@@ -179,15 +179,21 @@ public sealed class MediaPartsTests
     public void A_pass_through_payload_is_reported_by_nothing_yet(string partName, string contentType)
     {
         // §2.1's pass-through half. Nothing draws a picture at this milestone, so a PNG is missing
-        // from the output as surely as a BMP is — and the registry has no id that says so, which is
-        // the residual half of FS-01 OPEN-38 rather than a decision this stage made. Pinned as a
-        // silence so that closing the gap has to change this test on purpose, the way the IMG
-        // fixtures' own silence assertions did.
+        // from the output as surely as a BMP is — and nothing says so, which is the residual half
+        // of FS-01 OPEN-38 (b) rather than a decision this stage made. Pinned as a silence so that
+        // closing the gap has to change this test on purpose, the way the IMG fixtures' own silence
+        // assertions did.
+        //
+        // Since RE-784 the silence is narrower than it was, and the third assertion is what says
+        // which half moved: the *id* exists — F_IMG_Picture, OPEN-38 (b)'s registry half, minted on
+        // this module's row — and the *occurrence* does not. RE-1157 lands that occurrence together
+        // with the fixture OPEN-38 (b) asks for, and it is this line it has to come through.
         WorksheetRunResult result = Run(Anchored(partName, contentType));
 
         result.Warnings.ShouldBeEmpty();
         result.Features.ShouldNotContain(static entry =>
             entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Metafile);
+        result.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
         result.ExitCode.ShouldBe(0);
     }
 

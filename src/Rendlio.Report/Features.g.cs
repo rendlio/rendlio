@@ -146,6 +146,9 @@ public static class Features
     /// <summary>EMF/WMF vector metafiles (detected, never rendered) (FS-01, milestone OUT).</summary>
     public const string F_IMG_Metafile = "F-IMG-metafile";
 
+    /// <summary>anchored picture (xdr:pic) in a worksheet drawing (FS-01, milestone M1S).</summary>
+    public const string F_IMG_Picture = "F-IMG-picture";
+
     /// <summary>Non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG at model stage (FS-01, milestone M1S).</summary>
     public const string F_IMG_Transcode = "F-IMG-transcode";
 
@@ -182,11 +185,20 @@ public static class Features
     /// <summary>printed cell comments (cellComments ≠ none) (FS-03, milestone M6).</summary>
     public const string F_LAY_CommentsPrint = "F-LAY-comments-print";
 
+    /// <summary>DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle (FS-03, milestone M1S).</summary>
+    public const string F_LAY_Connector = "F-LAY-connector";
+
     /// <summary>fit-to-width/height (FS-03, milestone M1).</summary>
     public const string F_LAY_Fit = "F-LAY-fit";
 
+    /// <summary>form-control shapes in a worksheet drawing (button, checkbox, list box) (FS-03, milestone M1S).</summary>
+    public const string F_LAY_FormControl = "F-LAY-form-control";
+
     /// <summary>printed gridlines (FS-03, milestone M1).</summary>
     public const string F_LAY_Gridlines = "F-LAY-gridlines";
+
+    /// <summary>DrawingML group shape (xdr:grpSp) and its child transform (FS-03, milestone M1S).</summary>
+    public const string F_LAY_GroupShape = "F-LAY-group-shape";
 
     /// <summary>general/left/center/right alignment (FS-03, milestone M1).</summary>
     public const string F_LAY_Halign = "F-LAY-halign";
@@ -257,14 +269,23 @@ public static class Features
     /// <summary>fixed scale 10–400 (FS-03, milestone M1).</summary>
     public const string F_LAY_Scale = "F-LAY-scale";
 
+    /// <summary>DrawingML autoshape (xdr:sp) drawn in its anchor rectangle (FS-03, milestone M1S).</summary>
+    public const string F_LAY_Shape = "F-LAY-shape";
+
     /// <summary>shrink-to-fit (FS-03, milestone M1).</summary>
     public const string F_LAY_Shrink = "F-LAY-shrink";
+
+    /// <summary>SmartArt diagram frame (xdr:graphicFrame over diagram graphicData) (FS-03, milestone M1S).</summary>
+    public const string F_LAY_Smartart = "F-LAY-smartart";
 
     /// <summary>text overflow into neighbours (FS-03, milestone M1).</summary>
     public const string F_LAY_Spill = "F-LAY-spill";
 
     /// <summary>vertical stacked text (255) (FS-03, milestone M1).</summary>
     public const string F_LAY_Stacked = "F-LAY-stacked";
+
+    /// <summary>DrawingML text box (xdr:sp with txBox) and its text body (FS-03, milestone M1S).</summary>
+    public const string F_LAY_Textbox = "F-LAY-textbox";
 
     /// <summary>print titles (repeat rows/cols) (FS-03, milestone M1).</summary>
     public const string F_LAY_Titles = "F-LAY-titles";
@@ -735,6 +756,7 @@ public static class Features
         F_CHT_Stacked,
         F_CHT_Title,
         F_IMG_Metafile,
+        F_IMG_Picture,
         F_IMG_Transcode,
         F_LAY_Background,
         F_LAY_Borders,
@@ -747,8 +769,11 @@ public static class Features
         F_LAY_ColHidden,
         F_LAY_ColWidth,
         F_LAY_CommentsPrint,
+        F_LAY_Connector,
         F_LAY_Fit,
+        F_LAY_FormControl,
         F_LAY_Gridlines,
+        F_LAY_GroupShape,
         F_LAY_Halign,
         F_LAY_HalignCc,
         F_LAY_HalignFill,
@@ -772,9 +797,12 @@ public static class Features
         F_LAY_RowHeight,
         F_LAY_RowHidden,
         F_LAY_Scale,
+        F_LAY_Shape,
         F_LAY_Shrink,
+        F_LAY_Smartart,
         F_LAY_Spill,
         F_LAY_Stacked,
+        F_LAY_Textbox,
         F_LAY_Titles,
         F_LAY_UsedRange,
         F_LAY_Valign,
@@ -963,6 +991,7 @@ public static class Features
         new(F_CHT_Stacked, "M6"),
         new(F_CHT_Title, "M1S"),
         new(F_IMG_Metafile, "OUT"),
+        new(F_IMG_Picture, "M1S"),
         new(F_IMG_Transcode, "M1S"),
         new(F_LAY_Background, "M1"),
         new(F_LAY_Borders, "M1"),
@@ -975,8 +1004,11 @@ public static class Features
         new(F_LAY_ColHidden, "M1"),
         new(F_LAY_ColWidth, "M1"),
         new(F_LAY_CommentsPrint, "M6"),
+        new(F_LAY_Connector, "M1S"),
         new(F_LAY_Fit, "M1"),
+        new(F_LAY_FormControl, "M1S"),
         new(F_LAY_Gridlines, "M1"),
+        new(F_LAY_GroupShape, "M1S"),
         new(F_LAY_Halign, "M1"),
         new(F_LAY_HalignCc, "M1"),
         new(F_LAY_HalignFill, "M1"),
@@ -1000,9 +1032,12 @@ public static class Features
         new(F_LAY_RowHeight, "M1"),
         new(F_LAY_RowHidden, "M1"),
         new(F_LAY_Scale, "M1"),
+        new(F_LAY_Shape, "M1S"),
         new(F_LAY_Shrink, "M1"),
+        new(F_LAY_Smartart, "M1S"),
         new(F_LAY_Spill, "M1"),
         new(F_LAY_Stacked, "M1"),
+        new(F_LAY_Textbox, "M1S"),
         new(F_LAY_Titles, "M1"),
         new(F_LAY_UsedRange, "M1"),
         new(F_LAY_Valign, "M1"),

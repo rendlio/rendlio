@@ -3,9 +3,14 @@
 **Exercises:** FS-03 §4.2(e) — used-range trimming when a drawing anchor rectangle covers cells no
 other clause counts — over FS-03 §14, the anchor → rectangle maths the clause is stated in terms of.
 
-**Registered under:** `F-LAY-used-range` (FS-03 — "used-range trimming"). No new feature id is
-minted here: nothing is drawn, and §4.2(e) is a rule about which rectangle is printed rather than
-about a construct that is or is not rendered.
+**Registered under:** `F-LAY-used-range` (FS-03 — "used-range trimming") and, since RE-784,
+`F-LAY-shape` (FS-03 §14 — "DrawingML autoshape (`xdr:sp`) drawn in its anchor rectangle").
+This directory minted neither: the first is what it was written for — nothing is drawn, and
+§4.2(e) is a rule about which rectangle is printed rather than about a construct that is or is
+not rendered — and the second lists it because `drawing1.xml` already carries two `xdr:sp` beside
+its two `xdr:pic`, so the construct RE-784 named is in these committed bytes and its golden is
+what moves when layer 7 starts painting one. Nothing here asserts an `F-LAY-shape` occurrence,
+because the engine emits none yet (FS-03 §14; the emission is RE-1157's).
 
 ## Intent
 
