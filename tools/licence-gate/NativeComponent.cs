@@ -134,14 +134,17 @@ internal sealed record CrateLicenceRow(
 /// <summary>
 /// What the filesystem says about the native half of the policy: which crates the committed lock
 /// files resolve, what the committed licence snapshots declare about them, and every
-/// <c>Cargo.lock</c> in the tree whether an entry names it or not. Facts only — every judgment
-/// about them is <see cref="PolicyEvaluator"/>'s, which is what lets <see cref="SelfTest"/> inject
-/// a crate tree this repo does not have.
+/// <c>Cargo.lock</c> the sweep reaches, whether an entry names it or not —
+/// <see cref="NativeComponentScanner.ProbeRoot"/> being the one subtree it does not enter. Facts
+/// only, and the scanner's scope is the only judgment in them: what a fact MEANS is
+/// <see cref="PolicyEvaluator"/>'s, which is what lets <see cref="SelfTest"/> inject a crate tree
+/// this repo does not have.
 /// </summary>
 /// <param name="LockedCrates">Every crate every named <c>Cargo.lock</c> resolves, in file order.</param>
 /// <param name="LicenceRows">Every row of every named licence snapshot, in file order.</param>
 /// <param name="CargoLockFiles">
-/// Every <c>Cargo.lock</c> in the tree, declared or not. The inverse check reads off this: an
+/// Every <c>Cargo.lock</c> the sweep reached, declared or not — the whole tree bar
+/// <see cref="NativeComponentScanner.ProbeRoot"/>. The inverse check reads off this: an
 /// undeclared one is DEP017, which is what makes the first commit of a native component turn the
 /// whole section on rather than leaving it a place to write things down.
 /// </param>

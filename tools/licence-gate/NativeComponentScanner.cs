@@ -7,10 +7,13 @@ namespace Rendlio.Tools.LicenceGate;
 /// for the reason <see cref="VendoredAssetScanner"/> is: the evaluation stays pure, so
 /// <see cref="SelfTest"/> can run the same rules over a crate tree this repo does not have.
 /// <para>
-/// It answers three questions and judges none. Which crates each declared <c>Cargo.lock</c>
-/// resolves; what each declared licence snapshot says those crates declare about themselves; and
-/// which <c>Cargo.lock</c> files exist in the tree at all, so one that no entry names is a finding
-/// rather than an omission nobody looks for.
+/// It answers three questions, and the only thing it judges is scope. Which crates each declared
+/// <c>Cargo.lock</c> resolves; what each declared licence snapshot says those crates declare about
+/// themselves; and which <c>Cargo.lock</c> files exist in the tree at all, so one that no entry
+/// names is a finding rather than an omission nobody looks for. The third carries the judgment:
+/// <see cref="ProbeRoot"/> is not swept, so a lock there is not a fact this scanner reports and
+/// DEP017 cannot be raised over it. What a reported fact then MEANS stays
+/// <see cref="PolicyEvaluator"/>'s.
 /// </para>
 /// </summary>
 internal static class NativeComponentScanner

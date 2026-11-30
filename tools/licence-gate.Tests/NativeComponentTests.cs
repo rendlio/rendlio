@@ -635,6 +635,54 @@ public sealed class NativeComponentTests
     }
 
     [Fact]
+    public void A_non_canonical_attestation_spelling_is_normalised_by_the_merge()
+    {
+        // `(MIT)` is the one input that separates the SHAPE the emitter decides on from the VALUE
+        // it writes. `Conjuncts` trims the parentheses, so every rule in `check` reads `MIT` and
+        // accepts the row — DEP004 finds it on the allow-list, DEP011 satisfies the crate's own
+        // expression with it — and the single-conjunct branch is taken. Writing the attestation
+        // back as spelled would then put `(MIT)` into `license.id`, which draws from a closed SPDX
+        // enumeration with no such member: the row above's defect one step narrower, and reachable
+        // through a policy the gate itself calls clean.
+        using TestRepo single = Tree(native: NativeJson.Replace(
+            "{ \"name\": \"serde\", \"version\": \"1.0.229\", \"licence\": \"MIT\" }",
+            "{ \"name\": \"serde\", \"version\": \"1.0.229\", \"licence\": \"(MIT)\" }",
+            StringComparison.Ordinal));
+        single.Write(Bom, BomJson);
+
+        single.Run("check", "--no-nuspec-check").ExitCode.ShouldBe(0);
+        single.Run("sbom-merge", "--sbom", Bom).ExitCode.ShouldBe(0);
+
+        JsonElement identifier = Components(single)
+            .Single(component => Ref(component) == $"native-crate:{Id}/serde/1.0.229")
+            .GetProperty("licenses")[0];
+        identifier.GetProperty("license").GetProperty("id").GetString().ShouldBe("MIT");
+        identifier.TryGetProperty("expression", out _).ShouldBeFalse();
+
+        // The same normalisation on the other branch. Parentheses are legal inside an SPDX
+        // expression, so this one is a tidiness rather than a malformed document — but both values
+        // come off the same list, and a BOM that spelled one crate's licence two ways depending on
+        // how the policy file punctuated it would be evidence nobody could diff.
+        using TestRepo conjunction = Tree(native: ConjunctionJson.Replace(
+            "{ \"name\": \"unicode-ident\", \"version\": \"1.0.24\", \"licence\": \"MIT AND Unicode-3.0\" }",
+            "{ \"name\": \"unicode-ident\", \"version\": \"1.0.24\", \"licence\": \"(MIT) AND Unicode-3.0\" }",
+            StringComparison.Ordinal));
+        conjunction.Write(Lock, ConjunctionLock);
+        conjunction.Write(Snapshot, ConjunctionSnapshot);
+        conjunction.Write(Bom, BomJson);
+
+        conjunction.Run("check", "--no-nuspec-check").ExitCode.ShouldBe(0);
+        conjunction.Run("sbom-merge", "--sbom", Bom).ExitCode.ShouldBe(0);
+
+        Components(conjunction)
+            .Single(component => Ref(component) == $"native-crate:{Id}/unicode-ident/1.0.24")
+            .GetProperty("licenses")[0]
+            .GetProperty("expression")
+            .GetString()
+            .ShouldBe("MIT AND Unicode-3.0");
+    }
+
+    [Fact]
     public void Two_merges_of_a_native_component_produce_the_same_bytes()
     {
         using TestRepo repo = Tree();
