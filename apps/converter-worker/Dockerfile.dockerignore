@@ -16,12 +16,31 @@
 # `**/bin/` and `**/obj/` rows above still keep the engine's build output out, which is the reason
 # `src/` was on this list in the first place.
 #
-# `!spec/icons/` is a NEGATION and the only one here: docker applies the last matching pattern, so
-# the `spec/` row above still keeps the fixture corpus out while that one directory comes through.
-# It has to, and this is not a guess — src/Rendlio.Layout embeds `spec/icons/cf-icons.json` as a
-# resource (FS-04 §5.10 makes that file the normative artefact), so with `spec/` excluded whole the
-# engine publish stops at `CSC : error CS1566 … Could not find a part of the path
-# '/src/spec/icons/cf-icons.json'`. Measured, in a `docker build` of this file.
+# THE THREE NEGATIONS, and why a list of exclusions has any: docker applies the last matching
+# pattern, so `spec/` and `schemas/` keep out everything under them that no build here reads — the
+# fixture corpus above all, which is large — while the three paths the engine publish DOES read
+# come through. Each re-includes exactly what one `EmbeddedResource` reaches for, and none of the
+# three is a guess.
+#
+# `!spec/icons/` — src/Rendlio.Layout embeds `spec/icons/cf-icons.json` as a resource (FS-04 §5.10
+# makes that file the normative artefact), so with `spec/` excluded whole the engine publish stops
+# at `CSC : error CS1566 … Could not find a part of the path '/src/spec/icons/cf-icons.json'`.
+# Measured, in a `docker build` of this file.
+#
+# `!schemas/regional-profile.v1.schema.json` — src/Rendlio.Cli embeds that file (FS-10 §2's schema
+# for every profile document) since RE-1154, and the publish stopped the same way on it:
+# `CSC : error CS1566 … Could not find a part of the path
+# '/src/schemas/regional-profile.v1.schema.json'`. Measured in a `docker build` on main, which is
+# the only place this file is built (RE-1255). The file and not `!schemas/`: the directory's other
+# entry is FS-09's compat-report schema and no build here reads it, which is the same rule the
+# `spec/` rows above follow.
+#
+# `!spec/regional-profiles/` — src/Rendlio.Cli embeds `spec/regional-profiles/*.json` as well
+# (FS-02 §16.4 makes that directory the normative artefact), and this one is why the two above are
+# worth stating rather than assuming: a WILDCARD include over a directory that is not in the
+# context matches nothing instead of failing, so there is no CS1566 to read. The publish succeeds
+# and the image carries a CLI whose preset catalogue is empty. Measured by putting the exclusion
+# back and asking the built image for its shipped set.
 
 **/bin/
 **/obj/
@@ -33,9 +52,11 @@ corpus/
 docs/
 spec/
 !spec/icons/
+!spec/regional-profiles/
 tests/
 tools/
 schemas/
+!schemas/regional-profile.v1.schema.json
 apps/cli-conformance/
 apps/playground-api/
 apps/playground-email/

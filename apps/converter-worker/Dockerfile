@@ -118,19 +118,38 @@ RUN dotnet publish apps/converter-worker/src/Rendlio.Playground.Worker/Rendlio.P
 # switches are the ones the comment below explains. Measured: with PublishDocumentationFiles off
 # the publish emits no .xml at all.
 COPY src/ ./src/
-# AND ONE FILE OUTSIDE src/, because the engine build reaches for it. Measured, not predicted: with
-# `COPY src/` alone this publish stops at
+# AND THREE PATHS OUTSIDE src/, because the engine build reaches for them. Measured, not
+# predicted, and measured twice: with `COPY src/` alone this publish stopped at
 # `CSC : error CS1566: Error reading resource 'Rendlio.Layout.cf-icons.json' -- 'Could not find a
 # part of the path '/src/spec/icons/cf-icons.json''` — src/Rendlio.Layout embeds
 # `..\..\spec\icons\cf-icons.json` (FS-04 §5.10 names that file as the normative artefact, so the
 # project includes it rather than keeping a copy), and `spec/` is on this Dockerfile's ignore list.
+# RE-1154 then gave src/Rendlio.Cli two more of them, and the same build said the same thing again
+# — on main, because nothing before a merge builds this file:
+# `CSC : error CS1566: Error reading resource 'Rendlio.Cli.regional-profile.v1.schema.json' --
+# 'Could not find a part of the path '/src/schemas/regional-profile.v1.schema.json''`. That project
+# embeds `../../schemas/regional-profile.v1.schema.json`, FS-10 §2's schema for every profile
+# document, and `schemas/` is on that same ignore list.
 #
-# It is the ONLY such include in the engine tree — one `EmbeddedResource` reaching out of a project
-# cone, against fifteen projects — and `spec/icons/` is the whole of what it needs, not `spec/`:
-# the fixture corpus under there is large and no build reads it. The ignore file re-includes exactly
-# this directory, and WorkerImageTests now derives this COPY from the .csproj rather than trusting
-# the pair to stay in step, which is the same argument the ProjectReference closure above makes.
+# THE THIRD INCLUDE NEVER SAYS ANYTHING, which is why this comment enumerates rather than counts.
+# src/Rendlio.Cli also embeds `../../spec/regional-profiles/*.json` (FS-02 §16.4 makes that
+# directory the normative artefact), and a WILDCARD include whose directory is absent from the
+# context matches nothing rather than failing: MSBuild is silent, CS1566 never fires, and the
+# publish succeeds carrying an EMPTY preset catalogue — `--regional-profile <name>` answers by
+# printing the shipped set, and the shipped set would be nothing. Measured in the same way, by
+# taking the COPY below back out and asking the built image.
+#
+# So: three `EmbeddedResource` items reaching out of a project cone, across fifteen projects — not
+# the one this comment used to claim. Each is copied at the granularity its own include needs and
+# no wider: the two globbed directories whole, the schema by name, because `spec/` whole would
+# bring the fixture corpus and `schemas/` whole would bring FS-09's compat-report schema, and no
+# build here reads either. The ignore file re-includes exactly these three paths, and
+# WorkerImageTests derives this COPY set from the .csproj files — a wildcard include by the
+# directory it globs — rather than trusting the two to stay in step, which is the same argument the
+# ProjectReference closure above makes.
 COPY spec/icons/ ./spec/icons/
+COPY spec/regional-profiles/ ./spec/regional-profiles/
+COPY schemas/regional-profile.v1.schema.json ./schemas/regional-profile.v1.schema.json
 RUN dotnet publish src/Rendlio.Cli/Rendlio.Cli.csproj -c Release -o /out/real-cli \
     -p:ContinuousIntegrationBuild=true \
     -p:RestoreLockedMode=true \
