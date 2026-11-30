@@ -71,6 +71,12 @@ public sealed class CfTwinMerge : ICfTwinMerge
         "x14 per-position custom icons are M4 (FS-04 §5.10); the rule renders from its built-in "
         + "@iconSet at M1";
 
+    /// <summary>FS-09 §3 detail for a twin whose own cfvo thresholds §1 does not let it apply.</summary>
+    internal const string TwinThresholdsDetail =
+        "the rule's x14 twin states its own cfvo thresholds, and FS-04 §1 does not say whether they "
+        + "replace the classic min/max pair (Open 13) — its documented fallback applies, so the bar "
+        + "renders from the classic pair and the thresholds the twin states are not used";
+
     /// <summary>W2501's <c>{formula}</c> hole on §1's x14-content path — see the remarks on <see cref="Refuse"/>.</summary>
     internal const string UnreadContentSubject = "x14:cfRule content";
 
@@ -223,10 +229,52 @@ public sealed class CfTwinMerge : ICfTwinMerge
         // "A merge replaces a rule's DataBar": a twin holding no x14:dataBar has no attribute to
         // override with, and a classic rule holding no dataBar has nothing to override — §1 states
         // the merge over the data-bar members and nothing else, so neither case invents one.
-        return twin.DataBar is CfDataBarExtension extension && rule.DataBar is DataBarSpec classic
-            ? rule with { DataBar = Override(classic, extension) }
-            : rule;
+        if (twin.DataBar is not CfDataBarExtension extension || rule.DataBar is not DataBarSpec classic)
+        {
+            return rule;
+        }
+
+        if (StatesOtherThresholds(classic, extension.Cfvos))
+        {
+            // §1's "a twin that states its own thresholds" bullet, which is the report half of
+            // Open 13's documented fallback: "the bar renders from the classic pair, and the rule
+            // counts one approximated occurrence against the feature its type is registered under,
+            // with Open 13 named in the detail". Raised here and not at the parse because the
+            // decision is here — Override below keeps the classic Min/Max, and until it runs the
+            // twin's pair is only carried, not yet declined.
+            CfFeatures.Report(
+                report,
+                rule.Type,
+                FeatureStatus.Approximated,
+                CfRanges.Locate(sheetName, rule.Ranges),
+                TwinThresholdsDetail);
+        }
+
+        return rule with { DataBar = Override(classic, extension) };
     }
+
+    /// <summary>
+    /// Whether the twin's own <c>x14:cfvo</c> children state a threshold pair this merge will not
+    /// render from — §1's "a twin that states its own thresholds", which is what Open 13's fallback
+    /// declines and therefore what the occurrence above is about.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why the pairs are compared rather than merely counted.</b> §1's bullet names the
+    /// shapes that make the gap visible — "a twin stating <c>formula</c>, <c>autoMin</c> or
+    /// <c>autoMax</c> cfvos over a classic <c>min</c>/<c>max</c> pair" — and those are exactly the
+    /// ones whose reading differs from the classic pair's (Open 13: "§4 makes the two readings
+    /// differ whenever min(V) &gt; 0 or max(V) &lt; 0 — <c>autoMin</c> is <c>min(0, min(V))</c>"). A twin
+    /// that restates the classic pair, which is what Excel writes for a bar with explicit
+    /// <c>min</c>/<c>max</c> thresholds, states nothing this merge declines: the bar renders the
+    /// thresholds the file asked for, so FS-09 §3's "rendered inexactly" is not true of it and an
+    /// occurrence would be the report asserting a deviation that did not happen.</para>
+    /// <para><see cref="Cfvo"/> is a record over four value members, so the comparison is the
+    /// file's own statement and needs no tolerance: <c>&lt;x14:cfvo type="min"/&gt;</c> and
+    /// <c>&lt;cfvo type="min"/&gt;</c> both read as <c>(Min, null, Gte: true, null)</c>.</para>
+    /// </remarks>
+    private static bool StatesOtherThresholds(DataBarSpec classic, IReadOnlyList<Cfvo> twin) =>
+        twin.Count > 0
+        && (twin.Count != 2 || twin[0] != classic.Min || twin[1] != classic.Max);
 
     /// <summary>
     /// §1's twin-merge bullet, member by member: "the x14 attributes it <b>states</b> override the
@@ -247,7 +295,10 @@ public sealed class CfTwinMerge : ICfTwinMerge
     /// §1's x14 read list at all, and the <c>x14:cfvo</c> children are on it without §1 stating
     /// whether they override the classic pair — <b>FS-04 Open 13</b>. The documented fallback is
     /// this: the classic cfvos stand, and the twin's are carried unread on
-    /// <see cref="CfDataBarExtension.Cfvos"/>.</para>
+    /// <see cref="CfDataBarExtension.Cfvos"/> — <em>and reported</em>, by the caller, for every
+    /// twin that states any. Silence was only defensible while §1's read list could not reach a
+    /// twin's thresholds at all; it reaches <c>xm:f</c> now, so declining to apply what the file
+    /// stated is a deviation this module can see and therefore one it owes an entry for.</para>
     /// </remarks>
     private static DataBarSpec Override(DataBarSpec classic, CfDataBarExtension twin) => classic with
     {

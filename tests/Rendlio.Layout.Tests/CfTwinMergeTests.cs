@@ -180,6 +180,126 @@ public sealed class CfTwinMergeTests
     }
 
     [Fact]
+    public void A_twin_stating_its_own_thresholds_is_an_approximation_against_the_rules_own_feature()
+    {
+        // The report half of the fallback above, and the reason it is not silent: §1's own bullet
+        // for it — "the bar renders from the CLASSIC pair, and the rule counts one approximated
+        // occurrence against the feature its type is registered under, with Open 13 named in the
+        // detail". Before `xm:f` was on §1's read list a twin stating formula thresholds was
+        // refused whole (W2501, unsupported), so the file at least heard about it; keeping the bar
+        // without this entry would trade a loud refusal for a silent substitution, which FS-00 §3
+        // forbids outright.
+        CfDataBarExtension withCfvos = Unstated with
+        {
+            Cfvos =
+            [
+                new Cfvo(CfvoType.AutoMin, Val: null, Gte: true, Formula: null),
+                new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
+            ],
+        };
+        var report = new ReportBuilder(CfWarnings.Messages);
+
+        CfTwinMerge.Instance.Merge(
+            [Bar(1, TwinId, "C1:C10")],
+            [Twin(withCfvos, TwinId, "C1:C10")],
+            "Sheet1",
+            report);
+
+        CompatibilityReport built = CfRun.Seal(report);
+        FeatureEntry entry = Feature(built, Features.F_CF_DataBar);
+
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldBe(CfTwinMerge.TwinThresholdsDetail);
+
+        // "with Open 13 named in the detail" — the row is the actionable half, since a reader who
+        // meets this entry can look up what is still unanswered about their bar.
+        CfTwinMerge.TwinThresholdsDetail.ShouldContain("Open 13", Case.Sensitive);
+
+        // FS-04's table has no warning code for the shape, and §1 mints none: the actionable text
+        // is the entry's detail, the way it is for every other x14 gap this merge reports.
+        built.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_approximation_is_recorded_against_the_matched_rules_kind_and_not_the_twins()
+    {
+        // Same wording as the refusal path's id — "the feature its type is registered under" — so
+        // the two x14 rows of §1 cannot answer with different features for one rule. Driven on a
+        // colorScale carrying a dataBar spec, which is the only way to tell the rule's kind from
+        // the twin's: CfRuleExtension.Type here says dataBar.
+        CfRule rule = Rule(CfRuleType.ColorScale, 1, TwinId, Ranges("C1:C10"), bar: ClassicBar());
+        CfDataBarExtension withCfvos = Unstated with
+        {
+            Cfvos = [new Cfvo(CfvoType.AutoMin, Val: null, Gte: true, Formula: null)],
+        };
+        var report = new ReportBuilder(CfWarnings.Messages);
+
+        CfTwinMerge.Instance.Merge([rule], [Twin(withCfvos, TwinId, "C1:C10")], "Sheet1", report);
+
+        CompatibilityReport built = CfRun.Seal(report);
+        Feature(built, Features.F_CF_ColorScale).Status.ShouldBe(FeatureStatus.Approximated);
+        built.Features.ShouldAllBe(static entry => entry.Id != Features.F_CF_DataBar);
+    }
+
+    [Fact]
+    public void A_twin_restating_the_classic_pair_declines_nothing_and_reports_nothing()
+    {
+        // The scope of the entry above, and the half that keeps it from firing on every x14 bar in
+        // the wild: §1's bullet is worded for a twin "stating formula, autoMin or autoMax cfvos
+        // over a classic min/max pair" — the shapes whose reading differs (Open 13: autoMin is
+        // min(0, min(V))). A twin that restates the classic pair asks for the thresholds the bar
+        // already renders from, so nothing was declined; `approximated` means "rendered inexactly"
+        // (FS-09 §3), and this bar is exact. CF/data-bar-x14 is fourteen rules of exactly this
+        // shape, which is what makes the distinction worth a test rather than a comment.
+        CfDataBarExtension restated = Unstated with
+        {
+            Cfvos =
+            [
+                new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
+                new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null),
+            ],
+        };
+        var report = new ReportBuilder(CfWarnings.Messages);
+
+        CfTwinMerge.Instance.Merge(
+            [Bar(1, TwinId, "C1:C10")],
+            [Twin(restated, TwinId, "C1:C10")],
+            "Sheet1",
+            report);
+
+        CompatibilityReport built = CfRun.Seal(report);
+
+        built.Features.ShouldBeEmpty();
+        built.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_twin_stating_one_threshold_of_the_classic_pair_and_not_the_other_is_reported()
+    {
+        // The pair is compared as a pair: a twin that restates `min` and then states `autoMax` is
+        // declining half of what the file asked for, which is as much a substitution as declining
+        // both. Written because an equality test over the first element alone would pass here.
+        CfDataBarExtension half = Unstated with
+        {
+            Cfvos =
+            [
+                new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
+                new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
+            ],
+        };
+        var report = new ReportBuilder(CfWarnings.Messages);
+
+        CfTwinMerge.Instance.Merge(
+            [Bar(1, TwinId, "C1:C10")],
+            [Twin(half, TwinId, "C1:C10")],
+            "Sheet1",
+            report);
+
+        Feature(CfRun.Seal(report), Features.F_CF_DataBar).Status.ShouldBe(FeatureStatus.Approximated);
+    }
+
+    [Fact]
     public void A_twin_carrying_no_x14_dataBar_leaves_the_rule_alone()
     {
         // A matched twin with nothing to override with. §1 states the merge over the data-bar

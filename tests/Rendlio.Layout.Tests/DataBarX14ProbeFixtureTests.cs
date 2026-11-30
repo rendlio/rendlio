@@ -207,12 +207,19 @@ public sealed class DataBarX14ProbeFixtureTests
         string fixture,
         int rules)
     {
-        // "Solid (Gradient clear): one FillRect" — nothing about it is approximated, so no W2506
-        // and no detail, once per RULE. Every rule in both workbooks is a dataBar stating
-        // @gradient="0", so the whole CF area's contribution to the report is this one entry: a
-        // status under any other CF id would be this front saying something about these rules by
-        // another name. The F-PARSE and F-STY entries the same report carries are FS-01's, raised
-        // before FS-04 sees the sheet.
+        // "Solid (Gradient clear): one FillRect" — nothing about the fill is approximated, so no
+        // W2506 and no detail on the rendered entry, once per RULE. Every rule in both workbooks is
+        // a dataBar stating @gradient="0".
+        //
+        // The second entry is FS-04 §1's other x14 bullet, and these two workbooks are the shape it
+        // is worded for: every twin here states `autoMin`/`autoMax` over a classic `min`/`max`
+        // pair, which Open 13's fallback declines — "the bar renders from the classic pair, and the
+        // rule counts one approximated occurrence against the feature its type is registered under,
+        // with Open 13 named in the detail". Both entries are the same rules counted for different
+        // facts, which is why each carries the full rule count rather than a share of it. A status
+        // under any other CF id would be this front saying something about these rules by another
+        // name; the F-PARSE and F-STY entries the same report carries are FS-01's, raised before
+        // FS-04 sees the sheet.
         CfRunResult run = CfRun.Of(fixture);
 
         run.Rules.ShouldAllBe(rule => rule.Type == CfRuleType.DataBar);
@@ -222,8 +229,13 @@ public sealed class DataBarX14ProbeFixtureTests
         entry.Count.ShouldBe(rules);
         entry.Detail.ShouldBeNull();
 
+        FeatureEntry thresholds = run.Feature(Features.F_CF_DataBar, FeatureStatus.Approximated);
+        thresholds.Count.ShouldBe(rules);
+        thresholds.Detail.ShouldBe(CfTwinMerge.TwinThresholdsDetail);
+
         run.Features.Where(static feature => feature.Id.StartsWith("F-CF-", StringComparison.Ordinal))
-            .ShouldHaveSingleItem();
+            .Select(static feature => feature.Status)
+            .ShouldBe([FeatureStatus.Rendered, FeatureStatus.Approximated], ignoreOrder: true);
     }
 
     [Theory]
