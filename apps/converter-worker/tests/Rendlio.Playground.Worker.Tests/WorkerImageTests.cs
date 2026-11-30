@@ -1029,15 +1029,21 @@ public sealed class WorkerImageTests
         // directory EXACTLY — no trailing separator — so `StartsWith(directory + separator)` cannot
         // see it and the equality clause beside it is load-bearing rather than defensive. Whether
         // the two strings are even comparable is a BCL question this composes rather than argues:
-        // `Path.Combine(RepoRoot, "src/…/x.csproj")` leaves mixed separators on Windows and it is
-        // `Path.GetDirectoryName` normalising them that makes the comparison hold. Measured on both
-        // platforms — this assembly runs under the Linux leg too.
+        // ForeignFileIncludes combines a forward-slashed repo-relative project path onto RepoRoot,
+        // which leaves mixed separators on Windows, and it is `Path.GetDirectoryName` normalising
+        // them that makes the comparison hold. Measured on both platforms — this assembly runs
+        // under the Linux leg too.
         //
         // What this does NOT do is catch the equality clause being deleted: no include in this repo
         // wildcards its first segment, so `foreign` is unchanged either way today. It pins the
         // reason the clause is there, so that a reader who finds it redundant has the measurement
         // instead of the argument.
-        string absolute = Path.Combine(RepoRoot, "src/Rendlio.Cli/Rendlio.Cli.csproj");
+        //
+        // The project path below is a STAND-IN, and names nothing on disk: this fact composes and
+        // compares strings and opens no file, so all that carries meaning is the shape —
+        // forward-slashed segments, so that the combine leaves a separator to normalise. Do not
+        // "helpfully" spell it as a real engine project.
+        string absolute = Path.Combine(RepoRoot, "a-directory/a-project/a-project.csproj");
         string directory = Path.GetDirectoryName(absolute).ShouldNotBeNull();
 
         string resolved = Path.GetFullPath(
