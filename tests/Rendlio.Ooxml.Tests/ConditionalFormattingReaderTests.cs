@@ -1371,8 +1371,186 @@ public sealed class ConditionalFormattingReaderTests
         }
     }
 
+    [Theory]
+
+    // The de-DE spelling of 1.5. Under that culture an ambient-culture parse reads it as a number,
+    // so `value is not null` would be true and the text would be dropped — the threshold lands in
+    // Val as 1.5, and the formula the file wrote reaches §4 as a silence.
+    [InlineData("1,5", null, "1,5")]
+
+    // The invariant spelling, whose answer must not move either: the same reader switched to the
+    // ambient culture reads `1.5` under de-DE as a grouped 15 or as nothing at all, and a
+    // threshold §4 resolves without an engine would arrive as one that needs one.
+    [InlineData("1.5", 1.5, null)]
+    public void Which_carrier_a_formula_cfvos_val_lands_in_does_not_move_with_the_ambient_culture(
+        string value,
+        double? expected,
+        string? formula)
+    {
+        // A_cfvo_val_is_read_invariantly_whatever_the_ambient_culture pins the *number*; this pins
+        // the branch RE-1177 added above it. §4 splits a `formula` cfvo on whether its text "parses
+        // as a bare numeric literal", so the culture decides which of the two members carries the
+        // threshold at all — a wrong-culture read moves it from Formula to Val (or back) rather
+        // than merely scaling it, and neither member's own test would see that.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+            WorksheetRunResult run = Run(string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="{value}"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));
+
+            Rule(run).ColorScale.ShouldNotBeNull().Cfvos[0]
+                .ShouldBe(new Cfvo(CfvoType.Formula, expected, Gte: true, formula));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void A_classic_thresholds_XML_escapes_reach_Cfvo_Formula_decoded()
+    {
+        // `<` cannot appear literally in an attribute value, so every comparison a threshold
+        // formula states is escaped in the file — which makes this the ordinary spelling and not an
+        // edge case. §2 keeps the text "trimmed of surrounding whitespace and otherwise
+        // unnormalised", and a reader that handed on the source characters would give §4's engine
+        // `A1&lt;5` to parse.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="IF(A1&lt;5,&quot;a&quot;,B1&amp;C1)"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>""");
+
+        Rule(run).ColorScale.ShouldNotBeNull().Cfvos[0].Formula.ShouldBe("""IF(A1<5,"a",B1&C1)""");
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Theory]
+
+    // The same escapes one level down, where the carrier is an element's text rather than an
+    // attribute's value.
+    [InlineData("""<xm:f>IF(A1&lt;5,B1&amp;C1,"")</xm:f>""")]
+
+    // CDATA, which is the other spelling a producer may write the same characters in. XmlText
+    // concatenates text, CDATA and significant whitespace, so both arrive at Formula identically —
+    // asserted because a reader taking only the first Text node would return "IF(A1" here.
+    [InlineData("""<xm:f><![CDATA[IF(A1<5,B1&C1,"")]]></xm:f>""")]
+
+    // And mixed, which is what an editor that escaped one operator and wrapped another produces.
+    [InlineData("""<xm:f>IF(A1&lt;5,<![CDATA[B1&C1]]>,"")</xm:f>""")]
+    public void An_x14_thresholds_formula_is_concatenated_and_decoded_whichever_spelling_it_takes(
+        string moniker)
+    {
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="formula">{{moniker}}</x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
+
+        Extensions(run).ShouldHaveSingleItem().DataBar.ShouldNotBeNull().Cfvos[0]
+            .Formula.ShouldBe("""IF(A1<5,B1&C1,"")""");
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void One_workbook_hands_on_every_formula_text_RE_1177_put_on_the_model()
+    {
+        // The four carriers together, in one file, through the real front — because each of them
+        // is read by a different method and three of them were already there, so the only way to
+        // state "the model carries every formula the engine will be asked to evaluate" is to ask
+        // one workbook for all four. The defined name is the fifth fact and the one that is a
+        // *silence*: FS-01 §4.6 scopes W1023 to the two print built-ins, so an ordinary name whose
+        // text is a function call is recorded and not complained about.
+        WorksheetRunResult run = WorksheetRun.Build(Package(
+            """<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="today">TODAY()</definedName></definedNames>""",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<sheetData/><conditionalFormatting sqref="A1:A9"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="A1+1"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule><cfRule type="expression" priority="2"><formula>NOT(ISERROR(A1))</formula></cfRule><cfRule type="cellIs" priority="3" operator="greaterThan"><formula>SUM($A$1:$A$9)</formula></cfRule></conditionalFormatting><extLst><ext uri="{{ConditionalFormattingReader.X14ConditionalFormattingUri}}" xmlns:x14="{{OoxmlNamespaces.SpreadsheetMlX14}}" xmlns:xm="{{OoxmlNamespaces.ExcelMonikers}}"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="formula"><xm:f>MAX($B$1:$B$9)*0.8</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>B1:B9</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>""")));
+
+        IReadOnlyList<CfRule> rules = Blocks(run).ShouldHaveSingleItem().Rules;
+
+        // The classic `formula` cfvo, whose @val is not a bare numeric literal: typed as a formula
+        // and carried as text, where before RE-1177 it was typed and then dropped.
+        rules[0].ColorScale.ShouldNotBeNull().Cfvos[0]
+            .ShouldBe(new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "A1+1"));
+
+        // The `expression` rule's condition and a `cellIs` operand that is not one of §5.1's four
+        // literal productions — both already kept, and both asserted here so the sentence this
+        // workbook stands for is about the model and not about one member of it.
+        rules[1].Operands.ShouldHaveSingleItem()
+            .ShouldBe(new CfOperand(
+                CfOperandKind.Expression,
+                null,
+                "NOT(ISERROR(A1))",
+                null,
+                null,
+                false,
+                false));
+        rules[2].Operands.ShouldHaveSingleItem()
+            .ShouldBe(new CfOperand(
+                CfOperandKind.Expression,
+                null,
+                "SUM($A$1:$A$9)",
+                null,
+                null,
+                false,
+                false));
+
+        // The x14 carrier, and the flag that used to stand in for it: this twin holds nothing off
+        // §1's read list now, so it reaches the twin-merge as content rather than as a refusal.
+        CfRuleExtension twin = Extensions(run).ShouldHaveSingleItem();
+
+        twin.UnreadContent.ShouldBe(CfUnreadX14Content.None);
+        twin.DataBar.ShouldNotBeNull().Cfvos[0]
+            .ShouldBe(new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "MAX($B$1:$B$9)*0.8"));
+
+        // The name is recorded with its text, and §4.6's warning does not fire for it.
+        DefinedName name = run.Workbook.ShouldNotBeNull().DefinedNames.ShouldHaveSingleItem();
+
+        name.Name.ShouldBe("today");
+        name.Text.ShouldBe("TODAY()");
+        name.IsReferenceUnion.ShouldBeFalse();
+        run.Has(ParseWarnings.DefinedNameNotReferenceUnion).ShouldBeFalse();
+
+        // Nothing here is a deviation at the parse: every one of the five is carried whole, and a
+        // front that reported one would be reporting a loss it did not take.
+        run.Warnings.ShouldBeEmpty();
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported).ShouldBeFalse();
+        run.ExitCode.ShouldBe(0);
+    }
+
     private static WorksheetRunResult Run(string worksheetBody) =>
         WorksheetRun.Build(TestPackage.WithWorksheetBody(worksheetBody));
+
+    /// <summary>
+    /// The ordinary package with <em>both</em> halves stated — <c>workbook.xml</c>'s children for
+    /// the <c>definedNames</c> and the worksheet's for the markup under test.
+    /// </summary>
+    /// <param name="workbookBody">The <c>workbook</c> element's children.</param>
+    /// <param name="worksheetBody">The <c>worksheet</c> element's children.</param>
+    /// <remarks>
+    /// <see cref="TestPackage.WithWorksheetBody"/> writes a fixed workbook part and
+    /// <see cref="TestPackage.WithWorkbookBody"/> implies no worksheet, and one test here needs a
+    /// defined name and a sheet's conditional formatting in one file.
+    /// </remarks>
+    private static byte[] Package(string workbookBody, string worksheetBody) => TestPackage.Of(
+        (
+            "[Content_Types].xml",
+            TestPackage.ContentTypes(
+                ("/xl/workbook.xml", TestPackage.WorkbookType),
+                ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType))),
+        ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+        (
+            "xl/workbook.xml",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}">{workbookBody}</workbook>""")),
+        ("xl/_rels/workbook.xml.rels", TestPackage.Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
+        (
+            "xl/worksheets/sheet1.xml",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}">{worksheetBody}</worksheet>""")));
 
     private static IReadOnlyList<CfBlock> Blocks(WorksheetRunResult run) => run.Only.Sheet.ConditionalFormatting;
 
