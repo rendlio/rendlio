@@ -23,9 +23,10 @@ namespace Rendlio.Harness.Cli.Tests;
 /// sentences, so a rubric edit and a fixture edit have to land in one change and neither side can
 /// be "corrected" alone — the discipline this repo applies to every machine-parsed doc cardinal.</para>
 /// <para><strong>Nothing here scores a corpus file.</strong> The synthetic repository attests a
-/// signature that is true of its own temp directory and of nothing else; the committed
-/// <c>spec/harness-config.yaml</c> still records <c>signedDate: null</c>, which <c>ConfigTests</c>
-/// holds against RUBRIC §12's blank rows.</para>
+/// signature that is true of its own temp directory and of nothing else. The committed config has
+/// been signed since RE-1144, but no oracle rig is registered, so a corpus run is still refused a
+/// gate later — and these rows would read the same either way, because none of them names a corpus
+/// file.</para>
 /// </remarks>
 public sealed class Rubric10WorkedExampleTests
 {

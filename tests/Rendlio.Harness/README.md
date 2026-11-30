@@ -112,13 +112,15 @@ and why only one of them needs a test to prove the declaration is there.
 
 ## 3. What must never happen here
 
-**No corpus file is scored.** RUBRIC v1.0.0 §12 carries three blank signature rows, and no fidelity
-result may be produced or circulated until they are filled (M1-WORK-PLAN §1.2). Since step 6 landed
-that is structural: `ScoreDocument.Compose` cannot be called without a `ScoringAuthority`, only
-`RubricSignatureGate.Check` makes one, and it refuses every input outside `spec/fixtures/HARNESS/`
-while `spec/harness-config.yaml` records no `rubric.signedDate`. `ScoreDocumentTests` and
-`RubricSignatureGateTests` take that path deliberately rather than around it, so the exemption every
-row in this suite relies on is the one a real run would get. The only inputs the pipeline sees are
+**No corpus file is scored.** No fidelity result may be produced or circulated while RUBRIC §12 is
+unsigned (M1-WORK-PLAN §1.2). Since step 6 landed that is structural: `ScoreDocument.Compose` cannot
+be called without a `ScoringAuthority`, only `RubricSignatureGate.Check` makes one, and it refuses
+every input outside `spec/fixtures/HARNESS/` while `spec/harness-config.yaml` records no
+`rubric.signedDate`. §12 was signed on 2026-11-27 (RE-1144), so the committed config no longer
+withholds that authority — and nothing in this suite changed, because no row here has ever passed a
+corpus path in: every one takes the fixture exemption or states its own date.
+`ScoreDocumentTests` and `RubricSignatureGateTests` take that path deliberately rather than around
+it, so the exemption every row in this suite relies on is the one a real run would get. The only inputs the pipeline sees are
 `spec/fixtures/HARNESS/` pairs and committed unit-fixture workbooks. A unit fixture is not a corpus
 file — FS-13 §1.1 keeps the tiers distinct — and a band A over a document paired with itself is a
 statement about the pipeline, not about the engine.

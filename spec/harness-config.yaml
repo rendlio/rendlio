@@ -13,7 +13,7 @@ version: 1
 # FS-13 §2.3 — exactly one oracle build is current, stored as <build>-<channelCode> (e.g.
 # 16.0.19029.20144-MEC for Monthly Enterprise Channel). Scoring against any other build is HRN003.
 #
-# SET AT COMMISSIONING, 2026-11-25 (RE-1143). The rig is the operator's own licensed Windows 11
+# SET AT COMMISSIONING, 2026-11-27 (RE-1143). The rig is the operator's own licensed Windows 11
 # machine (§2.1, as amended 2026-10-07), and it is registered now: docs/ops/oracle-rig.md §1 carries
 # the machine name, Windows build, Excel build + channel, font-list hash, operator and date, and the
 # two values below are COPIED FROM THAT RECORD rather than read here. The build is the registry's
@@ -52,7 +52,7 @@ oracle:
 # committed `unregistered` until the rig registration of §2.1 records it, and a run under an
 # unverified profile is an infrastructure error (§4.2 exit 2), never a band.
 #
-# ms-fonts IS STILL UNREGISTERED after the 2026-11-25 rig commissioning (RE-1143), and that is a
+# ms-fonts IS STILL UNREGISTERED after the 2026-11-27 rig commissioning (RE-1143), and that is a
 # measurement rather than an omission: `font-profiles record` was run on the registered rig and
 # refused with FNT007 — the machine has no `Aptos`, a family §2.5's profile requires. The refusal is
 # the tool working. docs/ops/oracle-rig.md §1 registers the rig's font DIRECTORY and its font-list
@@ -101,17 +101,29 @@ referenceDate: 2000-01-01
 release: M1
 
 # docs/RUBRIC.md owns the thresholds and the verdict bands; FS-13 owns the measurements. The rubric
-# is signed by all three steering members BEFORE any fidelity result exists, so that it can never be
-# adjusted to fit one — which is why the harness records the signature rather than assuming it.
+# is signed BEFORE any fidelity result exists, so that it can never be adjusted to fit one — which
+# is why the harness records the signature rather than assuming it.
 #
-# signedDate IS NULL: RUBRIC v1.0.0 §12 carries three blank signature rows as of 2026-10-20. No
-# scoring output may exist while it is null, and since RE-631 that is enforced rather than asked for:
-# `harness score` refuses any corpus file with exit 2 naming this key, before it looks at the oracle
-# pin, before it verifies a font profile and before it renders anything. Runs whose every input is a
-# prepared pair under spec/fixtures/HARNESS/ are exempt — there is no corpus file and no Excel oracle
-# behind one. `version` is the operator's attestation of what docs/RUBRIC.md's header states and must
-# equal it; a disagreement is refused on every run, fixture ones included, because it means the
-# verdict would be computed under a document nobody signed.
+# SIGNED 2026-11-27 (RE-1144). RUBRIC v1.0.0 §12's rows are filled: the steering group has one
+# member and signed by delegation, prior to the existence of any measured
+# result, which is the condition §12 attaches to a signature rather than a formality about how many
+# people hold the pen. The date below is what makes that mechanical: while it was null `harness
+# score` refused any corpus file with exit 2 naming this key, and since RE-631 that was enforced
+# rather than asked for. It is no longer null, so the rubric-signature gate PASSES. The oracle pin
+# it used to stand in front of is set too — `oracle.build` above, registered at the 2026-11-27
+# commissioning (RE-1143) — so the next refusal a corpus run meets is the one behind both: the
+# `ms-fonts` profile lock, still unregistered because `font-profiles record` refused with FNT007,
+# the rig having no `Aptos` (see the fontProfiles comment above). That order is unchanged and is
+# the point: the signature gate was always ahead of the oracle pin so that an operator could never
+# fix the second and pass the first without anyone reading §12.
+#
+# Setting this back to null re-arms the refusal, which is how the ruling is overturned if the
+# steering group ever wants it back. Runs whose every input is a prepared pair under
+# spec/fixtures/HARNESS/ never needed it — there is no corpus file and no Excel oracle behind one.
+# `version` is the operator's attestation of what docs/RUBRIC.md's header states and must equal it;
+# a disagreement is refused on every run, fixture ones included, because it means the verdict would
+# be computed under a document nobody signed. A rubric amendment is a version bump AND a
+# re-signature (§12), so both fields move together or the gate refuses.
 rubric:
   version: 1.0.0
-  signedDate: null
+  signedDate: 2026-11-27

@@ -35,11 +35,11 @@ internal enum RunMode
 /// it does is write the documents those steps read: the gate verdict, the issue body, the job
 /// summary, the updated baseline and the freeze marker. Everything a reader of a red nightly needs
 /// is in a file on disk rather than in a shell line inside a YAML.</para>
-/// <para><strong>What it answers today.</strong> RUBRIC §12 carries three blank signature rows, so
-/// <see cref="ScoreRun"/> refuses every corpus file with exit 2 before rendering anything, and this
-/// verb's whole answer over any corpus is that refusal with one line naming it. That is the intended
-/// answer — a gate that produced bands under an unsigned rubric would be producing exactly the
-/// results the signature exists to precede.</para>
+/// <para><strong>What it answers today.</strong> <see cref="ScoreRun"/> refuses every corpus file
+/// with exit 2 before rendering anything — on RUBRIC §12's signature until 2026-11-27, and on the
+/// unpinned oracle build since (RE-1144, FS-13 §2.1) — and this verb's whole answer over any corpus
+/// is that refusal with one line naming it. That is the intended answer either way: a gate that
+/// produced bands it had not measured would be reporting a clean corpus.</para>
 /// </remarks>
 internal static class NightlyRun
 {
@@ -171,14 +171,18 @@ internal static class NightlyRun
 
         if (legs == Program.ExitInfrastructure)
         {
-            // Nothing was judged, so there is nothing to gate and nothing to write back. On this
-            // repository today that is the rubric-signature refusal, and naming it here means the
-            // workflow's log says why rather than leaving the reader to find it in a score leg.
+            // Nothing was judged, so there is nothing to gate and nothing to write back. The
+            // reason is whichever upstream refusal fired, and it is already on stderr above this
+            // line; naming the class of reason here means the workflow's log says why rather than
+            // leaving the reader to find it in a score leg. Deliberately NOT naming a particular
+            // gate: this line outlived that once already — it said "the rubric-signature gate"
+            // until RUBRIC §12 was signed (RE-1144) and the unpinned oracle build became the one
+            // that answers.
             stderr.WriteLine(
                 verb + ": no band was produced, so FS-13 §4.2's comparison did not run and neither"
-                    + " the baseline nor the freeze marker was touched. The reason is above; while"
-                    + " RUBRIC §12 carries three blank signature rows it is the rubric-signature"
-                    + " gate, and that is the intended answer.");
+                    + " the baseline nor the freeze marker was touched. The reason is the refusal"
+                    + " above, and stopping here is the intended answer — a gate that compared"
+                    + " bands it never measured would be reporting a clean corpus.");
             return Program.ExitInfrastructure;
         }
 

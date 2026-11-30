@@ -7,9 +7,12 @@ namespace Rendlio.Harness.Cli;
 /// FS-13 §7's <c>harness score --profile &lt;p&gt; [--ids …]</c>: steps 1–6 for the given files.
 /// </summary>
 /// <remarks>
-/// <para><strong>The gate comes first, before anything is rendered.</strong> RUBRIC v1.0.0 §12
-/// carries three blank signature rows and no fidelity result over a corpus file may be produced or
-/// circulated until they are filled. So <see cref="RubricSignatureGate"/> runs before the oracle pin
+/// <para><strong>The gate comes first, before anything is rendered.</strong> No fidelity result
+/// over a corpus file may be produced or circulated while RUBRIC §12 is unsigned. §12 was signed on
+/// 2026-11-27 (RE-1144), so what stops a corpus run here is now the oracle pin one step further on;
+/// the order is unchanged and deliberately so, because an operator who registered a rig while the
+/// rubric was still unsigned must not thereby start scoring.
+/// So <see cref="RubricSignatureGate"/> runs before the oracle pin
 /// is looked at, before a font profile is verified and before a single candidate is rendered: a
 /// refusal that happened after the engine had already written a PDF into <c>runs/</c> would be a
 /// refusal to <em>publish</em>, which is not what the rule says. The one thing ahead of it is the

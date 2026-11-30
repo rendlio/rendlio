@@ -159,7 +159,7 @@ All ten verbs of FS-13 §7 parse, route and are implemented.
 | `harness pagecount [--ids …] [--profile <p>]` | implemented — step 1 and step 3's per-sheet compare only, and refuses a corpus while RUBRIC §12 is unsigned (§16 below) |
 | `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§15 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
-| `harness export-benchmarks` | implemented — and refuses a run tree while RUBRIC §12 is unsigned (§12 below) |
+| `harness export-benchmarks` | implemented — and refuses a run tree while RUBRIC §12 is unsigned, and today an empty one for a reason of its own (§12 below) |
 
 Six of the ten answer a refusal today and that is not the same as being unimplemented: they
 parse, route and carry their FS section out to the end, and what stops them is a rule rather than a
@@ -589,9 +589,11 @@ reproducible "from the stored rasters and text extractions", and a `C-TEXT-NUM` 
 sequences were thrown away is a CRITICAL nobody can check. There is no raster cache — §1.2's pin
 list has no directory for one, and a cache root invented here would be a path nobody pinned.
 
-**The rubric-signature gate is the first thing that can stop the run, and today it always does.**
-RUBRIC v1.0.0 §12 carries three blank signature rows, and no fidelity result over a corpus file may
-be produced or circulated before they are filled. So the verb checks `rubric.signedDate` and
+**The rubric-signature gate is the first thing that can stop the run.** No fidelity result over a
+corpus file may be produced or circulated while RUBRIC §12 is unsigned. §12 was signed on 2026-11-27
+(RE-1144), so it is no longer the gate that stops a run here — the unpinned oracle build behind it
+is — but it is still the first one checked, and that ordering is the point rather than an accident.
+So the verb checks `rubric.signedDate` and
 `rubric.version` in `spec/harness-config.yaml` against the version `docs/RUBRIC.md`'s header states
 **before** it looks at the oracle pin, before it verifies a font profile, and before it renders
 anything — and refuses with exit `2` naming the gate. A refusal that arrived after the engine had
@@ -865,14 +867,15 @@ one direction, so the move belongs in a reviewed diff. It reads `M1` today: RUBR
 denominator for the M1 engine-alpha gate, and §7.1 is the one release whose scope the rubric states.
 What a later release commits to is FS-13 `OPEN-29`.
 
-One value is `null` on purpose and the file says why at length: the **rubric `signedDate`**, because
-RUBRIC v1.0.0 §12 carries three blank signature rows and no scoring output may exist before the
-signatures. The **oracle pin** was the second such value until 2026-11-27 — held null because the
-rig was not registered and FS-13's worked example would have been a fabricated build number
-indistinguishable from a measured one. It is set now, to the build and channel
-`docs/ops/oracle-rig.md` §1 registers, and it cites the `docs/ops/rebaseline-log.md` entry that
-accepted it; the reader resolves that citation on every run, so the two move together or not at
-all.
+No value in it is `null` any more, and the file still says at length why each of the two that were
+null was null. The **oracle pin** was held null because the rig was not registered and FS-13's
+worked example would have been a fabricated build number indistinguishable from a measured one. It
+was set at the 2026-11-27 commissioning (RE-1143), to the build and channel `docs/ops/oracle-rig.md`
+§1 registers, and it cites the `docs/ops/rebaseline-log.md` entry that accepted it; the reader
+resolves that citation on every run, so the two move together or not at all. The **rubric
+`signedDate`** was held null because RUBRIC v1.0.0 §12 carried three blank signature rows and no
+scoring output may exist before the signatures. §12 was signed on 2026-11-27 (RE-1144) and the date
+was recorded; the file's comment there now states the signature and what nulling it again would do.
 
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
 The corpus containers are reached with the nightly workflow's federated OIDC identity.
@@ -934,8 +937,9 @@ carries a threshold.
 ### The baseline, and how it gets its first row
 
 `spec/corpus-baseline.json` is committed empty, and that is the honest state rather than a stub: no
-corpus file has ever been scored, because RUBRIC §12 carries three blank signature rows. The first
-population is the first clean run after those signatures exist — every file comes back `Introduced`,
+corpus file has ever been scored, because no oracle rig is registered — and before 2026-11-27,
+because RUBRIC §12 was unsigned as well. The first population is the first clean run after a rig
+exists — every file comes back `Introduced`,
 every band is recorded, and no row is a regression. Rows are one per `(fileId, profile)`, ordinal, so
 the auto-update diff a reviewer reads shows the bands that moved and not a reshuffle.
 

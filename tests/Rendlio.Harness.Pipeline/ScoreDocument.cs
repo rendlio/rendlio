@@ -114,9 +114,10 @@ internal sealed partial class ScoreDocumentJson : JsonSerializerContext
 /// <see cref="ScoreJson.Verdict"/> in particular is RUBRIC §6 applied to the finding list in the
 /// same document, so a reader can recompute the band from the evidence beside it — which is what
 /// RUBRIC §1.3 asks of everything a verdict cites.</para>
-/// <para><strong>The authority is a parameter because the gate is structural.</strong> RUBRIC
-/// v1.0.0 §12 carries three blank signature rows, and no fidelity result over a corpus file may be
-/// produced or circulated until they are filled. A <see cref="ScoringAuthority"/> can only come out
+/// <para><strong>The authority is a parameter because the gate is structural.</strong> No fidelity
+/// result over a corpus file may be produced or circulated while RUBRIC §12 is unsigned (it was
+/// signed on 2026-11-27, RE-1144, and the parameter is what makes that a value rather than a
+/// memory). A <see cref="ScoringAuthority"/> can only come out
 /// of <see cref="RubricSignatureGate.Check"/>, so there is no path from a corpus file to a composed
 /// document that does not pass it, and the rubric version the document records is the one the gate
 /// read out of <c>docs/RUBRIC.md</c>.</para>

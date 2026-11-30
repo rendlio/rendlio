@@ -16,8 +16,9 @@ namespace Rendlio.Harness.Cli;
 /// Rendlio Sheets: what it measures is how far one Excel build's output has moved from another's.</para>
 /// <para><strong>It refuses on the same gate <c>score</c> does.</strong> An oracle-vs-oracle diff
 /// over corpus trees is scoring output — its verdict bands are RUBRIC §6's, computed by the same
-/// classifier — so RUBRIC §12's three blank signature rows stop it, before any tree is read and with
-/// nothing written. The exemption is the same one and is decided the same way: a run whose every
+/// classifier — so an unsigned RUBRIC §12 stops it, before any tree is read and with nothing
+/// written. §12 has been signed since 2026-11-27 (RE-1144), so on this repository the gate passes
+/// and the run gets as far as the trees the pin names. The exemption is the same one and is decided the same way: a run whose every
 /// input lies under <c>spec/fixtures/HARNESS/</c> of the repo the run resolved is a self-test, and a
 /// self-test measures no corpus file.</para>
 /// <para><strong>It moves no pin.</strong> §2.4 step 5 is an edit to <c>spec/harness-config.yaml</c>

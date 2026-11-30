@@ -10,8 +10,9 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <para><strong>Nothing here scores a corpus file.</strong> The trees are two halves of the
 /// committed <c>spec/fixtures/HARNESS/</c> pairs copied into a temp repository whose attestation is
 /// true of that directory and of nothing else — the arrangement <see cref="ScoreVerbTests"/> uses,
-/// and for the same reason: the committed <c>rubric.signedDate</c> is null, so this is the only view
-/// of the measuring path that exists while RUBRIC §12 is unsigned.</para>
+/// and for the same reason: no oracle rig is registered, so this is the only view of the measuring
+/// path that exists. RUBRIC §12's signature (RE-1144) did not change that; it moved which gate a
+/// corpus run stops at.</para>
 /// <para><strong>What each row borrows.</strong> A file's band and its finding codes are already
 /// derived, per pair, in that pair's own README and already held against RUBRIC by
 /// <c>ScoreDocumentTests</c>. What is under test here is the <em>tree</em> layer above them: which

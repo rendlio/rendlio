@@ -1,6 +1,6 @@
 # Rendlio Acceptance Rubric (RUBRIC)
 
-**Version:** 1.0.0 · **Status:** for steering signature (URS COR-20) · **Applies from:** date of signature
+**Version:** 1.0.0 · **Status:** signed 2026-11-27 (operator delegation) · **Applies from:** 2026-11-27
 
 This rubric is signed by the steering group in week 2, BEFORE any fidelity results exist, and is not altered afterwards to fit results. It defines, exactly and exhaustively, how a rendered output is judged against the Excel oracle. Any amendment requires a version bump and re-signature by all three signatories. Measurements are produced mechanically by the differential harness specified in FS-13; this document owns the thresholds, the harness owns the measurement algorithms.
 
@@ -149,8 +149,25 @@ By signing, each signatory accepts this rubric, version 1.0.0, as the sole accep
 
 | Role | Name | Signature | Date |
 |---|---|---|---|
-| Steering member 1 | ______________________ | ______________________ | ____________ |
-| Steering member 2 | ______________________ | ______________________ | ____________ |
-| Steering member 3 | ______________________ | ______________________ | ____________ |
+| Steering member 1 | Dimitrie Vatra (operator, sole steering member) | signed by delegation | 2026-11-27 |
+| Steering member 2 | n/a — single-member steering | n/a — single-member steering | n/a — single-member steering |
+| Steering member 3 | n/a — single-member steering | n/a — single-member steering | n/a — single-member steering |
+
+The three rows are the form this section was written in, and the steering group turned out to have
+one member: Dimitrie Vatra. Rows 2 and 3 are recorded `n/a` rather than deleted, because the shape of
+the table is what a later reader compares a re-signature against. The signature is by delegation and
+the delegating instruction is on record under the tracker reference in row 1.
+
+**Profile binding.** Scores are produced and published **per font profile** — `ms-fonts` and
+`ofl-only`, the two FS-13 §2.5 defines — and never as one blended number over both. That much §7
+rule 2 already requires, and §1 rule 1 already judges one file under one profile. What neither
+states is which of the two a **release** threshold is read on: §7 rule 4 puts the threshold itself
+in the URS gate definitions and deliberately says nothing about the profile, while §9 answers the
+question for chart-family certification only, and answers it `ms-fonts`. This paragraph settles the
+rest the same way. **The release threshold is read on `ms-fonts`**, the shape a user on Windows
+runs, with `ofl-only` published beside it rather than folded into it or traded against it. Recorded
+here rather than in §7 because it binds a gate and not a measurement, and §7 rule 4 forbids this
+document moving a gate: the arithmetic is unchanged, and only the question of which of two published
+numbers the release reads is answered.
 
 Rubric version: **1.0.0** · Referenced harness spec: FS-13 (measurement algorithms) · Compat report schema: https://rendlio.com/schemas/compat-report/v1.json

@@ -47,9 +47,11 @@
 #         - B. Maintainer
 #       expiry: 2026-12-31        # yyyy-MM-dd; live on and before this date, dead from the next
 #
-# EMPTY, AND THAT IS THE HONEST STATE. No corpus file has ever been scored: RUBRIC §12 carries three
-# blank signature rows, so `harness score` refuses every corpus file with exit 2 and no band exists
-# to regress from. A waiver committed today would be a signature for a regression nobody has seen.
+# EMPTY, AND THAT IS THE HONEST STATE. No corpus file has ever been scored: no Excel oracle rig is
+# registered, so `harness score` refuses every corpus file with exit 2 and no band exists to regress
+# from. (Until 2026-11-27 it refused one gate earlier still, on RUBRIC §12's blank signature rows;
+# §12 is signed now and the oracle pin is what answers.) A waiver committed today would be a
+# signature for a regression nobody has seen.
 #
 # NO SECRET, NO CONTRIBUTOR NAME. This file is committed and the repo goes public at M2. A `CNF-` id may
 # appear here — it is the id and nothing else — but a rationale naming the contributor, the workbook
