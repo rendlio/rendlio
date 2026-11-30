@@ -51,6 +51,22 @@ public sealed class RegionalProfileSchemaTests : IDisposable
         }
         """;
 
+    /// <summary>
+    /// A schema whose patterned field states no length rule — the shape the quoted-value bound
+    /// exists for, and the one the shipped document is not.
+    /// </summary>
+    private const string Unbounded = """
+        {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z]+$" }
+          }
+        }
+        """;
+
     private readonly string _scratch;
 
     public RegionalProfileSchemaTests()
@@ -182,7 +198,11 @@ public sealed class RegionalProfileSchemaTests : IDisposable
     /// leave a rule unchecked if it were accepted: a keyword at the root or on a field that nothing
     /// reads, a type nothing implements, a length rule on an integer, an open document, and a
     /// <c>required</c> naming a field the closed schema does not declare — which no document could
-    /// satisfy at all.
+    /// satisfy at all. The <c>pattern</c> row is the one that would leave a rule <em>differently</em>
+    /// checked rather than unchecked: <c>\d</c> is a class ECMA-262 and .NET do not agree on, so
+    /// enforcing it as written would hold a document to a rule the schema does not state.
+    /// <see cref="EcmaPatternTests"/> carries which constructs those are; this row is that
+    /// refusal's route to a broken build.
     /// </remarks>
     public static TheoryData<string, string, string> Unenforceable()
     {
@@ -212,6 +232,14 @@ public sealed class RegionalProfileSchemaTests : IDisposable
                 "a bound on a string",
                 Minimal.Replace("\"name\": { \"type\": \"string\",", "\"name\": { \"type\": \"string\", \"minimum\": 1,", StringComparison.Ordinal),
                 "minimum"
+            },
+            {
+                "a pattern stating a construct the declared dialect and .NET read differently",
+                Minimal.Replace(
+                    "\"name\": { \"type\": \"string\",",
+                    "\"name\": { \"type\": \"string\", \"pattern\": \"^\\\\d+$\",",
+                    StringComparison.Ordinal),
+                "\\d"
             },
             {
                 "an open document",
@@ -346,6 +374,48 @@ public sealed class RegionalProfileSchemaTests : IDisposable
                 + "malformed profile file exit 3 rather than a value the run composes from.");
         run.Diagnostics.ShouldContain(CliGrammar.RegionalProfileOption);
         run.Diagnostics.ShouldContain("maxLength");
+    }
+
+    /// <summary>
+    /// One row per way a quoted value can overrun the bound the message keeps it inside.
+    /// </summary>
+    /// <remarks>
+    /// Both are unreachable under the shipped schema and that is the point: <c>name</c> is its only
+    /// patterned field, its <c>maxLength</c> is the same 64, and the length rules run first, so the
+    /// bound exists for <see cref="Unbounded"/> — "the schema this validator may be handed rather
+    /// than the one it ships with", where a <c>pattern</c> stands beside no length rule at all and
+    /// the value comes from a user's file. The second row is where the arithmetic is subtle: a
+    /// value whose 64th character opens a surrogate pair is cut before it, so a message cannot
+    /// carry half of one.
+    /// </remarks>
+    public static TheoryData<string, string, string> Truncations()
+    {
+        string pair = char.ConvertFromUtf32(0x1F600);
+
+        return new TheoryData<string, string, string>
+        {
+            { "a value past the bound", new string('A', 70), new string('A', 64) + "…" },
+            { "a value whose 64th character opens a surrogate pair", new string('a', 63) + pair, new string('a', 63) + "…" },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(Truncations))]
+    public void A_quoted_value_is_bounded_and_never_split_through_a_surrogate_pair(
+        string label,
+        string value,
+        string quoted)
+    {
+        var schema = RegionalProfileSchema.Parse(Encoding.UTF8.GetBytes(Unbounded));
+
+        using var document = JsonDocument.Parse($$"""{ "name": {{JsonSerializer.Serialize(value)}} }""");
+
+        schema.TryValidate(document.RootElement, "probe.json", out string? why)
+            .ShouldBeFalse($"{label}: the value is not what the pattern admits.");
+
+        why.ShouldNotBeNull();
+        why.ShouldContain("'" + quoted + "'");
+        why.ShouldNotContain(value);
     }
 
     /// <summary>

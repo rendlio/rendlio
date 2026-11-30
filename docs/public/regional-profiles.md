@@ -136,8 +136,10 @@ Notes on the fields:
   not do.
 - **The full contract is `schemas/regional-profile.v1.schema.json`, and it is enforced.** Rendlio
   Sheets ships that document inside the CLI and holds your file to every rule in it — the field set,
-  the lengths, the ranges. A file that breaks one is refused with exit 3 naming the field and the
-  rule, before anything is rendered. An empty `shortDate` is the reason: accepted, it would compose
+  the lengths, the ranges, and the one `pattern` — which is read in ECMA-262, the dialect JSON
+  Schema defines `pattern` against, so a name another validator of that same document rejects (one
+  ending in a line break, say) is rejected here too. A file that breaks a rule is refused with exit
+  3 naming the field and the rule, before anything is rendered. An empty `shortDate` is the reason: accepted, it would compose
   the built-in date format to the empty string, and your dated cells would come out **blank** under a
   line in the report saying a machine asked for it.
 
