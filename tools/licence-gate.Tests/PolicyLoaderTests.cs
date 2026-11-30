@@ -160,6 +160,7 @@ public sealed class PolicyLoaderTests
             { "id": "veraPDF", "patterns": ["*verapdf*"], "licence": "GPL-3.0-or-later", "evidence": "FS-00 §5: CI-only" }
             """}}],
           "vendoredAssets": [{{vendored}}],
+          "nativeComponents": [],
           "packages": [
             {
               "id": "Contoso.One",

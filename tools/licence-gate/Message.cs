@@ -15,6 +15,9 @@ internal static class Message
     /// <summary>The policy section every vendored-asset message names, spelled once.</summary>
     internal const string VendoredSection = "vendoredAssets";
 
+    /// <summary>The policy section every native-component message names, spelled once.</summary>
+    internal const string NativeSection = "nativeComponents";
+
     private const string AdrHint =
         "add the package to " + PolicyRelativePath
         + " with its licence and evidence, and record the licence check in docs/adr/ (FS-00 §5)";
@@ -55,6 +58,12 @@ internal static class Message
     internal static string Dep001SbomShape(string path, string detail) =>
         $"DEP001: {path}: not a CycloneDX document: {detail}";
 
+    internal static string Dep001CargoLockShape(string path, string detail) =>
+        $"DEP001: {path}: not a Cargo lock file: {detail}";
+
+    internal static string Dep001CrateLicencesShape(string path, string detail) =>
+        $"DEP001: {path}: not a crate-licence snapshot: {detail}";
+
     // ---- Malformed policy (DEP002) ----
 
     internal static string Dep002Json(string detail) => $"DEP002: {PolicyRelativePath}: invalid JSON: {detail}";
@@ -91,7 +100,13 @@ internal static class Message
 
     internal static string Dep002Duplicate(string section, string id) =>
         $"DEP002: {PolicyRelativePath}: {section} lists '{id}' twice "
-        + "(ids are compared case-insensitively, as NuGet does)";
+        + "(compared case-insensitively — NuGet's rule for a package id, applied to every section "
+        + "so one policy file has one notion of sameness)";
+
+    internal static string Dep002BadCrate(string id, string crate) =>
+        $"DEP002: {PolicyRelativePath}: {NativeSection} '{id}': crate '{crate}' is not an object with "
+        + "'name', 'version' and 'licence' — every crate a native component links is attested by "
+        + "name, exact version and the one licence alternative Rendlio relies on";
 
     internal static string Dep002OutOfOrder(string section, string id, string predecessor) =>
         $"DEP002: {PolicyRelativePath}: {section} '{id}' is out of order (must precede '{predecessor}') — "
@@ -196,11 +211,72 @@ internal static class Message
         + "the policy and the manifest must describe the same files or the gate and the SBOM disagree about "
         + "what is vendored";
 
+    // ---- Native components and their crate trees (DEP017-DEP018, plus the shared codes) ----
+
+    internal static string Dep003Crate(string lockFile, string id, string crate, string version) =>
+        $"DEP003: {lockFile}: crate '{crate}' {version} is resolved by {NativeSection} '{id}' and has no "
+        + $"attestation in {PolicyRelativePath} — every crate that links into a shipped native library "
+        + "needs its licence recorded, and the licence check recorded in docs/adr/ (FS-00 §5)";
+
+    internal static string Dep004Native(string id, string licence, string allowed) =>
+        $"DEP004: {PolicyRelativePath}: {NativeSection} '{id}': licence '{licence}' is not in the allowed "
+        + $"list ({allowed}) — FS-00 §5 is the policy and docs/adr/ is where an addition to it is argued";
+
+    internal static string Dep004Crate(string id, string crate, string version, string licence, string allowed) =>
+        $"DEP004: {PolicyRelativePath}: {NativeSection} '{id}': crate '{crate}' {version} relies on "
+        + $"'{licence}', which is not in the allowed list ({allowed}) — FS-00 §5 is the policy and "
+        + "docs/adr/ is where an addition to it is argued";
+
+    internal static string Dep005Native(string id, string licence, string pattern) =>
+        $"DEP005: {PolicyRelativePath}: {NativeSection} '{id}': licence '{licence}' matches banned family "
+        + $"'{pattern}' — FS-00 §5 bans GPL/AGPL/LGPL and closed-source licences outright";
+
+    internal static string Dep005Crate(string id, string crate, string version, string licence, string pattern) =>
+        $"DEP005: {PolicyRelativePath}: {NativeSection} '{id}': crate '{crate}' {version} relies on "
+        + $"'{licence}', which matches banned family '{pattern}' — FS-00 §5 bans GPL/AGPL/LGPL and "
+        + "closed-source licences outright";
+
+    internal static string Dep010Crate(string id, string crate, string version, string lockFile) =>
+        $"DEP010: {PolicyRelativePath}: {NativeSection} '{id}' attests crate '{crate}' {version}, which "
+        + $"{lockFile} does not resolve — remove the row so the attestation stays a mirror of the locked tree";
+
+    internal static string Dep011Crate(
+        string snapshot,
+        string id,
+        string crate,
+        string version,
+        string recorded,
+        string observed) =>
+        $"DEP011: {snapshot}: {NativeSection} '{id}': crate '{crate}' {version}: {PolicyRelativePath} "
+        + $"records licence '{recorded}' but the crate declares '{observed}' — the crate was relicensed, "
+        + "or the attestation is wrong";
+
+    internal static string Dep012Crate(string snapshot, string id, string crate, string version) =>
+        $"DEP012: {snapshot}: {NativeSection} '{id}': crate '{crate}' {version} declares no licence "
+        + "expression at all — it cannot satisfy FS-00 §5 under any attestation and must not be in the tree";
+
+    internal static string Dep017(string lockFile) =>
+        $"DEP017: {lockFile}: no {NativeSection} entry in {PolicyRelativePath} names this lock file — a "
+        + "crate tree in this repo is built and shipped as a native library (FS-11 §5, FS-12 §15.1), so "
+        + "it needs its upstream pin, its licence, its evidence and an attestation for every crate it "
+        + "resolves (docs/DEVELOPMENT.md §5)";
+
+    internal static string Dep018NoRow(string lockFile, string id, string crate, string version, string snapshot) =>
+        $"DEP018: {lockFile}: {NativeSection} '{id}' resolves crate '{crate}' {version}, which has no row "
+        + $"in {snapshot} — the snapshot is what an attestation is cross-checked against, so a crate "
+        + "missing from it is a crate whose own licence nothing read";
+
+    internal static string Dep018NoCrate(string snapshot, string id, string crate, string version, string lockFile) =>
+        $"DEP018: {snapshot}: {NativeSection} '{id}' records crate '{crate}' {version}, which {lockFile} "
+        + "does not resolve — the snapshot is stale, so the cross-check it feeds is describing a tree that "
+        + "is not the one being built";
+
     // ---- Summaries (stdout) ----
 
-    internal static string Clean(int packages, int projects, int crossChecked, int vendored) =>
+    internal static string Clean(int packages, int projects, int crossChecked, int vendored, int crates) =>
         $"licence-gate: dependency policy clean — {N(packages)} packages across {N(projects)} projects, "
-        + $"{N(crossChecked)} nuspec licences cross-checked, {N(vendored)} vendored files declared, 0 errors";
+        + $"{N(crossChecked)} nuspec licences cross-checked, {N(vendored)} vendored files declared, "
+        + $"{N(crates)} native crates attested, 0 errors";
 
     internal static string Violated(int errors) =>
         $"licence-gate: {N(errors)} error(s) — dependency policy violated";
@@ -220,8 +296,9 @@ internal static class Message
         $"licence-gate: self-test FAILED — {N(failed)} of {N(scenarios)} scenarios did not produce the "
         + "expected findings";
 
-    internal static string SbomMerged(int components, int files, string sbom) =>
-        $"licence-gate: merged {N(components)} vendored component(s), {N(files)} file(s), into {sbom}";
+    internal static string SbomMerged(int components, int files, int native, int crates, string sbom) =>
+        $"licence-gate: merged {N(components)} vendored component(s), {N(files)} file(s), "
+        + $"{N(native)} native component(s), {N(crates)} crate(s), into {sbom}";
 
     // ---- Usage errors (exit 3) ----
 
@@ -229,7 +306,8 @@ internal static class Message
         $"usage: unknown verb '{verb}' (expected check, self-test or sbom-merge)";
 
     internal static string UsageSbomRequired() =>
-        "usage: sbom-merge requires --sbom <path to the CycloneDX json the vendored components are merged into>";
+        "usage: sbom-merge requires --sbom <path to the CycloneDX json the vendored and native components "
+        + "are merged into>";
 
     internal static string UsageSbomUnexpected(string verb) =>
         $"usage: --sbom is only meaningful with the sbom-merge verb (this run is {verb})";

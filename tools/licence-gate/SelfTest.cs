@@ -20,6 +20,7 @@ internal static class SelfTest
     /// <param name="Observed">Stand-in nuspec licences, so the scenario needs no restored cache.</param>
     /// <param name="RequireNuspec">Whether the scenario runs with <c>--require-nuspec</c> semantics.</param>
     /// <param name="Vendored">The vendored-asset inventory — usually the real one, sometimes mutated.</param>
+    /// <param name="Native">The native-component inventory — usually the real one, sometimes mutated.</param>
     /// <param name="ExpectedCodes">The distinct DEP codes, ordinally sorted, the scenario must produce.</param>
     internal sealed record Scenario(
         string Name,
@@ -28,6 +29,7 @@ internal static class SelfTest
         IReadOnlyDictionary<string, NuspecLicence> Observed,
         bool RequireNuspec,
         VendoredInventory Vendored,
+        NativeInventory Native,
         IReadOnlyList<string> ExpectedCodes);
 
     /// <summary>Runs every scenario. Returns the number that did not produce the expected codes.</summary>
@@ -35,10 +37,11 @@ internal static class SelfTest
         DependencyPolicy policy,
         DependencyGraph graph,
         VendoredInventory vendored,
+        NativeInventory native,
         TextWriter stdout,
         TextWriter stderr)
     {
-        IReadOnlyList<Scenario> scenarios = Build(policy, graph, vendored);
+        IReadOnlyList<Scenario> scenarios = Build(policy, graph, vendored, native);
         int failed = 0;
 
         foreach (Scenario scenario in scenarios)
@@ -48,7 +51,8 @@ internal static class SelfTest
                 scenario.Graph,
                 scenario.Observed,
                 scenario.RequireNuspec,
-                scenario.Vendored);
+                scenario.Vendored,
+                scenario.Native);
 
             string[] actual =
             [
@@ -85,7 +89,8 @@ internal static class SelfTest
     internal static IReadOnlyList<Scenario> Build(
         DependencyPolicy policy,
         DependencyGraph graph,
-        VendoredInventory vendored)
+        VendoredInventory vendored,
+        NativeInventory native)
     {
         Dictionary<string, NuspecLicence> observed = ObservedFromPolicy(policy, graph);
 
@@ -106,6 +111,14 @@ internal static class SelfTest
             VendoredFixture(policy, vendored);
         string vendoredPath = asset.Paths[0];
 
+        // And one native component to mutate, synthesised on the same terms: this repo declares
+        // none today — the first crate tree arrives with the shim FS-11 §5.1 specifies — so without
+        // a fixture the six native scenarios below would drop out of the matrix silently, which is
+        // precisely the state a self-test exists to make impossible.
+        (DependencyPolicy nativePolicy, NativeInventory nativeBase, NativeComponent component) =
+            NativeFixture(policy, native);
+        CrateAttestation crate = component.Crates[0];
+
         return
         [
             new Scenario(
@@ -115,6 +128,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: true,
                 vendored,
+                native,
                 []),
 
             new Scenario(
@@ -124,6 +138,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP003"]),
 
             new Scenario(
@@ -133,6 +148,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP005"]),
 
             new Scenario(
@@ -142,6 +158,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP004"]),
 
             // The pin surface needs its own licence scenarios, not just the id one below: a pin
@@ -154,6 +171,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP005"]),
 
             new Scenario(
@@ -163,6 +181,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP004"]),
 
             new Scenario(
@@ -172,6 +191,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP005"]),
 
             new Scenario(
@@ -181,6 +201,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP003", "DEP006"]),
 
             new Scenario(
@@ -190,6 +211,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP003", "DEP006"]),
 
             new Scenario(
@@ -199,6 +221,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP003", "DEP006"]),
 
             new Scenario(
@@ -208,6 +231,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP007"]),
 
             new Scenario(
@@ -217,6 +241,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP008"]),
 
             new Scenario(
@@ -226,6 +251,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP008"]),
 
             new Scenario(
@@ -235,6 +261,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 []),
 
             new Scenario(
@@ -244,6 +271,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP009"]),
 
             new Scenario(
@@ -253,6 +281,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP009"]),
 
             new Scenario(
@@ -262,6 +291,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP009"]),
 
             new Scenario(
@@ -271,6 +301,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP009", "DEP010"]),
 
             new Scenario(
@@ -280,6 +311,7 @@ internal static class SelfTest
                 Override(observed, sample.CacheKey, new NuspecLicence("GPL-3.0-only", DeclaresNothing: false)),
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP011"]),
 
             new Scenario(
@@ -289,6 +321,7 @@ internal static class SelfTest
                 Override(observed, sample.CacheKey, new NuspecLicence(null, DeclaresNothing: true)),
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP012"]),
 
             new Scenario(
@@ -298,6 +331,7 @@ internal static class SelfTest
                 Without(observed, sample.CacheKey),
                 RequireNuspec: true,
                 vendored,
+                native,
                 ["DEP013"]),
 
             new Scenario(
@@ -307,6 +341,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendored,
+                native,
                 ["DEP010"]),
 
             // The vendored non-NuGet half (docs/DEVELOPMENT.md §5). Same construction as
@@ -321,6 +356,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 Relicensed(vendoredBase, asset.Id, "EPL-2.0"),
+                native,
                 ["DEP004"]),
 
             new Scenario(
@@ -330,6 +366,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 Relicensed(vendoredBase, asset.Id, "GPL-3.0-only"),
+                native,
                 ["DEP005"]),
 
             new Scenario(
@@ -339,6 +376,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 Relicensed(vendoredBase, asset.Id, "BSD-3-Clause"),
+                native,
                 ["DEP011"]),
 
             new Scenario(
@@ -348,6 +386,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendoredBase.WithRows(Row(asset, Missing(vendoredPath))),
+                native,
                 ["DEP014"]),
 
             new Scenario(
@@ -357,6 +396,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendoredBase with { Files = [.. vendoredBase.Files, Missing(vendoredPath)] },
+                native,
                 ["DEP016"]),
 
             new Scenario(
@@ -366,6 +406,7 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendoredBase.WithRows(Row(asset, Missing(vendoredPath))),
+                native,
                 ["DEP016"]),
 
             new Scenario(
@@ -375,9 +416,112 @@ internal static class SelfTest
                 observed,
                 RequireNuspec: false,
                 vendoredBase.WithBinaries("src/Rendlio.Text/Assets/Fonts/Contoso-Regular.ttf"),
+                native,
                 ["DEP015"]),
+
+            // The native half (FS-11 §5, FS-12 §15.1) — the crate trees behind the libraries this
+            // repo builds. Same construction again: a component and an inventory that are clean
+            // about each other, plus one deliberate difference. The last of the eight is the one
+            // that makes the other seven reachable at all, because until a native library ships
+            // they are asserting rules nothing in the tree exercises: a Cargo.lock no entry names
+            // is a crate tree nothing has attested, and that is the state the FIRST commit of a
+            // native component passes through.
+            new Scenario(
+                "native-component-licence-in-a-banned-family",
+                RelicensedNative(nativePolicy, component.Id, "GPL-3.0-only"),
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                nativeBase,
+                ["DEP005"]),
+
+            new Scenario(
+                "native-crate-licence-outside-allow-list",
+                RelicensedCrate(nativePolicy, component.Id, crate.Key, "EPL-2.0"),
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                RelicensedRow(nativeBase, component.Id, crate.Key, "EPL-2.0"),
+                ["DEP004"]),
+
+            new Scenario(
+                "native-crate-relicensed-in-its-own-snapshot",
+                nativePolicy,
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                RelicensedRow(nativeBase, component.Id, crate.Key, "BSD-3-Clause"),
+                ["DEP011"]),
+
+            new Scenario(
+                "native-crate-declaring-no-licence-at-all",
+                nativePolicy,
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                RelicensedRow(nativeBase, component.Id, crate.Key, null),
+                ["DEP012"]),
+
+            new Scenario(
+                "native-crate-in-the-lock-with-no-attestation",
+                nativePolicy,
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                nativeBase
+                    .WithCrates(Locked(component, Extra, "9.9.9"))
+                    .WithRows(Row(component, Extra, "9.9.9", component.Licence)),
+                ["DEP003"]),
+
+            new Scenario(
+                "native-crate-attested-but-not-in-the-lock",
+                Attesting(nativePolicy, component.Id, new CrateAttestation(Extra, "9.9.9", component.Licence)),
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                nativeBase,
+                ["DEP010"]),
+
+            new Scenario(
+                "native-crate-the-licence-snapshot-does-not-carry",
+                Attesting(nativePolicy, component.Id, new CrateAttestation(Extra, "9.9.9", component.Licence)),
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                nativeBase.WithCrates(Locked(component, Extra, "9.9.9")),
+                ["DEP018"]),
+
+            new Scenario(
+                "native-licence-snapshot-row-the-lock-does-not-resolve",
+                nativePolicy,
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                nativeBase.WithRows(Row(component, Extra, "9.9.9", component.Licence)),
+                ["DEP018"]),
+
+            new Scenario(
+                "undeclared-cargo-lock-in-the-tree",
+                nativePolicy,
+                graph,
+                observed,
+                RequireNuspec: false,
+                vendored,
+                nativeBase.WithLockFiles("native/contoso-undeclared/Cargo.lock"),
+                ["DEP017"]),
         ];
     }
+
+    /// <summary>A crate name no attestation, lock file or snapshot in this repo carries.</summary>
+    private const string Extra = "contoso-unattested-crate";
 
     private static string FirstWithRestriction(DependencyPolicy policy, Restriction restriction) =>
         policy.Packages.First(entry => entry.Restriction == restriction).Id;
@@ -413,6 +557,131 @@ internal static class SelfTest
             new VendoredInventory([asset.Paths[0]], [Row(asset, asset.Paths[0])], []),
             asset);
     }
+
+    /// <summary>
+    /// A native component to mutate, with a policy and an inventory that are clean about it. The
+    /// real policy's first entry when there is one; otherwise a synthetic component whose lock
+    /// file, snapshot row and attestation agree — so the eight native scenarios assert the same
+    /// rules against a repo that ships no native library yet, which is every state this repo has
+    /// been in so far.
+    /// </summary>
+    private static (DependencyPolicy Policy, NativeInventory Native, NativeComponent Component) NativeFixture(
+        DependencyPolicy policy,
+        NativeInventory native)
+    {
+        if (policy.NativeComponents.Count > 0)
+        {
+            return (policy, native, policy.NativeComponents[0]);
+        }
+
+        string licence = policy.AllowedLicences[0];
+        var component = new NativeComponent(
+            "contoso-native-shim",
+            licence,
+            "https://example.invalid/contoso",
+            "v0.0.0",
+            "0000000000000000000000000000000000000000",
+            "native/contoso-native-shim/Cargo.lock",
+            "native/contoso-native-shim/cargo-licences.json",
+            ["linux-x64"],
+            [new CrateAttestation("contoso-crate", "1.0.0", licence)],
+            "deliberate self-test fixture — not a real component",
+            null);
+
+        return (
+            policy with { NativeComponents = [component] },
+            new NativeInventory(
+                [Locked(component, "contoso-crate", "1.0.0")],
+                [Row(component, "contoso-crate", "1.0.0", licence)],
+                [component.CargoLock]),
+            component);
+    }
+
+    /// <summary>The policy with one native component's own recorded licence replaced.</summary>
+    private static DependencyPolicy RelicensedNative(DependencyPolicy policy, string id, string licence) =>
+        policy with
+        {
+            NativeComponents =
+            [
+                .. policy.NativeComponents.Select(component =>
+                    string.Equals(component.Id, id, StringComparison.Ordinal)
+                        ? component with { Licence = licence }
+                        : component),
+            ],
+        };
+
+    /// <summary>The policy with one attested crate's recorded licence replaced.</summary>
+    private static DependencyPolicy RelicensedCrate(
+        DependencyPolicy policy,
+        string id,
+        string crateKey,
+        string licence) =>
+        policy with
+        {
+            NativeComponents =
+            [
+                .. policy.NativeComponents.Select(component =>
+                    string.Equals(component.Id, id, StringComparison.Ordinal)
+                        ? component with
+                        {
+                            Crates =
+                            [
+                                .. component.Crates.Select(crate =>
+                                    string.Equals(crate.Key, crateKey, StringComparison.Ordinal)
+                                        ? crate with { Licence = licence }
+                                        : crate),
+                            ],
+                        }
+                        : component),
+            ],
+        };
+
+    /// <summary>The policy with one extra crate attested against a native component.</summary>
+    private static DependencyPolicy Attesting(DependencyPolicy policy, string id, CrateAttestation crate) =>
+        policy with
+        {
+            NativeComponents =
+            [
+                .. policy.NativeComponents.Select(component =>
+                    string.Equals(component.Id, id, StringComparison.Ordinal)
+                        ? component with { Crates = [.. component.Crates, crate] }
+                        : component),
+            ],
+        };
+
+    /// <summary>
+    /// The inventory with one crate's SNAPSHOT row rewritten — what the crate says about itself, as
+    /// opposed to what the policy attests. <see langword="null"/> is the crate that declares no
+    /// licence at all.
+    /// </summary>
+    private static NativeInventory RelicensedRow(
+        NativeInventory native,
+        string id,
+        string crateKey,
+        string? expression) =>
+        native with
+        {
+            LicenceRows =
+            [
+                .. native.LicenceRows.Select(row =>
+                    string.Equals(row.Component, id, StringComparison.Ordinal)
+                    && string.Equals(row.Key, crateKey, StringComparison.Ordinal)
+                        ? row with { Expression = expression }
+                        : row),
+            ],
+        };
+
+    /// <summary>One crate as a component's lock file would resolve it.</summary>
+    private static LockedCrate Locked(NativeComponent component, string name, string version) =>
+        new(component.Id, component.CargoLock, name, version);
+
+    /// <summary>One crate as a component's licence snapshot would record it.</summary>
+    private static CrateLicenceRow Row(
+        NativeComponent component,
+        string name,
+        string version,
+        string? expression) =>
+        new(component.Id, component.CrateLicences, name, version, expression);
 
     /// <summary>The policy with one vendored component's recorded licence replaced.</summary>
     private static DependencyPolicy Relicensed(DependencyPolicy policy, string id, string licence) =>
