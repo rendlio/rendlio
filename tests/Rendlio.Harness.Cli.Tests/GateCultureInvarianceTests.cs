@@ -29,6 +29,13 @@ namespace Rendlio.Harness.Cli.Tests;
 /// gives 1483-06-30. A write that lost its provider would date a freeze 543 years out; a read that
 /// lost one would make every waiver in <c>spec/corpus-waivers.yaml</c> expire five centuries ago and
 /// fail a nightly the gate should pass. One row here for each.</para>
+/// <para><strong>And the third row reads the committed config rather than a synthetic one.</strong>
+/// The two rows above build their own repository, so the file the nightly actually loads —
+/// <c>spec/harness-config.yaml</c>, whose <c>referenceDate</c> and <c>rubric.signedDate</c> both go
+/// through one <c>ReadDate</c> — is read under the ambient culture by every other suite and under no
+/// hostile one. <c>signedDate</c> is the reason that now matters: it stopped being null on
+/// 2026-11-27 (RE-1144), so for the first time a date in that file has a value anything depends
+/// on.</para>
 /// </remarks>
 public sealed class GateCultureInvarianceTests
 {
@@ -107,6 +114,64 @@ public sealed class GateCultureInvarianceTests
             text.ShouldNotContain(
                 "2569",
                 customMessage: "a date formatted under the ambient culture reached a gate document");
+        }
+    }
+
+    [Fact]
+    public void The_committed_configs_dates_read_the_same_on_a_machine_that_counts_years_elsewhere()
+    {
+        // Both dates in spec/harness-config.yaml come out of one ReadDate, which passes the
+        // invariant culture to DateOnly.TryParseExact. Drop that argument and `2026-11-27` is read
+        // as a Buddhist year on a th-TH machine: rubric.signedDate lands in 1483 — still non-null,
+        // so the signature gate would still PASS and no refusal would say anything — and
+        // referenceDate, which FS-13 §1.4 measures size classes against, moves with it.
+        //
+        // The control arm is the invariant culture rather than whatever this box is set to, so the
+        // row cannot go vacuous by being run on a machine that is already th-TH.
+        HarnessConfig hostile = InCulture(Hostile(), Committed);
+        HarnessConfig control = InCulture(CultureInfo.InvariantCulture, Committed);
+
+        control.Rubric.SignedDate.ShouldNotBeNull(
+            "the row is about a value, so it needs the config to carry one — ConfigTests owns which");
+
+        hostile.Rubric.SignedDate.ShouldBe(
+            control.Rubric.SignedDate,
+            "rubric.signedDate is an ISO date in the file and must be one on every machine");
+        hostile.ReferenceDate.ShouldBe(control.ReferenceDate);
+    }
+
+    /// <summary>The committed <c>spec/harness-config.yaml</c>, loaded through the verb's own reader.</summary>
+    /// <returns>The configuration.</returns>
+    private static HarnessConfig Committed()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(TestCorpus.RepoRoot);
+        loaded.Findings.ShouldBeEmpty();
+        return loaded.Config.ShouldNotBeNull();
+    }
+
+    /// <summary>Runs <paramref name="body"/> under one culture, then restores the culture.</summary>
+    /// <typeparam name="T">The body's result.</typeparam>
+    /// <param name="culture">The culture to run under.</param>
+    /// <param name="body">The body.</param>
+    /// <returns>The body's result.</returns>
+    /// <remarks>
+    /// Not the same helper as <see cref="InHostileCulture{T}"/> and not expressible through it: this
+    /// one restores the culture when <paramref name="body"/> returns, which for a synchronous body
+    /// is when its work is done. Handing it an async body would restore the culture at the first
+    /// await and run every continuation — the part that actually reads the dates — under the
+    /// original one.
+    /// </remarks>
+    private static T InCulture<T>(CultureInfo culture, Func<T> body)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
         }
     }
 

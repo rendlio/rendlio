@@ -185,12 +185,18 @@ public sealed class ConfigTests
 
         signed.ShouldBe(new DateOnly(2026, 11, 27));
 
-        // And the document states the same date in both places it states one. A config date that
-        // drifted from §12's would attest a signature no reader of the rubric can find. The literal
-        // is safe to spell because the line above pins the value it has to match.
+        // And the document states the same date in all three places it states one — the header's
+        // Status field, the header's Applies-from field, and §12's own row. A config date that
+        // drifted from §12's would attest a signature no reader of the rubric can find; a header
+        // still calling the document unsigned would contradict the section beneath it, and it is
+        // the line a reader of the published rubric meets first. The literals are safe to spell
+        // because the line above pins the value they have to match. Only the word and the date are
+        // pinned in the Status field — what follows it in parentheses is free text about how the
+        // signature was obtained, and nothing reads it.
         const string Iso = "2026-11-27";
         string rubric = File.ReadAllText(Absolute(Rubric));
 
+        rubric.ShouldContain($"**Status:** signed {Iso}");
         rubric.ShouldContain($"**Applies from:** {Iso}");
         rubric[rubric.IndexOf("## 12. Signature", StringComparison.Ordinal)..]
             .ShouldContain($"| {Iso} |");
