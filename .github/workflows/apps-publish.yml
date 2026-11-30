@@ -67,10 +67,12 @@ on:
       - 'spec/icons/**'
       # src/Rendlio.Cli embeds spec/regional-profiles/*.json (FS-02 §16.4's normative artefact) and
       # schemas/regional-profile.v1.schema.json (FS-10 §2's schema for every profile document).
-      # Both arrived with RE-1154 and neither had a row until RE-1255: the schema failed the image
-      # build outright, and the presets are a wildcard include, which goes quiet rather than red
-      # when its directory is missing from the context — so an edit to either moved main and the
-      # registry went on serving an image built from the other one.
+      # Both arrived with RE-1154 and neither had a row until RE-1255, and the two break this
+      # publish in opposite ways. The schema failed the image build outright, so that push
+      # published no converter-worker at all and the registry went on serving the previous one.
+      # The presets are a wildcard include, which goes quiet rather than red when its directory is
+      # missing from the context: fixing only the schema would have published a worker whose
+      # preset catalogue is empty, and green. Both were measured in RE-1255, on the built image.
       - 'spec/regional-profiles/**'
       - 'schemas/regional-profile.v1.schema.json'
       - '.github/workflows/apps-publish.yml'
