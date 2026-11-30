@@ -55,8 +55,7 @@ there was no signature to invalidate and none to re-collect, and bumping the num
 `spec/harness-config.yaml`'s `rubric.version` attestation out of step with a document nobody had
 signed either version of. **A change that moved a threshold, a band boundary, or a severity would not
 be eligible for this note**, and neither is any edit made after §12 is filled in — which it now is,
-later the same day, and the signature §12 records is a signature of this document with this note in
-it.
+later the same day, and the signature §12 records is a signature of this document with this note in it.
 
 ### 3.2 MAJOR — any one of:
 
@@ -157,9 +156,8 @@ By signing, each signatory accepts this rubric, version 1.0.0, as the sole accep
 
 The three rows are the form this section was written in, and the steering group turned out to have
 one member: Dimitrie Vatra. Rows 2 and 3 are recorded `n/a` rather than deleted,
-because the shape of
-the table is what a later reader compares a re-signature against. The signature is by delegation and
-the delegating instruction is on record under the tracker reference in row 1.
+because the shape of the table is what a later reader compares a re-signature against. The signature
+is by delegation and the delegating instruction is on record under the tracker reference in row 1.
 
 **What was signed.** This document as it stands at the commit that filled in the table above,
 version 1.0.0 — which includes the editorial note of 2026-11-27 under §3 (RE-1145: C1 gained a second
