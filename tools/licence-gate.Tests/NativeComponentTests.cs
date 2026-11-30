@@ -200,6 +200,28 @@ public sealed class NativeComponentTests
     }
 
     [Fact]
+    public void The_sweep_skips_the_discovery_probes_and_nothing_else_under_docs()
+    {
+        // ADR-019 decision 7 says a version bump is a RE-RUN of the spike's probes, whose
+        // Cargo.toml files are committed under docs/internal/discovery/. Running one writes a
+        // Cargo.lock beside it, and the sweep reads the filesystem — so without the carve-out
+        // following this ADR's own instructions reds `check` with a DEP017 telling the developer
+        // to attest a spike that ships nothing.
+        //
+        // The carve-out is that one subtree and no more: `docs/` at large stays swept, because a
+        // crate tree has no fixed home and "it is under docs/" is not evidence that it ships
+        // nothing.
+        using TestRepo repo = Tree();
+        repo.Write("docs/internal/discovery/RE-1153-engine-spike-probes/formualizer/Cargo.lock", CargoLock);
+        repo.Write("docs/internal/Cargo.lock", CargoLock);
+        repo.Write("native/other-shim/target/debug/Cargo.lock", CargoLock);
+
+        NativeComponentScanner.FindCargoLockFiles(repo.Root).ShouldBe(
+            ["docs/internal/Cargo.lock", Lock],
+            ignoreOrder: false);
+    }
+
+    [Fact]
     public void A_row_belonging_to_another_components_files_is_not_this_ones()
     {
         // Rows and locked crates are matched to a component by BOTH its id and the file they were
@@ -213,7 +235,9 @@ public sealed class NativeComponentTests
                 [Lock]));
 
         // The attestation has nothing of its own to stand on: the lock reads empty (DEP010) and so
-        // does the snapshot. The foreign lock file is undeclared besides (DEP017).
+        // does the snapshot. Only DEP010 is reported — the missing snapshot row is the same absence
+        // seen from the other side, and the sweep list names only this component's own lock, so the
+        // foreign one is not in scope here. DEP017 has its own row above.
         Codes(findings).ShouldBe(["DEP010"]);
     }
 
@@ -567,6 +591,50 @@ public sealed class NativeComponentTests
     }
 
     [Fact]
+    public void A_conjunction_attestation_merges_as_an_spdx_expression_not_as_a_licence_id()
+    {
+        // CycloneDX's `licenses[]` element is `{"license": {"id": …}}` — ONE identifier drawn from
+        // a closed SPDX enumeration — or `{"expression": …}`, and the two are mutually exclusive.
+        // `MIT AND Unicode-3.0` is in no enumeration, so an attestation with more than one conjunct
+        // has to take the second shape or the published BOM fails schema validation and a
+        // consumer's scanner reads one licence it cannot match instead of two obligations.
+        // ADR-019's measured tree carries exactly two such crates (`arrow-array`, `unicode-ident`),
+        // so this is the first tree this gate will police rather than a hypothetical.
+        using TestRepo repo = Tree(native: ConjunctionJson);
+        repo.Write(Lock, ConjunctionLock);
+        repo.Write(Snapshot, ConjunctionSnapshot);
+        repo.Write(Bom, BomJson);
+
+        ToolRun run = repo.Run("sbom-merge", "--sbom", Bom);
+
+        run.ExitCode.ShouldBe(0, run.Stderr);
+
+        JsonElement conjunction = Components(repo)
+            .Single(component => Ref(component) == $"native-crate:{Id}/unicode-ident/1.0.24")
+            .GetProperty("licenses")[0];
+        conjunction.GetProperty("expression").GetString().ShouldBe("MIT AND Unicode-3.0");
+        conjunction.TryGetProperty("license", out _).ShouldBeFalse();
+
+        // A single id beside it keeps the id shape, which is the one a consumer's licence tables
+        // match against — the expression form is the exception, not a blanket re-encoding.
+        JsonElement single = Components(repo)
+            .Single(component => Ref(component) == $"native-crate:{Id}/serde/1.0.229")
+            .GetProperty("licenses")[0];
+        single.GetProperty("license").GetProperty("id").GetString().ShouldBe("MIT");
+        single.TryGetProperty("expression", out _).ShouldBeFalse();
+
+        // The library's own licence is checked against the allow-list whole, never split, so it is
+        // always a single id — the asymmetry README §11 records.
+        Components(repo)
+            .Single(component => Ref(component) == "native-component:" + Id)
+            .GetProperty("licenses")[0]
+            .GetProperty("license")
+            .GetProperty("id")
+            .GetString()
+            .ShouldBe("MIT");
+    }
+
+    [Fact]
     public void Two_merges_of_a_native_component_produce_the_same_bytes()
     {
         using TestRepo repo = Tree();
@@ -651,6 +719,78 @@ public sealed class NativeComponentTests
             "authors": "Contoso",
             "repository": "https://example.invalid/serde",
             "license": "MIT OR Apache-2.0",
+            "license_file": null,
+            "description": "a fixture"
+          }
+        ]
+        """;
+
+    /// <summary>
+    /// The same component with a second crate whose attestation is a conjunction — the real
+    /// <c>unicode-ident</c> row ADR-019's tree carries, relied on as <c>MIT AND Unicode-3.0</c>.
+    /// </summary>
+    private const string ConjunctionJson = """
+        {
+              "id": "contoso-shim",
+              "licence": "MIT",
+              "upstreamUrl": "https://example.invalid/contoso",
+              "upstreamTag": "v0.9.3",
+              "upstreamCommit": "0123456789abcdef0123456789abcdef01234567",
+              "cargoLock": "native/contoso-shim/Cargo.lock",
+              "crateLicences": "native/contoso-shim/cargo-licences.json",
+              "rids": ["linux-x64", "win-x64"],
+              "crates": [
+                { "name": "serde", "version": "1.0.229", "licence": "MIT" },
+                { "name": "unicode-ident", "version": "1.0.24", "licence": "MIT AND Unicode-3.0" }
+              ],
+              "evidence": "acceptance fixture: not a real component",
+              "why": "fixture"
+            }
+        """;
+
+    private const string ConjunctionLock = """
+        # This file is automatically @generated by Cargo.
+        # It is not intended for manual editing.
+        version = 4
+
+        [[package]]
+        name = "contoso-shim"
+        version = "0.1.0"
+        dependencies = [
+         "serde",
+         "unicode-ident",
+        ]
+
+        [[package]]
+        name = "serde"
+        version = "1.0.229"
+        source = "registry+https://github.com/rust-lang/crates.io-index"
+        checksum = "0000000000000000000000000000000000000000000000000000000000000000"
+
+        [[package]]
+        name = "unicode-ident"
+        version = "1.0.24"
+        source = "registry+https://github.com/rust-lang/crates.io-index"
+        checksum = "1111111111111111111111111111111111111111111111111111111111111111"
+        """;
+
+    private const string ConjunctionSnapshot = """
+        [
+          {
+            "name": "serde",
+            "version": "1.0.229",
+            "authors": "Contoso",
+            "repository": "https://example.invalid/serde",
+            "license": "MIT OR Apache-2.0",
+            "license_file": null,
+            "description": "a fixture"
+          },
+          {
+            "name": "unicode-ident",
+            "version": "1.0.24",
+            "authors": "Contoso",
+            "repository": "https://example.invalid/unicode-ident",
+            "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
             "license_file": null,
             "description": "a fixture"
           }

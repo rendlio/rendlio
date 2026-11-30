@@ -84,6 +84,16 @@ cannot land unattested (DEP017).
    §What holds this to the tree names the register, the two committed inputs the gate reads and the
    codes that fire. This ADR is the `evidence` those rows point at.
 
+10. **The shim's crate sources live at `native/rendlio-recalc-shim/`**, so its lock is
+    `native/rendlio-recalc-shim/Cargo.lock` and its licence snapshot
+    `native/rendlio-recalc-shim/cargo-licences.json`. FS-11 §5.3 fixes where the *built* library
+    ships (`runtimes/<rid>/native/`) and says nothing about its sources, which left the one path
+    three separate things have to agree on unwritten: the register's `cargoLock`, the `cargo`
+    ecosystem's `directory:` in `.github/dependabot.yml`, and wherever the shim child puts the
+    crate. Fixing it here is what stops Dependabot from reading as configured while watching a
+    directory nothing ever creates — silence from a bump-watcher looks exactly like no bumps. The
+    agreement is asserted, not trusted: see §What holds this to the tree.
+
 ## Why Formualizer
 
 Both candidates evaluate all 66 expressions of RE-1153's inventory to the correct value, so
@@ -119,7 +129,7 @@ appear in real Gantt templates.
 | | Formualizer | IronCalc |
 |---|---|---|
 | Re-anchoring | AST walk over public `ReferenceType` nodes; FS-04 §5.1's wrap reproduced exactly (`A1` at Δ(−2,−2) → row 1048575, col 16383) | public relocation API produces **formula text** and returns `=#REF!` for the same case |
-| RNG | `rand` with `small_rng` only, no `getrandom` in the tree; `RAND()` returns the same double on every call | `rand` with `default, getrandom, std_rng`; `RAND()`, `RANDBETWEEN()` and `RANDARRAY()` all differ call to call, with no seam to seed them |
+| RNG | `rand` with `small_rng` only, `getrandom` not reachable from `rand`; `RAND()` returns the same double on every call | `rand` with `default, getrandom, std_rng`; `RAND()`, `RANDBETWEEN()` and `RANDARRAY()` all differ call to call, with no seam to seed them |
 | Clock | `DeterministicMode` on `EvalConfig`, ordinary public API, per-engine | `mock_time`, a cargo feature the crate documents as a test hook, over a process-wide `thread_local!` |
 | Environment | `INFO` is not registered | `INFO("system")` returns `linux` — a live host read whose value differs by RID |
 | Structural limits | parser caps nesting at 72; length and argument count unenforced | none enforced, and a 9,002-character formula **overflows the stack and aborts the process** |
@@ -483,15 +493,24 @@ An ADR is prose, and prose stops describing the tree in one commit. The half tha
   which is exactly how a re-enabled `xlsx-recalc` would announce itself; an attestation the lock no
   longer resolves (DEP010); a crate whose own declared expression does not permit the branch
   attested (DEP011) — the relicensing check; a crate declaring no licence at all (DEP012); a lock and
-  a snapshot describing different crate sets (DEP018); and **a `Cargo.lock` anywhere in the tree that
-  no entry names (DEP017)**, which is the rule that makes the empty register load-bearing: the shim's
-  first commit brings a lock file, and it cannot land without bringing its attestation too.
+  a snapshot describing different crate sets (DEP018); and **a `Cargo.lock` anywhere in the working
+  tree that no entry names (DEP017)**, which is the rule that makes the empty register load-bearing:
+  the shim's first commit brings a lock file, and it cannot land without bringing its attestation
+  too. The sweep reads the filesystem rather than the index, which is the direction that makes it
+  useful — the developer it is for has not committed yet — with one carve-out:
+  `docs/internal/discovery/`, where re-running a spike probe under decision 7 writes a lock that
+  measures an upstream and ships nothing (README §11, and `.gitignore` covers the same paths).
 - **`licence-gate sbom-merge`** puts the crates into both CycloneDX BOMs, which FS-12 §15.3's
   generator cannot do — it enumerates the NuGet graph, and a crate compiled into a `cdylib` is in no
   part of it.
-- **`.github/dependabot.yml`** runs the `cargo` ecosystem weekly (FS-12 §15.2) once the shim
-  directory exists, so a bump arrives as a PR that reddens the gate until the attestation moves with
-  it.
+- **`.github/dependabot.yml`** runs the `cargo` ecosystem weekly (FS-12 §15.2) over
+  `/native/rendlio-recalc-shim` — decision 10's path — once that directory exists, so a bump arrives
+  as a PR that reddens the gate until the attestation moves with it. That the two agree is itself
+  asserted: `licence-gate.Tests` reads the committed `.github/dependabot.yml` and requires every
+  `nativeComponents` entry's `cargoLock` directory to appear as a `cargo` `directory:`. Vacuous
+  while the register is `[]`, and it turns on with the same commit DEP017 does — because a
+  bump-watcher pointed at a directory nothing creates is indistinguishable, from the outside, from
+  an upstream that has not moved.
 
 ## Consequences
 

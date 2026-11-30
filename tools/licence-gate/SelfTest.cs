@@ -421,8 +421,8 @@ internal static class SelfTest
 
             // The native half (FS-11 §5, FS-12 §15.1) — the crate trees behind the libraries this
             // repo builds. Same construction again: a component and an inventory that are clean
-            // about each other, plus one deliberate difference. The last of the eight is the one
-            // that makes the other seven reachable at all, because until a native library ships
+            // about each other, plus one deliberate difference. The last of the nine is the one
+            // that makes the other eight reachable at all, because until a native library ships
             // they are asserting rules nothing in the tree exercises: a Cargo.lock no entry names
             // is a crate tree nothing has attested, and that is the state the FIRST commit of a
             // native component passes through.
@@ -561,7 +561,7 @@ internal static class SelfTest
     /// <summary>
     /// A native component to mutate, with a policy and an inventory that are clean about it. The
     /// real policy's first entry when there is one; otherwise a synthetic component whose lock
-    /// file, snapshot row and attestation agree — so the eight native scenarios assert the same
+    /// file, snapshot row and attestation agree — so the nine native scenarios assert the same
     /// rules against a repo that ships no native library yet, which is every state this repo has
     /// been in so far.
     /// </summary>
