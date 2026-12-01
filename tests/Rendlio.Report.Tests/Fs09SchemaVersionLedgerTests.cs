@@ -135,6 +135,88 @@ public sealed partial class Fs09SchemaVersionLedgerTests
     }
 
     /// <summary>
+    /// §2 opens with the top-level shape block, and once the rule below moved off the minor the
+    /// block emits, that block acquired a note naming the other one: the example shows what a
+    /// build writes today and says, in a comment, what a report carrying the optional member
+    /// reads instead. That is a fourth copy of one version claim, and rule 3 owns the number.
+    /// </summary>
+    /// <remarks>
+    /// It is the copy nothing else can reach. The schema's `schemaVersion` is a pattern rather
+    /// than a `const`, so no validation run reads this block; it is a fenced example, so no
+    /// serializer test reads it either; and the two rule sentences this assembly already holds to
+    /// each other are four paragraphs further down. A version move that updates the rules and
+    /// forgets the block leaves the first thing a consumer copies stating the old minor.
+    /// </remarks>
+    [Fact]
+    public void The_shape_blocks_version_note_names_the_minor_the_rule_names()
+    {
+        string section = Section(Fs09, SectionTwo);
+        Version stated = RuleVersion(Fs09, section, RuleSentenceFs09());
+
+        MatchCollection notes = ShapeBlockVersionNote().Matches(section);
+        notes.Count.ShouldBe(
+            1,
+            $"{Fs09} §2's shape block was expected to carry exactly one note naming the minor a "
+            + $"report carrying `{OptionalMember}` reads, and carries {notes.Count}. The block is "
+            + "the example a consumer copies, so the note moves with the rule rather than being "
+            + "dropped — reword it and this pattern together.");
+
+        new Version(notes[0].Groups["carrying"].Value).ShouldBe(
+            stated,
+            $"{Fs09} §2's shape block says a report carrying `{OptionalMember}` reads "
+            + $"schemaVersion {notes[0].Groups["carrying"].Value}, and rule 3 of the same section "
+            + $"says {stated}. Rule 3 owns the number; this block is a copy of it.");
+    }
+
+    /// <summary>
+    /// Rule 3 does not merely name a minor, it argues for the one it names: that it is the first
+    /// minor §2's ledger leaves free. That claim is exactly the one this section lost once —
+    /// `1.1` was free when the rule was written and was spent by a change that landed underneath
+    /// it — so it is held rather than trusted. The minor the rule reserves must stand above every
+    /// minor the ledger has issued.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The ledger is read over the <em>whole</em> of §2 and not over the opening sentence that
+    /// names v1.1, because this section records a minor in more than one place: RE-1145 added
+    /// `sheets[].pages` in an amendment paragraph four screens below the opener rather than by
+    /// extending it. A read scoped to the opening paragraph would pass through that shape of
+    /// change — which is the one this file has actually seen — so the scope is the section the
+    /// rule itself names.
+    /// </para>
+    /// <para>
+    /// Only the <c>v1.N</c> spelling counts as issuance, which is how §2 writes a minor it has
+    /// spent ("v1.0 frozen at M1", "**v1.1** adds …", "a v1.0 consumer reading a v1.1 report").
+    /// Rule 3's own reserved number and the shape block's note are written bare and backticked, so
+    /// neither is read as an issue by this test — the reserved minor cannot satisfy itself. A
+    /// recorded minor gaining another field does not red this either: it reads the numbers, not
+    /// the field lists. It reds when the section issues the minor the rule is still holding.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_minor_the_rule_names_is_one_the_ledger_leaves_free()
+    {
+        string section = Section(Fs09, SectionTwo);
+        Version stated = RuleVersion(Fs09, section, RuleSentenceFs09());
+
+        Version[] issued =
+            [.. MinorMention().Matches(section).Select(static m => new Version(m.Groups["v"].Value))];
+
+        issued.ShouldNotBeEmpty(
+            $"{Fs09} §2 no longer writes any minor it has issued in the `v1.N` form this test "
+            + "reads, so the ledger it holds rule 3's reservation against cannot be read off the "
+            + "section at all. Reword the FS and this pattern together rather than leaving the "
+            + "reservation unmeasured.");
+
+        stated.ShouldBeGreaterThan(
+            issued.Max(),
+            $"{Fs09} §2 rule 3 reserves schemaVersion {stated} for the build that first emits "
+            + $"`{OptionalMember}` and calls it the first minor the ledger leaves free, while the "
+            + $"same section has issued v{issued.Max()}. Move the rule to the next minor the "
+            + "ledger leaves free, and FS-11 §2.7 (h)'s copy and §2's shape block with it.");
+    }
+
+    /// <summary>
     /// The member's field list is transcribed three times — the schema, FS-09 §2's example and
     /// FS-11 §2.7 (h)'s block — and joined by nothing. A key added to one and not the others is
     /// the shape a consumer reads out of the wrong document.
@@ -276,6 +358,19 @@ public sealed partial class Fs09SchemaVersionLedgerTests
         @"`(?<field>[^`]+)` is the schema's first additive optional field",
         RegexOptions.CultureInvariant)]
     private static partial Regex FirstAdditiveFieldClaim();
+
+    /// <summary>§2's shape block: the minor a report carrying the optional member reads.</summary>
+    [GeneratedRegex(
+        @"""schemaVersion"":\s*""1\.[0-9]+"",\s*//\s*(?<carrying>1\.[0-9]+) in a report carrying",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ShapeBlockVersionNote();
+
+    /// <summary>
+    /// A minor this section has issued, written <c>v1.N</c> — the spelling §2 uses for a minor
+    /// that exists, and never for the one rule 3 reserves.
+    /// </summary>
+    [GeneratedRegex(@"\bv(?<v>1\.[0-9]+)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex MinorMention();
 
     [GeneratedRegex(@"`(?<name>[^`]+)`", RegexOptions.CultureInvariant)]
     private static partial Regex BacktickedName();
