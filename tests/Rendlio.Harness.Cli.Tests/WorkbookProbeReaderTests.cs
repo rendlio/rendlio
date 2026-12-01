@@ -1012,6 +1012,18 @@ public sealed class WorkbookProbeReaderTests
             save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, save.Path);
             save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, save.Path);
 
+            // One build, not three. `Dropped`'s remarks say these eighteen are three authoring runs
+            // on a SINGLE Excel build — the weaker of the two readings, and the one the bytes carry
+            // — so it is held here rather than left as a memory of who authored what.
+            // `fileVersion/@rupBuild` is the stamp the saving build writes into this very part.
+            save.WorkbookPart.ShouldContain(
+                "rupBuild=\"30326\"",
+                Case.Sensitive,
+                $"{save.Path} came from a different Excel build. Two builds would be two independent "
+                + "chances at OPEN-26's counter-example, which is a STRONGER claim than the prose in "
+                + "WorkbookProbeReader.Dropped makes — so refresh that paragraph, and the "
+                + "`excelBuild` of this workbook's spec/excel-verdicts.json row with it.");
+
             // The bytes above are the shape; this is the consequence, taken through the engine's
             // own filter rather than inferred from them. Exactly one element dropped, per file.
             save.Dropped.ShouldBe(1, save.Path);
