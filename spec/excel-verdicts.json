@@ -298,6 +298,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/IMG/anchored-picture-png-jpeg/input.xlsx",
+      "sha256": "bccefa3bcd183b039dc6990b494dc8d1e4ff6281c9b607a5591bc4ac8609448e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/anchored-picture-png-jpeg/README.md — \"Excel verdict\" — one worksheet, Logos, holding no cells and two anchored pictures: a hand-packed 2 × 2 truecolour PNG and a hand-packed 1 × 1 greyscale baseline JPEG, each on its own oneCellAnchor and each declared by a Default per extension the way Excel declares media. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, and read back over COM in the same session: the sheet carries two shapes, Logo PNG and Logo JPEG, both classified msoPicture. That read-back is what this row is for. Neither payload is produced by an encoder — FS-00 §3 R4 makes the committed bytes a pure function of ImageFixtures.cs — so the one thing a hand-written image can silently be is undecodable, and a picture Excel cannot decode is a repair prompt that would rewrite the anchors this fixture exists to assert about. The JPEG is the sharper half: it carries no JFIF APP0 segment and two Huffman tables of one code each, which is legal baseline per ITU T.81 and is not what any library would have emitted. The report claims — F-IMG-picture unsupported, count 2, located by sheet and anchor cell — come from FS-01 §2.1 and FS-03 §14 applied to this package, not from Excel; this row records a load observation, not an oracle export.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/IMG/raster-transcode/input.xlsx",
       "sha256": "9af9a87191d800c70a5bd87342182c6f6b9114e3afbb65d490073381d8f86822",
       "verdict": "opens",
@@ -423,6 +431,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/fit-to-width/README.md §\"Excel verdict\" — the FS-03 §5.3 workbook: two A4 portrait sheets, each stating sheetPr/pageSetUpPr/@fitToPage=\"1\" as CT_Worksheet's first child with pageSetup/@fitToWidth and @fitToHeight beside @paperSize, one of them also carrying a rowBreaks and a colBreaks element whose manual brk children fit mode drops, and a $-anchored _xlnm.Print_Area per sheet. Nothing in it is meant to be refused — fitToPage is the ordinary Page Setup \"Fit to\" radio button, and a fit-mode sheet that also states breaks is what Excel itself writes when the user switches a sheet with manual breaks to Fit-to. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/form-control-flagged/input.xlsx",
+      "sha256": "98268ebb87739a2608ecc4e2fd648a6c0dd51d4b70edbfa52a75eff5effdffc5",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/form-control-flagged/README.md — \"Excel verdict\" — one worksheet, Controls, holding no cells and the three halves of a native form control: an xdr:sp named Button 1 with shape id 1025 in the drawing part, a bare controls/control element in the worksheet naming the same shape id, and an xl/ctrlProps/ctrlProp1.xml declaring formControlPr objectType=Button. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, and read back over COM in the same session: one shape, classified msoFormControl rather than msoAutoShape. That classification is why this row matters — three hand-authored parts either compose into a form control or they do not, and Excel saying they do is what makes F-LAY-form-control an assertion about a real control rather than about a rectangle with a ctrlProp beside it. The control element is written bare rather than inside the mc:AlternateContent Excel itself writes, and Excel accepts that spelling. What Excel does not settle is the attribution FS-03 OPEN-53 holds open — that this engine reaches the control through its ctrlProp part rather than through its shape, and therefore reports the shape as well — which is an implementation reading recorded in that row, not an observation.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -674,11 +690,27 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/shapes-flagged/input.xlsx",
+      "sha256": "753aad3aabb33d31a30b0b26e61343e78ebb5d57aad3e1fac6023a7dd999b47c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shapes-flagged/README.md — \"Excel verdict\" — one worksheet, Shapes, holding no cells and six frames in one hand-authored drawing part: two xdr:sp with rect and roundRect preset geometry, one xdr:sp carrying cNvSpPr/@txBox with a real text run, one xdr:cxnSp, one xdr:grpSp with two members, and a sixth xdr:sp carrying cNvPr/@hidden. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, and read back over COM in the same session: six shapes, in document order, with TextBox 3 classified msoTextBox and Group 5 classified msoGroup. Both of those readings are load-bearing — the whole F-LAY-shape / F-LAY-textbox split turns on that one attribute, and the group being one object rather than two is why a group earns one occurrence — and the hidden Rectangle 8 being present in the collection is what makes read, and deliberately skipped a claim about a frame Excel really loaded. One thing Excel does NOT confirm, and the README says so: the connector is classified msoAutoShape, because the fixture gives it a straightConnector1 geometry with no attachment; the markup is an xdr:cxnSp, which is what FS-03 §14 keys the id on. Every status, count and location asserted in the directory comes from FS-03 §14 applied to this package, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/shrink-to-fit/input.xlsx",
       "sha256": "477f5e62873564acc1c54ea4d59d48dfecee203cace9d64cb1fe987efd486b85",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/shrink-to-fit/README.md §\"Excel verdict\" — the FS-03 §8.7 / OPEN-4 workbook: a 7-part package with no theme, two worksheets, whose only unusual content is three `col/@width`s solved for exact pixel widths (4.25, 2.875, 1.375 → 30, 20, 10 px) and four `xf`s stating `shrinkToFit=\"1\"`. Both are ordinary schema values — `shrinkToFit` is a `CT_CellAlignment` attribute and a width is a double — so nothing in it is meant to be refused. The styles part is shared with LAY/wrap-greedy and LAY/wrap-hard-lf and now carries their alignment rows too, which are ordinary `CT_CellAlignment` values as well. Re-probed with the probe verb on these committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/smartart-flagged/input.xlsx",
+      "sha256": "41d61210e049de78e42d83c8fc7a5543364e91a38124006d0b9026c3b91cbbf5",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/smartart-flagged/README.md — \"Excel verdict\" — one worksheet, Diagram, holding no cells and one xdr:graphicFrame whose a:graphicData/@uri is the DrawingML diagram namespace, with a dgm:relIds naming four hand-authored diagram parts (data, layout, quickStyle, colors). Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, and read back over COM in the same session: one shape, classified msoSmartArt. That read-back is the whole point of the row. A graphicFrame over four minimal diagram parts is precisely the shape a repair would rewrite — those parts are never opened by this engine (FS-01 §2.4), so nothing in the build would notice if Excel had replaced them — and Excel classifying the frame as SmartArt settles that F-LAY-smartart is asserted about a diagram rather than about an empty frame wearing a diagram uri. The occurrence itself, unsupported and located by sheet and anchor cell, comes from FS-03 §14 applied to this package.",
       "excelBuild": "16.0.20326"
     },
     {

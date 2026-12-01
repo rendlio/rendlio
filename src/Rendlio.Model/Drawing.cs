@@ -50,8 +50,20 @@ public enum DrawingFrameKind
     /// <summary><c>xdr:pic</c> — an anchored picture, whose bytes are an <c>image</c> part.</summary>
     Picture,
 
-    /// <summary><c>xdr:sp</c> — a DrawingML shape or text box.</summary>
+    /// <summary>
+    /// <c>xdr:sp</c> whose <c>xdr:cNvSpPr/@txBox</c> is unset — an autoshape, preset or custom
+    /// geometry. FS-03 §14's <c>F-LAY-shape</c>.
+    /// </summary>
     Shape,
+
+    /// <summary>
+    /// <c>xdr:sp</c> whose <c>xdr:cNvSpPr/@txBox</c> is set — a text box. FS-03 §14's
+    /// <c>F-LAY-textbox</c>, which that section's table distinguishes from <see cref="Shape"/> by
+    /// exactly this attribute and by nothing else. The two are separate kinds rather than one kind
+    /// and a flag for the reason this enum exists at all: a consumer that has to ask which members
+    /// are populated to learn what a frame is has been handed the wrong model.
+    /// </summary>
+    TextBox,
 
     /// <summary><c>xdr:cxnSp</c> — a connector.</summary>
     Connector,

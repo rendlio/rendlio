@@ -573,8 +573,15 @@ internal static class LayoutFixtures
     /// <see cref="ZipBuilder.Crc32(ReadOnlySpan{byte})"/> computes it rather than a second copy of
     /// the same table living here.
     /// </para>
+    /// <para>
+    /// <b>Internal rather than private</b>, and read by <see cref="ImageFixtures"/> too: FS-01
+    /// §2.1's pass-through fixture needs a PNG with exactly these properties, and a second
+    /// hand-authored copy of the same twenty-eight bytes would be two things to keep in step for no
+    /// gain. The sheet background and the anchored picture are different constructs over one
+    /// payload, which is the same relationship <c>MediaParts</c> draws between them.
+    /// </para>
     /// </remarks>
-    private static byte[] Png()
+    internal static byte[] Png()
     {
         // Two scanlines, each a filter-type byte (0 = None) then two RGB triples: the top row red
         // and the bottom row blue, so a decoder that flipped them would be visibly wrong rather

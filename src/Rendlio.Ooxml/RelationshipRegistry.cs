@@ -141,8 +141,16 @@ public static class RelationshipRegistry
         // §2.4 — recorded and handed on. Not housekeeping: each of these changes what prints, and
         // the module that will render it owns the report entry. W1009 would say "FS-01 has never
         // seen this" about a construct FS-01 has a milestone for.
+        //
+        // `ctrlProp` is the first of them whose owning module has claimed it: FS-03 §14 reports a
+        // native form control under F-LAY-form-control, so the row confers PartRole.FormControl
+        // rather than the shared deferred one. The read mode does not move — a reported part is
+        // still never opened — and the role exists only because GraphPart records a role and not
+        // the relationship type behind it (see PartRole.FormControl). The five diagram* rows stay
+        // deferred: a SmartArt frame is reported from the drawing model's own graphicFrame, so
+        // nothing has to tell those five parts apart.
         Office("pivotTable", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
-        Office("ctrlProp", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+        Office("ctrlProp", PartRole.FormControl, PartReadMode.Detected, PartRequirement.Optional),
         Office("themeOverride", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
         Office("diagramData", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
         Office("diagramLayout", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),

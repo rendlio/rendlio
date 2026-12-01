@@ -960,7 +960,7 @@ public sealed class WorkbookProbeReaderTests
         // to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-11-28, and the enumeration is now eight landings deep: RE-1149's three
+        // Re-counted 2026-11-28, and the enumeration is now nine landings deep: RE-1149's three
         // hand-authored TXT fixtures and RE-1148's one authored package under
         // PARSE/plain-excel-exit-0 moved the first two totals and left the third alone; RE-1151's
         // four generator-authored sparkline workbooks under CF/, RE-1152's four generator-authored
@@ -979,14 +979,20 @@ public sealed class WorkbookProbeReaderTests
         // fixture directory holding TWO generator-authored workbooks — `input.xlsx` and the
         // `excel-refused.xlsx` that carries the four causes desktop Excel will not load. Both
         // totals moved by two and the Excel-save count did not move, which is the shape the seven
-        // before RE-1158 had and for the same reason: a generator wrote them. So the first two
-        // totals stand twenty-five above the 2026-11-22 measurement and the third stays at
-        // sixteen. The `excel-refused.xlsx` is also the tree's first committed workbook that
-        // desktop Excel refuses *by design* and that is not an `input.xlsx`, so it is worth saying
-        // explicitly that it is not an Excel save either — a file Excel declines is the opposite
-        // of a file Excel wrote.
-        census.Workbooks.ShouldBe(216, RefreshTheProse);
-        census.Packages.ShouldBe(208, RefreshTheProse);
+        // before RE-1158 had and for the same reason: a generator wrote them. The
+        // `excel-refused.xlsx` is also the tree's first committed workbook that desktop Excel
+        // refuses *by design* and that is not an `input.xlsx`, so it is worth saying explicitly
+        // that it is not an Excel save either — a file Excel declines is the opposite of a file
+        // Excel wrote.
+        //
+        // The ninth is RE-1157's **four generator-authored drawing-flagging packages** —
+        // IMG/anchored-picture-png-jpeg and the three LAY/*-flagged — which move the first two
+        // totals by four and leave the Excel-save count alone, because all four are written by
+        // tests/Rendlio.Ooxml.Tests generators and none is a save. So the first two totals stand
+        // twenty-nine above the 2026-11-22 measurement and the third stays at sixteen, and
+        // RE-1157 moving two of three is what "authored, not saved" looks like from here.
+        census.Workbooks.ShouldBe(220, RefreshTheProse);
+        census.Packages.ShouldBe(212, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(16, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
@@ -1028,7 +1034,11 @@ public sealed class WorkbookProbeReaderTests
         // count, and what this claims is that no drawing part carries one at all.
         FixtureCensus census = Census.Value;
 
-        census.DrawingParts.ShouldBe(8, RefreshTheProse);
+        // Twelve since RE-1157, whose four packages carry a drawing part each. That is the largest
+        // single move this cardinal has taken and it changes nothing about the claim below: all
+        // four are generator-authored, so the tree still holds no drawing part a real producer
+        // wrote that carries an mc:AlternateContent — which is the sentence OPEN-26 rests on.
+        census.DrawingParts.ShouldBe(12, RefreshTheProse);
         census.WrappedDrawingParts.ShouldBeEmpty(RefreshTheProse);
     }
 

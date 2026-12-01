@@ -47,11 +47,24 @@ internal static class ImageFixtures
     /// <summary>FS-01 §2.1 — the two vector metafile formats that are never rendered.</summary>
     internal const string VectorMetafile = "IMG/vector-metafile";
 
+    /// <summary>
+    /// FS-01 §2.1's pass-through pair, anchored: the fixture <b>OPEN-38 (b)</b> asks for by name —
+    /// "one JPEG and one PNG anchored picture" — and the one the §2.1 table's last row changed
+    /// with. Its subject is not a codec: a JPEG and a PNG need none, and the two IMG rows beside it
+    /// are about one. Its subject is that a picture whose bytes this engine would pass through
+    /// verbatim is still not <em>drawn</em> at this milestone, and so still owes the report a
+    /// sentence — <c>F-IMG-picture</c>, emitted per frame by <c>DrawingFrames</c>.
+    /// </summary>
+    internal const string AnchoredPicture = "IMG/anchored-picture-png-jpeg";
+
     /// <summary>The one sheet of <see cref="RasterTranscode"/>.</summary>
     internal const string RasterSheet = "Rasters";
 
     /// <summary>The one sheet of <see cref="VectorMetafile"/>.</summary>
     internal const string VectorSheet = "Vectors";
+
+    /// <summary>The one sheet of <see cref="AnchoredPicture"/>.</summary>
+    internal const string AnchoredSheet = "Logos";
 
     /// <summary>The worksheet part of both fixtures.</summary>
     internal const string WorksheetPart = "xl/worksheets/sheet1.xml";
@@ -80,7 +93,17 @@ internal static class ImageFixtures
     internal const string DrawingContentType = "application/vnd.openxmlformats-officedocument.drawing+xml";
 
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [RasterTranscode, VectorMetafile];
+    internal static IReadOnlyList<string> All => [AnchoredPicture, RasterTranscode, VectorMetafile];
+
+    /// <summary>
+    /// <see cref="AnchoredPicture"/>'s media parts, in the order the drawing embeds them: the two
+    /// payloads FS-08 §3's IR admits and §2.1 passes through verbatim, one each.
+    /// </summary>
+    internal static IReadOnlyList<MediaSpec> AnchoredMedia =>
+    [
+        new("xl/media/image1.png", "png", "image/png", "Logo PNG", LayoutFixtures.Png()),
+        new("xl/media/image2.jpg", "jpg", "image/jpeg", "Logo JPEG", Jpeg()),
+    ];
 
     /// <summary>
     /// <see cref="RasterTranscode"/>'s media parts, in the order the drawing embeds them: the
@@ -109,6 +132,7 @@ internal static class ImageFixtures
     /// <exception cref="ArgumentOutOfRangeException">No such fixture.</exception>
     internal static IReadOnlyList<MediaSpec> Media(string fixture) => fixture switch
     {
+        AnchoredPicture => AnchoredMedia,
         RasterTranscode => RasterMedia,
         VectorMetafile => VectorMedia,
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown IMG fixture."),
@@ -120,6 +144,7 @@ internal static class ImageFixtures
     /// <exception cref="ArgumentOutOfRangeException">No such fixture.</exception>
     internal static byte[] Build(string fixture) => fixture switch
     {
+        AnchoredPicture => BuildPackage(AnchoredSheet, AnchoredMedia),
         RasterTranscode => BuildPackage(RasterSheet, RasterMedia),
         VectorMetafile => BuildPackage(VectorSheet, VectorMedia),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown IMG fixture."),
@@ -446,6 +471,65 @@ internal static class ImageFixtures
 
             return at + 12;
         }
+    }
+
+    /// <summary>
+    /// A 1 × 1 greyscale baseline JPEG, hand-packed: <c>SOI</c>, one quantisation table, an
+    /// <c>SOF0</c>, two Huffman tables, an <c>SOS</c>, one byte of entropy-coded data and
+    /// <c>EOI</c>.
+    /// </summary>
+    /// <returns>The image bytes.</returns>
+    /// <remarks>
+    /// <para><b>A real JPEG, and a decodable one.</b> Desktop Excel opens this package, and a
+    /// picture it cannot decode is a repair prompt — which would take the fixture's whole subject
+    /// with it. <c>ImageMediaFormatTests</c> decodes the committed bytes rather than trusting a
+    /// viewer, for the reason the GIF above records.</para>
+    /// <para><b>Both Huffman tables hold one code each</b>, which is what makes the file this
+    /// small. The DC table (class 0) and the AC table (class 1) each declare one code of length
+    /// two — counts <c>00 01 00…</c> — over the single symbol <c>0x00</c>: for DC that is
+    /// "difference category 0", so the coefficient is the predictor and no extra bits follow, and
+    /// for AC it is <c>EOB</c>. One MCU therefore codes as four bits, <c>00</c> then <c>00</c>,
+    /// padded to a byte with the 1-bits JPEG requires: <c>0x0F</c>. A table with the 162 standard
+    /// AC symbols would say nothing this one does not.</para>
+    /// <para><b>No JFIF <c>APP0</c> segment.</b> ITU T.81 does not require one, a single-component
+    /// baseline image carries no colour transform to declare, and the fixture's axis is the
+    /// declared format rather than the density metadata. The content type and the extension are
+    /// what FS-01 §2.1 classifies on, and both say <c>jpeg</c>.</para>
+    /// </remarks>
+    internal static byte[] Jpeg()
+    {
+        var jpeg = new List<byte> { 0xFF, 0xD8 };
+
+        // DQT: one 8-bit table, id 0, every coefficient 1 — the flattest table there is, and the
+        // one that makes the single decoded sample depend on nothing but the DC code below.
+        jpeg.AddRange([0xFF, 0xDB, 0x00, 0x43, 0x00]);
+        for (int at = 0; at < 64; at++)
+        {
+            jpeg.Add(0x01);
+        }
+
+        // SOF0: 8-bit precision, 1 × 1, one component (id 1, 1 × 1 sampling, quantisation table 0).
+        jpeg.AddRange([0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x11, 0x00]);
+
+        // DHT ×2 — class/id 0x00 (DC 0) and 0x10 (AC 0), one code of length two apiece.
+        foreach (byte classAndId in (byte[])[0x00, 0x10])
+        {
+            jpeg.AddRange([0xFF, 0xC4, 0x00, 0x14, classAndId, 0x00, 0x01]);
+            for (int length = 3; length <= 16; length++)
+            {
+                jpeg.Add(0x00);
+            }
+
+            jpeg.Add(0x00);
+        }
+
+        // SOS: one component (id 1, DC table 0, AC table 0), spectral selection 0–63, no
+        // successive approximation — the three bytes baseline sequential fixes.
+        jpeg.AddRange([0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00]);
+        jpeg.Add(0x0F);
+        jpeg.AddRange([0xFF, 0xD9]);
+
+        return [.. jpeg];
     }
 
     /// <summary>

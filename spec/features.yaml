@@ -97,11 +97,11 @@ features:
   - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03, fixtures: [LAY/col-hidden-outline] }
   - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline] }
   - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
-  - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1S, fs: FS-03 }
+  - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1S, fs: FS-03, fixtures: [LAY/shapes-flagged] }
   - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width] }
-  - { id: F-LAY-form-control,    area: LAY, title: "form-control shapes in a worksheet drawing (button, checkbox, list box)", milestone: M1S, fs: FS-03 }
+  - { id: F-LAY-form-control,    area: LAY, title: "form-control shapes in a worksheet drawing (button, checkbox, list box)", milestone: M1S, fs: FS-03, fixtures: [LAY/form-control-flagged] }
   - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color, LAY/assembly-order] }
-  - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1S, fs: FS-03 }
+  - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1S, fs: FS-03, fixtures: [LAY/shapes-flagged] }
   - { id: F-LAY-halign,          area: LAY, title: "general/left/center/right alignment",               milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general, LAY/indent-units] }
   - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03, fixtures: [LAY/center-continuous] }
   - { id: F-LAY-halign-fill,     area: LAY, title: "fill alignment",                                    milestone: M1,  fs: FS-03, fixtures: [LAY/halign-fill] }
@@ -125,12 +125,12 @@ features:
   - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03, fixtures: [LAY/scale-clamp] }
-  - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1S, fs: FS-03, fixtures: [LAY/drawing-extent] }
+  - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1S, fs: FS-03, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/form-control-flagged] }
   - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03, fixtures: [LAY/shrink-to-fit] }
-  - { id: F-LAY-smartart,        area: LAY, title: "SmartArt diagram frame (xdr:graphicFrame over diagram graphicData)", milestone: M1S, fs: FS-03 }
+  - { id: F-LAY-smartart,        area: LAY, title: "SmartArt diagram frame (xdr:graphicFrame over diagram graphicData)", milestone: M1S, fs: FS-03, fixtures: [LAY/smartart-flagged] }
   - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03, fixtures: [LAY/spill] }
   - { id: F-LAY-stacked,         area: LAY, title: "vertical stacked text (255)",                       milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-stacked] }
-  - { id: F-LAY-textbox,         area: LAY, title: "DrawingML text box (xdr:sp with txBox) and its text body", milestone: M1S, fs: FS-03 }
+  - { id: F-LAY-textbox,         area: LAY, title: "DrawingML text box (xdr:sp with txBox) and its text body", milestone: M1S, fs: FS-03, fixtures: [LAY/shapes-flagged] }
   - { id: F-LAY-titles,          area: LAY, title: "print titles (repeat rows/cols)",                   milestone: M1,  fs: FS-03, fixtures: [LAY/titles-repeat] }
   - { id: F-LAY-used-range,      area: LAY, title: "used-range trimming",                               milestone: M1,  fs: FS-03, fixtures: [LAY/used-range-trim, LAY/used-range-cf, LAY/drawing-extent] }
   - { id: F-LAY-valign,          area: LAY, title: "top/center/bottom vertical alignment",              milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general] }
@@ -184,7 +184,7 @@ features:
 
   # --- IMG (FS-01) ---
   - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01, fixtures: [IMG/vector-metafile] }
-  - { id: F-IMG-picture,    area: IMG, title: "anchored picture (xdr:pic) in a worksheet drawing",                        milestone: M1S, fs: FS-01 }
+  - { id: F-IMG-picture,    area: IMG, title: "anchored picture (xdr:pic) in a worksheet drawing",                        milestone: M1S, fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg] }
   - { id: F-IMG-transcode,  area: IMG, title: "Non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG at model stage",        milestone: M1S, fs: FS-01, fixtures: [IMG/raster-transcode] }
 
   # --- TXT (FS-06) ---

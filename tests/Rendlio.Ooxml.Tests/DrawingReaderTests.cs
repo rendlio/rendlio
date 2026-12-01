@@ -95,6 +95,55 @@ public sealed class DrawingReaderTests
             .Kind.ShouldBe(kind);
 
     /// <summary>
+    /// FS-03 §14's table splits <c>xdr:sp</c> into <c>F-LAY-shape</c> and <c>F-LAY-textbox</c> on
+    /// <c>cNvSpPr/@txBox</c> and on nothing else, so the reader does too.
+    /// </summary>
+    /// <remarks>
+    /// All four spellings, because the attribute is <c>xsd:boolean</c> and a reader that tested for
+    /// the string <c>"1"</c> would call a <c>txBox="true"</c> text box a shape. The absent case is
+    /// the control arm and is what every autoshape in the tree writes — <c>LAY/drawing-extent</c>'s
+    /// two <c>xdr:sp</c> carry a bare <c>&lt;xdr:cNvSpPr/&gt;</c>, so a reader that defaulted the
+    /// other way would move that fixture's kinds.
+    /// </remarks>
+    [Theory]
+    [InlineData("""<xdr:cNvSpPr txBox="1"/>""", DrawingFrameKind.TextBox)]
+    [InlineData("""<xdr:cNvSpPr txBox="true"/>""", DrawingFrameKind.TextBox)]
+    [InlineData("""<xdr:cNvSpPr txBox="0"/>""", DrawingFrameKind.Shape)]
+    [InlineData("<xdr:cNvSpPr/>", DrawingFrameKind.Shape)]
+    public void A_shapes_kind_is_decided_by_its_txBox_attribute(string properties, DrawingFrameKind kind) =>
+        Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1)
+                + $"""<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Shape"/>{properties}</xdr:nvSpPr></xdr:sp>""")))
+            .Frames.ShouldHaveSingleItem()
+            .Kind.ShouldBe(kind);
+
+    /// <summary>
+    /// A group holding a text box is a group, and the <c>txBox</c> inside it decides nothing.
+    /// </summary>
+    /// <remarks>
+    /// The attribute is read at the frame's own depth and only for an <c>xdr:sp</c>, which is the
+    /// same rule that keeps a member's <c>cNvPr</c> from naming the group. Without it, every group
+    /// whose first member happens to be a text box would report <c>F-LAY-textbox</c> and the group
+    /// itself would go unreported.
+    /// </remarks>
+    [Fact]
+    public void A_group_holding_a_text_box_is_still_a_group()
+    {
+        string member =
+            """<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="3" name="Inner"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr></xdr:sp>""";
+
+        DrawingFrame frame = Read(Root(Anchor(
+                "twoCellAnchor",
+                From(0, 0, 0, 0) + To(4, 0, 4, 0)
+                + $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="Group 1"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>{member}</xdr:grpSp>""")))
+            .Frames.ShouldHaveSingleItem();
+
+        frame.Kind.ShouldBe(DrawingFrameKind.GroupShape);
+        frame.Name.ShouldBe("Group 1");
+    }
+
+    /// <summary>
     /// An anchor whose content element is none of the six — including one with no content child at
     /// all — is still a frame, and still occupies its rectangle.
     /// </summary>

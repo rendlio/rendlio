@@ -55,10 +55,16 @@ milestone is beyond the release under test — must appear in the compat report 
 produced.
 
 **Not measured** — §8's second sentence: in the `ofl-only` profile every substituted font must
-additionally appear in `fonts.substitutions`. That needs a render, and `sheets convert` has no layout
-stage and no output stage in this build, so no run of this probe says anything about it either way.
-Nine of the honest-flagging population's workbooks default to Aptos precisely to exercise it.
-**Re-run the probe, over `convert`, once that command can produce a document.**
+additionally appear in `fonts.substitutions`. That needs a render, and this probe runs `diagnose`,
+which writes no document (FS-10 §3). Nine of the honest-flagging population's workbooks default to
+Aptos precisely to exercise it.
+
+> **That sentence used to end "and `sheets convert` has no layout stage and no output stage in this
+> build", which stopped being true and was not noticed (RE-886).** `convert` paginates and emits PDF
+> and PNG today — `tests/Rendlio.Cli.Tests/CliPagesFixtureTests` runs it over committed workbooks and
+> reads the documents back — so the blocker is no longer the command. **Re-running this probe over
+> `convert` is now work somebody can do**, and it is the only way §8's second sentence gets measured
+> at all.
 
 ```powershell
 dotnet build src/Rendlio.Cli

@@ -231,8 +231,12 @@ public sealed partial class Fs01HonestFlaggingTests
     {
         // AUDIT 5's last clause, asked of the registry rather than of gen-features' console output:
         // REG002 is "needs at least one fixture at gate G1", and the fixtures field is what it
-        // reads. Scoped to FS-01's own M1 rows — the registry as a whole is pre-G1 by design and
-        // reporting 129 rows here would say nothing about this front.
+        // reads. Scoped to FS-01's own M1 rows — the registry as a whole is pre-G1 by design, so a
+        // sweep of every row would report whatever the tree's fixture-writing backlog happens to
+        // stand at and say nothing about this front. That backlog is 17 REG002 rows as of RE-1157,
+        // measured with `dotnet run --project tools/gen-features -- validate --gate G1`; seven left
+        // it in that change, when FS-03 §14's six drawing ids and FS-01's F-IMG-picture got their
+        // fixtures. The number is a reading, not a floor: nothing here asserts it.
         IReadOnlyList<string> missing =
         [
             .. from row in RegistryRows()
