@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Xml.Linq;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -30,6 +32,10 @@ public sealed class DefinedNameTodayFixtureTests
 
     /// <summary>The six names <c>xl/workbook.xml</c> declares, in ordinal order.</summary>
     private static readonly string[] Names = ["bad", "limit", "rate", "refdate", "today", "today"];
+
+    /// <summary>The relationships namespace a <c>&lt;sheet&gt;</c> spells its <c>r:id</c> in.</summary>
+    private static readonly XNamespace Relationships =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     private const string Readme = "spec/fixtures/CF/defined-name-today/README.md";
 
@@ -68,6 +74,49 @@ public sealed class DefinedNameTodayFixtureTests
 
         run.Rules.Select(static rule => (rule.Priority, rule.Type)).ShouldBe([(1, CfRuleType.Expression)]);
         run.Rules.Single().Operands.Single().Str.ShouldBe("A2=today");
+    }
+
+    [Fact]
+    public void The_relationships_part_lists_the_two_worksheets_in_the_opposite_order_to_sheets()
+    {
+        // The premise every other assertion in this class rests on, and the one property that makes
+        // them a regression test rather than a description. `CfRun.Of` resolves a named sheet through
+        // the `r:id` its `<sheet>` binds, because pairing the n-th sheet with the n-th worksheet
+        // relationship — which `LayoutFixtureRun` and Rendlio.Ooxml.Tests' `WorksheetRun` both do,
+        // noting that the two orders "agree by construction" — evaluates each sheet's rules against
+        // the OTHER sheet's cells here, silently, with the sheet name in the report still reading
+        // right.
+        //
+        // That holds only while Excel's ordering does, and re-authoring this workbook is a documented
+        // operation (README §Rebuilding). A save that happened to write the relationships in sheet
+        // order would leave every guard in this class green while the thing they guard stopped being
+        // guarded, and would make three remarks false at once: `CfRun`'s, this class's, and the
+        // fixture README's Provenance paragraph. So the disagreement is asserted rather than
+        // described.
+        (string Sheet, string Id)[] declared = DeclaredSheets();
+        string[] worksheets = WorksheetRelationshipsInPartOrder();
+
+        declared.ShouldBe(
+        [
+            (CfFixtureNames.DefinedNameTodaySheet, "rId1"),
+            (CfFixtureNames.DefinedNameTodayShadowSheet, "rId2"),
+        ],
+            "xl/workbook.xml's <sheets>, in document order");
+
+        worksheets.ShouldBe(
+            ["rId2", "rId1"],
+            "xl/_rels/workbook.xml.rels' worksheet relationships, in document order");
+
+        // And the consequence, stated as the three remarks state it: at every index the two orders
+        // name a different relationship, so a positional pairing does not merely risk the wrong part
+        // on this workbook — it takes it, for both sheets.
+        for (int at = 0; at < declared.Length; at++)
+        {
+            worksheets[at].ShouldNotBe(
+                declared[at].Id,
+                $"{declared[at].Sheet} is sheet {at + 1} and the {at + 1}th worksheet relationship is "
+                + "not the one it binds, which is what CfRun.Of's r:id lookup is for");
+        }
     }
 
     [Fact]
@@ -217,6 +266,52 @@ public sealed class DefinedNameTodayFixtureTests
         readme.ShouldContain("W2501 ×1", Case.Sensitive);
         readme.ShouldContain("W2502 ×2", Case.Sensitive);
         readme.ShouldContain("stays refused", Case.Sensitive);
+    }
+
+    /// <summary>The <c>&lt;sheets&gt;</c> element of the committed package, in document order.</summary>
+    /// <returns>Each sheet's name and the <c>r:id</c> it binds.</returns>
+    private static (string Sheet, string Id)[] DeclaredSheets() =>
+    [
+        .. Part("xl/workbook.xml")
+            .Descendants()
+            .Where(static element => element.Name.LocalName == "sheet")
+            .Select(static element => (
+                Sheet: (string?)element.Attribute("name") ?? string.Empty,
+                Id: (string?)element.Attribute(Relationships + "id") ?? string.Empty)),
+    ];
+
+    /// <summary>The worksheet relationships of the workbook part's own rels, in document order.</summary>
+    /// <returns>Their ids.</returns>
+    private static string[] WorksheetRelationshipsInPartOrder() =>
+    [
+        .. Part("xl/_rels/workbook.xml.rels")
+            .Elements()
+            .Where(static element => element.Name.LocalName == "Relationship"
+                && ((string?)element.Attribute("Type"))?.EndsWith("/worksheet", StringComparison.Ordinal) is true)
+            .Select(static element => (string?)element.Attribute("Id"))
+            .OfType<string>(),
+    ];
+
+    /// <summary>One part of the committed package, parsed.</summary>
+    /// <param name="name">The part name.</param>
+    /// <returns>Its root element.</returns>
+    /// <remarks>
+    /// Read out of the container rather than through the parse front deliberately: the subject is the
+    /// <em>order</em> two parts state their entries in, and FS-01 §2's role-located graph is under no
+    /// obligation to preserve it — which is exactly why the engine is indifferent to that order and a
+    /// positional test helper is not.
+    /// </remarks>
+    private static XElement Part(string name)
+    {
+        byte[] container = File.ReadAllBytes(LayoutRepoPaths.FixtureInput(CfFixtureNames.DefinedNameToday));
+        using var bytes = new MemoryStream(container, writable: false);
+        using var archive = new ZipArchive(bytes, ZipArchiveMode.Read);
+
+        ZipArchiveEntry entry = archive.GetEntry(name)
+            ?? throw new InvalidOperationException($"the fixture carries no {name}");
+
+        using Stream content = entry.Open();
+        return XElement.Load(content);
     }
 
     /// <summary>One helper column's five cached values, rows 2 to 6.</summary>
