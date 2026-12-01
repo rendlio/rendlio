@@ -138,8 +138,20 @@ internal static class LayoutFixtureRun
             // sheets have to be streamed as well or Sheet.Print is null for every one of them. Parts
             // are matched to sheets by position among the worksheet relationships, the shortcut
             // Rendlio.Ooxml.Tests' own WorksheetRun takes and for the same reason: FS-01 §4.1 has no
-            // member for the r:id that binds them. Sound for these fixtures, whose `sheets` order and
-            // worksheet relationships agree by construction.
+            // member for the r:id that binds them.
+            //
+            // Sound only while a workbook states its worksheets in the order its workbook part
+            // states their relationships — a property of the bytes in this tree, not of the format,
+            // and one this helper does NOT hold for every fixture it walks. CF/defined-name-today is
+            // the exception: desktop Excel saved it with rId2 before rId1, so the loop below gives
+            // each of its two sheets the other's part, silently, with the sheet names still reading
+            // right. FixtureWorksheetOrderTests measures that it is still the only such workbook, so
+            // this paragraph reds rather than rots when the next Excel-authored fixture lands.
+            //
+            // The one row that reaches that fixture through here is LayoutProbeTests' CF theory,
+            // whose claim — a probe returns pages rather than throwing — is true of either
+            // assembly. Every assertion about which rules sit on which sheet goes through CfRun.Of
+            // instead, which follows the r:id.
             var budget = UsedRangeBudget.For(ResourceLimits.Defaults);
             List<OpcPart> parts =
             [

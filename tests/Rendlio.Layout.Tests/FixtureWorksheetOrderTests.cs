@@ -1,0 +1,203 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// Every committed workbook under <c>spec/fixtures</c> states its worksheets in the order its
+/// workbook part states their relationships — except the one this class names.
+/// </summary>
+/// <remarks>
+/// <para><b>What rests on it.</b> <c>LayoutFixtureRun.Parse</c> pairs the n-th worksheet-kind sheet
+/// with the n-th worksheet relationship, and <c>Rendlio.Ooxml.Tests</c>' <c>WorksheetRun</c> takes
+/// the same shortcut for the same reason: FS-01 §4.1's <c>Sheet</c> has no member for the
+/// <c>r:id</c> that binds them. The shortcut is sound only while the two orders agree, which is a
+/// property of the bytes in this tree rather than of the format — OPC fixes no relationship order —
+/// and it is false of <c>CF/defined-name-today</c>, which desktop Excel saved with <c>rId2</c>
+/// before <c>rId1</c>.</para>
+/// <para><b>Why the exception is a list and not a sentence.</b> A positional pairing over a workbook
+/// whose orders disagree throws nothing: it hands each sheet the other's part, and the sheet names
+/// in the model still read right, so every assertion that does not turn on which cells a sheet holds
+/// stays green. The sentence saying the orders agree went false once already, silently, the day the
+/// first Excel-authored two-sheet fixture landed — and the next such fixture would falsify it the
+/// same way. Measured here instead, so that it reds.</para>
+/// <para><b>What is skipped, and why that hides nothing.</b> A file that is not a zip at all
+/// (<c>SEC/not-a-zip</c>, the CFB refusals, the deterministic-run placeholders) and a package
+/// carrying no <c>xl/workbook.xml</c> (<c>PARSE/xlsb-refusal</c>) state no sheet order, so they have
+/// none that can disagree — and no positional pairing reaches them either, because FS-12 §3's
+/// guarded container walk refuses those bytes long before a sheet is matched to a part, which is
+/// what those fixtures exist to prove.</para>
+/// </remarks>
+public sealed class FixtureWorksheetOrderTests
+{
+    /// <summary>
+    /// The committed workbooks whose <c>&lt;sheets&gt;</c> order and worksheet relationships
+    /// disagree, as paths under <c>spec/fixtures</c>.
+    /// </summary>
+    /// <remarks>
+    /// What follows from the one entry is written where it is read:
+    /// <c>LayoutFixtureRun.Parse</c>'s remarks name the row that walks it mis-paired, <c>CfRun.Of</c>
+    /// follows the <c>r:id</c> instead, and
+    /// <see cref="DefinedNameTodayFixtureTests.The_relationships_part_lists_the_two_worksheets_in_the_opposite_order_to_sheets"/>
+    /// pins the two orders themselves. A workbook added here owes the same three things: what reads
+    /// it positionally, what that reader's assertions actually claim, and why the swap leaves them
+    /// true.
+    /// </remarks>
+    private static readonly string[] Swapped = ["CF/defined-name-today/input.xlsx"];
+
+    /// <summary>The namespace a <c>&lt;sheet&gt;</c> spells its <c>r:id</c> in.</summary>
+    private static readonly XNamespace RelationshipNamespace =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    [Fact]
+    public void Only_the_declared_workbook_states_its_worksheets_out_of_relationship_order()
+    {
+        List<string> swapped = [];
+        int multiSheet = 0;
+
+        foreach (string path in Workbooks())
+        {
+            if (Orders(path) is not (string[] declared, string[] relationships))
+            {
+                continue;
+            }
+
+            if (relationships.Length > 1)
+            {
+                multiSheet++;
+            }
+
+            if (!declared.SequenceEqual(relationships, StringComparer.Ordinal))
+            {
+                swapped.Add(Id(path));
+            }
+        }
+
+        // The census's own non-vacuity. A relationship filter that had stopped matching would leave
+        // every workbook with two empty orders, which agree — and the count below is what says the
+        // sweep reached workbooks where the two orders CAN differ, rather than a tree of one-sheet
+        // packages that agree whatever the code does.
+        multiSheet.ShouldBeGreaterThan(
+            1,
+            "the sweep has to reach workbooks carrying more than one worksheet relationship, or "
+                + "agreement is trivial and this census asserts nothing");
+
+        swapped.ShouldBe(
+            Swapped,
+            Case.Sensitive,
+            "a committed workbook whose <sheets> order and worksheet relationships disagree is read "
+                + "wrong by every positional sheet-to-part pairing in the test tree — "
+                + "LayoutFixtureRun.Parse here and Rendlio.Ooxml.Tests' WorksheetRun — and read "
+                + "wrong silently, because that pairing throws nothing and renames nothing. Either "
+                + "resolve the part through the sheet's r:id the way CfRun.Of does, or add the "
+                + "workbook to Swapped beside a note of what reads it positionally and why the swap "
+                + "leaves that reader's claim true");
+    }
+
+    /// <summary>Every committed workbook in the fixture tree.</summary>
+    /// <returns>Their absolute paths, in ordinal order.</returns>
+    /// <remarks>
+    /// Both spreadsheet extensions FS-00 §1 names, and every file rather than each fixture's
+    /// <c>input.xlsx</c>: a fixture may commit several workbooks (<c>CF/cellis-cellref</c>'s
+    /// <c>row-wrap.xlsx</c>, <c>CHT/detect-families</c>' <c>dialect.xlsx</c> and
+    /// <c>malformed.xlsx</c>), and a helper reads those by name the same way it reads the default
+    /// one.
+    /// </remarks>
+    private static IEnumerable<string> Workbooks() =>
+        ((string[])["*.xlsx", "*.xlsm"])
+            .SelectMany(pattern => Directory.EnumerateFiles(Fixtures, pattern, SearchOption.AllDirectories))
+            .Order(StringComparer.Ordinal);
+
+    /// <summary>The two orders a positional pairing assumes agree.</summary>
+    /// <param name="path">The workbook's absolute path.</param>
+    /// <returns>
+    /// The <c>r:id</c>s its worksheet-kind sheets bind in <c>&lt;sheets&gt;</c> order, and the
+    /// worksheet relationships in the order the workbook part's rels state them — or
+    /// <see langword="null"/> for a file that is no package.
+    /// </returns>
+    /// <remarks>
+    /// A sheet is counted as a worksheet exactly when the <c>r:id</c> it binds names a worksheet
+    /// relationship, which is the discriminator <c>WorkbookReader</c> resolves <c>SheetKind</c> by —
+    /// so a chartsheet between two worksheets is skipped on both sides, as it is in the pairing loop
+    /// this guards (<c>PARSE/workbook-sheets</c> states six sheets and three worksheets).
+    /// </remarks>
+    private static (string[] Declared, string[] Relationships)? Orders(string path)
+    {
+        using ZipArchive? archive = Package(path);
+
+        if (archive is null)
+        {
+            return null;
+        }
+
+        ZipArchiveEntry? workbook = archive.GetEntry("xl/workbook.xml");
+        ZipArchiveEntry? rels = archive.GetEntry("xl/_rels/workbook.xml.rels");
+
+        if (workbook is null || rels is null)
+        {
+            return null;
+        }
+
+        string[] relationships =
+        [
+            .. Load(rels)
+                .Elements()
+                .Where(static element => element.Name.LocalName == "Relationship"
+                    && ((string?)element.Attribute("Type"))?.EndsWith("/worksheet", StringComparison.Ordinal) is true)
+                .Select(static element => (string?)element.Attribute("Id"))
+                .OfType<string>(),
+        ];
+
+        string[] declared =
+        [
+            .. Load(workbook)
+                .Descendants()
+                .Where(static element => element.Name.LocalName == "sheet")
+                .Select(static element => (string?)element.Attribute(RelationshipNamespace + "id"))
+                .OfType<string>()
+                .Where(id => relationships.Contains(id, StringComparer.Ordinal)),
+        ];
+
+        return (declared, relationships);
+    }
+
+    /// <summary>A committed file opened as a package, or <see langword="null"/> if it is none.</summary>
+    /// <param name="path">The file's absolute path.</param>
+    /// <returns>The archive, whose disposal is the caller's.</returns>
+    /// <remarks>
+    /// The catch is around the <em>open</em> alone and names one exception, so a member that failed
+    /// to inflate deeper in a real package still throws and reds this census rather than being
+    /// counted as a file that states no sheets.
+    /// </remarks>
+    private static ZipArchive? Package(string path)
+    {
+        try
+        {
+            return ZipFile.OpenRead(path);
+        }
+        catch (InvalidDataException)
+        {
+            // A refusal fixture's bytes are not a zip at all: no central directory, so no parts, so
+            // no order to disagree with.
+            return null;
+        }
+    }
+
+    /// <summary>One part of a package, parsed.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>Its root element.</returns>
+    private static XElement Load(ZipArchiveEntry entry)
+    {
+        using Stream content = entry.Open();
+        return XElement.Load(content);
+    }
+
+    /// <summary>A workbook's path as this class names it — under the fixture root, forward-slashed.</summary>
+    /// <param name="path">The absolute path.</param>
+    /// <returns>The id.</returns>
+    private static string Id(string path) =>
+        Path.GetRelativePath(Fixtures, path).Replace(Path.DirectorySeparatorChar, '/');
+
+    /// <summary>The fixture tree's root.</summary>
+    private static string Fixtures => Path.Combine(LayoutRepoPaths.Root, "spec", "fixtures");
+}

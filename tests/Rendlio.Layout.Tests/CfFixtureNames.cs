@@ -294,7 +294,7 @@ internal static class CfFixtureNames
     /// without a sheet to scope it to, so a sweep that iterates <see cref="All"/> and evaluates each
     /// id reaches one of its two sheets at best and trips that guard at worst. This is the unit such
     /// a sweep iterates: the fixture id, and the sheet to evaluate — <see langword="null"/> meaning
-    /// "the only one there is", which is what keeps the guard doing its job for the other nineteen.
+    /// "the only one there is", which is what keeps the guard doing its job for every other id here.
     /// A sweep that only reads a fixture's files (its README, its ledger row) wants
     /// <see cref="All"/> instead; a directory has one of each however many sheets it holds.
     /// </remarks>
