@@ -172,11 +172,16 @@ readings paint **disjoint** sets over `D17:W17`:
 | first area's top-left (`D15`) — **Open 42's documented fallback** | `E G I K M O Q S U W` |
 | the area's own top-left (`D17`) | `D F H J L N P R T V` |
 
-`Z15:AS17` holds Excel's values for the **fallback** reading and only that one; the other reading is
-written down nowhere in the package. **This fixture's expectation for this rule is the fallback's
-set, because that is what FS-04 documents — not because anything measured it.** Open 42's own probe,
-which reads `Range.DisplayFormat.Interior` off desktop Excel, is what would turn it into a
-measurement, and it is queued to the RE-1143 rig with the rest. `Z16:AS16` is the intermediate row of
+`Z15:AS17` holds Excel's values for the **fallback** reading as this rule's result, and no helper
+cell is labelled with the other one. Both readings are still derivable from these bytes, and that is
+a strength rather than a gap: the block was filled from `Z15`, so its own first row is row 15's
+values — exactly what the area's-own-top-left reading paints over `D17:W17`. One file can therefore
+tell Open 42's two answers apart, which is the whole reason the two rows hold complementary values;
+`ExpressionGanttFixtureTests` derives both out of the package and pins each one's mask, so neither
+can drift. **This fixture's expectation for this rule is the fallback's set, because that is what
+FS-04 documents — not because anything measured it.** Open 42's own probe, which reads
+`Range.DisplayFormat.Interior` off desktop Excel, is what would turn it into a measurement, and it
+is queued to the RE-1143 rig with the rest. `Z16:AS16` is the intermediate row of
 that fill and belongs to no rule; row 16 is empty, so it reads `FALSE` throughout.
 
 One more thing this rule pins today, and it is not obvious: **W2502's location for a multi-area rule

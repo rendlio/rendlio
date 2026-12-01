@@ -747,18 +747,20 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// the first and so far only time on 2026-11-28, when the FS-03 §2.1 digit-width sweep promoted
     /// eight more Excel saves into <c>spec/fixtures/LAY/mdw-probes/</c> and FS-04 §5.11's two
     /// Excel-authored CF fixtures landed beside them; it is the one the paragraph below rests on,
-    /// and the paragraph survived that growth unchanged — those ten are ten more chances for a
-    /// counter-example, and not one of them is one. All eighteen carry an
-    /// <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a
-    /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
-    /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records the
-    /// <c>F-PARSE-mc-compat</c> occurrence (W1029 until RE-1148 retired it; the drop itself is
-    /// unchanged, and it is the drop this row is about). Every
-    /// workbook desktop Excel saves therefore lands on this branch, and it lands on it at the first
-    /// walk — measured over eighteen of them now, across three separate authoring sweeps. Still
-    /// zero of the <strong>twelve</strong> drawing parts in the tree carry the wrapper at all — the
-    /// eighth arrived with <c>LAY/drawing-extent</c> (RE-1147) and the ninth through twelfth with
-    /// RE-1157's four drawing-flagging packages, every one of them generator-authored rather than a
+    /// and the paragraph survived that growth unchanged. All eighteen
+    /// carry an <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c>
+    /// wrapper, a single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and
+    /// <c>x15</c> is not in <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine
+    /// records the <c>F-PARSE-mc-compat</c> occurrence (W1029 until RE-1148 retired it; the drop
+    /// itself is unchanged, and it is the drop this row is about). Every workbook desktop Excel
+    /// saves therefore lands on this branch, and it lands on it at the first walk — measured over
+    /// eighteen of them now, across three authoring runs on <em>one</em> Excel build: all eighteen
+    /// carry <c>rupBuild="30326"</c>. Three builds would have been three independent chances at a
+    /// counter-example; one build authored three times is the weaker claim, and it is the one the
+    /// bytes carry. Still zero of the <strong>twelve</strong> drawing parts in the tree carry the
+    /// wrapper at all — the eighth arrived with <c>LAY/drawing-extent</c> (RE-1147) and the ninth
+    /// through twelfth with RE-1157's four drawing-flagging packages, every one of them
+    /// generator-authored rather than a
     /// producer's save, so "not once here" is unchanged as a statement about real producers. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
     /// <c>spec/fixtures/</c> rather than left as prose, so a nineteenth Excel save reddens here —

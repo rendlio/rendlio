@@ -345,9 +345,11 @@ internal static class CfRun
     /// <remarks>
     /// Read straight out of the container rather than off <see cref="WorkbookModel"/>, because
     /// FS-01 §4.1's <see cref="Sheet"/> has no member for the <c>r:id</c> — the engine never needs
-    /// one, and a test that has to name a sheet does. Only the id is read here; the part it names
-    /// is still located by <b>role</b> through the graph, as FS-01 §2 requires, so nothing in this
-    /// helper depends on a conventional part name.
+    /// one, and a test that has to name a sheet does. Only the id is read here; the
+    /// <em>worksheet</em> part it names is still located by <b>role</b> through the graph, as
+    /// FS-01 §2 requires. The workbook part is the one convention this helper does lean on —
+    /// <c>xl/workbook.xml</c>, which every Excel and generator save in this tree writes, and the
+    /// throw below names it when it misses.
     /// </remarks>
     private static string WorksheetRelationshipId(byte[] container, string sheetName)
     {

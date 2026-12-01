@@ -1753,10 +1753,12 @@ internal static class ParseFixtures
     /// </summary>
     /// <remarks>
     /// <c>Application</c> deliberately does <b>not</b> read "Microsoft Excel".
-    /// <c>Fs06Open2ProbeEvidenceTests</c> keys "Excel-authored" on exactly that string and asserts
-    /// that the eight FS-06 OPEN-2 sweep workbooks are the only such files under
-    /// <c>spec/fixtures/</c> — a claim this generated package must not falsify. The part is here
-    /// for its <em>relationship type</em>, which is what §2.4 classifies; the application name is
+    /// <c>Fs06Open2ProbeEvidenceTests</c> keys "Excel-authored" on exactly that string and holds
+    /// every such file under <c>spec/fixtures/</c> to a <em>declared</em> list — an Excel save is a
+    /// measurement, so a new one is admitted there with the reason it had to be one, and the set
+    /// cannot be added to silently. A generated package naming Excel would add to it silently,
+    /// which is the one thing this part must not do. The part is here for its
+    /// <em>relationship type</em>, which is what §2.4 classifies; the application name is
     /// not read by anything.
     /// </remarks>
     private static string PlainExcelAppProperties() => string.Create(
