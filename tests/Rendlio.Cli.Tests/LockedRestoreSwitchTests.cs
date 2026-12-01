@@ -21,7 +21,9 @@ namespace Rendlio.Cli.Tests;
 /// <c>.github/workflows/</c>. Nothing observes Dependabot's own job from inside the tree — the
 /// failure was visible only in a run log on the mirror — so what is pinned here is the shape that
 /// made it possible: the condition names the repo's switch and not the ambient one, every workflow
-/// that runs <c>dotnet</c> declares it, and <c>RestorePackagesWithLockFile</c> stays unconditional,
+/// that runs <c>dotnet</c> declares it, <c>ContinuousIntegrationBuild</c> four lines above goes on
+/// reading the ambient one because it answers a different question, and
+/// <c>RestorePackagesWithLockFile</c> stays unconditional,
 /// which is the half of the design that makes an unlocked restore safe. Unconditional means the
 /// updater's own restore still writes lock files, so its pull request is <em>expected</em> to carry
 /// the regenerated <c>packages.lock.json</c> for CI's locked restore to verify — expected, and not
@@ -41,6 +43,12 @@ public sealed class LockedRestoreSwitchTests
     /// nothing — and wrong for this one, which is the distinction these facts exist to keep.
     /// </summary>
     private const string Ambient = "GITHUB_ACTIONS";
+
+    /// <summary>
+    /// The other property in <see cref="Props"/> that reads an environment variable, and the one
+    /// that still reads the ambient one.
+    /// </summary>
+    private const string CiBuild = "ContinuousIntegrationBuild";
 
     private const string Props = "Directory.Build.props";
     private const string Workflows = ".github/workflows";
@@ -82,6 +90,47 @@ public sealed class LockedRestoreSwitchTests
             + "the updater runs against lock files its own bump has just invalidated. That is "
             + "RE-1288, four weekly runs and zero NuGet pull requests, and it fails silently: the "
             + "updater reports success with no PR to show for it.");
+    }
+
+    /// <summary>
+    /// The half of the repair that is an absence, and so has nothing else to hold it: moving
+    /// <c>RestoreLockedMode</c> off the ambient variable had to leave <see cref="CiBuild"/> on it.
+    /// </summary>
+    [Fact]
+    public void The_path_normalising_property_still_keys_on_the_ambient_variable()
+    {
+        XElement? property = PropsProperties()
+            .FirstOrDefault(element => element.Name.LocalName == CiBuild);
+
+        Assert.True(
+            property is not null,
+            $"{Props} no longer sets {CiBuild}, so a build on CI embeds the absolute path of the "
+            + "directory it happened to run in and FS-00 §3 R4's determinism rule is off for every "
+            + "assembly CI produces.");
+
+        string condition = property!.Attribute("Condition")?.Value ?? string.Empty;
+
+        condition.ShouldContain(
+            Ambient,
+            Case.Sensitive,
+            $"{CiBuild} in {Props} is conditioned on '{condition}'. The question it answers is "
+            + "'is a runner building this?', and the variable the GitHub Actions runtime sets is "
+            + $"exactly the right answer to it. {Switch} four lines below answers a different "
+            + "question — 'may this restore resolve anything the lock files do not already name?' "
+            + "— and the sweep that carries this property along with that one is the plausible "
+            + "next edit here, because every comment this file gained says the ambient variable "
+            + "was the wrong switch. It was the wrong switch for locked mode only.");
+
+        condition.ShouldNotContain(
+            Switch,
+            Case.Sensitive,
+            $"{CiBuild} in {Props} is conditioned on '{condition}', so path normalisation now "
+            + "follows the locked-restore switch. Fusing the two decisions costs the day they "
+            + "differ: a workflow that deliberately restores UNLOCKED — regenerating lock files "
+            + "is the obvious one, and RE-1288 is the whole argument that such a restore must be "
+            + "possible — would then also stop normalising paths, and ship assemblies carrying "
+            + "the builder's own directory against FS-00 §3 R4. Nothing else in this repository "
+            + "reads this condition, so nothing else would go red.");
     }
 
     [Fact]
