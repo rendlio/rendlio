@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -37,6 +38,16 @@ public sealed partial class Fs09SchemaVersionLedgerTests
 
     /// <summary>The section of FS-09 that carries both the ledger and the rule.</summary>
     private const string SectionTwo = "## 2. ";
+
+    /// <summary>
+    /// The four counts FS-09 §2 rule 5 partitions the rules that needed the engine into — one
+    /// bucket each, none in two. <c>prepared</c> stands apart and is not one of them.
+    /// </summary>
+    private static readonly string[] Dispositions = ["evaluated", "partial", "refused", "skipped"];
+
+    /// <summary>The five counts, in the order both documents quote FS-11 §2.7 (g) case 1's run.</summary>
+    private static readonly string[] CountOrder =
+        ["prepared", "evaluated", "partial", "refused", "skipped"];
 
     private static JsonDocument Schema { get; } =
         JsonDocument.Parse(File.ReadAllText(RepoPaths.CompatReportSchema));
@@ -273,6 +284,123 @@ public sealed partial class Fs09SchemaVersionLedgerTests
             + "as an absent key or a placeholder string.");
     }
 
+    /// <summary>
+    /// The two worked examples, number for number. The field <em>list</em> is held together
+    /// above; the <em>values</em> beside it were not, and they are transcribed the same way —
+    /// one block in FS-09 §2, one in FS-11 §2.7 (h), joined by nothing but whoever last read
+    /// both. A corrected count in one copy and not the other leaves two runs' arithmetic in the
+    /// document the report is built from.
+    /// </summary>
+    [Fact]
+    public void The_two_copies_of_the_examples_counts_agree()
+    {
+        Dictionary<string, int> fs09 = ExampleCounts(Fs09);
+        Dictionary<string, int> fs11 = ExampleCounts(Fs11);
+
+        fs09.ShouldNotBeEmpty($"{Fs09} §2's example carries no counts, so this test reads nothing.");
+        fs09.Keys.ShouldBe(
+            fs11.Keys,
+            ignoreOrder: true,
+            $"{Fs09} §2's example and {Fs11} §2.7 (h)'s name different counts.");
+
+        foreach ((string count, int stated) in fs09)
+        {
+            fs11[count].ShouldBe(
+                stated,
+                $"{Fs09} §2's example says `{count}: {stated}` and {Fs11} §2.7 (h)'s copy says "
+                + $"`{count}: {fs11[count]}`. One block was corrected and the other was not — "
+                + "FS-09 §2 owns the report's shape and FS-11 §2.7 (h) is a copy of it.");
+        }
+    }
+
+    /// <summary>
+    /// The examples held to the rule that defines them. FS-09 §2 rule 5 says what a consumer may
+    /// rely on everywhere — <c>evaluated + partial ≤ prepared</c>, and the four-way identity in
+    /// which <c>evaluated + partial + refused + skipped</c> is the number of rules that needed
+    /// the engine — so a worked example that breaks either is an example of nothing.
+    /// </summary>
+    /// <remarks>
+    /// The four-way sum is compared to <c>prepared</c> only where <c>prepared</c> is non-zero.
+    /// Rule 5 is explicit that the two sets coincide "only where every rule reached
+    /// <c>PrepareExpression</c>", and names the one shape where they do not — FS-11 §2.7 (g)
+    /// case 1, which reports <c>prepared: 0</c> beside a non-zero <c>refused</c>. An example
+    /// rewritten to illustrate that case passes here without being weakened into vacuity,
+    /// because <see cref="The_two_copies_of_the_case_1_example_agree_and_still_break_the_subtraction"/>
+    /// reads it.
+    /// </remarks>
+    [Theory]
+    [InlineData(Fs09)]
+    [InlineData(Fs11)]
+    public void The_examples_counts_satisfy_the_rule_that_defines_them(string relativePath)
+    {
+        Dictionary<string, int> counts = ExampleCounts(relativePath);
+
+        foreach (string name in Dispositions)
+        {
+            counts.ShouldContainKey(
+                name,
+                $"{relativePath}'s example dropped `{name}`, which FS-09 §2 rule 5 counts among "
+                + "the four dispositions.");
+        }
+
+        counts.ShouldContainKey("prepared", $"{relativePath}'s example dropped `prepared`.");
+
+        int prepared = counts["prepared"];
+        int reached = counts["evaluated"] + counts["partial"];
+        int needed = Dispositions.Sum(name => counts[name]);
+
+        reached.ShouldBeLessThanOrEqualTo(
+            prepared,
+            $"{relativePath}'s example has `evaluated + partial` = {reached} against "
+            + $"`prepared` = {prepared}. FS-09 §2 rule 5 states `evaluated + partial ≤ prepared` "
+            + "as the thing a consumer may rely on everywhere, because a rule must be prepared "
+            + "before the engine can be asked for a single cell of it.");
+
+        if (prepared > 0)
+        {
+            needed.ShouldBe(
+                prepared,
+                $"{relativePath}'s example has `evaluated + partial + refused + skipped` = "
+                + $"{needed} against `prepared` = {prepared}. Rule 5 makes the four a partition "
+                + "of the rules that needed the engine, and every one of them reached "
+                + "`PrepareExpression` in an example that prepared anything at all — a budget-"
+                + "`skipped` rule included, which FS-04 §7 prepares at collection before the cap "
+                + "can cut it. Either the example's arithmetic is wrong, or it is now "
+                + "illustrating FS-11 §2.7 (g) case 1, which reports `prepared: 0`.");
+        }
+    }
+
+    /// <summary>
+    /// The one worked example both documents quote inline rather than fence: FS-11 §2.7 (g)
+    /// case 1, where nothing reaches <c>PrepareExpression</c>. It is quoted to carry an argument
+    /// — that <c>refused</c> is not <c>prepared − evaluated</c> — so a copy edited into
+    /// arithmetic agreement would silently withdraw the counterexample while leaving both
+    /// sentences reading as though it stood.
+    /// </summary>
+    [Fact]
+    public void The_two_copies_of_the_case_1_example_agree_and_still_break_the_subtraction()
+    {
+        int[] fs09 = CaseOneCounts(Fs09);
+        int[] fs11 = CaseOneCounts(Fs11);
+
+        fs11.ShouldBe(
+            fs09,
+            $"{Fs09} §2 rule 5 and {Fs11} §2.7 (h) rule 3 quote the same case-1 run with "
+            + $"different numbers — [{string.Join(", ", fs09)}] against "
+            + $"[{string.Join(", ", fs11)}].");
+
+        // Order is the quotation's: prepared, evaluated, partial, refused, skipped.
+        (fs09[1] + fs09[2]).ShouldBeLessThanOrEqualTo(
+            fs09[0],
+            "The case-1 quotation breaks the one identity rule 5 says holds everywhere.");
+        fs09[3].ShouldNotBe(
+            fs09[0] - fs09[1],
+            $"{Fs09} §2 rule 5 quotes this run to show `refused` is not `prepared − evaluated`, "
+            + "and in the run as quoted it now is. The counterexample has been edited into an "
+            + "example; both sentences that lean on it are left claiming something their own "
+            + "evidence no longer shows.");
+    }
+
     /// <summary>Whether the serializer writes the member for a report exercising the formula block.</summary>
     private static bool EmitsTheOptionalMember() =>
         CompatibilityReportSerializer
@@ -290,7 +418,42 @@ public sealed partial class Fs09SchemaVersionLedgerTests
     /// FS-09 §2 and the block in FS-11 §2.7 (h). Neither carries a nested object, so the first
     /// closing brace after the opening key ends it.
     /// </summary>
-    private static string[] ExampleKeys(string relativePath)
+    private static string[] ExampleKeys(string relativePath) =>
+        [.. ObjectKey().Matches(ExampleBlock(relativePath)).Select(static m => m.Groups["key"].Value)];
+
+    /// <summary>
+    /// The numeric counts of the same block. Read as a map rather than a list because the two
+    /// copies are compared count by count: a swapped pair of values reads as one list.
+    /// </summary>
+    private static Dictionary<string, int> ExampleCounts(string relativePath) =>
+        ExampleCount().Matches(ExampleBlock(relativePath)).ToDictionary(
+            static m => m.Groups["key"].Value,
+            static m => int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture),
+            StringComparer.Ordinal);
+
+    /// <summary>
+    /// FS-11 §2.7 (g) case 1's run as each document quotes it — <c>prepared</c> first, then the
+    /// four dispositions in <see cref="CountOrder"/>.
+    /// </summary>
+    private static int[] CaseOneCounts(string relativePath)
+    {
+        MatchCollection found = CaseOneRun().Matches(Read(relativePath));
+
+        found.Count.ShouldBe(
+            1,
+            $"{relativePath} was expected to quote FS-11 §2.7 (g) case 1's run exactly once and "
+            + $"quotes it {found.Count} times. A reworded quotation is a deliberate edit — move "
+            + "this pattern with it rather than leaving the counterexample unread.");
+
+        return
+        [
+            .. CountOrder.Select(name =>
+                int.Parse(found[0].Groups[name].Value, CultureInfo.InvariantCulture)),
+        ];
+    }
+
+    /// <summary>The body of the one <c>expressionEvaluator</c> object a document writes out.</summary>
+    private static string ExampleBlock(string relativePath)
     {
         string document = Read(relativePath);
         string opening = $"\"{OptionalMember}\": {{";
@@ -307,8 +470,7 @@ public sealed partial class Fs09SchemaVersionLedgerTests
         int end = document.IndexOf('}', start + opening.Length);
         end.ShouldBeGreaterThan(start, $"{relativePath}'s `{OptionalMember}` block is not closed.");
 
-        return [.. ObjectKey().Matches(document[(start + opening.Length)..end])
-            .Select(static m => m.Groups["key"].Value)];
+        return document[(start + opening.Length)..end];
     }
 
     /// <summary>The minor a rule sentence names, required to appear exactly once in its scope.</summary>
@@ -378,4 +540,17 @@ public sealed partial class Fs09SchemaVersionLedgerTests
     /// <summary>A JSON object key at the start of a line, inside a documented example.</summary>
     [GeneratedRegex(@"^\s*""(?<key>[A-Za-z][A-Za-z0-9]*)"":", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex ObjectKey();
+
+    /// <summary>The same, restricted to the keys whose value is a count.</summary>
+    [GeneratedRegex(
+        @"^\s*""(?<key>[A-Za-z][A-Za-z0-9]*)"":\s*(?<n>[0-9]+)",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex ExampleCount();
+
+    /// <summary>FS-11 §2.7 (g) case 1's run, quoted inline by FS-09 §2 rule 5 and FS-11 rule 3.</summary>
+    [GeneratedRegex(
+        @"`prepared: (?<prepared>[0-9]+), evaluated: (?<evaluated>[0-9]+), partial: "
+        + @"(?<partial>[0-9]+), refused: (?<refused>[0-9]+), skipped: (?<skipped>[0-9]+)`",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex CaseOneRun();
 }
