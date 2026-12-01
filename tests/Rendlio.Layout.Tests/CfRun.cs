@@ -43,6 +43,9 @@ internal sealed record CfRunResult(
     CompatibilityReport Report,
     ReportBuilder Builder)
 {
+    /// <summary>Whether <see cref="DetectOnly"/> has already run the stage over <see cref="Graph"/>.</summary>
+    private bool _detected;
+
     /// <summary>
     /// Runs FS-01 §2.2's detect-only stage over this package and re-seals — the rows a CF fixture's
     /// own parts earn, which <see cref="Report"/> does not carry.
@@ -52,15 +55,22 @@ internal sealed record CfRunResult(
     /// The result was assembled from a synthetic sheet, so there is no package to walk.
     /// </exception>
     /// <remarks>
-    /// Idempotent per part rather than per call (<c>DetectOnlyParts.Report</c> keeps its own
-    /// guards), so a test may reach it more than once without doubling a count.
+    /// <c>DetectOnlyParts.Report</c> is idempotent per part but <b>not</b> per call — both of
+    /// its guards are method-locals, so a second call over one graph doubles every entry, which
+    /// is why the engine's pipeline calls it once. The latch below is what makes a second call
+    /// here safe: the stage runs at most once per result, and every call after the first only
+    /// re-seals. Re-reading the report without running anything is <see cref="Resealed"/>.
     /// </remarks>
     internal CompatibilityReport DetectOnly()
     {
-        DetectOnlyParts.Report(
-            Graph ?? throw new InvalidOperationException(
-                "This result was built from a synthetic sheet and has no part graph."),
-            Builder);
+        OpcPartGraph graph = Graph ?? throw new InvalidOperationException(
+            "This result was built from a synthetic sheet and has no part graph.");
+
+        if (!_detected)
+        {
+            _detected = true;
+            DetectOnlyParts.Report(graph, Builder);
+        }
 
         return Resealed();
     }
