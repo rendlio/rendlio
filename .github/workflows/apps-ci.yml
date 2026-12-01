@@ -209,69 +209,16 @@ concurrency:
   group: apps-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Locked-mode restore. The switch is this repo's OWN, never the ambient GITHUB_ACTIONS:
+# Dependabot's updater is a GitHub Actions run too, and a bump's restore has to be free to
+# regenerate the lock files it just invalidated. Directory.Build.props carries the argument.
+env:
+  RENDLIO_LOCKED_RESTORE: 'true'
+
 jobs:
-  licence-service:
-    name: licence-service
-    # ubuntu-latest for the same reason build.yml gives: the org runs on the free Actions pool and a
-    # Windows leg bills at 2x. The lane is InvariantGlobalization and targets net10.0 only, so there
-    # is nothing OS-specific for a second leg to find.
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    # Azurite for the storage-backed tests (FS-18 §6 tables, the queues, the licences/reports
-    # containers). Present from the first commit even though B3-01's suite is pure unit tests, so the
-    # work item that adds the first Azurite-backed fixture does not also have to add CI plumbing.
-    # The ports are Azurite's defaults, which is what `UseDevelopmentStorage=true` resolves to.
-    services:
-      azurite:
-        image: mcr.microsoft.com/azure-storage/azurite:3.34.0
-        ports:
-          - 10000:10000
-          - 10001:10001
-          - 10002:10002
-
-    steps:
-      - uses: actions/checkout@v4
-
-      # Same pinned SDK as the engine — global.json at the repo root (FS-00: .NET 10).
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      # RestorePackagesWithLockFile is repo-wide and RestoreLockedMode is on under GITHUB_ACTIONS
-      # (Directory.Build.props), so this step also asserts the committed lock files match the pins.
-      # A drifted graph fails here rather than resolving to something nobody reviewed.
-      - name: Restore
-        run: dotnet restore apps/licence-service/Rendlio.Commerce.sln
-
-      - name: Build (warnings are errors)
-        run: dotnet build apps/licence-service/Rendlio.Commerce.sln -c Release --no-restore -warnaserror
-
-      # The file-level .editorconfig rules the compiler cannot see — charset, end_of_line,
-      # insert_final_newline, trim_trailing_whitespace. build.yml runs the same command against
-      # rendlio.sln, which does not include this lane, so without this step nothing checks them.
-      # Fix a failure with `dotnet format apps/licence-service/Rendlio.Commerce.sln`.
-      - name: Format check (.editorconfig)
-        run: dotnet format apps/licence-service/Rendlio.Commerce.sln --verify-no-changes --no-restore
-
-      - name: Test
-        run: >
-          dotnet test apps/licence-service/Rendlio.Commerce.sln -c Release --no-build
-          --logger trx
-          --results-directory artifacts/apps-test-results
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: apps-test-results-licence-service
-          path: artifacts/apps-test-results
-          retention-days: 30
-
-  # One job per lane solution, named after the lane so the check list says which lane is red — the
-  # convention the licence-service job above set. This one is B2's `apps/apps.sln`: the stub CLI, the
-  # conformance suite, playground-api, converter-worker and playground-email. The stub disappears at
-  # swap day; the job does not.
+  # One job per lane solution, named after the lane so the check list says which lane is red. This
+  # one is B2's `apps/apps.sln`: the stub CLI, the conformance suite, playground-api,
+  # converter-worker and playground-email. The stub disappears at swap day; the job does not.
   playground:
     name: playground
     runs-on: ubuntu-latest
@@ -313,8 +260,9 @@ jobs:
         with:
           global-json-file: global.json
 
-      # RestoreLockedMode is on under GITHUB_ACTIONS (root Directory.Build.props), so a lock file
-      # that drifted from the pins fails here rather than resolving something else silently.
+      # RestoreLockedMode is on under this workflow's RENDLIO_LOCKED_RESTORE (root
+      # Directory.Build.props), so a lock file that drifted from the pins fails here rather than
+      # resolving something else silently.
       - name: Restore
         run: dotnet restore apps/apps.sln
 

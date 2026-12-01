@@ -19,6 +19,17 @@
 # `evidence` field saying where the licence was read from, and (for anything new) an ADR
 # note per FS-00 §5 — the gate can prove a licence string is allowed, not that taking the
 # dependency is a good idea.
+#
+# CI HOLDS THE LOCK FILES, NOT THIS FILE'S UPDATER. `packages.lock.json` is committed for every
+# project and a drifted one is a red — but the locked restore that finds it is keyed on
+# RENDLIO_LOCKED_RESTORE, which every workflow in this directory sets and which the updater's
+# container does not. It has to be that way round: a bump the updater computes invalidates the very
+# lock files a locked restore would then check it against, so under the old GITHUB_ACTIONS-keyed
+# switch — true inside the updater too, because "Dependabot Updates" is itself an Actions run — the
+# restore behind every discovery pass failed NU1004 and four weekly `nuget` runs opened zero pull
+# requests (RE-1288). The updater now restores unlocked, `RestorePackagesWithLockFile` makes its PR
+# carry the regenerated lock files, and build.yml's locked restore is what verifies them.
+# Directory.Build.props carries the whole argument beside the condition.
 
 version: 2
 updates:

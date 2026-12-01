@@ -561,7 +561,8 @@ grammar — so through `Rendlio.Engine` it resolves the M1 emitter's closure the
 `src/Rendlio.Render.Pdf` carries the reference. Neither branch alone could show it: RE-684's lock
 file was generated on a `main` without PdfSharp, and RE-689's six lock files could not include a
 project that did not exist yet. On the merged tree, measured in this order: `dotnet restore` in
-locked mode (`GITHUB_ACTIONS=true`) fails `NU1004` on `tools/cli-spec/packages.lock.json` — "the
+locked mode (`GITHUB_ACTIONS=true` on the day; the switch is `RENDLIO_LOCKED_RESTORE=true` since
+RE-1288) fails `NU1004` on `tools/cli-spec/packages.lock.json` — "the
 project references rendlio.render.pdf whose dependencies has changed" — so CI's restore would have
 gone red on the first push after the merge; with that one lock file regenerated (`--force-evaluate`
 on the one project, LF restored by hand because NuGet writes CR LF on Windows — it gains `PDFsharp`,

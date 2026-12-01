@@ -25,9 +25,10 @@ COPY global.json Directory.Build.props Directory.Packages.props ./
 
 COPY ${PROJECT}/ ${PROJECT}/
 
-# --locked-mode, deliberately: RestoreLockedMode is on only under GITHUB_ACTIONS, so without this
-# an image build would be the one place in the repo where a drifted graph resolved silently. The
-# committed packages.lock.json is copied above and is what this asserts against.
+# --locked-mode, deliberately: RestoreLockedMode is on only under RENDLIO_LOCKED_RESTORE, which the
+# workflows set and a build stage never sees, so without this an image build would be the one place
+# in the repo where a drifted graph resolved silently. The committed packages.lock.json is
+# copied above and is what this asserts against.
 RUN dotnet restore ${PROJECT}/Rendlio.Playground.Cleanup.csproj --locked-mode
 
 # -warnaserror re-asserts the repo-wide setting, so a local override could never slip through into

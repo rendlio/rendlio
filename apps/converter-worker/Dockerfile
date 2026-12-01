@@ -191,7 +191,8 @@ RUN mkdir -p /out/cli \
 # All three publishes pass three switches the container cannot infer:
 #   ContinuousIntegrationBuild — the root props turn it on only when GITHUB_ACTIONS=true, which is
 #     never set inside a build container. Without it the compiler embeds unnormalised paths.
-#   RestoreLockedMode         — same condition, same reason. The committed packages.lock.json files
+#   RestoreLockedMode         — RENDLIO_LOCKED_RESTORE, which the workflows set and which crosses
+#     into a build stage no more than GITHUB_ACTIONS does. The committed packages.lock.json files
 #     are a supply-chain control, and an image build that ignored them would be the one build in
 #     the repo allowed to resolve something nobody reviewed. The worker's PackageReferences are
 #     what that now guards, and the engine CLI's whole reference closure with it — every project

@@ -50,10 +50,11 @@ COPY apps/playground-api/src/Rendlio.Playground.Api/Rendlio.Playground.Api.cspro
      apps/playground-api/src/Rendlio.Playground.Api/packages.lock.json \
      apps/playground-api/src/Rendlio.Playground.Api/
 
-# --locked-mode, not a plain restore: RestoreLockedMode is on only under GITHUB_ACTIONS, which is
-# never set inside a build stage, so without this an image build would be the one place in the repo
-# where a drifted graph resolved silently. The committed packages.lock.json files are copied above
-# and are what this asserts against — both of them, because the restore walks the reference.
+# --locked-mode, not a plain restore: RestoreLockedMode is on only under RENDLIO_LOCKED_RESTORE,
+# which the workflows set and which is never set inside a build stage, so without this an image
+# build would be the one place in the repo where a drifted graph resolved silently. The committed
+# packages.lock.json files are copied above and are what this asserts against — both of them,
+# because the restore walks the reference.
 RUN dotnet restore apps/playground-api/src/Rendlio.Playground.Api --locked-mode
 
 COPY apps/playground-telemetry/src/Rendlio.Playground.Telemetry/ apps/playground-telemetry/src/Rendlio.Playground.Telemetry/

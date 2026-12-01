@@ -32,6 +32,12 @@ concurrency:
   group: security-status
   cancel-in-progress: false
 
+# Locked-mode restore. The switch is this repo's OWN, never the ambient GITHUB_ACTIONS:
+# Dependabot's updater is a GitHub Actions run too, and a bump's restore has to be free to
+# regenerate the lock files it just invalidated. Directory.Build.props carries the argument.
+env:
+  RENDLIO_LOCKED_RESTORE: 'true'
+
 jobs:
   status:
     runs-on: ubuntu-latest
