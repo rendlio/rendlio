@@ -571,6 +571,13 @@ public sealed class CensusedProbeTree : IDisposable
     private readonly JsonDocument _census;
 
     /// <summary>Writes the probe tree and censuses it twice.</summary>
+    /// <remarks>
+    /// Everything after the directory is created is wrapped, because <see cref="Dispose"/> is the
+    /// only thing that removes the tree and xUnit never calls it on a fixture whose constructor
+    /// threw. Unwrapped, the one run that leaves a tree behind is the run that failed — which is
+    /// both the run somebody is debugging and, for a class whose whole subject is a census that
+    /// must not die on one malformed part, an ungraceful thing to leak.
+    /// </remarks>
     public CensusedProbeTree()
     {
         Directory = Path.Combine(
@@ -579,26 +586,34 @@ public sealed class CensusedProbeTree : IDisposable
         Root = Path.Combine(Directory, "probe");
         System.IO.Directory.CreateDirectory(Root);
 
-        WriteProbes(Root);
-
-        string first = Path.Combine(Directory, "first.json");
-        string second = Path.Combine(Directory, "second.json");
-
-        (ExitCode, StandardOutput, StandardError) = RunCensus(Root, first);
-
-        if (!File.Exists(first))
+        try
         {
-            throw new InvalidOperationException(
-                $"tools/corpus-mirror/metafile-census.ps1 wrote no census over the probe tree "
-                    + $"(exit {ExitCode}). Every row in this class reads that file.\n"
-                    + $"stdout: {StandardOutput}\nstderr: {StandardError}");
+            WriteProbes(Root);
+
+            string first = Path.Combine(Directory, "first.json");
+            string second = Path.Combine(Directory, "second.json");
+
+            (ExitCode, StandardOutput, StandardError) = RunCensus(Root, first);
+
+            if (!File.Exists(first))
+            {
+                throw new InvalidOperationException(
+                    $"tools/corpus-mirror/metafile-census.ps1 wrote no census over the probe tree "
+                        + $"(exit {ExitCode}). Every row in this class reads that file.\n"
+                        + $"stdout: {StandardOutput}\nstderr: {StandardError}");
+            }
+
+            RunCensus(Root, second);
+
+            FirstRun = File.ReadAllBytes(first);
+            SecondRun = File.ReadAllBytes(second);
+            _census = JsonDocument.Parse(FirstRun);
         }
-
-        RunCensus(Root, second);
-
-        FirstRun = File.ReadAllBytes(first);
-        SecondRun = File.ReadAllBytes(second);
-        _census = JsonDocument.Parse(FirstRun);
+        catch
+        {
+            System.IO.Directory.Delete(Directory, recursive: true);
+            throw;
+        }
     }
 
     /// <summary>The temp directory holding the tree and the two readings.</summary>
