@@ -82,6 +82,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/defined-name-today/input.xlsx",
+      "sha256": "3f389b7a36f4eca2b01301e641ac62768f5ec7ca7e8137fd9478e81b8e7d70af",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/defined-name-today/README.md §\"Excel verdict\" — FS-04 §5.11's Defined names paragraph over six names on two sheets: a workbook-scoped `today = TODAY()`, a Sheet2-scoped `today = TODAY()+1` shadowing it (FS-11 §3.2 step 3, OPEN-5), `refdate = DATE(2026,9,11)`, an ordinary `rate = 0.19`, `limit = Sheet1!$B$1*2` used as a cellIs operand (§5.1), and `bad = INDIRECT(\"A1\")`, which no formatting profile admits. Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs04-expression-fixtures.ps1 -Verb author — so the row records that the committed bytes are still the ones Excel wrote; nothing in the package is meant to be refused. The helper cells (Sheet1!C2:E6, Sheet2!C2:C6) carry Excel's own values and are the fixture's expectation, except Sheet1!E2:E6, which is Excel's answer for the INDIRECT rule and deliberately NOT Rendlio's. Deflated rather than stored, for the reason its sibling CF/expression-gantt's row gives.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/dup-unique/input.xlsx",
       "sha256": "6b08f5018a848e6829a4d56d5e7d67e3457af2f1d276598670662acd1d5a7224",
       "verdict": "opens",
@@ -103,6 +111,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §1 and spec/fixtures/CF/expression-detect/README.md §\"Excel verdict\" — an ordinary hand-authored workbook whose only unusual property is an expression CF rule Rendlio does not evaluate at M1; nothing in it is meant to be refused, and Excel loads it without a repair prompt. It is also one of the two controls that exonerate the shared generator, package shape and styles.xml of the two CF fixtures Excel does refuse.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/expression-gantt/input.xlsx",
+      "sha256": "96bf2ca0de6322e30f646d4b3ea43f18880026dc4db19f63d32266600f9ce2f7",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/expression-gantt/README.md §\"Excel verdict\" — FS-04 §5.11's Gantt template: a twelve-task, twenty-day grid with a today line `=D$1=today`, a weekend rule `=WEEKDAY(D$1,2)>5` and a bar rule `=AND(D$1>=$B2,D$1<$B2+$C2)` over D2:W13, plus FS-04 Open 42's two-area `@sqref` `D15:W15 D17:W17`. Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs04-expression-fixtures.ps1 -Verb author — so it opening them is not a surprise; what the row records is that the committed bytes are still the ones Excel wrote. Nothing in the package is meant to be refused. The fixture's helper block (Z2:AS13, AU2:BN13, BP2:CI13, Z15:AS17) carries Excel's own computed TRUE/FALSE per (rule, cell) pair and is the fixture's whole expectation; -Verb verify re-derives it from these bytes without Excel. Deflated rather than stored, and carrying docProps/, a theme part and a calcChain — an Excel save writes all four, and tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests lists it beside the FS-06 OPEN-2 sweep for that reason.",
       "excelBuild": "16.0.20326"
     },
     {

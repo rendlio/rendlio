@@ -128,6 +128,29 @@ internal static class CfFixtureNames
     /// </summary>
     internal const string ExpressionRefusedExcelRefusedFile = "excel-refused.xlsx";
 
+    /// <summary>
+    /// FS-04 §5.11 over a real Gantt template — a today line, weekend shading and a bar rule at a
+    /// pinned reference date, plus the two-area <c>@sqref</c> of FS-04 Open 42. Excel-authored, and
+    /// its helper block carries Excel's own value for every (rule, cell) pair the three rules cover.
+    /// </summary>
+    internal const string ExpressionGantt = "CF/expression-gantt";
+
+    /// <summary>The sheet <see cref="ExpressionGantt"/> declares.</summary>
+    internal const string ExpressionGanttSheet = "Gantt";
+
+    /// <summary>
+    /// FS-04 §5.11's <b>Defined names</b> paragraph — a workbook-scoped <c>today = TODAY()</c>, a
+    /// computed <c>cellIs</c> operand, a sheet-scoped name shadowing the workbook-scoped one, and a
+    /// name no formatting profile admits. Excel-authored, with a helper cell per evaluable rule.
+    /// </summary>
+    internal const string DefinedNameToday = "CF/defined-name-today";
+
+    /// <summary>The sheet <see cref="DefinedNameToday"/> declares first — the workbook-scoped side.</summary>
+    internal const string DefinedNameTodaySheet = "Sheet1";
+
+    /// <summary>The second sheet of <see cref="DefinedNameToday"/> — the sheet-scoped side.</summary>
+    internal const string DefinedNameTodayShadowSheet = "Sheet2";
+
     /// <summary>FS-04 §Scope — a <c>@pivot="1"</c> block, skipped and reported.</summary>
     internal const string PivotDetect = "CF/pivot-detect";
 
@@ -249,6 +272,8 @@ internal static class CfFixtureNames
         DupUnique,
         ExpressionDetect,
         ExpressionRefused,
+        ExpressionGantt,
+        DefinedNameToday,
         PivotDetect,
         CellIsOperators,
         CellIsCellRef,
@@ -259,5 +284,25 @@ internal static class CfFixtureNames
         DxfMerge,
         ColorScale,
         IconSetsAll,
+    ];
+
+    /// <summary>Every (fixture, sheet) pair a sweep that actually <em>evaluates</em> has to visit.</summary>
+    /// <remarks>
+    /// <see cref="All"/> is a list of fixture ids, and every entry of it but one declares a single
+    /// sheet — which is what <c>CfRun.Of</c>'s one-sheet guard is for.
+    /// <see cref="DefinedNameToday"/> declares two, because a sheet-scoped defined name cannot exist
+    /// without a sheet to scope it to, so a sweep that iterates <see cref="All"/> and evaluates each
+    /// id reaches one of its two sheets at best and trips that guard at worst. This is the unit such
+    /// a sweep iterates: the fixture id, and the sheet to evaluate — <see langword="null"/> meaning
+    /// "the only one there is", which is what keeps the guard doing its job for the other nineteen.
+    /// A sweep that only reads a fixture's files (its README, its ledger row) wants
+    /// <see cref="All"/> instead; a directory has one of each however many sheets it holds.
+    /// </remarks>
+    internal static IReadOnlyList<(string Fixture, string? Sheet)> AllSheets =>
+    [
+        .. All.Select(static fixture => fixture == DefinedNameToday
+            ? (fixture, (string?)DefinedNameTodaySheet)
+            : (fixture, (string?)null)),
+        (DefinedNameToday, DefinedNameTodayShadowSheet),
     ];
 }

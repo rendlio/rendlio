@@ -498,14 +498,16 @@ source unavailable with the part and the count in the `HRN013`. One test row per
 resolved case and one per walk for the drop, for exactly the reason the decorator exists.
 
 **Measured 2026-11-22, re-counted 2026-11-27 (RE-1149 added three fixtures, RE-1148 one, RE-1151
-four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves, RE-1157 four, and
-RE-1180 two — the last being one directory, `CF/expression-refused`, holding two workbooks), and it
-is why `OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than
-recorded — `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a
-new Excel save or the first wrapped drawing part reddens instead of leaving this paragraph quietly
-false. Of 220 workbooks under `spec/fixtures/`, 212 open as packages and **sixteen** are
-desktop-Excel saves;
-all sixteen carry
+four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves, RE-1180 two — one
+directory, `CF/expression-refused`, holding two generator-authored workbooks — RE-1157 four
+generator-authored drawing-flagging packages, and RE-1153 two more), and it is why `OPEN-26` is
+narrowed rather than closed.** The cardinals below are gated rather than recorded —
+`WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
+save or the first wrapped drawing part reddens instead of leaving this paragraph quietly false. Of
+222 workbooks under `spec/fixtures/`, 214 open as packages and **eighteen** are desktop-Excel
+saves — the third cardinal moved for the first time since the measurement when RE-1158's eight and
+RE-1153's two landed, and not one of those ten is the counter-example the row is waiting for; all
+eighteen carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. Zero of the

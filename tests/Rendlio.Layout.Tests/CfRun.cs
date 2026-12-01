@@ -1,5 +1,7 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -29,7 +31,7 @@ namespace Rendlio.Layout.Tests;
 /// re-seals through <see cref="Resealed"/> rather than reading <see cref="Report"/>, which would
 /// show it the report as it stood before the sweep.</para>
 /// <para><b>And it holds nothing FS-01 §2.2's detect-only stage decides</b>, because
-/// <see cref="CfRun.Of(byte[], ResourceLimits, ICfTwinMerge?, DateOnly?)"/> does not run that stage:
+/// <see cref="CfRun.Of(byte[], ResourceLimits, ICfTwinMerge?, DateOnly?, string?)"/> does not run that stage:
 /// <c>DetectOnlyParts.Report</c> has one caller in the engine (<c>WorkbookLoading</c>) and this
 /// runner stops at the worksheet. A fixture that carries a detect-only part and means something by
 /// it reaches those rows through <see cref="DetectOnly"/>, which is the same call the engine makes,
@@ -207,13 +209,24 @@ internal static class CfRun
     /// what §5.7 gives a <c>--deterministic</c> run — the mode this runner's envelope already
     /// declares. Only the <c>timePeriod</c> fixture cares, and it states its own.
     /// </param>
+    /// <param name="sheetName">
+    /// The sheet to evaluate, for a fixture that declares more than one. Omitted keeps the
+    /// one-sheet rule below, which is a guard rather than a default: a fixture that grew a second
+    /// sheet by accident fails here instead of being evaluated on whichever one came first.
+    /// </param>
     /// <returns>The outcome.</returns>
     internal static CfRunResult Of(
         string fixture,
         ICfTwinMerge? twinMerge = null,
         string file = "input.xlsx",
-        DateOnly? referenceDate = null) =>
-        Of(File.ReadAllBytes(LayoutRepoPaths.FixtureFile(fixture, file)), Limits, twinMerge, referenceDate);
+        DateOnly? referenceDate = null,
+        string? sheetName = null) =>
+        Of(
+            File.ReadAllBytes(LayoutRepoPaths.FixtureFile(fixture, file)),
+            Limits,
+            twinMerge,
+            referenceDate,
+            sheetName);
 
     /// <summary>
     /// Parses a workbook this assembly holds in memory and builds its evaluator — the entry point
@@ -227,6 +240,7 @@ internal static class CfRun
     /// </param>
     /// <param name="twinMerge">FS-04 §1's pre-pass; <see cref="CfTwinMerge"/> when omitted.</param>
     /// <param name="referenceDate">FS-04 §5.7's <b>R</b>; see the overload above.</param>
+    /// <param name="sheetName">The sheet to evaluate; see the overload above.</param>
     /// <returns>The outcome.</returns>
     /// <remarks>
     /// The same stages in the same order as the committed-fixture path, off a
@@ -240,7 +254,8 @@ internal static class CfRun
         byte[] container,
         ResourceLimits limits,
         ICfTwinMerge? twinMerge = null,
-        DateOnly? referenceDate = null)
+        DateOnly? referenceDate = null,
+        string? sheetName = null)
     {
         ArgumentNullException.ThrowIfNull(container);
         ArgumentNullException.ThrowIfNull(limits);
@@ -259,11 +274,44 @@ internal static class CfRun
         var strings = new RichTextReader(builder, theme, IndexedPalette.Default);
         IReadOnlyList<RichText> table = SharedStringReader.Read(package, graph, governor, builder, strings);
 
-        OpcPart part = graph.OfRole(PartRole.Worksheet)
-            .Select(static entry => entry.Part)
-            .OfType<OpcPart>()
-            .ToList()
-            .ShouldHaveSingleItem();
+        // A caller that named no sheet gets the one-sheet rule as a guard: a fixture that grew a
+        // second sheet by accident fails here rather than being evaluated on whichever part came
+        // first. A caller that DID name one is a fixture whose second sheet is the point —
+        // CF/defined-name-today's sheet-scoped `today` cannot exist without a second sheet to scope
+        // it to.
+        //
+        // Named, and never positional. LayoutFixtureRun and Rendlio.Ooxml.Tests' WorksheetRun each
+        // pair the n-th sheet with the n-th worksheet relationship, noting that the two orders
+        // "agree by construction" for the fixtures they walk — true of every generator-written
+        // package in this tree and false of a workbook desktop Excel saved. Measured on
+        // CF/defined-name-today: its `sheets` element states Sheet1=rId1 then Sheet2=rId2, and
+        // Excel's own `xl/_rels/workbook.xml.rels` lists rId2 BEFORE rId1 — so the positional
+        // pairing evaluates each sheet's rules against the other sheet's cells, silently, with the
+        // sheet name in the report still reading right. The r:id is followed here instead.
+        Sheet declared;
+        OpcPart part;
+        if (sheetName is null)
+        {
+            part = graph.OfRole(PartRole.Worksheet)
+                .Select(static entry => entry.Part)
+                .OfType<OpcPart>()
+                .ToList()
+                .ShouldHaveSingleItem();
+            declared = workbook.Sheets.ToList().ShouldHaveSingleItem();
+        }
+        else
+        {
+            declared = workbook.Sheets.Single(candidate =>
+                string.Equals(candidate.Name, sheetName, StringComparison.Ordinal));
+
+            string relationship = WorksheetRelationshipId(container, sheetName);
+            part = graph.OfRole(PartRole.Worksheet)
+                .Where(entry => string.Equals(entry.RelationshipId, relationship, StringComparison.Ordinal))
+                .Select(static entry => entry.Part)
+                .OfType<OpcPart>()
+                .ToList()
+                .ShouldHaveSingleItem();
+        }
 
         Sheet sheet = WorksheetReader.Read(
             package,
@@ -271,7 +319,7 @@ internal static class CfRun
             governor,
             builder,
             UsedRangeBudget.For(limits),
-            workbook.Sheets.ToList().ShouldHaveSingleItem(),
+            declared,
             part,
             theme,
             palette: null,
@@ -288,6 +336,38 @@ internal static class CfRun
 
         var evaluator = CfEvaluator.Create(sheet, styles, builder, context, limits, twinMerge);
         return new CfRunResult(sheet, styles, graph, evaluator, builder.Build(Envelope(container)), builder);
+    }
+
+    /// <summary>The relationship id <c>xl/workbook.xml</c> binds one sheet name to.</summary>
+    /// <param name="container">The <c>.xlsx</c> bytes.</param>
+    /// <param name="sheetName">The sheet as <c>workbook.xml</c> spells it.</param>
+    /// <returns>The <c>r:id</c> of that sheet's worksheet relationship.</returns>
+    /// <remarks>
+    /// Read straight out of the container rather than off <see cref="WorkbookModel"/>, because
+    /// FS-01 §4.1's <see cref="Sheet"/> has no member for the <c>r:id</c> — the engine never needs
+    /// one, and a test that has to name a sheet does. Only the id is read here; the part it names
+    /// is still located by <b>role</b> through the graph, as FS-01 §2 requires, so nothing in this
+    /// helper depends on a conventional part name.
+    /// </remarks>
+    private static string WorksheetRelationshipId(byte[] container, string sheetName)
+    {
+        using var bytes = new MemoryStream(container, writable: false);
+        using var archive = new ZipArchive(bytes, ZipArchiveMode.Read);
+
+        ZipArchiveEntry entry = archive.GetEntry("xl/workbook.xml")
+            ?? throw new InvalidOperationException("the fixture carries no xl/workbook.xml");
+
+        using Stream content = entry.Open();
+        XNamespace relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+        return XElement.Load(content)
+            .Descendants()
+            .Where(element => element.Name.LocalName == "sheet"
+                && string.Equals((string?)element.Attribute("name"), sheetName, StringComparison.Ordinal))
+            .Select(element => (string?)element.Attribute(relationships + "id"))
+            .OfType<string>()
+            .ToList()
+            .ShouldHaveSingleItem();
     }
 
     /// <summary>

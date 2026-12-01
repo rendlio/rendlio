@@ -283,11 +283,25 @@ the generator" assertion in a multi-targeting test project becomes *unsatisfiabl
 merely failing.
 
 `tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests` holds every committed workbook to
-this, and names the exceptions: the eight Excel-authored workbooks of the FS-06 OPEN-2 sweep, the
-eleven older packages no generator writes, and two entries whose compressed stream is the subject of
-their fixture (`SEC/ratio-bomb`'s shared-string table and `SEC/undecodable-deflate`'s worksheet).
-Storing costs file size — the committed workbooks total 2.8 MB rather than 0.6 MB — and buys a hash
-that means something.
+this, and names the exceptions: the eighteen workbooks **desktop Excel wrote** — the FS-06 OPEN-2
+sweep's eight, FS-03 OPEN-1's eight under `LAY/mdw-probes/`, and FS-04 §5.11's `CF/expression-gantt`
+and `CF/defined-name-today` — the eleven older
+packages no generator writes, and two entries whose compressed stream is the subject of their fixture
+(`SEC/ratio-bomb`'s shared-string table and `SEC/undecodable-deflate`'s worksheet). Storing costs
+file size — the committed workbooks total 2.8 MB rather than 0.6 MB — and buys a hash that means
+something.
+
+**An Excel save is not an exception to the rule; it is outside the defect the rule prevents.** The
+rule exists because a *generator* that deflates makes its fixture's bytes a function of the .NET
+runtime it ran on. Nothing in this repository re-packs a workbook Excel wrote, so there is no
+regeneration to disagree with. What such a workbook buys in exchange for the deflate is the only
+thing it can: its own cached values. `CF/expression-gantt`'s helper block holds Excel's computed
+`TRUE`/`FALSE` for every (rule, cell) pair its conditional-formatting rules cover, and that block is
+the fixture's whole expectation — see its README under "Ground truth". A generated package cannot
+carry one without this repository computing the values, which is the guess the whole mechanism exists
+to forbid. The price is that re-authoring is **not idempotent**: an Excel save embeds the build, the
+timestamp and the authoring identity, so the bytes move even when the workbook does not, and
+`XLV032` is the correct answer to that rather than a nuisance.
 
 ### Landing a new workbook fixture
 
