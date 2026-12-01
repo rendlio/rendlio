@@ -166,6 +166,15 @@ the cap and reports its own census as partial. Both casts that posture turns on 
 48-byte EMF whose `EMR_COMMENT` declares `DataSize 0xFFFFFFF0`, and a workbook whose central
 directory declares `0xFFFFFF00` bytes for a ten-byte part. RE-1227's record has the readings.
 
+**And those probes are a test rather than the memory of one.**
+`tests/Rendlio.Harness/MetafileCensusTests` writes both malformed parts — beside a well-formed EMF
+carrying an EMF+ stream, a placeable WMF, and a record type above `Int32.MaxValue` — walks the tree
+with this script, and holds it to what was written. Against the instrument as first committed every
+row of that class reds, and it reds on the thing that matters: exit 1, no census written, the whole
+population lost to one part. The same file is where the three vocabulary sizes tabled above stop
+being numbers nobody reads — they are held against the live tables, against this README, and against
+FS-01 §2.1's sentence, which states them a third time.
+
 It is a **measurement, not a gate**: it exits 0 whatever it finds, and it exits 0 saying so when
 `-Root` does not exist, because FS-13 §1.1 keeps `corpus/` out of git and an absent mirror is a fact
 about the checkout rather than a finding about the population. The reading RE-1227 took, and the
