@@ -93,7 +93,7 @@ public sealed class DefinedNameTodayFixtureTests
         // being guarded, and would make four remarks false at once: `CfRun`'s, `LayoutFixtureRun`'s,
         // this class's, and the fixture README's Provenance paragraph. So the disagreement is
         // asserted rather than described — here for this workbook's two orders, and in
-        // `FixtureWorksheetOrderTests` for the claim that no other workbook in the tree shares them.
+        // `FixtureWorksheetOrderTests` for the claim that no other committed fixture shares them.
         (string Sheet, string Id)[] declared = DeclaredSheets();
         string[] worksheets = WorksheetRelationshipsInPartOrder();
 

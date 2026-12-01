@@ -87,7 +87,7 @@ in the report still reading right. `tests/Rendlio.Layout.Tests/CfRun.cs` follows
 and this fixture is why. `LayoutFixtureRun`, the runner that does walk this workbook positionally,
 names it in its own remarks as the exception, and
 `FixtureWorksheetOrderTests.Only_the_declared_workbook_states_its_worksheets_out_of_relationship_order`
-holds that it is still the only workbook in the tree whose two orders differ — so a re-authoring
+holds that it is still the only committed fixture whose two orders differ — so a re-authoring
 that happened to write the relationships in sheet order reds a test rather than quietly making this
 paragraph false.
 
