@@ -47,7 +47,8 @@ A cell whose content fits, or spills into empty neighbours, is **not** clipped a
 behind. A sheet can therefore paint a full page of text and offer no band at all — the table prints
 `Bands 0` rather than pretending the column is absent. That is the shape `-LimitPt` cannot answer,
 and it is not hypothetical: the About sheet this tool was built to measure reads `Bands 0` on both
-its pages, because its text spills into an empty column B. Reading 1 is what answers that sheet.
+its pages, because its text spills into an empty column B. Reading 1 is what answers that sheet,
+and `-LimitPt` says so per sheet rather than passing on somebody else's clipped cell — see below.
 
 ## The control — run this first, it needs nothing but a build
 
@@ -84,9 +85,33 @@ counts, then converts each sheet on its own for the geometry; `Pages` is the dis
 per-sheet field, or the scoped run's `pages.count` where the field is absent, and a disagreement
 between the two is printed rather than resolved. `-FailOnOverflow` exits 1 when any page's ink
 passes its body edge. `-LimitPt` exits 1 when a stated band 1 is wider than the limit — **and also
-when no page states a band at all**, because then it has compared nothing; the run says so instead
-of printing a pass. With neither flag it only reports. `-KeepArtifacts` (or `-OutDir`) leaves the per-sheet PDF, IR
-and report behind — by default they go to a process-stamped directory under `TEMP` and are deleted.
+when a sheet states no band on any of its pages**, because on that sheet it has compared nothing.
+That second verdict is taken per **sheet**, not per run: a clipped cell on some other sheet is not
+an answer about this one, so a whole-workbook run fails on a `Bands 0` sheet exactly as a run
+scoped to that sheet does, and names it. With neither flag it only reports. `-KeepArtifacts` (or
+`-OutDir`) leaves the per-sheet PDF, IR and report behind — by default they go to a process-stamped
+directory under `TEMP` and are deleted.
+
+Taken 2026-11-28 on the workbook whose `About` sheet is described above. Its other printed sheet,
+`Project schedule`, does state a band — 54.67 pt, inside the limit — and under the older, per-run
+rule that one band made the whole run exit 0 with `About` unmeasured:
+
+```
+column-fit.ps1 -Workbook <workbook> -LimitPt 540 -UseSystemFonts
+
+Sheet            Pages Page BodyRightPt InkRightPt OverflowPt Bands Band1WidthPt
+Project schedule     1    1      766.80     760.73                1        54.67
+About                2    1      576.00     555.37                0
+About                2    2      576.00     552.34                0
+
+About: every page reads Bands 0 — no page states a first column width, so -LimitPt 540 measured nothing on this sheet.
+1 of 2 sheet(s) in this run state no first column width anywhere and were not measured against the limit. -FailOnOverflow is the reading a sheet whose text spills instead of being clipped does answer.
+1 of 3 page(s) state a first column, and every one is within 540 pt.        # exit 1
+```
+
+The last line is still printed, because it is a reading that was taken; the exit code is the
+verdict, and it belongs to the sheet that was not read. `-FailOnOverflow` on the same workbook
+exits 0.
 
 ## Four things it cannot see, which the output does not hide
 

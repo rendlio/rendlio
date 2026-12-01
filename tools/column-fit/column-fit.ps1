@@ -44,9 +44,11 @@
 
     The script decides nothing on its own: `-LimitPt` exits 1 when a band 1 is wider than the
     limit, `-FailOnOverflow` exits 1 when any page's ink passes its body edge, and with neither it
-    only reports. `-LimitPt` exits 1 in one more case: when NO page states a band at all. A sheet
-    whose cells are never clipped gives it nothing to compare, and a gate that reports success
-    over an empty input set says "pass" about a measurement nobody took. Reading 1 —
+    only reports. `-LimitPt` exits 1 in one more case, and it is judged PER SHEET: when a sheet
+    states no band on any of its pages. A sheet whose cells are never clipped gives it nothing to
+    compare, and a gate that reports success over an empty input set says "pass" about a
+    measurement nobody took — so a whole-workbook run fails on such a sheet exactly as a run
+    scoped to it does, rather than passing on some other sheet's clipped cell. Reading 1 —
     `-FailOnOverflow` — is the reading such a sheet does answer.
 
     `-SelfTest` is the control, and it needs no argument and no corpus: `LAY/col-width-mdw` is the
@@ -316,16 +318,31 @@ try {
 
     if ($LimitPt -gt 0) {
         # A page whose cells are never clipped states no column width (reading 2), so it is not a
-        # page that passed — it is a page this flag did not measure. With none of them measured
-        # there is nothing to be within the limit, and saying so is the only honest exit.
+        # page that passed — it is a page this flag did not measure. The verdict is taken per
+        # SHEET, because that is the unit the question is asked in: a sheet no page of which
+        # states a band was not measured at all, and a run that exits 0 while one of its sheets
+        # contributed nothing would be reporting success over an empty input set for that sheet.
+        # So an unmeasured sheet fails a whole-workbook run exactly as it fails a run scoped to
+        # it — one clipped cell somewhere else in the workbook is not an answer about this sheet.
         $stated = @($rows | Where-Object { $null -ne $_.Band1WidthPt })
-        $silent = $rows.Count - $stated.Count
+        $allSheets = @($rows | ForEach-Object { $_.Sheet } | Select-Object -Unique)
+        $measuredSheets = @($stated | ForEach-Object { $_.Sheet } | Select-Object -Unique)
+        $unmeasured = @($allSheets | Where-Object { $measuredSheets -notcontains $_ })
+        $silentOnMeasured = @($rows | Where-Object {
+                $null -eq $_.Band1WidthPt -and $measuredSheets -contains $_.Sheet }).Count
 
-        if ($stated.Count -eq 0) {
-            Write-Host ("No page states a first column width — every page reads Bands 0, so -LimitPt {0} compared nothing. Use -FailOnOverflow for a sheet whose text spills instead of being clipped." -f $LimitPt)
+        foreach ($unmeasuredSheet in $unmeasured) {
+            Write-Host ("{0}: every page reads Bands 0 — no page states a first column width, so -LimitPt {1} measured nothing on this sheet." -f
+                $unmeasuredSheet, $LimitPt)
+        }
+
+        if ($unmeasured.Count -gt 0) {
+            Write-Host ("{0} of {1} sheet(s) in this run state no first column width anywhere and were not measured against the limit. -FailOnOverflow is the reading a sheet whose text spills instead of being clipped does answer." -f
+                $unmeasured.Count, $allSheets.Count)
             $failed = $true
         }
-        else {
+
+        if ($stated.Count -gt 0) {
             $wide = @($stated | Where-Object { $_.Band1WidthPt -gt $LimitPt })
             if ($wide.Count -gt 0) {
                 Write-Host ("{0} of the {1} page(s) that state a first column state one wider than {2} pt." -f
@@ -337,8 +354,9 @@ try {
                     $stated.Count, $rows.Count, $LimitPt)
             }
 
-            if ($silent -gt 0) {
-                Write-Host ("{0} page(s) state no first column width and were not measured against the limit." -f $silent)
+            if ($silentOnMeasured -gt 0) {
+                Write-Host ("{0} further page(s), on sheet(s) that state one elsewhere, read Bands 0 and were not measured." -f
+                    $silentOnMeasured)
             }
         }
     }
