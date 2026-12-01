@@ -49,7 +49,14 @@ internal static class AzuriteStorage
     /// <summary>Azurite's own well-known development connection token. Not a secret, and not a key.</summary>
     internal const string DevelopmentConnection = "UseDevelopmentStorage=true";
 
-    /// <summary>The variable GitHub Actions sets, and the repo already keys locked restore on.</summary>
+    /// <summary>
+    /// The variable the GitHub Actions runtime sets, which is all this suite asks of it: "a runner
+    /// is running us", so a missing emulator is a failure and not a skip. It is <em>not</em> the
+    /// locked-restore switch — that is <c>RENDLIO_LOCKED_RESTORE</c>, which the workflows declare
+    /// and <c>Directory.Build.props</c> conditions on. Locked mode stopped keying on this one
+    /// precisely because the runtime sets it inside Dependabot's updater container too, where a
+    /// bump's restore has to be free to regenerate the lock files it just invalidated (RE-1288).
+    /// </summary>
     internal const string CiVariable = "GITHUB_ACTIONS";
 
     /// <summary>What a skipped storage test says, including the command that unskips it.</summary>
