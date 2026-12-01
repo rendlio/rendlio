@@ -429,6 +429,215 @@ public sealed class ExpressionRefusedFixtureTests
         Depth(manyArguments).ShouldBeLessThanOrEqualTo(depth);
     }
 
+    [Theory]
+    [MemberData(nameof(Workbooks))]
+    public void The_same_bytes_produce_the_same_report_twice(string file)
+    {
+        // FS-00 §3 R4, and it is not a formality in this class: the two rows that read W2502's
+        // locations and `F-CF-expression`'s sort both sides through `Ordered` before comparing —
+        // deliberately, so the report's own sequence is not what decides their answer. That leaves
+        // the sequence itself pinned by nothing here, over a file that raises one code thirteen
+        // times and then adds the detect-only stage's rows beside them. This is the row that pins
+        // it: same bytes, same report, including the order the two stages wrote it in.
+        CompatibilityReportSerializer.ToJson(Run(file).DetectOnly())
+            .ShouldBe(CompatibilityReportSerializer.ToJson(Run(file).DetectOnly()), file);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void The_second_workbook_reads_the_same_under_any_current_culture(string culture)
+    {
+        // FS-00 §3 R4 against the host rather than against the clock, over the one workbook the
+        // tree-wide sweep cannot reach. `CfEvaluatorTests.Evaluating_under_any_current_culture_changes_nothing`
+        // walks `CfFixtureNames.All`, which this fixture joined — but it takes `CfRun.Of(fixture)`,
+        // and that is each fixture's `input.xlsx`. The four causes desktop Excel will not load sit
+        // in the *second* workbook, so every claim this class makes about them is otherwise
+        // asserted under one culture only.
+        //
+        // These two cultures are the ones with somewhere to land here: tr-TR parts `i` from `I`,
+        // which a case-sensitive read of `Table1[@Col]`'s name or of the `tables` part's inline
+        // header would show, and both read a decimal comma, which is what the 256-operand `CHOOSE`
+        // row and the 8,193-character one are made of. The comparison is against the invariant run
+        // rather than against a written-out expectation, so this states one thing — the culture
+        // changes nothing — and never a second copy of what the rows above assert.
+        //
+        // The baseline is taken under the invariant culture explicitly rather than under whatever
+        // the host happens to be set to, so the two sides are a known pair on every box.
+        string invariant = InCulture(
+            CultureInfo.InvariantCulture,
+            static () => Describe(CfFixtureNames.ExpressionRefusedExcelRefusedFile));
+
+        string foreign = InCulture(new CultureInfo(culture), () =>
+        {
+            // The control, in the same block, and the reason the neighbouring culture suites in
+            // this assembly carry one: the repo-wide `InvariantGlobalization` is `true`
+            // (`Directory.Build.props`), and under it a named culture carries invariant data — so
+            // the comparison below would be two identical runs and would pass forever. This project
+            // opts out in its own csproj, and this line is what says so where the assertion is
+            // rather than in a props file the reader never opens.
+            1.5.ToString(CultureInfo.CurrentCulture).ShouldBe("1,5", culture);
+
+            return Describe(CfFixtureNames.ExpressionRefusedExcelRefusedFile);
+        });
+
+        foreign.ShouldBe(invariant, culture);
+    }
+
+    [Fact]
+    public void The_causes_this_class_asserts_are_the_ones_the_README_tables()
+    {
+        // `Causes` above is a second copy of the fixture's cause table — the generator's own list
+        // is `internal` to another assembly, so this class restates it and the committed bytes are
+        // what hold the two together. The README is a *third* copy, and it is the one a reader
+        // meets first: it is where "twelve causes, one per row" is stated in words, and nothing
+        // was holding it to either of the other two. A cause dropped from the generator and from
+        // this table together would leave the README describing a fixture that no longer exists,
+        // and every assertion in this class would still pass.
+        //
+        // Read as a table rather than searched for as text: the row number is the `@priority` and
+        // the formula is the cause, so both are compared. Rows 13 and 14 state their numbers in
+        // bold and are deliberately not matched — they are not causes, and the two rows that
+        // assert them are `Every_cause_sits_on_its_own_row_in_exactly_one_of_the_two_workbooks`'
+        // closing lines.
+        Dictionary<int, string> tabled = [];
+        foreach (string line in File.ReadAllLines(Path.Combine(
+            LayoutRepoPaths.Fixture(CfFixtureNames.ExpressionRefused), "README.md")))
+        {
+            // No `matchTimeout`, for the reason `Fs11StructuralLimits` gives: wall-clock over this
+            // repo's own committed markdown can only fire for the wrong reason.
+            Match match = Regex.Match(line, @"^\|\s*(\d+)\s*\|([^|]*)\|([^|]*)\|\s*$", RegexOptions.None);
+            if (match.Success)
+            {
+                tabled.Add(
+                    int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture),
+                    match.Groups[3].Value.Trim());
+            }
+        }
+
+        tabled.Keys.OrderBy(static row => row).ShouldBe(Causes.Select(static cause => cause.Row));
+
+        foreach (Cause cause in Causes)
+        {
+            // The nine causes that are a formula are held to it character for character. The three
+            // §3.2 structural ones are thousands of characters of repetition and the README states
+            // what they are made of instead, which `Each_structural_cause_is_one_past_the_FS_11_limit_it_names`
+            // measures off the bytes — so here they owe a row and not a quotation.
+            if (cause.Formula is string formula)
+            {
+                tabled[cause.Row].ShouldBe("`" + formula + "`", cause.Key);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Workbooks))]
+    public void The_README_splits_the_causes_between_the_files_the_way_the_bytes_do(string file)
+    {
+        // The README states the split twice — once as prose about which shapes desktop Excel
+        // declines, and once as a table naming the causes each file carries — and the second is the
+        // one a reader counts off. Nothing held it to anything: a cause that moved file keeps its
+        // row and its priority (that is the fixture's own rule), so
+        // `Every_cause_sits_on_its_own_row_in_exactly_one_of_the_two_workbooks` re-reads both
+        // workbooks and passes either way, and `The_causes_this_class_asserts_are_the_ones_the_README_tables`
+        // reads the *first* table, which says nothing about files.
+        //
+        // It is worth its own row because the split is not presentation. `The_refusals_alone_take_the_run_to_exit_2`
+        // rests on the `tables` part being in the other workbook, and the README's §"Ground truth"
+        // paragraph explains the choice by pointing at this table — so a stale row here is a
+        // reader's only account of why `input.xlsx` has a single cause for its exit code.
+        string row = File.ReadAllLines(Path.Combine(
+                LayoutRepoPaths.Fixture(CfFixtureNames.ExpressionRefused), "README.md"))
+            .Where(line => line.StartsWith("| `" + file + "`", StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        // Bounded at the first `·`, because the cell goes on to say "rows 13 and 14" and those two
+        // numbers are not causes — the same two the first table deliberately writes in bold.
+        Match causes = Regex.Match(row, @"causes ([0-9, ]+)", RegexOptions.None);
+
+        causes.Success.ShouldBeTrue(file);
+
+        causes.Groups[1].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(static number => int.Parse(number, CultureInfo.InvariantCulture))
+            .ShouldBe(Expected(file).Select(static cause => cause.Row), file);
+    }
+
+    [Fact]
+    public void The_README_names_both_phases_that_move_these_expectations()
+    {
+        // Every guard above asserts today's behaviour and names the phase that reddens it; a reader
+        // who starts at the fixture rather than at the test has to find the same two phases there.
+        // `CF/expression-budget` carries this row already — the amendment that split this
+        // programme's expectations in two asks for 3d and 3f by name in *both* READMEs, and one
+        // file holding them is half of that. This is what stops either README describing a
+        // milestone the suite has already left.
+        string readme = File.ReadAllText(Path.Combine(
+            LayoutRepoPaths.Fixture(CfFixtureNames.ExpressionRefused), "README.md"));
+
+        readme.ShouldContain("phase 3d", Case.Sensitive);
+        readme.ShouldContain("phase 3f", Case.Sensitive);
+        readme.ShouldContain(CfWarnings.ExpressionNeedsRecalc, Case.Sensitive);
+        readme.ShouldContain(Features.F_CF_Expression, Case.Sensitive);
+    }
+
+    /// <summary>
+    /// Everything one workbook decides, as text — the rules it states, what each row of it ends up
+    /// claiming, and the report both stages wrote.
+    /// </summary>
+    /// <param name="file">The workbook.</param>
+    /// <returns>The description, formatted invariantly so only the run's own strings can move it.</returns>
+    private static string Describe(string file)
+    {
+        CfRunResult run = Run(file);
+        List<string> lines =
+        [
+            .. run.Rules.Select(static rule => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{rule.Priority}|{rule.Type}|{rule.DxfId}|{Operands(rule)}")),
+            .. Causes.Select(cause => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Address(cause.Row)}:{Claimed(run, Address(cause.Row))}")),
+            CompatibilityReportSerializer.ToJson(run.DetectOnly()),
+        ];
+
+        return string.Join("\n", lines);
+
+        static string Operands(CfRule rule) =>
+            string.Join("~", rule.Operands.Select(static operand => operand.Str));
+
+        static string Claimed(CfRunResult run, string address) => string.Join(
+            ",",
+            run.MatchedPriorities(address)
+                .Select(static priority => priority.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Runs <paramref name="body"/> under one ambient culture, then restores the host's.</summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="culture">The culture to run under.</param>
+    /// <param name="body">The work.</param>
+    /// <returns>What the body produced.</returns>
+    /// <remarks>
+    /// The same shape as <c>AlignmentCultureInvarianceTests.InCulture</c> and
+    /// <c>CfCompositionCultureInvarianceTests.InCulture</c>, restated rather than shared for the
+    /// reason those two are not shared with each other: a helper every culture suite in the
+    /// assembly reached for would make the ambient culture one class's property.
+    /// </remarks>
+    private static T InCulture<T>(CultureInfo culture, Func<T> body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     /// <summary>The causes one of the two workbooks states, in priority order.</summary>
     private static IReadOnlyList<Cause> Expected(string file) =>
         string.Equals(file, "input.xlsx", StringComparison.Ordinal)
