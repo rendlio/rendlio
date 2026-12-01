@@ -8,10 +8,11 @@ namespace Rendlio.Layout.Tests;
 /// workbook part states their relationships — except the one this class names.
 /// </summary>
 /// <remarks>
-/// <para><b>What rests on it.</b> Three helpers pair the n-th worksheet-kind sheet with the n-th
-/// worksheet relationship, all for the same reason — FS-01 §4.1's <c>Sheet</c> has no member for the
-/// <c>r:id</c> that binds them: <c>LayoutFixtureRun.Parse</c> here, <c>Rendlio.Ooxml.Tests</c>'
-/// <c>WorksheetRun</c>, and <c>Rendlio.Harness.Cli.Tests</c>' <c>LayoutProbeGeometryTests.Read</c>.
+/// <para><b>What rests on it.</b> Three helpers read a committed fixture by pairing the n-th
+/// worksheet-kind sheet with the n-th worksheet relationship, all for the same reason — FS-01 §4.1's
+/// <c>Sheet</c> has no member for the <c>r:id</c> that binds them: <c>LayoutFixtureRun.Parse</c>
+/// here, <c>Rendlio.Ooxml.Tests</c>' <c>WorksheetRun</c>, and <c>Rendlio.Harness.Cli.Tests</c>'
+/// <c>LayoutProbeGeometryTests.Read</c>.
 /// The shortcut is sound only while the two orders agree, which is a property of the bytes in this
 /// tree rather than of the format — OPC fixes no relationship order — and it is false of
 /// <c>CF/defined-name-today</c>, which desktop Excel saved with <c>rId2</c> before <c>rId1</c>.</para>
@@ -20,7 +21,13 @@ namespace Rendlio.Layout.Tests;
 /// test- or tool-side. The one outside <c>tests/</c>, <c>tools/zoo-sweep</c>'s
 /// <c>GuardedParseBattery</c>, reads corpus files this census does not walk and is honest about the
 /// shortcut on its own terms: it measures that every worksheet part reached the reader, not which
-/// sheet received which, so a swapped order costs it nothing.</para>
+/// sheet received which, so a swapped order costs it nothing. Nor is a helper that pairs
+/// positionally over a package the test itself built: <c>Rendlio.Ooxml.Tests</c>'
+/// <c>WorksheetReaderContractTests</c> takes <c>Sheets[0]</c> with the first worksheet part, but
+/// over <c>TestPackage.WithWorksheetBody</c>'s synthetic one-worksheet bytes, so no committed
+/// workbook reaches it. That is why the enumeration above is scoped to the helpers that read this
+/// tree rather than to every positional pairing in it — the wider claim would owe a name to every
+/// synthetic package a test builds, and none of them is what this census walks.</para>
 /// <para><b>Why the exception is a list and not a sentence.</b> A positional pairing over a workbook
 /// whose orders disagree throws nothing: it hands each sheet the other's part, and the sheet names
 /// in the model still read right, so every assertion that does not turn on which cells a sheet holds
@@ -92,7 +99,7 @@ public sealed class FixtureWorksheetOrderTests
             Swapped,
             Case.Sensitive,
             "a committed workbook whose <sheets> order and worksheet relationships disagree is read "
-                + "wrong by every positional sheet-to-part pairing in the test tree — "
+                + "wrong by every helper that reads a committed fixture by pairing position — "
                 + "LayoutFixtureRun.Parse here, Rendlio.Ooxml.Tests' WorksheetRun and "
                 + "Rendlio.Harness.Cli.Tests' LayoutProbeGeometryTests.Read — and read wrong "
                 + "silently, because that pairing throws nothing and renames nothing. Either "
