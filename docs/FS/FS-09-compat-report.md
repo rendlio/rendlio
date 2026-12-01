@@ -54,7 +54,7 @@ Top-level shape (all fields required unless marked `?`):
     "expressionEvaluator": {               // optional — present only when FS-11 §2.7 asked the engine for something
       "name": "<engine name>",             // the wrapped engine, not the shim (FS-11 §4 EngineInfo.Name)
       "version": "<engine semver>",        // EngineInfo.Version — part of the build; null with name (4)
-      "prepared": 13,                      // rules the engine was asked to prepare
+      "prepared": 14,                      // rules the engine was asked to prepare (FS-11 §2.7 (f))
       "evaluated": 9,                      // rules evaluated at every cell they cover — not "painted" (5)
       "partial": 1,                        // rules the CF evaluation budget cut mid-sheet (5)
       "refused": 3,                        // rules FS-11 §2.7 refused — a closed list (5)
