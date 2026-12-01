@@ -9,9 +9,9 @@ namespace Rendlio.Recalc.Tests;
 /// "§5.2 grows an eighth entry point, <c>rendlio_recalc_v1_evaluate_formatting(wb, req, len,
 /// out)</c>, rather than this scope bending <c>evaluate</c> around a unit it does not have" —
 /// followed by "FS-11 §5.2's sketch is normative and this ADR does not edit it; adding the
-/// signature there is the shim child's first FS edit". So one document decides the entry point
-/// the formatting scope is reached through and another carries it, with nothing in the build
-/// joining the two.
+/// signature there was to be the shim child's first FS edit". So one document decides the entry
+/// point the formatting scope is reached through and another carries it, with nothing in the
+/// build joining the two.
 /// </para>
 /// <para>
 /// That join is load-bearing rather than tidy. The two documents landed in opposite orders on
@@ -107,8 +107,8 @@ public sealed partial class Fs11FormattingAbiContractTests
             sketched,
             $"{Adr019} closes OPEN-E with \"§5.2 grows an eighth entry point, `{decided}`\" and "
             + $"adds that \"FS-11 §5.2's sketch is normative and this ADR does not edit it; "
-            + $"adding the signature there is the shim child's first FS edit\". {Fs11} §5 now "
-            + $"serves the formatting scope ({FormattingScope}) and its sketch names "
+            + $"adding the signature there was to be the shim child's first FS edit\". {Fs11} §5 "
+            + $"now serves the formatting scope ({FormattingScope}) and its sketch names "
             + $"[{string.Join(", ", sketched)}] — not `{decided}`. Two normative documents "
             + "describe two C ABIs for one scope, and whoever builds phase 2 cannot tell which "
             + "is the requirement. Land one outcome in both documents in the same change "
