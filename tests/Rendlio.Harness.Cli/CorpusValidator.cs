@@ -50,26 +50,37 @@ internal static class CorpusValidator
         int Entries,
         int Accepted);
 
-    /// <summary>Validates one corpus tree.</summary>
-    /// <param name="corpusRoot">Absolute path of the corpus root — the directory holding the tiers.</param>
+    /// <summary>Validates one scan of one or both roots.</summary>
+    /// <param name="scan">
+    /// Every entry of the tree(s) under review. Taken rather than walked here, so a caller that has
+    /// already scanned validates the corpus it described and not a second reading of it.
+    /// </param>
     /// <param name="repoRoot">
-    /// Absolute repo root. Rule 4 resolves <c>permissionRef</c> against it and requires the result to
-    /// stay under it: FS-13 §1.5 scans written permissions into <c>legal/permissions/</c>, which is a
-    /// repo-root tree in the FS's vocabulary, and §1.3's example writes the reference in that form.
+    /// Absolute repo root. Rule 4 resolves a public <c>permissionRef</c> against it and requires the
+    /// result to stay under it: FS-13 §1.5 scans written permissions into <c>legal/permissions/</c>,
+    /// which is a repo-root tree in the FS's vocabulary, and §1.3's example writes the reference in
+    /// that form.
+    /// </param>
+    /// <param name="policy">
+    /// What FS-13 §1.6 permits this run. Rule 4's confidential arm resolves a
+    /// <c>kind: confidential</c> sidecar's <c>permissionRef</c> against the store's legal tree when
+    /// there is one, and asks only for presence when there is not — which is what §1.3 rule 4 has
+    /// always said, and all it could ask for while no confidential legal store existed.
     /// </param>
     /// <param name="registeredFeatureIds">Every id in <c>spec/features.yaml</c> (rule 3).</param>
     /// <returns>The verdict.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static Result Validate(
-        string corpusRoot,
+        CorpusScanner.Result scan,
         string repoRoot,
+        IsolationPolicy policy,
         IReadOnlySet<string> registeredFeatureIds)
     {
-        ArgumentNullException.ThrowIfNull(corpusRoot);
+        ArgumentNullException.ThrowIfNull(scan);
         ArgumentNullException.ThrowIfNull(repoRoot);
+        ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(registeredFeatureIds);
 
-        CorpusScanner.Result scan = CorpusScanner.Scan(corpusRoot);
         var diagnostics = new List<HarnessDiagnostic>();
 
         // The tree's own shape first, then each entry's contents. A file one level too high is a
@@ -93,7 +104,7 @@ internal static class CorpusValidator
         foreach (CorpusEntry entry in scan.Entries)
         {
             int before = diagnostics.Count;
-            ValidateEntry(entry, repoRoot, registeredFeatureIds, claimed, diagnostics);
+            ValidateEntry(entry, repoRoot, policy, registeredFeatureIds, claimed, diagnostics);
             if (diagnostics.Count == before)
             {
                 accepted++;
@@ -106,6 +117,7 @@ internal static class CorpusValidator
     private static void ValidateEntry(
         CorpusEntry entry,
         string repoRoot,
+        IsolationPolicy policy,
         IReadOnlySet<string> registeredFeatureIds,
         Dictionary<string, string> claimed,
         List<HarnessDiagnostic> diagnostics)
@@ -148,7 +160,7 @@ internal static class CorpusValidator
         RuleOneIdentity(entry, meta, claimed, diagnostics);
         RuleTwoWorkbookHash(entry, meta, diagnostics);
         RuleThreeFeatureTags(meta, registeredFeatureIds, diagnostics);
-        RulesFourAndFivePermission(entry, meta, repoRoot, diagnostics);
+        RulesFourAndFivePermission(entry, meta, repoRoot, policy, diagnostics);
     }
 
     /// <summary>Rule 1 — the id's shape, its tier, its directory, and its uniqueness.</summary>
@@ -298,11 +310,51 @@ internal static class CorpusValidator
         }
     }
 
+    /// <summary>
+    /// Rule 4's confidential arm, on the one machine that can evaluate it: the reference resolves
+    /// inside the store's own legal tree, or it names nothing.
+    /// </summary>
+    /// <param name="entry">The entry under review.</param>
+    /// <param name="permissionRef">The reference the sidecar declares.</param>
+    /// <param name="store">The registered store.</param>
+    /// <param name="diagnostics">Where a breach is recorded.</param>
+    /// <remarks>
+    /// Containment is asserted against <c>&lt;store&gt;/legal/</c> for exactly <c>OPEN-11</c>'s
+    /// reason on the public side: resolved by <see cref="Path.Combine(string, string)"/> alone a
+    /// rooted reference is satisfied by any file on the machine, and the evidence the confidential
+    /// legal store exists to hold would never have to be in it.
+    /// </remarks>
+    private static void RuleFourConfidentialEvidence(
+        CorpusEntry entry,
+        string permissionRef,
+        ConfidentialStore store,
+        List<HarnessDiagnostic> diagnostics)
+    {
+        if (!RepoLocator.TryResolveInside(store.Legal, permissionRef, out string? evidence))
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 4: source.permissionRef '" + permissionRef + "' does not resolve inside the"
+                    + " confidential legal store, so the evidence it names is not in the one place"
+                    + " FS-13 §1.3 rule 4 requires it to be"));
+            return;
+        }
+
+        if (!File.Exists(evidence))
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 4: source.permissionRef '" + permissionRef + "' names no document in the"
+                    + " confidential legal store"));
+        }
+    }
+
     /// <summary>Rules 4 and 5 — the permission evidence each <c>source.kind</c> requires.</summary>
     private static void RulesFourAndFivePermission(
         CorpusEntry entry,
         CorpusMeta meta,
         string repoRoot,
+        IsolationPolicy policy,
         List<HarnessDiagnostic> diagnostics)
     {
         switch (meta.Source.Kind)
@@ -344,15 +396,21 @@ internal static class CorpusValidator
 
             case SourceKind.Confidential:
                 // §1.3 rule 4 asks for a different check on this half: the document is "present in
-                // the confidential legal store", which §1.6 places in a separate container this
-                // process cannot see. So presence of the reference is all `validate` can assert, and
-                // asserting more would be a check that passes by pretending.
-                if (meta.Source.PermissionRef is null)
+                // the confidential legal store". Off the registered machine that store is not
+                // reachable, so presence of the reference is all `validate` can assert and asserting
+                // more would be a check that passes by pretending. ON the registered machine the
+                // store IS reachable — <store>/legal/ is the confidential legal store — so the
+                // reference is resolved there and the rule means what it says.
+                if (meta.Source.PermissionRef is not { } confidentialRef)
                 {
                     diagnostics.Add(Hrn.Sidecar(
                         entry.RelativePath,
                         "rule 4: source.kind is confidential, which requires source.permissionRef"
                             + " naming the document in the confidential legal store"));
+                }
+                else if (policy.Store is { } store)
+                {
+                    RuleFourConfidentialEvidence(entry, confidentialRef, store, diagnostics);
                 }
 
                 break;

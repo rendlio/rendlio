@@ -57,6 +57,31 @@ internal sealed record OraclePin(string? Build, string? Channel, string? ReviewR
 internal sealed record HarnessPaths(string Corpus, string Oracle, string Runs, string Fonts);
 
 /// <summary>
+/// The registered confidential runner — FS-13 §1.6, as amended 2026-11-28 (RE-1274), and the
+/// sign-off recorded in <c>docs/ops/confidential-store.md</c>.
+/// </summary>
+/// <param name="Machine">
+/// The machine that IS the confidential store, by name. Compared to this machine's own name, once,
+/// at dispatch; see <see cref="ConfidentialRunnerMode"/> for why that comparison is case-insensitive
+/// and why it is the only machine fact this tool reads.
+/// </param>
+/// <param name="Store">
+/// Absolute path of the store on that machine. It lives OUTSIDE every checkout on purpose: worktrees
+/// are created and removed under automation, so a confidential mirror inside one would be deleted
+/// with it, and §1.6's KILL clause needs one known location to delete from.
+/// </param>
+/// <remarks>
+/// <para><strong>Optional, and its absence is the whole of the old behaviour.</strong> A config with
+/// no <c>confidentialRunner</c> block has no registered machine, so every run it configures is a
+/// public one and the isolation guard is unconditional — which is what every run was before this
+/// block existed.</para>
+/// <para><strong>No secret lives here either.</strong> A machine name and a directory are not
+/// credentials: there is no container, no SAS token and no managed identity behind this store, which
+/// is precisely what <c>docs/ops/confidential-store.md</c> §3 records as still open.</para>
+/// </remarks>
+internal sealed record ConfidentialRunnerPin(string Machine, string Store);
+
+/// <summary>
 /// Which version of <c>docs/RUBRIC.md</c> a run is entitled to score against, and whether it has
 /// been signed yet.
 /// </summary>
@@ -96,6 +121,10 @@ internal sealed record RubricAttestation(string Version, DateOnly? SignedDate)
 /// report has to have flagged.
 /// </param>
 /// <param name="Rubric">The rubric version and its signature state.</param>
+/// <param name="ConfidentialRunner">
+/// The registered confidential store (FS-13 §1.6), or null when the file declares none — in which
+/// case every run this config drives is a public one.
+/// </param>
 internal sealed record HarnessConfig(
     int Version,
     OraclePin Oracle,
@@ -103,7 +132,8 @@ internal sealed record HarnessConfig(
     HarnessPaths Paths,
     DateOnly ReferenceDate,
     string Release,
-    RubricAttestation Rubric);
+    RubricAttestation Rubric,
+    ConfidentialRunnerPin? ConfidentialRunner = null);
 
 /// <summary>
 /// Reads <c>spec/harness-config.yaml</c>.
@@ -131,7 +161,16 @@ internal static class HarnessConfigReader
 
     /// <summary>The keys the file declares, in the order they are written.</summary>
     internal static readonly string[] TopLevelFields =
-        ["version", "oracle", "fontProfiles", "paths", "referenceDate", "release", "rubric"];
+    [
+        "version",
+        "oracle",
+        "fontProfiles",
+        "paths",
+        "referenceDate",
+        "release",
+        "rubric",
+        "confidentialRunner",
+    ];
 
     /// <summary>
     /// The milestone tokens that can name a release under test — <c>spec/features.yaml</c>'s
@@ -158,6 +197,9 @@ internal static class HarnessConfigReader
 
     /// <summary>The keys under <c>rubric:</c>.</summary>
     internal static readonly string[] RubricFields = ["version", "signedDate"];
+
+    /// <summary>The keys under <c>confidentialRunner:</c> — FS-13 §1.6.</summary>
+    internal static readonly string[] ConfidentialRunnerFields = ["machine", "store"];
 
     /// <summary>
     /// The candidate font profiles FS-13 §2.5 defines. A config naming anything else is a config
@@ -253,6 +295,7 @@ internal static class HarnessConfigReader
         DateOnly? referenceDate = ReadDate(root, "referenceDate", required: true, findings);
         string? release = ReadRelease(root, findings);
         RubricAttestation? rubric = ReadRubric(root, findings);
+        ConfidentialRunnerPin? confidentialRunner = ReadConfidentialRunner(root, findings);
 
         if (findings.Count > 0
             || version is null
@@ -274,7 +317,8 @@ internal static class HarnessConfigReader
                 paths,
                 referenceDate.Value,
                 release,
-                rubric),
+                rubric,
+                confidentialRunner),
             []);
     }
 
@@ -521,6 +565,77 @@ internal static class HarnessConfigReader
         DateOnly? signedDate = ReadDate(mapping, "signedDate", required: false, findings);
 
         return version is null ? null : new RubricAttestation(version, signedDate);
+    }
+
+    /// <summary>Reads the optional <c>confidentialRunner</c> block — FS-13 §1.6.</summary>
+    /// <param name="root">The file's root mapping.</param>
+    /// <param name="findings">Where a problem is recorded.</param>
+    /// <returns>The pin, or null when the block is absent or in error.</returns>
+    /// <remarks>
+    /// <para><strong>Optional, unlike every other block here.</strong> Absent means "no machine is
+    /// the confidential store", which is a statement a repository is entitled to make and was the
+    /// only one it could make before RE-1274. Present-but-broken is not the same thing and is a
+    /// finding: a half-written pin would put the store nowhere while reading as though it were
+    /// somewhere.</para>
+    /// <para><strong><c>store</c> is checked for SHAPE here and for existence nowhere near here.</strong>
+    /// This reader runs on Linux CI over a committed file that pins a Windows path, so
+    /// <c>Directory.Exists</c> is guaranteed false there and would refuse the config on one platform
+    /// only. Even <em>rootedness</em> cannot be asked of <see cref="Path.IsPathRooted(string)"/>,
+    /// which answers <see langword="false"/> for <c>C:/rendlio-store</c> on Linux — so it is decided
+    /// from the characters by <see cref="RepoLocator.LooksRooted"/>, the same reader
+    /// <c>OPEN-11</c>'s containment rule uses and for the same stated reason
+    /// (<c>docs/DEVELOPMENT.md</c> §6 checklist row 2). Whether the directory is <em>there</em> is
+    /// asked once, on the machine the pin names, by <see cref="ConfidentialRunnerMode.Resolve"/>.</para>
+    /// </remarks>
+    private static ConfidentialRunnerPin? ReadConfidentialRunner(
+        YamlMappingNode root,
+        List<string> findings)
+    {
+        if (!TryChild(root, "confidentialRunner", out YamlNode? node))
+        {
+            return null;
+        }
+
+        if (node is not YamlMappingNode mapping)
+        {
+            findings.Add(Finding("has a 'confidentialRunner' that is not a mapping"));
+            return null;
+        }
+
+        Undeclared(mapping, ConfidentialRunnerFields, "confidentialRunner.", findings);
+
+        string? machine = Scalar(mapping, "machine");
+        string? store = Scalar(mapping, "store");
+
+        if (machine is null)
+        {
+            findings.Add(Finding(
+                "declares a 'confidentialRunner' with no 'machine'. FS-13 §1.6's store is a"
+                    + " registered machine, and a block that names none registers nothing."));
+        }
+
+        bool rooted = store is not null && RepoLocator.LooksRooted(store);
+
+        if (store is null)
+        {
+            findings.Add(Finding(
+                "declares a 'confidentialRunner' with no 'store'. The store root is the one pin"
+                    + " every confidential tree hangs off (FS-13 §1.2)."));
+        }
+        else if (!rooted)
+        {
+            // Rooted and not repo-relative, which is the opposite of `paths.*` above — and the
+            // difference is the point. A store inside a checkout is removed with the checkout, and
+            // §1.6's KILL clause would then have nothing to delete from.
+            findings.Add(Finding(
+                "pins confidentialRunner.store '" + store + "', which is not a rooted path. The"
+                    + " confidential store lives outside every checkout (FS-13 §1.6), so it is named"
+                    + " absolutely rather than relative to this repo."));
+        }
+
+        return machine is null || store is null || !rooted
+            ? null
+            : new ConfidentialRunnerPin(machine, store);
     }
 
     private static DateOnly? ReadDate(

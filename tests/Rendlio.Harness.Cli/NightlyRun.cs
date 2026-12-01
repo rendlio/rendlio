@@ -148,8 +148,14 @@ internal static class NightlyRun
                 .ExecuteAsync(
                     repoRoot,
                     config,
-                    corpusRoot,
-                    corpusName,
+
+                    // The public tier and no store, on every machine. §4.2 gates on a band baseline
+                    // and `spec/corpus-baseline.json` is committed, so a confidential file has no
+                    // comparable row and cannot acquire one — FS-13 OPEN-34 is where that is
+                    // decided, and until it is, a nightly refuses a CNF entry exactly as it did
+                    // before a store existed.
+                    TierRoots.PublicOnly(repoRoot, config, corpusRoot, corpusName),
+                    IsolationPolicy.Public,
                     new ScoreRun.Options(profile, ids),
                     stdout,
                     stderr,
@@ -760,7 +766,8 @@ internal static class NightlyRun
             lines.Add(
                 "A further " + Count(confidential, "regression", "regressions")
                     + " is on the confidential tier and is not named here (FS-13 §1.6); it holds the"
-                    + " freeze too, and its ids are in the run's stderr on the confidential runner.");
+                    + " freeze too, and its ids are in the run's stderr on the registered"
+                    + " confidential store (docs/ops/confidential-store.md).");
         }
 
         return lines;

@@ -28,9 +28,11 @@ it permits is not evidence of anything in particular.
 - **The workbooks themselves.** The corpus never enters git — `corpus/` is git-ignored and the blob
   upload is an operator or CI action (FS-13 §1.1).
 - **Anything confidential-tier.** Permission documents for `source.kind: confidential` files live in
-  the confidential legal store beside the container, never in this repo. `harness validate` asks only
-  that a confidential file's `permissionRef` be *present*, because the document is somewhere this
-  process cannot see (FS-13 §1.3 rule 4, §1.6).
+  the confidential legal store — `<store>/legal/`, inside FS-13 §1.6's registered store
+  (`docs/ops/confidential-store.md`) — and never in this repo. Off that machine `harness validate`
+  asks only that such a `permissionRef` be *present*, because the document is somewhere the run
+  cannot see; on it, the reference is resolved inside `<store>/legal/` and a reference that names no
+  document there is a rule-4 breach (FS-13 §1.3 rule 4, §1.6).
 - **Secrets of any kind** — no credentials, no SAS tokens, no storage keys.
 - **Personal data beyond what the grant needs.** A name and a role is a grant; a contact database
   is not.
@@ -41,9 +43,10 @@ Both are FS-13 §1.6 and both are recorded here because a contributor is entitle
 moment they grant permission, not later:
 
 - **The KILL clause.** If the venture is killed, every confidential file is destroyed within
-  30 calendar days — blobs, oracle PDFs and run artefacts — and a deletion record naming the file id,
-  the deletion date and the operator is written to `legal/deletions/`. The exception is a contributor
-  who re-consents in writing to continued retention.
+  30 calendar days — the whole registered store, and any blob once a container exists — and a
+  deletion record naming the file id, the deletion date and the operator is written to
+  `legal/deletions/`. The exception is a contributor who re-consents in writing to continued
+  retention.
 - **Re-consent.** Contributors are re-contacted at each milestone gate that materially changes how
   their files are used. First use in competitor benchmarking requires explicit consent (FS-13 §6,
   URS COR-30 / GOV-03).

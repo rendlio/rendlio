@@ -79,6 +79,14 @@ per-file rows in `profiles.<p>.perFile` are public-tier only, and every document
 scanned for a `CNF-` id before a byte of it reaches the disk — a match aborts the run with `HRN008`
 rather than producing a file that would have to be un-published.
 
+**That holds on the registered confidential store too, and by the same guard.** Since 2026-11-28
+(RE-1274) a run on the machine `spec/harness-config.yaml`'s `confidentialRunner` pins may score the
+confidential tier and `export-benchmarks` walks its run tree beside `paths.runs` — so a confidential
+file reaches the counts here, which is exactly what §1.6 admits. What it cannot reach is a row: this
+directory is not inside the store under any configuration, so the destination rule refuses a `CNF-`
+id here on every machine. The aggregate counts them and names none of them, and no second rule was
+needed to make that true.
+
 ## Determinism
 
 Two exports of one run tree write identical bytes but for `generatedAtUtc`. Key order is fixed,

@@ -191,8 +191,10 @@ public sealed class NightlyWorkflowTests
     /// satisfied by the glob, because the id is in the path. The §4 gate documents are not: they are
     /// one file per run, and what makes them safe is that <see cref="NightlyRun"/> composes them with
     /// public rows and confidential COUNTS and writes every one of them through
-    /// <see cref="HarnessReports.Write"/>, which refuses a document carrying a confidential
-    /// reference. So they are listed here by name and the list is the writer's own constants — a
+    /// <see cref="HarnessReports.Write(string, string)"/> — the public-mode overload, which refuses a
+    /// document carrying a confidential reference on every machine, registered store or not, because
+    /// a nightly reads no store (FS-13 <c>OPEN-34</c>). So they are listed here by name and the list
+    /// is the writer's own constants — a
     /// fourth document appearing in an upload has to be added here deliberately, and the reason above
     /// has to be true of it.
     /// </remarks>

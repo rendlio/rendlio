@@ -10,9 +10,10 @@ internal enum OracleState
     Queued,
 
     /// <summary>
-    /// A confidential file — by its tier or by its id. FS-13 §1.6 forbids it leaving the confidential
-    /// paths and §1.2 puts the oracle tree in the <em>public</em> container, so it is refused rather
-    /// than queued — HRN008.
+    /// A file whose tier and id do not agree with the tree it would be exported into — a
+    /// confidential one outside the registered store, or a public one inside it. FS-13 §1.6 forbids
+    /// a <c>CNF-</c> file leaving the confidential paths, so it is refused rather than queued —
+    /// HRN008.
     /// </summary>
     Refused,
 }
@@ -43,12 +44,16 @@ internal sealed record OracleBacklogEntry(
 /// here is the only one that is safe in both directions — a PDF whose sidecar will not parse cannot
 /// be tied to a build, so it is not a baseline anything may be scored against, and re-exporting it is
 /// cheap next to publishing a fidelity number measured against an unattributable file.</para>
-/// <para><strong>Confidential entries are refused, not queued.</strong> §1.2 places the oracle tree in
-/// blob container <c>corpus-public</c>; §1.6 says any harness invocation that would copy a
-/// <c>CNF-</c> file outside the confidential paths aborts with HRN008. Queuing one would be
-/// instructing the rig to write real Excel output derived from a permissioned customer file into the
-/// public container. FS-13 states no confidential oracle tree — that gap is its own open decision —
-/// and until it does, the refusal is the only behaviour that cannot cause the incident.</para>
+/// <para><strong>Confidential entries outside the registered store are refused, not queued.</strong>
+/// §1.2 places the public oracle tree in blob container <c>corpus-public</c>; §1.6 says any harness
+/// invocation that would copy a <c>CNF-</c> file outside the confidential paths aborts with HRN008.
+/// Queuing such an entry would be instructing the rig to write real Excel output derived from a
+/// permissioned user file into the public container. Since RE-1274 FS-13 §1.2 <em>does</em>
+/// state a confidential oracle tree — <c>&lt;store&gt;/oracle/&lt;build&gt;-&lt;channelCode&gt;/</c>,
+/// which is <c>OPEN-16</c>'s answer — so an entry the registered store holds is queued into that
+/// tree and exported. Everything else is unchanged: an entry in a git checkout is not in the store,
+/// whatever machine the run is on, and the refusal is still the only behaviour that cannot cause the
+/// incident.</para>
 /// <para><strong>And "confidential" is decided by the tier OR the id, not the tier alone.</strong>
 /// §1.6's sentence and HRN008's template are both about the <em>file</em>, so a <c>CNF-</c> entry
 /// misfiled under <c>public/</c> is the case that matters: keyed on the directory it would be queued,
@@ -81,16 +86,44 @@ internal static class OracleBacklog
         OracleBaseline baseline,
         string oracleRoot)
     {
+        ArgumentNullException.ThrowIfNull(oracleRoot);
+        return Compute(entries, baseline, _ => oracleRoot);
+    }
+
+    /// <summary>
+    /// Computes the backlog for one baseline over entries whose oracle roots are not all the same.
+    /// </summary>
+    /// <param name="entries">The corpus entries, in the order a run reports them.</param>
+    /// <param name="baseline">The baseline being exported under.</param>
+    /// <param name="oracleRootFor">
+    /// The oracle root each entry's tree lives under — <see cref="TierRoots.OracleFor"/> in every
+    /// caller that has two of them.
+    /// </param>
+    /// <returns>One row per entry, in the order given.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// The baseline directory is the same name under both roots, and that is FS-13 <c>OPEN-16</c>'s
+    /// answer rather than an accident: a confidential export is keyed exactly as a public one, so a
+    /// reader that can find <c>&lt;build&gt;-&lt;channelCode&gt;/PUB-0001.pdf</c> can find its
+    /// confidential counterpart without a second rule for where it might be.
+    /// </remarks>
+    internal static IReadOnlyList<OracleBacklogEntry> Compute(
+        IReadOnlyList<CorpusEntry> entries,
+        OracleBaseline baseline,
+        Func<CorpusEntry, string> oracleRootFor)
+    {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(baseline);
-        ArgumentNullException.ThrowIfNull(oracleRoot);
+        ArgumentNullException.ThrowIfNull(oracleRootFor);
 
-        string tree = Path.Combine(oracleRoot, baseline.Directory);
         var backlog = new List<OracleBacklogEntry>(entries.Count);
 
         foreach (CorpusEntry entry in entries)
         {
-            backlog.Add(Classify(entry, baseline, tree));
+            backlog.Add(Classify(
+                entry,
+                baseline,
+                Path.Combine(oracleRootFor(entry), baseline.Directory)));
         }
 
         return backlog;
@@ -150,7 +183,7 @@ internal static class OracleBacklog
         // the confidential tier holds is a confidential file whatever its id claims. Both directions
         // are a corpus fault; refusing costs one re-file and is the only branch that cannot cause
         // the incident.
-        if (entry.Tier == CorpusTier.Confidential)
+        if (entry.Tier == CorpusTier.Confidential && !entry.InStore)
         {
             return new OracleBacklogEntry(
                 id,
@@ -167,7 +200,7 @@ internal static class OracleBacklog
         // this repo's default for a reason (one verdict on both operating systems), and the
         // exception is deliberate: what is being matched here is a marker in an id, not a path or a
         // sort key, and matching it in one case only would be a refusal a typo defeats.
-        if (id.StartsWith(ConfidentialIdPrefix, StringComparison.OrdinalIgnoreCase))
+        if (id.StartsWith(ConfidentialIdPrefix, StringComparison.OrdinalIgnoreCase) && !entry.InStore)
         {
             return new OracleBacklogEntry(
                 id,
@@ -178,6 +211,25 @@ internal static class OracleBacklog
                     + ConfidentialIdPrefix + "- file in the tree FS-13 §1.2 places in container "
                     + "corpus-public — the copy §1.6 forbids. `harness validate` names it as a rule-1"
                     + " breach; this refuses it whether or not validate has been run");
+        }
+
+        // The mirror misfiling, inside the store. Outside it the tier arm above has already refused
+        // this entry and this one is unreachable; inside it the tier arm no longer fires, so a `PUB-`
+        // id that somebody filed under the store's confidential/ would otherwise be exported into the
+        // confidential oracle tree — a public corpus file whose only render lives somewhere nothing
+        // publishes from, which is the opposite incident and just as much a corpus fault.
+        if (entry.Tier == CorpusTier.Confidential
+            && !id.StartsWith(ConfidentialIdPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return new OracleBacklogEntry(
+                id,
+                entry.RelativePath,
+                OracleState.Refused,
+                "'" + id + "' does not carry the " + ConfidentialIdPrefix + "- prefix while filed"
+                    + " under " + CorpusScanner.ConfidentialTierDirectory + "/ in the registered"
+                    + " store, so exporting it would put a public corpus file in the confidential"
+                    + " oracle tree. FS-13 §1.3 rule 1 couples the id to the tier; this refuses it"
+                    + " whether or not validate has been run");
         }
 
         string pdf = Path.Combine(tree, id + OracleRecord.PdfSuffix);

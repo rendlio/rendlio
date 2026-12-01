@@ -68,7 +68,16 @@ internal static class CoverageMatrix
     /// first, then unknown tags, then the gaps.
     /// </param>
     /// <param name="PublicFiles">Public-tier files counted.</param>
-    /// <param name="ConfidentialFiles">Confidential-tier files counted through the index.</param>
+    /// <param name="ConfidentialFiles">
+    /// Confidential-tier files counted. Through the redacted index in public mode, which is the only
+    /// thing a public run can see; from the registered store's own tier in confidential mode, where
+    /// the run is holding the files themselves and the index would be a second opinion about them.
+    /// </param>
+    /// <param name="IndexedFiles">
+    /// Rows the redacted index declares, always. Equal to <paramref name="ConfidentialFiles"/> in
+    /// public mode; reported beside it in confidential mode, so an index that has drifted from the
+    /// store it describes is visible in the verdict rather than inferred from a total.
+    /// </param>
     /// <param name="UnknownTags">
     /// Tags no registry entry declares — the HRN006 set — ordinal and deduplicated, as feature ids
     /// alone. Carried as data rather than recovered out of the diagnostics, because the report may
@@ -84,6 +93,7 @@ internal static class CoverageMatrix
         IReadOnlyList<HarnessDiagnostic> Diagnostics,
         int PublicFiles,
         int ConfidentialFiles,
+        int IndexedFiles,
         IReadOnlyList<string> UnknownTags,
         bool Countable)
     {
@@ -92,17 +102,30 @@ internal static class CoverageMatrix
     }
 
     /// <summary>Computes the matrix.</summary>
-    /// <param name="corpusRoot">Absolute corpus root — the directory holding the tiers.</param>
+    /// <param name="scan">Every entry of the tree(s) this run reads.</param>
+    /// <param name="store">The registered store, or null in public mode.</param>
     /// <param name="index">The redacted confidential index (§1.2), possibly empty.</param>
     /// <param name="registry">Every registry id paired with its milestone token.</param>
     /// <returns>The matrix and its diagnostics.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// <para><strong>Which source the confidential tier is counted from is the mode.</strong> In
+    /// public mode it is the index and nothing else, for the reason this class's remarks give: a run
+    /// with no access to the container computes the same matrix as one that has it. On the
+    /// registered machine the files are right there, so they are counted the way the public tier is
+    /// — from their own sidecars — and the index's own row count is carried beside the result rather
+    /// than replaced by it, so a drift between the two shows up in the verdict instead of being
+    /// silently resolved in favour of one of them.</para>
+    /// <para><strong>§1.7's M1 verdict does not move either way.</strong> The rule is judged on the
+    /// public tier alone and this changes no public count.</para>
+    /// </remarks>
     internal static Result Compute(
-        string corpusRoot,
+        CorpusScanner.Result scan,
+        ConfidentialStore? store,
         IReadOnlyList<ConfidentialIndexEntry> index,
         IReadOnlyList<(string Id, string Milestone)> registry)
     {
-        ArgumentNullException.ThrowIfNull(corpusRoot);
+        ArgumentNullException.ThrowIfNull(scan);
         ArgumentNullException.ThrowIfNull(index);
         ArgumentNullException.ThrowIfNull(registry);
 
@@ -114,8 +137,9 @@ internal static class CoverageMatrix
 
         bool countable = true;
         int publicFiles = 0;
+        int confidentialFiles = index.Count;
 
-        foreach (CorpusEntry entry in CorpusScanner.Scan(corpusRoot).Entries
+        foreach (CorpusEntry entry in scan.Entries
             .Where(candidate => candidate.Tier == CorpusTier.Public))
         {
             CorpusMeta? meta = ReadSidecar(entry, diagnostics);
@@ -129,9 +153,31 @@ internal static class CoverageMatrix
             Count(meta.Id, meta.Features, registered, publicCounts, unknown, diagnostics);
         }
 
-        foreach (ConfidentialIndexEntry entry in index)
+        CorpusEntry[] stored = [.. scan.Entries.Where(candidate => candidate.InStore)];
+        if (store is null)
         {
-            Count(entry.Id, entry.Features, registered, confidentialCounts, unknown, diagnostics);
+            foreach (ConfidentialIndexEntry entry in index)
+            {
+                Count(entry.Id, entry.Features, registered, confidentialCounts, unknown, diagnostics);
+            }
+        }
+        else
+        {
+            confidentialFiles = 0;
+            foreach (CorpusEntry entry in stored)
+            {
+                CorpusMeta? meta = ReadSidecar(entry, diagnostics);
+                if (meta is null)
+                {
+                    // Same consequence as an uncountable public entry: a tier that quietly shrank
+                    // reports gaps the corpus may not have.
+                    countable = false;
+                    continue;
+                }
+
+                confidentialFiles++;
+                Count(meta.Id, meta.Features, registered, confidentialCounts, unknown, diagnostics);
+            }
         }
 
         var rows = new List<FeatureCoverage>();
@@ -156,6 +202,7 @@ internal static class CoverageMatrix
             rows,
             diagnostics,
             publicFiles,
+            confidentialFiles,
             index.Count,
             [.. unknown.Order(StringComparer.Ordinal)],
             countable);

@@ -9,10 +9,15 @@ namespace Rendlio.Harness.Cli.Tests;
 /// an artefact, and the attempt aborts the run under HRN008.
 /// </summary>
 /// <remarks>
-/// <para>Everything here is driven with <strong>synthetic</strong> ids in a temp tree. There is no
-/// confidential corpus to test against — M1 onboards none, and FS-13 <c>OPEN-5</c>'s storage
-/// hardening has to be signed off before the first one is accepted — and a suite that reached for a
-/// real one to prove the guard would be committing the breach it is asserting.</para>
+/// <para>Everything here is driven with <strong>synthetic</strong> ids in a temp tree, and a suite
+/// that reached for a real confidential file to prove the guard would be committing the breach it is
+/// asserting. Since RE-1274 that is a rule rather than a description of an empty world: FS-13
+/// <c>OPEN-5</c> is signed off for the operator's workstation, so a real confidential corpus can now
+/// exist — in the registered store, which is outside every checkout and on one machine. This suite
+/// reads none of it. Every case below names no machine, which is a PUBLIC run on every box
+/// including the registered one, so these assertions are the same assertions on Linux CI and on the
+/// store machine; the store-mode arm of each is
+/// <see cref="ConfidentialStoreTests"/>.</para>
 /// <para>The one case deliberately <em>not</em> guarded is a diagnostic on stderr. FS-13 §1.3
 /// requires a failing sidecar to be named, including one in the confidential tier, which is the only
 /// way a broken confidential entry can be fixed at all — and HRN008's own message template names the
@@ -131,8 +136,10 @@ public sealed class ConfidentialIsolationTests
         index.Findings.ShouldBeEmpty();
         index.Entries.ShouldNotBeNull();
         index.Entries.ShouldBeEmpty(
-            "M1 onboards no confidential file: FS-13 OPEN-5's storage-hardening sign-off has to "
-                + "complete before the first one is accepted.");
+            "spec/corpus-confidential-index.yaml is the REDACTED index every machine reads, and no "
+                + "confidential file has been onboarded yet. FS-13 OPEN-5's sign-off (RE-1274) "
+                + "registered a store to onboard one INTO; it did not onboard one, and a row here "
+                + "appears at intake and not before.");
     }
 
     [Fact]

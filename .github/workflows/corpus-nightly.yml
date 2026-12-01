@@ -135,7 +135,17 @@ jobs:
       # Two containers: `corpus-public` (publishable tier; additionally released as a
       # separate repository at M5) and
       # `corpus-confidential` (permissioned user/partner files — this is why the
-      # job requires the trusted self-hosted runner). Both are scored together.
+      # job requires the trusted self-hosted runner).
+      #
+      # NEITHER CONTAINER EXISTS, and the confidential half is now doubly inert. FS-13 §1.6's
+      # confidential tier lives in the registered STORE (docs/ops/confidential-store.md) — one
+      # directory on the operator's workstation, which no runner is — and a `confidential/`
+      # directory inside a checkout is never that tier on any machine: every entry in it takes
+      # HRN008 (RE-1274). So the fetch below would place files where nothing will score them, and
+      # `run --nightly` reads no store on any machine anyway, because a confidential file has no
+      # band baseline (FS-13 OPEN-34). Rewriting this step is the work of whichever change first
+      # has a container to fetch from; the whole job is still disabled behind NIGHTLY_ENABLED, the
+      # self-hosted `corpus` runner and a CORPUS_STORAGE_ACCOUNT that does not exist.
       - name: Fetch corpus from Azure Blob (public + confidential)
         run: |
           mkdir -p corpus/public corpus/confidential

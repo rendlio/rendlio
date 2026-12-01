@@ -19,6 +19,9 @@ public sealed class ConfigTests
     /// <summary>The registration record FS-13 §2.3 copies the oracle pin out of.</summary>
     private const string RigRecord = "docs/ops/oracle-rig.md";
 
+    /// <summary>The registration record FS-13 §1.6's store pin is held equal to.</summary>
+    private const string ConfidentialStoreRecord = "docs/ops/confidential-store.md";
+
     /// <summary>
     /// The Excel build the committed config pins, as <see cref="RigRecord"/> §1 registers it.
     /// A literal here and a row there, held equal by
@@ -335,6 +338,51 @@ public sealed class ConfigTests
     }
 
     [Fact]
+    public void The_confidential_store_is_the_machine_both_ops_records_register()
+    {
+        // FS-13 §1.6's store is a machine, and three documents name it: the pin, the rig record and
+        // the store record. Held equal here so a move cannot be half-applied — the failure that
+        // would otherwise follow is a run on the moved machine reading a store path from a record
+        // nobody updated, which is a corpus that appears to have shrunk.
+        ConfidentialRunnerPin pin = Committed.ConfidentialRunner.ShouldNotBeNull(
+            $"{ConfidentialStoreRecord} registers a confidential store, so spec/harness-config.yaml "
+                + "has to pin the machine it is on. FS-13 OPEN-5's sign-off is what put it there.");
+
+        RegistrationValue("Machine name").ShouldContain(
+            pin.Machine,
+            Case.Sensitive,
+            $"{RigRecord} §1 registers the rig on a machine the confidential-store pin does not name.");
+
+        StoreRegistrationValue("Machine name").ShouldContain(
+            pin.Machine,
+            Case.Sensitive,
+            $"{ConfidentialStoreRecord} §1 registers a machine the pin does not name.");
+
+        StoreRegistrationValue("Store path").ShouldContain(
+            pin.Store,
+            Case.Sensitive,
+            $"{ConfidentialStoreRecord} §1 registers a store path the pin does not name.");
+    }
+
+    [Fact]
+    public void The_store_record_states_what_the_sign_off_does_not_cover()
+    {
+        // The half of OPEN-5 that is NOT decided. A record that listed only what was met would read
+        // as a hardened store, which is the one thing §3 of it exists to prevent — so the section
+        // has to be there and has to be unticked.
+        string record = File.ReadAllText(Absolute(ConfidentialStoreRecord))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        record.ShouldContain("## 3. What is NOT met");
+        record.ShouldContain("Nothing in this list is waived.");
+        record.ShouldContain("- [ ]", customMessage:
+            $"{ConfidentialStoreRecord} §3 has no outstanding item left. Either the container, the "
+                + "RBAC, the access logging, the runner and the confidential band baseline are all "
+                + "met — in which case FS-13 §1.6 and OPEN-5 move too — or the list stopped being a "
+                + "list of what is outstanding.");
+    }
+
+    [Fact]
     public void No_secret_shaped_value_is_in_the_committed_config()
     {
         // The file is committed and the repo goes public at M2. The corpus containers are reached
@@ -512,6 +560,32 @@ public sealed class ConfigTests
 
         string row = rows.ShouldHaveSingleItem(
             $"{RigRecord} §1 holds {rows.Length} rows for \"{field}\", not one.");
+
+        return row.Split('|')[2].Trim().Trim('`');
+    }
+
+    /// <summary>
+    /// The <c>Value</c> cell of one row of <c>docs/ops/confidential-store.md</c> §1's registration
+    /// table.
+    /// </summary>
+    /// <param name="field">The row's <c>Field</c> cell, exactly as the table writes it.</param>
+    /// <returns>The registered value, trimmed of the backticks the record sets paths in.</returns>
+    /// <remarks>
+    /// The same reader as <see cref="RegistrationValue"/> over the other record, and self-checked
+    /// the same way: a row that has been renamed fails by name rather than by matching nothing,
+    /// because a cell nobody found agrees with every claim made about it.
+    /// </remarks>
+    private static string StoreRegistrationValue(string field)
+    {
+        string[] rows =
+        [
+            .. File.ReadAllLines(Absolute(ConfidentialStoreRecord))
+                .Select(static line => line.Trim())
+                .Where(line => line.StartsWith("| " + field + " |", StringComparison.Ordinal)),
+        ];
+
+        string row = rows.ShouldHaveSingleItem(
+            $"{ConfidentialStoreRecord} §1 holds {rows.Length} rows for \"{field}\", not one.");
 
         return row.Split('|')[2].Trim().Trim('`');
     }

@@ -128,3 +128,36 @@ release: M1
 rubric:
   version: 1.0.0
   signedDate: 2026-11-27
+
+# FS-13 §1.6 — the registered confidential store, and the machine that IS it. OPTIONAL: a repository
+# with no block here registers no machine, every run it configures is a public one, and the isolation
+# guard is unconditional — which is what every run was before 2026-11-28.
+#
+# DECIDED 2026-11-28 (RE-1274, on the operator ruling recorded against RE-1156). FS-13 OPEN-5 asked
+# for storage hardening to be signed off before the first confidential file is accepted. It is signed
+# off FOR THE WORKSTATION and for nothing else: the machine below is the registered rig of
+# docs/ops/oracle-rig.md §1, access is the operator's own Windows profile, and what is NOT met — the
+# Azure container `corpus-confidential`, RBAC to a managed identity, access logging, a separate
+# runner — is recorded as outstanding rather than waived, in docs/ops/confidential-store.md §3.
+#
+# machine  compared to this machine's own name, once, at dispatch, OrdinalIgnoreCase (a NetBIOS
+#          computer name is case-insensitive by definition). It must equal the "Machine name" row of
+#          docs/ops/oracle-rig.md §1 and the row of docs/ops/confidential-store.md §1; ConfigTests
+#          holds all three equal, so moving the rig moves this pin and both records together.
+# store    ROOTED, and outside every checkout on purpose. Worktrees are created and removed under
+#          automation, so a confidential mirror inside one would be deleted with it — and §1.6's KILL
+#          clause needs ONE known location to delete from. It is also outside the user profile, so no
+#          cloud-sync root can contain it (§2.1's rule 6, and §1 of the store record records the
+#          check that was performed). On read this value is checked for SHAPE only, because Linux CI
+#          reads this committed file and `Path.IsPathRooted("C:/rendlio-store")` is false there
+#          (docs/DEVELOPMENT.md §6 checklist row 2); whether the directory EXISTS is asked once,
+#          on the machine named above, and a missing store there is exit 2 rather than a silent
+#          fall-back to public mode.
+#
+# Moving the store is an edit to this pin AND to docs/ops/confidential-store.md §1 in the same
+# change. No secret belongs here any more than anywhere else in this file: there is no container, no
+# SAS token and no managed identity behind this store — that is exactly what §3 of the record leaves
+# open.
+confidentialRunner:
+  machine: DEV-PC
+  store: C:/rendlio-store

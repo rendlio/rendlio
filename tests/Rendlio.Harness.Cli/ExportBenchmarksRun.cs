@@ -80,8 +80,15 @@ internal static class ExportBenchmarksRun
     /// </summary>
     /// <param name="repoRoot">Absolute repo root.</param>
     /// <param name="config">The harness configuration.</param>
+    /// <param name="roots">Where each tier's run tree lives.</param>
+    /// <param name="isolation">
+    /// What FS-13 §1.6 permits this run. The aggregate goes to <c>data/benchmarks/</c>, which is not
+    /// inside the store under any configuration, so a confidential id in a row still aborts the run
+    /// under HRN008 on the registered machine — §5's "counts inside aggregate percentages, never
+    /// per-file rows" holds by the same guard rather than by a second rule.
+    /// </param>
     /// <param name="corpus">
-    /// How to resolve the corpus root, deferred so the rubric gate is answered first — the
+    /// How to resolve the corpus roots, deferred so the rubric gate is answered first — the
     /// arrangement <c>harness competitors</c> uses, for the same reason.
     /// </param>
     /// <param name="clock">Where <c>generatedAtUtc</c> and the dated file's name come from.</param>
@@ -95,22 +102,35 @@ internal static class ExportBenchmarksRun
     internal static int Execute(
         string repoRoot,
         HarnessConfig config,
-        Func<(string Root, string Name)?> corpus,
+        TierRoots roots,
+        IsolationPolicy isolation,
+        Func<TierRoots?> corpus,
         TimeProvider clock,
         TextWriter stdout,
         TextWriter stderr)
     {
         ArgumentNullException.ThrowIfNull(repoRoot);
         ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(roots);
+        ArgumentNullException.ThrowIfNull(isolation);
         ArgumentNullException.ThrowIfNull(corpus);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
 
-        string runsRoot = RepoLocator.Absolute(repoRoot, config.Paths.Runs);
+        string runsRoot = roots.Runs;
         string runsName = RepoLocator.Display(repoRoot, runsRoot);
 
+        // Both run trees, walked by one reader. A confidential score lives under the store's run
+        // root and a public one under `paths.runs`; §5.1 aggregates "all score.json files", and a
+        // walk that saw only one root would publish a percentage over a population one tier short
+        // while looking complete — the failure mode §5's own refusals exist to prevent.
         List<RunDocument> documents = Documents(runsRoot);
+        if (roots.Store is { } storeForRuns)
+        {
+            documents.AddRange(Documents(storeForRuns.Runs));
+        }
+
         if (documents.Count == 0)
         {
             // The rule every other verb applies to an empty corpus: a run that aggregated nothing
@@ -154,7 +174,7 @@ internal static class ExportBenchmarksRun
             return Program.ExitInfrastructure;
         }
 
-        var sidecars = new SidecarReader(CorpusScanner.Scan(tree.Root).Entries, tree.Name);
+        var sidecars = new SidecarReader(tree.Scan().Entries, tree.CorpusName);
         List<ScoredFile> scored = [];
         bool failed = false;
 
@@ -182,7 +202,7 @@ internal static class ExportBenchmarksRun
             return Program.ExitInfrastructure;
         }
 
-        return Write(repoRoot, clock, pins, scored, policy, tree.Name, stdout);
+        return Write(repoRoot, isolation, clock, pins, scored, policy, tree.CorpusName, stdout);
     }
 
     /// <summary>
@@ -425,6 +445,7 @@ internal static class ExportBenchmarksRun
     /// <summary>Composes the document, writes both artefacts and prints the verdict.</summary>
     private static int Write(
         string repoRoot,
+        IsolationPolicy isolation,
         TimeProvider clock,
         RunPins pins,
         IReadOnlyList<ScoredFile> scored,
@@ -454,10 +475,11 @@ internal static class ExportBenchmarksRun
         // reaches the disk: a confidential id in any row aborts the run under HRN008 rather than
         // producing a file somebody then has to un-publish. The dated file first — it is the record,
         // and `latest.json` is a pointer at it.
-        HarnessReports.Write(dated, json);
-        HarnessReports.Write(latest, json);
+        HarnessReports.Write(isolation, dated, json);
+        HarnessReports.Write(isolation, latest, json);
 
         ConfidentialIsolation.WriteLines(
+            isolation,
             stdout,
             [.. Lines(aggregate, scored, corpusName, RepoLocator.Display(repoRoot, dated))]);
 

@@ -131,7 +131,7 @@ jobs:
           if [ "$frozen" = "true" ]; then
             echo "::error::main is FROZEN by FS-13 §4.2 rule 3: $(jq -r '.reason // "no reason recorded"' spec/merge-freeze.json)"
             jq -r '.files[]? | "  frozen by: \(.fileId) (\(.profile))"' spec/merge-freeze.json
-            jq -r 'if (.confidentialFiles // 0) > 0 then "  and \(.confidentialFiles) confidential-tier regression(s), named only on the confidential runner (FS-13 §1.6)" else empty end' spec/merge-freeze.json
+            jq -r 'if (.confidentialFiles // 0) > 0 then "  and \(.confidentialFiles) confidential-tier regression(s), named only on the registered confidential store (FS-13 §1.6)" else empty end' spec/merge-freeze.json
             echo "Fix the regression, re-approve the baseline through an oracle re-baseline (FS-13 §2.4), or record a waiver in spec/corpus-waivers.yaml; then set frozen to false in spec/merge-freeze.json. A nightly that re-measures every frozen pair and finds them clean does it by itself."
             exit 1
           fi

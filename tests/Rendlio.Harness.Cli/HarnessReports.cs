@@ -265,12 +265,32 @@ internal static class HarnessReports
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="ConfidentialIsolationException">The document carries a confidential reference.</exception>
     /// <exception cref="IOException">The file could not be written.</exception>
-    internal static void Write(string path, string json)
+    internal static void Write(string path, string json) =>
+        Write(IsolationPolicy.Public, path, json);
+
+    /// <summary>Writes a rendered report, having checked it may leave this process.</summary>
+    /// <param name="policy">What FS-13 §1.6 permits this run.</param>
+    /// <param name="path">Where to write it, as the command line gave it.</param>
+    /// <param name="json">The rendered document.</param>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ConfidentialIsolationException">The document carries a refused reference.</exception>
+    /// <exception cref="IOException">The file could not be written.</exception>
+    /// <remarks>
+    /// The path the guard is given is the path the bytes go to, resolved the same way: a
+    /// <c>--report</c> outside the store on the registered machine is refused under HRN008 naming
+    /// the store, and one inside it is written with its <c>CNF-</c> rows intact.
+    /// </remarks>
+    internal static void Write(IsolationPolicy policy, string path, string json)
     {
+        ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(json);
 
-        ConfidentialIsolation.Assert(json, "the report at '" + path.Replace('\\', '/') + "'");
+        ConfidentialIsolation.Assert(
+            policy,
+            json,
+            "the report at '" + path.Replace('\\', '/') + "'",
+            path);
 
         string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (directory is not null)

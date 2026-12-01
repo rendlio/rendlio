@@ -1,0 +1,663 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// FS-13 §1.6's other mode: the machine that IS the registered confidential store, and what changes
+/// there — and, just as much, what does not.
+/// </summary>
+/// <remarks>
+/// <para><strong>Why the confidential arm lives in one class rather than a row inside each verb's
+/// suite.</strong> The public-mode assertions for every one of these verbs already exist, in
+/// <see cref="ConfidentialIsolationTests"/>, <see cref="OracleExportTests"/>,
+/// <see cref="ScoreVerbTests"/>, <see cref="IntakeTests"/>, <see cref="StagingSweepTests"/>,
+/// <see cref="CoverageTests"/> and <see cref="ExportBenchmarksVerbTests"/>, and they are the proof
+/// that RE-1274 moved nothing for CI — so they are left alone and this class holds the other arm.
+/// Each row below is named for the verb whose public-mode row it pairs with. The runner's two arms
+/// are in <c>tests/Rendlio.Harness.OracleRunner.Tests</c>, which is the project that can reference
+/// it.</para>
+/// <para><strong>Both modes are drivable on either operating system, and no row depends on the
+/// machine it runs on.</strong> <c>Program.Run</c> and <c>OracleRunner.Program.Run</c> take the
+/// machine name; a run given none is public whatever box it is on, which is why the rest of this
+/// suite is unaffected on the registered workstation itself. Confidential mode here is a name this
+/// class invents and a store under <c>%TEMP%</c>, never the committed pin and never
+/// <see cref="Environment.MachineName"/> — a suite that read the real machine would pass or fail
+/// depending on whose desk it ran at.</para>
+/// <para>Everything is driven with <strong>synthetic</strong> ids. There is no confidential corpus
+/// to test against, and a suite that reached for a real one to prove the guard would be committing
+/// the breach it asserts.</para>
+/// </remarks>
+public sealed class ConfidentialStoreTests
+{
+    /// <summary>The machine this class's configurations register. Not this one, ever.</summary>
+    private const string RegisteredMachine = "SYNTHETIC-STORE-HOST";
+
+    /// <summary>A machine name that is not the pin — the public-mode arm of every row below.</summary>
+    private const string OtherMachine = "SYNTHETIC-OTHER-HOST";
+
+    private const string StoreId = "CNF-0001";
+
+    /// <summary>The committed pair whose halves stand in for a render and an oracle.</summary>
+    private const string IdenticalPair = "harness-identical-pair";
+
+    [Fact]
+    public void The_committed_config_registers_the_rig_as_the_store()
+    {
+        // The pin itself, read through the real reader over the real file. Its three equalities are
+        // ConfigTests'; this is the shape.
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(TestCorpus.RepoRoot);
+
+        loaded.Findings.ShouldBeEmpty();
+        ConfidentialRunnerPin pin = loaded.Config.ShouldNotBeNull().ConfidentialRunner.ShouldNotBeNull(
+            "spec/harness-config.yaml no longer registers a confidential store, so FS-13 §1.6's "
+                + "tier has nowhere to live and OPEN-5's sign-off has been undone.");
+
+        pin.Machine.ShouldNotBeNullOrWhiteSpace();
+        RepoLocator.LooksRooted(pin.Store).ShouldBeTrue(
+            "the store lives outside every checkout (FS-13 §1.6), so it is named absolutely.");
+    }
+
+    [Fact]
+    public void A_run_that_names_no_machine_is_public_whatever_machine_it_is_on()
+    {
+        // The property the rest of this suite rests on, asserted rather than assumed: on the
+        // registered workstation itself, a test that names no machine still gets public mode, so
+        // every public-mode assertion in this project is the same assertion on every box.
+        using var corpus = new TestCorpus();
+        WriteConfidentialEntry(corpus.Root, StoreId);
+
+        ToolRun run = TestCorpus.Run("validate", "--corpus", corpus.Root, "--repo-root", TestCorpus.RepoRoot);
+
+        run.Stderr.ShouldNotContain("confidential-runner mode");
+    }
+
+    [Fact]
+    public void A_machine_that_is_not_the_pin_is_public_mode()
+    {
+        // A store is registered and holds an entry; this machine is not the one the block names, so
+        // the run sees neither the store nor its entry, and the entry planted in the checkout is
+        // refused exactly as it was before any store existed.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+        WriteConfidentialEntry(repo.CorpusRoot, "CNF-0002");
+
+        ToolRun run = repo.Run(OtherMachine, "intake");
+
+        run.Stderr.ShouldNotContain("confidential-runner mode");
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN008");
+        run.Stdout.ShouldBeEmpty("the whole verdict is checked before any of it is written.");
+    }
+
+    [Fact]
+    public void The_registered_machine_says_so_on_stderr_before_it_does_anything()
+    {
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+
+        ToolRun run = repo.Run(RegisteredMachine, "validate");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldContain("confidential-runner mode");
+        run.Stderr.ShouldContain(ConfidentialRunnerMode.RecordPath);
+        run.Stderr.ShouldContain(repo.Store.Replace('\\', '/'));
+
+        // stdout is the verdict; the notice is not part of it.
+        run.Stdout.ShouldNotContain("confidential-runner mode");
+    }
+
+    [Fact]
+    public void A_registered_machine_whose_store_is_missing_is_exit_2_and_never_a_public_run()
+    {
+        // FS-13 §1.6 has no fall-back here, and the reason is in the message: public mode is the
+        // STRICTER of the two, so falling back would fail closed — and that is exactly why it must
+        // not happen quietly, because the confidential tier would simply stop being there.
+        using var repo = new StoreRepo(createStore: false);
+
+        ToolRun run = repo.Run(RegisteredMachine, "validate");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("registers this machine");
+        run.Stderr.ShouldContain("there is no store at");
+        run.Stderr.ShouldContain(ConfidentialRunnerMode.RecordPath);
+    }
+
+    [Fact]
+    public void A_store_that_is_not_rooted_is_a_config_error_on_every_machine()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            ConfigText("machine: " + RegisteredMachine + "\n  store: relative/store\n"));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding =>
+            finding.Contains("which is not a rooted path", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("store: \"C:/rendlio-store\"\n", "no 'machine'")]
+    [InlineData("machine: SOME-HOST\n  ", "no 'store'")]
+    public void Half_a_confidential_runner_block_is_a_config_error(string half, string expected)
+    {
+        // Absent is a statement a repository is entitled to make; half-written is not. A block with
+        // one key would put the store nowhere while reading as though it were somewhere.
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(ConfigText(half));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding => finding.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_undeclared_key_under_the_block_is_refused()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            ConfigText("machine: SOME-HOST\n  store: \"C:/s\"\n  container: corpus-confidential\n"));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding =>
+            finding.Contains("'confidentialRunner.container'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_config_with_no_block_registers_no_machine_and_every_run_it_drives_is_public()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(ConfigText(null));
+
+        loaded.Findings.ShouldBeEmpty();
+        loaded.Config.ShouldNotBeNull().ConfidentialRunner.ShouldBeNull();
+
+        ConfidentialRunnerMode.Resolution resolved = ConfidentialRunnerMode.Resolve(
+            loaded.Config!.ConfidentialRunner,
+            RegisteredMachine,
+            "harness");
+
+        resolved.Error.ShouldBeNull();
+        resolved.Notice.ShouldBeNull();
+        resolved.Policy.ShouldNotBeNull().IsConfidential.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_machine_comparison_is_case_insensitive()
+    {
+        // A NetBIOS computer name is case-insensitive by definition. Ordinal here would demote the
+        // registered machine on the strength of how somebody typed its name into the pin.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+
+        ToolRun run = repo.Run(RegisteredMachine.ToLowerInvariant(), "validate");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldContain("confidential-runner mode");
+    }
+
+    [Fact]
+    public void Validate_reads_the_store_tier_and_names_it_in_the_verdict_it_reaches()
+    {
+        // `validate` is §1.3's five rules over whatever tiers it was given, and it never emitted
+        // HRN008 for a valid confidential entry — the refusal belongs to the verbs that would
+        // EXPORT or SCORE one. What moves here is only which tiers there are to validate.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+        repo.WritePublicEntry("PUB-0001");
+
+        ToolRun run = repo.Run(RegisteredMachine, "validate");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("2 corpus entries validated");
+    }
+
+    [Fact]
+    public void Intake_admits_the_stores_entry_and_still_refuses_one_planted_in_a_checkout()
+    {
+        // The rule that makes the whole design one rule rather than two: "confidential, and not in
+        // the store". A checkout is not the store on ANY machine — it is removed, and §1.6's KILL
+        // clause needs one known location — so the entry in `paths.corpus/confidential/` aborts the
+        // run here exactly as it does everywhere else, while the identically-shaped entry in the
+        // store is screened.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+        WriteConfidentialEntry(repo.CorpusRoot, "CNF-0002");
+
+        ToolRun refused = repo.Run(RegisteredMachine, "intake");
+
+        refused.ExitCode.ShouldBe(Program.ExitGateFailure);
+        refused.Codes.ShouldContain("HRN008");
+        refused.Stderr.ShouldContain(
+            "Confidential file CNF-0002 referenced outside confidential runner paths");
+
+        // And with the checkout's entry gone, the store's own is screened and named.
+        Directory.Delete(
+            Path.Combine(repo.CorpusRoot, CorpusScanner.ConfidentialTierDirectory),
+            recursive: true);
+
+        ToolRun admitted = repo.Run(RegisteredMachine, "intake");
+
+        admitted.Codes.ShouldNotContain("HRN008");
+        admitted.Stdout.ShouldContain(CorpusScanner.StorePrefix + "confidential/" + StoreId);
+    }
+
+    [Fact]
+    public void A_public_directory_inside_the_store_is_stray_and_never_scanned_as_a_tier()
+    {
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+        Directory.CreateDirectory(Path.Combine(repo.Store, "corpus", CorpusScanner.PublicTierDirectory));
+
+        ToolRun run = repo.Run(RegisteredMachine, "validate");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stderr.ShouldContain(CorpusScanner.StorePrefix + CorpusScanner.PublicTierDirectory + "/");
+    }
+
+    [Fact]
+    public void Coverage_counts_the_store_tier_and_reports_the_index_beside_the_verdict()
+    {
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+        repo.WritePublicEntry("PUB-0001");
+
+        ToolRun run = repo.Run(RegisteredMachine, "coverage");
+
+        // A one-file public tier leaves gaps, so this is a verdict the run reached rather than an
+        // abort: §1.7's M1 rule is judged on the public tier alone and did not move.
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldNotContain("HRN008");
+        run.Stdout.ShouldContain("over 1 public and 1 confidential");
+
+        // The index is empty and the store holds one entry: the divergence is printed rather than
+        // resolved silently in favour of either number.
+        run.Stdout.ShouldContain("Redacted index: 0 rows.");
+        run.Stdout.ShouldNotContain(ConfidentialIsolation.IdPrefix);
+    }
+
+    [Fact]
+    public void Oracle_export_queues_a_store_entry_into_the_stores_own_tree()
+    {
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+
+        ToolRun run = repo.Run(RegisteredMachine, "oracle-export");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Codes.ShouldNotContain("HRN008");
+
+        // FS-13 OPEN-16's answer, in the queue an operator reads: the confidential tree is named,
+        // keyed exactly like the public one, and the entry is queued rather than refused.
+        run.Stdout.ShouldContain("Confidential tree: '"
+            + Path.Combine(repo.Store, "oracle", StoreRepo.Baseline).Replace('\\', '/') + "'");
+        run.Stdout.ShouldContain(CorpusScanner.StorePrefix + "confidential/" + StoreId);
+        run.Codes.ShouldContain("HRN002");
+    }
+
+    [Fact]
+    public void Oracle_export_refuses_a_checkout_entry_on_the_registered_machine_too()
+    {
+        using var repo = new StoreRepo();
+        WriteConfidentialEntry(repo.CorpusRoot, StoreId);
+
+        ToolRun run = repo.Run(RegisteredMachine, "oracle-export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN008");
+    }
+
+    [Fact]
+    public void A_public_id_inside_the_stores_confidential_tier_is_refused()
+    {
+        // The mirror misfiling, and the arm that only exists because the tier arm no longer fires
+        // inside the store. Exporting it would put a public corpus file in the confidential oracle
+        // tree — nothing publishes from there, so the file's only render would be unreachable.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry("PUB-9001");
+
+        ToolRun run = repo.Run(RegisteredMachine, "oracle-export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN008");
+        run.Stderr.ShouldContain("Confidential file PUB-9001");
+    }
+
+    [Fact]
+    public void A_report_outside_the_store_is_refused_and_the_refusal_names_the_store()
+    {
+        // The destination rule, head on. The verdict is admitted — stdout carries the id — and the
+        // artefact is not, because `paths.corpus` is not inside the store.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+
+        string outside = Path.Combine(repo.Root, "report.json");
+        ToolRun run = repo.Run(RegisteredMachine, "intake", "--report", outside);
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN008");
+        run.Stderr.ShouldContain("the run stopped before writing the report at ");
+        run.Stderr.ShouldContain(repo.Store.Replace('\\', '/'));
+        File.Exists(outside).ShouldBeFalse("the guard runs before a byte reaches the disk.");
+
+        // The VERDICT went out and carried the id — which is what makes this a destination rule
+        // rather than a mode switch: stdout is admitted on this machine and the artefact is not.
+        run.Stdout.ShouldContain(StoreId);
+    }
+
+    [Fact]
+    public void A_report_inside_the_store_is_written_with_its_confidential_rows_intact()
+    {
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+        repo.WritePublicEntry("PUB-0001");
+
+        string inside = Path.Combine(repo.Store, "report.json");
+        ToolRun run = repo.Run(RegisteredMachine, "intake", "--report", inside);
+
+        run.Codes.ShouldNotContain("HRN008");
+        File.Exists(inside).ShouldBeTrue("an artefact inside the store is what §1.6 admits.");
+        File.ReadAllText(inside).ShouldContain(StoreId);
+    }
+
+    [Fact]
+    public void A_confidential_sidecars_permission_ref_resolves_in_the_stores_legal_tree()
+    {
+        // FS-13 §1.3 rule 4 asks for presence "in the confidential legal store". Off the registered
+        // machine there is nothing to resolve against and presence of the REFERENCE is all validate
+        // can assert; here the store exists, so the rule means what it says.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId, permissionRef: "2026-09-ACME.pdf");
+
+        ToolRun missing = repo.Run(RegisteredMachine, "validate");
+
+        missing.ExitCode.ShouldBe(Program.ExitGateFailure);
+        missing.Stderr.ShouldContain("names no document in the confidential legal store");
+
+        Directory.CreateDirectory(Path.Combine(repo.Store, "legal"));
+        File.WriteAllText(Path.Combine(repo.Store, "legal", "2026-09-ACME.pdf"), "a scanned grant");
+
+        repo.Run(RegisteredMachine, "validate").ExitCode.ShouldBe(Program.ExitPass);
+    }
+
+    [Fact]
+    public void A_confidential_permission_ref_that_climbs_out_of_the_legal_store_is_refused()
+    {
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId, permissionRef: "../corpus/confidential/" + StoreId + "/meta.yaml");
+
+        ToolRun run = repo.Run(RegisteredMachine, "validate");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stderr.ShouldContain("does not resolve inside the confidential legal store");
+    }
+
+    [Fact]
+    public async Task Score_writes_a_store_entrys_run_directory_under_the_store()
+    {
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        // The verdict names the id — admitted, because the run is on the registered machine — and
+        // §1.2's three artefacts are under the STORE's run root rather than under `paths.runs`.
+        stdout.ShouldContain(StoreId);
+        File.Exists(repo.StoreRunFile(StoreId, ScoreDocument.FileName)).ShouldBeTrue(
+            "a store entry's score.json belongs under <store>/runs/, not in the checkout.");
+        File.Exists(repo.RunFile(StoreId, ScoreDocument.FileName)).ShouldBeFalse(
+            "nothing derived from a confidential file may be written into the repository.");
+        File.ReadAllText(repo.StoreRunFile(StoreId, ScoreDocument.FileName)).ShouldContain(StoreId);
+    }
+
+    [Fact]
+    public async Task Export_benchmarks_counts_a_store_score_and_names_it_in_no_row()
+    {
+        // §1.6's aggregate rule, on the one machine that can now produce a confidential score at
+        // all: counted inside the percentages, named nowhere. `data/benchmarks/` is not inside the
+        // store under any configuration, so the same destination guard that admits the run
+        // directory refuses a row here.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteEntry("PUB-0001", IdenticalPair, features: "F-NUM-locale");
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+
+        (int scored, _, string scoreErr) = await repo.Score();
+        scored.ShouldBe(Program.ExitPass, scoreErr);
+
+        (int exit, string stdout, string stderr) = repo.Export(
+            new DateTimeOffset(2026, 9, 13, 8, 0, 0, TimeSpan.Zero));
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        string aggregate = repo.ReadBenchmark("latest.json");
+        aggregate.ShouldNotContain(ConfidentialIsolation.IdPrefix);
+
+        using var document = JsonDocument.Parse(aggregate);
+        JsonElement profile = document.RootElement.GetProperty("profiles").GetProperty(repo.Profile);
+
+        profile.GetProperty("files").GetInt32().ShouldBe(
+            2,
+            "both tiers' scores are aggregated — the confidential one as a count.");
+
+        string[] rows =
+        [
+            .. profile.GetProperty("perFile").EnumerateArray()
+                .Select(row => row.GetProperty("id").GetString() ?? string.Empty),
+        ];
+
+        rows.ShouldBe(["PUB-0001"], ignoreOrder: false);
+        stdout.ShouldNotContain(ConfidentialIsolation.IdPrefix);
+    }
+
+    /// <summary>A valid sidecar for a store entry, with a confidential source block.</summary>
+    private static string ConfidentialSidecar(string id, string sha256, string? permissionRef) =>
+        "id: " + id + "\n"
+            + "title: a synthetic confidential workbook\n"
+            + "source:\n"
+            + "  kind: confidential\n"
+            + "  origin: authored for this test\n"
+            + "  permissionRef: " + (permissionRef ?? "a-grant-on-record.pdf") + "\n"
+            + "sha256: " + sha256 + "\n"
+            + "sizeClass: S\n"
+            + "locale: fr-FR\n"
+            + "features:\n"
+            + "  - F-NUM-locale\n"
+            + "smoke: false\n"
+            + "addedDate: 2026-03-14\n"
+            + "notes: null\n";
+
+    /// <summary>Writes a confidential entry into a CHECKOUT's corpus tree — the refused shape.</summary>
+    private static void WriteConfidentialEntry(string corpusRoot, string id)
+    {
+        string entry = Path.Combine(corpusRoot, CorpusScanner.ConfidentialTierDirectory, id);
+        Directory.CreateDirectory(entry);
+        byte[] workbook = Encoding.UTF8.GetBytes("a synthetic confidential workbook");
+        File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);
+        File.WriteAllBytes(
+            Path.Combine(entry, CorpusScanner.SidecarFileName),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                .GetBytes(TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook))));
+    }
+
+    /// <summary>The committed config's text with one <c>confidentialRunner</c> body, or none.</summary>
+    private static string ConfigText(string? body)
+    {
+        string committed = File
+            .ReadAllText(Path.Combine(TestCorpus.RepoRoot, "spec", "harness-config.yaml"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        int at = committed.IndexOf("\nconfidentialRunner:\n", StringComparison.Ordinal);
+        Assert.True(
+            at >= 0,
+            "spec/harness-config.yaml no longer declares a confidentialRunner block, so these cases "
+                + "are built from a file that never had one.");
+
+        string without = committed[..(at + 1)];
+        return body is null ? without : without + "confidentialRunner:\n  " + body;
+    }
+
+    /// <summary>
+    /// A temporary repository whose config registers <see cref="RegisteredMachine"/> as the store,
+    /// with the store itself outside it.
+    /// </summary>
+    /// <remarks>
+    /// The committed <c>spec/features.yaml</c> is copied rather than stood in for, so rule 3 is the
+    /// real registry's; the config is rewritten because its two pins are the subject.
+    /// </remarks>
+    private sealed class StoreRepo : IDisposable
+    {
+        /// <summary>The <c>&lt;build&gt;-&lt;channelCode&gt;</c> this repository pins.</summary>
+        internal const string Baseline = "16.0.19029.20144-MEC";
+
+        internal StoreRepo(bool createStore = true)
+        {
+            string stem = "rh-store-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+            Root = Path.Combine(Path.GetTempPath(), stem);
+
+            // OUTSIDE the repository root, which is the whole point of the pin: a store inside a
+            // checkout is removed with the checkout.
+            Store = Path.Combine(Path.GetTempPath(), stem + "-store");
+
+            Directory.CreateDirectory(Path.Combine(Root, "spec"));
+            Directory.CreateDirectory(CorpusRoot);
+            if (createStore)
+            {
+                Directory.CreateDirectory(Path.Combine(Store, "corpus"));
+            }
+
+            File.Copy(
+                Path.Combine(TestCorpus.RepoRoot, "spec", "features.yaml"),
+                Path.Combine(Root, "spec", "features.yaml"));
+            File.Copy(
+                Path.Combine(TestCorpus.RepoRoot, "spec", "corpus-confidential-index.yaml"),
+                Path.Combine(Root, "spec", "corpus-confidential-index.yaml"));
+
+            Write(
+                Path.Combine(Root, RebaselineLog.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+                TestCorpus.RebaselineLogText(Baseline));
+
+            Write(
+                Path.Combine(Root, "spec", "harness-config.yaml"),
+                "version: 1\n"
+                    + "oracle:\n"
+                    + "  build: 16.0.19029.20144\n"
+                    + "  channel: MEC\n"
+                    + "  reviewRef: " + TestCorpus.ReviewEntry + "\n"
+                    + "fontProfiles:\n"
+                    + "  - ofl-only\n"
+                    + "paths:\n"
+                    + "  corpus: corpus\n"
+                    + "  oracle: oracle\n"
+                    + "  runs: runs\n"
+                    + "  fonts: fonts\n"
+                    + "referenceDate: 2000-01-01\n"
+                    + "release: M1\n"
+                    + "rubric:\n"
+                    + "  version: " + RubricDocument.Version(TestCorpus.RepoRoot).Version + "\n"
+                    + "  signedDate: 2026-09-01\n"
+                    + "confidentialRunner:\n"
+                    + "  machine: " + RegisteredMachine + "\n"
+                    + "  store: \"" + Store.Replace('\\', '/') + "\"\n");
+
+            File.Copy(
+                Path.Combine(TestCorpus.RepoRoot, "docs", "RUBRIC.md"),
+                Path.Combine(Root, "docs", "RUBRIC.md"));
+        }
+
+        /// <summary>The repository root, to pass as <c>--repo-root</c>.</summary>
+        internal string Root { get; }
+
+        /// <summary>The registered store, outside <see cref="Root"/>.</summary>
+        internal string Store { get; }
+
+        /// <summary>The checkout's corpus root — <c>paths.corpus</c>.</summary>
+        internal string CorpusRoot => Path.Combine(Root, "corpus");
+
+        /// <summary>Writes a public-tier entry into the checkout.</summary>
+        /// <param name="id">The corpus id.</param>
+        internal void WritePublicEntry(string id)
+        {
+            string entry = Path.Combine(CorpusRoot, CorpusScanner.PublicTierDirectory, id);
+            Directory.CreateDirectory(entry);
+            byte[] workbook = Encoding.UTF8.GetBytes("a synthetic public workbook for " + id);
+            File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);
+            Write(
+                Path.Combine(entry, CorpusScanner.SidecarFileName),
+                TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook)));
+        }
+
+        /// <summary>Writes an entry into the registered store's confidential tier.</summary>
+        /// <param name="id">The corpus id.</param>
+        /// <param name="permissionRef">
+        /// What the sidecar's <c>source.permissionRef</c> says, or null for a grant this fixture
+        /// also writes into the store's legal tree.
+        /// </param>
+        internal void WriteStoreEntry(string id, string? permissionRef = null)
+        {
+            string entry = Path.Combine(
+                Store,
+                "corpus",
+                CorpusScanner.ConfidentialTierDirectory,
+                id);
+            Directory.CreateDirectory(entry);
+            byte[] workbook = Encoding.UTF8.GetBytes("a synthetic confidential workbook for " + id);
+            File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);
+            Write(
+                Path.Combine(entry, CorpusScanner.SidecarFileName),
+                ConfidentialSidecar(id, TestCorpus.Hash(workbook), permissionRef));
+
+            if (permissionRef is null)
+            {
+                Directory.CreateDirectory(Path.Combine(Store, "legal"));
+                File.WriteAllText(
+                    Path.Combine(Store, "legal", "a-grant-on-record.pdf"),
+                    "a scanned grant");
+            }
+        }
+
+        /// <summary>Runs the tool over this repository, on a named machine.</summary>
+        /// <param name="machineName">The machine the run is told it is on.</param>
+        /// <param name="args">The command line, verb first; <c>--repo-root</c> is added.</param>
+        /// <returns>The exit code and both streams, LF-normalised.</returns>
+        internal ToolRun Run(string machineName, params string[] args)
+        {
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            int exit = Program.Run(
+                [.. args, "--repo-root", Root],
+                stdout,
+                stderr,
+                Root,
+                machineName);
+
+            return new ToolRun(
+                exit,
+                stdout.ToString().Replace("\r\n", "\n", StringComparison.Ordinal),
+                stderr.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+        }
+
+        public void Dispose()
+        {
+            foreach (string tree in new[] { Store, Root })
+            {
+                try
+                {
+                    Directory.Delete(tree, recursive: true);
+                }
+                catch (IOException)
+                {
+                    // A leaked handle on a temp tree is not worth failing a suite over.
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        private static void Write(string path, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(
+                path,
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                    .GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal)));
+        }
+    }
+}

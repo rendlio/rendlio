@@ -42,8 +42,11 @@ internal sealed record MergeFreezeEntry(string FileId, string Profile)
 /// automatically.</strong> The public pairs above can be checked against what a run measured; a bare
 /// count names no file, so nothing can establish that the files behind it were fixed. A freeze
 /// holding on this number is lifted by a maintainer editing this file, which is §4.2 rule 3's
-/// "legitimately re-approved" arm done by hand. Unreachable today: a confidential entry is refused
-/// before a band exists (§1.6, <c>HRN008</c>), so this is 0 by construction.
+/// "legitimately re-approved" arm done by hand. Unreachable today, and since RE-1274 for a
+/// narrower reason than before: a band for a <c>CNF-</c> entry can be measured, by
+/// <c>harness score</c> on the registered machine, but the nightly that writes this document reads
+/// the public tier and no store on every machine (FS-13 <c>OPEN-34</c>) — so this stays 0 by
+/// construction, and an entry it did somehow meet is still refused under <c>HRN008</c>.
 /// </para>
 /// </param>
 internal sealed record MergeFreezeDocument(

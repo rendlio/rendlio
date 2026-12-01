@@ -190,13 +190,29 @@ internal sealed class TestRepo : IDisposable
           signedDate: null
         """;
 
-    internal TestRepo(string? build = PinnedBuild, string? channel = PinnedChannel)
+    /// <param name="build">The build the config pins, or null for an unpinned rig.</param>
+    /// <param name="channel">The channel beside it.</param>
+    /// <param name="confidentialMachine">
+    /// The machine this repo's <c>confidentialRunner</c> block registers as FS-13 §1.6's store, or
+    /// null for a repo that declares none — which is every caller but
+    /// <c>ConfidentialStorePlanTests</c>. The store itself is created as a SIBLING of the repo root,
+    /// because §1.6's store lives outside every checkout.
+    /// </param>
+    internal TestRepo(
+        string? build = PinnedBuild,
+        string? channel = PinnedChannel,
+        string? confidentialMachine = null)
     {
-        Root = Path.Combine(
-            Path.GetTempPath(),
-            "or-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        string stem = "or-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+        Root = Path.Combine(Path.GetTempPath(), stem);
         Directory.CreateDirectory(Path.Combine(Root, "spec"));
         Write(Path.Combine(Root, "rendlio.sln"), "Microsoft Visual Studio Solution File\n");
+
+        if (confidentialMachine is not null)
+        {
+            Store = new ConfidentialStore(Path.Combine(Path.GetTempPath(), stem + "-store"));
+            Directory.CreateDirectory(Store.Corpus);
+        }
 
         bool pinned = build is not null && channel is not null;
         if (pinned)
@@ -215,11 +231,22 @@ internal sealed class TestRepo : IDisposable
                     .Replace("{BUILD}", build ?? "null", StringComparison.Ordinal)
                     .Replace("{CHANNEL}", channel ?? "null", StringComparison.Ordinal)
                     .Replace("{REVIEWREF}", pinned ? ReviewEntry : "null", StringComparison.Ordinal)
-                + "\n");
+                + "\n"
+
+                // Quoted, because a %TEMP% path on Windows carries backslashes and YAML's plain
+                // style would read a `\t` in one as an escape nobody wrote.
+                + (Store is null || confidentialMachine is null
+                    ? string.Empty
+                    : "confidentialRunner:\n"
+                        + "  machine: " + confidentialMachine + "\n"
+                        + "  store: \"" + Store.Root.Replace('\\', '/') + "\"\n"));
     }
 
     /// <summary>The temp repo root.</summary>
     internal string Root { get; }
+
+    /// <summary>The registered store, or null for a repo that declares none.</summary>
+    internal ConfidentialStore? Store { get; }
 
     /// <summary>The corpus root inside it.</summary>
     internal string CorpusRoot => Path.Combine(Root, "corpus");
@@ -310,6 +337,29 @@ internal sealed class TestRepo : IDisposable
         return this;
     }
 
+    /// <summary>
+    /// Writes an entry into the registered store's confidential tier — the one place a <c>CNF-</c>
+    /// entry can be and still be queued (FS-13 §1.2's store layout).
+    /// </summary>
+    /// <param name="id">The corpus id.</param>
+    /// <returns>This, so calls chain.</returns>
+    /// <exception cref="InvalidOperationException">This repo registered no store.</exception>
+    internal TestRepo WithStoreEntry(string id)
+    {
+        if (Store is null)
+        {
+            throw new InvalidOperationException(
+                "this repo declares no confidentialRunner block — pass a machine name.");
+        }
+
+        string directory = Path.Combine(Store.Corpus, CorpusScanner.ConfidentialTierDirectory, id);
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(
+            Path.Combine(directory, CorpusScanner.WorkbookFileName),
+            Encoding.UTF8.GetBytes("not a real workbook, and nothing here parses one: " + id));
+        return this;
+    }
+
     /// <summary>Writes an already-exported oracle for an id, so the backlog leaves it alone.</summary>
     /// <param name="id">The corpus id.</param>
     /// <param name="baseline">Which tree to write it into; the pinned one by default.</param>
@@ -348,7 +398,30 @@ internal sealed class TestRepo : IDisposable
     /// <param name="clock">The clock, or null for a fixed one.</param>
     /// <param name="args">Arguments after the verb-and-repo-root pair this adds.</param>
     /// <returns>The exit code and the bytes.</returns>
-    internal RunnerRun Run(RigFactory? rig, TimeProvider? clock, params string[] args)
+    internal RunnerRun Run(RigFactory? rig, TimeProvider? clock, params string[] args) =>
+        RunOn(machineName: null, rig, clock, args);
+
+    /// <summary>Runs the tool in-process over this repo, on a named machine.</summary>
+    /// <param name="machineName">
+    /// The machine the run is told it is on, for FS-13 §1.6's mode decision, or null for a public
+    /// run on every box — which is what <see cref="Run"/> passes, and why every other row in this
+    /// suite is machine-independent.
+    /// </param>
+    /// <param name="rig">The fake rig factory, or null to take the real Windows path.</param>
+    /// <param name="clock">The clock, or null for a fixed one.</param>
+    /// <param name="args">Arguments after the verb-and-repo-root pair this adds.</param>
+    /// <returns>The exit code and the bytes.</returns>
+    /// <remarks>
+    /// A name of its own rather than an overload of <see cref="Run"/> with the machine in the
+    /// middle: with a <c>params</c> tail, <c>Run(rig, null, "plan")</c> binds the verb to the
+    /// machine-name parameter and passes no arguments at all — which is not a compile error and not
+    /// a run that does anything either.
+    /// </remarks>
+    internal RunnerRun RunOn(
+        string? machineName,
+        RigFactory? rig,
+        TimeProvider? clock,
+        params string[] args)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -359,23 +432,30 @@ internal sealed class TestRepo : IDisposable
             stderr,
             Root,
             rig,
-            clock ?? new FixedClock(new DateTimeOffset(2026, 8, 29, 12, 34, 56, TimeSpan.Zero)));
+            clock ?? new FixedClock(new DateTimeOffset(2026, 8, 29, 12, 34, 56, TimeSpan.Zero)),
+            machineState: null,
+            machineName);
 
         return new RunnerRun(exit, Normalise(stdout), Normalise(stderr));
     }
 
     public void Dispose()
     {
-        try
+        // The store first: it is a sibling of the root rather than a child, so deleting the root
+        // alone would leave it behind.
+        foreach (string tree in Store is null ? new[] { Root } : [Store.Root, Root])
         {
-            Directory.Delete(Root, recursive: true);
-        }
-        catch (IOException)
-        {
-            // A leaked handle on a temp tree is not worth failing a suite over; the OS reclaims it.
-        }
-        catch (UnauthorizedAccessException)
-        {
+            try
+            {
+                Directory.Delete(tree, recursive: true);
+            }
+            catch (IOException)
+            {
+                // A leaked handle on a temp tree is not worth failing a suite over; the OS reclaims it.
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 

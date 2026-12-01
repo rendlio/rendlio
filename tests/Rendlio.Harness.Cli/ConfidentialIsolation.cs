@@ -15,11 +15,13 @@ internal sealed class ConfidentialIsolationException : Exception
     /// <summary>Creates the exception for one refused write.</summary>
     /// <param name="reference">The confidential id or path that was about to be written.</param>
     /// <param name="destination">Where it was about to go, named the way a diagnostic names it.</param>
-    internal ConfidentialIsolationException(string reference, string destination)
+    /// <param name="advice">The sentence saying which rule refused it — see <see cref="Advice"/>.</param>
+    internal ConfidentialIsolationException(string reference, string destination, string advice)
         : base("Confidential reference '" + reference + "' was about to be written to " + destination + ".")
     {
         Reference = reference;
         Destination = destination;
+        Advice = advice;
     }
 
     /// <summary>The confidential id or path.</summary>
@@ -27,6 +29,17 @@ internal sealed class ConfidentialIsolationException : Exception
 
     /// <summary>Where it was about to be written.</summary>
     internal string Destination { get; }
+
+    /// <summary>
+    /// The sentence printed under the HRN008 line, saying which rule refused this write.
+    /// </summary>
+    /// <remarks>
+    /// Carried on the exception rather than composed where it is caught, because the two modes give
+    /// different advice and only the thrower knows which one it was in: "this machine is not the
+    /// registered confidential store" is true of a public run and false on the registered machine,
+    /// where the correct advice names the store the destination is outside of.
+    /// </remarks>
+    internal string Advice { get; }
 }
 
 /// <summary>
@@ -41,18 +54,25 @@ internal sealed class ConfidentialIsolationException : Exception
 /// about to be written, rather than a rule about which directories a verb may read: a per-file row
 /// naming <c>CNF-0007</c> is the breach whether the id came from a tier directory, from a sidecar,
 /// or from a coverage matrix that should have counted it and instead named it.</para>
-/// <para><strong>Every artefact this build writes is a public one.</strong> §1.6's confidential
-/// runner does not exist yet — its storage hardening is FS-13 <c>OPEN-5</c> and has to be signed off
-/// before the first confidential file is accepted at all, so M1 onboards none. Until there is a
-/// runner that can be told apart from a public one, "outside the confidential paths" is everywhere,
-/// and the guard is unconditional. That is the strict reading, and it is the safe one: the failure
-/// it prevents is irreversible, and the cost of being wrong in this direction is a run that stops.
-/// </para>
+/// <para><strong>Which artefacts are public is now a question, and the answer is the
+/// destination.</strong> Until 2026-11-28 it was not: §1.6's confidential runner did not exist — its
+/// storage hardening is FS-13 <c>OPEN-5</c>, which had to be signed off before the first confidential
+/// file could be accepted at all — so "outside the confidential paths" was everywhere and the guard
+/// was unconditional. <c>OPEN-5</c> is signed off for the operator's workstation (RE-1274), so a run
+/// can be told which it is, and the guard is conditional in the one direction the sign-off
+/// licenses: on the registered machine, a stdout verdict may carry a <c>CNF-</c> id and an artefact
+/// may carry one <em>when its path is inside the store</em>. Everywhere else — every other machine,
+/// and every path outside the store on that one — nothing moves. That keeps the strict reading where
+/// it was load-bearing: <c>data/benchmarks/</c> is not inside the store, so §5's aggregate still
+/// counts confidential files and names none of them, by the same guard rather than by a second
+/// rule.</para>
 /// <para><strong>Diagnostics are exempt, and that is FS-13 <c>OPEN-15</c>.</strong> stderr carries
 /// the HRN diagnostics, and FS-13 §1.3 requires a failing sidecar to be named — including one in the
 /// confidential tier, which is the only way a broken confidential entry can be fixed at all. HRN008's
 /// own message template names the offending id, so the FS already accepts an id in a diagnostic.
-/// Verdicts and artefacts are what this guard covers.</para>
+/// Verdicts and artefacts are what this guard covers. The exemption stays on the PUBLIC side too,
+/// now that it could have been withdrawn: a misfiled confidential entry has to be nameable to be
+/// fixed, and the template names the id.</para>
 /// <para><strong>Scanned by shape, not by a list of known ids.</strong> The harness has no list of
 /// confidential ids — that is the point of the redacted index (§1.2) — so the check is the id
 /// grammar of §1.3, <c>CNF-</c> plus four digits, and the tier directory name of §1.2. A guard that
@@ -90,16 +110,92 @@ internal static class ConfidentialIsolation
     /// is written once and an id split across two lines by an indenting writer would pass a
     /// line-at-a-time check.
     /// </remarks>
-    internal static void Assert(string text, string destination)
+    internal static void Assert(string text, string destination) =>
+        Assert(IsolationPolicy.Public, text, destination, destinationPath: null);
+
+    /// <summary>
+    /// Refuses to let <paramref name="text"/> reach <paramref name="destination"/> if the policy does
+    /// not admit a confidential reference there.
+    /// </summary>
+    /// <param name="policy">What FS-13 §1.6 permits this run.</param>
+    /// <param name="text">Everything about to be written, in one piece.</param>
+    /// <param name="destination">Where it is about to go, for the diagnostic.</param>
+    /// <param name="destinationPath">
+    /// The file it is about to be written to, or <see langword="null"/> when the destination is not
+    /// a file — the stdout verdict, in every caller. A verdict is admitted in confidential mode and a
+    /// file is admitted only when the store contains it.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Any argument other than the path is null.</exception>
+    /// <exception cref="ConfidentialIsolationException">The text carries a refused reference.</exception>
+    /// <remarks>
+    /// The scan is the same in both modes and the policy decides only what to do with what it finds,
+    /// so a confidential run is not a run with the guard switched off: the reference is still located
+    /// by shape, and a store-bound artefact is the one destination that does not raise.
+    /// </remarks>
+    internal static void Assert(
+        IsolationPolicy policy,
+        string text,
+        string destination,
+        string? destinationPath)
     {
+        ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(destination);
 
-        if (Find(text) is { } reference)
+        if (Find(text) is not { } reference)
         {
-            throw new ConfidentialIsolationException(reference, destination);
+            return;
         }
+
+        if (policy.IsConfidential
+            && (destinationPath is null || policy.AdmitsArtefactAt(destinationPath)))
+        {
+            return;
+        }
+
+        throw new ConfidentialIsolationException(reference, destination, Advice(policy));
     }
+
+    /// <summary>
+    /// The refusal for a reference that may not leave this run <em>whatever</em> the mode — the
+    /// exception, for the caller to throw.
+    /// </summary>
+    /// <param name="policy">The run's policy, for the advice the refusal carries.</param>
+    /// <param name="reference">The confidential id or path being refused.</param>
+    /// <param name="destination">Where it was about to go, named the way a diagnostic names it.</param>
+    /// <returns>The exception. It is returned rather than thrown so the call site reads as a throw.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// <see cref="Assert(IsolationPolicy, string, string, string?)"/> asks whether the policy admits
+    /// a reference at a destination; this is for the callers that have already decided it does not —
+    /// the ones keyed on the ENTRY rather than on the text, where a confidential entry outside the
+    /// registered store is refused on every machine. Same exception, same diagnostic, same exit:
+    /// what differs is only that the caller knew the answer without scanning for it.
+    /// </remarks>
+    internal static ConfidentialIsolationException Refused(
+        IsolationPolicy policy,
+        string reference,
+        string destination)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(destination);
+
+        return new ConfidentialIsolationException(reference, destination, Advice(policy));
+    }
+
+    /// <summary>The sentence a refusal is explained by, in the mode the refusal happened in.</summary>
+    /// <param name="policy">The run's policy.</param>
+    /// <returns>One sentence for stderr.</returns>
+    private static string Advice(IsolationPolicy policy) =>
+        policy.Store is { } store
+            ? "FS-13 §1.6 admits a confidential reference in an artefact only inside the registered"
+                + " store at '" + store.Root.Replace('\\', '/') + "', and this destination is"
+                + " outside it. " + ConfidentialRunnerMode.RecordPath + " §1 records the store; §2"
+                + " restates what may leave it."
+            : "FS-13 §1.6 keeps confidential files out of every public log, artefact and scoreboard"
+                + " row, and this machine is not the registered confidential store ("
+                + ConfidentialRunnerMode.RecordPath + ").";
 
     /// <summary>Writes a whole verdict to a public channel, having checked all of it first.</summary>
     /// <param name="writer">The channel — stdout, in every caller.</param>
@@ -111,12 +207,25 @@ internal static class ConfidentialIsolation
     /// than the rows that happened to come before the offending one. The same reason the report is
     /// checked as a whole document.
     /// </remarks>
-    internal static void WriteLines(TextWriter writer, IReadOnlyList<string> lines)
+    internal static void WriteLines(TextWriter writer, IReadOnlyList<string> lines) =>
+        WriteLines(IsolationPolicy.Public, writer, lines);
+
+    /// <summary>Writes a whole verdict, having checked all of it against the run's policy first.</summary>
+    /// <param name="policy">What FS-13 §1.6 permits this run.</param>
+    /// <param name="writer">The channel — stdout, in every caller.</param>
+    /// <param name="lines">Every line the verdict is made of.</param>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ConfidentialIsolationException">A line carries a refused reference.</exception>
+    internal static void WriteLines(
+        IsolationPolicy policy,
+        TextWriter writer,
+        IReadOnlyList<string> lines)
     {
+        ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(lines);
 
-        Assert(string.Join("\n", lines), Verdict);
+        Assert(policy, string.Join("\n", lines), Verdict, destinationPath: null);
         foreach (string line in lines)
         {
             writer.WriteLine(line);

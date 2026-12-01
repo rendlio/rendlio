@@ -99,7 +99,7 @@ visual: merged header band, negative currency in red
 | `publishable` | Outcome |
 |---|---|
 | `yes` | **corpus-public candidate.** The public tier is published as a separate repository at M5 and must alone satisfy FS-13 §1.7's M1 coverage rule, so only files you may genuinely publish go here. |
-| `no` | **confidential hold — parked.** M1 onboards no confidential file at all: FS-13 `OPEN-5`'s storage-hardening sign-off has to complete before the first one is accepted, and there is no shortcut for a friendly contributor. |
+| `no` | **confidential hold — parked**, on every machine. A sweep allocates no id and moves no bytes, so there is nothing it can do with a confidential-tier candidate except say where it has to go: FS-13 §1.6's registered store, by hand, per `docs/ops/confidential-store.md`. There is no shortcut for a friendly contributor. Its `permissionRef` is read differently on the registered machine — see §5. |
 
 A hold is still screened. A hostile file is worth knowing about whichever tier it was headed for.
 
@@ -125,23 +125,46 @@ over the corpus tree.
 Everything in FS-13 §1.6 applies, and two clauses in it are promises made to a contributor at the
 moment they grant permission:
 
-- **KILL clause** — on a kill, every confidential file is destroyed within 30 calendar days (blob,
-  oracle PDFs, run artefacts) and the deletion record goes to `legal/deletions/`, unless the
-  contributor re-consents in writing to continued retention.
+- **KILL clause** — on a kill, every confidential file is destroyed within 30 calendar days (the
+  whole registered store: corpus, oracle PDFs, run artefacts — and any blob, when a container
+  exists) and the deletion record goes to `legal/deletions/`, unless the contributor re-consents in
+  writing to continued retention.
 - **Re-consent** — contributors are re-contacted at each milestone gate that materially changes
   usage; first use in competitor benchmarking requires explicit consent.
 
 Mechanically, the harness enforces the isolation on the way out: a `CNF-` id or a `confidential/`
-path about to reach a verdict or a report aborts the run under `HRN008`. Since M1 onboards none, an
-intake run over a tree that has a confidential entry stops rather than describing it. That is the
-isolation working.
+path about to reach a verdict or a report aborts the run under `HRN008`. An intake run over a
+checkout that has a confidential entry stops rather than describing it, on every machine. That is
+the isolation working.
+
+**Where the confidential tier actually is, since 2026-11-28 (RE-1274).** FS-13 `OPEN-5` is signed off
+**for the operator's workstation** and the tier lives in a registered store on it — one rooted
+directory outside every checkout, pinned by `spec/harness-config.yaml`'s `confidentialRunner` block
+and registered in `docs/ops/confidential-store.md`. Three things follow that an operator meets in
+this procedure:
+
+- **A `confidential/` directory in a git checkout is never the tier**, on any machine. It is the
+  store or it is HRN008 — a checkout is removed, and §1.6's KILL clause needs one known location.
+- **A confidential file's `permissionRef` resolves in `<store>/legal/`**, which is the "confidential
+  legal store" FS-13 §1.3 rule 4 has always named and which now exists. Off the registered machine
+  the reference is checked for presence only, because there is nothing there to resolve it against.
+- **On the registered machine the tier is scored, not just held.** `harness validate`, `intake`,
+  `coverage`, `oracle-export`, `score`, `pagecount` and `export-benchmarks` read it; the run prints
+  one line on stderr saying which world it is in. `run --nightly`, `rebaseline` and `competitors`
+  read no store anywhere — a confidential file has no band baseline (FS-13 `OPEN-34`).
+
+What is **not** hardened is listed in `docs/ops/confidential-store.md` §3 and is not waived: no Azure
+container, no RBAC to a managed identity, no access logging, no separate runner.
 
 ## 6. Coverage
 
 `harness coverage` answers FS-13 §1.7's M1 row: every `milestone: M1` feature in
 `spec/features.yaml` must be tagged by **at least 3 public-tier corpus files**. The confidential tier
-is counted through `spec/corpus-confidential-index.yaml` and reported beside the verdict, never as
-part of it — the scoreboard has to be reproducible from public data.
+is counted, never as part of the verdict — the scoreboard has to be reproducible from public data.
+Off the registered store that count comes from `spec/corpus-confidential-index.yaml`, which is the
+only thing a public run can see; on the registered machine it comes from the store's own sidecars and
+the index's row count is printed beside it, so an index that has drifted from the tier it describes
+shows up in the verdict instead of being resolved silently in favour of one of them.
 
 ```
 dotnet run --project tests/Rendlio.Harness.Cli -- coverage --report coverage.json

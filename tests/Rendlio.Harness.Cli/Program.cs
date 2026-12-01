@@ -52,7 +52,18 @@ internal static class Program
             // none of FS-13 §4.2's three, from a console setting that changed no verdict.
         }
 
-        return Run(args, Console.Out, Console.Error, Directory.GetCurrentDirectory());
+        // THE ONE MACHINE FACT THIS TOOL READS, and it is read here rather than anywhere a verdict
+        // is computed. FS-13 §1.6 now turns on which machine a run is on (ConfidentialRunnerMode
+        // says why a name is a machine fact and not a clock), so the value enters at the process
+        // entry point and is passed down from there. A suite that names no machine gets a public
+        // run on every box, which is what keeps the public-mode assertions the same assertions on
+        // the registered workstation and on Linux CI.
+        return Run(
+            args,
+            Console.Out,
+            Console.Error,
+            Directory.GetCurrentDirectory(),
+            Environment.MachineName);
     }
 
     /// <summary>
@@ -64,9 +75,20 @@ internal static class Program
     /// <param name="stdout">Where a verdict goes.</param>
     /// <param name="stderr">Where diagnostics and usage errors go.</param>
     /// <param name="currentDirectory">Starting point for the repo-root walk.</param>
+    /// <param name="machineName">
+    /// This machine's name, for FS-13 §1.6's mode decision, or null to run in public mode whatever
+    /// machine this is. <see cref="Main"/> passes <see cref="Environment.MachineName"/>; a suite
+    /// passes the name of the mode it means to drive, so both modes are drivable on either
+    /// operating system.
+    /// </param>
     /// <returns>The process exit code: 0, 1 or 2.</returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    internal static int Run(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
+    /// <exception cref="ArgumentNullException">Any argument other than the machine name is null.</exception>
+    internal static int Run(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        string currentDirectory,
+        string? machineName = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
@@ -75,20 +97,19 @@ internal static class Program
 
         try
         {
-            return Dispatch(args, stdout, stderr, currentDirectory);
+            return Dispatch(args, stdout, stderr, currentDirectory, machineName);
         }
         catch (ConfidentialIsolationException ex)
         {
             // FS-13 §1.6's abort, and the one exception that is a verdict rather than a surprise: a
-            // confidential id or path was about to reach a verdict or an artefact. Exit 1, because a
-            // gate over the corpus said no — and HRN008 is error severity, which is what decides it.
+            // confidential id or path was about to reach a verdict or an artefact §1.6 does not
+            // admit. Exit 1, because a gate over the corpus said no — and HRN008 is error severity,
+            // which is what decides it.
             stderr.WriteLine(new HarnessDiagnostic(
                 Hrn.ConfidentialIsolationBreach,
                 Hrn.ConfidentialIsolationBreach.Format(ex.Reference)).Line);
             stderr.WriteLine(
-                "harness: the run stopped before writing " + ex.Destination + ". FS-13 §1.6 keeps"
-                    + " confidential files out of every public log, artefact and scoreboard row, and"
-                    + " M1 onboards none at all.");
+                "harness: the run stopped before writing " + ex.Destination + ". " + ex.Advice);
             return ExitGateFailure;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -99,7 +120,12 @@ internal static class Program
         }
     }
 
-    private static int Dispatch(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
+    private static int Dispatch(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        string currentDirectory,
+        string? machineName)
     {
         // Anywhere on the line, not only as the whole of it. `harness validate --help` is the first
         // thing typed after one of the three routing verbs exits 2 pointing at the grammar, and
@@ -154,22 +180,51 @@ internal static class Program
             return ExitInfrastructure;
         }
 
+        // FS-13 §1.6's mode, decided once and before any verb runs: which world this run is in is
+        // not a per-verb question, and a verb that resolved it for itself would be a verb that could
+        // resolve it differently. A config naming a machine whose store is not there is an
+        // infrastructure error — never a quiet demotion to public mode.
+        ConfidentialRunnerMode.Resolution mode = ConfidentialRunnerMode.Resolve(
+            config.Config.ConfidentialRunner,
+            machineName,
+            "harness");
+        if (mode.Policy is not { } policy)
+        {
+            stderr.WriteLine(mode.Error);
+            return ExitInfrastructure;
+        }
+
+        if (mode.Notice is { } notice)
+        {
+            // On stderr, before the verb: a log has to say which world its verdict was produced in,
+            // and stdout is the verdict.
+            stderr.WriteLine(notice);
+        }
+
+        var roots = TierRoots.Resolve(
+            repoRoot,
+            config.Config,
+            invocation.CorpusOverride,
+            policy);
+
         // Routed by name rather than by a delegate hung off the Verb row: Verbs.All is the grammar —
         // the usage text and the tests read it as data — and giving a row an implementation would
         // make that table a compile-time dependency of everything any verb touches.
         return invocation.Verb.Name switch
         {
-            Verbs.ValidateVerb => Validate(invocation, repoRoot, config.Config, stdout, stderr),
-            Verbs.IntakeVerb => Intake(invocation, repoRoot, config.Config, stdout, stderr),
-            Verbs.CoverageVerb => Coverage(invocation, repoRoot, config.Config, stdout, stderr),
-            Verbs.OracleExportVerb => OracleExport(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.ValidateVerb => Validate(invocation, repoRoot, roots, policy, stdout, stderr),
+            Verbs.IntakeVerb => Intake(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
+            Verbs.CoverageVerb => Coverage(invocation, repoRoot, roots, policy, stdout, stderr),
+            Verbs.OracleExportVerb =>
+                OracleExport(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
             Verbs.RebaselineVerb => Rebaseline(invocation, repoRoot, config.Config, stdout, stderr),
-            Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, stdout, stderr),
-            Verbs.PageCountVerb => PageCount(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
+            Verbs.PageCountVerb =>
+                PageCount(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
             Verbs.RunVerb => Run(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.CompetitorsVerb => Competitors(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.ExportBenchmarksVerb =>
-                ExportBenchmarks(invocation, repoRoot, config.Config, stdout, stderr),
+                ExportBenchmarks(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
             // rather than defaulted to one of the three, because a verb that quietly ran a different
@@ -190,6 +245,11 @@ internal static class Program
     /// Resolves the corpus root a verb works over: <c>--corpus</c>, else <c>paths.corpus</c>.
     /// </summary>
     /// <returns>The absolute root and the name output uses, or null when there is no tree there.</returns>
+    /// <remarks>
+    /// The PUBLIC root only. <c>run</c> and <c>competitors</c> take this one because neither may
+    /// read the store: a confidential file has no band baseline (FS-13 §4.2, <c>OPEN-34</c>) and a
+    /// competitor benchmark is published (§6.4).
+    /// </remarks>
     private static (string Root, string Name)? Corpus(
         Invocation invocation,
         string repoRoot,
@@ -209,6 +269,34 @@ internal static class Program
         stderr.WriteLine(
             "harness " + invocation.Verb.Name + ": no corpus at '" + name + "'. The corpus is not in"
                 + " this repo (FS-13 §1.1); fetch it or pass " + Verbs.CorpusOption + ".");
+        return null;
+    }
+
+    /// <summary>
+    /// The tier roots a verb works over, refused when neither of them is there.
+    /// </summary>
+    /// <param name="verb">The verb, for the diagnostic.</param>
+    /// <param name="roots">The roots this invocation resolved.</param>
+    /// <param name="stderr">Where the refusal goes.</param>
+    /// <returns>The roots, or null when there is no corpus to read at either.</returns>
+    /// <remarks>
+    /// In public mode this is the same question and the same message as
+    /// <see cref="Corpus(Invocation, string, HarnessConfig, TextWriter)"/>. In confidential mode a
+    /// store with entries and no checkout mirror is a legitimate run — the confidential tier does
+    /// not live in a checkout — so the refusal waits until neither root holds anything.
+    /// </remarks>
+    private static TierRoots? Tiers(string verb, TierRoots roots, TextWriter stderr)
+    {
+        if (roots.Exists)
+        {
+            return roots;
+        }
+
+        stderr.WriteLine(
+            "harness " + verb + ": no corpus at '" + roots.CorpusName + "'"
+                + (roots.StoreCorpusName is { } store ? " and none at '" + store + "'" : string.Empty)
+                + ". The corpus is not in this repo (FS-13 §1.1); fetch it or pass "
+                + Verbs.CorpusOption + ".");
         return null;
     }
 
@@ -240,23 +328,25 @@ internal static class Program
     private static int Validate(
         Invocation invocation,
         string repoRoot,
-        HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stdout,
         TextWriter stderr)
     {
-        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        if (Tiers(Verbs.ValidateVerb, roots, stderr) is null)
         {
             return ExitInfrastructure;
         }
 
-        (string corpusRoot, string corpusName) = corpus;
+        string corpusName = roots.CorpusName;
 
         if (Registry(invocation, repoRoot, "rule 3 cannot be applied", stderr) is not { Ids: { } ids })
         {
             return ExitInfrastructure;
         }
 
-        CorpusValidator.Result result = CorpusValidator.Validate(corpusRoot, repoRoot, ids);
+        CorpusValidator.Result result =
+            CorpusValidator.Validate(roots.Scan(), repoRoot, policy, ids);
 
         // Written before the empty-tree verdict below, not after it: a tree can hold no entry and
         // still have produced diagnostics — a file lying directly in a tier is exactly that shape —
@@ -283,6 +373,7 @@ internal static class Program
         }
 
         ConfidentialIsolation.WriteLines(
+            policy,
             stdout,
             [corpusName + ": " + Count(result.Accepted) + " validated against FS-13 §1.3 rules 1-5."]);
         return ExitPass;
@@ -292,6 +383,8 @@ internal static class Program
         Invocation invocation,
         string repoRoot,
         HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -308,11 +401,11 @@ internal static class Program
                         + Verbs.CorpusOption + " root is not read on this run.");
             }
 
-            intake = Sweep(invocation, repoRoot, staging, stderr);
+            intake = Sweep(invocation, repoRoot, staging, policy, stderr);
         }
         else
         {
-            intake = IntakeOverCorpus(invocation, repoRoot, config, stderr);
+            intake = IntakeOverCorpus(invocation, repoRoot, config, roots, policy, stderr);
         }
 
         if (intake is null)
@@ -338,11 +431,11 @@ internal static class Program
 
         // Written after the diagnostics and before the report, and all of it checked before any of
         // it: FS-13 §1.6's abort has to happen with nothing written rather than halfway through.
-        ConfidentialIsolation.WriteLines(stdout, [.. intake.Lines, Verdict(intake.Report)]);
+        ConfidentialIsolation.WriteLines(policy, stdout, [.. intake.Lines, Verdict(intake.Report)]);
 
         if (invocation.Value(Verbs.ReportOption) is { } report)
         {
-            HarnessReports.Write(report, HarnessReports.Render(intake.Report));
+            HarnessReports.Write(policy, report, HarnessReports.Render(intake.Report));
         }
 
         return intake.Report.Admitted == intake.Report.Candidates ? ExitPass : ExitGateFailure;
@@ -352,9 +445,11 @@ internal static class Program
         Invocation invocation,
         string repoRoot,
         HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stderr)
     {
-        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        if (Tiers(Verbs.IntakeVerb, roots, stderr) is null)
         {
             return null;
         }
@@ -364,19 +459,14 @@ internal static class Program
             return null;
         }
 
-        return IntakeProcedure.OverCorpus(
-            corpus.Root,
-            corpus.Name,
-            repoRoot,
-            ids,
-            config.Oracle,
-            RepoLocator.Absolute(repoRoot, config.Paths.Oracle));
+        return IntakeProcedure.OverCorpus(roots, repoRoot, policy, ids, config.Oracle);
     }
 
     private static IntakeProcedure.Result? Sweep(
         Invocation invocation,
         string repoRoot,
         string staging,
+        IsolationPolicy policy,
         TextWriter stderr)
     {
         string root = Path.GetFullPath(staging);
@@ -407,7 +497,7 @@ internal static class Program
             return null;
         }
 
-        return IntakeProcedure.OverStaging(root, name, repoRoot, notes.Notes);
+        return IntakeProcedure.OverStaging(root, name, repoRoot, policy, notes.Notes);
     }
 
     /// <summary>
@@ -426,10 +516,12 @@ internal static class Program
         Invocation invocation,
         string repoRoot,
         HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stdout,
         TextWriter stderr)
     {
-        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        if (Tiers(Verbs.ScoreVerb, roots, stderr) is null)
         {
             return ExitInfrastructure;
         }
@@ -446,7 +538,14 @@ internal static class Program
         string profile = invocation.Value(Verbs.ProfileOption)!;
 
         return ScoreRun
-            .ExecuteAsync(repoRoot, config, corpus.Root, corpus.Name, new ScoreRun.Options(profile, ids), stdout, stderr)
+            .ExecuteAsync(
+                repoRoot,
+                config,
+                roots,
+                policy,
+                new ScoreRun.Options(profile, ids),
+                stdout,
+                stderr)
             .GetAwaiter()
             .GetResult()
             .ExitCode;
@@ -467,10 +566,12 @@ internal static class Program
         Invocation invocation,
         string repoRoot,
         HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stdout,
         TextWriter stderr)
     {
-        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        if (Tiers(Verbs.PageCountVerb, roots, stderr) is null)
         {
             return ExitInfrastructure;
         }
@@ -484,8 +585,8 @@ internal static class Program
             .ExecuteAsync(
                 repoRoot,
                 config,
-                corpus.Root,
-                corpus.Name,
+                roots,
+                policy,
                 new PageCountRun.Options(
                     invocation.Value(Verbs.ProfileOption) ?? DefaultPageCountProfile,
                     ids),
@@ -633,12 +734,16 @@ internal static class Program
         Invocation invocation,
         string repoRoot,
         HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stdout,
         TextWriter stderr) =>
         ExportBenchmarksRun.Execute(
             repoRoot,
             config,
-            () => Corpus(invocation, repoRoot, config, stderr),
+            roots,
+            policy,
+            () => Tiers(invocation.Verb.Name, roots, stderr),
             TimeProvider.System,
             stdout,
             stderr);
@@ -646,11 +751,12 @@ internal static class Program
     private static int Coverage(
         Invocation invocation,
         string repoRoot,
-        HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stdout,
         TextWriter stderr)
     {
-        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        if (Tiers(Verbs.CoverageVerb, roots, stderr) is null)
         {
             return ExitInfrastructure;
         }
@@ -676,7 +782,7 @@ internal static class Program
         }
 
         CoverageMatrix.Result result =
-            CoverageMatrix.Compute(corpus.Root, index.Entries, registry.Milestones);
+            CoverageMatrix.Compute(roots.Scan(), roots.Store, index.Entries, registry.Milestones);
 
         foreach (HarnessDiagnostic diagnostic in result.Diagnostics)
         {
@@ -693,21 +799,31 @@ internal static class Program
         }
 
         ConfidentialIsolation.WriteLines(
+            policy,
             stdout,
             [
-                corpus.Name + ": " + Features(result.Rows.Count - result.Gaps) + " of "
+                roots.CorpusName + ": " + Features(result.Rows.Count - result.Gaps) + " of "
                     + result.Rows.Count.ToString(CultureInfo.InvariantCulture) + " at milestone "
                     + CoverageMatrix.Milestone + " tagged in ≥ "
                     + CoverageMatrix.MinimumFiles.ToString(CultureInfo.InvariantCulture)
                     + " public-tier files, over "
                     + result.PublicFiles.ToString(CultureInfo.InvariantCulture) + " public and "
                     + result.ConfidentialFiles.ToString(CultureInfo.InvariantCulture)
-                    + " confidential (FS-13 §1.7).",
+                    + " confidential (FS-13 §1.7)."
+                    // Beside the verdict rather than folded into it: on the registered machine the
+                    // confidential count is the store's own files, and the redacted index is what
+                    // every other machine sees in their place. The two disagreeing is a fact about
+                    // the corpus that a single number would hide.
+                    + (policy.IsConfidential
+                        ? " Redacted index: "
+                            + result.IndexedFiles.ToString(CultureInfo.InvariantCulture)
+                            + (result.IndexedFiles == 1 ? " row." : " rows.")
+                        : string.Empty),
             ]);
 
         if (invocation.Value(Verbs.ReportOption) is { } report)
         {
-            HarnessReports.Write(report, HarnessReports.Render(Report(result)));
+            HarnessReports.Write(policy, report, HarnessReports.Render(Report(result)));
         }
 
         // Exit 1 on any gap, and on a corpus that could not be counted. FS-13 §4.2 names coverage as
@@ -765,6 +881,8 @@ internal static class Program
         Invocation invocation,
         string repoRoot,
         HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -808,33 +926,26 @@ internal static class Program
             return ExitGateFailure;
         }
 
-        string corpusRoot = CorpusRoot(invocation, repoRoot, config);
-        string corpusName = RepoLocator.Display(repoRoot, corpusRoot);
-
-        if (!Directory.Exists(corpusRoot))
+        if (Tiers(Verbs.OracleExportVerb, roots, stderr) is null)
         {
-            stderr.WriteLine(
-                "harness oracle-export: no corpus at '" + corpusName + "'. The corpus is not in this"
-                    + " repo (FS-13 §1.1); fetch it or pass " + Verbs.CorpusOption + ".");
             return ExitInfrastructure;
         }
 
-        CorpusScanner.Result scanned = CorpusScanner.Scan(corpusRoot);
+        CorpusScanner.Result scanned = roots.Scan();
         if (scanned.Entries.Count == 0)
         {
             // Same rule as validate: a run that looked at nothing must not report that nothing is
             // outstanding. An empty queue and an empty corpus print the same reassuring line.
             stderr.WriteLine(
-                "harness oracle-export: '" + corpusName + "' holds no "
+                "harness oracle-export: '" + roots.CorpusName + "' holds no "
                     + CorpusScanner.PublicTierDirectory + "/<id>/ or "
                     + CorpusScanner.ConfidentialTierDirectory + "/<id>/ entry, so no export queue"
                     + " could be built.");
             return ExitInfrastructure;
         }
 
-        string oracleRoot = RepoLocator.Absolute(repoRoot, config.Paths.Oracle);
         IReadOnlyList<OracleBacklogEntry> backlog =
-            OracleBacklog.Compute(scanned.Entries, target!, oracleRoot);
+            OracleBacklog.Compute(scanned.Entries, target!, roots.OracleFor);
 
         foreach (OracleBacklogEntry entry in backlog)
         {
@@ -854,33 +965,45 @@ internal static class Program
             }
         }
 
-        return WriteQueue(backlog, target, repoRoot, oracleRoot, stdout);
+        return WriteQueue(backlog, target, repoRoot, roots, policy, stdout);
     }
 
     private static int WriteQueue(
         IReadOnlyList<OracleBacklogEntry> backlog,
         OracleBaseline target,
         string repoRoot,
-        string oracleRoot,
+        TierRoots roots,
+        IsolationPolicy policy,
         TextWriter stdout)
     {
         OracleBacklogEntry[] queued = [.. backlog.Where(entry => entry.State == OracleState.Queued)];
         int refused = backlog.Count(entry => entry.State == OracleState.Refused);
 
-        stdout.WriteLine(
-            RepoLocator.Display(repoRoot, Path.Combine(oracleRoot, target.Directory)) + ": "
+        var lines = new List<string>
+        {
+            RepoLocator.Display(repoRoot, Path.Combine(roots.Oracle, target.Directory)) + ": "
                 + queued.Length.ToString(CultureInfo.InvariantCulture) + " of "
                 + Count(backlog.Count) + (backlog.Count == 1 ? " has" : " have")
-                + " no oracle under " + target.Directory + ".");
+                + " no oracle under " + target.Directory + ".",
+        };
+
+        // The second tree, named where there is one: a queue spanning both roots would otherwise
+        // print destinations under a header that names only one of them.
+        if (roots.Store is { } store)
+        {
+            lines.Add(
+                "Confidential tree: '"
+                    + Path.Combine(store.Oracle, target.Directory).Replace('\\', '/') + "'.");
+        }
 
         foreach (OracleBacklogEntry entry in queued)
         {
-            stdout.WriteLine("  " + entry.RelativePath + " — " + entry.Reason);
+            lines.Add("  " + entry.RelativePath + " — " + entry.Reason);
         }
 
         // Named, not launched. The runner is a separate binary because it is the only part of FS-13
         // §2 that needs Windows, a licensed Excel and an interactive session (§2.1).
-        stdout.WriteLine(
+        lines.Add(
             queued.Length == 0
                 ? "Nothing to export. This verb computes the queue; the export itself is"
                     + " `oracle-runner export` on the rig (FS-13 §2.1)."
@@ -888,13 +1011,15 @@ internal static class Program
                     + target.Directory + "` on the rig (FS-13 §2.1). This verb computes the queue and"
                     + " never starts Excel.");
 
+        // Through the guard, not straight to the writer. In public mode no confidential entry can
+        // reach this list — one is Refused rather than Queued, so the arm is unreachable — and that
+        // is exactly why the check belongs here: the queue is a verdict, and whether a verdict may
+        // name a store entry is §1.6's decision rather than an argument about reachability that a
+        // later change could quietly falsify.
+        ConfidentialIsolation.WriteLines(policy, stdout, lines);
+
         return refused > 0 ? ExitGateFailure : ExitPass;
     }
-
-    private static string CorpusRoot(Invocation invocation, string repoRoot, HarnessConfig config) =>
-        invocation.CorpusOverride is null
-            ? RepoLocator.Absolute(repoRoot, config.Paths.Corpus)
-            : Path.GetFullPath(invocation.CorpusOverride);
 
     private static string Count(int entries) =>
         entries == 1

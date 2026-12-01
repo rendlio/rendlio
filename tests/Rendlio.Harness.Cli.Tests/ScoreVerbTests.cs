@@ -168,8 +168,8 @@ public sealed class ScoreVerbTests
         ScoreRun.Outcome outcome = await ScoreRun.ExecuteAsync(
             TestCorpus.RepoRoot,
             Committed,
-            corpus.Root,
-            "temp-corpus",
+            TierRoots.PublicOnly(TestCorpus.RepoRoot, Committed, corpus.Root, "temp-corpus"),
+            IsolationPolicy.Public,
             new ScoreRun.Options(CommittedProfile, null),
             stdout,
             stderr,

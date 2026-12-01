@@ -31,10 +31,13 @@ namespace Rendlio.Harness.Cli;
 /// tiers, so no single entry can be validated alone. A tree that does not validate admits nothing —
 /// the per-file verdicts of steps 1–3 stand and are reported, and every one of them is held at step
 /// 4 until the tree is sound.</para>
-/// <para><strong>Nothing confidential passes through here.</strong> M1 onboards no <c>CNF-</c> file
-/// (FS-13 <c>OPEN-5</c> has to be signed off first), and a per-file row naming one is exactly what
-/// §1.6 forbids — so an intake run over a tree with a confidential entry aborts under HRN008 rather
-/// than describing it. That is the isolation working, not a limitation.</para>
+/// <para><strong>Nothing confidential passes through here, off the registered machine.</strong> A
+/// per-file row naming a <c>CNF-</c> id is exactly what §1.6 forbids a public run, so an intake run
+/// over a tree with a confidential entry aborts under HRN008 rather than describing it. That is the
+/// isolation working, not a limitation. On the machine <c>confidentialRunner</c> registers, FS-13
+/// <c>OPEN-5</c> is signed off and the store's own tier is screened like any other — with its
+/// evidence resolved in the confidential legal store rather than in the repo, and with a row that
+/// may leave this process only into the store or onto stdout.</para>
 /// </remarks>
 internal static class IntakeProcedure
 {
@@ -74,41 +77,46 @@ internal static class IntakeProcedure
         IReadOnlyList<string> Lines,
         IReadOnlyList<HarnessDiagnostic> Diagnostics);
 
-    /// <summary>Runs §1.5 over a corpus tree.</summary>
-    /// <param name="corpusRoot">Absolute corpus root — the directory holding the tiers.</param>
-    /// <param name="corpusName">How the root is named in output.</param>
-    /// <param name="repoRoot">Absolute repo root; <c>permissionRef</c> resolves against it.</param>
+    /// <summary>Runs §1.5 over both roots' trees.</summary>
+    /// <param name="roots">Where each tier lives.</param>
+    /// <param name="repoRoot">Absolute repo root; a public <c>permissionRef</c> resolves against it.</param>
+    /// <param name="policy">
+    /// What FS-13 §1.6 permits this run. It decides two things here: whether a store entry's
+    /// evidence is resolved in the confidential legal store, and whether the per-file rows this verb
+    /// produces may name a <c>CNF-</c> id at all.
+    /// </param>
     /// <param name="registeredFeatureIds">Every id in <c>spec/features.yaml</c>, for step 4.</param>
     /// <param name="oracle">The §2.3 pin, for step 5.</param>
-    /// <param name="oracleRoot">Absolute path of the oracle tree, for step 5.</param>
     /// <returns>The summary, the lines and the diagnostics.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static Result OverCorpus(
-        string corpusRoot,
-        string corpusName,
+        TierRoots roots,
         string repoRoot,
+        IsolationPolicy policy,
         IReadOnlySet<string> registeredFeatureIds,
-        OraclePin oracle,
-        string oracleRoot)
+        OraclePin oracle)
     {
-        ArgumentNullException.ThrowIfNull(corpusRoot);
-        ArgumentNullException.ThrowIfNull(corpusName);
+        ArgumentNullException.ThrowIfNull(roots);
         ArgumentNullException.ThrowIfNull(repoRoot);
+        ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(registeredFeatureIds);
         ArgumentNullException.ThrowIfNull(oracle);
-        ArgumentNullException.ThrowIfNull(oracleRoot);
 
         var rows = new List<IntakeRow>();
         var diagnostics = new List<HarnessDiagnostic>();
 
-        foreach (CorpusEntry entry in CorpusScanner.Scan(corpusRoot).Entries)
+        // Scanned once and held: two walks of one tree can disagree, and a step-5 queue built over a
+        // second reading would be a queue about a corpus the rows above never described.
+        CorpusScanner.Result scanned = roots.Scan();
+
+        foreach (CorpusEntry entry in scanned.Entries)
         {
-            rows.Add(ScreenCorpusEntry(entry, repoRoot, diagnostics));
+            rows.Add(ScreenCorpusEntry(entry, repoRoot, policy, diagnostics));
         }
 
         // Step 4, over the tree rather than over an entry: rule 1's uniqueness half spans both tiers.
         CorpusValidator.Result validation =
-            CorpusValidator.Validate(corpusRoot, repoRoot, registeredFeatureIds);
+            CorpusValidator.Validate(scanned, repoRoot, policy, registeredFeatureIds);
         bool validates = !validation.Diagnostics.Any(diagnostic => diagnostic.IsError);
         if (!validates)
         {
@@ -125,21 +133,38 @@ internal static class IntakeProcedure
             rows = [.. rows.Select(HoldAtStepFour)];
         }
 
-        // Step 5: what the oracle owes for everything admitted.
+        // Step 5: what the oracle owes for everything admitted. The tree an id's export is looked
+        // for in is the tree its own tier exports into — the store's for a store entry, and
+        // `paths.oracle` for everything else.
         var queue = new List<string>();
+        var stored = new HashSet<string>(
+            scanned.Entries.Where(entry => entry.InStore).Select(entry => entry.DirectoryName),
+            StringComparer.Ordinal);
+
         foreach (IntakeRow row in rows.Where(candidate =>
             string.Equals(candidate.Verdict, Admit, StringComparison.Ordinal) && candidate.Id is not null))
         {
-            QueueOracleExport(row.Id!, oracle, oracleRoot, queue, diagnostics);
+            QueueOracleExport(
+                row.Id!,
+                oracle,
+                stored.Contains(row.Id!) && roots.Store is { } store ? store.Oracle : roots.Oracle,
+                queue,
+                diagnostics);
         }
 
-        return Assemble(CorpusMode, corpusName, rows, validates, queue, [], diagnostics);
+        return Assemble(CorpusMode, roots.CorpusName, rows, validates, queue, [], diagnostics);
     }
 
     /// <summary>Runs §1.5 over the operator's staging tree — the sweep of the 2026-10-07 amendment.</summary>
     /// <param name="stagingRoot">Absolute path of the staging directory.</param>
     /// <param name="stagingName">How the root is named in output.</param>
     /// <param name="repoRoot">Absolute repo root; <c>permissionRef</c> resolves against it.</param>
+    /// <param name="policy">
+    /// What FS-13 §1.6 permits this run. On the registered machine a <c>publishable: no</c> block's
+    /// <c>permissionRef</c> resolves in the confidential legal store rather than in the repo, which
+    /// is the one place §1.3 rule 4 puts a confidential file's evidence; everywhere else the
+    /// refuse-but-screen treatment of that block is unchanged.
+    /// </param>
     /// <param name="notes">The triage read from the tree's <c>NOTES.md</c>.</param>
     /// <returns>The summary, the lines and the diagnostics.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
@@ -147,11 +172,13 @@ internal static class IntakeProcedure
         string stagingRoot,
         string stagingName,
         string repoRoot,
+        IsolationPolicy policy,
         IReadOnlyList<StagingNote> notes)
     {
         ArgumentNullException.ThrowIfNull(stagingRoot);
         ArgumentNullException.ThrowIfNull(stagingName);
         ArgumentNullException.ThrowIfNull(repoRoot);
+        ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(notes);
 
         var byFile = new Dictionary<string, StagingNote>(StringComparer.Ordinal);
@@ -186,7 +213,7 @@ internal static class IntakeProcedure
                 continue;
             }
 
-            rows.Add(ScreenStagedFile(stagingRoot, relative, repoRoot, byFile));
+            rows.Add(ScreenStagedFile(stagingRoot, relative, repoRoot, policy, byFile));
         }
 
         // A note for a file that is not there: reported rather than ignored, because the usual cause
@@ -264,8 +291,30 @@ internal static class IntakeProcedure
     private static IntakeRow ScreenCorpusEntry(
         CorpusEntry entry,
         string repoRoot,
+        IsolationPolicy policy,
         List<HarnessDiagnostic> diagnostics)
     {
+        // A confidential entry that is not in the registered store stops the run here, before its
+        // bytes are read at all — FS-13 §1.6, and the one predicate every consumer applies:
+        // confidential, and not in the store. In public mode there is no store, so this is every
+        // confidential entry, and what it produces is exactly what the write-time guard produced
+        // before: HRN008 naming the id, the same "stopped before writing the verdict" line, no
+        // stdout and no report. What changes is that it now fires in CONFIDENTIAL mode too, where
+        // the write guard cannot: there, a `CNF-` id in a verdict is admitted, so an entry somebody
+        // planted in a git checkout would otherwise be screened and named as though the checkout
+        // were the store. A checkout is not the store — it is removed, and §1.6's KILL clause needs
+        // one known location — so this refusal is the rule rather than a mode.
+        //
+        // Raised rather than returned, for ConfidentialIsolationException's own reason: a caller
+        // that can carry on past a returned row is a caller that will one day carry on past it.
+        if (entry.Tier == CorpusTier.Confidential && !entry.InStore)
+        {
+            throw ConfidentialIsolation.Refused(
+                policy,
+                entry.DirectoryName,
+                ConfidentialIsolation.Verdict);
+        }
+
         CorpusMeta? meta = ReadSidecar(entry, diagnostics);
         if (meta is null)
         {
@@ -288,7 +337,7 @@ internal static class IntakeProcedure
             ? null
             : SizeClasses.Classify(new FileInfo(location.Path).Length).ToString();
 
-        (bool ok, string detail) = Evidence(meta, repoRoot);
+        (bool ok, string detail) = Evidence(meta, repoRoot, policy);
         if (!ok)
         {
             return new IntakeRow(
@@ -324,6 +373,7 @@ internal static class IntakeProcedure
         string stagingRoot,
         string relative,
         string repoRoot,
+        IsolationPolicy policy,
         Dictionary<string, StagingNote> byFile)
     {
         string absolute = Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar));
@@ -349,15 +399,29 @@ internal static class IntakeProcedure
 
         string tier = note.Publishable ? PublicCandidate : ConfidentialHold;
 
-        if (!RepoLocator.TryResolveInside(repoRoot, note.PermissionRef, out string? evidence))
+        // A `publishable: no` block is headed for the confidential tier, so on the registered
+        // machine its evidence belongs where a confidential file's evidence belongs — the store's
+        // legal tree, which is THE confidential legal store of §1.3 rule 4. A publishable block, and
+        // every block anywhere else, still resolves inside the repo: `legal/permissions/` is where
+        // §1.5 step 1 scans a public contributor's written permission.
+        bool held = !note.Publishable && policy.Store is not null;
+
+        if (!RepoLocator.TryResolveInside(
+                held ? policy.Store!.Legal : repoRoot,
+                note.PermissionRef,
+                out string? evidence))
         {
             return new IntakeRow(
                 relative,
                 null,
                 Refuse,
                 "1",
-                "permissionRef '" + note.PermissionRef + "' is not a repo-relative path inside the repo,"
-                    + " so the evidence it names is not committed (FS-13 OPEN-11)",
+                held
+                    ? "permissionRef '" + note.PermissionRef + "' does not resolve inside the"
+                        + " confidential legal store, which is where a publishable: no file's"
+                        + " evidence lives (FS-13 §1.3 rule 4)"
+                    : "permissionRef '" + note.PermissionRef + "' is not a repo-relative path inside"
+                        + " the repo, so the evidence it names is not committed (FS-13 OPEN-11)",
                 null,
                 null,
                 null,
@@ -373,8 +437,9 @@ internal static class IntakeProcedure
                 null,
                 Refuse,
                 "1",
-                "permissionRef '" + note.PermissionRef + "' names no file under the repo root — the"
-                    + " operator writes that record before the file can be taken in",
+                "permissionRef '" + note.PermissionRef + "' names no file "
+                    + (held ? "in the confidential legal store" : "under the repo root")
+                    + " — the operator writes that record before the file can be taken in",
                 null,
                 null,
                 null,
@@ -401,9 +466,15 @@ internal static class IntakeProcedure
             {
                 Verdict = Refuse,
                 Step = "1.6",
+                // The hold stands on EVERY machine, the registered store included, and the reason is
+                // not §1.6's isolation: a sweep allocates no id and moves no bytes, so there is
+                // nothing it could do with a confidential-tier candidate except say where the
+                // operator has to put it. What the registered store changed is where such a file's
+                // evidence is looked for (ScreenStagedFile), not whether a sweep can take it in.
                 Detail = "held: NOTES.md says publishable: no, so this is a confidential-tier"
-                    + " candidate — and M1 onboards none until FS-13 OPEN-5's storage hardening is"
-                    + " signed off",
+                    + " candidate — a sweep allocates no id and moves no bytes, so the operator"
+                    + " files it into FS-13 §1.6's confidential store by hand"
+                    + " (" + ConfidentialRunnerMode.RecordPath + ")",
             };
     }
 
@@ -483,7 +554,10 @@ internal static class IntakeProcedure
     }
 
     /// <summary>Step 1 in corpus mode: the evidence the sidecar's <c>source.kind</c> requires.</summary>
-    private static (bool Ok, string Detail) Evidence(CorpusMeta meta, string repoRoot)
+    private static (bool Ok, string Detail) Evidence(
+        CorpusMeta meta,
+        string repoRoot,
+        IsolationPolicy policy)
     {
         switch (meta.Source.Kind)
         {
@@ -528,13 +602,32 @@ internal static class IntakeProcedure
 
             case SourceKind.Confidential:
             default:
-                // §1.3 rule 4 asks only for presence here — the document is in a confidential legal
-                // store this process cannot see (§1.6). An entry of this kind never reaches a report
-                // anyway: naming it would be the HRN008 breach.
-                return meta.Source.PermissionRef is null
-                    ? (false, "source.kind confidential with no source.permissionRef naming the document"
-                        + " in the confidential legal store (FS-13 §1.3 rule 4)")
-                    : (true, "evidence recorded in the confidential legal store");
+                // §1.3 rule 4 asks for presence "in the confidential legal store". Off the registered
+                // machine that store is unreachable, so presence of the REFERENCE is all step 1 can
+                // check — and an entry of this kind never reaches a report there anyway, because
+                // naming it would be the HRN008 breach. On the registered machine the store is
+                // <store>/legal/ and the reference is resolved in it, which is the rule as written.
+                if (meta.Source.PermissionRef is not { } confidentialRef)
+                {
+                    return (false, "source.kind confidential with no source.permissionRef naming the"
+                        + " document in the confidential legal store (FS-13 §1.3 rule 4)");
+                }
+
+                if (policy.Store is not { } store)
+                {
+                    return (true, "evidence recorded in the confidential legal store");
+                }
+
+                if (!RepoLocator.TryResolveInside(store.Legal, confidentialRef, out string? held))
+                {
+                    return (false, "source.permissionRef '" + confidentialRef + "' does not resolve"
+                        + " inside the confidential legal store (FS-13 §1.3 rule 4)");
+                }
+
+                return File.Exists(held)
+                    ? (true, "evidence on record in the confidential legal store at " + confidentialRef)
+                    : (false, "source.permissionRef '" + confidentialRef + "' names no document in the"
+                        + " confidential legal store: no evidence, no intake (FS-13 §1.5 step 1)");
         }
     }
 

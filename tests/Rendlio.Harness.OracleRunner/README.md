@@ -142,27 +142,34 @@ without its review entry — the half-done edit a re-baseline invites — refuse
 with exit `2` naming the key, exactly as it refuses every `harness` verb. Nothing here had to be
 written for that; it is what one reader for one configuration buys.
 
-## 6. Confidential entries are refused, not exported
+## 6. Confidential entries outside the registered store are refused, not exported
 
-FS-13 §1.2 places the `oracle/` tree in blob container `corpus-public`; §1.6 says any harness
+FS-13 §1.2 places the public `oracle/` tree in blob container `corpus-public`; §1.6 says any harness
 invocation that would copy a `CNF-` file outside the confidential paths aborts with **HRN008**.
-Composed, those settle what this runner must do: a `CNF-` entry is never queued, by `plan` or by
-`export`, and takes HRN008 against the entry. Queuing one would be an instruction to write real Excel
-output derived from a permissioned customer file into the public container.
+Composed, those settle what this runner must do with an entry that is not in FS-13 §1.6's registered
+store: it is never queued, by `plan` or by `export`, and takes HRN008 against the entry. Queuing one
+would be an instruction to write real Excel output derived from a permissioned user file into the
+public container.
 
-**Confidential is decided by the tier OR the id.** §1.6's sentence and HRN008's template are both
-about the *file*, so the case that matters is a `CNF-` id misfiled under `public/`: keyed on the
-directory alone — or matched in one case only — it is queued, exported, and its PDF written into the
-public container. `harness
+**Confidential is decided by the tier OR the id, and now also by which root the entry came from.**
+§1.6's sentence and HRN008's template are both about the *file*, so the case that matters is a `CNF-`
+id misfiled under `public/`: keyed on the directory alone — or matched in one case only — it is
+queued, exported, and its PDF written into the public container. `harness
 validate` reports the same entry as a rule-1 breach — but `oracle-export` documents that it does not
 validate, and `docs/ops/oracle-rig.md` §7.2 runs `plan` then `export` on the rig with no `validate`
 in front of either. A refusal that depends on a different verb having been run first is not a
-refusal. The mirror case (a `PUB-` id under `confidential/`) stays refused by the tier arm: a file
-the confidential tier holds is a confidential file whatever its id claims.
+refusal. The mirror case (a `PUB-` id under `confidential/`) stays refused too.
 
-FS-13 states no confidential oracle tree at all, which is **OPEN-16** in its own table. The refusal
-is the only behaviour that cannot cause the incident; it is not a claim that confidential files
-should go unscored.
+**Where an entry the registered store holds goes, since 2026-11-28 (RE-1274).** `OPEN-16` is decided:
+a confidential file's oracle lives at `<store>/oracle/<build>-<channelCode>/`, keyed exactly like the
+public tree, so a `CNF-` entry in the store is queued and exported into it. Nothing else moved. This
+runner reads `spec/harness-config.yaml`'s `confidentialRunner` block, compares this machine's name to
+it once while building the plan, and prints one line on stderr in confidential mode naming the store.
+A `confidential/` directory inside a git checkout is **not** the store on any machine — a checkout is
+removed, and §1.6's KILL clause needs one known location — so an entry there is still HRN008,
+including on the registered machine. The refusal is still the only behaviour that cannot cause the
+incident; it was never a claim that confidential files should go unscored, and since RE-1274 they are
+not.
 
 ## 6a. The two machine hashes, and who computes them
 
@@ -256,7 +263,7 @@ on Windows would start a licensed Excel as a side effect of asserting a Linux-on
 on the operator's box, that takes 5 s and leaves a COM server to be reaped, on every developer
 machine that has Office.
 
-**The first export was produced on 2026-11-25 (RE-1143).** Until then `ExcelOracleRig` was
+**The first export was produced on 2026-11-27 (RE-1143).** Until then `ExcelOracleRig` was
 code-complete and had never met a licensed Excel. The rig is the operator's own Windows machine
 (§2.1), which CI does not have and no development worktree does either, so nothing in this
 repository's automated lanes exercises the real path — that part is unchanged, and it is why the

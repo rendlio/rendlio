@@ -550,11 +550,14 @@ public sealed class RunVerbTests
     [Fact]
     public async Task A_confidential_entry_stops_the_run_and_reaches_no_document_it_writes()
     {
-        // FS-13 §1.6 over the whole verb, driven by a synthetic CNF- entry. What happens is NOT that
-        // the file is scored and reported as a count: `score` refuses a confidential entry outright
-        // (the oracle backlog, HRN008) because §1.6's confidential runner does not exist and M1
-        // onboards no such file at all. So the run fails, no band exists for the id, and — the part
-        // this row is for — not one of the documents the nightly leaves behind names it.
+        // FS-13 §1.6 over the whole verb, driven by a synthetic CNF- entry planted in the checkout.
+        // What happens is NOT that the file is scored and reported as a count: the run refuses the
+        // entry outright (the oracle backlog, HRN008). Since RE-1274 that refusal has two
+        // independent reasons and the row holds on either — a nightly reads the public tier and no
+        // store on every machine (FS-13 OPEN-34), and this entry is in a checkout rather than in
+        // the registered store, which is refused even on the registered machine. So the run fails,
+        // no band exists for the id, and — the part this row is for — not one of the documents the
+        // nightly leaves behind names it.
         using var repo = new SyntheticRepo(signed: true);
         repo.WriteEntry("CNF-0001", SyntheticRepo.IdenticalPair);
 

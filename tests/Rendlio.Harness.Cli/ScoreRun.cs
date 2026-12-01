@@ -79,23 +79,24 @@ internal static class ScoreRun
     /// </summary>
     /// <param name="repoRoot">Absolute repo root.</param>
     /// <param name="config">The harness configuration.</param>
-    /// <param name="corpusRoot">The corpus root this run works over.</param>
-    /// <param name="corpusName">That root, as output names it.</param>
+    /// <param name="roots">Where each tier's corpus, oracle and run trees live.</param>
+    /// <param name="isolation">
+    /// What FS-13 §1.6 permits this run. A store entry's candidate render, compat report,
+    /// <c>score.json</c> and adjudication sidecar are written under the store's run root, and the
+    /// verdict that names them is admitted only because the run is on the registered machine.
+    /// </param>
     /// <param name="options">The verb's options.</param>
     /// <param name="stdout">Where the verdict goes.</param>
     /// <param name="stderr">Where diagnostics go.</param>
-    /// <param name="adapters">
-    /// How to build the engine adapter for one set of render pins, or null for the Rendlio Sheets
-    /// CLI.
-    /// </param>
+    /// <param name="adapters">How to build the engine adapter, or null for the Rendlio Sheets CLI.</param>
     /// <param name="ct">Cancellation, threaded into every step of every file.</param>
     /// <returns>The FS-13 §4.2 exit code, and every file the run scored.</returns>
     /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
     internal static async Task<Outcome> ExecuteAsync(
         string repoRoot,
         HarnessConfig config,
-        string corpusRoot,
-        string corpusName,
+        TierRoots roots,
+        IsolationPolicy isolation,
         Options options,
         TextWriter stdout,
         TextWriter stderr,
@@ -104,13 +105,15 @@ internal static class ScoreRun
     {
         ArgumentNullException.ThrowIfNull(repoRoot);
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentNullException.ThrowIfNull(corpusRoot);
-        ArgumentNullException.ThrowIfNull(corpusName);
+        ArgumentNullException.ThrowIfNull(roots);
+        ArgumentNullException.ThrowIfNull(isolation);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
 
-        CorpusScanner.Result scanned = CorpusScanner.Scan(corpusRoot);
+        string corpusName = roots.CorpusName;
+
+        CorpusScanner.Result scanned = roots.Scan();
         if (scanned.Entries.Count == 0)
         {
             // The rule `validate`, `intake` and `oracle-export` all apply: a run that looked at
@@ -127,8 +130,6 @@ internal static class ScoreRun
             return Refused();
         }
 
-        string oracleRoot = RepoLocator.Absolute(repoRoot, config.Paths.Oracle);
-
         // THE GATE, AND IT IS FIRST. Ahead of the oracle pin, ahead of the font profile, ahead of
         // every other reason this run might not proceed — because those are reasons the run cannot
         // score, and this is the one saying it may not. An operator who reads "pins no oracle build"
@@ -137,7 +138,8 @@ internal static class ScoreRun
         // looked at RUBRIC §12. The list is every document the run WOULD read, whether or not it
         // turns out to be scorable: one built from the scorable subset would let a corpus whose
         // oracles are all missing slip past the refusal on a technicality.
-        if (Authorise(repoRoot, config, entries, oracleRoot, Verbs.ScoreVerb, stderr) is not { } authority)
+        if (Authorise(repoRoot, config, entries, roots.OracleFor, Verbs.ScoreVerb, stderr)
+            is not { } authority)
         {
             return Refused();
         }
@@ -152,7 +154,7 @@ internal static class ScoreRun
         }
 
         IReadOnlyList<OracleBacklogEntry> backlog =
-            OracleBacklog.Compute(entries, baseline, oracleRoot);
+            OracleBacklog.Compute(entries, baseline, roots.OracleFor);
 
         FontProfileSelector.Result selected =
             FontProfileSelector.Select(repoRoot, config, options.Profile, directoryOverride: null);
@@ -188,11 +190,11 @@ internal static class ScoreRun
         return await ScoreAllAsync(
                 repoRoot,
                 config,
-                corpusName,
+                roots,
+                isolation,
                 entries,
                 backlog,
                 baseline,
-                oracleRoot,
                 profile,
                 authority,
                 policy,
@@ -210,11 +212,11 @@ internal static class ScoreRun
     private static async Task<Outcome> ScoreAllAsync(
         string repoRoot,
         HarnessConfig config,
-        string corpusName,
+        TierRoots roots,
+        IsolationPolicy isolation,
         IReadOnlyList<CorpusEntry> entries,
         IReadOnlyList<OracleBacklogEntry> backlog,
         OracleBaseline baseline,
-        string oracleRoot,
         ActiveFontProfile profile,
         ScoringAuthority authority,
         HonestFlaggingPolicy policy,
@@ -223,6 +225,7 @@ internal static class ScoreRun
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
         CancellationToken ct)
     {
+        string corpusName = roots.CorpusName;
         List<Scored> scored = [];
         bool failed = false;
         int skipped = 0;
@@ -261,7 +264,9 @@ internal static class ScoreRun
                     config,
                     entry,
                     baseline,
-                    oracleRoot,
+                    roots.OracleFor(entry),
+                    roots.RunsFor(entry),
+                    isolation,
                     profile,
                     authority,
                     policy,
@@ -286,6 +291,7 @@ internal static class ScoreRun
         }
 
         ConfidentialIsolation.WriteLines(
+            isolation,
             stdout,
             [.. Lines(scored, corpusName, baseline, profile, policy, skipped)]);
 
@@ -300,6 +306,8 @@ internal static class ScoreRun
         CorpusEntry entry,
         OracleBaseline baseline,
         string oracleRoot,
+        string runsRoot,
+        IsolationPolicy isolation,
         ActiveFontProfile profile,
         ScoringAuthority authority,
         HonestFlaggingPolicy policy,
@@ -333,7 +341,11 @@ internal static class ScoreRun
             ? new RendlioSheetsCliAdapter(render)
             : adapters(render);
 
-        string runsRoot = RepoLocator.Absolute(repoRoot, config.Paths.Runs);
+        // §1.2's run shape, under whichever root this entry's tier writes into: `paths.runs` for the
+        // public tier, and `<store>/runs/` for an entry the registered store holds. The shape itself
+        // is the same one under both — `Fs13RunLayoutContractTests` holds the artefact names to
+        // §1.2's line, and a second shape for the store would put that line's contract in two
+        // places.
         string runDirectory = Path.Combine(runsRoot, adapter.Version, profile.Name, id);
         Directory.CreateDirectory(runDirectory);
 
@@ -410,7 +422,7 @@ internal static class ScoreRun
 
         ScoreJson score = ScoreDocument.Compose(authority, pins, state, ct);
         string path = Path.Combine(runDirectory, ScoreDocument.FileName);
-        HarnessReports.Write(path, ScoreDocument.Render(score));
+        HarnessReports.Write(isolation, path, ScoreDocument.Render(score));
 
         // HRN010 — post-emit, over the bytes that were written rather than over the record the
         // serializer was handed. A composer that dropped a field would pass a check on its own input.
@@ -441,7 +453,7 @@ internal static class ScoreRun
 
         errored |= honestyErrored;
 
-        Adjudicate(runDirectory, id, score, state.Regions, authority);
+        Adjudicate(runDirectory, id, score, state.Regions, authority, isolation);
 
         return (
             new Scored(
@@ -565,7 +577,8 @@ internal static class ScoreRun
         string id,
         ScoreJson score,
         RegionAnalysisResult? measured,
-        ScoringAuthority authority)
+        ScoringAuthority authority,
+        IsolationPolicy isolation)
     {
         if (authority.FixtureOnly || measured is null)
         {
@@ -581,6 +594,7 @@ internal static class ScoreRun
         if (ChartCfAdjudication.Build(id, score.Findings, regions) is { } report)
         {
             HarnessReports.Write(
+                isolation,
                 Path.Combine(runDirectory, ChartCfAdjudication.FileName),
                 ScoreDocument.Render(report));
         }
@@ -593,6 +607,23 @@ internal static class ScoreRun
         HarnessConfig config,
         IReadOnlyList<CorpusEntry> entries,
         string oracleRoot,
+        string verb,
+        TextWriter stderr) =>
+        Authorise(repoRoot, config, entries, _ => oracleRoot, verb, stderr);
+
+    /// <summary>The rubric-signature gate over every document this run would read.</summary>
+    /// <param name="repoRoot">Absolute repo root.</param>
+    /// <param name="config">The harness configuration.</param>
+    /// <param name="entries">Every entry the run would read.</param>
+    /// <param name="oracleRootFor">Which oracle root each entry's export lives under.</param>
+    /// <param name="verb">The verb, for the refusal.</param>
+    /// <param name="stderr">Where the refusal goes.</param>
+    /// <returns>The authority, or null when the run may not score.</returns>
+    internal static ScoringAuthority? Authorise(
+        string repoRoot,
+        HarnessConfig config,
+        IReadOnlyList<CorpusEntry> entries,
+        Func<CorpusEntry, string> oracleRootFor,
         string verb,
         TextWriter stderr)
     {
@@ -612,7 +643,7 @@ internal static class ScoreRun
             .. entries.SelectMany(entry => new[]
             {
                 entry.Directory,
-                Path.Combine(oracleRoot, entry.DirectoryName + OracleRecord.PdfSuffix),
+                Path.Combine(oracleRootFor(entry), entry.DirectoryName + OracleRecord.PdfSuffix),
             }),
         ];
 

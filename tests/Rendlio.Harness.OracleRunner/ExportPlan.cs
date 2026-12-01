@@ -166,9 +166,16 @@ internal sealed record ExportPlan(
     /// </summary>
     /// <param name="invocation">The parsed command line.</param>
     /// <param name="currentDirectory">Starting point for the repo-root walk.</param>
+    /// <param name="machineName">
+    /// This machine's name, for FS-13 §1.6's mode decision, or null to plan in public mode whatever
+    /// machine this is — the arrangement <c>Program.Run</c>'s own parameter describes.
+    /// </param>
     /// <returns>The plan, or the reasons there is not one.</returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    internal static Result Build(RunnerInvocation invocation, string currentDirectory)
+    /// <exception cref="ArgumentNullException">Any argument other than the machine name is null.</exception>
+    internal static Result Build(
+        RunnerInvocation invocation,
+        string currentDirectory,
+        string? machineName = null)
     {
         ArgumentNullException.ThrowIfNull(invocation);
         ArgumentNullException.ThrowIfNull(currentDirectory);
@@ -192,6 +199,18 @@ internal sealed record ExportPlan(
                 [.. config.Findings.Select(finding => "oracle-runner: " + finding)],
                 0,
                 Program.ExitInfrastructure);
+        }
+
+        // FS-13 §1.6's mode, resolved before the pin and before the corpus: which trees this run may
+        // read and write is decided once, by the machine it is on, and a plan built without the
+        // answer would be a plan over one tier.
+        ConfidentialRunnerMode.Resolution mode = ConfidentialRunnerMode.Resolve(
+            config.Config.ConfidentialRunner,
+            machineName,
+            "oracle-runner");
+        if (mode.Policy is not { } policy)
+        {
+            return Failed(mode.Error!);
         }
 
         OracleBaseline? pinned = config.Config.Oracle.Baseline;
@@ -225,39 +244,48 @@ internal sealed record ExportPlan(
             }
         }
 
-        string corpusRoot = invocation.CorpusOverride is null
-            ? RepoLocator.Absolute(repoRoot, config.Config.Paths.Corpus)
-            : Path.GetFullPath(invocation.CorpusOverride);
+        var roots = TierRoots.Resolve(
+            repoRoot,
+            config.Config,
+            invocation.CorpusOverride,
+            policy);
 
-        if (!Directory.Exists(corpusRoot))
+        if (!roots.Exists)
         {
             return Failed(
-                "oracle-runner: no corpus at '" + RepoLocator.Display(repoRoot, corpusRoot)
-                    + "'. The corpus is not in this repo (FS-13 §1.1); fetch it or pass "
+                "oracle-runner: no corpus at '" + roots.CorpusName + "'"
+                    + (roots.StoreCorpusName is { } store ? " and none at '" + store + "'" : string.Empty)
+                    + ". The corpus is not in this repo (FS-13 §1.1); fetch it or pass "
                     + RunnerCommandLine.CorpusOption + ".");
         }
 
-        CorpusScanner.Result scanned = CorpusScanner.Scan(corpusRoot);
+        CorpusScanner.Result scanned = roots.Scan();
         if (scanned.Entries.Count == 0)
         {
             // A run that looked at nothing must not report that nothing is outstanding: an empty
             // corpus and a fully-exported one print the same reassuring line.
             return Failed(
-                "oracle-runner: '" + RepoLocator.Display(repoRoot, corpusRoot) + "' holds no "
+                "oracle-runner: '" + roots.CorpusName + "' holds no "
                     + CorpusScanner.PublicTierDirectory + "/<id>/ or "
                     + CorpusScanner.ConfidentialTierDirectory + "/<id>/ entry, so no export queue"
                     + " could be built.");
         }
 
-        string oracleRoot = RepoLocator.Absolute(repoRoot, config.Config.Paths.Oracle);
-        string tree = Path.Combine(oracleRoot, target.Directory);
+        string tree = Path.Combine(roots.Oracle, target.Directory);
 
         IReadOnlyList<OracleBacklogEntry> backlog =
-            OracleBacklog.Compute(scanned.Entries, target, oracleRoot);
+            OracleBacklog.Compute(scanned.Entries, target, roots.OracleFor);
 
         var findings = new List<string>();
         var queue = new List<ExportItem>();
         int excluded = 0;
+
+        if (mode.Notice is { } notice)
+        {
+            // First of the findings, so it is the first thing on stderr: a log has to say which world
+            // a queue was built in before it lists what is in it.
+            findings.Add(notice);
+        }
 
         // The workbook file name is the entry's own: FS-13 §1.2 writes workbook.xlsx and §2.2 rule 2
         // writes workbook.xlsm, and the runner has to open the one that is there. Resolved from the
@@ -266,14 +294,18 @@ internal sealed record ExportPlan(
         // Indexed, not probed: OracleBacklog.Compute returns one row per scanned entry carrying that
         // entry's own RelativePath, so every backlog row has a location here. A TryGetValue with a
         // fallback would be a branch no input can reach, standing where the two states below are.
-        var workbooks = scanned.Entries.ToDictionary(
+        //
+        // The entry itself is indexed rather than only its workbook, because the tree an export goes
+        // into is the entry's tier's — the store's for a store entry, `paths.oracle` for everything
+        // else — and that is a question about the entry.
+        var found = scanned.Entries.ToDictionary(
             entry => entry.RelativePath,
-            entry => entry.LocateWorkbook(),
             StringComparer.Ordinal);
 
         foreach (OracleBacklogEntry entry in backlog)
         {
-            WorkbookLocation located = workbooks[entry.RelativePath];
+            CorpusEntry scannedEntry = found[entry.RelativePath];
+            WorkbookLocation located = scannedEntry.LocateWorkbook();
 
             switch (entry.State)
             {
@@ -300,12 +332,19 @@ internal sealed record ExportPlan(
                     }
                     else
                     {
+                        // The tree this entry's own tier exports into. Identical to `tree` for every
+                        // public entry and for every run off the registered machine, and the store's
+                        // for an entry the store holds — FS-13 OPEN-16's answer, keyed exactly like
+                        // the public tree so one reader finds either.
+                        string destination =
+                            Path.Combine(roots.OracleFor(scannedEntry), target.Directory);
+
                         queue.Add(new ExportItem(
                             entry.Id,
                             entry.RelativePath,
                             located.Path,
-                            Path.Combine(tree, entry.Id + OracleRecord.PdfSuffix),
-                            Path.Combine(tree, entry.Id + OracleRecord.FileSuffix)));
+                            Path.Combine(destination, entry.Id + OracleRecord.PdfSuffix),
+                            Path.Combine(destination, entry.Id + OracleRecord.FileSuffix)));
                     }
 
                     break;
