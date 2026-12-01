@@ -112,8 +112,8 @@
           "required": ["name", "version", "prepared", "evaluated", "refused"],
           "additionalProperties": false,
           "properties": {
-            "name": { "type": "string" },
-            "version": { "type": "string" },
+            "name": { "type": ["string", "null"] },
+            "version": { "type": ["string", "null"] },
             "prepared": { "type": "integer", "minimum": 0 },
             "evaluated": { "type": "integer", "minimum": 0 },
             "refused": { "type": "integer", "minimum": 0 }

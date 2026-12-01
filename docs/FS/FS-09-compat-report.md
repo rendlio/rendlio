@@ -52,11 +52,11 @@ Top-level shape (all fields required unless marked `?`):
     "recalcMode": "off",                   // off | strict-v1
     "closureSize": null,                   // integer when strict-v1 evaluated/refused
     "expressionEvaluator": {               // optional — present only when FS-11 §2.7 asked the engine for something
-      "name": "formualizer",               // the wrapped engine, not the shim (FS-11 §4 EngineInfo.Name)
-      "version": "0.4.2",                  // EngineInfo.Version — part of the build
-      "prepared": 12,                      // rules that reached PrepareExpression
+      "name": "<engine name>",             // the wrapped engine, not the shim (FS-11 §4 EngineInfo.Name)
+      "version": "<engine semver>",        // EngineInfo.Version — part of the build; null with name (4)
+      "prepared": 12,                      // rules for which PrepareExpression returned
       "evaluated": 9,                      // rules that passed preflight and were evaluated
-      "refused": 3                         // rules refused; always prepared − evaluated
+      "refused": 3                         // rules that needed the engine and produced no formatting (5)
     }
   },
   "warnings": [
@@ -96,11 +96,13 @@ compare against, and the sum it feeds is a count as well.
 for; a freeze that also forbade additive optional fields would make that sentence unreachable. What
 is unchanged here is every existing member, every `required` list, and the `$id`.
 
-**`formulas.expressionEvaluator` is the schema's first additive optional field, and the one worked example of the semver rule above.** It carries the identity of the external engine that evaluated a run's conditional-formatting and defined-name expressions, plus that run's per-rule counts (FS-11 §2.7 (h), which states the decision and its argument). Three consequences of it being *optional*, all normative:
+**`formulas.expressionEvaluator` is the schema's first additive optional field, and the one worked example of the semver rule above.** It carries the identity of the external engine that evaluated a run's conditional-formatting and defined-name expressions, plus that run's per-rule counts (FS-11 §2.7 (h), which states the decision and its argument). The example above uses placeholders for the two identity fields because the engine is not chosen yet — that is RE-1175's ADR, and this document must not read as having pre-empted it. Five consequences of the field being *optional* and of FS-11 §2.7 (g)'s unavailable-engine case, all normative:
 
 1. **It is absent when the engine was never asked for anything** — a workbook with no expression formatting emits the `formulas` object it emits today, unchanged byte for byte. A consumer must therefore treat absence as "not applicable", never as "no engine".
 2. **`recalcMode` stays `"off"` while it is present.** Nothing was recalculated; the enum keeps its two tokens, and a third would tell every existing consumer that a mode it does not know about ran.
 3. **The emitted `schemaVersion` moves to `1.1` in the build that first emits the object, and not before.** Adding the field to this schema is the additive change; declaring the minor before anything can carry it is a version claim with no content, and because the field is optional a `1.0` report validates against the `1.1` schema unchanged. The `$id` is untouched — a new URL is for a major.
+4. **`name` and `version` are `null` in exactly one case: the native library never loaded** (FS-11 §2.7 (g) case 1), where the object is still emitted because rules *did* need an engine. Both are `EngineInfo`'s and there is no `EngineInfo` to read then; a loaded engine that faults on one call (case 2) has an identity and reports it. The schema types both `["string", "null"]` and keeps them **required** — `closureSize`'s shape in the same object: the key is always present and its value carries the state. Null is never a stand-in for "the engine is unnamed" and no placeholder string is emitted in its place.
+5. **`refused` is not defined as `prepared − evaluated`.** Each count is its own: `prepared` is the rules for which `PrepareExpression` returned, `evaluated` the rules that passed preflight and were evaluated, `refused` the rules that needed the engine and produced no formatting for any cause. The subtraction is a consequence that holds whenever every rule reached `PrepareExpression`, and case 1 above is where it does not — no rule reaches that call, so nine expression rules report `prepared: 0, evaluated: 0, refused: 9`. What a consumer may rely on everywhere is `evaluated ≤ prepared`, and that `refused` counts every rule whose formatting did not run (FS-11 §2.7 (h) rule 3).
 
 ### 2.1 Family scope of this contract
 
