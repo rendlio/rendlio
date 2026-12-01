@@ -141,9 +141,17 @@ public sealed class LockedRestoreSwitchTests
     [Fact]
     public void Every_workflow_that_runs_dotnet_declares_the_switch()
     {
-        string[] workflows = Directory.GetFiles(
-            Path.Combine(RepoRoot(), Workflows.Replace('/', Path.DirectorySeparatorChar)),
-            "*.yml");
+        string directory = Path.Combine(RepoRoot(), Workflows.Replace('/', Path.DirectorySeparatorChar));
+
+        // Both spellings. GitHub reads `.yaml` as readily as `.yml`, so enumerating only the one
+        // all nine files happen to use today would let the tenth arrive unlocked without anything
+        // here going red — a silent gap in the rule, which is the shape of failure this whole class
+        // exists to close.
+        string[] workflows =
+        [
+            .. Directory.GetFiles(directory, "*.yml"),
+            .. Directory.GetFiles(directory, "*.yaml"),
+        ];
 
         // Self-check: a renamed directory or a changed extension would leave the loop below with
         // nothing to be false about, which is the one way this fact could pass while the switch was
