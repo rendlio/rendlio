@@ -50,6 +50,7 @@ public static class DrawingReader
     private const string RowElement = "row";
     private const string RowOffsetElement = "rowOff";
     private const string NonVisualPropertiesElement = "cNvPr";
+    private const string ShapeNonVisualPropertiesElement = "cNvSpPr";
     private const string PictureElement = "pic";
     private const string ShapeElement = "sp";
     private const string ConnectorElement = "cxnSp";
@@ -60,6 +61,7 @@ public static class DrawingReader
     private const string BlipElement = "blip";
     private const string NameAttribute = "name";
     private const string HiddenAttribute = "hidden";
+    private const string TextBoxAttribute = "txBox";
     private const string UriAttribute = "uri";
     private const string XAttribute = "x";
     private const string YAttribute = "y";
@@ -326,8 +328,20 @@ public static class DrawingReader
                             if (frame == DrawingFrameKind.Unknown)
                             {
                                 frame = Content(reader.LocalName);
-                                (graphic, name, hidden, chartPart, imagePart) =
+
+                                bool textBox;
+                                (graphic, name, hidden, chartPart, imagePart, textBox) =
                                     ReadContent(reader, frame, report, where, resolve);
+
+                                // FS-03 §14's table splits `xdr:sp` on `cNvSpPr/@txBox` and on
+                                // nothing else, so the kind is settled here rather than inside the
+                                // walk: the attribute is read while the subtree is open, and which
+                                // of the two ids the frame earns is this one line.
+                                if (frame == DrawingFrameKind.Shape && textBox)
+                                {
+                                    frame = DrawingFrameKind.TextBox;
+                                }
+
                                 continue;
                             }
 
@@ -353,10 +367,16 @@ public static class DrawingReader
     }
 
     /// <summary>
-    /// Walks a content element's subtree for the four facts a frame carries, leaving the reader on
+    /// Walks a content element's subtree for the five facts a frame carries, leaving the reader on
     /// its end tag.
     /// </summary>
-    private static (GraphicFrameContent Graphic, string? Name, bool Hidden, string? Chart, string? Image)
+    private static (
+        GraphicFrameContent Graphic,
+        string? Name,
+        bool Hidden,
+        string? Chart,
+        string? Image,
+        bool TextBox)
         ReadContent(
             XmlReader reader,
             DrawingFrameKind frame,
@@ -371,11 +391,13 @@ public static class DrawingReader
         bool hidden = false;
         string? chart = null;
         string? image = null;
+        bool textBox = false;
         bool named = false;
+        bool shaped = false;
 
         if (reader.IsEmptyElement)
         {
-            return (graphic, name, hidden, chart, image);
+            return (graphic, name, hidden, chart, image, textBox);
         }
 
         int depth = reader.Depth;
@@ -402,6 +424,23 @@ public static class DrawingReader
                 hidden = XmlAttributes.ReadBoolean(
                     reader.GetAttribute(HiddenAttribute),
                     "cNvPr/@hidden",
+                    report,
+                    where);
+                continue;
+            }
+
+            if (!shaped
+                && frame == DrawingFrameKind.Shape
+                && IsDrawing(reader)
+                && string.Equals(reader.LocalName, ShapeNonVisualPropertiesElement, StringComparison.Ordinal))
+            {
+                // The FIRST one, for the reason the name above is taken from the first cNvPr, and
+                // read only for an `xdr:sp`: a group's members carry their own cNvSpPr deeper, and
+                // a group is one frame whose kind the group element already settled.
+                shaped = true;
+                textBox = XmlAttributes.ReadBoolean(
+                    reader.GetAttribute(TextBoxAttribute),
+                    "cNvSpPr/@txBox",
                     report,
                     where);
                 continue;
@@ -437,7 +476,7 @@ public static class DrawingReader
             }
         }
 
-        return (graphic, name, hidden, chart, image);
+        return (graphic, name, hidden, chart, image, textBox);
     }
 
     /// <summary>

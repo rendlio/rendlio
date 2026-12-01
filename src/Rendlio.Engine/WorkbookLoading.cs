@@ -154,6 +154,13 @@ public static class WorkbookLoading
         WorkbookIntake intake = WorkbookIntakeReader.Read(package, graph, governor, report, regional);
         WorkbookModel workbook = intake.Workbook;
 
+        // FS-03 §14, and it has to be here rather than beside the three passes above: a frame is on
+        // the model, and the sheet it sits on and the cell its anchor hangs off are what let the
+        // report say which picture rather than which part. Nothing paints a drawing at this
+        // milestone, so every frame is a loss the report owes a sentence (FS-00 §7); RE-784 minted
+        // the seven ids and emitted none of them, and this call is the emission.
+        DrawingFrames.Report(workbook, report);
+
         // FS-11 §2.1–§2.2 then §2.3, over the finished model — the order CachedValues and
         // Staleness each document, and the second needs the package still open.
         FormulaReport formulas = CachedValues.ReportOffMode(workbook, report);

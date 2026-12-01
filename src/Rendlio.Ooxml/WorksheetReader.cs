@@ -230,6 +230,13 @@ public static class WorksheetReader
 
         WorksheetContent content = pass.Complete(sheet);
 
+        // FS-03 §14's F-LAY-form-control. Here rather than in DrawingFrames.Report because this is
+        // the one stage holding both halves of the location: the graph knows which worksheet PART
+        // declared each ctrlProp relationship, and only this method knows which sheet NAME that
+        // part is. See DrawingFrames.ReportFormControls for why a control is counted off the part
+        // graph rather than off the frames, and FS-03 OPEN-53 for what that costs.
+        DrawingFrames.ReportFormControls(graph, part.Name, sheet.Name, report);
+
         // §3's `drawing` r:id, followed. The relationship was resolved by the pass against the
         // graph; opening what it points at is this line, and it happens AFTER the worksheet part is
         // closed rather than from inside the pass — two parts of one container open at once is a

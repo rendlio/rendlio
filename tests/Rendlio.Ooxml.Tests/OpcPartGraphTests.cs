@@ -167,7 +167,6 @@ public sealed class OpcPartGraphTests
     // a module that has not landed, so the graph holds it under a role that says so — W1009 would
     // claim FS-01 has never seen a pivot table.
     [InlineData("pivotTable", "xl/pivotTables/pivotTable1.xml")]
-    [InlineData("ctrlProp", "xl/ctrlProps/ctrlProp1.xml")]
     [InlineData("themeOverride", "xl/theme/themeOverride1.xml")]
     [InlineData("diagramData", "xl/diagrams/data1.xml")]
     [InlineData("diagramLayout", "xl/diagrams/layout1.xml")]
@@ -185,6 +184,31 @@ public sealed class OpcPartGraphTests
 
         OpcPartGraph graph = result.Graph.ShouldNotBeNull();
         graph.OfRole(PartRole.DeferredToModule).ShouldHaveSingleItem().Target.ShouldBe(target);
+        graph.OfRole(PartRole.Unknown).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_ctrlProp_relationship_is_recorded_under_its_own_role_rather_than_the_deferred_one()
+    {
+        // §2.4's ctrlProp row used to sit in the theory above, under the shared deferred role. It
+        // has its own now, because FS-03 §14 gave the drawing layer an id to report a form control
+        // with (F-LAY-form-control) and GraphPart records a part's ROLE and not the relationship
+        // type behind it — so a reporter that could not tell a ctrlProp from a diagramData could
+        // report neither. The rest of the row is unchanged and asserted here to prove it: still
+        // silent, still exit 0, still never PartRole.Unknown, and — pinned by
+        // RelationshipRegistryTests.Detect_only_roles_are_the_ones_that_are_never_followed — still
+        // never opened.
+        GraphRunResult result = ReadFromWorkbook(
+            RelationshipRegistry.OfficeDocumentPrefix + "ctrlProp",
+            "xl/ctrlProps/ctrlProp1.xml");
+
+        result.Fault.ShouldBeNull();
+        result.Warnings.ShouldBeEmpty();
+        result.ExitCode.ShouldBe(0);
+
+        OpcPartGraph graph = result.Graph.ShouldNotBeNull();
+        graph.OfRole(PartRole.FormControl).ShouldHaveSingleItem().Target.ShouldBe("xl/ctrlProps/ctrlProp1.xml");
+        graph.OfRole(PartRole.DeferredToModule).ShouldBeEmpty();
         graph.OfRole(PartRole.Unknown).ShouldBeEmpty();
     }
 

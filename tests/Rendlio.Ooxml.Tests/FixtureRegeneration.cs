@@ -212,6 +212,22 @@ public sealed class FixtureRegeneration
             static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), LayoutFixtures.Build(fixture)));
 
     /// <summary>
+    /// The same opt-in for FS-03 §14's three drawing-flagging fixtures. A separate entry point from
+    /// the LAY one above even though the ids share that area: these packages assert what
+    /// <c>features[]</c> says about a construct nothing paints, and
+    /// <see cref="LayoutFixtures"/>' assert grid metrics — one generator per subject, which is what
+    /// lets either be regenerated without touching the other's committed bytes.
+    /// </summary>
+    [Fact]
+    public void Rewrites_the_drawing_flagging_fixtures_only_when_asked() =>
+        Rewrite(
+            DrawingFlaggingFixtures.All,
+            DrawingFlaggingFixtures.All,
+            static fixture => File.WriteAllBytes(
+                RepoPaths.FixtureInput(fixture),
+                DrawingFlaggingFixtures.Build(fixture)));
+
+    /// <summary>
     /// Asserts a directory for every fixture in <c>present</c>, and under the opt-in rewrites the
     /// bytes of those in <c>writable</c> — the subset whose input belongs in the tree.
     /// </summary>

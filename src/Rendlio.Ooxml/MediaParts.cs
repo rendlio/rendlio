@@ -191,13 +191,18 @@ public static class MediaParts
 
                 case MediaFormat.PassThrough:
                 default:
-                    // §2.1's pass-through half. Nothing draws a picture at this milestone either,
-                    // so a JPEG or a PNG is absent from the output as surely as a BMP is. The id
-                    // for "an anchored picture is present" now exists — Features.F_IMG_Picture,
-                    // minted by RE-784 as FS-01 OPEN-38 (b)'s registry half — and this stage is
-                    // still deliberately silent: §2.1's M1 table reads `none` / `none` for a
-                    // pass-through payload, and the occurrence that changes it lands with the
-                    // fixture OPEN-38 (b) asks for, together, in RE-1157.
+                    // §2.1's pass-through half, and this stage stays silent about it — now because
+                    // another stage speaks rather than because nothing does. OPEN-38 (b)'s gap is
+                    // closed: Features.F_IMG_Picture is emitted once per anchored picture FRAME by
+                    // DrawingFrames, a stage later, and located by the sheet and the anchor's
+                    // top-left cell instead of by this part name. Emitting it here as well would
+                    // put two sentences about one picture in the report — the boundary this type's
+                    // remarks already draw for the background and chart-sourced arms — and would
+                    // count a part two frames embed once where the page loses it twice.
+                    //
+                    // The two codec rows above are a different claim and are unaffected: they are
+                    // about what a part's BYTES are, this silence is about whether a picture is
+                    // anchored, and a BMP picture legitimately earns both sentences.
                     break;
             }
         }

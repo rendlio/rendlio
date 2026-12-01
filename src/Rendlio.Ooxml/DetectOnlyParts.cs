@@ -211,12 +211,18 @@ public static class DetectOnlyParts
 
             case PartRole.Housekeeping:
             case PartRole.DeferredToModule:
-                // §2.4's two roles, named here for the same reason calcChain is: their silence is
-                // a decision and not an omission. Housekeeping carries nothing a page renders
-                // from, so there is no deviation to report; a deferred part does change what
-                // prints, and the module that will render it owns the sentence — saying anything
-                // here would put FS-01's name on a gap that is the drawing or pivot layer's to
-                // close. Neither is PartRole.Unknown, so neither reaches W1009.
+            case PartRole.FormControl:
+                // §2.4's roles, named here for the same reason calcChain is: their silence is a
+                // decision and not an omission. Housekeeping carries nothing a page renders from,
+                // so there is no deviation to report; a deferred part does change what prints, and
+                // the module that will render it owns the sentence — saying anything here would
+                // put FS-01's name on a gap that is the drawing or pivot layer's to close. None of
+                // them is PartRole.Unknown, so none reaches W1009.
+                //
+                // FormControl is the case where that hand-off has completed rather than been
+                // promised: FS-03 §14 reports a ctrlProp part under F-LAY-form-control, and
+                // DrawingFrames is where that happens — beside the sheet name, which this stage
+                // does not have. So the silence here is still right, and now for a second reason.
                 break;
 
             default:

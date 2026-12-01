@@ -41,9 +41,30 @@ public sealed class ImageFixtureTests
         }
     }
 
+    /// <summary>
+    /// The two fixtures whose media parts fall in a <em>codec</em> arm of §2.1's M1 table — the
+    /// ones <see cref="Arm"/> can answer for.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ImageFixtures.AnchoredPicture"/> is not here and must not be: its payloads are
+    /// pass-through, so §2.1's table gives them no warning and no codec row at all. What it earns
+    /// instead — <c>F-IMG-picture</c>, one occurrence per anchored frame — is recorded a stage
+    /// later, by FS-03 §14's pass over the model, which this project's run harness does not reach.
+    /// That boundary is asserted below rather than skipped over, and end to end by
+    /// <c>Rendlio.Engine.Tests.DrawingFlaggingFixtureTests</c>.
+    /// </remarks>
+    public static TheoryData<string> CodecFixtures =>
+        [ImageFixtures.RasterTranscode, ImageFixtures.VectorMetafile];
+
     /// <summary>Fixture, media part, and the bytes that part must start with.</summary>
     public static TheoryData<string, string, byte[]> MediaSignatures => new()
     {
+        // PNG's eight-byte signature, and the JPEG SOI + the first marker after it. The pass-through
+        // pair FS-01 OPEN-38 (b) asks for: neither needs a codec, which is the whole reason §2.1's
+        // table said `none` about them for as long as it did.
+        { ImageFixtures.AnchoredPicture, "xl/media/image1.png", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] },
+        { ImageFixtures.AnchoredPicture, "xl/media/image2.jpg", [0xFF, 0xD8, 0xFF, 0xDB] },
+
         // BITMAPFILEHEADER's bfType, "BM".
         { ImageFixtures.RasterTranscode, "xl/media/image1.bmp", [0x42, 0x4D] },
 
@@ -155,7 +176,7 @@ public sealed class ImageFixtureTests
     }
 
     [Theory]
-    [MemberData(nameof(AllFixtures))]
+    [MemberData(nameof(CodecFixtures))]
     public void Every_media_part_is_flagged_and_the_run_exits_two(string fixture)
     {
         // §2.1's M1 media-detection table: one warning and one `unsupported` occurrence per media
@@ -185,7 +206,7 @@ public sealed class ImageFixtureTests
     }
 
     [Theory]
-    [MemberData(nameof(AllFixtures))]
+    [MemberData(nameof(CodecFixtures))]
     public void The_codec_warning_names_each_part_and_the_format_the_package_declared(string fixture)
     {
         // Both templates carry {name} and {codec}, so every part is a distinct sentence — the
@@ -225,7 +246,7 @@ public sealed class ImageFixtureTests
     }
 
     [Theory]
-    [MemberData(nameof(AllFixtures))]
+    [MemberData(nameof(CodecFixtures))]
     public void The_parse_itself_still_warns_about_nothing(string fixture)
     {
         // Every relationship type in these packages is one §2.1 lists, so there is no W1009 the way
@@ -239,7 +260,36 @@ public sealed class ImageFixtureTests
             .ShouldBe([Arm(fixture).Code]);
     }
 
+    [Fact]
+    public void The_pass_through_pair_says_nothing_at_this_stage_and_that_is_the_boundary()
+    {
+        // FS-01 §2.1's last row is the one entry in that table this stage does NOT record. A JPEG
+        // and a PNG need no codec, so neither codec arm may fire for them; what they earn is
+        // F-IMG-picture, one occurrence per anchored FRAME, and a frame is on the model — which is
+        // a stage this project's harness does not reach.
+        //
+        // Asserted here rather than left implicit, because the silence is load-bearing in two
+        // directions. A change that closed OPEN-38 (b) by widening F-IMG-transcode onto
+        // pass-through payloads would light up this run and is refused here; and a change that
+        // ALSO emitted the picture entry from MediaParts would put two sentences about one picture
+        // in the report — the boundary MediaParts' own remarks draw for the background and
+        // chart-sourced arms — and is refused here too. What the package does say is asserted end
+        // to end by Rendlio.Engine.Tests.DrawingFlaggingFixtureTests.
+        WorksheetRunResult result = Run(ImageFixtures.AnchoredPicture);
+
+        result.Warnings.ShouldBeEmpty();
+        result.HasFeature(Features.F_IMG_Transcode, FeatureStatus.Unsupported).ShouldBeFalse();
+        result.HasFeature(Features.F_IMG_Metafile, FeatureStatus.Unsupported).ShouldBeFalse();
+        result.HasFeature(Features.F_IMG_Picture, FeatureStatus.Unsupported).ShouldBeFalse();
+        result.ExitCode.ShouldBe(0);
+    }
+
     /// <summary>Which §2.1 arm a fixture's media parts fall in: the code, and the id they report.</summary>
+    /// <remarks>
+    /// Total over <see cref="CodecFixtures"/> and deliberately not over
+    /// <see cref="ImageFixtures.All"/>: <see cref="ImageFixtures.AnchoredPicture"/> falls in no
+    /// codec arm, and a silent default here would have let it answer with some other fixture's.
+    /// </remarks>
     private static (string Code, string FeatureId) Arm(string fixture) => fixture switch
     {
         ImageFixtures.RasterTranscode => (ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode),

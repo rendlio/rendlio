@@ -498,19 +498,21 @@ source unavailable with the part and the count in the `HRN013`. One test row per
 resolved case and one per walk for the drop, for exactly the reason the decorator exists.
 
 **Measured 2026-11-22, re-counted 2026-11-27 (RE-1149 added three fixtures, RE-1148 one, RE-1151
-four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves, and RE-1180 two —
-the last being one directory, `CF/expression-refused`, holding two workbooks), and it is why
-`OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than recorded —
-`WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
-save or the first wrapped drawing part reddens instead of leaving this paragraph quietly false. Of
-216 workbooks under `spec/fixtures/`, 208 open as packages and **sixteen** are desktop-Excel saves;
+four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves, RE-1157 four, and
+RE-1180 two — the last being one directory, `CF/expression-refused`, holding two workbooks), and it
+is why `OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than
+recorded — `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a
+new Excel save or the first wrapped drawing part reddens instead of leaving this paragraph quietly
+false. Of 220 workbooks under `spec/fixtures/`, 212 open as packages and **sixteen** are
+desktop-Excel saves;
 all sixteen carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
-So every workbook desktop Excel saves lands on the drop branch, at the first walk. Zero of the eight
-drawing parts in the tree carry the wrapper at all, which is the 2026-11-21 measurement unchanged —
-the eighth part arrived with `LAY/drawing-extent` (RE-1147), authored rather than saved by a
-producer, so it moves the count without touching what the count is evidence for.
+So every workbook desktop Excel saves lands on the drop branch, at the first walk. Zero of the
+**twelve** drawing parts in the tree carry the wrapper at all, which is the 2026-11-21 measurement
+unchanged — the eighth part arrived with `LAY/drawing-extent` (RE-1147) and the ninth through
+twelfth with RE-1157's four drawing-flagging packages, every one of them generator-authored rather
+than saved by a producer, so they move the count without touching what the count is evidence for.
 The question `OPEN-26` now holds is whether a §2.3 drop — content the *engine* does not read
 either — is a short measurement or an agreement with the engine; answering it needs a `@Requires` or
 an `mc:Ignorable` the `Action` callback does not carry, which is an `Rendlio.Ooxml` change.

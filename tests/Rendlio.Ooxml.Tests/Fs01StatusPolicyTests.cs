@@ -55,6 +55,7 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_Tables, [FeatureStatus.Unsupported], "§7 names tables"),
         (Features.F_IMG_Metafile, [FeatureStatus.Unsupported], "§7 names metafiles; §2.1: nothing is drawn in their anchor rectangle, and the registry row is OUT — the final reading rather than a milestone gap"),
         (Features.F_IMG_Transcode, [FeatureStatus.Unsupported], "§2.1's M1 media table: an anchored picture the codec has not normalised is absent from the printed output, which is §7's second band. The row's `rendered` reading (W4101, a lossless re-encode) arrives with the M1S codec and replaces this one"),
+        (Features.F_LAY_FormControl, [FeatureStatus.Unsupported], "FS-03 §14: a native form control is not drawn and Excel prints one by default, so the page loses something a reader can see — §7's second band. No `skipped` arm: the control is counted off its `ctrlProp` part (FS-01 §2.4), and §2.4 forbids opening that part, so nothing here can know whether its shape carries @hidden (FS-03 OPEN-53)"),
 
         // ---- §7 band 3: rendered inexactly → approximated ----
         (Features.F_STY_FillsGradient, [FeatureStatus.Approximated], "§7 names the gradient midpoint"),
@@ -68,6 +69,20 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_RichText, [FeatureStatus.Rendered, FeatureStatus.Approximated], "§7 names legacy run properties; a run without them is faithful"),
         (Features.F_PARSE_Phonetic, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "§7 names phonetics *displayed*; present-but-not-displayed has no visual impact"),
         (Features.F_LAY_Chartsheet, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "§7 names a chartsheet *selected* pre-M1S; an unselected one prints nothing anyway"),
+
+        // ---- FS-03 §14's anchored frames: the same split six times, and it is the frame's own
+        // @hidden that decides which. Nothing paints a drawing at this milestone (§12's layer 7 is
+        // empty), so a frame Excel WOULD have printed is absent from the page — §7's second band —
+        // while one carrying xdr:cNvPr/@hidden is not shown in Excel either and covers no cell
+        // (FS-03 OPEN-50), which is a detection with no visual impact and so §7's first. The
+        // wording is deliberately identical across the six: what differs between them is the id, an
+        // occurrence's location and the detail, never the band.
+        (Features.F_IMG_Picture, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-01 §2.1 + FS-03 §14: an anchored picture is not drawn; a hidden one would not have printed"),
+        (Features.F_LAY_Shape, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: an autoshape is not drawn; a hidden one would not have printed"),
+        (Features.F_LAY_Textbox, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a text box and its text are not drawn; a hidden one would not have printed"),
+        (Features.F_LAY_Connector, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a connector is not drawn; a hidden one would not have printed"),
+        (Features.F_LAY_GroupShape, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a group and its members are not drawn; a hidden one would not have printed"),
+        (Features.F_LAY_Smartart, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a SmartArt frame is not drawn; a hidden one would not have printed"),
         (Features.F_PARSE_Workbook, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.1 read as written; §4.9's dialog/macro sheets take the same selected/unselected split as a chartsheet"),
         (Features.F_PARSE_DefinedNames, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.6: a name that is not a literal reference union is unsupported when it is a print name (it would change printed output) and skipped otherwise"),
         (Features.F_PARSE_MergedCells, [FeatureStatus.Rendered, FeatureStatus.Approximated, FeatureStatus.Skipped], "§4.7: a dropped overlap still renders its cells (approximated); a @ref naming no rectangle contributes nothing"),

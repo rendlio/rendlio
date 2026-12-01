@@ -739,22 +739,25 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-11-27, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 216 workbooks under <c>spec/fixtures/</c>, 208 open as packages and <strong>sixteen</strong>
+    /// Of 220 workbooks under <c>spec/fixtures/</c>, 212 open as packages and <strong>sixteen</strong>
     /// are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The first two totals move
-    /// whenever a fixture is added — they last did on 2026-11-28, when the FS-03 §2.1 digit-width
-    /// sweep added eight and RE-1180's <c>CF/expression-refused</c> added two more from one
-    /// directory — and the third moved for the first time on the same day, when that sweep promoted
-    /// its eight into <c>spec/fixtures/LAY/mdw-probes/</c>; it is the one the paragraph below rests
-    /// on, and the paragraph survived the doubling unchanged. All sixteen carry an
+    /// whenever a fixture is added — they last did on 2026-11-28, when RE-1157 landed four
+    /// generator-authored drawing-flagging packages, the day after the FS-03 §2.1 digit-width sweep
+    /// added eight and RE-1180's <c>CF/expression-refused</c> added two more from one directory —
+    /// and the third moved for the first and so far only time on 2026-11-28, when that sweep
+    /// promoted its eight into <c>spec/fixtures/LAY/mdw-probes/</c>; it is the one the paragraph
+    /// below rests on, and the paragraph survived the doubling unchanged. All sixteen carry an
     /// <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a
     /// single <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
     /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records the
     /// <c>F-PARSE-mc-compat</c> occurrence (W1029 until RE-1148 retired it; the drop itself is
     /// unchanged, and it is the drop this row is about). Every
     /// workbook desktop Excel saves therefore lands on this branch, and it lands on it at the first
-    /// walk. Still zero of the eight drawing parts in the tree carry the wrapper at all — the eighth
-    /// arrived with <c>LAY/drawing-extent</c> (RE-1147) and is authored rather than a producer's
-    /// save, so "not once here" is unchanged as a statement about real producers. Every
+    /// walk. Still zero of the <strong>twelve</strong> drawing parts in the tree carry the wrapper
+    /// at all — the eighth arrived with <c>LAY/drawing-extent</c> (RE-1147) and the ninth through
+    /// twelfth with RE-1157's four drawing-flagging packages, every one of them generator-authored
+    /// rather than a producer's save, so "not once here" is unchanged as a statement about real
+    /// producers. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
     /// <c>spec/fixtures/</c> rather than left as prose, so a seventeenth Excel save reddens here —
     /// which is how the eight that arrived on 2026-11-28 were found and checked one by one. FS-13
