@@ -21,6 +21,17 @@ namespace Rendlio.Ooxml.Tests;
 /// </remarks>
 public sealed class DrawingFramesTests
 {
+    /// <summary>What <c>[Content_Types].xml</c> calls a <c>ctrlProp</c> part.</summary>
+    private const string ControlPropertiesType = "application/vnd.ms-excel.controlproperties+xml";
+
+    /// <summary>
+    /// One control's properties part. Never opened (FS-01 §2.4), so its content only has to be
+    /// well formed — it is here because a package that declares a part and omits it is a different
+    /// test's subject.
+    /// </summary>
+    private const string ControlProperties =
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><formControlPr xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" objectType="Button" lockText="1"/>""";
+
     /// <summary>Every kind the pass reports, with the id FS-03 §14's table gives it.</summary>
     public static TheoryData<DrawingFrameKind, GraphicFrameContent, string> ReportedKinds => new()
     {
@@ -181,6 +192,135 @@ public sealed class DrawingFramesTests
         Should.Throw<ArgumentNullException>(() => DrawingFrames.Report(null!, report));
         Should.Throw<ArgumentNullException>(() => DrawingFrames.Report(Workbook(), null!));
     }
+
+    [Fact]
+    public void A_form_control_is_attributed_to_the_sheet_whose_part_declared_it()
+    {
+        // The one claim the committed fixture cannot make: LAY/form-control-flagged has a single
+        // sheet, so a pass that reported EVERY ctrlProp in the package on EVERY sheet it read would
+        // satisfy it exactly. Two sheets are what tell the two apart — without the part.Source
+        // filter this package's two controls become four occurrences, two of them on a sheet that
+        // declares none.
+        FeatureEntry entry = Controls().Features
+            .Where(static entry => entry.Id == Features.F_LAY_FormControl)
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        entry.Status.ShouldBe(FeatureStatus.Unsupported);
+        entry.Count.ShouldBe(2);
+
+        entry.Locations.Select(static location => (location.Sheet, location.ObjectId)).ShouldBe(
+            [("Sheet1", "xl/ctrlProps/ctrlProp1.xml"), ("Sheet1", "xl/ctrlProps/ctrlProp2.xml")],
+            ignoreOrder: true);
+    }
+
+    [Fact]
+    public void A_sheet_that_declares_no_control_records_none_of_the_packages_controls()
+    {
+        // The control arm of the assertion above, stated on its own because it is the half that is
+        // wrong rather than merely miscounted: Sheet2 of that package declares no ctrlProp
+        // relationship at all, and an occurrence on it would name a sheet the file never put a
+        // control on. Scoped to this id — Sheet2 is an ordinary empty worksheet and other FS-01
+        // entries locate themselves on it, which is not what this claim is about.
+        Controls().Features
+            .Where(static entry => entry.Id == Features.F_LAY_FormControl)
+            .SelectMany(static entry => entry.Locations)
+            .Where(static location => string.Equals(location.Sheet, "Sheet2", StringComparison.Ordinal))
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Two_controls_on_one_sheet_are_two_occurrences_and_not_one()
+    {
+        // One part per control is FS-03 OPEN-53's rule, so Sheet1's second ctrlProp is a second
+        // sentence at a second location. A pass that reported once per sheet-with-controls would
+        // still satisfy both assertions above if they had been written over one control.
+        Controls().Features
+            .Where(static entry => entry.Id == Features.F_LAY_FormControl)
+            .ToList()
+            .ShouldHaveSingleItem()
+            .Locations
+            .Select(static location => location.ObjectId)
+            .Distinct(StringComparer.Ordinal)
+            .Count()
+            .ShouldBe(2);
+    }
+
+    [Fact]
+    public void The_form_control_pass_is_argument_checked_on_all_four()
+    {
+        // Public surface with four documented <exception> rows and no test until this one. The
+        // sheet name is the argument that cannot be empty either: the location is built from it,
+        // and an empty one would put an occurrence nowhere rather than somewhere.
+        OpcPartGraph graph = GraphRun.Build(ControlPackage()).Graph.ShouldNotBeNull();
+        var report = new ReportBuilder(GuardedRun.Messages);
+
+        Should.Throw<ArgumentNullException>(() =>
+            DrawingFrames.ReportFormControls(null!, "xl/worksheets/sheet1.xml", "Sheet1", report));
+        Should.Throw<ArgumentNullException>(() =>
+            DrawingFrames.ReportFormControls(graph, null!, "Sheet1", report));
+        Should.Throw<ArgumentNullException>(() =>
+            DrawingFrames.ReportFormControls(graph, "xl/worksheets/sheet1.xml", null!, report));
+        Should.Throw<ArgumentException>(() =>
+            DrawingFrames.ReportFormControls(graph, "xl/worksheets/sheet1.xml", string.Empty, report));
+        Should.Throw<ArgumentNullException>(() =>
+            DrawingFrames.ReportFormControls(graph, "xl/worksheets/sheet1.xml", "Sheet1", null!));
+    }
+
+    /// <summary>The report of a two-sheet package whose FIRST sheet alone declares two controls.</summary>
+    /// <remarks>
+    /// <see cref="WorksheetRun"/> rather than this file's other runs, because the pass under test
+    /// is the one <see cref="WorksheetReader"/> calls: nothing in that run calls
+    /// <see cref="DrawingFrames.Report"/>, so every occurrence it produces came from the part graph
+    /// — which is what makes the count above readable as one.
+    /// </remarks>
+    private static CompatibilityReport Controls() => WorksheetRun.Build(ControlPackage()).Report;
+
+    /// <summary>
+    /// Two worksheets, two <c>ctrlProp</c> parts, and both relationships declared by
+    /// <c>sheet1.xml</c> — the shape <c>LAY/form-control-flagged</c> cannot have, a one-sheet
+    /// package being unable to state which sheet an occurrence belongs to.
+    /// </summary>
+    /// <remarks>
+    /// The <c>controls/control</c> elements are written the way the fixture generator writes them,
+    /// so the package is one a producer would emit rather than a relationship in isolation; what
+    /// the assertions read is still the relationship, because that is what FS-03 §14 counts.
+    /// </remarks>
+    private static byte[] ControlPackage() => TestPackage.Of(
+        (
+            "[Content_Types].xml",
+            TestPackage.ContentTypes(
+                ("/xl/workbook.xml", TestPackage.WorkbookType),
+                ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
+                ("/xl/worksheets/sheet2.xml", TestPackage.WorksheetType),
+                ("/xl/ctrlProps/ctrlProp1.xml", ControlPropertiesType),
+                ("/xl/ctrlProps/ctrlProp2.xml", ControlPropertiesType))),
+        ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+        (
+            "xl/workbook.xml",
+            """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/><sheet name="Sheet2" sheetId="2" r:id="rId2"/></sheets></workbook>"""),
+        (
+            "xl/_rels/workbook.xml.rels",
+            TestPackage.Rels(
+                Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
+                Rel.Office("rId2", "worksheet", "worksheets/sheet2.xml"))),
+        (
+            "xl/worksheets/sheet1.xml",
+            Worksheet(
+                """<controls><control shapeId="1025" r:id="rId1" name="Button 1"/><control shapeId="1026" r:id="rId2" name="Check Box 1"/></controls>""")),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            TestPackage.Rels(
+                Rel.Office("rId1", "ctrlProp", "../ctrlProps/ctrlProp1.xml"),
+                Rel.Office("rId2", "ctrlProp", "../ctrlProps/ctrlProp2.xml"))),
+        ("xl/worksheets/sheet2.xml", Worksheet(string.Empty)),
+        ("xl/ctrlProps/ctrlProp1.xml", ControlProperties),
+        ("xl/ctrlProps/ctrlProp2.xml", ControlProperties));
+
+    private static string Worksheet(string tail) =>
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData/>"""
+        + tail
+        + "</worksheet>";
 
     private static DrawingFrame Frame(DrawingFrameKind kind, GraphicFrameContent graphic) => new(
         kind,
