@@ -154,6 +154,18 @@ $h = (Invoke-WebRequest 'https://learn.microsoft.com/en-us/openspecs/windows_pro
 [regex]::Matches(($h -replace '<[^>]+>',"`n"), '(EMR_[A-Z0-9_]+)[\s\S]{0,120}?0x([0-9A-Fa-f]{8})') | ForEach-Object { $_.Groups[1].Value }
 ```
 
+**A malformed length ends a stream, not the run.** Every length in a metafile is supplied by the
+file — `nSize`, `EMR_COMMENT`'s `DataSize`, EMF+ `Size`, WMF `RecordSize` — and so is the uncompressed
+size a package's central directory declares for the part itself. Each is validated where it is read,
+and a bound computed from one is computed in `[long]` and cast once *after* the clamp: an `[int]`
+cast on an out-of-range length throws, `$ErrorActionPreference = 'Stop'` makes that terminating, and
+a census that dies on file 200 of 360 has measured nothing. A length that does not fit is reported —
+`notes` on the part, `unreadable` on the file — and the walk stops there. `-MaxPartBytes` (default
+64 MiB) bounds every allocation sized from a declared length, so a part declaring 4 GB is read up to
+the cap and reports its own census as partial. Both casts that posture turns on are probed: a
+48-byte EMF whose `EMR_COMMENT` declares `DataSize 0xFFFFFFF0`, and a workbook whose central
+directory declares `0xFFFFFF00` bytes for a ten-byte part. RE-1227's record has the readings.
+
 It is a **measurement, not a gate**: it exits 0 whatever it finds, and it exits 0 saying so when
 `-Root` does not exist, because FS-13 §1.1 keeps `corpus/` out of git and an absent mirror is a fact
 about the checkout rather than a finding about the population. The reading RE-1227 took, and the
