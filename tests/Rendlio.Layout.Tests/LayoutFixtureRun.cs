@@ -137,7 +137,8 @@ internal static class LayoutFixtureRun
             // workbook.xml names the sheets; the print markup lives in each worksheet part, so the
             // sheets have to be streamed as well or Sheet.Print is null for every one of them. Parts
             // are matched to sheets by position among the worksheet relationships, the shortcut
-            // Rendlio.Ooxml.Tests' own WorksheetRun takes and for the same reason: FS-01 §4.1 has no
+            // Rendlio.Ooxml.Tests' own WorksheetRun and Rendlio.Harness.Cli.Tests'
+            // LayoutProbeGeometryTests.Read take as well, and for the same reason: FS-01 §4.1 has no
             // member for the r:id that binds them.
             //
             // Sound only while a workbook states its worksheets in the order its workbook part

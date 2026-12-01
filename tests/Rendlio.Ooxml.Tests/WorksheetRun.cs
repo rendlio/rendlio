@@ -100,9 +100,14 @@ internal static class CellText
 /// convert-mode report, and a faithfully-read sheet records exactly that.</para>
 /// <para>Sheets are matched to parts by position among the worksheet relationships, because
 /// §4.1's <see cref="Sheet"/> has no member for the <c>r:id</c> that binds them and
-/// <see cref="WorkbookReader"/> resolves it internally. That is sound for these fixtures — a
-/// workbook's <c>sheets</c> order and its worksheet relationships agree — and it is the test
-/// helper's shortcut, not a contract: the engine will thread the relationship through instead.</para>
+/// <see cref="WorkbookReader"/> resolves it internally. It is the test helper's shortcut and not a
+/// contract — the engine threads the relationship through instead, binding each part by its own
+/// sheet's <c>r:id</c> (<see cref="WorkbookIntakeReader"/>) — and it is sound only while a workbook
+/// states its worksheets in the order its workbook part states their relationships, which is a
+/// property of the bytes in this tree rather than of the format. <c>CF/defined-name-today</c> is the
+/// committed fixture that does not have it and nothing in this assembly reads that one;
+/// <c>Rendlio.Layout.Tests</c>' <c>FixtureWorksheetOrderTests</c> holds that exception set to a
+/// single entry, so a workbook that joins it reds there rather than mis-pairing silently here.</para>
 /// <para><b>Why §4.9's stage is opt-in.</b> <see cref="UnrenderedSheets.Report"/> reports against a
 /// <em>resolved</em> print selection, and nothing in this front resolves one: FS-10's
 /// <c>--sheets</c> default is FS-03 §4.3's answer. So the selection is a parameter, and a run that
