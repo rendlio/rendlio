@@ -352,17 +352,17 @@ public sealed class CfCfvoRefusalTests
         // CF/cellis-operators states a computed operand deliberately, which is what F-CF-cellis-expr
         // is attached to it for. Only this child's subject names a cfvo, so that is what is pinned
         // to zero; W2505 has no second producer and stays a plain count.
-        foreach (string fixture in CfFixtureNames.All)
+        foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
         {
-            CfRunResult run = CfRun.Of(fixture);
+            CfRunResult run = CfRun.Of(fixture, sheetName: sheet);
 
             run.Warnings.Count(warning => string.Equals(
                     warning.Code,
                     CfWarnings.OperandNotLiteralOrCellRef,
                     StringComparison.Ordinal)
                 && warning.Message.Contains("cfvo ", StringComparison.Ordinal))
-                .ShouldBe(0, fixture);
-            run.Count(CfWarnings.MalformedCfvo).ShouldBe(0, fixture);
+                .ShouldBe(0, $"{fixture} {sheet}");
+            run.Count(CfWarnings.MalformedCfvo).ShouldBe(0, $"{fixture} {sheet}");
         }
     }
 

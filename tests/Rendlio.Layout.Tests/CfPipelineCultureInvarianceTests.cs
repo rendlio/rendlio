@@ -71,7 +71,22 @@ public sealed class CfPipelineCultureInvarianceTests
     private const string WholeColumnLocation = "C1:C1048576";
 
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
-    public static TheoryData<string> Fixtures => [.. CfFixtureNames.All];
+    public static TheoryData<string, string?> Fixtures
+    {
+        get
+        {
+            // CF/defined-name-today declares two sheets and every other fixture declares one, so the
+            // sweep unit is a (fixture, sheet) pair rather than an id — CfFixtureNames.AllSheets's
+            // own remarks say why, and a null sheet means "the only one there is".
+            TheoryData<string, string?> data = [];
+            foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
+            {
+                data.Add(fixture, sheet);
+            }
+
+            return data;
+        }
+    }
 
     /// <summary>The six fixtures whose rules claim a fill, a bar or an icon — the ones that paint.</summary>
     private static IReadOnlyList<string> Visual =>
@@ -86,16 +101,19 @@ public sealed class CfPipelineCultureInvarianceTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void The_painted_canonical_IR_is_byte_identical_under_a_comma_decimal_culture(string fixture)
+    public void The_painted_canonical_IR_is_byte_identical_under_a_comma_decimal_culture(
+        string fixture,
+        string? sheet)
     {
         // The whole front in one claim: parse, §7's walk, §6 step 3's composition, §7's paint order
         // and FS-08 §6's canonical writer, run once as the host is and once under a culture that
         // spells every number differently. A coordinate, a colour channel or a display string that
         // reached a `ToString()` without a culture argument lands in these bytes.
-        string invariantText = Text(fixture);
-        string invariantBytes = Digest(fixture);
+        string invariantText = Text(fixture, sheet);
+        string invariantBytes = Digest(fixture, sheet);
 
-        (string Text, string Bytes) other = InCommaDecimalCulture(() => (Text(fixture), Digest(fixture)));
+        (string Text, string Bytes) other =
+            InCommaDecimalCulture(() => (Text(fixture, sheet), Digest(fixture, sheet)));
 
         // The text first, so a failure is readable — a base64 mismatch names nothing a reader can act
         // on. Then the bytes, which is the claim FS-08 §6 makes about the encoding as well.
@@ -284,7 +302,7 @@ public sealed class CfPipelineCultureInvarianceTests
     }
 
     /// <summary>One fixture's painted document in FS-08 §6's canonical text.</summary>
-    private static string Text(string fixture) => IrJson.Write(Paint(fixture));
+    private static string Text(string fixture, string? sheet = null) => IrJson.Write(Paint(fixture, sheet));
 
     /// <summary>One fixture's painted document as its canonical bytes, base64 for comparison.</summary>
     /// <remarks>
@@ -292,20 +310,21 @@ public sealed class CfPipelineCultureInvarianceTests
     /// whose failure Shouldly can print — the bytes are the claim (FS-08 §6: UTF-8, no BOM), and equal
     /// text over unequal bytes would still be a drift.
     /// </remarks>
-    private static string Digest(string fixture) => Convert.ToBase64String(IrJson.WriteUtf8(Paint(fixture)));
+    private static string Digest(string fixture, string? sheet = null) =>
+        Convert.ToBase64String(IrJson.WriteUtf8(Paint(fixture, sheet)));
 
     /// <summary>
     /// FS-04 §7 end to end for one fixture, onto an injected grid — the same seam
     /// <see cref="CfPipelineIrTests"/> takes while FS-03's pagination is absent, and stated
     /// independently here so that the comparison is between two runs of <em>this</em> grid.
     /// </summary>
-    private static DocumentIr Paint(string fixture)
+    private static DocumentIr Paint(string fixture, string? sheet = null)
     {
         DateOnly? reference = string.Equals(fixture, CfFixtureNames.TimePeriod, StringComparison.Ordinal)
             ? CfFixtureNames.TimePeriodReference
             : null;
 
-        CfRunResult run = CfRun.Of(fixture, referenceDate: reference);
+        CfRunResult run = CfRun.Of(fixture, referenceDate: reference, sheetName: sheet);
         var report = new ReportBuilder(CfRun.Messages);
         var pipeline = CfSheetEvaluation.Create(
             run.Sheet,

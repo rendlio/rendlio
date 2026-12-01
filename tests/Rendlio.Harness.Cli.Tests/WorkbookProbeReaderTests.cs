@@ -956,44 +956,49 @@ public sealed class WorkbookProbeReaderTests
         //
         // A census and not a sample. Three normative sentences rest on these cardinals — FS-13
         // OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1, and WorkbookProbeReader.Dropped's
-        // remarks — so a new Excel save, or an Excel build that starts writing an mc:Fallback, has
-        // to redden here rather than leave three files quietly false.
+        // remarks — so a nineteenth Excel save, or an Excel build that starts writing an
+        // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-11-28, and the enumeration is now nine landings deep: RE-1149's three
-        // hand-authored TXT fixtures and RE-1148's one authored package under
-        // PARSE/plain-excel-exit-0 moved the first two totals and left the third alone; RE-1151's
-        // four generator-authored sparkline workbooks under CF/, RE-1152's four generator-authored
-        // sheet-export workbooks under LAY/, RE-1147's one under LAY/drawing-extent and RE-1150's
-        // two under TXT/synthetic-bold and TXT/synthetic-oblique did the same; and RE-1158 — the
-        // refresh this assertion was written for — promoted **eight desktop-Excel saves** into
-        // spec/fixtures/LAY/mdw-probes/. So those seven moved the first two totals by twenty-three
-        // between them while the third moved by eight, all eight of them RE-1158's, and the
-        // Excel-save count doubles. The OPEN-26 argument survives that doubling rather than
-        // assuming it — every one of the eight carries the same x15ac:absPath wrapper, one
-        // mc:Choice Requires="x15" and no mc:Fallback, which is what the per-file assertions below
-        // walk. That is why the three cardinals are asserted separately rather than as one tuple:
-        // which of them moved says what kind of change happened.
+        // Re-counted 2026-11-28, and the enumeration is now ten landings deep. Six of them moved
+        // the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
+        // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
+        // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
+        // under LAY/, RE-1147's one under LAY/drawing-extent and RE-1150's two under
+        // TXT/synthetic-bold and TXT/synthetic-oblique.
         //
-        // The eighth landing is RE-1180's CF/expression-refused, which arrived the same day: one
-        // fixture directory holding TWO generator-authored workbooks — `input.xlsx` and the
-        // `excel-refused.xlsx` that carries the four causes desktop Excel will not load. Both
-        // totals moved by two and the Excel-save count did not move, which is the shape the seven
-        // before RE-1158 had and for the same reason: a generator wrote them. The
-        // `excel-refused.xlsx` is also the tree's first committed workbook that desktop Excel
-        // refuses *by design* and that is not an `input.xlsx`, so it is worth saying explicitly
-        // that it is not an Excel save either — a file Excel declines is the opposite of a file
-        // Excel wrote.
+        // Two of the last four moved the THIRD cardinal, which before them had not moved since the
+        // measurement. RE-1158 — the refresh this assertion was written for — promoted **eight
+        // desktop-Excel saves** into spec/fixtures/LAY/mdw-probes/; RE-1153's CF/expression-gantt
+        // and CF/defined-name-today are two more, authored by
+        // tools/oracle-probe/fs04-expression-fixtures.ps1 because each carries a helper block of
+        // Excel's own computed values. Between them the Excel-save count moves by ten and more
+        // than doubles.
         //
-        // The ninth is RE-1157's **four generator-authored drawing-flagging packages** —
-        // IMG/anchored-picture-png-jpeg and the three LAY/*-flagged — which move the first two
-        // totals by four and leave the Excel-save count alone, because all four are written by
-        // tests/Rendlio.Ooxml.Tests generators and none is a save. So the first two totals stand
-        // twenty-nine above the 2026-11-22 measurement and the third stays at sixteen, and
-        // RE-1157 moving two of three is what "authored, not saved" looks like from here.
-        census.Workbooks.ShouldBe(220, RefreshTheProse);
-        census.Packages.ShouldBe(212, RefreshTheProse);
-        census.ExcelSaves.Count.ShouldBe(16, RefreshTheProse);
+        // The other two of the last four left the third alone, both because a generator wrote them
+        // rather than Excel. RE-1180's CF/expression-refused is one fixture directory holding TWO
+        // workbooks — `input.xlsx` and the `excel-refused.xlsx` that carries the four causes
+        // desktop Excel will not load — so the first two totals moved by two and the third stood
+        // still; that `excel-refused.xlsx` is also the tree's first committed workbook that desktop
+        // Excel refuses *by design* and that is not an `input.xlsx`, so it is worth saying
+        // explicitly that it is not an Excel save either — a file Excel declines is the opposite of
+        // a file Excel wrote. RE-1157's four drawing-flagging packages — IMG/anchored-picture-png-
+        // jpeg and the three LAY/*-flagged — moved the first two by four and left the third alone
+        // for the same reason: all four are written by tests/Rendlio.Ooxml.Tests generators and
+        // none is a save.
+        //
+        // So the first two totals stand thirty-one above the 2026-11-22 measurement and the third
+        // stands ten above it.
+        //
+        // Ten more real Excel saves is ten more chances for OPEN-26's counter-example, and not one
+        // of them is one: every one carries the same x15ac:absPath wrapper, one mc:Choice
+        // Requires="x15" and no mc:Fallback, and drops exactly one element — which is what the
+        // per-file assertions below walk. The OPEN-26 argument survives the doubling rather than
+        // assuming it. That is why the three cardinals are asserted separately rather than as one
+        // tuple: which of them moved says what kind of change happened.
+        census.Workbooks.ShouldBe(222, RefreshTheProse);
+        census.Packages.ShouldBe(214, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBe(18, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
         // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather

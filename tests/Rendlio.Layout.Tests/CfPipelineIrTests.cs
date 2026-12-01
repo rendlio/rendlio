@@ -57,17 +57,32 @@ public sealed class CfPipelineIrTests
     private const double BorderInsetPt = 0.75;
 
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
-    public static TheoryData<string> Fixtures => [.. CfFixtureNames.All];
+    public static TheoryData<string, string?> Fixtures
+    {
+        get
+        {
+            // CF/defined-name-today declares two sheets and every other fixture declares one, so the
+            // sweep unit is a (fixture, sheet) pair rather than an id — CfFixtureNames.AllSheets's
+            // own remarks say why, and a null sheet means "the only one there is".
+            TheoryData<string, string?> data = [];
+            foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
+            {
+                data.Add(fixture, sheet);
+            }
+
+            return data;
+        }
+    }
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void Every_op_section_7s_paint_produces_is_one_FS_08_admits(string fixture)
+    public void Every_op_section_7s_paint_produces_is_one_FS_08_admits(string fixture, string? sheet)
     {
         // FS-08 §7's whole check table, over what FS-04 actually emits for a real workbook. The
         // findings are printed rather than counted: IrValidationError.ToString is `path: message`,
         // so a failure names the op index and the member, which is the difference between "the IR is
         // invalid" and a diagnosis.
-        DocumentIr document = Paint(fixture);
+        DocumentIr document = Paint(fixture, sheet);
 
         IrValidator.Validate(document).Errors
             .Select(static error => error.ToString())
@@ -76,7 +91,7 @@ public sealed class CfPipelineIrTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void The_painted_document_survives_the_canonical_form_unchanged(string fixture)
+    public void The_painted_document_survives_the_canonical_form_unchanged(string fixture, string? sheet)
     {
         // FS-08 §6's canonical serializer is the only spelling a golden `expected.ir.json` may be
         // written in (CONTRIBUTING.md, FS-08 §6), so the ops this front produces have to make the round
@@ -84,7 +99,7 @@ public sealed class CfPipelineIrTests
         // a double that only survives as `1.0000000000000002` at full precision, or a path argument
         // the reader folds, comes back different here — and the golden IRs this front still owes are
         // written by exactly this route.
-        DocumentIr document = Paint(fixture);
+        DocumentIr document = Paint(fixture, sheet);
         string written = IrJson.Write(document);
 
         IrJson.Write(IrJson.Read(written)).ShouldBe(written, fixture);
@@ -92,7 +107,7 @@ public sealed class CfPipelineIrTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void Two_runs_over_one_fixture_emit_byte_identical_canonical_IR(string fixture)
+    public void Two_runs_over_one_fixture_emit_byte_identical_canonical_IR(string fixture, string? sheet)
     {
         // FS-07 §8's double-emission compare, at the layer this front owns: two independent parses,
         // two pipelines, two paint passes, and the canonical bytes of each compared. FS-00 §3 R4 is
@@ -103,12 +118,12 @@ public sealed class CfPipelineIrTests
         // Two parses rather than two writes of one document: a determinism test over one object
         // graph asserts that the WRITER is a function, which Rendlio.Ir.Tests already owns. What is
         // in question here is the pipeline, and only a second parse re-runs it.
-        byte[] first = Bytes(fixture);
-        byte[] second = Bytes(fixture);
+        byte[] first = Bytes(fixture, sheet);
+        byte[] second = Bytes(fixture, sheet);
 
         // The text first, so a difference is readable — a byte[] mismatch on a hundred kilobytes
         // reports an index and nothing a reader can act on.
-        IrJson.Write(Paint(fixture)).ShouldBe(IrJson.Write(Paint(fixture)), fixture);
+        IrJson.Write(Paint(fixture, sheet)).ShouldBe(IrJson.Write(Paint(fixture, sheet)), fixture);
 
         // Then the bytes, which is the claim FS-07 §8 makes: the encoding is part of the artefact
         // (FS-08 §6 — UTF-8, no BOM), so equal text over unequal bytes is still a drift.
@@ -148,7 +163,8 @@ public sealed class CfPipelineIrTests
     /// One fixture's ops as the canonical bytes FS-08 §6 defines — the artefact a golden
     /// <c>expected.ir.json</c> is, produced by the only writer allowed to produce one.
     /// </summary>
-    private static byte[] Bytes(string fixture) => IrJson.WriteUtf8(Paint(fixture));
+    private static byte[] Bytes(string fixture, string? sheet = null) =>
+        IrJson.WriteUtf8(Paint(fixture, sheet));
 
     /// <summary>
     /// FS-04 §7 end to end for one fixture: parse, <c>EvaluateSheet</c>, §6 step 3's composition and
@@ -161,10 +177,10 @@ public sealed class CfPipelineIrTests
     /// hands <c>EmitResolved</c>, and each record is composed and painted exactly as FS-03's cell pass
     /// will compose and paint it.
     /// </remarks>
-    private static DocumentIr Paint(string fixture)
+    private static DocumentIr Paint(string fixture, string? sheet = null)
     {
         DateOnly? reference = Reference(fixture);
-        CfRunResult run = CfRun.Of(fixture, referenceDate: reference);
+        CfRunResult run = CfRun.Of(fixture, referenceDate: reference, sheetName: sheet);
 
         // The pipeline's own accumulator. Not the parse's: this is the report §7's pass writes into,
         // and sharing one would leave the ops depending on whether the parse had already run.

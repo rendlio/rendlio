@@ -374,7 +374,8 @@ public sealed class Fs06Open2ProbeEvidenceTests
     }
 
     /// <summary>
-    /// The other Excel-authored workbooks in the tree: FS-03 OPEN-1's MDW sweep, added 2026-11-28.
+    /// One of the two sets of Excel-authored workbooks in the tree that are <b>not</b> this sweep's:
+    /// FS-03 OPEN-1's MDW sweep, added 2026-11-28.
     /// </summary>
     /// <remarks>
     /// They are here so the sweep below stays a <em>closed</em> set. This test's point is that an
@@ -396,8 +397,25 @@ public sealed class Fs06Open2ProbeEvidenceTests
         "LAY/mdw-probes/input.xlsx",
     ];
 
+    /// <summary>
+    /// The other one: the Excel-authored workbooks under <c>spec/fixtures/</c> that are neither this
+    /// sweep's nor the MDW sweep's, with the reason each one has to be an Excel save.
+    /// </summary>
+    /// <remarks>
+    /// FS-04 §5.11's two expression fixtures (RE-1153). Each carries a <em>helper block</em> holding
+    /// Excel's own computed value for every (rule, cell) pair its CF rules cover — the fixture's
+    /// whole expectation — and only an Excel save can carry one. They are readings of a CF
+    /// condition, not of a row height, so they take nothing away from the claim below: this sweep
+    /// is still the only measurement of a default row height in this repository.
+    /// </remarks>
+    private static readonly string[] ExcelAuthoredElsewhere =
+    [
+        "CF/defined-name-today/input.xlsx",
+        "CF/expression-gantt/input.xlsx",
+    ];
+
     [Fact]
-    public void The_only_Excel_authored_workbooks_under_spec_fixtures_are_this_sweeps_FS06_OPEN2()
+    public void Every_Excel_authored_workbook_under_spec_fixtures_is_declared_and_eight_are_this_sweeps_FS06_OPEN2()
     {
         // Round 1 of this WI's review caught the probe record, both FS modules and this fixture's
         // README citing four committed workbooks as an Excel-measured witness for §5's
@@ -432,15 +450,33 @@ public sealed class Fs06Open2ProbeEvidenceTests
             .ShouldBe(
                 Readings.Select(static reading => $"{Fixture}/{reading.File}")
                     .Concat(Fs03Open1MdwProbes)
+                    .Concat(ExcelAuthoredElsewhere)
                     .Order(StringComparer.Ordinal),
-                "the set of Excel-authored workbooks under spec/fixtures/ has moved. This sweep's "
-                + "eight are the only Excel readings of a default ROW HEIGHT in this repository, and "
-                + "all eight were authored at 168 dpi — which is why the record says FS-06 §5's "
-                + "anchor is PREDICTED by §7's device-pixel model rather than observed. A ninth here "
-                + "may well be the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, the record §7, "
-                + "FS-06 §5 and FS-03 §3.1 all change with it. The LAY/mdw-probes eight are a "
-                + "different measurement and say nothing about row height; they are listed so this "
-                + "set stays closed rather than open.");
+                "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
+                + "a measurement, so a new one here is a new claim about what Excel does and belongs "
+                + "in Fs03Open1MdwProbes or ExcelAuthoredElsewhere with the reason it had to be one "
+                + "— the point of the equality is that nobody can add one silently, not that the set "
+                + "is frozen. This sweep's EIGHT are still the only Excel readings of a default ROW "
+                + "HEIGHT in this repository, and all eight were authored at 168 dpi — which is why "
+                + "the record says FS-06 §5's anchor is PREDICTED by §7's device-pixel model rather "
+                + "than observed. A ninth row-height workbook may well be the 96-dpi re-take "
+                + "OPEN-2 (a) is waiting for; if it is, the record §7, FS-06 §5 and FS-03 §3.1 all "
+                + "change with it. The LAY/mdw-probes eight and the CF/ two are different "
+                + "measurements and say nothing about row height; they are listed so this set stays "
+                + "closed rather than open.");
+
+        // And the two declared just above are still there, and still Excel's. A name that stopped
+        // matching anything would let the equality above read as clean while covering less than it
+        // says.
+        foreach (string workbook in ExcelAuthoredElsewhere)
+        {
+            IsExcelAuthored(Path.Combine(fixtures, workbook.Replace('/', Path.DirectorySeparatorChar)))
+                .ShouldBeTrue(
+                    $"spec/fixtures/{workbook} is declared here as an Excel-authored workbook and "
+                    + "carries no `docProps/app.xml` naming Microsoft Excel. Its helper block is only "
+                    + "evidence while Excel wrote it: re-author with "
+                    + "tools/oracle-probe/fs04-expression-fixtures.ps1 -Verb author.");
+        }
 
         // The one declaration in this tree that says so in as many words, bound to its own row so a
         // second occurrence elsewhere could not stand in for it.

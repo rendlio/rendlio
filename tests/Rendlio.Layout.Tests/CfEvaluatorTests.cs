@@ -99,9 +99,10 @@ public sealed class CfEvaluatorTests
         // FS-00 §3 R4: "given identical input bytes + options, the IR is byte-identical". Compared
         // through a flattened description, because CfResolvedFacets is a record over
         // IReadOnlyList members and a record's generated Equals compares those by reference.
-        foreach (string fixture in CfFixtureNames.All)
+        foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
         {
-            Describe(CfRun.Of(fixture)).ShouldBe(Describe(CfRun.Of(fixture)), fixture);
+            Describe(CfRun.Of(fixture, sheetName: sheet))
+                .ShouldBe(Describe(CfRun.Of(fixture, sheetName: sheet)), $"{fixture} {sheet}");
         }
 
         // CF/cellis-cellref's second workbook is not reached by the id alone (§5.1's row wrap is
@@ -113,10 +114,12 @@ public sealed class CfEvaluatorTests
     [Fact]
     public void Evaluating_the_same_sheet_twice_gives_identical_reports()
     {
-        foreach (string fixture in CfFixtureNames.All)
+        foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
         {
-            CompatibilityReportSerializer.ToJson(CfRun.Of(fixture).Report)
-                .ShouldBe(CompatibilityReportSerializer.ToJson(CfRun.Of(fixture).Report), fixture);
+            CompatibilityReportSerializer.ToJson(CfRun.Of(fixture, sheetName: sheet).Report)
+                .ShouldBe(
+                    CompatibilityReportSerializer.ToJson(CfRun.Of(fixture, sheetName: sheet).Report),
+                    $"{fixture} {sheet}");
         }
 
         CompatibilityReportSerializer.ToJson(RowWrap().Report)
@@ -144,18 +147,19 @@ public sealed class CfEvaluatorTests
         // on `G15`, so the text and duplicate workbooks are where a decimal comma finally has
         // somewhere to land. All of it goes through CfTextFold's ordinal fold and invariant
         // parsing, and that is the claim this sweep is for.
-        var invariant = CfFixtureNames.All.ToDictionary(
-            static fixture => fixture,
-            static fixture => Describe(CfRun.Of(fixture)),
+        var invariant = CfFixtureNames.AllSheets.ToDictionary(
+            static pair => $"{pair.Fixture} {pair.Sheet}",
+            static pair => Describe(CfRun.Of(pair.Fixture, sheetName: pair.Sheet)),
             StringComparer.Ordinal);
 
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo(culture);
-            foreach (string fixture in CfFixtureNames.All)
+            foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
             {
-                Describe(CfRun.Of(fixture)).ShouldBe(invariant[fixture], fixture);
+                Describe(CfRun.Of(fixture, sheetName: sheet))
+                    .ShouldBe(invariant[$"{fixture} {sheet}"], $"{fixture} {sheet}");
             }
         }
         finally
