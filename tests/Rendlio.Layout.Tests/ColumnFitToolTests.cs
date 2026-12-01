@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -30,10 +32,14 @@ namespace Rendlio.Layout.Tests;
 /// about.
 /// </para>
 /// <para>
-/// <b>What this does not do.</b> It runs neither the script nor <c>pwsh</c>: it reads the source as
-/// text. So it holds the two constants and the model they are used in, and says nothing about the
-/// script's control flow, its exit codes, or the CLI invocation it builds — those are exercised by
-/// running <c>-SelfTest</c>, which needs a CLI build and is a person's command.
+/// <b>What each fact reaches.</b> The two constant facts read the source as text; the third runs
+/// <c>pwsh</c> over the shipped <c>-LimitPt</c> block itself, so that block's control flow — the
+/// per-sheet verdict — is held by a build rather than by a person's command.
+/// </para>
+/// <para>
+/// <b>What none of them reaches.</b> No fact here converts a workbook, so the script's exit codes,
+/// the CLI invocation it builds and <c>Measure-Workbook</c>'s reading of the IR are still exercised
+/// only by running <c>-SelfTest</c>, which needs a CLI build and is a person's command.
 /// </para>
 /// </remarks>
 public sealed class ColumnFitToolTests
@@ -116,6 +122,233 @@ public sealed class ColumnFitToolTests
                 + "the one run that needs no corpus starts failing for a reason that is not a "
                 + "defect, or passing on numbers the engine no longer draws.");
     }
+
+    /// <summary>
+    /// <c>-LimitPt</c>'s verdict is taken PER SHEET, and that is the one thing about this script a
+    /// reader is most likely to get wrong: a sheet no page of which states a band is not a sheet
+    /// that passed, it is a sheet the flag did not measure, and it fails the run — while a single
+    /// silent PAGE on a sheet that states a band elsewhere does not.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The distinction is why this exists. Both of those inputs read <c>Bands 0</c> on the page,
+    /// so a test that only checked "no band ⇒ fail" would pass against a script that failed the
+    /// whole run on the first silent page, and a test that only checked "some band ⇒ pass" would
+    /// pass against one that let a wholly unmeasured sheet through. Those are the two ways this
+    /// block has already been wrong, and the acceptance FS-03 §2.1 is taken with is the second:
+    /// the About sheet of RE-1206's workbook states no band on either page, so a run that reported
+    /// success over it would be reporting success over an empty input set.
+    /// </para>
+    /// <para>
+    /// <b>Why PowerShell reads it.</b> The block is extracted with PowerShell's own parser and run
+    /// against synthetic rows, rather than restated here — restating it would only make this file
+    /// agree with itself. Nothing is converted: the rows are four hand-written pairs, so the fact
+    /// costs one short child and needs neither a CLI build nor a workbook. <c>BLOCKS</c> guards the
+    /// extraction, because a <see langword="null"/> match would make every case below vacuous.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_limit_flags_verdict_is_taken_per_sheet_and_not_per_page()
+    {
+        Dictionary<string, string> read = RunLimitBlock();
+
+        read["BLOCKS"].ShouldBe(
+            "1",
+            $"this fact runs {Script}'s own `if ($LimitPt -gt 0)` block, and it found "
+            + $"{read["BLOCKS"]} of them. None means the block was renamed or its condition "
+            + "respelled and every case below is measuring nothing; more than one means the "
+            + "verdict is no longer decided in a single place and this reads an arbitrary one.");
+
+        read["ALL_WITHIN"].ShouldBe(
+            "False",
+            "two sheets, each stating a band inside the limit, is the case the flag exists to "
+            + "pass. A failure here would fail every honest run.");
+
+        read["ONE_WIDER"].ShouldBe(
+            "True",
+            "a sheet stating a band wider than the limit is the defect -LimitPt names, and the "
+            + "one FS-03 §2.1's acceptance would be read through.");
+
+        read["SHEET_SILENT"].ShouldBe(
+            "True",
+            "a sheet no page of which states a band was not measured, and a run that exits 0 "
+            + "over it reports success about a measurement nobody took. One clipped cell on some "
+            + "OTHER sheet is not an answer about this one — which is exactly the shape the "
+            + "acceptance workbook has, its second sheet stating no band on either page.");
+
+        read["PAGE_SILENT"].ShouldBe(
+            "False",
+            "a single silent page on a sheet that states a band elsewhere is NOT the same defect: "
+            + "that sheet was measured. Failing here would make the flag unusable on any "
+            + "multi-page sheet whose clipped cell falls on one page only.");
+    }
+
+    /// <summary>
+    /// Runs the shipped <c>-LimitPt</c> block against four synthetic row sets in one
+    /// <c>pwsh -NoProfile -NonInteractive -File</c> child, and returns what it reported.
+    /// </summary>
+    /// <returns><c>BLOCKS</c>, plus one <c>$failed</c> verdict per named case.</returns>
+    private static Dictionary<string, string> RunLimitBlock()
+    {
+        // Single-quoted in PowerShell, so a Windows path's backslashes are literal; a quote in the
+        // checkout path would end the string, so it is doubled the way PowerShell escapes its own.
+        string scriptPath = RepoPaths.File(Script).Replace("'", "''", StringComparison.Ordinal);
+
+        // `. $block 6>$null` — Write-Host writes to the information stream in PowerShell 7, and the
+        // block narrates. Dot-sourcing at script scope (never inside a function) is what makes the
+        // $failed it assigns the $failed read back on the next line.
+        // A raw string literal, NOT an interpolated one: braces are literal in it, and this harness
+        // is mostly PowerShell braces. The one substitution is a placeholder no PowerShell token
+        // could be mistaken for.
+        string harness = """
+            $ErrorActionPreference = 'Stop'
+
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+                '__SCRIPT_PATH__', [ref] $tokens, [ref] $errors)
+            if ($errors.Count -gt 0) { throw "column-fit.ps1 does not parse: $($errors[0].Message)" }
+
+            $blocks = @($ast.FindAll({
+                        param($node)
+                        $node -is [System.Management.Automation.Language.IfStatementAst] -and
+                        $node.Clauses[0].Item1.Extent.Text -match '\$LimitPt\s+-gt\s+0'
+                    }, $true))
+
+            Write-Output "BLOCKS=$($blocks.Count)"
+            if ($blocks.Count -ne 1) { exit 0 }
+
+            $text = $blocks[0].Clauses[0].Item2.Extent.Text
+            $block = [scriptblock]::Create($text.Substring(1, $text.Length - 2))
+
+            # Band1WidthPt and Sheet are the only two members the block reads.
+            $a48 = [pscustomobject] @{ Sheet = 'A'; Band1WidthPt = 48.0 }
+            $b56 = [pscustomobject] @{ Sheet = 'B'; Band1WidthPt = 56.25 }
+            $bNone = [pscustomobject] @{ Sheet = 'B'; Band1WidthPt = $null }
+            $aNone = [pscustomobject] @{ Sheet = 'A'; Band1WidthPt = $null }
+
+            $rows = @($a48, $b56); $LimitPt = 100.0; $failed = $false
+            . $block 6>$null
+            Write-Output "ALL_WITHIN=$failed"
+
+            $rows = @($a48, $b56); $LimitPt = 50.0; $failed = $false
+            . $block 6>$null
+            Write-Output "ONE_WIDER=$failed"
+
+            $rows = @($a48, $bNone); $LimitPt = 100.0; $failed = $false
+            . $block 6>$null
+            Write-Output "SHEET_SILENT=$failed"
+
+            $rows = @($a48, $aNone); $LimitPt = 100.0; $failed = $false
+            . $block 6>$null
+            Write-Output "PAGE_SILENT=$failed"
+            """.Replace("__SCRIPT_PATH__", scriptPath, StringComparison.Ordinal);
+
+        string stdout = RunPwsh(harness);
+
+        Dictionary<string, string> read = new(StringComparer.Ordinal);
+        foreach (string line in stdout.Split('\n'))
+        {
+            string[] halves = line.Trim().Split('=', 2);
+            if (halves.Length == 2 && halves[0].Length > 0)
+            {
+                read[halves[0]] = halves[1];
+            }
+        }
+
+        foreach (string key in (string[])
+            ["BLOCKS", "ALL_WITHIN", "ONE_WIDER", "SHEET_SILENT", "PAGE_SILENT"])
+        {
+            read.ContainsKey(key).ShouldBeTrue(
+                $"the child did not report {key}. It wrote:\n{stdout}");
+        }
+
+        return read;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="source"/> as a <c>pwsh</c> child and returns its stdout. The script
+    /// this measures opens <c>#Requires -Version 7</c>, so a box without PowerShell 7 cannot run
+    /// the instrument either: this fails rather than skipping.
+    /// </summary>
+    /// <param name="source">The harness to run.</param>
+    /// <returns>Everything the child wrote to stdout.</returns>
+    private static string RunPwsh(string source)
+    {
+        string harness = Path.Combine(
+            Path.GetTempPath(),
+            $"rendlio-column-fit-limit-{Guid.NewGuid():N}.ps1");
+
+        File.WriteAllText(harness, source);
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("pwsh")
+            {
+                WorkingDirectory = RepoPaths.Root,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            startInfo.ArgumentList.Add("-NoProfile");
+            startInfo.ArgumentList.Add("-NonInteractive");
+            startInfo.ArgumentList.Add("-File");
+            startInfo.ArgumentList.Add(harness);
+
+            Process process;
+            try
+            {
+                process = Process.Start(startInfo)
+                    ?? throw new InvalidOperationException("Could not start 'pwsh'.");
+            }
+            catch (Win32Exception exception)
+            {
+                throw new InvalidOperationException(
+                    $"pwsh is not on PATH, so {Script}'s own -LimitPt block cannot be read here — "
+                        + "and neither can the script be run at all: it opens `#Requires -Version "
+                        + "7`. Install PowerShell 7 rather than deleting this test.",
+                    exception);
+            }
+
+            using (process)
+            {
+                // Both pipes are handed to a reader BEFORE the wait: draining them in turn is the
+                // redirect-deadlock shape, and a child that hangs hangs the TEST HOST — which is
+                // TRN003/004/005, a whole-solution re-run carrying no verdict at all.
+                Task<string> outDrain = process.StandardOutput.ReadToEndAsync();
+                Task<string> errDrain = process.StandardError.ReadToEndAsync();
+
+                if (!process.WaitForExit(PatienceMilliseconds))
+                {
+                    process.Kill(entireProcessTree: true);
+                    Assert.Fail(
+                        $"pwsh did not exit within {PatienceMilliseconds} ms and was killed. It "
+                        + "parses one file and runs four comparisons, so the ceiling is a "
+                        + "diagnosis and not a measurement of anything.");
+                }
+
+                string stdout = outDrain.GetAwaiter().GetResult();
+                string stderr = errDrain.GetAwaiter().GetResult();
+
+                process.ExitCode.ShouldBe(
+                    0,
+                    $"the harness that reads {Script}'s -LimitPt block failed.\n"
+                    + $"stdout:\n{stdout}\nstderr:\n{stderr}");
+
+                return stdout;
+            }
+        }
+        finally
+        {
+            File.Delete(harness);
+        }
+    }
+
+    /// <summary>
+    /// How long the child gets. It parses one file and runs four comparisons — well under a second
+    /// on both platforms this suite runs on — so this is a diagnosis, not a measurement.
+    /// </summary>
+    private const int PatienceMilliseconds = 60_000;
 
     /// <summary>
     /// The fixture's clipped cell widths, in the script's own units: every <c>clipRect</c> on the
