@@ -50,7 +50,14 @@ Top-level shape (all fields required unless marked `?`):
     "cellsTotal": 1420,
     "cachedMissing": 12,
     "recalcMode": "off",                   // off | strict-v1
-    "closureSize": null                    // integer when strict-v1 evaluated/refused
+    "closureSize": null,                   // integer when strict-v1 evaluated/refused
+    "expressionEvaluator": {               // optional — present only when FS-11 §2.7 asked the engine for something
+      "name": "formualizer",               // the wrapped engine, not the shim (FS-11 §4 EngineInfo.Name)
+      "version": "0.4.2",                  // EngineInfo.Version — part of the build
+      "prepared": 12,                      // rules that reached PrepareExpression
+      "evaluated": 9,                      // rules that passed preflight and were evaluated
+      "refused": 3                         // rules refused; always prepared − evaluated
+    }
   },
   "warnings": [
     {
@@ -88,6 +95,12 @@ compare against, and the sum it feeds is a count as well.
 *shape* against removal and re-meaning, not against the minor bump the sentence before it provides
 for; a freeze that also forbade additive optional fields would make that sentence unreachable. What
 is unchanged here is every existing member, every `required` list, and the `$id`.
+
+**`formulas.expressionEvaluator` is the schema's first additive optional field, and the one worked example of the semver rule above.** It carries the identity of the external engine that evaluated a run's conditional-formatting and defined-name expressions, plus that run's per-rule counts (FS-11 §2.7 (h), which states the decision and its argument). Three consequences of it being *optional*, all normative:
+
+1. **It is absent when the engine was never asked for anything** — a workbook with no expression formatting emits the `formulas` object it emits today, unchanged byte for byte. A consumer must therefore treat absence as "not applicable", never as "no engine".
+2. **`recalcMode` stays `"off"` while it is present.** Nothing was recalculated; the enum keeps its two tokens, and a third would tell every existing consumer that a mode it does not know about ran.
+3. **The emitted `schemaVersion` moves to `1.1` in the build that first emits the object, and not before.** Adding the field to this schema is the additive change; declaring the minor before anything can carry it is a version claim with no content, and because the field is optional a `1.0` report validates against the `1.1` schema unchanged. The `$id` is untouched — a new URL is for a major.
 
 ### 2.1 Family scope of this contract
 

@@ -572,6 +572,9 @@ public static class Features
     /// <summary>External workbook references — evaluation (detection is M1 via §2.4) (FS-11, milestone OUT).</summary>
     public const string F_REC_ExternalRef = "F-REC-external-ref";
 
+    /// <summary>CF/defined-name expressions evaluated through the external engine against cached values (FS-11, milestone M1).</summary>
+    public const string F_REC_FormatEval = "F-REC-format-eval";
+
     /// <summary>iterative calculation / circular references — evaluation (FS-11, milestone OUT).</summary>
     public const string F_REC_Iterative = "F-REC-iterative";
 
@@ -898,6 +901,7 @@ public static class Features
         F_REC_DynamicArrayCached,
         F_REC_DynamicArrayRecalc,
         F_REC_ExternalRef,
+        F_REC_FormatEval,
         F_REC_Iterative,
         F_REC_MissingCache,
         F_REC_ProfilePreflight,
@@ -1133,6 +1137,7 @@ public static class Features
         new(F_REC_DynamicArrayCached, "M1"),
         new(F_REC_DynamicArrayRecalc, "OUT"),
         new(F_REC_ExternalRef, "OUT"),
+        new(F_REC_FormatEval, "M1"),
         new(F_REC_Iterative, "OUT"),
         new(F_REC_MissingCache, "M1"),
         new(F_REC_ProfilePreflight, "M4"),

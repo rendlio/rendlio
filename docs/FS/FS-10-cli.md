@@ -37,7 +37,7 @@ rendlio sheets convert <input> -o <output> [options]
 | `--fonts-dir` | path, repeatable | Prepends user font directories (FS-06 resolution order) |
 | `--use-system-fonts` | flag, default **off** | Adds OS fonts to resolution (off by default for determinism — FS-06) |
 | `--recalculate` | `off` (default) \| `strict-v1` | FS-11. `strict-v1` before M4/gate → exit 3 "not available in this build" |
-| `--reference-date` | ISO date, default = today UTC | Anchors timePeriod CF (FS-04); use for reproducible runs |
+| `--reference-date` | ISO date, default = today UTC | Anchors timePeriod CF (FS-04) and binds `TODAY()`/`NOW()` in evaluated CF expressions (FS-11 §2.7) and, under `--recalculate=strict-v1`, in evaluated cells (FS-11 §3.5). `NOW()` is that date at midnight UTC — OPEN-20's reading, one value for both. Use for reproducible runs: a template whose formatting is dated renders differently on two days unless this flag pins it |
 | `--deterministic` | flag | ENG-33: fixed PDF dates (2000-01-01T00:00:00Z), doc ID = SHA-256(input bytes ‖ canonical options), stable subset tags |
 | `--timeout` | seconds, default `300` | FS-12; on hit: partial outputs deleted, exit 4 |
 | `--max-memory` | MB, default `1024` — **disputed, see OPEN-3** | FS-12 soft cap via checkpoints |

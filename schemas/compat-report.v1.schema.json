@@ -106,7 +106,19 @@
         "cellsTotal": { "type": "integer", "minimum": 0 },
         "cachedMissing": { "type": "integer", "minimum": 0 },
         "recalcMode": { "enum": ["off", "strict-v1"] },
-        "closureSize": { "type": ["integer", "null"], "minimum": 0 }
+        "closureSize": { "type": ["integer", "null"], "minimum": 0 },
+        "expressionEvaluator": {
+          "type": "object",
+          "required": ["name", "version", "prepared", "evaluated", "refused"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "version": { "type": "string" },
+            "prepared": { "type": "integer", "minimum": 0 },
+            "evaluated": { "type": "integer", "minimum": 0 },
+            "refused": { "type": "integer", "minimum": 0 }
+          }
+        }
       }
     },
     "warnings": {
