@@ -577,8 +577,17 @@ rule refused under FS-11 §3.4 or §3.2 comes back as a **nonzero status with no
 maxima). A refusal spelled as a `#NAME?` in each covered cell would read, under FS-04 §5.1, as a
 rule that silently matches nothing — the opposite of §3.3's refuse-the-conversion-entirely.
 
-FS-11 §5.2's sketch is normative and this ADR does not edit it; adding the signature there is the
-shim child's first FS edit, and this section is the decision it carries out.
+FS-11 §5.2's sketch is normative and this ADR does not edit it; adding the signature there was to be
+the shim child's first FS edit, and this section is the decision it carries out.
+
+**Carried out earlier than that — RE-1173, 2026-11-28.** That change extended FS-11 §5 to serve the
+formatting scope (§2.7) and could not leave the sketch naming a different entry point for it, so
+§5.2 carries `evaluate_formatting` today and the `*_expression(s)` pair it had grown in the interim
+is gone: the prepare/evaluate split is now the *interior* of this one call, selected by whether the
+request's cell list is empty, and lives in FS-11 §4's managed contract rather than in the ABI.
+FS-11's `OPEN-15` row records the reconciliation and what it had to add — this section spells a per-rule
+refusal as a nonzero status, FS-11 §5 had spelled it as a successful call carrying the payload, and
+FS-11 now states this one. Nothing in the decision above moved.
 
 **Not decided here.** Five residuals remain in the memo's table: `OPEN-A` (extract the four staged
 templates' real CF formula texts and re-run the coverage item against them), `OPEN-B` (whether the
