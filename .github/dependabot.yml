@@ -27,8 +27,12 @@
 # lock files a locked restore would then check it against, so under the old GITHUB_ACTIONS-keyed
 # switch — true inside the updater too, because "Dependabot Updates" is itself an Actions run — the
 # restore behind every discovery pass failed NU1004 and four weekly `nuget` runs opened zero pull
-# requests (RE-1288). The updater now restores unlocked, `RestorePackagesWithLockFile` makes its PR
-# carry the regenerated lock files, and build.yml's locked restore is what verifies them.
+# requests (RE-1288). The updater now restores unlocked, and because `RestorePackagesWithLockFile`
+# stays on, the restore it runs writes lock files, so its PR is EXPECTED to carry the regenerated
+# ones for build.yml's locked restore to verify. Expected, and not observed — no updater run has
+# ever reached that point, and the first `nuget` run after RE-1288 is what settles it. Which way it
+# goes changes nothing about the safety: a PR arriving without regenerated lock files still
+# describes the old graph, and build.yml reds it on NU1004 one step later and just as loudly.
 # Directory.Build.props carries the whole argument beside the condition.
 
 version: 2

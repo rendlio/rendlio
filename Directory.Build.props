@@ -106,19 +106,27 @@
          The switch is RENDLIO_LOCKED_RESTORE, set by this repo's OWN workflows
          (every file in .github/workflows/ declares it; Rendlio.Cli.Tests's
          LockedRestoreSwitchTests holds them to it). It is deliberately NOT the
-         ambient GITHUB_ACTIONS the line above uses: Dependabot's updater runs as
-         a GitHub Actions workflow too, so that variable was also true inside its
-         container, where every restore it performs — the project-discovery pass
-         and the post-bump verification alike — ran locked against lock files the
-         bump it had just computed necessarily invalidated. Four weekly `nuget`
-         runs opened zero PRs on NU1004 before RE-1288 measured it, three of them
-         silently; the same updater serves NuGet SECURITY updates.
+         ambient GITHUB_ACTIONS that ContinuousIntegrationBuild above still uses:
+         Dependabot's updater runs as a GitHub Actions workflow too, so that
+         variable was also true inside its container, where every restore it
+         performs — the project-discovery pass and the post-bump verification
+         alike — ran locked against lock files the bump it had just computed
+         necessarily invalidated. Four weekly `nuget` runs opened zero PRs on
+         NU1004 before RE-1288 measured it, three of them silently; the same
+         updater serves NuGet SECURITY updates.
 
          A bump's restore has to be free to regenerate the lock. Because
-         RestorePackagesWithLockFile stays unconditional, its PR then CARRIES the
-         regenerated packages.lock.json files, and the locked restore in CI is
-         what verifies them — the "drifted graph fails loudly" intent, applied to
-         the pull request rather than to the tool that produces it.
+         RestorePackagesWithLockFile stays unconditional, the restore the updater
+         runs still writes those files, so its PR is EXPECTED to carry the
+         regenerated packages.lock.json for the locked restore in CI to verify.
+         Expected, and not observed: no updater run has ever reached that point,
+         and the first `nuget` run after RE-1288 is what settles it. The safety
+         argument does not depend on which way it goes, which is why unlocking
+         here is sound either way — a PR arriving WITHOUT regenerated lock files
+         still describes the old graph, and CI's locked restore fails it on
+         NU1004 like any other drift. Both branches end in the "drifted graph
+         fails loudly" intent, applied to the pull request rather than to the
+         tool that produces it.
 
          Anything that restores outside a workflow — a container build stage, a
          local cold-restore check — passes -p:RestoreLockedMode=true itself (the

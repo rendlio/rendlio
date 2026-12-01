@@ -22,8 +22,12 @@ namespace Rendlio.Cli.Tests;
 /// failure was visible only in a run log on the mirror — so what is pinned here is the shape that
 /// made it possible: the condition names the repo's switch and not the ambient one, every workflow
 /// that runs <c>dotnet</c> declares it, and <c>RestorePackagesWithLockFile</c> stays unconditional,
-/// which is the half of the design that makes an unlocked restore safe (a bump's PR carries the
-/// regenerated <c>packages.lock.json</c> files, and CI's locked restore is what verifies them).
+/// which is the half of the design that makes an unlocked restore safe. Unconditional means the
+/// updater's own restore still writes lock files, so its pull request is <em>expected</em> to carry
+/// the regenerated <c>packages.lock.json</c> for CI's locked restore to verify — expected, and not
+/// observed, because no updater run has ever reached that point. The safety holds either way: a
+/// pull request that arrives without them describes the old graph and reds at CI's locked restore
+/// instead, which is the same loud failure one step later.
 /// </para>
 /// </summary>
 public sealed class LockedRestoreSwitchTests
@@ -96,10 +100,14 @@ public sealed class LockedRestoreSwitchTests
             property.Attribute("Condition") is null,
             "RestorePackagesWithLockFile has acquired the condition "
             + $"'{property.Attribute("Condition")?.Value}'. It is what makes the unlocked restore "
-            + "safe: Dependabot restores without locked mode, and this property is why the pull "
-            + "request it opens CARRIES the regenerated packages.lock.json files for CI's locked "
-            + "restore to verify. Condition it on CI and a bump's PR would arrive with lock files "
-            + "that still describe the old graph.");
+            + "safe: Dependabot restores without locked mode, and this property is why the restore "
+            + "it runs writes lock files at all, so the pull request it opens is EXPECTED to carry "
+            + "the regenerated packages.lock.json for CI's locked restore to verify. Expected, and "
+            + "not observed — no updater run has ever reached that point — but the guarantee "
+            + "survives either way, because a PR without them describes the old graph and reds at "
+            + "that same locked restore. Condition this property on CI and neither half is left: "
+            + "no restore outside CI writes a lock file, so the drift arrives and nothing a "
+            + "contributor or the updater can run regenerates it.");
     }
 
     [Fact]
