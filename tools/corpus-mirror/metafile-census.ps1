@@ -43,6 +43,18 @@
 
     No network, no clock, no randomness: the output of two runs over the same tree is byte-identical.
 
+    A MALFORMED LENGTH ENDS A STREAM, NEVER THE RUN. A metafile part is third-party bytes, and every
+    length in one is file-supplied: `nSize`, `EMR_COMMENT`'s `DataSize`, EMF+ `Size`, WMF
+    `RecordSize`, and the uncompressed size a package's central directory declares for the part
+    itself. Each is validated where it is read, and where a bound has to be computed from one it is
+    computed in `[long]` and cast once, AFTER the clamp — an `[int]` cast on an out-of-range length
+    throws, and with `$ErrorActionPreference = 'Stop'` that throw would cost the whole census rather
+    than the one stream. A length that does not fit is reported — `notes` on the part, `unreadable`
+    on the file — and the walk stops there. `-MaxPartBytes` bounds every allocation sized from a
+    declared length, and a per-file net turns anything unanticipated into an `unreadable` row rather
+    than a lost run, because this walks decades of assorted producer output and a census that dies on
+    file 200 of 360 has measured nothing.
+
 .PARAMETER Root
     The tree to walk. Every `*.xlsx` / `*.xlsm` under it is opened as a package; every bare `*.emf`
     / `*.wmf` under it is censused directly. Defaults to `corpus` beside this repository — which
@@ -54,8 +66,15 @@
     `artifacts/corpus-mirror/metafile-census.json`.
 
 .PARAMETER MaxRecords
-    Cap on records walked per stream, so a malformed length field cannot spin. Default 200000.
-    A stream that hits the cap is reported `truncated`.
+    Cap on records walked per part, so a malformed length field cannot spin. Default 200000. It is
+    one budget across a part's two streams — EMF and the EMF+ inside it — and only a stream the cap
+    actually stops is reported `truncated`: a stream that ends on its own `EMR_EOF` after exactly
+    `MaxRecords` records has not been truncated and does not say it was.
+
+.PARAMETER MaxPartBytes
+    Cap on the bytes read from one metafile part, so no allocation is ever sized by an unvalidated
+    declared length. Default 64 MiB. A part that declares more than this is read up to the cap and
+    its census is reported partial, in a note on the part.
 
 .EXAMPLE
     pwsh -File tools/corpus-mirror/metafile-census.ps1
@@ -67,7 +86,8 @@
 param(
     [string] $Root,
     [string] $Json,
-    [int] $MaxRecords = 200000
+    [int] $MaxRecords = 200000,
+    [int] $MaxPartBytes = 64MB
 )
 
 Set-StrictMode -Version Latest
@@ -196,22 +216,36 @@ function Get-EmfRecordCensus {
 
     $emf = [ordered]@{}
     $plus = [ordered]@{}
-    $unknownEmf = [System.Collections.Generic.List[int]]::new()
+    # A record type is a UInt32 read off the file, so an id above Int32.MaxValue is reachable and
+    # must be reportable: the unknown list is widened rather than the value cast down to fit it.
+    $unknownEmf = [System.Collections.Generic.List[long]]::new()
     $unknownPlus = [System.Collections.Generic.List[int]]::new()
     $notes = [System.Collections.Generic.List[string]]::new()
 
     $len = $Bytes.Length
     $off = 0
-    $walked = 0
-    while ($off + 8 -le $len -and $walked -lt $Cap) {
+    $emfWalked = 0    # outer EMR_* records — the count the messages below report
+    $plusWalked = 0   # EMF+ records inside EMR_COMMENT: a second vocabulary, counted separately
+    $budget = 0       # both streams against one $Cap, so neither of them can spin
+    $capped = $false
+    if ($len -lt 8) {
+        if ($len -gt 0) { $notes.Add("emf: $len bytes is too few for one record header; nothing walked") }
+        return @{ emf = $emf; emfPlus = $plus; unknownRecordTypes = @(); unknownPlusTypes = @(); notes = @($notes) }
+    }
+    while ($off + 8 -le $len) {
+        # The cap is tested here, where a record that would have been walked is refused, so that a
+        # stream ending on its own EMR_EOF or on its last byte is not labelled truncated.
+        if ($budget -ge $Cap) { $capped = $true; break }
         $type = [BitConverter]::ToUInt32($Bytes, $off)
         $size = [BitConverter]::ToUInt32($Bytes, $off + 4)
-        if ($size -lt 8 -or ($size % 4) -ne 0 -or $off + $size -gt $len) {
-            $notes.Add("emf: record $walked at offset $off declares nSize $size, which does not fit; stream abandoned")
+        if ($size -lt 8 -or ($size % 4) -ne 0 -or [long]$off + $size -gt $len) {
+            $notes.Add("emf: record $emfWalked at offset $off declares nSize $size, which does not fit; stream abandoned")
             break
         }
-        $name = if ($EmfNames.ContainsKey([int]$type)) { $EmfNames[[int]$type] }
-                else { $unknownEmf.Add([int]$type); ('EMR_0x{0:X8}' -f $type) }
+        # Cast the type for the lookup only once it is known to fit: an out-of-range id is counted
+        # as unknown, which is a fact about the part, rather than throwing, which ends the run.
+        $name = if ($type -le [int]::MaxValue -and $EmfNames.ContainsKey([int]$type)) { $EmfNames[[int]$type] }
+                else { $unknownEmf.Add([long]$type); ('EMR_0x{0:X8}' -f $type) }
         if ($emf.Contains($name)) { $emf[$name] = $emf[$name] + 1 } else { $emf[$name] = 1 }
 
         # EMF+ rides inside EMR_COMMENT: [MS-EMF] §2.3.3.2's EMR_COMMENT_EMFPLUS, signature "EMF+".
@@ -220,11 +254,21 @@ function Get-EmfRecordCensus {
             $sig = [BitConverter]::ToUInt32($Bytes, $off + 12)
             if ($sig -eq 0x2B464D45) {
                 $pOff = $off + 16
-                $pEnd = [Math]::Min([int]($off + 12 + $dataSize), [int]($off + $size))
-                while ($pOff + 12 -le $pEnd -and $walked -lt $Cap) {
+                # DataSize covers the comment data from $off + 12 and has to stay inside nSize, which
+                # is validated to fit the file above. Clamp in [long] and cast after the clamp: a
+                # DataSize near UInt32.MaxValue throws on the cast of the declared value itself.
+                $commentEnd = [long]$off + 12 + $dataSize
+                $recordEnd = [long]$off + $size
+                if ($commentEnd -gt $recordEnd) {
+                    $notes.Add("emf: record $emfWalked at offset $off declares DataSize $dataSize, which overruns its nSize $size; the EMF+ walk is clamped to the record")
+                    $commentEnd = $recordEnd
+                }
+                $pEnd = [int]$commentEnd
+                while ($pOff + 12 -le $pEnd) {
+                    if ($budget -ge $Cap) { $capped = $true; break }
                     $pType = [BitConverter]::ToUInt16($Bytes, $pOff)
                     $pSize = [BitConverter]::ToUInt32($Bytes, $pOff + 4)
-                    if ($pSize -lt 12 -or ($pSize % 4) -ne 0 -or $pOff + $pSize -gt $pEnd) {
+                    if ($pSize -lt 12 -or ($pSize % 4) -ne 0 -or [long]$pOff + $pSize -gt $pEnd) {
                         $notes.Add("emfplus: record at offset $pOff declares Size $pSize, which does not fit; stream abandoned")
                         break
                     }
@@ -232,16 +276,18 @@ function Get-EmfRecordCensus {
                              else { $unknownPlus.Add([int]$pType); ('EmfPlus0x{0:X4}' -f $pType) }
                     if ($plus.Contains($pName)) { $plus[$pName] = $plus[$pName] + 1 } else { $plus[$pName] = 1 }
                     $pOff += [int]$pSize
-                    $walked++
+                    $plusWalked++
+                    $budget++
                 }
             }
         }
 
         $off += [int]$size
-        $walked++
+        $emfWalked++
+        $budget++
         if ($type -eq 14) { break }   # EMR_EOF
     }
-    if ($walked -ge $Cap) { $notes.Add("emf: record cap $Cap reached; census truncated") }
+    if ($capped) { $notes.Add("emf: record cap $Cap reached after $emfWalked EMF and $plusWalked EMF+ records; census truncated") }
 
     return @{
         emf                 = $emf
@@ -269,17 +315,23 @@ function Get-WmfRecordCensus {
         $off = 22
     }
     if ($off + 18 -gt $len) {
-        $notes.Add('wmf: no room for a METAHEADER after the placeable header')
+        # Accurate whether or not a placeable header was found, and whether or not there are any
+        # bytes at all: a part the -MaxPartBytes cap declined arrives here with none.
+        $notes.Add("wmf: $len bytes, with $off consumed, is too few for a METAHEADER; nothing walked")
         return @{ wmf = $wmf; placeable = $placeable; unknownRecordTypes = @(); notes = @($notes) }
     }
     $off += 18   # METAHEADER, [MS-WMF] §2.3.2.2
 
     $walked = 0
-    while ($off + 6 -le $len -and $walked -lt $Cap) {
+    $capped = $false
+    while ($off + 6 -le $len) {
+        # Tested here rather than compared after the loop, so that a stream ending on its own
+        # META_EOF or on its last byte is not labelled truncated. See Get-EmfRecordCensus.
+        if ($walked -ge $Cap) { $capped = $true; break }
         $sizeWords = [BitConverter]::ToUInt32($Bytes, $off)
         $func = [BitConverter]::ToUInt16($Bytes, $off + 4)
         $sizeBytes = [long]$sizeWords * 2
-        if ($sizeBytes -lt 6 -or $off + $sizeBytes -gt $len) {
+        if ($sizeBytes -lt 6 -or [long]$off + $sizeBytes -gt $len) {
             $notes.Add("wmf: record $walked at offset $off declares RecordSize $sizeWords words, which does not fit; stream abandoned")
             break
         }
@@ -290,7 +342,7 @@ function Get-WmfRecordCensus {
         $walked++
         if ($func -eq 0) { break }   # META_EOF
     }
-    if ($walked -ge $Cap) { $notes.Add("wmf: record cap $Cap reached; census truncated") }
+    if ($capped) { $notes.Add("wmf: record cap $Cap reached after $walked records; census truncated") }
 
     return @{
         wmf                = $wmf
@@ -302,8 +354,44 @@ function Get-WmfRecordCensus {
 
 # --- Package walk --------------------------------------------------------------------------------
 
+function Read-CappedPayload {
+    <#
+        Reads at most $Cap bytes of a part, and reports what it did. $DeclaredBytes is file-supplied
+        — a zip central-directory uncompressed size, or a directory entry's length — so it is never
+        cast to size the buffer and never trusted as the amount actually there: the buffer is
+        clamped in [long] and cast once after the clamp, and the returned `bytes` is the count
+        MEASURED, not the count declared. Both ways the two can differ are reported into $Notes.
+    #>
+    param(
+        [System.IO.Stream] $Stream,
+        [long] $DeclaredBytes,
+        [int] $Cap,
+        [string] $What,
+        [System.Collections.Generic.List[string]] $Notes
+    )
+
+    $take = [int][Math]::Min([Math]::Max($DeclaredBytes, 0L), [long]$Cap)
+    if ($DeclaredBytes -gt $Cap) {
+        $Notes.Add("$What declares $DeclaredBytes bytes; only the first $Cap were read (-MaxPartBytes), so this census of it is partial")
+    }
+    $buf = New-Object byte[] $take
+    $read = 0
+    while ($read -lt $buf.Length) {
+        $n = $Stream.Read($buf, $read, $buf.Length - $read)
+        if ($n -le 0) { break }
+        $read += $n
+    }
+    if ($read -lt $buf.Length) {
+        $Notes.Add("$What declares $DeclaredBytes bytes but only $read were readable; the census covers what was read")
+        $trimmed = New-Object byte[] $read
+        [Array]::Copy($buf, 0, $trimmed, 0, $read)
+        $buf = $trimmed
+    }
+    return @{ payload = $buf; bytes = $read }
+}
+
 function Get-PackageMetafileParts {
-    param([string] $Path)
+    param([string] $Path, [int] $MaxPartBytes)
 
     $found = [System.Collections.Generic.List[object]]::new()
     $zip = $null
@@ -313,14 +401,20 @@ function Get-PackageMetafileParts {
     try {
         $defaults = @{}
         $overrides = @{}
-        $ct = $zip.Entries | Where-Object { $_.FullName -eq '[Content_Types].xml' } | Select-Object -First 1
-        if ($ct) {
-            $reader = New-Object System.IO.StreamReader($ct.Open())
-            try { $xml = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
-            foreach ($n in $xml.Types.ChildNodes) {
-                if ($n.LocalName -eq 'Default' -and $n.Extension) { $defaults[$n.Extension.ToLowerInvariant()] = $n.ContentType }
-                elseif ($n.LocalName -eq 'Override' -and $n.PartName) { $overrides[$n.PartName.TrimStart('/')] = $n.ContentType }
+        # A package whose content types cannot be read this far is one file's fact, so it takes the
+        # route a package that would not open at all takes — reported, and the run carries on.
+        try {
+            $ct = $zip.Entries | Where-Object { $_.FullName -eq '[Content_Types].xml' } | Select-Object -First 1
+            if ($ct) {
+                $reader = New-Object System.IO.StreamReader($ct.Open())
+                try { $xml = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
+                foreach ($n in $xml.Types.ChildNodes) {
+                    if ($n.LocalName -eq 'Default' -and $n.Extension) { $defaults[$n.Extension.ToLowerInvariant()] = $n.ContentType }
+                    elseif ($n.LocalName -eq 'Override' -and $n.PartName) { $overrides[$n.PartName.TrimStart('/')] = $n.ContentType }
+                }
             }
+        } catch {
+            return @{ parts = @(); error = "[Content_Types].xml not readable: $($_.Exception.Message)" }
         }
 
         foreach ($e in $zip.Entries) {
@@ -341,24 +435,31 @@ function Get-PackageMetafileParts {
             }
             if (-not $format) { continue }
 
-            $buf = New-Object byte[] $e.Length
-            $s = $e.Open()
+            $partNotes = [System.Collections.Generic.List[string]]::new()
+            $payload = New-Object byte[] 0
+            $bytesRead = 0
             try {
-                $read = 0
-                while ($read -lt $buf.Length) {
-                    $n = $s.Read($buf, $read, $buf.Length - $read)
-                    if ($n -le 0) { break }
-                    $read += $n
-                }
-            } finally { $s.Dispose() }
+                $s = $e.Open()
+                try {
+                    $got = Read-CappedPayload -Stream $s -DeclaredBytes $e.Length -Cap $MaxPartBytes `
+                                              -What "the part" -Notes $partNotes
+                    $payload = $got.payload
+                    $bytesRead = $got.bytes
+                } finally { $s.Dispose() }
+            } catch {
+                # A part that will not decompress is still a part: the population reading keeps it,
+                # the record census reports nothing for it, and the run does not end here.
+                $partNotes.Add("the part is not readable: $($_.Exception.Message)")
+            }
 
             $found.Add([pscustomobject]@{
                 part            = $e.FullName
-                bytes           = [int]$e.Length
+                bytes           = $bytesRead
                 declared        = $declared
                 format          = $format
                 identificationBasis = $basis
-                payload         = $buf
+                notes           = $partNotes
+                payload         = $payload
             })
         }
     } finally { $zip.Dispose() }
@@ -369,8 +470,14 @@ function Get-PackageMetafileParts {
 function Get-PartCensus {
     param([pscustomobject] $Part, [int] $Cap)
 
+    # The part's own notes — what the reader made of its declared length — come first, then the
+    # walker's. One `notes` array per part either way, so a reading is never explained elsewhere.
+    $notes = [System.Collections.Generic.List[string]]::new()
+    foreach ($n in $Part.notes) { $notes.Add($n) }
+
     if ($Part.format -eq 'emf') {
         $c = Get-EmfRecordCensus -Bytes $Part.payload -Cap $Cap
+        foreach ($n in $c.notes) { $notes.Add($n) }
         return [ordered]@{
             part                = $Part.part
             bytes               = $Part.bytes
@@ -381,11 +488,12 @@ function Get-PartCensus {
             emfPlusRecords      = $c.emfPlus
             unknownEmfTypes     = $c.unknownRecordTypes
             unknownEmfPlusTypes = $c.unknownPlusTypes
-            notes               = $c.notes
+            notes               = @($notes)
         }
     }
 
     $c = Get-WmfRecordCensus -Bytes $Part.payload -Cap $Cap
+    foreach ($n in $c.notes) { $notes.Add($n) }
     return [ordered]@{
         part                = $Part.part
         bytes               = $Part.bytes
@@ -395,7 +503,7 @@ function Get-PartCensus {
         placeable           = $c.placeable
         wmfRecords          = $c.wmf
         unknownWmfTypes     = $c.unknownRecordTypes
-        notes               = $c.notes
+        notes               = @($notes)
     }
 }
 
@@ -422,32 +530,50 @@ function Get-RelativeName {
     return ($rel -replace '\\', '/')
 }
 
+# Both loops below are wrapped: every length a file supplies is validated where it is read, so the
+# catch should never fire, and it is here because the alternative to a REPORTED failure on one file
+# is a lost reading over all of them. The row lands in `unreadable`, which is printed and counted,
+# so a swallowed surprise is not a possible outcome either.
 foreach ($wb in $workbooks) {
     $rel = Get-RelativeName -Full $wb.FullName -Base $rootFull
-    $r = Get-PackageMetafileParts -Path $wb.FullName
-    if ($r.error) {
-        $unreadable.Add([ordered]@{ file = $rel; error = $r.error })
-        continue
+    try {
+        $r = Get-PackageMetafileParts -Path $wb.FullName -MaxPartBytes $MaxPartBytes
+        if ($r.error) {
+            $unreadable.Add([ordered]@{ file = $rel; error = $r.error })
+        } elseif ($r.parts.Count -gt 0) {
+            $carriers.Add([ordered]@{
+                file  = $rel
+                kind  = 'package'
+                parts = @($r.parts | ForEach-Object { Get-PartCensus -Part $_ -Cap $MaxRecords })
+            })
+        }
+    } catch {
+        $unreadable.Add([ordered]@{ file = $rel; error = "census failed: $($_.Exception.Message)" })
     }
-    if ($r.parts.Count -eq 0) { continue }
-    $carriers.Add([ordered]@{
-        file  = $rel
-        kind  = 'package'
-        parts = @($r.parts | ForEach-Object { Get-PartCensus -Part $_ -Cap $MaxRecords })
-    })
 }
 
 foreach ($f in $bare) {
-    $ext = $f.Extension.TrimStart('.').ToLowerInvariant()
-    $p = [pscustomobject]@{
-        part = $f.Name; bytes = [int]$f.Length; declared = $null; format = $ext
-        identificationBasis = 'extension-undeclared'; payload = [System.IO.File]::ReadAllBytes($f.FullName)
+    $rel = Get-RelativeName -Full $f.FullName -Base $rootFull
+    try {
+        $ext = $f.Extension.TrimStart('.').ToLowerInvariant()
+        $partNotes = [System.Collections.Generic.List[string]]::new()
+        $fs = [System.IO.File]::OpenRead($f.FullName)
+        try {
+            $got = Read-CappedPayload -Stream $fs -DeclaredBytes $f.Length -Cap $MaxPartBytes `
+                                      -What "the file" -Notes $partNotes
+        } finally { $fs.Dispose() }
+        $p = [pscustomobject]@{
+            part = $f.Name; bytes = $got.bytes; declared = $null; format = $ext
+            identificationBasis = 'extension-undeclared'; notes = $partNotes; payload = $got.payload
+        }
+        $carriers.Add([ordered]@{
+            file  = $rel
+            kind  = 'bare'
+            parts = @(Get-PartCensus -Part $p -Cap $MaxRecords)
+        })
+    } catch {
+        $unreadable.Add([ordered]@{ file = $rel; error = "census failed: $($_.Exception.Message)" })
     }
-    $carriers.Add([ordered]@{
-        file  = (Get-RelativeName -Full $f.FullName -Base $rootFull)
-        kind  = 'bare'
-        parts = @(Get-PartCensus -Part $p -Cap $MaxRecords)
-    })
 }
 
 # Roll the per-part histograms up into one vocabulary-wide reading per format.
@@ -513,7 +639,7 @@ if ($partCount -gt 0) {
         foreach ($k in $summary[$f].byType.Keys) { Write-Host ("    {0,-32} {1}" -f $k, $summary[$f].byType[$k]) }
     }
 }
-if ($unreadable.Count -gt 0) { Write-Host "  files not readable as a package: $($unreadable.Count)" }
+if ($unreadable.Count -gt 0) { Write-Host "  files reported unreadable: $($unreadable.Count)" }
 Write-Host "  census written to $Json"
 
 exit 0
