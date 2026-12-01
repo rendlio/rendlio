@@ -109,14 +109,16 @@
         "closureSize": { "type": ["integer", "null"], "minimum": 0 },
         "expressionEvaluator": {
           "type": "object",
-          "required": ["name", "version", "prepared", "evaluated", "refused"],
+          "required": ["name", "version", "prepared", "evaluated", "partial", "refused", "skipped"],
           "additionalProperties": false,
           "properties": {
             "name": { "type": ["string", "null"] },
             "version": { "type": ["string", "null"] },
             "prepared": { "type": "integer", "minimum": 0 },
             "evaluated": { "type": "integer", "minimum": 0 },
-            "refused": { "type": "integer", "minimum": 0 }
+            "partial": { "type": "integer", "minimum": 0 },
+            "refused": { "type": "integer", "minimum": 0 },
+            "skipped": { "type": "integer", "minimum": 0 }
           }
         }
       }
