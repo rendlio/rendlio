@@ -962,16 +962,35 @@ public sealed class WorkerImageTests
         // Its own premise, in the shape the ProjectReference half above already uses — and this
         // derivation needs one more than that one does, because it can empty itself without any
         // build input moving. `FileIncludes` is line-based: it takes lines opening with the item
-        // element and reads `Include="` from that same line. Wrap that attribute onto its own line
-        // in Rendlio.Layout.csproj — the item already spans two, so a third attribute would invite
-        // it — and this returns nothing, the loop below never executes, and the fact passes having
-        // held nothing. Nothing else in the repository names `spec/icons` in an assertion.
+        // element and reads `Include="` from that same line. All three of the out-of-cone includes
+        // — the ones the message below names, in Rendlio.Layout.csproj and Rendlio.Cli.csproj — are
+        // written the same way, `Include` on the element's own line and `LogicalName` wrapped
+        // beneath it — so wrapping `Include` too, the tidy-up an item already spanning two lines
+        // invites, takes whichever one it is out of this derivation's reach.
+        //
+        // At the strength it has NOW rather than the one it had when there was a single include:
+        // emptying the set takes all THREE reformatted, and only then does the line below fire.
+        // Reformat ONE and `foreign` still holds two, the loop still runs, and the include that
+        // left is held by nothing — a premise asserting non-emptiness cannot see a set that merely
+        // got smaller. That narrowing is the live hazard; the empty set is only its loudest end.
+        //
+        // And nothing else covers the gap, though other assertions do name the path:
+        // Fs04FixtureWiringTests holds FS-04's OPEN-15 prose over spec/icons/cf-icons.json,
+        // RepoPaths and CfIconAssetTests read the committed asset, and AppsTriggerCoverageTests
+        // carries it as the census row for the coupling this derivation creates. Each is about the
+        // FILE, not about the image. And the census one is why the MESSAGE below spells the path
+        // out rather than gesturing at it: that census scans apps/**/*.cs for QUOTED repository
+        // paths — a path in a COMMENT is prose to it, deliberately, so this paragraph does not
+        // answer for it — and it holds a declared row to being named by some file OTHER than its
+        // own table, which leaves this message the only site in the apps/ tree that answers the
+        // row. Reword it without the literal and a suite two lanes away reds, reporting a trigger
+        // row nothing in the tree points at any more.
         foreign.ShouldNotBeEmpty(
             "nothing the build stage publishes includes a file from outside its own directory any "
             + "more, so the loop below is holding nothing. src/Rendlio.Layout embeds "
             + "spec/icons/cf-icons.json (FS-04 §5.10 makes that file the normative artefact), "
             + "which is the include this was written for, and src/Rendlio.Cli has since added two "
-            + "of its own under spec/ and schemas/; if they moved, or if an `Include` was "
+            + "of its own under spec/ and schemas/; if they moved, or if EVERY `Include` was "
             + "reformatted onto a second line, this is the notice to re-read the build stage's "
             + "COPY set rather than to delete the guard.");
 
@@ -1049,10 +1068,21 @@ public sealed class WorkerImageTests
         string resolved = Path.GetFullPath(
             Path.Combine(directory, WildcardFreeAncestor("*.json").Replace('\\', Path.DirectorySeparatorChar)));
 
-        resolved.ShouldBe(directory, "a first-segment wildcard resolves to the project's own directory.");
-        resolved.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal).ShouldBeFalse(
-            "the StartsWith half of the in-cone filter cannot see this case, which is why the "
-            + "equality half exists — if this ever goes true, that clause may be dropped.");
+        // ONE assertion, and the only one there is to make. `StartsWith(directory + separator)`
+        // asked of `resolved` is false BY LENGTH the moment these two strings are equal — every
+        // input, both platforms — so spelling it out beneath an equality that has already thrown
+        // would be an assertion that cannot fail, advertising a tripwire welded shut. The
+        // notification it would promise is delivered here instead: the one way the StartsWith half
+        // could ever start seeing this case is the combine leaving a trailing separator, and that
+        // reddens this line.
+        resolved.ShouldBe(
+            directory,
+            "a first-segment wildcard resolves to the project's own directory EXACTLY — no trailing "
+            + "separator — which is what makes the equality half of ForeignFileIncludes' in-cone "
+            + "filter load-bearing and its StartsWith half blind to this case. If this ever "
+            + "resolves to that directory PLUS a separator, StartsWith covers it and the equality "
+            + "clause may be dropped; anything else, and the filter wants re-reading before this "
+            + "line is changed.");
     }
 
     [Fact]
