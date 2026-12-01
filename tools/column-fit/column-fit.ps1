@@ -1,0 +1,299 @@
+#Requires -Version 7
+<#
+.SYNOPSIS
+    Does a sheet's leftmost printed column still fit the printable width, and how many pages does
+    the sheet take? Both read out of what `rendlio sheets convert` already emits.
+
+.DESCRIPTION
+    FS-03 §2.1's MDW decides every column width in a sheet, and §2.1 says why that is delicate:
+    hinting can move it by a pixel, and "one pixel of MDW moves every column". So the acceptance
+    question for any change to §2.1's calibration table is the same two-part measurement on a real
+    workbook — does the column still fit the printable width at 100 %, and does the sheet still
+    paginate to the same number of pages?
+
+    Neither part is a field of any shipped output, which is why this exists.
+
+      * `schemas/compat-report.v1.schema.json` gives `sheets[]` as `name` / `index` / `printed`
+        with `additionalProperties: false`, and `pages` as a workbook TOTAL. A **per-sheet** page
+        count is therefore one conversion per sheet, scoped with `--sheets`, reading `pages.count`.
+      * No output states a column width. `--emit-ir` states geometry, and this script takes two
+        readings off it — see below. They answer different sheets, and a sheet can give both.
+
+    **Reading 1 — the ink's right edge (works on any sheet that paints text).** Every page opens
+    with FS-03's body clip, whose `x + w` is the right edge of the printable area. Each `text` op
+    states its `x` and its glyphs' advances, so the rightmost point any glyph reaches is a sum.
+    Ink past the body edge is content the page cuts off — which is what "the column overflows the
+    page" looks like from here.
+
+    **Reading 2 — a clipped cell's box (works only where the IR carries one).** When FS-03 §8.8 /
+    §8.10 clip a cell's content to the cell, the IR carries the `clipRect` they clipped with, and
+    §8.1's horizontal inset is `LayoutConstants.HorizontalTextInsetPt` = 1.5 pt on each side:
+
+        columnWidthPt = clipRect.w + 2 × 1.5
+        columnLeftPt  = clipRect.x − 1.5
+
+    A cell whose content fits, or spills into empty neighbours, is NOT clipped and has no rect, so
+    a sheet can paint a full page of text and offer no band at all. The table says `-` rather than
+    pretending the column is absent.
+
+    The script decides nothing on its own: `-LimitPt` exits 1 when a band 1 is wider than the
+    limit, `-FailOnOverflow` exits 1 when any page's ink passes its body edge, and with neither it
+    only reports.
+
+    `-SelfTest` is the control, and it needs no argument and no corpus: `LAY/col-width-mdw` is the
+    fixture whose README works FS-03 §2.2's own example through by hand to 56.25 pt for its stated
+    column and §2.3's derivation to 48 pt for its defaulted one, and both of its cells overflow, so
+    both carry a clip. The run either reproduces those two numbers or says which band disagreed.
+
+.NOTES
+    **What a "band" is.** The IR is drawing operations and carries no column indices. A band is one
+    distinct left edge among a page's cell clips, numbered left to right. Band 1 is the first
+    column inside the print range — column A only when the print range starts at A.
+
+    **The rect belongs to the cell, not the column.** A merged cell spans its whole merge, and
+    FS-03 §8.4 lets an indent reduce the width available to content. `w + 3` is the column's width
+    for an unmerged, unindented cell.
+
+    **Scale is not undone.** A sheet printed at `pageSetup/@scale` other than 100, or under
+    fit-to-width, states scaled geometry, and every point below is in the printed page's units.
+    Read the sheet's `pageSetup` before comparing a band with a width in character units.
+
+    **It is not an oracle.** Excel's side of any comparison comes from Excel's own export, never
+    from here. This measures Rendlio.
+
+    `convert` exits 1 on warnings and 2 on unsupported content, and both still write an IR; only a
+    run that wrote no IR at all is a failure.
+
+    No workflow runs this script, so `PlatformSensitivityGateTests` does not parse it — the static
+    half of `docs/DEVELOPMENT.md` §6 row 8 covers only the scripts a workflow hands to `pwsh`.
+    Row 8's hazard is still real for anyone running this on Unix, where PowerShell glob-expands an
+    unquoted wildcard in a native command's argument: every path below reaches the CLI through an
+    array splat of `Resolve-Path`-ed values, and a `-Workbook` or `-OutDir` carrying a literal `*`,
+    `?` or `[…]` is the one shape to avoid.
+
+    Not a member of `rendlio.sln`, referenced from no `src/` project, and no gate depends on it.
+
+.EXAMPLE
+    pwsh -File tools/column-fit/column-fit.ps1 -SelfTest
+
+.EXAMPLE
+    pwsh -File tools/column-fit/column-fit.ps1 -Workbook 'C:\wb.xlsx' -Sheet About -UseSystemFonts -FailOnOverflow
+#>
+[CmdletBinding()]
+param(
+    [string] $Workbook,
+    [string[]] $Sheet,
+    [double] $LimitPt = 0,
+    [switch] $FailOnOverflow,
+    [switch] $UseSystemFonts,
+    [string] $Cli,
+    [string] $OutDir,
+    [switch] $KeepArtifacts,
+    [switch] $SelfTest
+)
+
+$ErrorActionPreference = 'Stop'
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
+
+# FS-03 §8.1's horizontal text inset, one on each side of the cell — LayoutConstants.HorizontalTextInsetPt.
+$InsetPt = 1.5
+
+function Resolve-Cli {
+    param([string] $Explicit)
+
+    if ($Explicit) {
+        if (-not (Test-Path -LiteralPath $Explicit)) { throw "No CLI at $Explicit" }
+        return (Resolve-Path -LiteralPath $Explicit).Path
+    }
+
+    # Platform is pinned to AnyCPU (Directory.Build.props, FS-00 §5), so `dotnet build` writes here.
+    $candidates = @(
+        'src/Rendlio.Cli/bin/Debug/net10.0/Rendlio.Cli.exe',
+        'src/Rendlio.Cli/bin/Debug/net10.0/Rendlio.Cli',
+        'src/Rendlio.Cli/bin/Release/net10.0/Rendlio.Cli.exe',
+        'src/Rendlio.Cli/bin/Release/net10.0/Rendlio.Cli')
+    foreach ($c in $candidates) {
+        $p = Join-Path $RepoRoot $c
+        if (Test-Path -LiteralPath $p) { return (Resolve-Path -LiteralPath $p).Path }
+    }
+
+    throw "No Rendlio.Cli build found under $RepoRoot/src/Rendlio.Cli/bin. Run: dotnet build src/Rendlio.Cli"
+}
+
+function Invoke-Conversion {
+    param([string] $CliPath, [string] $WorkbookPath, [string] $SheetName, [string] $Dir)
+
+    $stem = if ($SheetName) { 'sheet-' + ($SheetName -replace '[^A-Za-z0-9_-]', '_') } else { 'workbook' }
+    $ir = Join-Path $Dir "$stem.ir.json"
+    $report = Join-Path $Dir "$stem.report.json"
+    $pdf = Join-Path $Dir "$stem.pdf"
+
+    $cliArgs = @('sheets', 'convert', $WorkbookPath, '-o', $pdf,
+        '--report', $report, '--emit-ir', $ir, '--deterministic', '--quiet')
+    if ($SheetName) { $cliArgs += @('--sheets', $SheetName) }
+    if ($UseSystemFonts) { $cliArgs += '--use-system-fonts' }
+
+    & $CliPath @cliArgs 2>&1 | Out-Null
+    $exit = $LASTEXITCODE
+
+    if (-not (Test-Path -LiteralPath $ir)) {
+        throw "convert wrote no IR for '$SheetName' (exit $exit). Report: $report"
+    }
+
+    [pscustomobject]@{ Sheet = $SheetName; ExitCode = $exit; Ir = $ir; Report = $report }
+}
+
+function Read-Pages {
+    param([string] $IrPath)
+
+    $ir = Get-Content -LiteralPath $IrPath -Raw | ConvertFrom-Json
+    $pageNumber = 0
+    foreach ($page in $ir.pages) {
+        $pageNumber++
+
+        # Reading 1: how far right the ink reaches, against the body clip's right edge.
+        $inkRight = $null
+        foreach ($op in $page.ops) {
+            if ($op.op -ne 'text') { continue }
+            $advance = 0.0
+            foreach ($glyph in $op.glyphs) { $advance += [double] $glyph.advPt }
+            $right = [double] $op.xPt + $advance
+            if ($null -eq $inkRight -or $right -gt $inkRight) { $inkRight = $right }
+        }
+
+        # Reading 2: the bands of the page's clipped cells. The first clip on a page is the body.
+        $clips = @($page.ops | Where-Object { $_.op -eq 'clipRect' })
+        $bodyRight = if ($clips.Count -gt 0) { [double] $clips[0].rect.x + [double] $clips[0].rect.w } else { $null }
+        $cells = @($clips | Select-Object -Skip 1 | ForEach-Object { $_.rect })
+        $bands = @($cells | Group-Object -Property { [double] $_.x } | ForEach-Object {
+                $widest = ($_.Group | Measure-Object -Property w -Maximum).Maximum
+                [pscustomobject]@{
+                    LeftPt  = [double] $_.Group[0].x - $InsetPt
+                    WidthPt = [double] $widest + (2 * $InsetPt)
+                }
+            } | Sort-Object LeftPt)
+
+        [pscustomobject]@{
+            Page = $pageNumber; BodyRightPt = $bodyRight; InkRightPt = $inkRight; Bands = $bands
+        }
+    }
+}
+
+function Measure-Workbook {
+    param([string] $CliPath, [string] $WorkbookPath, [string[]] $SheetNames, [string] $Dir)
+
+    if (-not $SheetNames -or $SheetNames.Count -eq 0) {
+        $whole = Invoke-Conversion -CliPath $CliPath -WorkbookPath $WorkbookPath -SheetName $null -Dir $Dir
+        $report = Get-Content -LiteralPath $whole.Report -Raw | ConvertFrom-Json
+        $SheetNames = @($report.sheets | Where-Object { $_.printed } | ForEach-Object { $_.name })
+        Write-Host ("workbook: {0} page(s) over {1} printed sheet(s)" -f $report.pages.count, $SheetNames.Count)
+    }
+
+    foreach ($name in $SheetNames) {
+        $run = Invoke-Conversion -CliPath $CliPath -WorkbookPath $WorkbookPath -SheetName $name -Dir $Dir
+        $report = Get-Content -LiteralPath $run.Report -Raw | ConvertFrom-Json
+        foreach ($page in Read-Pages -IrPath $run.Ir) {
+            $over = $null
+            if ($null -ne $page.InkRightPt -and $null -ne $page.BodyRightPt) {
+                $delta = $page.InkRightPt - $page.BodyRightPt
+                if ($delta -gt 0.005) { $over = [math]::Round($delta, 4) }
+            }
+            $band1 = if ($page.Bands.Count -gt 0) { [math]::Round($page.Bands[0].WidthPt, 4) } else { $null }
+
+            [pscustomobject]@{
+                Sheet          = $name
+                Pages          = $report.pages.count
+                Page           = $page.Page
+                BodyRightPt    = if ($null -ne $page.BodyRightPt) { [math]::Round($page.BodyRightPt, 4) } else { $null }
+                InkRightPt     = if ($null -ne $page.InkRightPt) { [math]::Round($page.InkRightPt, 4) } else { $null }
+                OverflowPt     = $over
+                Bands          = $page.Bands.Count
+                Band1WidthPt   = $band1
+            }
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------------------------
+
+$cliPath = Resolve-Cli -Explicit $Cli
+
+if ($SelfTest) {
+    $fixture = Join-Path $RepoRoot 'spec/fixtures/LAY/col-width-mdw/input.xlsx'
+    if (-not (Test-Path -LiteralPath $fixture)) { throw "Missing fixture: $fixture" }
+
+    $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("rendlio-column-fit-selftest-" + $PID)
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    try {
+        $rows = @(Measure-Workbook -CliPath $cliPath -WorkbookPath $fixture -SheetNames @('Widths') -Dir $dir)
+        $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+
+        $ir = Get-Content -LiteralPath (Join-Path $dir 'sheet-Widths.ir.json') -Raw | ConvertFrom-Json
+        $clips = @($ir.pages[0].ops | Where-Object { $_.op -eq 'clipRect' } | Select-Object -Skip 1)
+        $widths = @($clips | ForEach-Object { [math]::Round([double] $_.rect.w + (2 * $InsetPt), 4) })
+
+        # LAY/col-width-mdw's README: FS-03 §2.2's worked example is 56.25 pt, §2.3's derivation 48 pt.
+        $expected = @(56.25, 48.0)
+        if ($widths.Count -ne $expected.Count) {
+            Write-Host "FAIL: expected $($expected.Count) clipped cells, read $($widths.Count)"
+            exit 1
+        }
+        for ($i = 0; $i -lt $expected.Count; $i++) {
+            if ([math]::Abs($widths[$i] - $expected[$i]) -gt 0.005) {
+                Write-Host ("FAIL: band {0} read {1} pt, FS-03 says {2} pt" -f ($i + 1), $widths[$i], $expected[$i])
+                exit 1
+            }
+        }
+        Write-Host "PASS: LAY/col-width-mdw reads 56.25 pt and 48.00 pt, which is FS-03 §2.2 and §2.3."
+        exit 0
+    }
+    finally {
+        if (-not $KeepArtifacts) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+if (-not $Workbook) { throw 'Pass -Workbook <path>, or -SelfTest.' }
+if (-not (Test-Path -LiteralPath $Workbook)) { throw "No workbook at $Workbook" }
+$workbookPath = (Resolve-Path -LiteralPath $Workbook).Path
+
+$dir = if ($OutDir) { $OutDir } else {
+    Join-Path ([System.IO.Path]::GetTempPath()) ("rendlio-column-fit-" + $PID)
+}
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+
+try {
+    $rows = @(Measure-Workbook -CliPath $cliPath -WorkbookPath $workbookPath -SheetNames $Sheet -Dir $dir)
+    $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+
+    $failed = $false
+
+    $overflowing = @($rows | Where-Object { $null -ne $_.OverflowPt })
+    if ($overflowing.Count -gt 0) {
+        Write-Host ("{0} page(s) paint ink past the printable width, by up to {1} pt." -f
+            $overflowing.Count, ($overflowing | Measure-Object -Property OverflowPt -Maximum).Maximum)
+        if ($FailOnOverflow) { $failed = $true }
+    }
+    elseif ($FailOnOverflow) {
+        Write-Host 'No page paints ink past its printable width.'
+    }
+
+    if ($LimitPt -gt 0) {
+        $wide = @($rows | Where-Object { $null -ne $_.Band1WidthPt -and $_.Band1WidthPt -gt $LimitPt })
+        if ($wide.Count -gt 0) {
+            Write-Host ("{0} page(s) state a first column wider than {1} pt." -f $wide.Count, $LimitPt)
+            $failed = $true
+        }
+        else {
+            Write-Host ("Every stated first column is within {0} pt." -f $LimitPt)
+        }
+    }
+
+    if ($failed) { exit 1 }
+    exit 0
+}
+finally {
+    if (-not $KeepArtifacts -and -not $OutDir) {
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
