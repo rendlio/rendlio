@@ -53,8 +53,12 @@ public sealed partial class Fs11FormattingAbiContractTests
     /// <summary>The ADR section that closed the entry-point question.</summary>
     private const string OpenE = "## OPEN-E";
 
-    /// <summary>How §5 refers to the formatting scope in the sentences that serve it.</summary>
-    private const string FormattingScope = "§2.7";
+    /// <summary>
+    /// The title of the §2 sub-section specifying the formatting scope. Read as a title rather
+    /// than as a number because the number is what a later change renumbers, and the number is
+    /// what the condition below turns on — see <see cref="FormattingScopeCitation"/>.
+    /// </summary>
+    private const string FormattingScopeTitle = "Formatting evaluation";
 
     /// <summary>The one prefix every export of the shim's C ABI carries.</summary>
     private const string EntryPointPrefix = "rendlio_recalc_v1_";
@@ -86,6 +90,15 @@ public sealed partial class Fs11FormattingAbiContractTests
             $"{Adr019}'s {OpenE} section states a decision this file read as `{decided}`, which "
             + $"is not a `{EntryPointPrefix}*` symbol. The decision is what this file reads; a "
             + "reworded one is a deliberate edit and this parser moves with it.");
+
+        // The condition's own parser. §5 cites sibling sections in both states of this document —
+        // strict-v1's §3.2/§3.7 are there whether or not §2.7 is — so an empty parse means the
+        // spelling moved, not that §5 stopped serving the formatting scope.
+        CitedSections(Section(Fs11, NativeIntegration)).ShouldNotBeEmpty(
+            $"{Fs11} §5 parsed as citing no `§N.N` section at all. §5 has cited §5.1, §3.2 and "
+            + "§3.7 since before this scope existed, so this is the citation parser having gone "
+            + $"blind — and a blind one turns {nameof(ServesTheFormattingScope)} off, which "
+            + "passes the two assertions below over nothing.");
     }
 
     /// <summary>
@@ -108,7 +121,7 @@ public sealed partial class Fs11FormattingAbiContractTests
             $"{Adr019} closes OPEN-E with \"§5.2 grows an eighth entry point, `{decided}`\" and "
             + $"adds that \"FS-11 §5.2's sketch is normative and this ADR does not edit it; "
             + $"adding the signature there was to be the shim child's first FS edit\". {Fs11} §5 "
-            + $"now serves the formatting scope ({FormattingScope}) and its sketch names "
+            + $"now serves the formatting scope ({FormattingScopeCitation()}) and its sketch names "
             + $"[{string.Join(", ", sketched)}] — not `{decided}`. Two normative documents "
             + "describe two C ABIs for one scope, and whoever builds phase 2 cannot tell which "
             + "is the requirement. Land one outcome in both documents in the same change "
@@ -140,15 +153,52 @@ public sealed partial class Fs11FormattingAbiContractTests
             $"{Fs11}'s Open-decisions table reports ADR-019's OPEN-E as closed in favour of "
             + $"`{reported}`, and the same file's §5.2 sketch names "
             + $"[{string.Join(", ", sketched)}] for a §5 that now serves the formatting scope "
-            + $"({FormattingScope}). One document, two entry points: a reader of the table and a "
-            + "reader of the sketch build different shims. Whichever way the reconciliation goes, "
-            + "this row and that sketch move together.");
+            + $"({FormattingScopeCitation()}). One document, two entry points: a reader of the "
+            + "table and a reader of the sketch build different shims. Whichever way the "
+            + "reconciliation goes, this row and that sketch move together.");
+    }
+
+    /// <summary>
+    /// The anti-vacuity pin on the two above. Both are conditioned on §5 naming the §2 sub-section
+    /// that specifies this scope, and that condition is the whole gate: with it false they assert
+    /// a subset relation over an empty set and pass on any tree, however the two documents
+    /// disagree. Nothing in FS-11 held §5's citation to the section's actual number, so a
+    /// renumbering of §2's sub-sections — the newest of them, added after §2.6 and the first thing
+    /// a sibling inserting into §2 would push along — would turn both assertions off silently
+    /// while leaving them green.
+    /// </summary>
+    /// <remarks>
+    /// The section is located by its TITLE, so this test and the condition it guards both follow a
+    /// renumbering instead of being defeated by one. Owed is empty exactly while FS-11 has no such
+    /// sub-section, which is the state <c>main</c> is in: §2 ends at 2.6 there, and §5 correctly
+    /// cites nothing of the sort.
+    /// </remarks>
+    [Fact]
+    public void Section_5_cites_the_formatting_scope_by_the_number_that_section_actually_carries()
+    {
+        string? citation = FormattingScopeCitation();
+        string[] cited = CitedSections(Section(Fs11, NativeIntegration));
+
+        string[] owed = citation is null ? [] : [citation];
+
+        owed.ShouldBeSubsetOf(
+            cited,
+            $"{Fs11} specifies the formatting scope in the sub-section titled "
+            + $"\"{FormattingScopeTitle}\", numbered {citation} today, and §5 cites "
+            + $"[{string.Join(", ", cited)}] — not {citation}. §5 is what routes this scope's "
+            + "faults, refusal statuses and packaging outcomes to that section, so the citation "
+            + "is load-bearing prose in its own right. It is also what the two assertions above "
+            + "read to decide whether they have anything to check: with it gone they stop "
+            + "comparing the entry points these documents name and report green for it. Restore "
+            + "the citation, or move this scope's specification and let this test follow it.");
     }
 
     /// <summary>Every C entry point §5.2's fenced sketch declares, in the order it declares them.</summary>
     /// <remarks>
-    /// The fence is located without its line ending: this worktree checks out CRLF while the
-    /// committed blobs are LF, so a parser that spells the newline reads one of the two.
+    /// The fence is located without its line ending. <c>.gitattributes</c> normalises this tree to
+    /// LF in the blob and in the checkout, so spelling <c>\n</c> would read correctly today — and
+    /// would be a second, silent dependency on that attribute, in a file whose subject is two
+    /// documents that were each true alone.
     /// </remarks>
     private static string[] SketchedEntryPoints()
     {
@@ -212,11 +262,30 @@ public sealed partial class Fs11FormattingAbiContractTests
     }
 
     /// <summary>
-    /// Whether §5 has been extended past strict-v1. §5 routes faults and packaging outcomes to
-    /// §2.7 once it serves the formatting scope, and can name that section for no other reason.
+    /// How FS-11 cites the sub-section specifying the formatting scope — <c>§2.7</c> today — or
+    /// <see langword="null"/> where the document has no such sub-section, which is
+    /// <c>main</c>'s state. Derived from the heading's title so that a renumbering moves it.
+    /// </summary>
+    private static string? FormattingScopeCitation()
+    {
+        Match heading = FormattingScopeHeading().Match(Read(Fs11));
+
+        return heading.Success ? $"§{heading.Groups[1].Value}" : null;
+    }
+
+    /// <summary>
+    /// Whether §5 has been extended past strict-v1. §5 routes faults and packaging outcomes to the
+    /// formatting scope's section once it serves it, and can name that section for no other
+    /// reason. <see cref="Section_5_cites_the_formatting_scope_by_the_number_that_section_actually_carries"/>
+    /// is what stops a renumbering from answering this with a silent <see langword="false"/>.
     /// </summary>
     private static bool ServesTheFormattingScope() =>
-        Section(Fs11, NativeIntegration).Contains(FormattingScope, StringComparison.Ordinal);
+        FormattingScopeCitation() is { } citation
+        && CitedSections(Section(Fs11, NativeIntegration)).Contains(citation);
+
+    /// <summary>Every <c>§N.N</c> sibling-section citation a stretch of FS-11 makes.</summary>
+    private static string[] CitedSections(string section) =>
+        [.. SectionCitation().Matches(section).Select(static m => m.Value)];
 
     /// <summary>One <c>##</c> section, closed by the next heading of the same level.</summary>
     private static string Section(string relativePath, string heading)
@@ -236,4 +305,18 @@ public sealed partial class Fs11FormattingAbiContractTests
 
     [GeneratedRegex(@"rendlio_recalc_v1_[a-z_]+", RegexOptions.CultureInvariant)]
     private static partial Regex EntryPoint();
+
+    /// <summary>
+    /// The formatting scope's own heading, captured for its number. Anchored to the line and to
+    /// the <c>###</c> level so a mention of the title in prose cannot be read as the heading.
+    /// <c>\s*$</c> rather than <c>$</c> for the same reason the fence above is located without its
+    /// line ending: it costs nothing and does not assume the EOL attribute.
+    /// </summary>
+    [GeneratedRegex(
+        @"^###\s+(\d+\.\d+)\s+" + FormattingScopeTitle + @"\s*$",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex FormattingScopeHeading();
+
+    [GeneratedRegex(@"§\d+\.\d+", RegexOptions.CultureInvariant)]
+    private static partial Regex SectionCitation();
 }
