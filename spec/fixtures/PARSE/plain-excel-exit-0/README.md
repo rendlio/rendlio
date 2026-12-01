@@ -140,8 +140,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filt
 `docProps/app.xml` names **`Rendlio Sheets fixture generator`** and deliberately not Microsoft
 Excel: `Fs06Open2ProbeEvidenceTests` keys "Excel-authored" on that string and holds every such file
 under `spec/fixtures/` to a *declared* list — an Excel save is a measurement, so a new one is
-admitted there with the reason it had to be one, and the set cannot be added to silently. A
-generated package naming Excel would add to it silently. The part is here for
+admitted there with the reason it had to be one, and the set cannot grow by accident. This package
+is not a measurement: were it to name Excel it would be counted as one, and that census would red
+rather than quietly gain a witness. The part is here for
 its *relationship type*, which is what §2.4 classifies; the application name is read by nothing.
 
 Pinned by `PlainExcelExitZeroFixtureTests`.

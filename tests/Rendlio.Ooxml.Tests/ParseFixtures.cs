@@ -1756,10 +1756,10 @@ internal static class ParseFixtures
     /// <c>Fs06Open2ProbeEvidenceTests</c> keys "Excel-authored" on exactly that string and holds
     /// every such file under <c>spec/fixtures/</c> to a <em>declared</em> list — an Excel save is a
     /// measurement, so a new one is admitted there with the reason it had to be one, and the set
-    /// cannot be added to silently. A generated package naming Excel would add to it silently,
-    /// which is the one thing this part must not do. The part is here for its
-    /// <em>relationship type</em>, which is what §2.4 classifies; the application name is
-    /// not read by anything.
+    /// cannot grow by accident. This package is not a measurement: were it to name Excel it would
+    /// be counted as one, and that census would red rather than quietly gain a witness. The part is
+    /// here for its <em>relationship type</em>, which is what §2.4 classifies; the application name
+    /// is not read by anything.
     /// </remarks>
     private static string PlainExcelAppProperties() => string.Create(
         CultureInfo.InvariantCulture,
