@@ -205,6 +205,74 @@ public sealed class DefinedNameTodayFixtureTests
     }
 
     [Fact]
+    public void Each_helper_column_restates_the_rule_it_stands_for_and_states_Excels_own_values()
+    {
+        // The same open link CF/expression-gantt's helper-block guard closes, on this fixture. The
+        // cached values the next test pins are Excel's verdict on THESE rules only if the helper
+        // that produced them restates the rule, and until now nothing said so: the README's table
+        // was prose beside the bytes, and the four columns were transcribed into the next test by
+        // hand. Both sides are derived here instead.
+        //
+        // Read out of the container rather than off the parsed model, for the reason FS-01 §4.5
+        // rule 1 gives: the front keeps the fact of a formula and drops its text at M1, so
+        // `Cell.Formula.Text` is null for every cell of every fixture in this tree.
+        CfRunResult first = Sheet1();
+        CfRunResult second = Sheet2();
+        (string Block, string Formula, string Values)[] stated = StatedHelpers();
+
+        stated.Select(static helper => helper.Block).ShouldBe(
+            ["Sheet1!C2:C6", "Sheet1!D2:D6", "Sheet1!E2:E6", "Sheet2!C2:C6"],
+            Case.Sensitive,
+            $"{Readme}'s helper table states one column per rule per sheet");
+
+        // The `cellIs` rule states an OPERAND, not a condition, so its helper is the condition the
+        // operator makes of it — read off the parsed rule so a re-authored workbook that moved to
+        // `lessThan`, or renamed the name, reds here rather than keeping a stale helper.
+        CfRule cellIs = first.Rules[0];
+        cellIs.Operator.ShouldBe(CfOperator.GreaterThan);
+        stated[0].Formula.ShouldBe(
+            $"A2>{cellIs.Operands.Single().Str.ShouldNotBeNull()}",
+            "the cellIs rule's helper states the condition `greaterThan limit` makes of A2");
+
+        stated[1].Formula.ShouldBe(
+            Substituted(first.Rules[1].Operands.Single().Str.ShouldNotBeNull(), "refdate"),
+            "Sheet1's `today` is the workbook-scoped TODAY(), so its helper reads `refdate`");
+
+        stated[2].Formula.ShouldBe(
+            first.Rules[2].Operands.Single().Str.ShouldNotBeNull(),
+            "`bad` is a name, not a clock, so this helper restates its rule unchanged — which is "
+                + "what makes the column Excel's answer to the very formula Rendlio refuses");
+
+        // FS-11 §3.2 step 3, in one substitution: Sheet2 states the SAME rule text as Sheet1's
+        // priority-2 rule, and resolves `today` to the sheet-scoped `TODAY()+1`. That is why this
+        // helper is the only one whose substitution is not `refdate`, and why the two sheets answer
+        // on different rows.
+        stated[3].Formula.ShouldBe(
+            Substituted(second.Rules.Single().Operands.Single().Str.ShouldNotBeNull(), "refdate+1"),
+            "Sheet2's `today` is the sheet-scoped TODAY()+1, so its helper carries the +1");
+
+        // And the table is the bytes'. Each column's top cell is where the formula was entered, and
+        // the part is resolved through the sheet's r:id — which on THIS workbook is the difference
+        // between reading Sheet1's helpers and Sheet2's.
+        foreach ((string block, string formula, string values) in stated)
+        {
+            CfFixtureFormulas.Formula(CfFixtureNames.DefinedNameToday, Origin(block), SheetOf(block))
+                .ShouldBe(
+                    formula,
+                    $"{Readme} states `={formula}` at {block}");
+
+            // The fourth column too, through the same FS-11 §2.1 cached-value front the next test
+            // reads — so the README's stated values and the committed ones cannot drift apart.
+            Column(
+                string.Equals(SheetOf(block), CfFixtureNames.DefinedNameTodaySheet, StringComparison.Ordinal)
+                    ? first
+                    : second,
+                Letter(block))
+                .ShouldBe(Booleans(values), $"{Readme}: Excel's saved values for {block}");
+        }
+    }
+
+    [Fact]
     public void The_helper_cells_are_the_expectation_and_they_are_Excels()
     {
         // The four helper columns, read out of the parsed model — the same values the engine of
@@ -315,6 +383,83 @@ public sealed class DefinedNameTodayFixtureTests
         using Stream content = entry.Open();
         return XElement.Load(content);
     }
+
+    /// <summary>The README's helper table — each column's range, its formula and Excel's values.</summary>
+    /// <returns>The rows, in the order the table states them.</returns>
+    /// <remarks>
+    /// The table sits inside a numbered list item, so its rows are indented; the pipes identify
+    /// them and the indentation is trimmed before the row is split. The third column — what each
+    /// helper stands for — is prose about the substitution rather than a value, and the assertions
+    /// apply that substitution instead of parsing it.
+    /// </remarks>
+    private static (string Block, string Formula, string Values)[] StatedHelpers()
+    {
+        string[] lines = LayoutRepoPaths.Doc(Readme).Split('\n');
+
+        int header = Array.FindIndex(
+            lines,
+            static line => line.Trim().StartsWith("| block | formula at its top-left |", StringComparison.Ordinal));
+        header.ShouldBeGreaterThanOrEqualTo(0, $"{Readme} states no helper table");
+
+        List<(string Block, string Formula, string Values)> helpers = [];
+        for (int at = header + 2; at < lines.Length && lines[at].Trim().StartsWith('|'); at++)
+        {
+            string[] cells =
+            [
+                .. lines[at].Trim().Trim('|').Split('|', StringSplitOptions.TrimEntries),
+            ];
+
+            cells.Length.ShouldBe(4, $"{Readme}: helper row '{lines[at].Trim()}'");
+            helpers.Add((Bare(cells[0]), Bare(cells[1]).TrimStart('='), Bare(cells[3])));
+        }
+
+        return [.. helpers];
+    }
+
+    /// <summary>A rule's formula as its helper states it — the substitution the README documents.</summary>
+    /// <param name="rule">The rule formula, as the workbook stores it.</param>
+    /// <param name="pinned">What `today` resolves to on that sheet, written as a helper can read it.</param>
+    /// <returns>The helper's text.</returns>
+    private static string Substituted(string rule, string pinned) =>
+        rule.Replace("today", pinned, StringComparison.Ordinal);
+
+    /// <summary>The sheet a <c>Sheet!A1:A2</c> block names.</summary>
+    /// <param name="block">The block.</param>
+    /// <returns>The sheet name.</returns>
+    private static string SheetOf(string block) => block.Split('!')[0];
+
+    /// <summary>The top-left cell of a <c>Sheet!A1:A2</c> block.</summary>
+    /// <param name="block">The block.</param>
+    /// <returns>Its A1 address, unqualified.</returns>
+    private static string Origin(string block) => block.Split('!')[1].Split(':')[0];
+
+    /// <summary>The column letter of a one-column block.</summary>
+    /// <param name="block">The block.</param>
+    /// <returns>The letter.</returns>
+    private static string Letter(string block) =>
+        new([.. Origin(block).TakeWhile(char.IsAsciiLetterUpper)]);
+
+    /// <summary>A markdown cell's text, without the code fencing the README writes it in.</summary>
+    /// <param name="cell">The cell.</param>
+    /// <returns>Its bare text.</returns>
+    private static string Bare(string cell) => cell.Trim().Trim('`');
+
+    /// <summary>One README row's saved values, as the booleans they are.</summary>
+    /// <param name="values">e.g. <c>TRUE TRUE FALSE TRUE FALSE</c>.</param>
+    /// <returns>The values.</returns>
+    /// <remarks>
+    /// Only the two literals Excel writes are accepted: anything else throws rather than reading
+    /// as <see langword="false"/>, so a typo in the table cannot quietly weaken the comparison.
+    /// </remarks>
+    private static bool[] Booleans(string values) =>
+    [
+        .. values.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static value => value switch
+        {
+            "TRUE" => true,
+            "FALSE" => false,
+            _ => throw new FormatException($"'{value}' is not one of Excel's TRUE/FALSE"),
+        }),
+    ];
 
     /// <summary>One helper column's five cached values, rows 2 to 6.</summary>
     /// <param name="run">The parsed sheet.</param>

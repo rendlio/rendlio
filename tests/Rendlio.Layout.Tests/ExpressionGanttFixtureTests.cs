@@ -188,6 +188,58 @@ public sealed class ExpressionGanttFixtureTests
     }
 
     [Fact]
+    public void Each_helper_block_restates_the_rule_it_stands_for_with_refdate_in_place_of_today()
+    {
+        // The link the fixture's whole ground truth hangs from. Every cached value below is Excel's
+        // verdict on THESE rules only if the helper that produced it restates the rule — and the
+        // README's match grid cannot check that, because the grid is DERIVED from those same
+        // values: a block authored against the wrong formula yields values the grid agrees with,
+        // since the grid was written from them. The two sides of the assertion below this one have
+        // a common cause. This is the one open link in the chain rules-in-bytes -> helper formulas
+        // -> cached values -> README grid, and it is closed here.
+        //
+        // Read out of the container, not off the parsed model: FS-01 §4.5 rule 1 keeps the fact of
+        // a formula and drops its text at M1, so `Cell.Formula.Text` is null for every cell of
+        // every fixture in this tree and the bytes are the only honest source. CfFixtureFormulas'
+        // remarks carry the citation.
+        CfRunResult run = Run();
+        (string Block, string Formula)[] stated = StatedHelperBlocks();
+
+        stated.Select(static block => block.Block).ShouldBe(
+            ["Z2:AS13", "AU2:BN13", "BP2:CI13", "Z15:AS17"],
+            Case.Sensitive,
+            $"{Readme}'s helper table states one block per rule, in the rules' priority order");
+
+        // The substitution is APPLIED here rather than transcribed, so what is asserted is the
+        // README's own sentence — "the same formula texts as the CF rules ... with `refdate` in
+        // place of `today`" — against the rule formulas read from the same package.
+        stated.Select(static block => block.Formula).ShouldBe(
+            [.. run.Rules.Select(static rule => Substituted(rule.Operands.Single().Str.ShouldNotBeNull()))],
+            Case.Sensitive,
+            "a helper block that does not restate its rule makes every cached value a verdict on "
+                + "some other formula, and nothing downstream can see it: phase 3d's injected fake "
+                + "reads this block, the certification front measures engine parity against it, and "
+                + "phase 3f compares a rendered result to it");
+
+        // And the table is the bytes'. Each block's top-left is the cell Excel was given the
+        // formula in, and the rest of the block is its fill — so this is where the text lives.
+        foreach ((string block, string formula) in stated)
+        {
+            CfFixtureFormulas.Formula(CfFixtureNames.ExpressionGantt, Origin(block)).ShouldBe(
+                formula,
+                $"{Readme} states `={formula}` at {Origin(block)}");
+        }
+
+        // The blocks whose values the grid is read from are the first three of the four, so the
+        // formula-reading side above and the value-reading side below cannot drift onto different
+        // cells — which is the failure mode that would leave this test true and the grid wrong.
+        HelperBlocks.Select(static block => block.Origin).ShouldBe(
+            [.. stated.Take(3).Select(static block => Origin(block.Block))],
+            Case.Sensitive,
+            "the value-reading side reads the blocks the formula-reading side just checked");
+    }
+
+    [Fact]
     public void The_READMEs_match_grid_is_the_helper_blocks_Excel_saved()
     {
         // The fixture's expectation is Excel's own evaluation of the three conditions, and the
@@ -316,6 +368,53 @@ public sealed class ExpressionGanttFixtureTests
 
         return grid;
     }
+
+    /// <summary>The README's helper table — each block's range, and the formula at its top-left.</summary>
+    /// <returns>The rows, in the order the table states them.</returns>
+    /// <remarks>
+    /// The table sits inside a numbered list item, so its rows are indented; the pipes are what
+    /// identify them and the indentation is trimmed off before <see cref="SplitRow"/> sees a row.
+    /// </remarks>
+    private static (string Block, string Formula)[] StatedHelperBlocks()
+    {
+        string[] lines = LayoutRepoPaths.Doc(Readme).Split('\n');
+
+        int header = Array.FindIndex(
+            lines,
+            static line => line.Trim().StartsWith("| block | formula at its top-left |", StringComparison.Ordinal));
+        header.ShouldBeGreaterThanOrEqualTo(0, $"{Readme} states no helper-block table");
+
+        List<(string Block, string Formula)> blocks = [];
+        for (int at = header + 2; at < lines.Length && lines[at].Trim().StartsWith('|'); at++)
+        {
+            string[] cells = SplitRow(lines[at].Trim());
+            blocks.Add((Bare(cells[0]), Bare(cells[1]).TrimStart('=')));
+        }
+
+        return [.. blocks];
+    }
+
+    /// <summary>A rule's formula as its helper block states it — the one documented substitution.</summary>
+    /// <param name="rule">The rule formula, as the workbook stores it.</param>
+    /// <returns>The helper's text.</returns>
+    /// <remarks>
+    /// `today` is `TODAY()` and `refdate` is `DATE(2026,9,11)`, so the substitution is what pins a
+    /// saved value to one day regardless of when Excel saved the file — and it is why a run has to
+    /// state `--reference-date 2026-09-11` to agree with the block. The three rules carrying no
+    /// `today` are unchanged by it, which is the point: only the today rule differs.
+    /// </remarks>
+    private static string Substituted(string rule) =>
+        rule.Replace("today", "refdate", StringComparison.Ordinal);
+
+    /// <summary>A block range's top-left address.</summary>
+    /// <param name="block">e.g. <c>Z2:AS13</c>.</param>
+    /// <returns>e.g. <c>Z2</c>.</returns>
+    private static string Origin(string block) => block.Split(':')[0];
+
+    /// <summary>A markdown cell's text, without the code fencing the README writes it in.</summary>
+    /// <param name="cell">The cell.</param>
+    /// <returns>Its bare text.</returns>
+    private static string Bare(string cell) => cell.Trim().Trim('`');
 
     /// <summary>The README's match grid, parsed out of the one table whose header row is the days.</summary>
     /// <returns>Row number to space-separated cells, in the same shape as <see cref="DerivedMatchGrid"/>.</returns>
