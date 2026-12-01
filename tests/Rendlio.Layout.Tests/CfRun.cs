@@ -281,13 +281,16 @@ internal static class CfRun
         // it to.
         //
         // Named, and never positional. LayoutFixtureRun and Rendlio.Ooxml.Tests' WorksheetRun each
-        // pair the n-th sheet with the n-th worksheet relationship, noting that the two orders
-        // "agree by construction" for the fixtures they walk — true of every generator-written
-        // package in this tree and false of a workbook desktop Excel saved. Measured on
-        // CF/defined-name-today: its `sheets` element states Sheet1=rId1 then Sheet2=rId2, and
-        // Excel's own `xl/_rels/workbook.xml.rels` lists rId2 BEFORE rId1 — so the positional
-        // pairing evaluates each sheet's rules against the other sheet's cells, silently, with the
-        // sheet name in the report still reading right. The r:id is followed here instead.
+        // pair the n-th sheet with the n-th worksheet relationship, which is sound while a
+        // workbook's `sheets` order and its worksheet relationships agree — true of every
+        // generator-written package in this tree and false of a workbook desktop Excel saved.
+        // Measured on CF/defined-name-today: its `sheets` element states Sheet1=rId1 then
+        // Sheet2=rId2, and Excel's own `xl/_rels/workbook.xml.rels` lists rId2 BEFORE rId1 — so the
+        // positional pairing evaluates each sheet's rules against the other sheet's cells,
+        // silently, with the sheet name in the report still reading right. The r:id is followed
+        // here instead; LayoutFixtureRun's own remarks name this fixture as the exception its
+        // pairing gets wrong, and FixtureWorksheetOrderTests holds that it is still the only
+        // workbook in the tree whose two orders differ.
         Sheet declared;
         OpcPart part;
         if (sheetName is null)
