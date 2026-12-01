@@ -283,7 +283,14 @@ public sealed class ExpressionRefusedFixtureTests
         CfRule evaluable = run.Rules.Single(static rule => rule.Priority == EvaluablePriority);
 
         evaluable.DxfId.ShouldBe(1);
-        run.At("A1").Matched.ShouldNotContain(rule => rule.Priority == EvaluablePriority);
+
+        // Taken at `A2`, and the cell is the assertion. §5.11's origin is the top-left of the
+        // first range — `A1` — and §5.1's Δ rule shifts every relative part of every reference
+        // in it, so `$A1>1` asks `$A{n}>1` at `A{n}`, of a cell the generator fills with `n`.
+        // At `A1` that is `1 > 1`: false at 3f exactly as it is today, so this line taken there
+        // would pass through the flip it is here to catch. Each of `A2:A12` is a cell the rule
+        // matches once the adapter and the certified profile are both present.
+        run.At("A2").Matched.ShouldNotContain(rule => rule.Priority == EvaluablePriority);
         run.Feature(Features.F_CF_Expression, FeatureStatus.Unsupported)
             .Locations.ShouldContain(Cell(WholeColumn));
     }
@@ -337,6 +344,26 @@ public sealed class ExpressionRefusedFixtureTests
         Count(refused, ParseWarnings.TableFormattingNotApplied).ShouldBe(1);
         Entry(refused, Features.F_PARSE_Tables, FeatureStatus.Unsupported).Count.ShouldBe(1);
         Has(refused, Features.F_PARSE_ExternalLinksDetect, FeatureStatus.Skipped).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Reaching_the_detect_only_stage_twice_does_not_double_its_rows()
+    {
+        // `DetectOnlyParts.Report` is idempotent per part and *not* per call: both of its guards
+        // are method-locals, so the engine's pipeline calls it once and a second call over one
+        // graph reports every part again.
+        // `The_parts_two_causes_need_are_reported_as_FS_01_reports_them` above reads each of its
+        // occurrence counts as exactly 1, and those are statements about the package only while
+        // `CfRunResult` latches the stage — without the latch they would measure how many times
+        // an author reached for the report instead. That test builds a fresh run per call and so
+        // never meets the trap; this row is the one that does. Drop the latch and it reddens at 2.
+        CfRunResult run = Run("input.xlsx");
+
+        run.DetectOnly();
+        CompatibilityReport again = run.DetectOnly();
+
+        Count(again, ParseWarnings.ExternalLinksPresent).ShouldBe(1);
+        Entry(again, Features.F_PARSE_ExternalLinksDetect, FeatureStatus.Skipped).Count.ShouldBe(1);
     }
 
     [Fact]

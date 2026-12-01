@@ -154,9 +154,19 @@ moves it. Only a reason that **varies by rule** does, and that is exactly what 3
 it then to the twelve-row mapping in this file's first table.
 
 **At phase 3f — the programme acceptance.** The join of the adapter and the certified profile, and
-where row 13 finally renders: it claims `fill` + `border.left` at priority 13, ahead of row 14, and
-drops out of every count above. `The_evaluable_rule_is_refused_at_this_milestone_too` is the guard
-that reddens on it.
+where row 13 finally renders. `$A1>1` is written against the range's top-left and re-anchored down
+it (§5.11's origin, §5.1's Δ rule), so over a column holding `1..12` it matches `A2:A12` — and not
+`A1`, where it asks `1 > 1` — claiming `fill` + `border.left` at priority 13, ahead of row 14, on
+each cell it matches. More than one guard reddens on that, and naming only the obvious one would
+understate the phase's work. `The_evaluable_rule_is_refused_at_this_milestone_too` is the guard
+named for it. With it go `Each_refused_rule_raises_W2502_at_its_own_location` and
+`F_CF_expression_counts_one_unsupported_occurrence_per_refused_rule`, which lose row 13 from their
+counts and from their location sets; `A_refused_rule_does_not_take_the_sheet_down_with_it`, which
+sees priority 13 above the control on every cause row but the first; and
+`No_refused_rule_claims_a_facet_or_has_its_dxf_graded`, which sees a second `F-CF-dxf` `rendered`.
+`The_refusals_alone_take_the_run_to_exit_2` is **not** among them: the twelve causes still breach
+FS-11 §3.3, so `F-CF-expression` still carries `unsupported` occurrences and the file still
+reaches exit 2.
 
 ## Rebuilding
 
