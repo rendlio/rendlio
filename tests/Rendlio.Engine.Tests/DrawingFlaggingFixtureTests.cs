@@ -129,6 +129,27 @@ public sealed class DrawingFlaggingFixtureTests
         outcome.ExitCode.ShouldBe(2, fixture);
     }
 
+    [Theory]
+    [MemberData(nameof(Sheets))]
+    public void Two_conversions_of_one_fixture_serialize_to_the_same_report(string fixture, string sheet)
+    {
+        _ = sheet;
+
+        // FS-01 §7's first bullet, over the stage Fs01DeterminismTests cannot reach: that suite's
+        // two legs are WorksheetRun and StyleRun, neither of which calls DrawingFrames.Report, so
+        // nothing until this asserted that the occurrences this change adds come out in the same
+        // order twice. Serialized rather than compared entry by entry because the order is the
+        // claim — an entry list compared as a set would pass whatever order it came in.
+        //
+        // Timings zeroed, and only timings: they are the one part of a report that varies between
+        // runs of one input by design (Timings' own remarks say so, and name Timings.Zero as what
+        // a caller needing byte-identical reports supplies). Everything else — every occurrence,
+        // count, location and warning — is compared as written.
+        string first = Canonical(Inspect(fixture).Report);
+
+        Canonical(Inspect(fixture).Report).ShouldBe(first, fixture);
+    }
+
     [Fact]
     public void A_frames_location_carries_the_anchor_cell_and_the_frame_name()
     {
@@ -202,6 +223,10 @@ public sealed class DrawingFlaggingFixtureTests
         entry.Id.ShouldBe(Features.F_LAY_Shape);
         entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Rectangle 8");
     }
+
+    /// <summary>One report as bytes, with the stage timings zeroed.</summary>
+    private static string Canonical(CompatibilityReport report) =>
+        CompatibilityReportSerializer.ToJson(report with { Timings = Timings.Zero });
 
     private static IReadOnlyList<FeatureEntry> Entries(string fixture) => Inspect(fixture).Report.Features;
 
