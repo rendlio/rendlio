@@ -792,11 +792,24 @@ public sealed class LayoutProbeGeometryTests
     /// <param name="relativePath">The workbook, repo-relative.</param>
     /// <returns>The model with its sheets streamed, and the style table beside it.</returns>
     /// <remarks>
-    /// The worksheet parts are matched to sheets by position among the worksheet relationships —
-    /// the shortcut <c>LayoutFixtureRun</c> and <c>Rendlio.Ooxml.Tests</c>' <c>WorksheetRun</c> both
-    /// take, and for the same reason: FS-01 §4.1 has no member for the <c>r:id</c> that binds them.
-    /// Sound for these two fixtures, whose <c>sheets</c> order and worksheet relationships agree.
-    /// Without this pass <c>Sheet.Print</c> is null for every sheet and a probe measures nothing.
+    /// <para>The worksheet parts are matched to sheets by position among the worksheet
+    /// relationships — the shortcut <c>LayoutFixtureRun</c> and <c>Rendlio.Ooxml.Tests</c>'
+    /// <c>WorksheetRun</c> both take, and for the same reason: FS-01 §4.1 has no member for the
+    /// <c>r:id</c> that binds them. Without this pass <c>Sheet.Print</c> is null for every sheet and
+    /// a probe measures nothing.</para>
+    /// <para>Sound only while a workbook states its worksheets in the order its workbook part states
+    /// their relationships — a property of the bytes in this tree rather than of the format, and one
+    /// <c>CF/defined-name-today</c> does not have: desktop Excel saved it with <c>rId2</c> before
+    /// <c>rId1</c>, so a positional loop hands each of its two sheets the other's part, silently and
+    /// with the sheet names still reading right. The case does not arise here, because the two
+    /// workbooks this helper is called with — <see cref="CfWorkbook"/> and
+    /// <see cref="MultiAreaWorkbook"/> — state one worksheet each, so the pairing is the identity.
+    /// <c>Rendlio.Layout.Tests</c>' <c>FixtureWorksheetOrderTests</c> holds the set of committed
+    /// fixtures whose two orders disagree to one entry, so a further workbook read through here is
+    /// checked against that list rather than assumed safe. <see cref="Hosted(string)"/> is immune
+    /// either way: it reads through <c>WorkbookIntakeReader</c>, which binds each part by its own
+    /// sheet's <c>r:id</c>, and <see cref="RowAutoWorkbook"/>'s three sheets are read only that
+    /// way.</para>
     /// </remarks>
     private static (WorkbookModel Model, StyleTable Styles) Read(string relativePath)
     {

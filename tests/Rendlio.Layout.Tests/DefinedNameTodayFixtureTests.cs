@@ -82,15 +82,16 @@ public sealed class DefinedNameTodayFixtureTests
         // The premise every other assertion in this class rests on, and the one property that makes
         // them a regression test rather than a description. `CfRun.Of` resolves a named sheet through
         // the `r:id` its `<sheet>` binds, because pairing the n-th sheet with the n-th worksheet
-        // relationship — which `LayoutFixtureRun` and Rendlio.Ooxml.Tests' `WorksheetRun` both do,
-        // the second still calling the two orders agreeing for the fixtures it walks — evaluates
-        // each sheet's rules against the OTHER sheet's cells here, silently, with the sheet name in
-        // the report still reading right.
+        // relationship — which `LayoutFixtureRun`, Rendlio.Ooxml.Tests' `WorksheetRun` and
+        // Rendlio.Harness.Cli.Tests' `LayoutProbeGeometryTests.Read` all do — evaluates each sheet's
+        // rules against the OTHER sheet's cells here, silently, with the sheet name in the report
+        // still reading right.
         //
         // That holds only while Excel's ordering does, and re-authoring this workbook is a documented
         // operation (README §Rebuilding). A save that happened to write the relationships in sheet
         // order would leave every other guard in this class green while the thing they guard stopped
-        // being guarded, and would make four remarks false at once: `CfRun`'s, `LayoutFixtureRun`'s,
+        // being guarded, and would falsify the remarks that rest on these two orders wherever they
+        // stand: `CfRun`'s, `LayoutFixtureRun`'s, `WorksheetRun`'s, `LayoutProbeGeometryTests`',
         // this class's, and the fixture README's Provenance paragraph. So the disagreement is
         // asserted rather than described — here for this workbook's two orders, and in
         // `FixtureWorksheetOrderTests` for the claim that no other committed fixture shares them.

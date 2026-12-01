@@ -79,13 +79,15 @@ reasons that fixture's README gives under "Provenance".
 
 **Excel does not write `xl/_rels/workbook.xml.rels` in sheet order.** This workbook's `<sheets>`
 states `Sheet1` = `rId1` then `Sheet2` = `rId2`, and the relationships part lists **`rId2` before
-`rId1`**. Two of this repository's test runners pair the *n*-th sheet with the *n*-th worksheet
-relationship, which is sound while a workbook's `sheets` order and its worksheet relationships
-agree — true of every generator-written package in the tree and false here, where the positional
-pairing evaluates each sheet's rules against the other sheet's cells, silently, with the sheet name
-in the report still reading right. `tests/Rendlio.Layout.Tests/CfRun.cs` follows the `r:id` instead,
-and this fixture is why. `LayoutFixtureRun`, the runner that does walk this workbook positionally,
-names it in its own remarks as the exception, and
+`rId1`**. Three of this repository's test runners pair the *n*-th sheet with the *n*-th worksheet
+relationship — `LayoutFixtureRun`, `Rendlio.Ooxml.Tests`' `WorksheetRun` and
+`Rendlio.Harness.Cli.Tests`' `LayoutProbeGeometryTests.Read` — which is sound while a workbook's
+`sheets` order and its worksheet relationships agree: true of every generator-written package in the
+tree and false here, where the positional pairing evaluates each sheet's rules against the other
+sheet's cells, silently, with the sheet name in the report still reading right.
+`tests/Rendlio.Layout.Tests/CfRun.cs` follows the `r:id` instead, and this fixture is why.
+`LayoutFixtureRun`, the one of the three that does walk this workbook, names it in its own remarks
+as the exception, and
 `FixtureWorksheetOrderTests.Only_the_declared_workbook_states_its_worksheets_out_of_relationship_order`
 holds that it is still the only committed fixture whose two orders differ — so a re-authoring
 that happened to write the relationships in sheet order reds a test rather than quietly making this

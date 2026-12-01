@@ -157,9 +157,13 @@ internal sealed record CfRunResult(
 /// the part graph, read the workbook, the theme, the styles and the shared strings, then stream the
 /// worksheet. Nothing is hand-built — a <see cref="Sheet"/> assembled in a test would assert FS-04
 /// against a model FS-01 never produced, which is the one thing a fixture exists to rule out.</para>
-/// <para>One sheet per fixture, so the runner takes the first worksheet part rather than threading
-/// the <c>r:id</c> that binds a sheet to its part; that is the same shortcut
-/// <c>Rendlio.Ooxml.Tests.WorksheetRun</c> takes and for the same reason.</para>
+/// <para>A fixture of one sheet is read through its only worksheet part, under a guard that it is
+/// the only one; a fixture of more names the sheet it wants, and <c>Of</c> then follows the
+/// <c>r:id</c> that <c>&lt;sheet&gt;</c> binds rather than pairing by position. That second path is
+/// what makes <c>CF/defined-name-today</c> readable here at all, and the positional shortcut it
+/// defeats is the one <c>LayoutFixtureRun</c>, <c>Rendlio.Ooxml.Tests</c>' <c>WorksheetRun</c> and
+/// <c>Rendlio.Harness.Cli.Tests</c>' <c>LayoutProbeGeometryTests.Read</c> all take, for the reason
+/// FS-01 §4.1 gives: <see cref="Sheet"/> has no member for that <c>r:id</c>.</para>
 /// </remarks>
 internal static class CfRun
 {
@@ -280,10 +284,12 @@ internal static class CfRun
         // CF/defined-name-today's sheet-scoped `today` cannot exist without a second sheet to scope
         // it to.
         //
-        // Named, and never positional. LayoutFixtureRun and Rendlio.Ooxml.Tests' WorksheetRun each
-        // pair the n-th sheet with the n-th worksheet relationship, which is sound while a
-        // workbook's `sheets` order and its worksheet relationships agree — true of every
-        // generator-written package in this tree and false of a workbook desktop Excel saved.
+        // Named, and never positional. LayoutFixtureRun, Rendlio.Ooxml.Tests' WorksheetRun and
+        // Rendlio.Harness.Cli.Tests' LayoutProbeGeometryTests.Read each pair the n-th sheet with the
+        // n-th worksheet relationship, which is sound while a workbook's `sheets` order and its
+        // worksheet relationships agree — true of every generator-written package in this tree and
+        // false of this one, which desktop Excel saved. Of this one: no rule about Excel's saves as
+        // a class is stated here, and none has been measured.
         // Measured on CF/defined-name-today: its `sheets` element states Sheet1=rId1 then
         // Sheet2=rId2, and Excel's own `xl/_rels/workbook.xml.rels` lists rId2 BEFORE rId1 — so the
         // positional pairing evaluates each sheet's rules against the other sheet's cells,
