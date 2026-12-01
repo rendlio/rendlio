@@ -60,8 +60,8 @@ internal static class PageCountRun
     /// </summary>
     /// <param name="repoRoot">The repo root.</param>
     /// <param name="config">The harness config.</param>
-    /// <param name="corpusRoot">The corpus tree.</param>
-    /// <param name="corpusName">What output calls that tree.</param>
+    /// <param name="roots">Where each tier's corpus, oracle and run trees live.</param>
+    /// <param name="isolation">What FS-13 §1.6 permits this run.</param>
     /// <param name="options">The profile and the id selection.</param>
     /// <param name="stdout">Where the table goes.</param>
     /// <param name="stderr">Where refusals and HRN lines go.</param>
@@ -73,8 +73,8 @@ internal static class PageCountRun
     internal static async Task<Outcome> ExecuteAsync(
         string repoRoot,
         HarnessConfig config,
-        string corpusRoot,
-        string corpusName,
+        TierRoots roots,
+        IsolationPolicy isolation,
         Options options,
         TextWriter stdout,
         TextWriter stderr,
@@ -83,13 +83,15 @@ internal static class PageCountRun
     {
         ArgumentNullException.ThrowIfNull(repoRoot);
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentNullException.ThrowIfNull(corpusRoot);
-        ArgumentNullException.ThrowIfNull(corpusName);
+        ArgumentNullException.ThrowIfNull(roots);
+        ArgumentNullException.ThrowIfNull(isolation);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
 
-        CorpusScanner.Result scanned = CorpusScanner.Scan(corpusRoot);
+        string corpusName = roots.CorpusName;
+
+        CorpusScanner.Result scanned = roots.Scan();
         if (scanned.Entries.Count == 0)
         {
             // A run that looked at nothing must never report that nothing is wrong — the rule
@@ -107,10 +109,9 @@ internal static class PageCountRun
             return Refused();
         }
 
-        string oracleRoot = RepoLocator.Absolute(repoRoot, config.Paths.Oracle);
-
         // The gate, and it is first — ScoreRun's own remarks carry the argument for the ordering.
-        if (ScoreRun.Authorise(repoRoot, config, entries, oracleRoot, Verbs.PageCountVerb, stderr) is null)
+        if (ScoreRun.Authorise(repoRoot, config, entries, roots.OracleFor, Verbs.PageCountVerb, stderr)
+            is null)
         {
             return Refused();
         }
@@ -140,10 +141,10 @@ internal static class PageCountRun
         return await CountAllAsync(
                 repoRoot,
                 config,
-                corpusName,
+                roots,
+                isolation,
                 entries,
                 baseline,
-                oracleRoot,
                 profile,
                 stdout,
                 stderr,
@@ -158,17 +159,19 @@ internal static class PageCountRun
     private static async Task<Outcome> CountAllAsync(
         string repoRoot,
         HarnessConfig config,
-        string corpusName,
+        TierRoots roots,
+        IsolationPolicy isolation,
         IReadOnlyList<CorpusEntry> entries,
         OracleBaseline baseline,
-        string oracleRoot,
         ActiveFontProfile profile,
         TextWriter stdout,
         TextWriter stderr,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
         CancellationToken ct)
     {
-        IReadOnlyList<OracleBacklogEntry> backlog = OracleBacklog.Compute(entries, baseline, oracleRoot);
+        string corpusName = roots.CorpusName;
+        IReadOnlyList<OracleBacklogEntry> backlog =
+            OracleBacklog.Compute(entries, baseline, roots.OracleFor);
         List<Counted> counted = [];
         bool failed = false;
 
@@ -201,11 +204,11 @@ internal static class PageCountRun
             }
 
             (Counted? file, bool errored) = await CountOneAsync(
-                    repoRoot,
                     config,
                     entry,
                     baseline,
-                    oracleRoot,
+                    roots.OracleFor(entry),
+                    roots.RunsFor(entry),
                     profile,
                     stderr,
                     adapters,
@@ -232,7 +235,7 @@ internal static class PageCountRun
             return Refused();
         }
 
-        ConfidentialIsolation.WriteLines(stdout, [.. Lines(counted, profile.Name)]);
+        ConfidentialIsolation.WriteLines(isolation, stdout, [.. Lines(counted, profile.Name)]);
 
         // FS-13 §4.2's ladder, read as `score` reads it: an error-severity diagnostic and a
         // divergence are both exit 1, and exit 2 is reserved for the refusals above, which are the
@@ -245,11 +248,11 @@ internal static class PageCountRun
     }
 
     private static async Task<(Counted? File, bool Errored)> CountOneAsync(
-        string repoRoot,
         HarnessConfig config,
         CorpusEntry entry,
         OracleBaseline baseline,
         string oracleRoot,
+        string runsRoot,
         ActiveFontProfile profile,
         TextWriter stderr,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
@@ -293,7 +296,6 @@ internal static class PageCountRun
             ? new RendlioSheetsCliAdapter(render)
             : adapters(render);
 
-        string runsRoot = RepoLocator.Absolute(repoRoot, config.Paths.Runs);
         string runDirectory = Path.Combine(runsRoot, adapter.Version, profile.Name, id);
         Directory.CreateDirectory(runDirectory);
 

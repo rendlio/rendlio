@@ -173,8 +173,12 @@ internal static class CompetitorRun
                 .ExecuteAsync(
                     repoRoot,
                     config,
-                    tree.Root,
-                    tree.Name,
+
+                    // The public tier and no store, on every machine: FS-13 §6.4 publishes what a
+                    // benchmark run produces, and §1.6 keeps confidential files out of the
+                    // scoreboard entirely.
+                    TierRoots.PublicOnly(repoRoot, config, tree.Root, tree.Name),
+                    IsolationPolicy.Public,
                     new ScoreRun.Options(Profile, Ids: null),
                     stdout,
                     stderr,

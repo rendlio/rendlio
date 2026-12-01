@@ -317,9 +317,12 @@ internal static class BandBaseline
             // FS-13 §1.6, at the one gate input that is COMMITTED. This file is reviewable, is in a
             // repository that goes public at M2, and a row here names a file by id — which is the
             // per-file row §1.6 forbids everywhere it forbids anything. A confidential band has
-            // nowhere to live until the confidential runner of §1.6 and its own storage exist
-            // (`OPEN-5`), and nothing is lost by refusing one today: `score` will not produce a band
-            // for a CNF- entry at all — the oracle backlog refuses it under HRN008 first.
+            // nowhere to live, and since RE-1274 that sentence needs its second half stated rather
+            // than assumed: a band for a CNF- entry CAN now be measured, by `harness score` on the
+            // registered machine and into the store. What has not changed is that it cannot be
+            // recorded HERE, and that the gate never meets one — `run --nightly` and `rebaseline`
+            // read the public tier only, on every machine. Where such a baseline would live is
+            // `OPEN-34`; until that is decided this refusal is the whole of the answer.
             if (ConfidentialIsolation.IsConfidentialId(fileId))
             {
                 findings.Add(Finding(

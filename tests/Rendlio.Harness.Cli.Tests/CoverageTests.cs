@@ -160,7 +160,8 @@ public sealed class CoverageTests
         corpus.WriteValidPublicEntry("PUB-0001");
 
         CoverageMatrix.Result result = CoverageMatrix.Compute(
-            corpus.Root,
+            CorpusScanner.Scan(corpus.Root),
+            store: null,
             [
                 new ConfidentialIndexEntry("CNF-0001", SizeClass.M, "de-DE", ["F-NUM-locale"]),
                 new ConfidentialIndexEntry("CNF-0002", SizeClass.M, "de-DE", ["F-NUM-locale"]),
@@ -221,7 +222,10 @@ public sealed class CoverageTests
         CoverageMatrix.Milestone.ShouldBe("M1");
 
         CoverageMatrix.Result result = CoverageMatrix.Compute(
-            Path.Combine(Path.GetTempPath(), "rh-absent-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture)),
+            CorpusScanner.Scan(Path.Combine(
+                Path.GetTempPath(),
+                "rh-absent-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture))),
+            store: null,
             [],
             FeatureRegistry.Load(TestCorpus.RepoRoot).Milestones);
 

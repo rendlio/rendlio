@@ -150,11 +150,13 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      # PUBLIC TIER ONLY, and that is not a shortcut. FS-13 §1.6 processes confidential files on the
-      # dedicated confidential runner alone, and a pull-request gate is the one place a corpus file's
-      # bytes are closest to a contributor's branch. The smoke set is "one per feature area minimum"
-      # (§4.1), which the public tier satisfies — §1.7's M1 rule already requires the public tier to
-      # stand alone. The nightly is where both tiers are scored.
+      # PUBLIC TIER ONLY, and that is not a shortcut. FS-13 §1.6 processes confidential files in the
+      # registered store and on the machine that IS it (docs/ops/confidential-store.md), which no CI
+      # runner is; a pull-request gate is also the one place a corpus file's bytes are closest to a
+      # contributor's branch. The smoke set is "one per feature area minimum" (§4.1), which the
+      # public tier satisfies — §1.7's M1 rule already requires the public tier to stand alone.
+      # `harness run` reads no store on any machine in either mode (FS-13 OPEN-34), so this is what
+      # the verb would do here regardless of which runner it landed on.
       - name: Fetch corpus from Azure Blob (public tier)
         run: |
           mkdir -p corpus/public

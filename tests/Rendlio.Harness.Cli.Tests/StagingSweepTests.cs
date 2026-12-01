@@ -61,7 +61,12 @@ public sealed class StagingSweepTests
 
         run.ExitCode.ShouldBe(Program.ExitGateFailure);
         run.Stdout.ShouldContain("refuse quarterly-invoice-fr.xlsx");
-        run.Stdout.ShouldContain("M1 onboards none until FS-13 OPEN-5's storage hardening is signed off");
+
+        // The reason the row carries moved with RE-1274 and the outcome did not. It used to be "M1
+        // onboards none until FS-13 OPEN-5's storage hardening is signed off", which stopped being
+        // true when OPEN-5 was signed off for the workstation; the hold itself stands on every
+        // machine, because a sweep allocates no id and moves no bytes whatever store exists.
+        run.Stdout.ShouldContain("a sweep allocates no id and moves no bytes");
         corpus.Report().ShouldContain("\"tier\": \"confidential-hold\"");
     }
 

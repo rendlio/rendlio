@@ -151,7 +151,15 @@ internal static class RepoLocator
     /// </summary>
     /// <param name="path">A non-empty path.</param>
     /// <returns><see langword="true"/> when it is not a plain relative path anywhere.</returns>
-    private static bool LooksRooted(string path) =>
-        path[0] is '/' or '\\'
-        || (path.Length >= 2 && path[1] == ':' && char.IsAsciiLetter(path[0]));
+    /// <remarks>
+    /// Internal rather than private because <see cref="HarnessConfigReader"/> asks the same question
+    /// of <c>confidentialRunner.store</c>, and for the same reason: that value is a Windows path in a
+    /// committed file that Linux CI reads, where <see cref="Path.IsPathRooted(string)"/> answers
+    /// <see langword="false"/> for <c>C:/rendlio-store</c> and the shape check would refuse the pin on
+    /// one platform only (<c>docs/DEVELOPMENT.md</c> §6 checklist row 2).
+    /// </remarks>
+    internal static bool LooksRooted(string path) =>
+        path.Length > 0
+        && (path[0] is '/' or '\\'
+            || (path.Length >= 2 && path[1] == ':' && char.IsAsciiLetter(path[0])));
 }

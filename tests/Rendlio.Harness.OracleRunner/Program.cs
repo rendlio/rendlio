@@ -69,7 +69,16 @@ internal static class Program
             // here would leave the process with an exit code that is none of §4.2's three.
         }
 
-        return Run(args, Console.Out, Console.Error, Directory.GetCurrentDirectory());
+        // The one machine fact this tool reads for FS-13 §1.6, and it is read here — the same
+        // arrangement `harness` uses, and ConfidentialRunnerMode carries the whole argument for why
+        // a machine name is a machine fact rather than a clock. `rig-state` reads the machine too,
+        // but through MachineStateReader, which is a different question about a different thing.
+        return Run(
+            args,
+            Console.Out,
+            Console.Error,
+            Directory.GetCurrentDirectory(),
+            machineName: Environment.MachineName);
     }
 
     /// <summary>
@@ -82,6 +91,13 @@ internal static class Program
     /// <param name="rig">How the Excel edge is started; the real one by default.</param>
     /// <param name="clock">Where <c>exportedAtUtc</c> comes from; the system clock by default.</param>
     /// <param name="machineState">How the machine is read; the Windows reader by default.</param>
+    /// <param name="machineName">
+    /// This machine's name, for FS-13 §1.6's mode decision, or null to run in public mode whatever
+    /// machine this is. <see cref="Main"/> passes <see cref="Environment.MachineName"/>; a suite
+    /// passes the name of the mode it means to drive, so both are drivable on either operating
+    /// system. Not the same thing as <paramref name="machineState"/>, which reads the rig's fonts
+    /// and palette for §2.1's registration record.
+    /// </param>
     /// <returns>The process exit code: 0, 1 or 2.</returns>
     /// <exception cref="ArgumentNullException">Any of the first four arguments is null.</exception>
     internal static int Run(
@@ -91,7 +107,8 @@ internal static class Program
         string currentDirectory,
         RigFactory? rig = null,
         TimeProvider? clock = null,
-        MachineStateReader? machineState = null)
+        MachineStateReader? machineState = null,
+        string? machineName = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
@@ -107,7 +124,8 @@ internal static class Program
                 currentDirectory,
                 rig,
                 clock ?? TimeProvider.System,
-                machineState);
+                machineState,
+                machineName);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -123,7 +141,8 @@ internal static class Program
         string currentDirectory,
         RigFactory? rig,
         TimeProvider clock,
-        MachineStateReader? machineState)
+        MachineStateReader? machineState,
+        string? machineName)
     {
         if (args.Contains("--help", StringComparer.Ordinal) || args.Contains("-h", StringComparer.Ordinal))
         {
@@ -147,7 +166,7 @@ internal static class Program
             return WriteRigState(machineState, stdout, stderr);
         }
 
-        ExportPlan.Result planned = ExportPlan.Build(invocation, currentDirectory);
+        ExportPlan.Result planned = ExportPlan.Build(invocation, currentDirectory, machineName);
         if (planned.Plan is null)
         {
             foreach (string finding in planned.Findings)

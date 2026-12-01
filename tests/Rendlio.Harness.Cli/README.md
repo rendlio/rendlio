@@ -351,7 +351,11 @@ operator's folder did not exist when this was built — and it is documented in 
 `docs/CORPUS-INTAKE.md` §4.
 
 `publishable: yes` is a corpus-public candidate; `publishable: no` is a confidential hold and is
-**parked**, since M1 onboards no confidential file at all (`OPEN-5`). A hold is still screened: a
+**parked on every machine**, the registered store included — a sweep allocates no id and moves no
+bytes, so there is nothing it could do with such a candidate except say where it has to go. What the
+registered store changed is where a hold's **evidence** is looked for: on that machine its
+`permissionRef` resolves inside `<store>/legal/`, which is §1.3 rule 4's confidential legal store,
+and everywhere else it resolves inside the repo as before. A hold is still screened: a
 hostile file is worth knowing about whichever tier it was headed for. Everything that is not an
 `.xlsx`/`.xlsm` is set aside unscreened — above all the hand-exported `*.reference.pdf` companions,
 which are human context and can never be stored or scored as oracle baselines (§2.2, §2.3; `HRN003`).
@@ -394,26 +398,53 @@ A `CNF-` id or a `confidential/` path may not reach a verdict or an artefact. Th
 — having written nothing, because the whole verdict and the whole report are checked before either
 goes out.
 
-- **Every artefact this build writes is a public one.** §1.6's confidential runner does not exist
-  yet (`OPEN-5`), so there is nothing to tell it apart from a public one and the guard is
-  unconditional. In practice that means an `intake` run over a tree holding a confidential entry
-  stops rather than describing it — which is the isolation working, since M1 onboards none.
-- **Diagnostics on stderr are exempt, and that is `OPEN-15`.** §1.3 requires a failing sidecar to be
-  named, including one in the confidential tier — the only way a broken confidential entry can be
-  fixed — and `HRN008`'s own template names the offending id.
+- **Whether an artefact is a public one is now a question, and the destination answers it
+  (`OPEN-5`, `OPEN-15`, RE-1274).** `spec/harness-config.yaml`'s optional `confidentialRunner` block
+  pins the machine that IS FS-13 §1.6's registered store and the rooted path of the store itself;
+  `Program.Run` and `OracleRunner.Program.Run` take the machine name and compare it, once, at
+  dispatch. **Public mode** — every machine whose name is not the pin, and every run that was given
+  no machine name — is what this section always described: the guard is unconditional, and an
+  `intake` run over a tree holding a confidential entry stops rather than describing it.
+  **Confidential mode** — the registered machine — admits a `CNF-` id to a stdout verdict, and to an
+  artefact whose path is inside the store. Nowhere else: `data/benchmarks/` is not inside the store
+  under any configuration, so §5's aggregate still counts confidential files and names none of them,
+  by this guard rather than by a rule of its own. A config that names a machine whose store is not
+  there is exit `2` on that machine — never a quiet demotion to public mode, because the corpus
+  would appear to have shrunk for a reason no diagnostic named.
+- **A `confidential/` directory inside a git checkout is never the tier**, on any machine. It is the
+  registered store or it is `HRN008`, whose template ("referenced outside confidential runner
+  paths") is literally true of it. The store is outside every checkout for the reason §1.6's KILL
+  clause needs: a worktree is removed, and a clause with nothing to point at is not a clause.
+- **Diagnostics on stderr are exempt, and that is `OPEN-15`'s second half — declined
+  deliberately.** §1.3 requires a failing sidecar to be named, including one in the confidential
+  tier — the only way a broken confidential entry can be fixed — and `HRN008`'s own template names
+  the offending id. The exemption could have been withdrawn on the public side once the guard became
+  conditional, and was not: a misfiled confidential entry has to be nameable to whoever must re-file
+  it.
 - **Matched by shape, not by a list.** The harness has no list of confidential ids; that is what the
   redacted index is for. A guard that had to be told which ids are confidential would fail open on
   the first one nobody told it about.
-- **The abort is *after* the screen, and this is the honest limit of it.** In corpus mode step 2 has
-  already inflated and hashed a `CNF-` entry's workbook in memory by the time the write-time guard
-  fires. Nothing leaves the run — no verdict, no report, no line naming the entry's contents — but
-  §1.6's "processed only on the dedicated confidential runner" is about the processing too, and that
-  half is not something a guard inside a run already pointed at the tree can establish. It is what
-  `OPEN-5`'s storage-hardening sign-off and the runner itself are for; until then the guarantee this
-  build makes is the output side, which is the side that is checkable from here.
+- **In corpus mode the abort is now *before* the screen, and the honest limit is narrower than it
+  was.** A confidential entry outside the registered store stops an `intake` run at the entry, before
+  its bytes are read — the refusal is keyed on the entry rather than on the text of a verdict, which
+  is what makes it work in confidential mode, where a `CNF-` id in a verdict is admitted and the
+  write-time guard therefore cannot fire. The diagnostic, the exit code and the empty stdout are the
+  same ones the write-time guard produced. What is still outside this build's reach is §1.6's
+  "processed only on the dedicated confidential runner": there is no dedicated runner, and
+  `docs/ops/confidential-store.md` §3 item 5 records that. Elsewhere — a staged file named after a
+  confidential id, a public entry whose sidecar claims a `CNF-` id — the write-time guard is still
+  what catches it, and still after the screen.
+- **Which verbs read the store, and which read no store on any machine.** `validate`, `intake`,
+  `coverage`, `oracle-export`, `score`, `pagecount` and `export-benchmarks` read the confidential
+  tier in confidential mode. `run --nightly|--smoke`, `rebaseline` and `competitors` do not, on any
+  machine: the first two gate on a band baseline and `spec/corpus-baseline.json` is committed, so a
+  confidential file has no comparable row and cannot acquire one — FS-13 `OPEN-34` — and the third
+  publishes what it produces (§6.4). `--corpus` overrides the PUBLIC root only; the store is a pin.
 - `spec/corpus-confidential-index.yaml` carries `id`, `sizeClass`, `locale`, `features` and nothing
   else. An undeclared key is refused: the whole value of that file is that its shape is known to be
-  safe. It is empty today, and that is the honest state.
+  safe. It is empty today, and that is the honest state. In confidential mode `coverage` counts the
+  store's own entries instead and prints this file's row count beside the verdict, so a drift
+  between the two is visible rather than silently resolved.
 
 ## 8. `harness oracle-export` — FS-13 §2.2, §2.3
 
@@ -871,8 +902,22 @@ the run tree.
 
 The pins a run may not choose for itself: the §2.3 oracle build and channel, the §2.5 font profiles,
 the §1.2 paths, the `--reference-date` candidate renders are anchored to, the `release` RUBRIC §8's
-boundary is computed from, and the rubric attestation. A problem with it is an infrastructure error
-(`2`) and never a gate failure — the corpus has not spoken yet.
+boundary is computed from, the rubric attestation, and the optional `confidentialRunner` block. A
+problem with it is an infrastructure error (`2`) and never a gate failure — the corpus has not spoken
+yet.
+
+`confidentialRunner` is FS-13 §1.6's registered store: `machine`, the name of the machine that IS the
+store, and `store`, the rooted path it lives at. It is the one **optional** block — a file that
+declares none registers no machine, and every run it configures is a public one, which is what every
+run was before 2026-11-28. `machine` is compared `OrdinalIgnoreCase`, because a NetBIOS computer name
+is case-insensitive by definition and an ordinal comparison would demote the registered machine on
+the strength of how somebody typed its name. `store` is checked for **shape only** on read — rooted,
+judged from the characters rather than by `Path.IsPathRooted`, which answers `false` for `C:/…` on
+Linux; this file is committed and Linux CI reads it (`docs/DEVELOPMENT.md` §6 checklist row 2).
+Whether that directory exists is asked once, on the machine the block names, and a missing store
+there is exit `2`. Both values must equal the rows of `docs/ops/confidential-store.md` §1, and
+`machine` must equal `docs/ops/oracle-rig.md` §1's "Machine name" — `ConfigTests` holds all three
+equal, so a move that touches one of them reddens.
 
 `release` is a milestone token from `spec/features.yaml`'s own vocabulary, validated against it, and
 `OUT` is refused: it names content that is out of scope forever and RUBRIC §8 puts it beyond every
@@ -1005,13 +1050,16 @@ under `HRN008` rather than an artefact nobody can recall. Confidential ids do re
 `OPEN-15` exempts, because a file nobody may name is one nobody could fix.
 
 **Those counts are 0 by construction today, and the code says so more honestly than "a confidential
-regression holds the freeze" would.** A confidential entry never reaches the gate: `OracleBacklog`
-refuses it under `HRN008` before a candidate is rendered, which fails the *leg*, so no band exists.
-`BandBaseline` refuses a `CNF-` row as well — that file is committed and published — so even a
-measured confidential band would find no comparable baseline and read as `Introduced`, which is not a
-regression. The count fields are therefore defensive: they are the shape §1.6 admits an aggregate may
-carry, and they become load-bearing the day §1.6's confidential runner brings a baseline store of its
-own (`OPEN-5`). `RunVerbTests` holds both halves — the refusal end to end, and the composition of the
+regression holds the freeze" would.** A confidential entry never reaches the gate: this verb reads
+**no store on any machine**, so every `CNF-` entry it can see is one in a checkout, `OracleBacklog`
+refuses it under `HRN008` before a candidate is rendered, and that fails the *leg*, so no band
+exists. `BandBaseline` refuses a `CNF-` row as well — that file is committed and published — so even
+a measured confidential band would find no comparable baseline and read as `Introduced`, which is not
+a regression. The count fields are therefore defensive: they are the shape §1.6 admits an aggregate
+may carry, and they become load-bearing the day a confidential band baseline has somewhere to live.
+Since RE-1274 a confidential band **can** be measured — `harness score` on the registered store does
+it — so what is missing is no longer a runner but a place to record the comparison, which is exactly
+`OPEN-34`. `RunVerbTests` holds both halves — the refusal end to end, and the composition of the
 three published documents over a **hand-built** confidential row, which is a defensive test and not
 evidence that a run can produce one.
 

@@ -211,9 +211,12 @@ internal static class NightlyGate
                     // Public tier only, for the reason BandBaseline refuses a confidential row on
                     // the way in: that file is committed and published, and §1.6 keeps per-file rows
                     // for the confidential tier out of every published document. Defensive rather
-                    // than load-bearing today — `score` refuses a CNF- entry under HRN008 before it
-                    // can produce a band — and it is here so that the day the confidential runner
-                    // exists this ratchet cannot be the thing that publishes one.
+                    // than load-bearing today — a nightly reads the public tier and no store, on
+                    // every machine including the registered one (FS-13 `OPEN-34`), so no CNF- band
+                    // reaches this switch — and it is here so that the day one can, this ratchet
+                    // cannot be the thing that publishes it. `harness score` already produces such a
+                    // band on the registered machine, which is what turned that day from
+                    // hypothetical into pending.
                     if (!ConfidentialIsolation.IsConfidentialId(file.FileId))
                     {
                         updates.Add(new BandBaselineEntry(

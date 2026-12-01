@@ -1,12 +1,20 @@
 # Rendlio Sheets — REDACTED index of the confidential corpus tier.
 # Read by `harness coverage` (tests/Rendlio.Harness.Cli). Normative source: docs/FS/FS-13 §1.2, §1.6.
 #
-# WHY THIS FILE EXISTS. The confidential corpus lives in the Azure Blob container
-# `corpus-confidential`, reachable only from the confidential runner and at most three named
-# maintainers (§1.6). Coverage accounting (§1.7) has to count both tiers, and the corpus-size targets
-# count both — so a gate that could only see the public tier would report a corpus smaller than it
-# is, and a gate that read the container would need that container's access on every runner. This is
-# the third answer: counts, committed, redacted.
+# WHY THIS FILE EXISTS. The confidential corpus lives in the registered store of §1.6 — one rooted
+# directory outside every checkout, on the machine `spec/harness-config.yaml`'s `confidentialRunner`
+# block pins and `docs/ops/confidential-store.md` registers. (§1.6's Azure Blob container
+# `corpus-confidential` is still the requirement and is still future; §3 of that record is the list
+# of what it would add.) Coverage accounting (§1.7) has to count both tiers, and the corpus-size
+# targets count both — so a gate that could only see the public tier would report a corpus smaller
+# than it is, and a gate that read the store would need that machine on every runner. This is the
+# third answer: counts, committed, redacted.
+#
+# AND IT STAYS THE ANSWER EVERYWHERE EXCEPT ON THAT ONE MACHINE. Since 2026-11-28 (RE-1274) a run on
+# the registered store counts the tier from its own sidecars — it is holding the files — and prints
+# this file's row count beside the verdict rather than in place of it, so a drift between the two is
+# visible instead of being resolved silently in favour of one. Every other run reads this file and
+# only this file.
 #
 # WHAT MAY BE IN HERE, AND NOTHING ELSE. §1.2 fixes the shape: `id`, `sizeClass`, `locale`,
 # `features` — "no source, no names". The reader refuses any other key, because the whole value of
@@ -22,18 +30,19 @@
 # SCHEMA
 #   version: 1
 #   entries:
-#     - id: CNF-0001          # ^CNF-\d{4}$, unique; the same id the blob prefix uses
+#     - id: CNF-0001          # ^CNF-\d{4}$, unique; the same id the store's entry directory uses
 #       sizeClass: M          # S | M | L | XL (§1.4)
 #       locale: de-DE         # BCP-47
 #       features:             # feature ids from spec/features.yaml
 #         - F-NUM-locale
 #         - F-LAY-titles
 #
-# EMPTY, AND THAT IS THE HONEST STATE. M1 onboards no confidential file at all: FS-13 OPEN-5's
-# storage-hardening sign-off (key management, audit alerting, runner network policy) has to complete
-# before the first one is accepted, and no shortcut exists for a friendly contributor. `harness
-# intake` enforces the same rule from the other side — a per-file row naming a CNF- id aborts the run
-# under HRN008 (§1.6).
+# EMPTY, AND THAT IS THE HONEST STATE. No confidential file has been onboarded. FS-13 OPEN-5's
+# storage-hardening sign-off is no longer what blocks one — it was signed off for the workstation on
+# 2026-11-28 — so what stands between this list and its first row is now the intake procedure itself
+# (§1.5, docs/CORPUS-INTAKE.md) and nothing else, and no shortcut exists for a friendly contributor.
+# `harness intake` still enforces the isolation from the other side on every machine that is not the
+# registered store: a per-file row naming a CNF- id aborts the run under HRN008 (§1.6).
 #
 # BEFORE YOU ADD A ROW. The file it describes carries the KILL clause and the re-consent clause of
 # §1.6; both are recorded in docs/CORPUS-INTAKE.md and in legal/permissions/README.md, and the

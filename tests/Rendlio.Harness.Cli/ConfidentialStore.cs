@@ -1,0 +1,255 @@
+namespace Rendlio.Harness.Cli;
+
+/// <summary>Which of FS-13 §1.6's two worlds a run is in.</summary>
+internal enum IsolationMode
+{
+    /// <summary>
+    /// Every artefact this run writes is a public one. The guard is unconditional, which is what it
+    /// was for every run before the store was registered.
+    /// </summary>
+    Public,
+
+    /// <summary>
+    /// This machine is the registered confidential store, so a <c>CNF-</c> reference may reach a
+    /// verdict and may reach an artefact whose path is inside the store — and nowhere else.
+    /// </summary>
+    Confidential,
+}
+
+/// <summary>
+/// The registered confidential store — the one location outside every checkout that FS-13 §1.6's
+/// confidential trees hang off.
+/// </summary>
+/// <param name="Root">
+/// Absolute path of the store, as <c>confidentialRunner.store</c> pins it. Rooted, and deliberately
+/// outside any repository: the workspace tooling removes worktrees, so a confidential mirror inside one
+/// would be deleted with it, and §1.6's KILL clause needs one known location to delete <em>from</em>.
+/// </param>
+/// <remarks>
+/// <para><strong>The layout is a store-rooted mirror of §1.2's public shape</strong>, and that is a
+/// deviation from the ruling this implements, recorded here as well as in the FS. The ruling
+/// (RE-1156, item 2) writes the confidential run artefacts as <c>runs/confidential/</c>; what is
+/// built is <c>&lt;store&gt;/runs/&lt;engineVersion&gt;/&lt;profile&gt;/CNF-nnnn/</c>. Two things
+/// follow from mirroring instead: <c>Fs13RunLayoutContractTests</c> stays green, because there is
+/// still exactly one run-directory shape in the tree rather than two; and <c>export-benchmarks</c>
+/// walks both trees with one reader rather than growing a second traversal for the store. An
+/// operator who prefers the ruling's spelling overturns this by moving the pin and the record
+/// together — <c>docs/ops/confidential-store.md</c> §1 says so in the same words.</para>
+/// <para><strong>Containment is decided by path, not by a flag a caller passes.</strong> The whole
+/// point of the conditional guard is that an artefact may carry a <c>CNF-</c> id when, and only
+/// when, it is being written inside the store; a boolean argument would let a caller assert that
+/// about a path it never looked at.</para>
+/// </remarks>
+internal sealed record ConfidentialStore(string Root)
+{
+    /// <summary>The corpus mirror — <c>&lt;store&gt;/corpus/confidential/&lt;id&gt;/</c>.</summary>
+    internal const string CorpusDirectory = "corpus";
+
+    /// <summary>
+    /// THE confidential legal store of FS-13 §1.3 rule 4 — where the <c>permissionRef</c> of a
+    /// <c>kind: confidential</c> sidecar resolves. §1.3 rule 4 asks for presence "in the confidential
+    /// legal store" and, until this store was registered, there was no such place for a reference to
+    /// resolve against, which is why the rule was presence-only.
+    /// </summary>
+    internal const string LegalDirectory = "legal";
+
+    /// <summary>
+    /// The confidential oracle tree, keyed exactly like the public one:
+    /// <c>&lt;store&gt;/oracle/&lt;build&gt;-&lt;channelCode&gt;/</c>. FS-13 <c>OPEN-16</c>'s answer.
+    /// </summary>
+    internal const string OracleDirectory = "oracle";
+
+    /// <summary>Candidate renders and scores — §1.2's shape, rooted here instead of at the repo.</summary>
+    internal const string RunsDirectory = "runs";
+
+    /// <summary>
+    /// Reserved for the fidelity battery of the sibling child. Named here so the layout is stated
+    /// once and in one place; nothing in this build reads or writes it.
+    /// </summary>
+    internal const string BatteryDirectory = "battery";
+
+    /// <summary>The directory holding the corpus tiers — what <see cref="CorpusScanner"/> is given.</summary>
+    internal string Corpus => Path.Combine(Root, CorpusDirectory);
+
+    /// <summary>The confidential legal store.</summary>
+    internal string Legal => Path.Combine(Root, LegalDirectory);
+
+    /// <summary>The oracle root, keyed by baseline under it.</summary>
+    internal string Oracle => Path.Combine(Root, OracleDirectory);
+
+    /// <summary>The run root, keyed by engine version under it.</summary>
+    internal string Runs => Path.Combine(Root, RunsDirectory);
+
+    /// <summary>Whether a path lies inside the store.</summary>
+    /// <param name="path">The path, as a command line or a composition gave it.</param>
+    /// <returns><see langword="true"/> when the store contains it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <remarks>
+    /// <para>Compared after <see cref="Path.GetFullPath(string)"/> on both sides, so a relative
+    /// <c>--report</c> and a <c>..</c> that climbs back in are answered by where the file would
+    /// actually land rather than by how it was spelled. Ordinal-case-insensitive, because this
+    /// comparison only ever runs on the registered machine and that machine's file system is
+    /// Windows' — a case-sensitive comparison there would refuse a path that is the same file.</para>
+    /// <para>Symbolic links are not resolved, for the reason
+    /// <see cref="RepoLocator.TryResolveInside"/> gives: following them would make the verdict depend
+    /// on the checkout rather than on the bytes under review.</para>
+    /// </remarks>
+    internal bool Contains(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        string root;
+        string candidate;
+        try
+        {
+            root = Path.GetFullPath(Root);
+            candidate = Path.GetFullPath(path);
+        }
+        catch (ArgumentException)
+        {
+            // An embedded NUL or a character the platform refuses. Not inside the store: a path the
+            // platform will not resolve is not one this guard may vouch for.
+            return false;
+        }
+        catch (IOException)
+        {
+            // PathTooLongException.
+            return false;
+        }
+
+        string back = Path.GetRelativePath(root, candidate).Replace('\\', '/');
+        return !Path.IsPathRooted(back)
+            && back != ".."
+            && !back.StartsWith("../", StringComparison.Ordinal);
+    }
+}
+
+/// <summary>
+/// What FS-13 §1.6 permits this run — the mode, and the store when there is one.
+/// </summary>
+/// <param name="Mode">Which world the run is in.</param>
+/// <param name="Store">The registered store, or null in public mode.</param>
+/// <remarks>
+/// Built once, at dispatch, from the machine name and the config pin, and passed down. It is the
+/// answer to FS-13 <c>OPEN-15</c>'s "if a run can be told which it is": a run now can be, so the
+/// guard is conditional rather than unconditional.
+/// </remarks>
+internal sealed record IsolationPolicy(IsolationMode Mode, ConfidentialStore? Store)
+{
+    /// <summary>
+    /// The policy every run had before a store was registered, and the one every run that is not on
+    /// the registered machine still has.
+    /// </summary>
+    internal static IsolationPolicy Public { get; } = new(IsolationMode.Public, Store: null);
+
+    /// <summary>Whether this run is on the registered confidential machine.</summary>
+    internal bool IsConfidential => Mode == IsolationMode.Confidential;
+
+    /// <summary>
+    /// Whether a <c>CNF-</c> reference may be written to an artefact at this path.
+    /// </summary>
+    /// <param name="path">Where the artefact is about to be written.</param>
+    /// <returns><see langword="true"/> when §1.6 permits it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    internal bool AdmitsArtefactAt(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return Store is not null && Store.Contains(path);
+    }
+}
+
+/// <summary>
+/// Decides, once per invocation, whether this machine is the registered confidential store — FS-13
+/// §1.6 as amended, and FS-13 <c>OPEN-5</c>'s sign-off for the workstation.
+/// </summary>
+/// <remarks>
+/// <para><strong>The machine name is a machine fact, not a clock.</strong> This project contains no
+/// clock, no network and no randomness, so that two runs over one corpus write identical bytes
+/// (<c>Program</c>'s remarks). A machine's name is none of those three: it is constant for the
+/// lifetime of the machine, it is the same value <c>RigMachineState.Machine</c> and
+/// <c>oracle-runner rig-state</c> print into <c>docs/ops/oracle-rig.md</c> §1, and two runs on one
+/// machine read it identically. What it does make a run is machine-<em>dependent</em>, which is
+/// exactly the property FS-13 §1.6 now turns on — so it is read at the process entry point and
+/// passed in from there, never read again further down.</para>
+/// <para><strong>A run that was given no machine name is a public one.</strong> That is the
+/// in-process arrangement the suites use: every test that does not name a machine gets today's
+/// behaviour on every box, including the registered one, so the public-mode assertions are the same
+/// assertions on the operator's machine and on Linux CI. It is not the silent fall-back §1.6
+/// forbids — that one is about a <em>config</em> that names a machine and a store that is not there,
+/// which is <see cref="Resolve"/>'s error below. Fail-closed either way: public mode is the
+/// stricter of the two.</para>
+/// </remarks>
+internal static class ConfidentialRunnerMode
+{
+    /// <summary>What one mode resolution decided.</summary>
+    /// <param name="Policy">The policy, or null when the configuration is in error.</param>
+    /// <param name="Error">
+    /// The reason there is no policy, ready for stderr. An infrastructure error (FS-13 §4.2 exit 2):
+    /// nothing was judged.
+    /// </param>
+    /// <param name="Notice">
+    /// The one line a confidential run prints to stderr before it does anything, or null. It names
+    /// the store, so an operator reading a log knows which world the run was in without inferring it
+    /// from what the run did or did not refuse.
+    /// </param>
+    internal sealed record Resolution(IsolationPolicy? Policy, string? Error, string? Notice);
+
+    /// <summary>The record an operator is sent to when a store is named but not there.</summary>
+    internal const string RecordPath = "docs/ops/confidential-store.md";
+
+    /// <summary>Resolves the mode for one invocation.</summary>
+    /// <param name="pin">The <c>confidentialRunner</c> block, or null when the file declares none.</param>
+    /// <param name="machineName">
+    /// This machine's name, or null when the caller named no machine — see the class remarks.
+    /// </param>
+    /// <param name="tool">The tool name a diagnostic opens with: <c>harness</c> or <c>oracle-runner</c>.</param>
+    /// <returns>The policy, or the reason there is not one.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="tool"/> is null.</exception>
+    internal static Resolution Resolve(ConfidentialRunnerPin? pin, string? machineName, string tool)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+
+        if (pin is null || machineName is null)
+        {
+            return new Resolution(IsolationPolicy.Public, Error: null, Notice: null);
+        }
+
+        // OrdinalIgnoreCase, and the exception to this repo's ordinal default is deliberate: a
+        // NetBIOS computer name is case-insensitive by definition (it is stored upper-cased and
+        // compared without case), so `dev-pc` and `DEV-PC` are one machine. An
+        // ordinal comparison here would put the registered machine into public mode on the strength
+        // of how somebody typed its name into the pin — a silent demotion, which is the one outcome
+        // §1.6's amendment forbids.
+        if (!string.Equals(machineName, pin.Machine, StringComparison.OrdinalIgnoreCase))
+        {
+            return new Resolution(IsolationPolicy.Public, Error: null, Notice: null);
+        }
+
+        string root = Path.GetFullPath(pin.Store);
+        if (!Directory.Exists(root))
+        {
+            // NEVER a silent fall-back to public mode. Public mode is the stricter of the two, so
+            // falling back would fail closed — and that is exactly why it must not happen quietly:
+            // on the registered machine the confidential tier would simply stop being there, every
+            // CNF- entry would be refused under HRN008, and the corpus would appear to have shrunk
+            // for a reason no diagnostic named. A corpus that shrinks silently is the one outcome
+            // this front refuses everywhere else too (CorpusScanner's remarks).
+            return new Resolution(
+                Policy: null,
+                Error: tool + ": " + RepoLocator.ConfigRelativePath + " registers this machine ('"
+                    + pin.Machine + "') as the confidential store, and there is no store at '"
+                    + pin.Store.Replace('\\', '/') + "'. FS-13 §1.6 has no fall-back here: a run on"
+                    + " the registered machine with no store would refuse every confidential entry"
+                    + " as though the corpus had shrunk. Create it, or move the pin and "
+                    + RecordPath + " §1 together.",
+                Notice: null);
+        }
+
+        var store = new ConfidentialStore(root);
+        return new Resolution(
+            new IsolationPolicy(IsolationMode.Confidential, store),
+            Error: null,
+            Notice: tool + ": confidential-runner mode: this machine is the registered confidential"
+                + " store (" + RecordPath + "), rooted at '" + root.Replace('\\', '/') + "'.");
+    }
+}

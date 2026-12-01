@@ -94,7 +94,22 @@ public class Fs07DoubleRunGateTests
     /// added here.
     /// </remarks>
     private static readonly string[] ConfigPins =
-        ["version", "oracle", "fontProfiles", "paths", "referenceDate", "release", "rubric"];
+    [
+        "version",
+        "oracle",
+        "fontProfiles",
+        "paths",
+        "referenceDate",
+        "release",
+        "rubric",
+
+        // `confidentialRunner` joined the set in RE-1274: FS-13 §1.6's registered store, the machine
+        // that is it and the rooted path it lives at. It is not the corpus sample either — the block
+        // names no file and selects none; it says which machine may read the confidential tier at
+        // all, which is the third layer of the question OPEN-20's own row already asks about a
+        // sampled file's digest.
+        "confidentialRunner",
+    ];
 
     /// <summary>
     /// What a corpus subset would be called: FS-07 §8 says <em>sample</em> and RE-906's task description said

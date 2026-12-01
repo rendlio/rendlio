@@ -67,6 +67,7 @@ internal sealed class SyntheticRepo : IDisposable
     private readonly bool signed;
     private readonly bool pinned;
     private readonly string attestedVersion;
+    private readonly string? confidentialMachine;
 
     /// <summary>Builds the tree.</summary>
     /// <param name="signed">Whether the configuration attests RUBRIC §12's signatures.</param>
@@ -83,21 +84,36 @@ internal sealed class SyntheticRepo : IDisposable
     /// §4.2 both run "both profiles", so the rows about <c>harness run</c> need a configuration that
     /// pins two — a gate measured under one would pass a claim about two.
     /// </param>
+    /// <param name="confidentialMachine">
+    /// The machine name this repository's <c>confidentialRunner</c> block registers, or null for a
+    /// repository that declares no store — which is every caller but
+    /// <c>ConfidentialStoreTests</c>, and is what keeps every other row a public-mode row on every
+    /// machine. When set, a store directory is created as a SIBLING of the repository root rather
+    /// than inside it, because FS-13 §1.6's store lives outside every checkout.
+    /// </param>
     internal SyntheticRepo(
         bool signed,
         string? attestedVersion = null,
         bool pinned = true,
         string profile = DefaultProfile,
-        string? secondProfile = null)
+        string? secondProfile = null,
+        string? confidentialMachine = null)
     {
         this.signed = signed;
         this.pinned = pinned;
+        this.confidentialMachine = confidentialMachine;
         Profile = profile;
         Profiles = secondProfile is null ? [profile] : [profile, secondProfile];
 
         Root = Path.Combine(
             Path.GetTempPath(),
             "rh-score-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+
+        Store = confidentialMachine is null ? null : new ConfidentialStore(Root + "-store");
+        if (Store is not null)
+        {
+            Directory.CreateDirectory(Store.Root);
+        }
         RubricVersion = RubricDocument.Version(TestCorpus.RepoRoot).Version!;
         this.attestedVersion = attestedVersion ?? RubricVersion;
 
@@ -321,6 +337,78 @@ internal sealed class SyntheticRepo : IDisposable
     /// <summary>Counts one render — what an adapter over this repository calls when asked for one.</summary>
     internal void CountRender() => Renders++;
 
+    /// <summary>
+    /// The registered store, or null for a repository that declares none — which is every one this
+    /// suite builds except <c>ConfidentialStoreTests</c>'.
+    /// </summary>
+    internal ConfidentialStore? Store { get; }
+
+    /// <summary>
+    /// This repository's tier roots. Public mode unless the constructor was given a machine name:
+    /// with no <c>confidentialRunner</c> block there is no store, and every verb behaves exactly as
+    /// it did before one could exist.
+    /// </summary>
+    /// <returns>The roots.</returns>
+    internal TierRoots Roots() =>
+        Store is null
+            ? TierRoots.PublicOnly(Root, Config(), CorpusRoot, "corpus")
+            : TierRoots.Resolve(Root, Config(), CorpusRoot, Policy());
+
+    /// <summary>What FS-13 §1.6 permits a run over this repository.</summary>
+    /// <returns>The policy — public unless a store was registered.</returns>
+    internal IsolationPolicy Policy() =>
+        Store is null ? IsolationPolicy.Public : new IsolationPolicy(IsolationMode.Confidential, Store);
+
+    /// <summary>
+    /// Writes a confidential entry into the registered store, with its oracle in the store's own
+    /// tree — FS-13 §1.2's store layout, which is where a `CNF-` entry has to be to be scored at
+    /// all.
+    /// </summary>
+    /// <param name="id">The corpus id; <c>CNF-nnnn</c>.</param>
+    /// <param name="fixtureId">The committed pair whose halves stand in for the render and oracle.</param>
+    /// <param name="features">Feature ids for the sidecar.</param>
+    /// <exception cref="InvalidOperationException">This repository registered no store.</exception>
+    internal void WriteStoreEntry(string id, string fixtureId, params string[] features)
+    {
+        if (Store is null)
+        {
+            throw new InvalidOperationException(
+                "this repository declares no confidentialRunner block, so it has no store to write "
+                    + "into — pass a machine name to the constructor.");
+        }
+
+        Pair = fixtureId;
+
+        byte[] workbook = Encoding.UTF8.GetBytes("synthetic confidential workbook for " + id);
+        string entry = Path.Combine(
+            Store.Corpus,
+            CorpusScanner.ConfidentialTierDirectory,
+            id);
+        Directory.CreateDirectory(entry);
+        File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);
+        Write(
+            Path.Combine(entry, CorpusScanner.SidecarFileName),
+            TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook), "S", features));
+
+        byte[] pdf = File.ReadAllBytes(Fixture(fixtureId, OraclePdf));
+        string tree = Path.Combine(Store.Oracle, Build + "-" + Channel);
+        Directory.CreateDirectory(tree);
+        File.WriteAllBytes(Path.Combine(tree, id + OracleRecord.PdfSuffix), pdf);
+        Write(
+            Path.Combine(tree, id + OracleRecord.FileSuffix),
+            new OracleRecord(
+                id,
+                TestCorpus.Hash(workbook),
+                Build,
+                Channel,
+                new DateTimeOffset(2026, 3, 14, 9, 0, 0, TimeSpan.Zero),
+                "synthetic-rig",
+                TestCorpus.Hash(pdf),
+                TestCorpus.Hash([1]),
+                TestCorpus.Hash([2]),
+                null).ToJson());
+    }
+
     /// <summary>Runs <c>harness score</c> over this repository with the pair adapter.</summary>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
     internal async Task<(int Exit, string Stdout, string Stderr)> Score()
@@ -331,8 +419,8 @@ internal sealed class SyntheticRepo : IDisposable
         ScoreRun.Outcome outcome = await ScoreRun.ExecuteAsync(
             Root,
             Config(),
-            CorpusRoot,
-            "corpus",
+            Roots(),
+            Policy(),
             new ScoreRun.Options(Profile, null),
             stdout,
             stderr,
@@ -352,8 +440,8 @@ internal sealed class SyntheticRepo : IDisposable
         PageCountRun.Outcome outcome = await PageCountRun.ExecuteAsync(
             Root,
             Config(),
-            CorpusRoot,
-            "corpus",
+            Roots(),
+            Policy(),
             new PageCountRun.Options(Profile, null),
             stdout,
             stderr,
@@ -466,7 +554,9 @@ internal sealed class SyntheticRepo : IDisposable
         int exit = ExportBenchmarksRun.Execute(
             Root,
             Config(),
-            () => (CorpusRoot, "corpus"),
+            Roots(),
+            Policy(),
+            Roots,
             new FixedClock(now),
             stdout,
             stderr);
@@ -533,6 +623,22 @@ internal sealed class SyntheticRepo : IDisposable
     internal string RunFile(string version, string id, string fileName) =>
         Path.Combine(Root, "runs", version, Profile, id, fileName);
 
+    /// <summary>
+    /// A file inside one STORE entry's run directory — §1.2's same shape, rooted at the registered
+    /// store instead of at the repository.
+    /// </summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>The absolute path.</returns>
+    /// <exception cref="InvalidOperationException">This repository registered no store.</exception>
+    internal string StoreRunFile(string id, string fileName) =>
+        Path.Combine(
+            Store?.Runs ?? throw new InvalidOperationException("this repository declares no store"),
+            EngineVersion,
+            Profile,
+            id,
+            fileName);
+
     /// <summary>A file inside one entry's stored text extraction.</summary>
     /// <param name="id">The corpus id.</param>
     /// <param name="fileName">The file's name.</param>
@@ -578,15 +684,21 @@ internal sealed class SyntheticRepo : IDisposable
 
     public void Dispose()
     {
-        try
+        // The store first: it is a sibling of the root rather than a child, so deleting the root
+        // would leave it behind, and a store left behind in %TEMP% is the one directory in this
+        // suite that would look like a real confidential tier to somebody reading the disk.
+        foreach (string tree in Store is null ? new[] { Root } : [Store.Root, Root])
         {
-            Directory.Delete(Root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
+            try
+            {
+                Directory.Delete(tree, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 
@@ -685,7 +797,16 @@ internal sealed class SyntheticRepo : IDisposable
             + "release: " + Release + "\n"
             + "rubric:\n"
             + "  version: " + attestedVersion + "\n"
-            + "  signedDate: " + (signed ? "2026-09-01" : "null") + "\n");
+            + "  signedDate: " + (signed ? "2026-09-01" : "null") + "\n"
+
+            // Written only for a repository that was asked for one. A quoted scalar, because a
+            // %TEMP% path on Windows carries backslashes and YAML's plain style would read a
+            // `\t` in one as an escape nobody wrote.
+            + (Store is null || confidentialMachine is null
+                ? string.Empty
+                : "confidentialRunner:\n"
+                    + "  machine: " + confidentialMachine + "\n"
+                    + "  store: \"" + Store.Root.Replace('\\', '/') + "\"\n"));
 
     private static void Write(string path, string text)
     {
