@@ -111,3 +111,50 @@ The standing rule from the operator's ruling on question `3365ebdd`: keep-worthy
 in the same turn it is built, because git-ignored areas do not survive the pipeline. The first
 corpus batch's own mirror is the case in point — it was gone by the time the second batch needed it,
 and only the committed record made it recoverable.
+
+## 5. `metafile-census.ps1` — which files carry a metafile, and what is inside it
+
+RE-1227 asked whether EMF/EMF+/WMF could ever reach the IR, and the half of that question nobody
+could answer from the tree was the empirical half: *how often does a real workbook carry one, and
+which records does it use?* This script is that measurement, kept so the next person to ask does not
+rebuild it.
+
+```powershell
+pwsh -File tools/corpus-mirror/metafile-census.ps1                               # corpus/, when a mirror exists
+pwsh -File tools/corpus-mirror/metafile-census.ps1 -Root <dir> -Json <out.json>  # any tree of workbooks
+```
+
+It walks every `*.xlsx`/`*.xlsm` under `-Root` (and any bare `*.emf`/`*.wmf`), finds each part whose
+declared content type — or, failing that, extension — makes it a metafile, and **opens it**. That is
+the deliberate difference from the engine: FS-01 §2.1 classifies a media part from its declaration
+and opens nothing, which is what makes an EMF a safe payload to commit. This is a research
+instrument, nothing under `src/` calls it, and no gate depends on it.
+
+Three record vocabularies come out separately, because they are three formats:
+
+| format | enumeration | record types |
+|---|---|---|
+| EMF | [MS-EMF] §2.1.1 `RecordType` (`EMR_*`) | 119 |
+| WMF | [MS-WMF] §2.1.1.1 `RecordType` (`META_*`) | 70 |
+| EMF+ | [MS-EMFPLUS] §2.1.1.1 `RecordType` | 58 |
+
+**EMF+ is not a third extension.** It rides inside an EMF, in `EMR_COMMENT` records whose data opens
+with `EMR_COMMENT_EMFPLUS` (`0x2B464D45`), so one `.emf` part can carry two disjoint record streams
+and a census that walked only the outer one would report a file full of `EMR_COMMENT` and conclude it
+draws nothing. Both are walked. An id the tables do not know is reported as `EMR_0x…` rather than
+dropped: a census whose unknowns vanish cannot tell "nothing exotic here" from "this script cannot
+see it".
+
+**The three name tables were scraped, not typed.** A hand-transcribed table of 247 constants is an
+oracle nothing checks, so each was extracted from its own specification page and the extraction is in
+the script's header beside the table it produced. To re-take one:
+
+```powershell
+$h = (Invoke-WebRequest 'https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-emf/1eec80ba-799b-4784-a9ac-91597d590ae1' -UseBasicParsing).Content
+[regex]::Matches(($h -replace '<[^>]+>',"`n"), '(EMR_[A-Z0-9_]+)[\s\S]{0,120}?0x([0-9A-Fa-f]{8})') | ForEach-Object { $_.Groups[1].Value }
+```
+
+It is a **measurement, not a gate**: it exits 0 whatever it finds, and it exits 0 saying so when
+`-Root` does not exist, because FS-13 §1.1 keeps `corpus/` out of git and an absent mirror is a fact
+about the checkout rather than a finding about the population. The reading RE-1227 took, and the
+decision it fed, are in that change's record.
