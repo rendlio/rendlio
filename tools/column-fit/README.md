@@ -6,19 +6,25 @@ any change to §2.1's calibration table is the same two-part measurement on a re
 the column still fit the printable width at 100 %, and does the sheet still paginate to the same
 number of pages?**
 
-Neither part is a field of any shipped output, and that is the whole reason this script exists.
+One half of that is a field of a shipped report; the other half is in no output at all, and that is
+the reason this script exists.
 
 | wanted | where it is | how |
 |---|---|---|
 | the workbook's total page count | compat report, `pages.count` | one conversion |
-| a **per-sheet** page count | nowhere | one conversion per sheet, `--sheets <name>`, then `pages.count` |
+| a **per-sheet** page count | compat report, `sheets[].pages` | the same conversion — an optional field, absent wherever nothing paginated |
 | whether content overflows the printable width | nowhere | `--emit-ir`, then the ink's right edge against the body clip |
 | a column's printed width | nowhere | `--emit-ir`, and only where FS-03 clipped a cell |
 
-`schemas/compat-report.v1.schema.json` closes the first gap off deliberately: `sheets[]` is
-`name` / `index` / `printed` with `additionalProperties: false`, so no per-sheet page count can
-appear in a v1 report even if one were computed. `--sheets` is the documented way to scope a run,
-and the report echoes it back in `options.sheets`.
+`sheets[].pages` is FS-09 §2's amendment of 2026-11-27 (RE-1145): stated for every sheet a run
+paginated, omitted where none did — a `diagnose` run, or a sheet layout never considered. So the
+page-count half costs one whole-workbook conversion, and this script reads it there; where the
+field is absent it falls back to `pages.count` from a `--sheets`-scoped run, which is the route it
+used before the field existed. `--sheets` is still the documented way to scope a run, and the
+report echoes it back in `options.sheets`.
+
+The geometry half has no field anywhere, and an IR page states `widthPt`, `heightPt` and `ops`
+without saying which sheet produced it, so it is read from one scoped conversion per sheet.
 
 ## The two readings, and which sheets give which
 
@@ -39,7 +45,9 @@ columnLeftPt  = clipRect.x − 1.5
 
 A cell whose content fits, or spills into empty neighbours, is **not** clipped and leaves no rect
 behind. A sheet can therefore paint a full page of text and offer no band at all — the table prints
-`Bands 0` rather than pretending the column is absent.
+`Bands 0` rather than pretending the column is absent. That is the shape `-LimitPt` cannot answer,
+and it is not hypothetical: the About sheet this tool was built to measure reads `Bands 0` on both
+its pages, because its text spills into an empty column B. Reading 1 is what answers that sheet.
 
 ## The control — run this first, it needs nothing but a build
 
@@ -52,7 +60,8 @@ pwsh -File tools/column-fit/column-fit.ps1 -SelfTest
 through by hand — stored `width="10.7109375"` at MDW 7 → 75 px → **56.25 pt** — and takes §2.3's
 derivation for its second, defaulted column — `8×7+5 = 61 → 64 px` → **48 pt**. Both of its cells
 overflow their columns, so both carry a clip, and the self-test compares the two boxes with those
-two numbers. Measured 2026-11-28 on `5a2bb3b87`, SDK 10.0.400, Debug:
+two numbers. The control is not tied to a tree — the fixture's README derives both numbers from
+FS-03 §2.2 and §2.3 by hand — and this transcript was taken on 2026-11-28, SDK 10.0.400, Debug:
 
 ```
 Sheet  Pages Page BodyRightPt InkRightPt OverflowPt Bands Band1WidthPt
@@ -70,10 +79,13 @@ independent way the same IR states the first column's width.
 pwsh -File tools/column-fit/column-fit.ps1 -Workbook <path> [-Sheet <name>…] [-FailOnOverflow] [-LimitPt 540] [-UseSystemFonts]
 ```
 
-With no `-Sheet` it converts once to learn the printed sheet names from the report, then converts
-each of them on its own so every row's `Pages` is that sheet's own count. `-FailOnOverflow` exits 1
-when any page's ink passes its body edge; `-LimitPt` exits 1 when a stated band 1 is wider than the
-limit; with neither it only reports. `-KeepArtifacts` (or `-OutDir`) leaves the per-sheet PDF, IR
+With no `-Sheet` it converts once to learn the printed sheet names and their `sheets[].pages`
+counts, then converts each sheet on its own for the geometry; `Pages` is the discovery run's
+per-sheet field, or the scoped run's `pages.count` where the field is absent, and a disagreement
+between the two is printed rather than resolved. `-FailOnOverflow` exits 1 when any page's ink
+passes its body edge. `-LimitPt` exits 1 when a stated band 1 is wider than the limit — **and also
+when no page states a band at all**, because then it has compared nothing; the run says so instead
+of printing a pass. With neither flag it only reports. `-KeepArtifacts` (or `-OutDir`) leaves the per-sheet PDF, IR
 and report behind — by default they go to a process-stamped directory under `TEMP` and are deleted.
 
 ## Four things it cannot see, which the output does not hide

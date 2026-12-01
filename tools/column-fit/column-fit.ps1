@@ -11,13 +11,19 @@
     workbook — does the column still fit the printable width at 100 %, and does the sheet still
     paginate to the same number of pages?
 
-    Neither part is a field of any shipped output, which is why this exists.
+    One half of it is a field of a shipped report; the other half is in no output at all.
 
-      * `schemas/compat-report.v1.schema.json` gives `sheets[]` as `name` / `index` / `printed`
-        with `additionalProperties: false`, and `pages` as a workbook TOTAL. A **per-sheet** page
-        count is therefore one conversion per sheet, scoped with `--sheets`, reading `pages.count`.
-      * No output states a column width. `--emit-ir` states geometry, and this script takes two
-        readings off it — see below. They answer different sheets, and a sheet can give both.
+      * **The per-sheet page count is a field.** `schemas/compat-report.v1.schema.json` gives
+        `sheets[]` an optional `pages` — FS-09 §2's amendment of 2026-11-27 (RE-1145) — so ONE
+        whole-workbook conversion states every sheet's own count beside the workbook total in
+        `pages.count`. It is absent wherever nothing paginated: a `diagnose` run, or a sheet
+        layout never considered. This script reads it there and falls back to `pages.count` from
+        a `--sheets`-scoped run when it is absent.
+      * **No output states a column width**, and an IR page carries `widthPt`, `heightPt` and
+        `ops` with nothing saying which sheet it came from (`IrCanonicalJsonWriter.WritePage`).
+        So the geometry comes from one `--sheets`-scoped conversion per sheet, off `--emit-ir`,
+        and this script takes two readings from it — see below. They answer different sheets, and
+        a sheet can give both.
 
     **Reading 1 — the ink's right edge (works on any sheet that paints text).** Every page opens
     with FS-03's body clip, whose `x + w` is the right edge of the printable area. Each `text` op
@@ -33,12 +39,15 @@
         columnLeftPt  = clipRect.x − 1.5
 
     A cell whose content fits, or spills into empty neighbours, is NOT clipped and has no rect, so
-    a sheet can paint a full page of text and offer no band at all. The table says `-` rather than
-    pretending the column is absent.
+    a sheet can paint a full page of text and offer no band at all. The table says `Bands 0` and
+    leaves the width empty rather than pretending the column is absent.
 
     The script decides nothing on its own: `-LimitPt` exits 1 when a band 1 is wider than the
     limit, `-FailOnOverflow` exits 1 when any page's ink passes its body edge, and with neither it
-    only reports.
+    only reports. `-LimitPt` exits 1 in one more case: when NO page states a band at all. A sheet
+    whose cells are never clipped gives it nothing to compare, and a gate that reports success
+    over an empty input set says "pass" about a measurement nobody took. Reading 1 —
+    `-FailOnOverflow` — is the reading such a sheet does answer.
 
     `-SelfTest` is the control, and it needs no argument and no corpus: `LAY/col-width-mdw` is the
     fixture whose README works FS-03 §2.2's own example through by hand to 56.25 pt for its stated
@@ -183,16 +192,43 @@ function Read-Pages {
 function Measure-Workbook {
     param([string] $CliPath, [string] $WorkbookPath, [string[]] $SheetNames, [string] $Dir)
 
+    # sheets[].pages — FS-09 §2's optional per-sheet count. The discovery conversion states it for
+    # every sheet it paginated, so the page-count half of the measurement costs one conversion for
+    # the whole workbook. The per-sheet conversions below are for the geometry, which no report
+    # states at all.
+    $pagesBySheet = @{}
+
     if (-not $SheetNames -or $SheetNames.Count -eq 0) {
         $whole = Invoke-Conversion -CliPath $CliPath -WorkbookPath $WorkbookPath -SheetName $null -Dir $Dir
         $report = Get-Content -LiteralPath $whole.Report -Raw | ConvertFrom-Json
         $SheetNames = @($report.sheets | Where-Object { $_.printed } | ForEach-Object { $_.name })
-        Write-Host ("workbook: {0} page(s) over {1} printed sheet(s)" -f $report.pages.count, $SheetNames.Count)
+        foreach ($entry in $report.sheets) {
+            if ($null -ne $entry.pages) { $pagesBySheet[$entry.name] = [int] $entry.pages }
+        }
+
+        $source = if ($pagesBySheet.Count -gt 0) { 'sheets[].pages' } else { 'one conversion per sheet' }
+        Write-Host ("workbook: {0} page(s) over {1} printed sheet(s); per-sheet counts from {2}" -f
+            $report.pages.count, $SheetNames.Count, $source)
     }
 
     foreach ($name in $SheetNames) {
         $run = Invoke-Conversion -CliPath $CliPath -WorkbookPath $WorkbookPath -SheetName $name -Dir $Dir
         $report = Get-Content -LiteralPath $run.Report -Raw | ConvertFrom-Json
+
+        # What the sheet contributed to the workbook's own document is the number an Excel export is
+        # compared with, so the discovery run's field wins where it exists. A scoped run's
+        # `pages.count` is the fallback — for a named -Sheet, and for a report with no per-sheet
+        # field — and where both exist and disagree the disagreement is printed, not resolved.
+        $scopedPages = [int] $report.pages.count
+        $pages = $scopedPages
+        if ($pagesBySheet.ContainsKey($name)) {
+            $pages = $pagesBySheet[$name]
+            if ($pages -ne $scopedPages) {
+                Write-Host ("{0}: the workbook run states {1} page(s) for this sheet, a run scoped to it states {2}." -f
+                    $name, $pages, $scopedPages)
+            }
+        }
+
         foreach ($page in Read-Pages -IrPath $run.Ir) {
             $over = $null
             if ($null -ne $page.InkRightPt -and $null -ne $page.BodyRightPt) {
@@ -203,7 +239,7 @@ function Measure-Workbook {
 
             [pscustomobject]@{
                 Sheet          = $name
-                Pages          = $report.pages.count
+                Pages          = $pages
                 Page           = $page.Page
                 BodyRightPt    = if ($null -ne $page.BodyRightPt) { [math]::Round($page.BodyRightPt, 4) } else { $null }
                 InkRightPt     = if ($null -ne $page.InkRightPt) { [math]::Round($page.InkRightPt, 4) } else { $null }
@@ -279,13 +315,31 @@ try {
     }
 
     if ($LimitPt -gt 0) {
-        $wide = @($rows | Where-Object { $null -ne $_.Band1WidthPt -and $_.Band1WidthPt -gt $LimitPt })
-        if ($wide.Count -gt 0) {
-            Write-Host ("{0} page(s) state a first column wider than {1} pt." -f $wide.Count, $LimitPt)
+        # A page whose cells are never clipped states no column width (reading 2), so it is not a
+        # page that passed — it is a page this flag did not measure. With none of them measured
+        # there is nothing to be within the limit, and saying so is the only honest exit.
+        $stated = @($rows | Where-Object { $null -ne $_.Band1WidthPt })
+        $silent = $rows.Count - $stated.Count
+
+        if ($stated.Count -eq 0) {
+            Write-Host ("No page states a first column width — every page reads Bands 0, so -LimitPt {0} compared nothing. Use -FailOnOverflow for a sheet whose text spills instead of being clipped." -f $LimitPt)
             $failed = $true
         }
         else {
-            Write-Host ("Every stated first column is within {0} pt." -f $LimitPt)
+            $wide = @($stated | Where-Object { $_.Band1WidthPt -gt $LimitPt })
+            if ($wide.Count -gt 0) {
+                Write-Host ("{0} of the {1} page(s) that state a first column state one wider than {2} pt." -f
+                    $wide.Count, $stated.Count, $LimitPt)
+                $failed = $true
+            }
+            else {
+                Write-Host ("{0} of {1} page(s) state a first column, and every one is within {2} pt." -f
+                    $stated.Count, $rows.Count, $LimitPt)
+            }
+
+            if ($silent -gt 0) {
+                Write-Host ("{0} page(s) state no first column width and were not measured against the limit." -f $silent)
+            }
         }
     }
 
