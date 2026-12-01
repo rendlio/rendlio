@@ -24,7 +24,8 @@
 
     What it does NOT do, so nothing reads a pass as wider than it is: no `dotnet format` (both CI
     workflows already run it on Linux), no locked-mode restore (`RestoreLockedMode` is on under
-    `GITHUB_ACTIONS` only, and this leg does not pretend to be CI), and no Azurite — a scope whose
+    `RENDLIO_LOCKED_RESTORE` only, which every workflow sets and this leg does not, because it does
+    not pretend to be CI), and no Azurite — a scope whose
     tests need the storage emulator skips or fails those here exactly as it would on a bare
     developer machine.
 

@@ -94,6 +94,10 @@ env:
   # A local tag; nothing is pushed under it.
   WORKER_TAG: rendlio-converter-worker:release
   TOOL_ID: Rendlio.Sheets.Tool
+  # Locked-mode restore. The switch is this repo's OWN, never the ambient GITHUB_ACTIONS:
+  # Dependabot's updater is a GitHub Actions run too, and a bump's restore has to be free to
+  # regenerate the lock files it just invalidated. Directory.Build.props carries the argument.
+  RENDLIO_LOCKED_RESTORE: 'true'
 
 jobs:
   release:

@@ -44,6 +44,10 @@ env:
   AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
   AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
   CORPUS_STORAGE_ACCOUNT: ${{ vars.CORPUS_STORAGE_ACCOUNT }}
+  # Locked-mode restore. The switch is this repo's OWN, never the ambient GITHUB_ACTIONS:
+  # Dependabot's updater is a GitHub Actions run too, and a bump's restore has to be free to
+  # regenerate the lock files it just invalidated. Directory.Build.props carries the argument.
+  RENDLIO_LOCKED_RESTORE: 'true'
 
 jobs:
   # Always runs, on the free pool, and its whole job is to say which of the two states this pull

@@ -116,6 +116,10 @@ env:
   CONFORMANCE_TAG: rendlio-converter-worker-conformance:ci
   API_TAG: rendlio-playground-api:ci
   CLEANUP_TAG: rendlio-playground-cleanup:ci
+  # Locked-mode restore. The switch is this repo's OWN, never the ambient GITHUB_ACTIONS:
+  # Dependabot's updater is a GitHub Actions run too, and a bump's restore has to be free to
+  # regenerate the lock files it just invalidated. Directory.Build.props carries the argument.
+  RENDLIO_LOCKED_RESTORE: 'true'
 
 jobs:
   worker-image:
@@ -132,7 +136,8 @@ jobs:
       # The base images are digest-pinned inside the Dockerfile, and the build context is the repo
       # root because the Dockerfile copies the root MSBuild files (see its header). The publish
       # itself passes ContinuousIntegrationBuild and RestoreLockedMode, neither of which the
-      # container can infer from GITHUB_ACTIONS — that variable does not cross into a build stage.
+      # container can infer: GITHUB_ACTIONS carries the first and RENDLIO_LOCKED_RESTORE above the
+      # second, and neither variable crosses into a build stage.
       #
       # CLI_SOURCE=stub is the Dockerfile's default and is stated here anyway, for the reason the
       # sample generator's `--kind stub` is: the day it becomes `real` — swap day, B2-20 — is then a

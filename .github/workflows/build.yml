@@ -45,6 +45,12 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Locked-mode restore. The switch is this repo's OWN, never the ambient GITHUB_ACTIONS:
+# Dependabot's updater is a GitHub Actions run too, and a bump's restore has to be free to
+# regenerate the lock files it just invalidated. Directory.Build.props carries the argument.
+env:
+  RENDLIO_LOCKED_RESTORE: 'true'
+
 jobs:
   # Single Linux job while the repo is private — minutes-frugal (the org runs on the
   # free Actions pool). The Windows leg is added at the M2 public flip, when minutes
@@ -79,9 +85,10 @@ jobs:
       # here BEFORE that reference rather than in the PR that adds one, because that PR is a Lane B
       # PR and may not edit this file.
       #
-      # The coupling this creates is real and belongs to the lane: RestoreLockedMode is on in CI
-      # (Directory.Build.props), so a drifted apps lock file now fails the ENGINE's restore, not
-      # just apps-ci.yml. Keeping apps lock files fresh (`dotnet restore <lane solution>` after any
+      # The coupling this creates is real and belongs to the lane: RestoreLockedMode is on under
+      # this workflow's RENDLIO_LOCKED_RESTORE (Directory.Build.props), so a drifted apps lock file
+      # now fails the ENGINE's restore, not just apps-ci.yml.
+      # Keeping apps lock files fresh (`dotnet restore <lane solution>` after any
       # PackageReference change, lock file committed) is the lane's job.
       - name: Restore
         run: |
