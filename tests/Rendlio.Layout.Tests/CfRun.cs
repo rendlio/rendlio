@@ -290,7 +290,7 @@ internal static class CfRun
         // silently, with the sheet name in the report still reading right. The r:id is followed
         // here instead; LayoutFixtureRun's own remarks name this fixture as the exception its
         // pairing gets wrong, and FixtureWorksheetOrderTests holds that it is still the only
-        // workbook in the tree whose two orders differ.
+        // committed fixture whose two orders differ.
         Sheet declared;
         OpcPart part;
         if (sheetName is null)

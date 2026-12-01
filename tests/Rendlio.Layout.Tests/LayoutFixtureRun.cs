@@ -145,7 +145,7 @@ internal static class LayoutFixtureRun
             // and one this helper does NOT hold for every fixture it walks. CF/defined-name-today is
             // the exception: desktop Excel saved it with rId2 before rId1, so the loop below gives
             // each of its two sheets the other's part, silently, with the sheet names still reading
-            // right. FixtureWorksheetOrderTests measures that it is still the only such workbook, so
+            // right. FixtureWorksheetOrderTests measures that it is still the only such fixture, so
             // this paragraph reds rather than rots when the next Excel-authored fixture lands.
             //
             // The one row that reaches that fixture through here is LayoutProbeTests' CF theory,
