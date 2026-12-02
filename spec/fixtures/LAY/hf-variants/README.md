@@ -80,6 +80,7 @@ footer runs and layer 6's eight are the golden's 17 `text` ops: one for each of 
 cells with a value, one per page but page 3's two. Layers 2 (§7's gridlines) and 5 (§9's borders)
 are implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
-filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are
-still their own children's and slot in between the `clipRect` and the `restore` without moving
-anything after them.
+filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still its own
+child's and slots in between the `clipRect` and the `restore` without moving anything after them.
+Layer 7 — §14's drawing frames — is wired and sits in that same span, drawing nothing here: no
+painter is composed at this milestone, and this workbook anchors no frame.

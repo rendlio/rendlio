@@ -99,7 +99,7 @@ Per page, producers append in this fixed order (FS-03 owns the assembly):
 4. CF fills / data bars / color scales (over cell fills)
 5. borders (deduplicated shared edges, FS-03)
 6. cell content text runs + CF icons
-7. images, then charts (sheet drawing order)
+7. drawings: every frame of a drawing part in document order, each inside its own `save`/`clipRect`/`restore` (FS-03 §14)
 8. headers/footers text
 9. reserved; nothing is drawn at this layer
 

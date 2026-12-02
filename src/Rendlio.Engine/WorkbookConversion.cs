@@ -360,7 +360,13 @@ public static class WorkbookConversion
                 DateOnly.FromDateTime(instant.UtcDateTime)),
             RendlioBuild.Version,
             request.Input.Sha256,
-            regional);
+            regional,
+
+            // FS-03 §12's layer 7 seam. Null at this milestone, and stated rather than left to the
+            // default so that the one host FS-00 §4 lets compose a painter says out loud that it
+            // composes none: no chart is drawn, and FS-05 §12's detection entries are what the
+            // report carries for one. RE-1244 is the child that supplies the implementation.
+            ChartPainter: null);
 
         var renderOptions = new RenderOptions(
             options.Deterministic,

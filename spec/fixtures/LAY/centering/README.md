@@ -83,6 +83,7 @@ Until §8 landed, neither the background nor the body clip moved with the block,
 were byte-identical here and the offset lived only in the targeted assertions above. They are four
 different pages now — the content is what §6.5 translates — so the golden carries the offset itself,
 and assertion 5 reads it out of the IR. Layer 3 (§12's cell fills) is implemented as well, and this
-workbook declares no filled cell, so it contributes nothing here. Layers 4 and 7 are still empty
-because FS-04's CF child and §12's drawing child have yet to land, and each will regenerate this
-golden when it does.
+workbook declares no filled cell, so it contributes nothing here. Layer 4 is still empty because
+FS-04's CF child has yet to land, and it will regenerate this golden when it does. Layer 7 is wired
+(§14's fourth bullet) and is empty here for a different reason: no painter is composed at this
+milestone, and this workbook anchors no frame.

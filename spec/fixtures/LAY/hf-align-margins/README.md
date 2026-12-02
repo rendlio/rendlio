@@ -104,7 +104,9 @@ per-cell clip — and **layer 8** outside that frame, six `text` ops per page, t
 and three footer sections, in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Layers 2 (§7's
 gridlines) and 5 (§9's borders) are implemented; this workbook declares neither printed gridlines
 nor a border, so they contribute nothing here. Layer 3 (§12's cell fills) is implemented as well,
-and this workbook declares no filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's
-CF geometry and drawings — are still their own children's and slot in between the `clipRect` and the
-`restore` without moving anything after them. Unlike the §6 fixtures this golden already pins
-glyphs, positions and sizes: layer 8's on both pages, and layer 6's for the four valued cells.
+and this workbook declares no filled cell, so it contributes nothing here. Layer 4 — FS-04's CF
+geometry — is still its own child's and slots in between the `clipRect` and the `restore` without
+moving anything after them. Layer 7 — §14's drawing frames — is wired and sits in that same span,
+drawing nothing here: no painter is composed at this milestone, and this workbook anchors no frame.
+Unlike the §6 fixtures this golden already pins glyphs, positions and sizes: layer 8's on both
+pages, and layer 6's for the four valued cells.

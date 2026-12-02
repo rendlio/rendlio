@@ -197,10 +197,11 @@ what this fixture exists to pin. Layers 2 (§7's gridlines) and 6 (§8's cell co
 implemented; this workbook sets no `printOptions/@gridLines` and gives no cell a value — every `<c>`
 here carries a style and nothing else — so neither contributes an op, and the golden holds 153
 `line` ops and no `text` op. Layer 3 (§12's cell fills) is implemented as well, and no cell here
-resolves to a fill that paints, so it contributes nothing either. Layers 4 and 7 — FS-04's CF
-geometry and drawings — are still their own children's and slot in around it, so the golden is
-regenerated when they land; the border ops themselves are stable, because the coalescing and the
-emission order are the assertion target rather than a by-product.
+resolves to a fill that paints, so it contributes nothing either. Layer 4 — FS-04's CF geometry — is
+still its own child's and slots in around it, so the golden is regenerated when it lands; layer 7 —
+§14's drawing frames — is wired and draws nothing here, because no painter is composed at this
+milestone and this workbook anchors no frame; the border ops themselves are stable, because the
+coalescing and the emission order are the assertion target rather than a by-product.
 
 **No warning of any kind** — §9 defines no `W3xxx` row — and exit **1** all the same. The report
 carries `F-LAY-borders` twice: one `rendered` occurrence located at the sheet, and **22**

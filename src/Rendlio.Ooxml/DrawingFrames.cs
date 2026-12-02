@@ -258,8 +258,34 @@ public static class DrawingFrames
     /// states no cell at all and contributes none — a zero substituted for it would put the frame
     /// at <c>A1</c>, a position the file never gave it.
     /// </remarks>
-    private static ReportLocation Locate(Sheet sheet, DrawingFrame frame)
+    /// <summary>
+    /// FS-09 §2's location for one anchored frame: the sheet name, the anchor's top-left cell in
+    /// A1 where the anchor states one, and <c>xdr:cNvPr/@name</c>.
+    /// </summary>
+    /// <param name="sheet">The sheet the frame is anchored on.</param>
+    /// <param name="frame">The frame.</param>
+    /// <returns>The location; never <see langword="null"/>, because the sheet name is always there.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The <c>ref</c> is the anchor's corner and never the resolved rectangle</b> (FS-03 §14):
+    /// the corner is exact and needs no grid metrics, and §4.2(e) is where the rectangle is spent.
+    /// An <c>xdr:absoluteAnchor</c> — and a cell anchor whose corner the file omitted — states no
+    /// cell and contributes none rather than being given <c>A1</c>, a position the file never gave
+    /// it.
+    /// </para>
+    /// <para>
+    /// <b>Public because layer 7 composes it too.</b> <c>Rendlio.Layout.DrawingLayer</c> hands a
+    /// painter the location its occurrences are written at, and it has to be the same one this
+    /// pass's entries carry — a chart the report flags and a chart a painter approximates naming
+    /// two different places would be one frame with two identities in one report.
+    /// </para>
+    /// </remarks>
+    public static ReportLocation Locate(Sheet sheet, DrawingFrame frame)
     {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(frame);
+
         string? reference = frame.Anchor.From is { } from && new CellRef(from.Row1, from.Col1).IsAddressable
             ? new CellRef(from.Row1, from.Col1).ToA1()
             : null;

@@ -78,6 +78,19 @@ namespace Rendlio.Layout;
 /// style read's report and this stage's render have to agree about what a machine-composed id
 /// resolved to: the report names a code, and the cell has to print that code.</para>
 /// </param>
+/// <param name="ChartPainter">
+/// <para>FS-03 §12's layer 7 for a chart frame (FS-05 §1), or <see langword="null"/> when the host
+/// composed none — which is the default and renders exactly as this stage did before the seam
+/// existed: no chart is painted and §12's detection sentence for charts stands.</para>
+/// <para>It travels here rather than on the model for the reason every other member of this record
+/// does: FS-00 §4 puts <c>Rendlio.Charts</c> <em>above</em> this module, so this module cannot name
+/// it and the host that can is the one that composes it — the same arrangement
+/// <paramref name="Fonts"/> and <paramref name="Shaper"/> arrive under, including their report:
+/// a painter writes its occurrences into the run's own <c>ReportBuilder</c>, which it was built
+/// over.</para>
+/// <para>Optional and last, like <paramref name="Regional"/>, because a run that composes no
+/// painter is the milestone's ordinary state rather than a degraded one.</para>
+/// </param>
 public sealed record LayoutInputs(
     StyleTable Styles,
     ResolvedFont NormalFace,
@@ -88,7 +101,8 @@ public sealed record LayoutInputs(
     DateOnly CfReferenceDate,
     string EngineVersion,
     string SourceSha256,
-    RegionalComposition? Regional = null);
+    RegionalComposition? Regional = null,
+    IChartFramePainter? ChartPainter = null);
 
 /// <summary>
 /// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in
@@ -105,9 +119,11 @@ public sealed record LayoutInputs(
 /// (<see cref="BorderLayer"/>, §9.3) and over them layer 6
 /// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major over the page slice), then the header
 /// and footer text runs (layer 8), outside that clip, and FS-15 §9's watermark (layer 9) after them
-/// on an unlicensed run. Layers 4 and 7 are still empty: FS-04's CF geometry and drawings are their
-/// own children's, and they slot in beside these four in the same list — each is a positioned
-/// parameter of <see cref="PageAssembly.Page"/> rather than an omission, so an empty one is a page
+/// on an unlicensed run. Layer 7 (<see cref="DrawingLayer"/>, §14's fourth bullet) is wired and
+/// draws what a composed painter gives it — nothing on a run that composes none, which is every run
+/// at this milestone. Layer 4 is still empty: FS-04's CF geometry is its own child's, and it slots
+/// in beside these five in the same list — each is a positioned parameter of
+/// <see cref="PageAssembly.Page"/> rather than an omission, so an empty one is a page
 /// with nothing of that layer to draw. So the page <em>count</em>, <em>size</em> and
 /// <em>order</em> a full-IR golden already pinned are joined by every printed gridline, every cell
 /// fill and every shared edge of every page, by the glyphs, their font ids and their baselines, by
@@ -253,6 +269,20 @@ public sealed class LayoutEngine : ILayoutEngine
         for (int index = 0; index < paginated.Count; index++)
         {
             SheetPages sheet = paginated[index];
+
+            // §14's fourth bullet, planned BEFORE the guard below and not after it: a frame's
+            // painter decides what it draws from the frame and its rectangle alone, so the
+            // occurrences that decision owes are owed by a sheet that paginates to nothing exactly
+            // as by one that fills ten pages (FS-00 §3 R2). That is the same split
+            // SparklineLayer.Plan makes one pass up; what it cannot share is the position, because
+            // the rectangle is at the heights the paginated grid carries (FS-03 OPEN-51) and those
+            // do not exist until the sheet has been paginated.
+            var drawings = DrawingLayer.Plan(
+                sheet,
+                _inputs.NormalFace,
+                _inputs.NormalSizePt,
+                _inputs.ChartPainter);
+
             if (sheet.Setup is not ResolvedPageSetup setup || sheet.PageCount == 0)
             {
                 // Setup is non-null wherever a page exists: a sheet §4.3 never lays out has no
@@ -317,7 +347,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         conditionalFormatting: [],
                         strokes,
                         content.Paint(sheet, placement, merges, frame),
-                        drawings: [],
+                        drawings?.Page(placement, titleWidthPt, titleHeightPt, setup) ?? [],
                         composer.Compose(state, pageInSheet, page),
                         options.Watermark));
                 }
@@ -558,11 +588,10 @@ public sealed class LayoutEngine : ILayoutEngine
 /// <para>
 /// <b>Every body layer is a parameter, and the order is this method's alone.</b> Six lists arrive in
 /// §12's order and are concatenated in it; nothing decides an order downstream and no layer can
-/// append to another's. Two of the six are empty today — layer 4's FS-04 geometry and layer 7's
-/// drawings are their own children's — and an empty list is a page with nothing of that layer to
-/// draw rather than a layer that has not been implemented, which is why they are positioned
-/// parameters rather than absent ones: the child that lands one fills its slot and moves no other
-/// call site.
+/// append to another's. One of the six is empty today — layer 4's FS-04 geometry is its own
+/// child's — and an empty list is a page with nothing of that layer to draw rather than a layer
+/// that has not been implemented, which is why it is a positioned parameter rather than an absent
+/// one: the child that lands it fills its slot and moves no other call site.
 /// </para>
 /// <para>
 /// The ops are passed in rather than produced here: §7 and §9.3 need the sheet, the style table and
@@ -618,8 +647,10 @@ internal static class PageAssembly
     /// with nothing to draw and not a page whose layer 6 has not been implemented.
     /// </param>
     /// <param name="drawings">
-    /// §12's layer 7 for this page — images then charts, in sheet drawing order (FS-05, M1S). Empty
-    /// today, and positioned for the same reason <paramref name="conditionalFormatting"/> is.
+    /// §12's layer 7 for this page — every frame of a drawing part in document order, each wrapped
+    /// in its own <c>save</c>/<c>clipRect</c>/<c>restore</c> (<see cref="DrawingLayer"/>, §14's
+    /// fourth bullet). Empty for a page that holds no part of any frame, and empty on every run
+    /// that composes no painter (<see cref="LayoutInputs.ChartPainter"/>).
     /// </param>
     /// <param name="headerFooter">§11's ops for this page, in paint order; empty when the page has neither.</param>
     /// <param name="watermark">

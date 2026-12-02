@@ -108,6 +108,7 @@ public sealed class LayoutEngineTests
         // non-empty — so it cannot see the order of the rest. This asks PageAssembly directly,
         // which is where §12's order is decided, with EVERY body list non-empty and each op
         // distinguishable by reference — including layers 4 and 7, which no workbook can yet fill
+        // (FS-04's geometry has no child, and layer 7 draws only through a painter no run composes)
         // and which a golden therefore cannot pin at all. Layer 8 is here for the half a count
         // cannot see: §12 puts the header and footer OUTSIDE the body clip, so what is asserted is
         // that layer 6 precedes the `restore` and layer 8 follows it — swap those two and every op
@@ -215,7 +216,7 @@ public sealed class LayoutEngineTests
             layers.IndexOf("4. CF fills / data bars / color scales", StringComparison.Ordinal),
             layers.IndexOf("5. Borders", StringComparison.Ordinal),
             layers.IndexOf("6. Cell content", StringComparison.Ordinal),
-            layers.IndexOf("7. Images then charts", StringComparison.Ordinal),
+            layers.IndexOf("7. Drawings (§14)", StringComparison.Ordinal),
             layers.IndexOf("8. Header & footer text runs", StringComparison.Ordinal),
             layers.IndexOf("9. Watermark (FS-15), if unlicensed", StringComparison.Ordinal),
         ];

@@ -166,8 +166,10 @@ FS-03 §12's layer 1 — the white page background — then the `save`/`clipRect
 `restore` frame, holding layer 2 (§7's gridlines), layer 3 (§12's cell fills), layer 5 (§9's
 borders) and layer 6 (§8's cell content), and nothing else. The cells' `x` contents are drawn: 89
 `text` ops for the workbook's 96 content cells, sixteen on every page but the `Hidden` sheet's,
-whose hidden row and hidden column account for the other seven. Layers 4 and 7 — FS-04's CF geometry
-and drawings — are still their own children's, and each will regenerate this golden when it lands.
+whose hidden row and hidden column account for the other seven. Layer 4 — FS-04's CF geometry — is
+still its own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing
+frames — is wired, and draws nothing here: no painter is composed at this milestone, and this
+workbook anchors no frame.
 
 **Layer 3 is one op here, and where it is not is the point.** Since RE-657 the `Fills` sheet's amber
 appears: a single `fillRect` at `(98.4, 69)` sized `48 × 15`, `#fff2ccff` — `C3`'s own cell rect, the

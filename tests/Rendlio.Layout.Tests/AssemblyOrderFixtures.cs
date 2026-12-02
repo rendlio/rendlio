@@ -22,8 +22,9 @@ namespace Rendlio.Layout.Tests;
 /// rather than to probe any one of them: printed gridlines (layer 2), three kinds of effective fill
 /// including a merged union (layer 3), a four-sided border on that union's anchor (layer 5), plain
 /// text — fitting and overflowing — and an angled run (layer 6), and an odd header and footer
-/// (layer 8). Layers 4 and 7 have no workbook spelling at all: FS-04's geometry and FS-05's drawings
-/// are their own children's, and <c>LayoutEngineTests</c> is where their <em>slots</em> are pinned.
+/// (layer 8). Layers 4 and 7 have no workbook spelling at all — FS-04's geometry is still its own
+/// child's, and layer 7 draws only through a painter no run composes at this milestone — so
+/// <c>LayoutEngineTests</c> is where their <em>slots</em> are pinned.
 /// </para>
 /// <para>
 /// <b>Three fills, because layer 3's resolution is FS-01 §6.2's ladder and not the cell's <c>@s</c>
