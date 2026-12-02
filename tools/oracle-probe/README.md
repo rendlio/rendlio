@@ -27,10 +27,14 @@ states its question and its read-out.
 FS-02 **OPEN-1, 2, 3, 5, 6, 7, 8, 9** went the same way: dispatched on 2026-11-06 behind a
 dependency edge whose premise was that a pinned rig existed by then, and refused for the same
 reason, with no driver written because a read-out path that has never been executed cannot be
-claimed to work. **Both refusals are dated records, not live blockers:** FS-13 §2.1's rig was
-commissioned on 2026-11-27 (RE-1143), `spec/harness-config.yaml` pins `16.0.20326.20132-CC`,
-and each record carries a banner above its §1 saying so. The rows are still unrun — for want
-of a run now, not of a rig. Record:
+claimed to work. **Both refusals are dated records rather than live blockers in the shape they were
+written:** FS-13 §2.1's rig was commissioned on 2026-11-27 (RE-1143),
+`spec/harness-config.yaml` pins `16.0.20326.20132-CC`, and each record carries a banner above its §1
+saying so. The rows are still unrun. **But as of 2026-12-02 that is once again for want of a
+rig, and not only of a run:** this machine reports Excel `16.0.20326.20144` against that pin, so
+`oracle-runner export` refuses every queue with **HRN003** and nothing queued at the rig can be read
+until the build is put back or the pin is moved under FS-13 §2.4. Measured on RE-922, and written up
+in §8 of the FS-02 §18 record linked below — read that section before queuing anything here. Record:
 [`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`](../../docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md).
 Their **inputs** exist since 2026-11-12 (RE-925): OPEN-7's is the committed fixture
 `spec/fixtures/NUM/ampm-case/`, and the other seven are probe-tier workbooks under the git-ignored
@@ -40,7 +44,11 @@ that record's §4.4 says which input serves which row.
 FS-02 **§18**'s fifty-row battery pass was dispatched the same day behind the same edge and refused
 for the same reason; its record adds a second blocker that commissioning does not lift — the export
 runner writes a provenance sidecar only for a corpus entry, and §18's rows live in fixture
-workbooks. Record:
+workbooks. That second blocker was **decided on 2026-11-28** and the ruling is §4.1 of the record:
+the provenance form is a probe record here, the export mechanics stage the fixtures as a throwaway
+corpus-shaped tree outside the repository, and no corpus id is minted. It was **dispatched a second
+time on 2026-12-02 (RE-922)** and refused again, this time by HRN003 — §8 of the record is that
+attempt, and §8.4 is the three things it settled without a rig. Record:
 [`docs/internal/oracle-probes/FS-02-S18-battery.md`](../../docs/internal/oracle-probes/FS-02-S18-battery.md).
 Those three are the records here that measure nothing, and their §2s are worth reading before
 anything is queued behind the rig again.
