@@ -159,7 +159,7 @@ normative; this is the shape of the code that satisfies it.
 | Viewport | `viewBox` + `width`/`height` + `preserveAspectRatio` → the outer CTM, and the viewport clip | small |
 | Paint | `#rgb`, `#rrggbb`, `rgb()`, the 147 named colours, `none`, `currentColor`; the opacity attributes folded into alpha | a table and some arithmetic |
 | Style | presentation attributes, the `style` attribute, and `<style>` with class / element / id selectors and comma lists, in SVG 1.1 §6.4 cascade order | small — §A reading 2 makes it a *correctness* feature rather than a *coverage* one |
-| Theme hook | `MsftOfcThm_<Slot>[_lumMod_n][_lumOff_n]_(Fill\|Stroke)[_v2]` → FS-01 §6.7.2 | a name parser over machinery that exists |
+| Theme hook | `MsftOfcThm_<Slot>(_<transform>_<n>)*_(Fill\|Stroke)(_v2)?` → FS-01 §6.7.2, resolving `lumMod`/`lumOff` and taking §2.1.1's fall-through for every other transform name | a name parser over machinery that exists |
 | Report | every not-carried construct → a `ReportBuilder` entry at the moment of decision (FS-09), `detail` naming the construct | per the construct table |
 
 **Zero dependencies, no network, no clock, no randomness** — RENDLIO001/002 apply as they do to
