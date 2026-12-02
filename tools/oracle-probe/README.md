@@ -64,6 +64,13 @@ Excel directly: Excel measures the Normal font at the *display's* dpi in whole d
 against Excel on all 126 cells at the rig's dpi and then reads it at 96 — the pattern to borrow when
 an oracle answer turns out to be host-dependent, and §3 of that record is the argument for why it is
 a measurement rather than an inference.
+FS-01 **§2.1.1 / OPEN-38 (a)** (what Excel's PDF exporter does with an SVG picture, sixteen
+constructs, measured 2026-11-28 — the SVG half of OPEN-38 struck, `image/webp` and undeclared parts
+still open) — record:
+[`docs/internal/oracle-probes/FS-01-svg-pictures.md`](../../docs/internal/oracle-probes/FS-01-svg-pictures.md).
+It is the first record here whose subject is not an `OPEN-n` at all: it measured a **premise** —
+"Excel's PDF export keeps SVG icons as vectors" — and the normative text it produced is a whole FS
+subsection plus `docs/adr/020-first-party-svg-subset-translator.md`.
 
 ## 1. Why PowerShell scripts and not a `rendlio.sln` project
 
@@ -95,6 +102,7 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | `fs06-open-2.ps1` | FS-06 OPEN-2 — what Excel stores as `sheetFormatPr/@defaultRowHeight` across Normal-style font sizes | `author`, `read`, `fonts`, `all` |
 | `fs03-open-1-mdw.ps1` | FS-03 OPEN-1 — Excel's Maximum Digit Width for the Normal font, over nine families at 8–14 pt in two slopes. `author` needs Excel; `calibrate` checks GDI against what `author` recorded, cell by cell; `measure` reads the qualified instrument at 96 dpi and prints the table as the `MdwCalibration.BuildRows` `Add(...)` lines it becomes, one per family, or names the cells that keep a family out of them; `read` re-derives the committed evidence with no Excel; `absent` settles what Excel does with a Normal family it cannot resolve, on save and on open. `-OutputDirectory` exists because Excel writes the saving directory into `xl/workbook.xml` — author anything destined for `spec/fixtures/` somewhere neutral | `author`, `calibrate`, `measure`, `read`, `absent`, `all` |
 | `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
+| `fs01-svg-pictures.ps1` | FS-01 §2.1.1 and OPEN-38 (a) — what Excel's own PDF exporter draws for sixteen SVG constructs, and what an SVG picture looks like in 35 Microsoft templates | `census`, `author`, `export`, `read`, `all` |
 | `corpus-batch-open.ps1` | not an open decision — the FS-13 §1.5 step-5 pre-flight: does Excel open the synthetic corpus batch's workbooks at all | (none; `-First`, `-Report`) |
 | `fs04-expression-fixtures.ps1` | not an open decision — the two FS-04 §5.11 expression fixtures (`spec/fixtures/CF/expression-gantt/`, `spec/fixtures/CF/defined-name-today/`). It **authors** them in desktop Excel and saves them straight into the tree: each carries a helper block stating the same formula texts as its CF rules, so the saved package holds Excel's own computed `TRUE`/`FALSE` per (rule, cell) pair and the fixture's expectation is Excel's rather than ours. `verify` re-derives both READMEs' tables from the committed bytes and cross-checks every helper against the rule formula it stands for, re-anchored by FS-04 §5.1's Δ — needs no Excel, so the check runs anywhere. It settles no `OPEN-n`: Excel's *rendering* of those highlights is queued to the RE-1143 rig, and FS-04 Open 42's two readings are why the two-area rule is in the Gantt at all | `author`, `read`, `verify` |
 | `fs02-probe-inputs.ps1` | not an open decision — the seven FS-02 probe-tier inputs (OPEN-1, 2, 3, 5, 6, 8, 9): regenerate them into `corpus/probe/FS-02/` through the test project's opt-in switch and ask Excel whether it loads them, one fresh instance per file. The one driver here whose *inputs* land outside `oracle-output/`: they go to `corpus/probe/`, the git-ignored probe tier FS-13 §1.2 declares for an input that must assert nothing, and the record's SHA-256 table is what identifies the bytes measured. `bisect` re-derives §13.1 of the load record instead: twenty one-cell workbooks that attribute `text-sections`' refusal to a shape, the first nine read out of that input's own bytes | `write`, `open`, `all`, `bisect` |
@@ -136,6 +144,24 @@ question backwards. Where a reading exists on only one path, the record says so.
 Its `verdicts` verb also covers the three inputs whose decisions are **queued to the FS-13 rig**
 (OPEN-3, OPEN-11, OPEN-13): "Excel loads these bytes" is a file-level fact the verdict ledger needs,
 and it is not an answer to an open decision. `display` and `export` skip them on purpose.
+
+`fs01-svg-pictures.ps1` is the second exception to "read the committed fixture bytes", and for a
+different reason from `fs06-open-2.ps1`'s: what it measures is what Excel's **writer** produces from
+an SVG and what its **exporter** then draws, so an input Excel did not insert would answer a
+question nobody asked. `author` therefore inserts each construct through `Shapes.AddPicture` over an
+`.svg` file, which is what makes the saved package carry Excel's own `asvg:svgBlip` + PNG-fallback
+pairing — and the driver's `census` verb then measures that same pairing in 35 Microsoft-authored
+templates, so the constructed file shape and the real one are shown to be one shape. Nothing is
+committed; the double entry instead is
+`Rendlio.Ooxml.Tests.Fs01SvgProbeEvidenceTests`, which recomputes every cell's SHA-256 from the
+driver's own here-strings and holds it against the record's §4 table.
+
+Its `Workbooks.Open` call is the **thirteen**-argument positional one, stopping at `AddToMru`, which
+is the call `fs04-sparklines.ps1` makes. That is not the defect the `Type.InvokeMember` rule below
+guards against: the hazard there is a *fourteen*-argument call, whose fourteenth value lands in
+`Local` while `CorruptLoad` is never reached. Stopping one earlier passes neither, so both take
+their defaults, which is what FS-13 §2.2 intends for them. A driver that needs to set either still
+has to go through `InvokeMember`.
 
 `fs06-open-2.ps1` is the exception to "read the committed fixture bytes": the thing being measured
 *is* a workbook Excel authored, so `author` writes the eight and `read` re-derives the whole

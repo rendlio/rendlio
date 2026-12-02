@@ -272,6 +272,8 @@ about half of all sample values by one count. The decoder truncates; the row bel
 question. Sample depths *below* eight are not part of it — §13.12's formula is exact at 1, 2 and 4
 bits, so there is nothing to choose.
 
+**An SVG picture never reaches this table, and that is the point of FS-01 §2.1.1.** `image/svg+xml` is not a codec row here and never will be: FS-01 **§2.1.1** translates the `asvg:svgBlip` part to `fillPath`/`strokePath`/`clipRect` ops before the IR is built, so what this front receives for an SVG icon is ordinary §4 path geometry. The one case in which an SVG does produce an `image` op is §2.1.1's fallback — the package's own PNG blip, drawn in place of a picture carrying a construct the IR cannot express — and that arrives as a PNG and takes the PNG rows above unchanged.
+
 ## 7. PDF/A-2b conformance checklist
 
 Profile selected by FS-10 §2's `--format`: `pdf` (the default) → `PdfProfile.Pdf17`, `pdfa` → `PdfProfile.PdfA2b`; `png` selects the §10 rasteriser instead and reaches no `PdfProfile` at all. FS-10 §2's option table is the canonical surface and **this front names no flag of its own**. `--pdf-profile pdf-1.7|pdf-a-2b`, which an earlier draft of this line named, has never existed on any FS-10 surface and is retired here rather than reconciled — a third spelling of a flag is not a thing to invent. The `PdfProfile` enum of §1 is what reaches the emitter.

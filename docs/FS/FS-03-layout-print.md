@@ -671,6 +671,8 @@ different document.
 
 This module owns the anchor → page-rectangle math consumed by images (FS-01 §2.1) and charts (FS-05 §1). All results are in points, top-left origin; EMU conversion is `pt = emu / 12700.0` (FS-00 §6).
 
+**One picture kind draws something other than its bytes into that rectangle: an SVG.** FS-01 **§2.1.1** is the normative subsection — an `asvg:svgBlip` picture is translated to IR paths and rendered as vector, with its `viewBox` mapped onto the rectangle this section computes under `preserveAspectRatio`. Nothing about the anchor maths changes for it; the pointer is here because a reader arriving at "what is drawn in a drawing frame" would otherwise find only the codec rules of §2.1, which have nothing to say about a vector part.
+
 - `xdr:oneCellAnchor`: top-left corner = `(colX(from.col) + from.colOff/12700, rowY(from.row) + from.rowOff/12700)` where `colX`/`rowY` are the cumulative grid-metric offsets of this module (§2/§3, hidden rows/cols contribute 0); size = `xdr:ext` `@cx/@cy` / 12700.
 - `xdr:twoCellAnchor`: both corners resolved as above from `xdr:from`/`xdr:to`; the rect is their bounding box (its size therefore tracks row/column sizing, including auto-grown rows).
 - `xdr:absoluteAnchor`: `xdr:pos` and `xdr:ext` taken directly (EMU/12700), relative to the sheet origin.

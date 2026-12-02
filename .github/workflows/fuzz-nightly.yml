@@ -73,7 +73,7 @@ jobs:
         # has to be spelled exactly as the harness registry and spec/fuzz-seeds/<name>/ spell it.
         # All ten are live today. The `live` step below still asks the harness before spending
         # a slot, because that is what makes it safe to name a row here before it exists.
-        target: [OoxmlPackage, WorkbookXml, SheetXml, StylesXml, SharedStrings, CalcChainXml, DrawingXml, NumberFormatParser, PngDecode, ImageHeader]
+        target: [OoxmlPackage, WorkbookXml, SheetXml, StylesXml, SharedStrings, CalcChainXml, DrawingXml, NumberFormatParser, PngDecode, ImageHeader, SvgTranslate]
     env:
       BUDGET_MINUTES: ${{ github.event.inputs.minutes_per_target || '120' }}
     steps:

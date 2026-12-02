@@ -161,6 +161,25 @@ public static class ParseWarnings
     /// </summary>
     public const string MediaNotRendered = "W4103";
 
+    /// <summary>
+    /// An SVG picture that nothing drew (§2.1.1) — the M1 detection arm before the translator
+    /// lands, and afterwards a picture whose SVG carries a construct the IR cannot express and
+    /// which has no PNG fallback blip to put in its place.
+    /// </summary>
+    /// <remarks>
+    /// Distinct from <see cref="MediaNotRendered"/> rather than a case of it: W4103's sentence is
+    /// about a <em>codec</em> the model does not normalise, and FS-01 §2.1.1 measured that SVG is
+    /// not a codec question at all — Excel's own exporter keeps it as path operators.
+    /// </remarks>
+    public const string SvgNotRendered = "W4104";
+
+    /// <summary>
+    /// An SVG picture was drawn, and one construct in it was not carried as written (§2.1.1).
+    /// Info, like <c>W2003</c> and <c>W2004</c>: the picture is on the page and a documented
+    /// deviation applies to part of it.
+    /// </summary>
+    public const string SvgConstructNotCarried = "W4105";
+
     /// <summary>FS-01 §1.1 detail for a container holding an <c>EncryptedPackage</c> stream.</summary>
     public const string EncryptedDetail =
         "password-protected workbook; Rendlio Sheets cannot open encrypted files — remove the password in Excel and retry";
@@ -250,5 +269,7 @@ public static class ParseWarnings
         new(ImageTranscoded, "Image '{0}' transcoded ({1} → png)."),
         new(MetafileNotRendered, "Vector metafile '{0}' ({1}) not rendered."),
         new(MediaNotRendered, "Image '{0}' ({1}) not rendered."),
+        new(SvgNotRendered, "SVG picture '{0}' not rendered."),
+        new(SvgConstructNotCarried, "SVG picture '{0}': construct '{1}' not carried; {2}."),
     ]);
 }

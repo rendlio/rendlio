@@ -149,7 +149,10 @@ public static class Features
     /// <summary>anchored picture (xdr:pic) in a worksheet drawing (FS-01, milestone M1S).</summary>
     public const string F_IMG_Picture = "F-IMG-picture";
 
-    /// <summary>Non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG at model stage (FS-01, milestone M1S).</summary>
+    /// <summary>SVG pictures translated to IR paths (vector) (FS-01, milestone M1S).</summary>
+    public const string F_IMG_Svg = "F-IMG-svg";
+
+    /// <summary>Non-pass-through image payloads: bmp/gif/tiff transcoded to PNG, others detected and reported (FS-01, milestone M1S).</summary>
     public const string F_IMG_Transcode = "F-IMG-transcode";
 
     /// <summary>sheet background image (detected, never printed) (FS-03, milestone M1).</summary>
@@ -760,6 +763,7 @@ public static class Features
         F_CHT_Title,
         F_IMG_Metafile,
         F_IMG_Picture,
+        F_IMG_Svg,
         F_IMG_Transcode,
         F_LAY_Background,
         F_LAY_Borders,
@@ -996,6 +1000,7 @@ public static class Features
         new(F_CHT_Title, "M1S"),
         new(F_IMG_Metafile, "OUT"),
         new(F_IMG_Picture, "M1S"),
+        new(F_IMG_Svg, "M1S"),
         new(F_IMG_Transcode, "M1S"),
         new(F_LAY_Background, "M1"),
         new(F_LAY_Borders, "M1"),
