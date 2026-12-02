@@ -22,6 +22,9 @@
         "resolved": "2.2.0",
         "contentHash": "biITWpwnMR7HUp43lAGU97DWq/4LfyXqqhuOK0Z4IuRP97KjQMOe/GKq3wE1KY21gNrc7OPO9HbAtQUvMKTImA=="
       },
+      "rendlio.ir": {
+        "type": "Project"
+      },
       "rendlio.model": {
         "type": "Project"
       },

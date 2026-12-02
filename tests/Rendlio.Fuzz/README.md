@@ -175,10 +175,17 @@ is then blind and degenerates into random mutation.
 `AFL_SKIP_BIN_CHECK=1` is required because the binary AFL launches is `dotnet`, not an
 AFL-instrumented native executable.
 
-### Explicit non-target
+### Explicit non-target — and the image paths that are not it
 
-Image codecs are Skia's and are **not** fuzzed here (FS-12 §14.3) — they are covered by CVE
-monitoring (§15.4). Do not add a target that decodes an image.
+**Skia's** image codecs are not fuzzed here (FS-12 §14.3) — they are covered by CVE monitoring
+(§15.4) plus §11.2's pre-decode caps. The clause is about whose code it is. Two image paths are
+this repository's own and both have targets: `PngDecode` drives `Rendlio.Ir.PngDecoder`, FS-07 §6's
+first-party PNG 1.2 decode, and `ImageHeader` drives `Rendlio.Ir.ImageHeader`, the header read
+FS-12 §11.2's bounds check calls before anything is decoded.
+
+So: do not add a target that reaches a **SkiaSharp** decode — in practice that means JPEG pixels,
+which are Skia's in the PNG back-end and nowhere else. `PngDecode` reaches no Skia code at all;
+`Rendlio.Ir` has no SkiaSharp reference and, under FS-07 §1, may not gain one.
 
 ## When a crash is found
 

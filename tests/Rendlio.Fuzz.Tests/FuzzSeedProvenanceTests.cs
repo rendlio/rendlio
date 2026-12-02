@@ -34,6 +34,12 @@ public class FuzzSeedProvenanceTests
     private const string NumFixtureArea = "spec/fixtures/NUM";
 
     /// <summary>
+    /// The one encoded image <c>spec/fixtures/**</c> holds, and it is not a file: FS-08's
+    /// zorder-standard golden carries a 69-byte PNG base64-encoded in its image table.
+    /// </summary>
+    private const string ImageFixture = "spec/fixtures/IR/zorder-standard/expected.ir.json";
+
+    /// <summary>
     /// The per-fixture expectation file every NUM fixture carries — <c>ExpectedStrings.FileName</c>
     /// in <c>tests/Rendlio.NumberFormats.Tests</c>, spelled again here because that is a different
     /// test assembly.
@@ -167,6 +173,40 @@ public class FuzzSeedProvenanceTests
         "SharedStrings/minimal-sharedStrings.xml",
         "CalcChainXml/minimal-calcChain.xml",
         "DrawingXml/minimal-drawing1.xml",
+    ];
+
+    /// <summary>
+    /// The image seeds lifted out of <see cref="ImageFixture"/>'s image table — the only encoded
+    /// image <c>spec/fixtures/**</c> holds, and therefore the only one FS-12 §14.2's rule can
+    /// supply. Both image targets carry it: it is the one seed in either corpus that a real
+    /// encoder wrote, which is worth a slot in each.
+    /// </summary>
+    private static readonly string[] DerivedImages =
+    [
+        "PngDecode/zorder-1x1-truecolour.png",
+        "ImageHeader/zorder-1x1-truecolour.png",
+    ];
+
+    /// <summary>
+    /// The image seeds the README declares generated from the format specifications, because no
+    /// fixture in the tree carries their shape.
+    /// </summary>
+    /// <remarks>
+    /// The same debt as <see cref="HandAuthored"/>, one tree over: a workbook holding a 16-bit
+    /// interlaced PNG, a 4-bit palette or a CMYK JPEG would replace one of these with an extracted
+    /// file, and none exists — there is no <c>.png</c> and no <c>.jpg</c> anywhere under
+    /// <c>spec/fixtures/</c>. Counted, so a ninth cannot arrive quietly.
+    /// </remarks>
+    private static readonly string[] GeneratedImages =
+    [
+        "PngDecode/indexed-4bit-trns.png",
+        "PngDecode/interlaced-grey16-paeth.png",
+        "PngDecode/rgba8-average.png",
+        "PngDecode/grey1-colourkey.png",
+        "ImageHeader/header-only-rgba16-interlaced.png",
+        "ImageHeader/baseline-jfif-ycbcr.jpg",
+        "ImageHeader/progressive-exif-orientation.jpg",
+        "ImageHeader/cmyk-adobe-app14.jpg",
     ];
 
     /// <summary>
@@ -669,6 +709,8 @@ public class FuzzSeedProvenanceTests
         [
             .. Derived.Select(origin => origin.Seed),
             .. HandAuthored,
+            .. DerivedImages,
+            .. GeneratedImages,
             .. FormatCodes.Select(origin => origin.Path),
         ];
 
@@ -808,6 +850,54 @@ public class FuzzSeedProvenanceTests
     }
 
     [Fact]
+    public void The_image_seeds_lifted_from_a_fixture_are_byte_identical_to_it()
+    {
+        // Derived like the part seeds above and checked the same way, against a base64 field of a
+        // JSON golden rather than against a file or an OPC part — which is the only form an
+        // encoded image takes anywhere in spec/fixtures/**. If FS-08's golden is ever regenerated
+        // these stop matching, and that is the moment someone decides whether the corpus follows.
+        byte[] source = ImageFixtureBytes();
+
+        foreach (string seed in DerivedImages)
+        {
+            File.ReadAllBytes(SeedPath(seed)).ShouldBe(
+                source,
+                $"'{RepoTree.SeedsDirectory}/{seed}' no longer matches the image inside {ImageFixture}. "
+                    + "Re-derive it with the command in the seeds README, or — if the divergence is "
+                    + "deliberate — record it there and move the row into GeneratedImages here.");
+        }
+    }
+
+    [Fact]
+    public void The_generated_image_seeds_are_still_the_only_image_seeds_without_a_fixture()
+    {
+        // The same countable debt HandAuthored carries, and for the same reason: nothing forces a
+        // fixture carrying these shapes to land, but a ninth generated seed should be a diff a
+        // reviewer sees. The premise is checkable, so it is checked rather than left in prose —
+        // spec/fixtures/** holds no encoded image as a FILE at all, which is why every non-derived
+        // seed in these two corpora had to be written from the format specification.
+        GeneratedImages.Length.ShouldBe(8);
+        foreach (string seed in GeneratedImages)
+        {
+            File.Exists(SeedPath(seed)).ShouldBeTrue();
+        }
+
+        string[] encoded =
+        [
+            .. Directory
+                .EnumerateFiles(RepoTree.Absolute("spec/fixtures"), "*.*", SearchOption.AllDirectories)
+                .Where(path => Path.GetExtension(path) is ".png" or ".jpg" or ".jpeg")
+                .Select(path => Path.GetFileName(path))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        encoded.ShouldBeEmpty(
+            "spec/fixtures/** now carries an encoded image as a file. FS-12 §14.2 prefers that to a "
+                + "generated seed — replace whichever row above it covers, and say so in the seeds "
+                + "README.");
+    }
+
+    [Fact]
     public void The_corpora_are_excluded_from_end_of_line_conversion()
     {
         // Without this a seed git decides is text has its line endings rewritten on checkout, so
@@ -824,6 +914,19 @@ public class FuzzSeedProvenanceTests
                     $"'{tree}/** -text' is missing from .gitattributes, so these bytes are no "
                         + "longer identical on every checkout.");
         }
+    }
+
+    /// <summary>The encoded PNG inside <see cref="ImageFixture"/>'s image table.</summary>
+    /// <returns>The bytes the golden carries, base64-decoded.</returns>
+    private static byte[] ImageFixtureBytes()
+    {
+        string fixture = RepoTree.Absolute(ImageFixture);
+
+        File.Exists(fixture).ShouldBeTrue($"'{ImageFixture}' is not in this checkout.");
+
+        using var golden = JsonDocument.Parse(File.ReadAllBytes(fixture));
+        JsonElement image = golden.RootElement.GetProperty("images").EnumerateArray().Single();
+        return Convert.FromBase64String(image.GetProperty("bytes").GetString()!);
     }
 
     /// <summary>Resolves a seed path and asserts it is there.</summary>

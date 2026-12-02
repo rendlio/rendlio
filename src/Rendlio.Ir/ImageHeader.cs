@@ -1,0 +1,732 @@
+using System.Buffers.Binary;
+
+namespace Rendlio.Ir;
+
+/// <summary>The encoded form <see cref="ImageHeader.TryRead"/> recognised.</summary>
+public enum ImageCodec
+{
+    /// <summary>
+    /// Neither of the two below. It is value zero so that a <c>default</c>
+    /// <see cref="ImageHeader"/> — the one a failed <see cref="ImageHeader.TryRead"/> writes —
+    /// claims nothing, rather than claiming to be a PNG. <see cref="ImageHeader.TryRead"/> never
+    /// returns <see langword="true"/> with this value.
+    /// </summary>
+    Unknown = 0,
+
+    /// <summary>PNG (ISO/IEC 15948, PNG 1.2). <see cref="IrImage.Codec"/> token <c>"png"</c>.</summary>
+    Png = 1,
+
+    /// <summary>JPEG (ITU-T T.81) in JFIF or Exif framing. <see cref="IrImage.Codec"/> token <c>"jpeg"</c>.</summary>
+    Jpeg = 2,
+}
+
+/// <summary>
+/// Which of ITU-T T.81's coding processes a JPEG's <c>SOFn</c> marker selects (Table B.1).
+/// </summary>
+/// <remarks>
+/// The arithmetic-coded frames collapse into one member rather than repeating the
+/// sequential/progressive/lossless split, because what a consumer of this header decides on is
+/// whether the entropy coder is Huffman or arithmetic — the second is out of baseline JPEG's
+/// decodable set for most decoders, this one included, and the frame's own shape stops mattering
+/// once it is. The differential Huffman frames (<c>SOF5</c>, <c>SOF6</c>, <c>SOF7</c>) are
+/// <see cref="Other"/> for the mirror-image reason: they are hierarchical-mode frames whose pixels
+/// no single frame carries, so naming them "progressive" or "lossless" would describe a decode
+/// nobody can perform from this frame alone.
+/// </remarks>
+public enum JpegProcess
+{
+    /// <summary>
+    /// No <c>SOFn</c> was read. Value zero so that a <c>default</c> <see cref="ImageHeader"/>, and
+    /// every PNG header, names no JPEG process. Not one of ITU-T T.81's own values.
+    /// </summary>
+    None = 0,
+
+    /// <summary>Baseline sequential, Huffman — <c>SOF0</c> (<c>FFC0</c>).</summary>
+    Baseline,
+
+    /// <summary>Extended sequential, Huffman — <c>SOF1</c> (<c>FFC1</c>).</summary>
+    Extended,
+
+    /// <summary>Progressive, Huffman — <c>SOF2</c> (<c>FFC2</c>).</summary>
+    Progressive,
+
+    /// <summary>Lossless sequential, Huffman — <c>SOF3</c> (<c>FFC3</c>).</summary>
+    Lossless,
+
+    /// <summary>
+    /// Any arithmetic-coded frame — <c>SOF9</c>, <c>SOF10</c>, <c>SOF11</c>, <c>SOF13</c>,
+    /// <c>SOF14</c>, <c>SOF15</c> (<c>FFC9</c>–<c>FFCB</c>, <c>FFCD</c>–<c>FFCF</c>).
+    /// </summary>
+    Arithmetic,
+
+    /// <summary>
+    /// A frame marker the four above do not name: the differential Huffman frames <c>SOF5</c>,
+    /// <c>SOF6</c> and <c>SOF7</c>, and a stream whose second <c>SOFn</c> disagrees with its first
+    /// (see <see cref="ImageHeader.TryRead"/>).
+    /// </summary>
+    Other,
+}
+
+/// <summary>
+/// What a PNG's <c>IHDR</c> or a JPEG's <c>SOFn</c> says about an image, read out of the encoded
+/// bytes without decoding a single pixel.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why this exists, and what asks for it.</b> FS-12 §11.2 guards a hostile file by comparing
+/// <c>width × height</c> against <c>RENDLIO_MAX_IMAGE_PIXELS</c> <em>before</em> any decode, which
+/// only works if asking for the dimensions is cheaper and safer than decoding — and the clause's
+/// own parenthesis used to name SkiaSharp's <c>SKCodec</c> bounds query for the job. That reader
+/// cannot be the one: the guard runs in the parse stage, <c>Rendlio.Ooxml</c> carries no SkiaSharp
+/// reference and FS-00 §4 does not let it gain one, and FS-07 §1 keeps the PDF front writable
+/// against <c>Rendlio.Ir</c> alone. So the header read is first-party and sited here, below both
+/// back-ends — the argument FS-07 §4 made for <see cref="GlyphPlacement"/> and FS-07 §7 row 5 made
+/// again for <see cref="SfntGlyphOutlines"/>, applied a third time.
+/// </para>
+/// <para>
+/// <b>Header-only is a contract, not a description of the current implementation.</b> No
+/// <c>IDAT</c> is inflated and no entropy-coded data is touched. A PNG walk stops at the first
+/// <c>IDAT</c>, which is where the format's ordering rules (PNG 1.2 §5.6) put every chunk read
+/// here anyway; a JPEG walk stops at <c>SOS</c>, the first byte of entropy-coded data. The cost is
+/// therefore a few hundred bytes of the input regardless of how large the image claims to be,
+/// which is the property the guard is buying.
+/// </para>
+/// <para>
+/// <b>It never throws.</b> The input is attacker-controlled by construction — FS-12 §2's threat
+/// model puts image bytes inside the workbook — so every read is bounds-checked against the span
+/// and a malformed header is <see langword="false"/> with <c>header</c> left at
+/// <c>default</c>. There is no exception path to declare and none to test for.
+/// </para>
+/// <para>
+/// <b>What a <see langword="true"/> return does and does not promise.</b> It promises the codec
+/// was recognised and its dimensions, depth and component count were read from a well-formed
+/// header — nothing about whether the pixel data behind it decodes. The ancillary flags
+/// (<see cref="HasAlpha"/>'s <c>tRNS</c> half, <see cref="PngGamma"/>,
+/// <see cref="PngHasSrgbChunk"/>, <see cref="PngHasIccp"/>, <see cref="JpegAdobeApp14"/>,
+/// <see cref="JpegExifOrientation"/>) are what was readable before the walk stopped: a chunk or
+/// segment whose declared length runs past the end of the input ends the walk, and a header whose
+/// mandatory part was already read still returns <see langword="true"/>. That is deliberate —
+/// FS-12 §11.2's caller needs the dimensions of a truncated file more than it needs a verdict on
+/// its truncation, and the decoder that follows (<see cref="PngDecoder"/>) is the one that refuses.
+/// </para>
+/// </remarks>
+/// <param name="Codec">Which encoded form the bytes are.</param>
+/// <param name="Width">Pixel width; never zero and never above <see cref="int.MaxValue"/>.</param>
+/// <param name="Height">Pixel height; never zero and never above <see cref="int.MaxValue"/>.</param>
+/// <param name="BitDepth">
+/// Bits per sample: a PNG's <c>IHDR</c> bit depth (1, 2, 4, 8 or 16), or a JPEG's <c>SOFn</c>
+/// sample precision — the same number <see cref="JpegPrecision"/> carries, repeated here so a
+/// caller that does not care which codec it has still has one field to read.
+/// </param>
+/// <param name="Components">
+/// Samples per pixel: 1, 2, 3 or 4 for a PNG, by <see cref="PngColorType"/> (an indexed image has
+/// one, the palette index); a JPEG's <c>SOFn</c> component count <c>Nf</c>, so 3 for YCbCr and 4
+/// for CMYK or YCCK.
+/// </param>
+/// <param name="HasAlpha">
+/// Whether the image carries transparency: PNG colour type 4 or 6, or a <c>tRNS</c> chunk before
+/// the first <c>IDAT</c>. Always <see langword="false"/> for a JPEG, which has no alpha channel in
+/// any process ITU-T T.81 defines.
+/// </param>
+/// <param name="Interlaced">PNG Adam7 interlacing (<c>IHDR</c> interlace method 1).</param>
+/// <param name="PngColorType">
+/// The <c>IHDR</c> colour type — 0 greyscale, 2 truecolour, 3 indexed, 4 greyscale+alpha, 6
+/// truecolour+alpha. Zero and meaningless unless <see cref="Codec"/> is
+/// <see cref="ImageCodec.Png"/>.
+/// </param>
+/// <param name="JpegProcess">
+/// The coding process the <c>SOFn</c> marker selects, or <see cref="JpegProcess.None"/> for a PNG.
+/// </param>
+/// <param name="JpegPrecision">
+/// The <c>SOFn</c> sample precision in bits — 8 for baseline, 12 for the extended processes that
+/// admit it, 2–16 for lossless. Zero for a PNG.
+/// </param>
+/// <param name="JpegAdobeApp14">
+/// The transform flag of the <c>APP14</c> "Adobe" marker (0 = no transform, so CMYK or RGB by
+/// component count; 1 = YCbCr; 2 = YCCK), or <see langword="null"/> when the marker is absent. The
+/// distinction FS-07 §6 row 2 calls the "Adobe APP14 inversion ambiguity" is read from here.
+/// </param>
+/// <param name="JpegExifOrientation">
+/// Exif tag <c>0x0112</c> out of the <c>APP1</c> Exif segment's IFD0, or <see langword="null"/>
+/// when there is no Exif segment, no such tag, or the tag is not the single <c>SHORT</c> the Exif
+/// specification defines it as.
+/// </param>
+/// <param name="PngGamma">
+/// The <c>gAMA</c> chunk's raw value — gamma × 100000, PNG 1.2 §11.3.3.2 — or
+/// <see langword="null"/> when there is no such chunk. Raw rather than divided, because this type
+/// reports what the file says and converts nothing.
+/// </param>
+/// <param name="PngHasSrgbChunk">Whether an <c>sRGB</c> chunk precedes the first <c>IDAT</c>.</param>
+/// <param name="PngHasIccp">Whether an <c>iCCP</c> chunk precedes the first <c>IDAT</c>.</param>
+public readonly record struct ImageHeader(
+    ImageCodec Codec,
+    int Width,
+    int Height,
+    int BitDepth,
+    int Components,
+    bool HasAlpha,
+    bool Interlaced,
+    int PngColorType,
+    JpegProcess JpegProcess,
+    int JpegPrecision,
+    int? JpegAdobeApp14,
+    int? JpegExifOrientation,
+    uint? PngGamma,
+    bool PngHasSrgbChunk,
+    bool PngHasIccp)
+{
+    /// <summary>The eight bytes every PNG opens with (PNG 1.2 §12.11).</summary>
+    private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// <summary><c>Exif</c> followed by two NULs — the <c>APP1</c> payload's identifier.</summary>
+    private static ReadOnlySpan<byte> ExifIdentifier => [0x45, 0x78, 0x69, 0x66, 0x00, 0x00];
+
+    /// <summary><c>Adobe</c> — the <c>APP14</c> payload's identifier.</summary>
+    private static ReadOnlySpan<byte> AdobeIdentifier => [0x41, 0x64, 0x6F, 0x62, 0x65];
+
+    /// <summary>Length, type and CRC — what a PNG chunk costs beyond its payload.</summary>
+    private const int PngChunkOverhead = 12;
+
+    // The chunk types this walk looks for, as the big-endian words their four ASCII bytes make —
+    // the same shape SfntGlyphOutlines spells its table tags in, and for the same reason: a chunk
+    // type is compared against the bytes on the wire, never decoded into a string first.
+    private const uint IhdrTag = ((uint)'I' << 24) | ((uint)'H' << 16) | ((uint)'D' << 8) | 'R';
+    private const uint IdatTag = ((uint)'I' << 24) | ((uint)'D' << 16) | ((uint)'A' << 8) | 'T';
+    private const uint IendTag = ((uint)'I' << 24) | ((uint)'E' << 16) | ((uint)'N' << 8) | 'D';
+    private const uint TrnsTag = ((uint)'t' << 24) | ((uint)'R' << 16) | ((uint)'N' << 8) | 'S';
+    private const uint SrgbTag = ((uint)'s' << 24) | ((uint)'R' << 16) | ((uint)'G' << 8) | 'B';
+    private const uint IccpTag = ((uint)'i' << 24) | ((uint)'C' << 16) | ((uint)'C' << 8) | 'P';
+    private const uint GamaTag = ((uint)'g' << 24) | ((uint)'A' << 16) | ((uint)'M' << 8) | 'A';
+
+    /// <summary><c>IHDR</c>'s payload is exactly this long (PNG 1.2 §11.2.2).</summary>
+    private const int IhdrLength = 13;
+
+    /// <summary>
+    /// The most IFD entries an Exif <c>APP1</c> walk will look at. An <c>APP1</c> payload is at
+    /// most 65 533 bytes and a directory entry is 12, so 5 461 is already more than can be there;
+    /// the constant is the bound stated rather than derived, so the walk is finite on its own terms
+    /// and not only because the segment happens to be short.
+    /// </summary>
+    private const int MaxIfdEntries = 5461;
+
+    /// <summary>One Exif IFD entry: tag, type, count, value-or-offset.</summary>
+    private const int IfdEntryLength = 12;
+
+    /// <summary>The Exif orientation tag.</summary>
+    private const int ExifOrientationTag = 0x0112;
+
+    /// <summary>Exif type 3 — a 16-bit unsigned integer.</summary>
+    private const int ExifShortType = 3;
+
+    /// <summary>
+    /// Reads what the encoded bytes say about themselves, without decoding them.
+    /// </summary>
+    /// <param name="bytes">
+    /// The encoded image, or a prefix of it long enough to carry the header. Attacker-controlled:
+    /// nothing in this method assumes the bytes are well-formed, or that there are any.
+    /// </param>
+    /// <param name="header">
+    /// What the header said, when this returns <see langword="true"/>; <c>default</c> otherwise.
+    /// </param>
+    /// <returns>
+    /// Whether the bytes opened with a PNG signature or a JPEG <c>SOI</c> <em>and</em> carried a
+    /// well-formed <c>IHDR</c> or <c>SOFn</c> behind it. A recognised codec with a malformed or
+    /// absent header is <see langword="false"/>, as is anything else.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>A dimension of zero is refused rather than reported.</b> PNG 1.2 §11.2.2 gives
+    /// <c>IHDR</c>'s width and height a range of 1 to 2<sup>31</sup>−1, and ITU-T T.81's <c>SOFn</c>
+    /// admits <c>Y = 0</c> only for a frame whose true height arrives later in a <c>DNL</c> marker
+    /// — which is past the entropy-coded data this walk does not enter. Either way the number
+    /// FS-12 §11.2 multiplies is not there, and a guard that multiplied by zero would pass every
+    /// such file.
+    /// </para>
+    /// <para>
+    /// <b>A JPEG walk does not stop at the first <c>SOFn</c>; it stops at <c>SOS</c>.</b> The
+    /// values are the first frame header's, always — but a second <c>SOFn</c> in the same header
+    /// that disagrees with the first is a stream no reader can honour on the first one's terms, so
+    /// it is reported as <see cref="JpegProcess.Other"/> rather than silently resolved. Continuing
+    /// to <c>SOS</c> costs the marker segments between the two and decodes nothing; a hierarchical
+    /// stream's later frames sit past that first scan and are not looked for.
+    /// </para>
+    /// </remarks>
+    public static bool TryRead(ReadOnlySpan<byte> bytes, out ImageHeader header)
+    {
+        header = default;
+
+        if (bytes.Length >= PngSignature.Length && bytes[..PngSignature.Length].SequenceEqual(PngSignature))
+        {
+            return TryReadPng(bytes, out header);
+        }
+
+        // SOI. Two bytes is the whole recognition test: JFIF and Exif framing differ only in which
+        // APPn segment follows, and a JPEG with neither is still a JPEG.
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8)
+        {
+            return TryReadJpeg(bytes, out header);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Walks a PNG's chunks from the signature to the first <c>IDAT</c>.
+    /// </summary>
+    /// <param name="bytes">The encoded image; the signature is already matched.</param>
+    /// <param name="header">The header, when <c>IHDR</c> was well-formed.</param>
+    /// <returns>Whether <c>IHDR</c> was the first chunk and held values the format admits.</returns>
+    private static bool TryReadPng(ReadOnlySpan<byte> bytes, out ImageHeader header)
+    {
+        header = default;
+
+        int at = PngSignature.Length;
+        if (!TryReadChunkHeader(bytes, at, out int ihdrLength, out uint ihdrType) ||
+            ihdrType != IhdrTag ||
+            ihdrLength != IhdrLength)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> ihdr = bytes.Slice(at + 8, IhdrLength);
+        uint width = BinaryPrimitives.ReadUInt32BigEndian(ihdr);
+        uint height = BinaryPrimitives.ReadUInt32BigEndian(ihdr[4..]);
+        int bitDepth = ihdr[8];
+        int colorType = ihdr[9];
+        int compression = ihdr[10];
+        int filter = ihdr[11];
+        int interlace = ihdr[12];
+
+        if (width == 0 || width > int.MaxValue || height == 0 || height > int.MaxValue)
+        {
+            return false;
+        }
+
+        if (!IsPngColorTypeAndDepth(colorType, bitDepth) || compression != 0 || filter != 0 || interlace > 1)
+        {
+            return false;
+        }
+
+        bool hasTrns = false;
+        bool hasSrgb = false;
+        bool hasIccp = false;
+        uint? gamma = null;
+
+        at += PngChunkOverhead + IhdrLength;
+        while (TryReadChunkHeader(bytes, at, out int length, out uint type))
+        {
+            if (type == IdatTag || type == IendTag)
+            {
+                break;
+            }
+
+            ReadOnlySpan<byte> payload = bytes.Slice(at + 8, length);
+            if (type == TrnsTag)
+            {
+                hasTrns = true;
+            }
+            else if (type == SrgbTag)
+            {
+                hasSrgb = true;
+            }
+            else if (type == IccpTag)
+            {
+                hasIccp = true;
+            }
+            else if (type == GamaTag && payload.Length == 4)
+            {
+                gamma = BinaryPrimitives.ReadUInt32BigEndian(payload);
+            }
+
+            at += PngChunkOverhead + length;
+        }
+
+        header = new ImageHeader(
+            Codec: ImageCodec.Png,
+            Width: (int)width,
+            Height: (int)height,
+            BitDepth: bitDepth,
+            Components: PngComponents(colorType),
+            HasAlpha: colorType is 4 or 6 || hasTrns,
+            Interlaced: interlace == 1,
+            PngColorType: colorType,
+            JpegProcess: JpegProcess.None,
+            JpegPrecision: 0,
+            JpegAdobeApp14: null,
+            JpegExifOrientation: null,
+            PngGamma: gamma,
+            PngHasSrgbChunk: hasSrgb,
+            PngHasIccp: hasIccp);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the length and type of the chunk at <paramref name="at"/>, when one fits.
+    /// </summary>
+    /// <param name="bytes">The encoded image.</param>
+    /// <param name="at">Offset of the chunk's four length bytes.</param>
+    /// <param name="length">The payload length, when the whole chunk is inside the input.</param>
+    /// <param name="type">The four type bytes as one big-endian word.</param>
+    /// <returns>Whether a whole chunk — length, type, payload and CRC — is inside the input.</returns>
+    private static bool TryReadChunkHeader(ReadOnlySpan<byte> bytes, int at, out int length, out uint type)
+    {
+        length = 0;
+        type = 0;
+
+        if (at < 0 || at + 8 > bytes.Length)
+        {
+            return false;
+        }
+
+        uint declared = BinaryPrimitives.ReadUInt32BigEndian(bytes[at..]);
+
+        // PNG 1.2 §5.3 caps a chunk length at 2^31-1, which is also what keeps the arithmetic
+        // below in int without a widening: the cast is guarded by the comparison before it.
+        if (declared > int.MaxValue || at + PngChunkOverhead + (long)declared > bytes.Length)
+        {
+            return false;
+        }
+
+        length = (int)declared;
+        type = BinaryPrimitives.ReadUInt32BigEndian(bytes[(at + 4)..]);
+        return true;
+    }
+
+    /// <summary>Whether PNG 1.2 §11.2.2's table admits this colour type with this bit depth.</summary>
+    /// <param name="colorType">The <c>IHDR</c> colour type.</param>
+    /// <param name="bitDepth">The <c>IHDR</c> bit depth.</param>
+    /// <returns>Whether the pair is one the format defines.</returns>
+    internal static bool IsPngColorTypeAndDepth(int colorType, int bitDepth) => colorType switch
+    {
+        0 => bitDepth is 1 or 2 or 4 or 8 or 16,
+        3 => bitDepth is 1 or 2 or 4 or 8,
+        2 or 4 or 6 => bitDepth is 8 or 16,
+        _ => false,
+    };
+
+    /// <summary>Samples per pixel for a PNG colour type — an indexed image has one, the index.</summary>
+    /// <param name="colorType">The <c>IHDR</c> colour type.</param>
+    /// <returns>The sample count.</returns>
+    internal static int PngComponents(int colorType) => colorType switch
+    {
+        0 or 3 => 1,
+        4 => 2,
+        2 => 3,
+        _ => 4,
+    };
+
+    /// <summary>
+    /// Walks a JPEG's marker segments from <c>SOI</c> to <c>SOS</c>.
+    /// </summary>
+    /// <param name="bytes">The encoded image; <c>SOI</c> is already matched.</param>
+    /// <param name="header">The header, when a well-formed <c>SOFn</c> was reached.</param>
+    /// <returns>Whether a frame header was read.</returns>
+    private static bool TryReadJpeg(ReadOnlySpan<byte> bytes, out ImageHeader header)
+    {
+        header = default;
+
+        bool found = false;
+        int width = 0;
+        int height = 0;
+        int precision = 0;
+        int components = 0;
+        JpegProcess process = JpegProcess.None;
+        int? adobe = null;
+        int? orientation = null;
+
+        int at = 2;
+        while (at < bytes.Length)
+        {
+            // A marker is 0xFF followed by a non-zero, non-0xFF byte; 0xFF repeats are fill bytes
+            // (ITU-T T.81 §B.1.1.2). Anything else in marker position is a stream this walk cannot
+            // follow, and what has been read so far is what is returned.
+            if (bytes[at] != 0xFF)
+            {
+                break;
+            }
+
+            while (at < bytes.Length && bytes[at] == 0xFF)
+            {
+                at++;
+            }
+
+            if (at >= bytes.Length)
+            {
+                break;
+            }
+
+            byte marker = bytes[at++];
+
+            // TEM and RST0-7 carry no payload; a repeated SOI is tolerated the same way.
+            if (marker is 0x01 or 0xD8 || (marker >= 0xD0 && marker <= 0xD7))
+            {
+                continue;
+            }
+
+            if (marker == 0xD9 || at + 2 > bytes.Length)
+            {
+                break;
+            }
+
+            int segmentLength = BinaryPrimitives.ReadUInt16BigEndian(bytes[at..]);
+
+            // The length counts its own two bytes, so anything under two is malformed and anything
+            // past the end of the input ends the walk.
+            if (segmentLength < 2 || at + segmentLength > bytes.Length)
+            {
+                break;
+            }
+
+            ReadOnlySpan<byte> payload = bytes.Slice(at + 2, segmentLength - 2);
+            at += segmentLength;
+
+            if (IsStartOfFrame(marker))
+            {
+                if (!TryReadFrameHeader(payload, out int frameWidth, out int frameHeight, out int framePrecision, out int frameComponents))
+                {
+                    // A malformed first frame header is a JPEG with no dimensions to report; a
+                    // malformed second one is a stream whose frames disagree, which is Other.
+                    if (!found)
+                    {
+                        return false;
+                    }
+
+                    process = JpegProcess.Other;
+                    continue;
+                }
+
+                if (!found)
+                {
+                    found = true;
+                    width = frameWidth;
+                    height = frameHeight;
+                    precision = framePrecision;
+                    components = frameComponents;
+                    process = ProcessOf(marker);
+                }
+                else if (frameWidth != width ||
+                    frameHeight != height ||
+                    framePrecision != precision ||
+                    frameComponents != components ||
+                    ProcessOf(marker) != process)
+                {
+                    process = JpegProcess.Other;
+                }
+
+                continue;
+            }
+
+            if (marker == 0xEE)
+            {
+                adobe ??= ReadAdobeTransform(payload);
+            }
+            else if (marker == 0xE1)
+            {
+                orientation ??= ReadExifOrientation(payload);
+            }
+            else if (marker == 0xDA)
+            {
+                // SOS: entropy-coded data starts at the next byte and this walk does not read it.
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            return false;
+        }
+
+        header = new ImageHeader(
+            Codec: ImageCodec.Jpeg,
+            Width: width,
+            Height: height,
+            BitDepth: precision,
+            Components: components,
+            HasAlpha: false,
+            Interlaced: false,
+            PngColorType: 0,
+            JpegProcess: process,
+            JpegPrecision: precision,
+            JpegAdobeApp14: adobe,
+            JpegExifOrientation: orientation,
+            PngGamma: null,
+            PngHasSrgbChunk: false,
+            PngHasIccp: false);
+
+        return true;
+    }
+
+    /// <summary>Whether the marker is one of ITU-T T.81 Table B.1's frame headers.</summary>
+    /// <param name="marker">The marker byte, without its leading <c>0xFF</c>.</param>
+    /// <returns>Whether it starts a frame.</returns>
+    /// <remarks>
+    /// <c>FFC4</c> is <c>DHT</c>, <c>FFC8</c> is the reserved <c>JPG</c> marker and <c>FFCC</c> is
+    /// <c>DAC</c> — the three holes in the <c>C0</c>–<c>CF</c> block that are not frames.
+    /// </remarks>
+    private static bool IsStartOfFrame(byte marker) =>
+        marker is >= 0xC0 and <= 0xCF && marker is not (0xC4 or 0xC8 or 0xCC);
+
+    /// <summary>Maps a frame marker onto the process it selects.</summary>
+    /// <param name="marker">A marker <see cref="IsStartOfFrame"/> accepted.</param>
+    /// <returns>The process.</returns>
+    private static JpegProcess ProcessOf(byte marker) => marker switch
+    {
+        0xC0 => JpegProcess.Baseline,
+        0xC1 => JpegProcess.Extended,
+        0xC2 => JpegProcess.Progressive,
+        0xC3 => JpegProcess.Lossless,
+        0xC9 or 0xCA or 0xCB or 0xCD or 0xCE or 0xCF => JpegProcess.Arithmetic,
+        _ => JpegProcess.Other,
+    };
+
+    /// <summary>
+    /// Reads a frame header's payload: <c>P</c>, <c>Y</c>, <c>X</c>, <c>Nf</c> and the component
+    /// specifications behind them (ITU-T T.81 §B.2.2).
+    /// </summary>
+    /// <param name="payload">The segment payload, without the two length bytes.</param>
+    /// <param name="width">Frame width <c>X</c>.</param>
+    /// <param name="height">Frame height <c>Y</c>.</param>
+    /// <param name="precision">Sample precision <c>P</c>.</param>
+    /// <param name="components">Component count <c>Nf</c>.</param>
+    /// <returns>Whether the payload held a frame header the format admits.</returns>
+    private static bool TryReadFrameHeader(
+        ReadOnlySpan<byte> payload,
+        out int width,
+        out int height,
+        out int precision,
+        out int components)
+    {
+        width = 0;
+        height = 0;
+        precision = 0;
+        components = 0;
+
+        if (payload.Length < 6)
+        {
+            return false;
+        }
+
+        int declaredPrecision = payload[0];
+        int declaredHeight = BinaryPrimitives.ReadUInt16BigEndian(payload[1..]);
+        int declaredWidth = BinaryPrimitives.ReadUInt16BigEndian(payload[3..]);
+        int declaredComponents = payload[5];
+
+        // Nf is 1 to 255 and each component costs three more bytes; P is 2 to 16 across the
+        // processes (§B.2.2's table). Y = 0 is the DNL case this walk cannot resolve.
+        if (declaredWidth == 0 ||
+            declaredHeight == 0 ||
+            declaredComponents == 0 ||
+            declaredPrecision is < 2 or > 16 ||
+            payload.Length < 6 + (declaredComponents * 3))
+        {
+            return false;
+        }
+
+        width = declaredWidth;
+        height = declaredHeight;
+        precision = declaredPrecision;
+        components = declaredComponents;
+        return true;
+    }
+
+    /// <summary>Reads the transform flag out of an <c>APP14</c> payload, when it is Adobe's.</summary>
+    /// <param name="payload">The segment payload, without the two length bytes.</param>
+    /// <returns>The flag, or <see langword="null"/> when this is not an Adobe <c>APP14</c>.</returns>
+    /// <remarks>
+    /// The payload is <c>Adobe</c>, a two-byte version, two two-byte flag words and the one-byte
+    /// transform — twelve bytes. Anything shorter, or identified otherwise, is somebody else's
+    /// <c>APP14</c>.
+    /// </remarks>
+    private static int? ReadAdobeTransform(ReadOnlySpan<byte> payload) =>
+        payload.Length >= 12 && payload[..AdobeIdentifier.Length].SequenceEqual(AdobeIdentifier)
+            ? payload[11]
+            : null;
+
+    /// <summary>
+    /// Reads Exif tag <c>0x0112</c> out of an <c>APP1</c> payload's IFD0.
+    /// </summary>
+    /// <param name="payload">The segment payload, without the two length bytes.</param>
+    /// <returns>The orientation, or <see langword="null"/> when it is not there to read.</returns>
+    /// <remarks>
+    /// Every offset inside an Exif segment is relative to the TIFF header rather than to the file,
+    /// which is the one thing a reader of this format has to get right and the one thing a hostile
+    /// file will point past the end of the segment. Each is bounds-checked against the payload,
+    /// and the directory walk is bounded by <see cref="MaxIfdEntries"/> as well as by the length.
+    /// </remarks>
+    private static int? ReadExifOrientation(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length < ExifIdentifier.Length + 8 ||
+            !payload[..ExifIdentifier.Length].SequenceEqual(ExifIdentifier))
+        {
+            return null;
+        }
+
+        ReadOnlySpan<byte> tiff = payload[ExifIdentifier.Length..];
+        bool littleEndian = tiff[0] == 0x49 && tiff[1] == 0x49;
+        bool bigEndian = tiff[0] == 0x4D && tiff[1] == 0x4D;
+        if (!littleEndian && !bigEndian)
+        {
+            return null;
+        }
+
+        if (ReadUInt16(tiff[2..], littleEndian) != 42)
+        {
+            return null;
+        }
+
+        uint directoryOffset = ReadUInt32(tiff[4..], littleEndian);
+        if (directoryOffset > tiff.Length - 2)
+        {
+            return null;
+        }
+
+        int at = (int)directoryOffset;
+        int entries = ReadUInt16(tiff[at..], littleEndian);
+        at += 2;
+
+        if (entries > MaxIfdEntries || (long)at + ((long)entries * IfdEntryLength) > tiff.Length)
+        {
+            return null;
+        }
+
+        for (int index = 0; index < entries; index++)
+        {
+            ReadOnlySpan<byte> entry = tiff.Slice(at + (index * IfdEntryLength), IfdEntryLength);
+            if (ReadUInt16(entry, littleEndian) != ExifOrientationTag)
+            {
+                continue;
+            }
+
+            // A SHORT of count 1 is the only shape the Exif specification gives this tag, and its
+            // value sits inline in the first two bytes of the value field rather than behind an
+            // offset. Anything else is a tag this reader declines to interpret.
+            if (ReadUInt16(entry[2..], littleEndian) != ExifShortType || ReadUInt32(entry[4..], littleEndian) != 1)
+            {
+                return null;
+            }
+
+            return ReadUInt16(entry[8..], littleEndian);
+        }
+
+        return null;
+    }
+
+    /// <summary>Reads a 16-bit value in the byte order the Exif segment declared.</summary>
+    /// <param name="source">At least two bytes.</param>
+    /// <param name="littleEndian">Whether the segment is <c>II</c>-ordered.</param>
+    /// <returns>The value.</returns>
+    private static int ReadUInt16(ReadOnlySpan<byte> source, bool littleEndian) =>
+        littleEndian
+            ? BinaryPrimitives.ReadUInt16LittleEndian(source)
+            : BinaryPrimitives.ReadUInt16BigEndian(source);
+
+    /// <summary>Reads a 32-bit value in the byte order the Exif segment declared.</summary>
+    /// <param name="source">At least four bytes.</param>
+    /// <param name="littleEndian">Whether the segment is <c>II</c>-ordered.</param>
+    /// <returns>The value.</returns>
+    private static uint ReadUInt32(ReadOnlySpan<byte> source, bool littleEndian) =>
+        littleEndian
+            ? BinaryPrimitives.ReadUInt32LittleEndian(source)
+            : BinaryPrimitives.ReadUInt32BigEndian(source);
+}

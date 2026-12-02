@@ -1,7 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Rendlio.Ir multi-targets net8.0;net10.0 (src/Directory.Build.props), and PngDecoder's
+         contract is "the same bytes in give the same pixels out, everywhere". It inflates with
+         System.IO.Compression, whose COMPRESSION diverges across OS and TFM and whose
+         decompression does not (docs/adr/015-in-tree-flate.md §A.1) — a claim that is worth
+         nothing unless the half of the shipped library that ships on net8.0 is the half under
+         test. FS-07 §11's PDF-to-PNG pixel agreement rests on it. Same shape and same reason as
+         Rendlio.Ooxml.Tests, Rendlio.Render.Pdf.Tests and Rendlio.Report.Tests;
+         spec/test-assemblies.json accordingly carries a floor per framework. -->
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
