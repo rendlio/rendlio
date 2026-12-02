@@ -960,14 +960,14 @@ public sealed class WorkbookProbeReaderTests
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-11-28, and the enumeration is now eleven landings deep. Six of them moved
+        // Re-counted 2026-11-29, and the enumeration is now twelve landings deep. Six of them moved
         // the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
         // under LAY/, RE-1147's one under LAY/drawing-extent and RE-1150's two under
         // TXT/synthetic-bold and TXT/synthetic-oblique.
         //
-        // Two of the last five moved the THIRD cardinal, which before them had not moved since the
+        // Two of the next five moved the THIRD cardinal, which before them had not moved since the
         // measurement. RE-1158 — the refresh this assertion was written for — promoted **eight
         // desktop-Excel saves** into spec/fixtures/LAY/mdw-probes/; RE-1153's CF/expression-gantt
         // and CF/defined-name-today are two more, authored by
@@ -975,7 +975,7 @@ public sealed class WorkbookProbeReaderTests
         // Excel's own computed values. Between them the Excel-save count moves by ten and more
         // than doubles.
         //
-        // The other three of the last five left the third alone, every one because a generator
+        // The other three of the next five left the third alone, every one because a generator
         // wrote them rather than Excel. RE-1180's CF/expression-refused is one fixture directory holding TWO
         // workbooks — `input.xlsx` and the `excel-refused.xlsx` that carries the four causes
         // desktop Excel will not load — so the first two totals moved by two and the third stood
@@ -992,7 +992,12 @@ public sealed class WorkbookProbeReaderTests
         // written by this tree's own generators through the deterministic stored packer, so no
         // Excel build ever wrote these bytes and none of them is a save.
         //
-        // So the first two totals stand thirty-four above the 2026-11-22 measurement and the third
+        // The twelfth is RE-1163's LAY/drawing-frame-pages — one generator-authored workbook, so
+        // the first two totals move by one each and the Excel-save count again does not move. It is
+        // the first landing to hold TWO drawing parts in a single package, which moves the fourth
+        // cardinal by one rather than two: that one counts packages holding a drawing, not drawings.
+        //
+        // So the first two totals stand thirty-five above the 2026-11-22 measurement and the third
         // stands ten above it.
         //
         // Ten more real Excel saves is ten more chances for OPEN-26's counter-example, and not one
@@ -1001,8 +1006,8 @@ public sealed class WorkbookProbeReaderTests
         // per-file assertions below walk. The OPEN-26 argument survives the doubling rather than
         // assuming it. That is why the three cardinals are asserted separately rather than as one
         // tuple: which of them moved says what kind of change happened.
-        census.Workbooks.ShouldBe(225, RefreshTheProse);
-        census.Packages.ShouldBe(217, RefreshTheProse);
+        census.Workbooks.ShouldBe(226, RefreshTheProse);
+        census.Packages.ShouldBe(218, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(18, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
@@ -1056,11 +1061,13 @@ public sealed class WorkbookProbeReaderTests
         // count, and what this claims is that no drawing part carries one at all.
         FixtureCensus census = Census.Value;
 
-        // Twelve since RE-1157, whose four packages carry a drawing part each. That is the largest
-        // single move this cardinal has taken and it changes nothing about the claim below: all
-        // four are generator-authored, so the tree still holds no drawing part a real producer
-        // wrote that carries an mc:AlternateContent — which is the sentence OPEN-26 rests on.
-        census.DrawingParts.ShouldBe(12, RefreshTheProse);
+        // Twelve since RE-1157, whose four packages carry a drawing part each; thirteen since
+        // RE-1163's LAY/drawing-frame-pages, which carries two drawing parts and still counts once,
+        // because this cardinal counts packages holding a drawing rather than drawings. Neither
+        // move changes the claim below: every one of them is generator-authored, so the tree still
+        // holds no drawing part a real producer wrote that carries an mc:AlternateContent — which
+        // is the sentence OPEN-26 rests on.
+        census.DrawingParts.ShouldBe(13, RefreshTheProse);
         census.WrappedDrawingParts.ShouldBeEmpty(RefreshTheProse);
     }
 

@@ -466,6 +466,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/drawing-frame-pages/input.xlsx",
+      "sha256": "6bbe31a17216abba654919822daca7275e1defe42ea8f3cd7fe2f22cd9a3e424",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/drawing-frame-pages/README.md — \"Excel verdict\" — two worksheets and five xdr:graphicFrame elements across two drawing parts, each reaching a chart part through its drawing's own relationships. Sheet Straddle carries three frames in xl/drawings/drawing1.xml — a twoCellAnchor C30→E38 that a horizontal page break splits, an absoluteAnchor, and a second twoCellAnchor carrying cNvPr/@hidden=\"1\" — and sheet Scaled carries two in drawing2.xml, a oneCellAnchor and a twoCellAnchor anchored outside the sheet's stated print area Scaled!$A$1:$R$5, under sheetPr/pageSetUpPr/@fitToPage=\"1\" with pageSetup/@fitToWidth=\"1\" @fitToHeight=\"0\". Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that those constructs really load: five chart parts reached through two drawings, an absoluteAnchor, a hidden frame and a fit-to-page sheet are exactly the shape a repair would rewrite, and a repaired package would take this fixture's whole subject with it. The per-page rectangles the directory asserts are FS-03 §14's fourth bullet applied to the grid this file states and to the slices §6 produced — not Excel readings — and no Excel page count is claimed anywhere in the directory. This row records a load observation, not an oracle export.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/fit-to-width/input.xlsx",
       "sha256": "0d1d0d49ce60e9c3fc5be71463b5fc874c4675d3294a27913ba2bc2ec8f20b6b",
       "verdict": "opens",
