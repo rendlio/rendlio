@@ -48,7 +48,7 @@ public sealed class NativeShimNoticeTests
     public void The_roster_is_exactly_the_crate_tree_the_register_attests()
     {
         IReadOnlyList<(string Crate, string Licence)> attested = AttestedCrates();
-        IReadOnlyDictionary<string, string> roster = RosterRows();
+        Dictionary<string, string> roster = RosterRows();
 
         // Read before anything is compared against it. A roster parser that matched nothing, or a
         // register entry that resolved to no crates, would make every assertion below vacuous and
@@ -124,7 +124,7 @@ public sealed class NativeShimNoticeTests
     /// <returns>One entry per attested crate, in the register's order.</returns>
     private static IReadOnlyList<(string Crate, string Licence)> AttestedCrates()
     {
-        using JsonDocument policy = JsonDocument.Parse(File.ReadAllBytes(PolicyPath));
+        using var policy = JsonDocument.Parse(File.ReadAllBytes(PolicyPath));
 
         JsonElement entry = policy.RootElement
             .GetProperty("nativeComponents")
@@ -144,7 +144,7 @@ public sealed class NativeShimNoticeTests
 
     /// <summary>The bill's section-1 table, keyed by <c>name-version</c>.</summary>
     /// <returns>Each crate's row, mapped to the branch the row records.</returns>
-    private static IReadOnlyDictionary<string, string> RosterRows()
+    private static Dictionary<string, string> RosterRows()
     {
         var rows = new Dictionary<string, string>(StringComparer.Ordinal);
 
