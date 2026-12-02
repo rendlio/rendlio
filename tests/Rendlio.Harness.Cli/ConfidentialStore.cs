@@ -162,6 +162,46 @@ internal sealed record IsolationPolicy(IsolationMode Mode, ConfidentialStore? St
         ArgumentNullException.ThrowIfNull(path);
         return Store is not null && Store.Contains(path);
     }
+
+    /// <summary>
+    /// The confidential legal store whose documents vouch for this entry's evidence, or
+    /// <see langword="null"/> when this run may resolve nothing of this entry's there.
+    /// </summary>
+    /// <param name="entry">The entry whose <c>source.permissionRef</c> is under check.</param>
+    /// <returns>
+    /// <c>&lt;store&gt;/legal/</c> for an entry of the registered store's confidential tier; null
+    /// for every other entry, and for every entry on a machine that is not the registered one.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="entry"/> is null.</exception>
+    /// <remarks>
+    /// <para><strong>The other half of the conditional guard.</strong>
+    /// <see cref="AdmitsArtefactAt"/> answers by destination — may this PATH carry a <c>CNF-</c> id
+    /// — and this answers by subject: is this ENTRY one the store speaks for. FS-13 §1.3 rule 4 is
+    /// asked by two verbs, <c>validate</c> and <c>intake</c>, and it is one rule, so the predicate
+    /// is written once here instead of composed at each. Composed at each it was two:
+    /// <c>entry.InStore &amp;&amp; Store is not null</c> against <c>Store is not null</c>, which
+    /// reach opposite verdicts on one sidecar.</para>
+    /// <para><strong>Why the entry and not merely the store.</strong> An entry sitting in a git
+    /// CHECKOUT is never the confidential tier on any machine (§1.2's amendment), so resolving its
+    /// evidence inside <c>&lt;store&gt;/legal/</c> would make the verdict on a checkout depend on a
+    /// tree it has no relationship to — it could pass because some store entry's grant happens to be
+    /// filed under the name it declares — and, when it failed, the diagnostic would tell an operator
+    /// to put a checkout entry's evidence into the store, which is advice to keep the file where it
+    /// may not be. The tier does not settle it either: nothing in §1.3 ties a tier to a source kind
+    /// — rule 1 reads the id's prefix and rule 4 reads the kind — so a public-tier entry declaring
+    /// <c>source.kind: confidential</c> validates and reaches rule 4 from outside the store. It
+    /// falls through to the presence-only check, which is all rule 4 could ask before RE-1274 and
+    /// all it can ask of a tree this run may not read evidence for.</para>
+    /// </remarks>
+    internal string? LegalStoreFor(CorpusEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        // `?.` rather than the scan's invariant restated: `InStore` is only ever set under a
+        // resolved store, so this cannot be null in practice, and saying so with `!` would buy a
+        // suppression for nothing.
+        return entry.InStore ? Store?.Legal : null;
+    }
 }
 
 /// <summary>

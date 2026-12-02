@@ -651,6 +651,29 @@ public sealed class ConfidentialStoreTests
         stderr.ShouldContain("no aggregate was written");
     }
 
+    [Fact]
+    public void Export_benchmarks_names_both_run_trees_when_neither_holds_a_score()
+    {
+        // A refusal is a claim about what was searched, and on the registered machine this verb
+        // searches two trees. Naming only `paths.runs` sends an operator to look in the tree their
+        // confidential score was never going to be in. `Program.Tiers` names both corpus roots in
+        // exactly this situation, so one of two would be the only refusal on this front that does
+        // not — and the store root is not guessable from the message, because it is a pin.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+
+        (int exit, string stdout, string stderr) = repo.Export(
+            new DateTimeOffset(2026, 9, 13, 8, 0, 0, TimeSpan.Zero));
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("there is nothing to aggregate");
+
+        // Both halves: the public root is still named exactly as it was in public mode, and the
+        // store's run root is named beside it.
+        stderr.ShouldContain("'runs'");
+        stderr.ShouldContain(repo.Store!.Runs.Replace('\\', '/'));
+    }
+
     /// <summary>A valid sidecar for a store entry, with a confidential source block.</summary>
     private static string ConfidentialSidecar(string id, string sha256, string? permissionRef) =>
         "id: " + id + "\n"

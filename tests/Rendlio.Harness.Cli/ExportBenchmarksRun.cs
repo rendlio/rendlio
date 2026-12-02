@@ -137,9 +137,18 @@ internal static class ExportBenchmarksRun
             // must never report that nothing is wrong. FS-13 §5.1 aggregates the documents `score`
             // wrote, so an empty tree is a scoring run that has not happened rather than a clean
             // scoreboard.
+            //
+            // Both roots are named when both were walked, as `Program.Tiers` names both corpus roots
+            // in the same situation: the refusal is a claim about what was searched, and naming one
+            // of two trees would send an operator on the registered machine to look in the tree that
+            // is not the one their score was missing from.
             stderr.WriteLine(
                 "harness export-benchmarks: '" + runsName + "' holds no <engineVersion>/<profile>/"
-                    + "<id>/" + ScoreDocument.FileName + ", so there is nothing to aggregate. FS-13"
+                    + "<id>/" + ScoreDocument.FileName
+                    + (roots.StoreRunsName is { } searched
+                        ? ", and nor does '" + searched + "'"
+                        : string.Empty)
+                    + ", so there is nothing to aggregate. FS-13"
                     + " §5.1 aggregates the documents `harness score` writes.");
             return Program.ExitInfrastructure;
         }

@@ -316,7 +316,10 @@ internal static class CorpusValidator
     /// </summary>
     /// <param name="entry">The entry under review.</param>
     /// <param name="permissionRef">The reference the sidecar declares.</param>
-    /// <param name="store">The registered store.</param>
+    /// <param name="legalStore">
+    /// The confidential legal store this entry's evidence resolves in, from
+    /// <see cref="IsolationPolicy.LegalStoreFor"/> — which is what decides that there is one.
+    /// </param>
     /// <param name="diagnostics">Where a breach is recorded.</param>
     /// <remarks>
     /// Containment is asserted against <c>&lt;store&gt;/legal/</c> for exactly <c>OPEN-11</c>'s
@@ -327,10 +330,10 @@ internal static class CorpusValidator
     private static void RuleFourConfidentialEvidence(
         CorpusEntry entry,
         string permissionRef,
-        ConfidentialStore store,
+        string legalStore,
         List<HarnessDiagnostic> diagnostics)
     {
-        if (!RepoLocator.TryResolveInside(store.Legal, permissionRef, out string? evidence))
+        if (!RepoLocator.TryResolveInside(legalStore, permissionRef, out string? evidence))
         {
             diagnostics.Add(Hrn.Sidecar(
                 entry.RelativePath,
@@ -396,23 +399,17 @@ internal static class CorpusValidator
 
             case SourceKind.Confidential:
                 // §1.3 rule 4 asks for a different check on this half: the document is "present in
-                // the confidential legal store". Off the registered machine that store is not
-                // reachable, so presence of the reference is all `validate` can assert and asserting
-                // more would be a check that passes by pretending. ON the registered machine the
-                // store IS reachable — <store>/legal/ is the confidential legal store — so the
-                // reference is resolved there and the rule means what it says.
+                // the confidential legal store". Where no such store speaks for the entry that store
+                // is not reachable, so presence of the reference is all `validate` can assert and
+                // asserting more would be a check that passes by pretending. Where one does —
+                // <store>/legal/ is the confidential legal store — the reference is resolved there
+                // and the rule means what it says.
                 //
-                // Gated on `entry.InStore` and not merely on there being a store, which is the one
-                // predicate every consumer of this branch applies: confidential, and not in the
-                // store. An entry sitting in a git CHECKOUT is never the confidential tier on any
-                // machine (§1.2's amendment), so resolving its evidence inside <store>/legal/ would
-                // make the verdict on a checkout depend on a tree it has no relationship to — it
-                // could pass because some store entry's grant happens to be filed there — and, when
-                // it failed, the diagnostic would tell an operator to put evidence for a checkout
-                // entry into the store, which is advice to keep the file where it may not be. Off
-                // the store the entry falls through to the presence-only check, which is all rule 4
-                // could ask before RE-1274 and all it can ask of a tree this run may not read
-                // evidence for.
+                // Whether there is a store that speaks for THIS entry is `LegalStoreFor`'s question
+                // and not one to re-compose here: rule 4 is one rule asked by two verbs, and the
+                // reasons it is the entry rather than merely the mode are written once, in that
+                // method's remarks. `intake` asks the same method for the same entry, so the two
+                // cannot reach opposite verdicts on one sidecar again.
                 if (meta.Source.PermissionRef is not { } confidentialRef)
                 {
                     diagnostics.Add(Hrn.Sidecar(
@@ -420,9 +417,9 @@ internal static class CorpusValidator
                         "rule 4: source.kind is confidential, which requires source.permissionRef"
                             + " naming the document in the confidential legal store"));
                 }
-                else if (entry.InStore && policy.Store is { } store)
+                else if (policy.LegalStoreFor(entry) is { } legalStore)
                 {
-                    RuleFourConfidentialEvidence(entry, confidentialRef, store, diagnostics);
+                    RuleFourConfidentialEvidence(entry, confidentialRef, legalStore, diagnostics);
                 }
 
                 break;
