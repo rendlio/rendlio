@@ -35,9 +35,9 @@ public class FuzzCommandLineTests
         // Nothing else pins it. Swapping {0} and {1} in Program.WriteTargets' format string — a
         // plausible cosmetic edit to a method whose own summary calls it human-facing — leaves
         // every other assertion in this file passing, because they only ask whether the name
-        // appears somewhere in the buffer. Every matrix entry would then resolve live=false, all
-        // ten targets would skip as "pending", and the nightly would report success having
-        // fuzzed nothing.
+        // appears somewhere in the buffer. Every matrix entry would then resolve live=false, every
+        // target would skip as "pending", and the nightly would report success having fuzzed
+        // nothing.
         (int exit, string stdout, string stderr) = Invoke("--list");
 
         exit.ShouldBe(0);
