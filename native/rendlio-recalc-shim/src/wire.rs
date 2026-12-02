@@ -12,14 +12,30 @@
 pub const MAGIC_OPTIONS: u32 = 0x3152_524f; // "RRO1"
 /// `load_workbook`'s values-only snapshot.
 pub const MAGIC_WORKBOOK: u32 = 0x3157_5252; // "RRW1"
-/// `prepare_expression`'s request.
-pub const MAGIC_PREPARE: u32 = 0x3150_5252; // "RRP1"
-/// `prepare_expression`'s response.
+/// `evaluate_formatting`'s request — **one** magic, because FS-11 §5.2 gives the formatting scope
+/// one entry point and the request's cell list, not its magic, selects between the two forms.
+pub const MAGIC_FORMATTING: u32 = 0x3146_5252; // "RRF1"
+/// `evaluate_formatting`'s ANALYSIS response — the form whose request carries no cells.
 pub const MAGIC_PREPARED: u32 = 0x3144_5252; // "RRD1"
-/// `evaluate_expressions`' request.
-pub const MAGIC_REQUEST: u32 = 0x3146_5252; // "RRF1"
-/// The value plane every evaluation answers with.
+/// The value plane the EVALUATING form answers with.
 pub const MAGIC_VALUES: u32 = 0x3156_5252; // "RRV1"
+/// `engine_info`'s response.
+pub const MAGIC_ENGINE_INFO: u32 = 0x3149_5252; // "RRI1"
+
+// -- `evaluate_formatting`'s expression field ---------------------------------------------------
+//
+// FS-11 §5.2 fixes the request as `(expression, anchor, cells[])` and says of the evaluating form
+// that "what [it] carries is what the analysis returned — `PreparedExpression.EngineAst`", leaving
+// it to the shim whether it keeps its own parse between the two forms or rebuilds it. This crate
+// keeps it, so the `EngineAst` the managed side round-trips is the `u32` an analysis hands back —
+// an opaque token by contract, and an index into the workbook handle's prepared table in fact.
+// Both spellings are accepted in both forms: the analysis form re-reports a token it is given
+// without re-parsing, and the evaluating form parses a text it is given without registering it.
+
+/// The expression field is the formula text, length-prefixed UTF-8.
+pub const EXPR_TEXT: u8 = 0;
+/// The expression field is a `u32` token a previous analysis returned.
+pub const EXPR_PREPARED: u8 = 1;
 
 pub const KIND_NUMBER: u8 = 0;
 pub const KIND_TEXT: u8 = 1;
@@ -47,7 +63,7 @@ pub const DATE_SYSTEM_1904: u8 = 1;
 /// `NameScope::Workbook` on the wire. Any other value is a zero-based sheet index.
 pub const SCOPE_WORKBOOK: u32 = u32::MAX;
 
-// -- `prepare_expression`'s dependency flags --------------------------------------------------
+// -- the analysis form's dependency flags --------------------------------------------------
 //
 // Each flag is defined by exactly what the shim OBSERVES in the parsed AST, and the managed side
 // decides what FS-11 §3.3 step 2 makes of it. Naming them after what is measured rather than after
@@ -58,17 +74,18 @@ pub const SCOPE_WORKBOOK: u32 = u32::MAX;
 /// A `ReferenceType::External` node — `[1]Sheet1!A1`. FS-11 §3.3 step 2 refuses these (W6101).
 pub const FLAG_EXTERNAL_REFERENCE: u32 = 1 << 0;
 /// An `ASTNodeType::Array` node — an inline array constant such as `{1,2;3,4}`. It is NOT a claim
-/// that the expression is a CSE or dynamic-array formula, which is a property of how the cell was
-/// committed rather than of the text (FS-11 §3.3 step 2's W6103 is the caller's call to make).
+/// that the CELL is a CSE or dynamic-array formula, which is a property of how the cell was
+/// committed rather than of the text; it is the array shape this scope can observe in a `cfRule`
+/// expression, and FS-11 §2.7 (c) row 4 refuses it (see [`crate::preflight::Inspection::refusal`]).
 pub const FLAG_ARRAY_LITERAL: u32 = 1 << 1;
 /// A `ReferenceType::Table` node — a structured reference such as `Table1[Amount]`. FS-11 §3.2
-/// step 2 collects this as a flag.
+/// step 2 collects this as a flag and §2.7 (c) row 5 refuses it.
 pub const FLAG_STRUCTURED_REFERENCE: u32 = 1 << 2;
 /// A `ReferenceType::NamedRange` the loaded workbook has no definition for, neither in the sheet
 /// scope the request anchors at nor at workbook scope. FS-11 §3.2 step 3 refuses these (W6104).
 pub const FLAG_UNRESOLVED_NAME: u32 = 1 << 3;
 
-// -- `prepare_expression`'s structural-limit flags ---------------------------------------------
+// -- the analysis form's structural-limit flags ---------------------------------------------
 //
 // FS-11 §3.2's three maxima. All three are the shim's to enforce (ADR-019 decision 4): the engine's
 // parser enforces only nesting, and at 72 rather than 64.
@@ -106,6 +123,12 @@ impl<'a> Reader<'a> {
 
     pub fn u32(&mut self) -> WireResult<u32> {
         Ok(u32::from_le_bytes(self.take(4)?.try_into().map_err(|_| "u32")?))
+    }
+
+    /// A signed 32-bit word. The analysis form's relative extent is the only field that needs one:
+    /// FS-11 §4's `RelativeExtent` carries offsets, and an offset above the origin is negative.
+    pub fn i32(&mut self) -> WireResult<i32> {
+        Ok(self.u32()? as i32)
     }
 
     pub fn u64(&mut self) -> WireResult<u64> {
@@ -160,6 +183,13 @@ impl Writer {
     }
 
     pub fn u32(&mut self, v: u32) {
+        self.buf.extend_from_slice(&v.to_le_bytes());
+    }
+
+    /// The mirror of [`Reader::i32`], and the same two's-complement bytes: a reader that took the
+    /// field as a `u32` would read −1 as 4,294,967,295 rather than fail, so the two sides are
+    /// written as a pair.
+    pub fn i32(&mut self, v: i32) {
         self.buf.extend_from_slice(&v.to_le_bytes());
     }
 
@@ -306,11 +336,42 @@ mod tests {
 
     #[test]
     fn the_wrong_magic_is_refused_rather_than_read_as_the_right_one() {
-        let mut w = Writer::new(MAGIC_PREPARE);
+        let mut w = Writer::new(MAGIC_PREPARED);
         w.u32(7);
         let bytes = w.finish();
         let mut r = Reader::new(&bytes);
-        assert_eq!(r.expect_magic(MAGIC_REQUEST), Err("wrong magic"));
+        assert_eq!(r.expect_magic(MAGIC_FORMATTING), Err("wrong magic"));
+    }
+
+    /// The request magic and the two response magics are three different words. They are one
+    /// entry point's vocabulary now that FS-11 §5.2 gives the scope one export, and a copy-paste
+    /// that made two of them equal would let a response be read as a request.
+    #[test]
+    fn the_formatting_call_s_three_magics_are_distinct() {
+        let magics = [MAGIC_FORMATTING, MAGIC_PREPARED, MAGIC_VALUES, MAGIC_ENGINE_INFO];
+        for (i, a) in magics.iter().enumerate() {
+            for b in &magics[i + 1..] {
+                assert_ne!(a, b, "two of the formatting call's magics are the same word");
+            }
+        }
+    }
+
+    /// A negative offset survives the round trip as itself. `RelativeExtent`'s two minima are
+    /// negative for every expression whose relative references sit above or left of the origin,
+    /// which is most of them.
+    #[test]
+    fn a_negative_offset_round_trips_as_a_signed_word() {
+        let mut w = Writer::new(MAGIC_PREPARED);
+        w.i32(-9);
+        w.i32(0);
+        w.i32(i32::MIN);
+        let bytes = w.finish();
+        let mut r = Reader::new(&bytes);
+        r.expect_magic(MAGIC_PREPARED).expect("magic");
+        assert_eq!(r.i32().expect("first"), -9);
+        assert_eq!(r.i32().expect("second"), 0);
+        assert_eq!(r.i32().expect("third"), i32::MIN);
+        assert!(r.at_end());
     }
 
     /// The string writer and the string reader are one format, and a non-ASCII string is length-

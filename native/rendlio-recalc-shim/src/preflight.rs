@@ -4,15 +4,18 @@
 //! the first", and that is the whole reason this is an inspection rather than a refusal. The walk
 //! answers with facts — which functions the expression calls, which of FS-11 §3.4's excluded
 //! families it reaches, which of §3.2's three maxima it breaches, which dependency shapes the
-//! parser produced — and never with a verdict. `prepare_expression` hands those facts to the
-//! managed side, which is where FS-11's warning codes and exit codes live (§3.3, §3.7).
+//! parser produced — and never with a verdict. The analysis form of
+//! [`crate::rendlio_recalc_v1_evaluate_formatting`] hands those facts to the managed side, which is
+//! where FS-11's warning codes and exit codes live (§3.3, §3.7).
 //!
-//! The one thing the shim does decide is [`Inspection::refusal`], and only because
-//! `evaluate_expressions` has to: asking for a value from an expression whose preparation found a
-//! breach must come back as a nonzero status with no values written, never as a cell error.
-//! FS-04 §5.1 reads an error operand as "this rule does not match this cell", so a `#NAME?` in the
-//! covered cells would spell FS-11 §3.3's "refuse the conversion" as "this rule silently matches
-//! nothing" — the opposite outcome from the same input.
+//! The one thing the shim does decide is [`Inspection::refusal`], and it decides it because FS-11
+//! §5.2 requires it to: `ERR_REFUSED` and `ERR_LIMIT` "are that call's per-rule refusals … the
+//! adapter turns [one] into the populated `ExpressionRefusal` of §4", and §4 rule 1 says the same
+//! from the managed side — everything §2.7 (c) rows 3 to 8 lists "arrives as a populated
+//! `Refusal`". The verdict is still not a cell value and never becomes one: FS-04 §5.1 reads an
+//! error operand as "this rule does not match this cell", so a `#NAME?` in the covered cells would
+//! spell a refusal as "this rule silently matches nothing" — the opposite outcome from the same
+//! input.
 
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 
@@ -88,7 +91,7 @@ pub struct Inspection {
     pub max_args: usize,
 }
 
-/// Why `evaluate_expressions` may not answer for a prepared expression. `None` means it may.
+/// Why the evaluating form may not answer for a prepared expression. `None` means it may.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     /// FS-11 §3.2: formula length, nesting depth or argument count over the maximum. W6109,
@@ -108,9 +111,31 @@ impl core::fmt::Display for Refusal {
 }
 
 impl Inspection {
-    /// The one verdict this module draws, and only because `evaluate_expressions` cannot proceed
-    /// without it. Structural breaches are named first because they are the input-validity row
-    /// (exit 3) and the caller cannot trust anything measured over an over-long text.
+    /// The one verdict this module draws. Structural breaches are named first because they are the
+    /// input-validity row (exit 3) and the caller cannot trust anything measured over an over-long
+    /// text.
+    ///
+    /// **Which of FS-11 §2.7 (c)'s rows are answered here.** Rows 3 to 8 are the engine-decided
+    /// ones — §4's `ExpressionRefusalKind` marks exactly those six "Reported by the engine" — and
+    /// five of them are visible in one parse: an external reference (3), an array constant (4), a
+    /// structured table reference (5), an unresolvable name (6) and a structural-limit breach (8).
+    /// Row 7, a parser rejection, has no `Inspection` to reach this method through and is carried
+    /// by the analysis form's `parse_status` instead. Rows 1, 2 and 9 are **Rendlio's**: the
+    /// profile check, the excluded-by-design check and the out-of-sheet re-anchoring check are
+    /// decided against `spec/recalc-profile-v1.yaml` and the rule's `sqref`, neither of which the
+    /// shim reads. §3.4's list is the one exception, and a deliberate one — it is `EXCLUDED` here
+    /// as well, so an excluded function is refused by name at the boundary even if a caller never
+    /// checks, which is the direction FS-11 §5.2 asks for ("where a shim detects one of them
+    /// anyway it returns `ERR_REFUSED` naming the function").
+    ///
+    /// **Rows 4 and 5 are refused rather than merely flagged**, and that is this method's reading
+    /// of a distinction the FS draws twice: §5.2 lists both among `ERR_REFUSED`'s rows and §4 rule
+    /// 1 requires them as a populated `Refusal`. What the shim OBSERVES is still only what the
+    /// parser built — an `Array` node and a `Table` node, which is what the two flags say and all
+    /// they say. An array RESULT is the other half of row 4 and is caught where it is observed,
+    /// at evaluation. Neither is a re-anchorable reference either: `reanchor::shift_reference`
+    /// leaves a `Table` node exactly as parsed, so evaluating one would answer for the cell the
+    /// rule was anchored at rather than for the cell being formatted.
     pub fn refusal(&self) -> Option<Refusal> {
         if self.limits != 0 {
             let mut parts = Vec::new();
@@ -142,6 +167,12 @@ impl Inspection {
         }
         if self.flags & wire::FLAG_EXTERNAL_REFERENCE != 0 {
             parts.push("the expression carries an external reference".to_string());
+        }
+        if self.flags & wire::FLAG_ARRAY_LITERAL != 0 {
+            parts.push("the expression carries an array constant".to_string());
+        }
+        if self.flags & wire::FLAG_STRUCTURED_REFERENCE != 0 {
+            parts.push("the expression carries a structured table reference".to_string());
         }
         if !self.unresolved_names.is_empty() {
             parts
@@ -439,20 +470,30 @@ pub(crate) mod tests {
         }
     }
 
+    /// The flag still says only what the parser built — an `Array` node — and the refusal is
+    /// FS-11 §2.7 (c) row 4's, which §5.2 puts among `ERR_REFUSED`'s rows and §4 rule 1 requires
+    /// as a populated `Refusal`. The two are asserted together because the distinction between
+    /// them is exactly what the flag's own doc comment is about.
     #[test]
-    fn an_array_literal_is_flagged_without_being_called_an_array_formula() {
+    fn an_array_constant_is_flagged_as_what_it_is_and_refused_as_row_4() {
         let i = of("=SUM({1,2;3,4})");
         assert_eq!(i.flags, wire::FLAG_ARRAY_LITERAL);
-        // A flag, not a refusal: whether the CELL is an array formula is the caller's question
-        // (FS-11 §3.3 step 2's W6103) and cannot be answered from the text alone.
-        assert_eq!(i.refusal(), None);
+        match i.refusal() {
+            Some(Refusal::Profile(m)) => assert!(m.contains("array constant"), "{m}"),
+            other => panic!("FS-11 §2.7 (c) row 4 refuses an array formula: {other:?}"),
+        }
     }
 
     #[test]
-    fn a_structured_reference_is_flagged_and_an_external_one_is_refused() {
+    fn a_structured_reference_and_an_external_one_are_both_refused() {
+        // Row 5. A `Table` node is also the one reference shape `reanchor` cannot move, so
+        // evaluating it would answer for the anchor rather than for the formatted cell.
         let structured = of("=SUM(Table1[Amount])");
         assert_eq!(structured.flags, wire::FLAG_STRUCTURED_REFERENCE);
-        assert_eq!(structured.refusal(), None, "a flag for the closure to judge, not a refusal");
+        match structured.refusal() {
+            Some(Refusal::Profile(m)) => assert!(m.contains("structured table reference"), "{m}"),
+            other => panic!("FS-11 §2.7 (c) row 5 refuses a structured reference: {other:?}"),
+        }
 
         let external = of("=[1]Sheet1!A1");
         assert_eq!(external.flags, wire::FLAG_EXTERNAL_REFERENCE);

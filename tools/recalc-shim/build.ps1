@@ -220,6 +220,27 @@ fi
 echo '== cargo test =='
 cargo test $lockFlag
 
+# The feature posture ADR-019 decision 2 fixes, asserted rather than trusted. Three of the four
+# features drag a crate in and would fail the licence gate by name; `system-clock` is the one whose
+# whole point is that it adds NO crate, so re-enabling it leaves Cargo.lock byte-identical and
+# nothing downstream notices — while FS-11 §5.4's "the injected clock is the only clock" and
+# decision 3 both quietly stop being true. This is the only gate under that claim.
+echo '== feature posture (ADR-019 decision 2) =='
+cargo tree -e features $lockFlag > /tmp/features.txt
+# The control, because a grep that finds nothing passes: this reads cargo's own spelling of a
+# feature node, so if that spelling ever changes the check says so instead of going quiet.
+grep -q ' feature "' /tmp/features.txt || {
+  echo "cargo tree no longer spells feature nodes as '<pkg> feature \"<name>\"'; this check reads that spelling and would pass on anything" >&2
+  exit 1
+}
+for f in json csv system-clock xlsx-recalc; do
+  if grep -q "formualizer-workbook feature \"`$f\"" /tmp/features.txt; then
+    echo "the '`$f' feature of formualizer-workbook is ENABLED. ADR-019 decision 2 requires all four off: three of them link a crate whose licence is not on spec/dependency-policy.json's allow-list, and system-clock would give the engine an ambient clock beside the injected one (FS-11 5.4, decision 3)." >&2
+    exit 1
+  fi
+done
+echo 'the four features ADR-019 decision 2 names are off'
+
 for t in $triples; do
   echo "== cargo build --release --target `$t =="
   cargo build --release $lockFlag --target "`$t"
@@ -238,7 +259,14 @@ fi
 
 # Two mounts: the checkout read-only, and a writable staging directory under `artifacts/` (which is
 # git-ignored) for everything the run hands back.
-$staging = Join-Path $OutputRoot '.staging'
+#
+# Beside `$OutputRoot` and deliberately NOT inside it. `src/Rendlio.Recalc/Rendlio.Recalc.csproj`
+# globs `artifacts/native/**` into `runtimes/%(RecursiveDir)native/`, so a staging directory under
+# that root is one `throw` away from being read as a RID: a failure between the copy-out below and
+# the `Move-Item` after it would leave a library in it, and the next `dotnet build` would lay down
+# `runtimes/.staging/<rid>/native/<lib>` without a word. The teardown at the end of this script
+# cannot close that on its own — it runs after every `throw` site, not before one.
+$staging = Join-Path $RepoRoot 'artifacts' 'recalc-shim-staging'
 if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
 

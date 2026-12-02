@@ -172,13 +172,12 @@ everything above it are live today.)*
 
 ## Platform-sensitivity gate
 
-Every workflow in `.github/workflows/` runs on `ubuntu-latest`; every gate in this project's local
-loop runs on Windows; merges are fast-forward pushes. CI's Linux verdict therefore lands *after* `main` has
-moved, so green-on-Windows/red-on-ubuntu is invisible to every pre-merge gate we have — that is how
-a refusal branch keyed on `Uri.TryCreate("/a/t.png", UriKind.Absolute)`, which is `true` on Unix
-and `false` on Windows, rode three consecutive pushes to `main` before `b156759c`. The class runs
-the other way too, and there CI is the blind one: `File.Move(overwrite: true)` throws on Windows
-only.
+Every workflow in `.github/workflows/` that builds or tests managed code runs on `ubuntu-latest`
+(`release.yml`'s `native-shim` matrix builds each shipping RID's library on that RID's own operating
+system, and builds nothing managed). Much local development happens on Windows, and CI's Linux
+verdict lands *after* a change is on `main`, so green-on-Windows/red-on-Linux is invisible to every
+local gate. The class runs both ways: `Uri.TryCreate("/a/t.png", UriKind.Absolute)` is `true` on
+Unix and `false` on Windows, and `File.Move(overwrite: true)` behaves differently on the two.
 
 **A diff that touches `apps/**` — whose only test lane, `apps-ci`, is Linux-only — or that touches
 any API on the platform-sensitivity checklist anywhere in the tree, runs the Linux leg before it is

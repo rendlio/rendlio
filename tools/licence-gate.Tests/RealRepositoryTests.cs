@@ -360,13 +360,19 @@ public sealed class RealRepositoryTests
     [Fact]
     public void The_native_sweep_actually_fires_on_a_crate_tree_the_policy_does_not_name()
     {
-        // The test above passes on a repo with no crate tree at all, which is this one — so on its
-        // own it is exactly the "present and inert" shape the interop-ban pair guards against. The
-        // rule that makes `nativeComponents: []` mean something is DEP017, and while nothing in the
-        // tree can trigger it, a sweep that quietly matched nothing would leave every command in
-        // this repo printing what it prints now, right up until the day a Cargo.lock landed clean.
+        // The rule that makes a `nativeComponents` list mean anything is DEP017: a crate tree the
+        // policy does not name must be refused rather than ignored. A sweep that quietly matched
+        // nothing would leave every command in this repo printing exactly what it prints now, right
+        // up until the day an unattested Cargo.lock landed clean.
         //
-        // So the committed policy is run through the real rule rather than inspected. Nothing is
+        // The path below has to be one the committed policy DOES NOT name, and that is the half
+        // that moved: until RE-1182 the repo had no crate tree at all, so the shim's own path was
+        // the natural "unnamed" one. It is named now — `spec/dependency-policy.json` attests it,
+        // crate by crate — so using it here would assert the opposite of this test's point and pass
+        // only while the attestation was missing. A second, absent tree keeps the question the same
+        // one.
+        //
+        // The committed policy is run through the real rule rather than inspected. Nothing is
         // written to the repo: the inventory is synthetic and the evaluator is pure.
         IReadOnlyList<Finding> findings = PolicyEvaluator.Evaluate(
             LoadPolicy(),
@@ -374,15 +380,16 @@ public sealed class RealRepositoryTests
             new Dictionary<string, NuspecLicence>(StringComparer.Ordinal),
             requireNuspec: false,
             VendoredInventory.Empty,
-            new NativeInventory([], [], ["native/rendlio-recalc-shim/Cargo.lock"]));
+            new NativeInventory([], [], ["native/unattested-crate-tree/Cargo.lock"]));
 
         findings
             .Where(finding => finding.Code == "DEP017")
             .ShouldHaveSingleItem(
-                "the committed policy does not raise DEP017 for an unnamed Cargo.lock. The section "
-                + "is in the file — the test above proves that — so it is present and inert, which "
-                + "is the one state nothing else in this repo can distinguish: no crate tree exists "
-                + "yet, so the gate's output is identical either way.")
+                "the committed policy does not raise DEP017 for a Cargo.lock it does not name. The "
+                + "section is in the file — the test above proves that — so it is present and "
+                + "inert, which is the one state nothing else in this repo can distinguish: the "
+                + "one crate tree that exists IS attested, so the gate's output is identical "
+                + "either way.")
             .Text.ShouldContain("FS-11 §5", Case.Sensitive);
     }
 

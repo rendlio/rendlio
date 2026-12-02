@@ -13,13 +13,24 @@
 //! programme, and a later shim that exports both serves both scopes (ADR-019 §OPEN-E, third
 //! reason).
 //!
+//! **One entry point, two forms.** FS-11 §5.2 gives this scope exactly one evaluating export —
+//! [`rendlio_recalc_v1_evaluate_formatting`] — and the request's cell list selects between the
+//! analysis form (empty) and the evaluating form (non-empty). §4's `PrepareExpression` and
+//! `EvaluateExpressions` are that call's two forms rather than two exports, which is ADR-019's
+//! `OPEN-E` ruling, recorded as FS-11 OPEN-15. The two-phase split survives whole inside the
+//! crate — [`analyse`] and [`evaluate_cells`] below — because the preflight still has to finish
+//! before a value is computed; what moved is where the seam is spelled.
+//!
 //! | FS | Carried by |
 //! |---|---|
 //! | FS-11 §5.2 C ABI | the `rendlio_recalc_v1_*` entry points below |
+//! | FS-11 §5.2 one entry point | [`rendlio_recalc_v1_evaluate_formatting`], both forms |
+//! | FS-11 §2.7 (g) case 1 vs 2 | [`rendlio_recalc_v1_engine_info`], readable after a `load_workbook` fault |
 //! | FS-11 §5.4 isolation | the injected clock is the only clock; no filesystem, network or RNG call in this crate |
 //! | FS-11 §3.2 structural limits | [`preflight`] — the engine enforces only nesting, and at 72 |
-//! | FS-11 §3.4 excluded-by-design | [`preflight::EXCLUDED`], reported at prepare and refused at evaluate |
+//! | FS-11 §3.4 excluded-by-design | [`preflight::EXCLUDED`], reported by the analysis form and refused by both |
 //! | FS-11 §3.3 "never just the first" | [`preflight::Inspection`] collects every violation in one walk |
+//! | FS-11 §4 `RelativeExtent` | [`reanchor::relative_extent`], over exactly the parts [`reanchor::reanchor`] moves |
 //! | FS-11 §1 constraint 1 | [`reanchor`] walks the AST; no formula text is ever rewritten |
 //! | FS-11 §1 constraint 2 | [`rendlio_recalc_v1_load_workbook`] takes VALUES only; no formula is ever ingested |
 //! | FS-11 §3.7 | every fault is a nonzero status plus [`rendlio_recalc_v1_last_error`]; a panic is caught at the boundary and becomes one |
@@ -64,19 +75,28 @@ pub const OK: c_int = 0;
 pub const ERR_ARGUMENT: c_int = 1;
 /// A request blob this crate could not read: wrong magic, truncated, invalid UTF-8, trailing bytes.
 pub const ERR_WIRE: c_int = 2;
-/// An engine fault — FS-11 §3.7's "engine returns an evaluation fault" row, exit 5.
+/// An engine fault — FS-11 §3.7's "engine returns an evaluation fault" row. What it costs depends
+/// on which export returned it (§5.2): out of the formatting scope's entry point it is §2.7 (g)
+/// case 2's per-rule `EngineFault` refusal and never an exit code; out of strict-v1's `evaluate` it
+/// is §3.7's exit 5.
 pub const ERR_ENGINE: c_int = 3;
-/// A refusal of the whole call: an excluded-by-design function (FS-11 §3.4, the W6100 path), an
-/// external reference (§3.3 step 2, W6101), an unresolvable defined name (W6104) or a formula the
-/// engine's parser rejects (W6105). Exit 2, no output document.
+/// A **per-rule refusal**, not a fault: an excluded-by-design function (FS-11 §3.4, the W6100
+/// path), an external reference (§2.7 (c) row 3, W6101), an array formula (row 4), a structured
+/// table reference (row 5), an unresolvable defined name (row 6, W6104) or a formula the engine's
+/// parser rejects (row 7, W6105).
+///
+/// FS-11 §5.2 reads this status and [`ERR_LIMIT`] "before anything else": in the formatting scope
+/// the adapter turns them into §4's populated `ExpressionRefusal` and goes on to the next rule,
+/// which is the ordinary outcome of a call rather than an error. (In strict-v1's scope the same
+/// content refuses the conversion with exit 2; that is §3.3's reading of it and not this one.)
 ///
 /// Deliberately NOT a cell-level error value. FS-04 §5.1 reads an error operand as "this rule does
-/// not match this cell", so writing `#NAME?` into the covered cells would spell FS-11 §3.3's
-/// "refuse the conversion" as "this rule silently matches nothing" — the opposite outcome from the
-/// same input.
+/// not match this cell", so writing `#NAME?` into the covered cells would spell a refused rule as
+/// one that silently matches nothing — the opposite outcome from the same input.
 pub const ERR_REFUSED: c_int = 4;
-/// A structural-limit breach — FS-11 §3.2's maxima, W6109, exit 3 (invalid input). A different FS
-/// row and a different exit from [`ERR_REFUSED`], so a different status.
+/// A structural-limit breach — FS-11 §3.2's maxima, §2.7 (c) row 8, W6109. A different FS row from
+/// [`ERR_REFUSED`] and, in strict-v1's scope, a different exit (3, invalid input), so a different
+/// status; in the formatting scope it is the same kind of per-rule refusal.
 pub const ERR_LIMIT: c_int = 5;
 /// A panic was caught at the ABI boundary. FS-11 §3.7's fault row, exit 5 — and never an abort,
 /// which would take the host process down with no output, no compat report and no exit code.
@@ -84,9 +104,12 @@ pub const ERR_PANIC: c_int = 6;
 
 /// The parser accepted the expression. [`wire::MAGIC_PREPARED`]'s rejection word.
 pub const PARSE_ACCEPTED: u32 = 0;
-/// The engine's parser rejected the expression; the reason is in `last_error`. FS-11 §3.3 step 2's
-/// W6105. Reported rather than returned as a status, so one `prepare` pass can measure every rule
-/// of a workbook before the caller refuses the conversion.
+/// The engine's parser rejected the expression; the reason is in `last_error`. FS-11 §2.7 (c) row
+/// 7, §3.3 step 2's W6105.
+///
+/// Carried in the analysis form's payload **as well as** in its [`ERR_REFUSED`] status, which is
+/// what lets one analysis pass measure every rule of a workbook: the status refuses this rule and
+/// the payload says why, and neither stops the caller asking about the next one.
 pub const PARSE_REJECTED: u32 = 1;
 
 // -- buffers ------------------------------------------------------------------------------------
@@ -105,7 +128,10 @@ pub struct RBuf {
 }
 
 impl RBuf {
-    /// The zero value, and what every faulting call leaves in `*out`: a refusal writes no values.
+    /// The zero value, and what a faulting call leaves in `*out`. The one documented exception is
+    /// the analysis form of [`rendlio_recalc_v1_evaluate_formatting`], whose per-rule refusal
+    /// writes its payload beside a nonzero status — see that function for why, and for the
+    /// obligation it puts on the caller to free it.
     pub fn empty() -> Self {
         Self { ptr: core::ptr::null_mut(), len: 0, cap: 0 }
     }
@@ -147,12 +173,16 @@ struct Prepared {
     ast: Option<ASTNode>,
     inspection: Inspection,
     parse_status: u32,
+    /// FS-11 §4's `RelativeExtent`, measured once at analysis. It is a property of (expression,
+    /// origin) and both are fixed here, so re-deriving it per response would be re-walking a tree
+    /// for an answer that cannot have changed.
+    extent: reanchor::Extent,
 }
 
 pub struct WorkbookHandle {
     wb: Workbook,
     sheet_names: Vec<String>,
-    /// Interior mutability because `prepare_expression` takes the handle by shared pointer, as
+    /// Interior mutability because the analysis form takes the handle by shared pointer, as
     /// every entry point does. A `Mutex` rather than a `RefCell` so that a caller which does hand
     /// one handle between threads cannot trip a non-atomic borrow counter.
     prepared: Mutex<Vec<Prepared>>,
@@ -210,15 +240,22 @@ impl From<Refusal> for ShimError {
 
 /// The ABI boundary, and the only place in this crate that may be entered from C.
 ///
-/// Every `extern "C"` function below runs its body inside this. A panic is caught and becomes
+/// Every `extern "C"` function below runs its **whole** body inside this — null checks, handle
+/// dereference and error-slot clone included. That is a rule about where the prologue goes rather
+/// than an observation about what can unwind: nothing in those few lines can realistically panic
+/// today, but the sentence is this crate's entire panic-safety argument, and a later edit that adds
+/// a fallible step to a prologue sitting outside the closure would be outside the `catch_unwind`
+/// the sentence promises. A panic is caught and becomes
 /// [`ERR_PANIC`] with the payload as the recorded message — FS-11 §3.7's fault row — because a
 /// native library that unwinds into a .NET frame is undefined behaviour and one that aborts takes
 /// the CLI down with no output, no compat report and none of §3.7's exit codes. That failure mode
 /// is precisely what ADR-019 §Items 4, 5 and 10 disqualified the alternative engine over, and it
 /// would be a poor joke to reproduce it here.
 ///
-/// It is also why `native/Cargo.toml`'s release profile does NOT set `panic = "abort"`:
-/// `catch_unwind` cannot catch anything under it.
+/// It is also why this crate's own `Cargo.toml` release profile does NOT set `panic = "abort"`:
+/// `catch_unwind` cannot catch anything under it. (There is no `native/Cargo.toml` and there must
+/// not be — a workspace root there would move `Cargo.lock` off the one path
+/// `spec/dependency-policy.json`, `tools/licence-gate` and `.github/dependabot.yml` all name.)
 pub fn guard<F>(slot: Option<&ErrorSlot>, body: F) -> c_int
 where
     F: FnOnce() -> c_int,
@@ -373,6 +410,62 @@ pub unsafe extern "C" fn rendlio_recalc_v1_last_error(
     })
 }
 
+// -- C ABI: engine identity -----------------------------------------------------------------------
+
+/// The engine behind this shim, as FS-11 §4's `EngineInfo.Name` reports it. ADR-019 decision 7
+/// chose it; swapping engines is a shim rebuild and this constant moves with the dependency.
+pub const ENGINE_NAME: &str = "Formualizer";
+
+/// The engine's pinned version — ADR-019 decision 7's tag `v0.9.3`, and the version
+/// `Cargo.lock` resolves `formualizer-workbook` to.
+///
+/// Written here rather than read from the dependency because no linked crate exposes its own
+/// version at runtime, and asserted against the lock by
+/// `tests::the_reported_engine_version_is_the_one_cargo_lock_resolved` rather than trusted: a
+/// dependency bump that left this string behind would put a false identity in every compat report,
+/// which FS-11 §2.7 (e) makes part of what "identical options" means.
+pub const ENGINE_VERSION: &str = "0.9.3";
+
+/// The `v1` in every exported symbol, as FS-11 §4's `EngineInfo.AbiVersion`. It changes when the
+/// C ABI changes shape, which is a new set of `rendlio_recalc_v2_*` symbols and not a silent bump.
+pub const ABI_VERSION: u32 = 1;
+
+/// The engine's name, pinned version and ABI version — FS-11 §4's `EngineInfo`, in
+/// [`wire::MAGIC_ENGINE_INFO`]'s shape.
+///
+/// **An engine-level export, and that is the whole point of it** (FS-11 §5.2). §2.7 (g)'s two
+/// cases are told apart by whether an engine identity exists to report: a `create` that failed is
+/// case 1 (`EngineUnavailable`, nulls in the report), while a `load_workbook` that failed is case 2
+/// (`EngineFault`) — "it is handed an engine handle `create` has already returned, so the identity
+/// is readable and is reported". Taking the workbook handle here instead would collapse the two,
+/// because the case that most needs the identity is the one with no workbook.
+///
+/// # Safety
+/// `engine` must be a live handle from [`rendlio_recalc_v1_create`]; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn rendlio_recalc_v1_engine_info(
+    engine: *mut c_void,
+    out: *mut RBuf,
+) -> c_int {
+    guard(None, || {
+        if engine.is_null() || out.is_null() {
+            record(None, "null argument");
+            return ERR_ARGUMENT;
+        }
+        // The handle is REQUIRED and deliberately not dereferenced. The identity is a property of
+        // the build — one engine, one pinned version, compiled in — so there is nothing per-handle
+        // to read, and dereferencing a pointer whose data is not wanted would only widen what a
+        // caller's mistake can cost. Requiring it anyway is what keeps FS-11 §2.7 (g)'s two cases
+        // apart: a caller with no handle cannot ask, which is case 1's `null` name and version.
+        let mut w = wire::Writer::new(wire::MAGIC_ENGINE_INFO);
+        w.string(ENGINE_NAME);
+        w.string(ENGINE_VERSION);
+        w.u32(ABI_VERSION);
+        *out = RBuf::from_vec(w.finish());
+        OK
+    })
+}
+
 // -- C ABI: the function registry -----------------------------------------------------------------
 
 /// Every function name the engine has registered, one `namespace\tname` pair per line, UTF-8,
@@ -425,21 +518,28 @@ pub unsafe extern "C" fn rendlio_recalc_v1_load_workbook(
     len: usize,
     out_wb: *mut *mut c_void,
 ) -> c_int {
-    if engine.is_null() || blob.is_null() || out_wb.is_null() {
-        record(None, "null argument");
-        return ERR_ARGUMENT;
-    }
-    let e = &*(engine as *mut Engine);
-    let slot = e.last_error.clone();
-    guard(Some(&slot), || match load_workbook(e, core::slice::from_raw_parts(blob, len)) {
-        Ok(h) => {
-            *out_wb = Box::into_raw(Box::new(h)) as *mut c_void;
-            OK
+    // The prologue is INSIDE a guard — see [`guard`] for why that is a rule rather than a
+    // precaution — and the body is inside a second one. Two frames because the engine's error slot
+    // is only reachable THROUGH the prologue: the outer guard covers the null checks and the
+    // dereference with nowhere but the thread's bootstrap slot to write, and the inner one covers
+    // everything after, where a panic has an engine to be recorded against.
+    guard(None, || {
+        if engine.is_null() || blob.is_null() || out_wb.is_null() {
+            record(None, "null argument");
+            return ERR_ARGUMENT;
         }
-        Err(err) => {
-            record(Some(&e.last_error), err.message);
-            err.code
-        }
+        let e = &*(engine as *mut Engine);
+        let slot = e.last_error.clone();
+        guard(Some(&slot), || match load_workbook(e, core::slice::from_raw_parts(blob, len)) {
+            Ok(h) => {
+                *out_wb = Box::into_raw(Box::new(h)) as *mut c_void;
+                OK
+            }
+            Err(err) => {
+                record(Some(&e.last_error), err.message);
+                err.code
+            }
+        })
     })
 }
 
@@ -626,77 +726,191 @@ fn error_code_of(kind: ExcelErrorKind) -> f64 {
     }
 }
 
-// -- C ABI: prepare -------------------------------------------------------------------------------
+// -- C ABI: the formatting scope's one entry point ------------------------------------------------
 
-/// Parse one expression at its anchor cell and report everything a preflight needs — **without
-/// evaluating anything**.
+/// One conditional-formatting expression, analysed or evaluated — FS-11 §5.2's
+/// `rendlio_recalc_v1_evaluate_formatting`, and the only export this scope is reached through.
 ///
-/// Why this is a separate entry point from [`rendlio_recalc_v1_evaluate_expressions`], and not one
-/// fused call per rule. FS-11 §3.3 step 3 requires that violations are "collected and reported
-/// together — never just the first", and a conversion's violations live across *all* of its rules.
-/// Preparing every rule first lets the caller union every function identifier and every flag over
-/// the whole workbook (§3.3 step 1), report them in one pass, and refuse the conversion before any
-/// value is computed. A fused entry point would stop at the first refused rule and leave the rest
-/// unmeasured, so the compat report would name one violation out of five.
+/// The request is `(expression, anchor, cells[])` in [`wire::MAGIC_FORMATTING`]'s shape, and **the
+/// cell list is what selects between the call's two forms** (FS-11 §5.2, ADR-019 `OPEN-E`, FS-11
+/// OPEN-15):
 ///
-/// It is additive to ADR-019 §OPEN-E, which grew §5.2 an entry point whose unit is
-/// (expression, anchor, cells\[\]); this splits that unit at its own seam — the parse is per rule,
-/// the evaluation is per covered cell — and the second half is `evaluate_expressions`.
+/// * **`cells[]` empty — the analysis form**, which is §4's `PrepareExpression`. The response is a
+///   [`wire::MAGIC_PREPARED`] payload: the functions used, the dependency flags, the three
+///   structural measurements, the names referenced, the parser's verdict and FS-11 §4's
+///   `RelativeExtent`. **No value is computed.** This is what §2.7 (c)'s preflight reads before any
+///   cell of the rule is evaluated, and preparing every rule first is what lets a caller union the
+///   violations of a whole workbook before it decides — FS-11 §3.3 step 3's "collected and reported
+///   together, never just the first".
+/// * **`cells[]` non-empty — the evaluating form**, which is §4's `EvaluateExpressions`. The
+///   response is a [`wire::MAGIC_VALUES`] payload: one value per requested cell, **positional**,
+///   the parsed AST re-anchored per cell by FS-04 §5.1's Δ with wrap. One expression per call, so
+///   the ABI is crossed once per batch and never once per cell.
 ///
-/// A parser rejection is REPORTED (`PARSE_REJECTED` in the response) rather than returned as a
-/// status, for the same reason: one bad rule must not end the measurement of the others. Asking to
-/// *evaluate* such an expression is what returns [`ERR_REFUSED`].
+/// The two-phase split is therefore the *interior* of this call rather than two exports of its own:
+/// [`analyse`] and [`evaluate_cells`] below, with the parse kept between them and addressed by the
+/// token the analysis returns ([`wire::EXPR_PREPARED`]), so a rule covering 10,000 cells is parsed
+/// once.
+///
+/// **Status.** `0` on success. [`ERR_REFUSED`] and [`ERR_LIMIT`] are this call's **per-rule
+/// refusals** — FS-11 §2.7 (c) rows 3 to 8, which §4 rule 1 turns into a populated
+/// `ExpressionRefusal` — and are read before anything else; every other nonzero status is a fault
+/// with the detail in [`rendlio_recalc_v1_last_error`], which §2.7 (g) case 2 turns into an
+/// `EngineFault` refusal of that one rule. Nothing here is ever an exit code.
+///
+/// **A refusal out of the ANALYSIS form still writes its payload, and the caller still frees it.**
+/// It is the one place in this ABI where `out` is non-empty on a nonzero status, and it is the
+/// point of the form: the status says THAT the rule is refused, the payload says every reason it
+/// is. §4's `ExpressionRefusalKind` follows from the payload in the order §4 lists the kinds —
+/// `parse_status == PARSE_REJECTED` (row 7), then [`wire::FLAG_UNRESOLVED_NAME`] with its name list
+/// (row 6), [`wire::FLAG_EXTERNAL_REFERENCE`] (row 3), [`wire::FLAG_ARRAY_LITERAL`] (row 4),
+/// [`wire::FLAG_STRUCTURED_REFERENCE`] (row 5), then `limits` with its three measurements (row 8) —
+/// and `last_error` carries the same reasons as prose. A refusal out of the EVALUATING form writes
+/// nothing at all, because a refused rule has no values and FS-04 §5.1 would read one as "this rule
+/// does not match this cell".
 ///
 /// # Safety
 /// `wb` must be a live handle; `req`/`len` must describe a readable request blob; `out` writable.
 #[no_mangle]
-pub unsafe extern "C" fn rendlio_recalc_v1_prepare_expression(
+pub unsafe extern "C" fn rendlio_recalc_v1_evaluate_formatting(
     wb: *mut c_void,
     req: *const u8,
     len: usize,
     out: *mut RBuf,
 ) -> c_int {
-    if wb.is_null() || req.is_null() || out.is_null() {
-        record(None, "null argument");
-        return ERR_ARGUMENT;
-    }
-    let h = &*(wb as *mut WorkbookHandle);
-    let slot = h.last_error.clone();
-    guard(Some(&slot), || match prepare_expression(h, core::slice::from_raw_parts(req, len)) {
-        Ok(bytes) => {
-            *out = RBuf::from_vec(bytes);
-            OK
+    // Prologue inside the guard, body inside a second one — see [`guard`] and
+    // [`rendlio_recalc_v1_load_workbook`] for why the two frames are not one.
+    guard(None, || {
+        if wb.is_null() || req.is_null() || out.is_null() {
+            record(None, "null argument");
+            return ERR_ARGUMENT;
         }
-        Err(e) => {
-            record(Some(&h.last_error), e.message);
-            *out = RBuf::empty();
-            e.code
-        }
+        let h = &*(wb as *mut WorkbookHandle);
+        let slot = h.last_error.clone();
+        guard(Some(&slot), || match evaluate_formatting(h, core::slice::from_raw_parts(req, len)) {
+            Ok((status, bytes)) => {
+                *out = RBuf::from_vec(bytes);
+                status
+            }
+            Err(e) => {
+                record(Some(&h.last_error), e.message);
+                *out = RBuf::empty();
+                e.code
+            }
+        })
     })
 }
 
-fn prepare_expression(h: &WorkbookHandle, req: &[u8]) -> Result<Vec<u8>, ShimError> {
+/// The request's expression field — [`wire::EXPR_TEXT`] or [`wire::EXPR_PREPARED`].
+enum RequestExpression {
+    /// A formula to parse. Every analysis a caller has not made yet arrives this way.
+    Text(String),
+    /// A token an earlier analysis returned, which is this crate's `PreparedExpression.EngineAst`.
+    Prepared(usize),
+}
+
+fn evaluate_formatting(h: &WorkbookHandle, req: &[u8]) -> Result<(c_int, Vec<u8>), ShimError> {
     let mut r = wire::Reader::new(req);
-    r.expect_magic(wire::MAGIC_PREPARE)?;
+    r.expect_magic(wire::MAGIC_FORMATTING)?;
     let sheet_index = r.u32()? as usize;
+    let anchor_row = r.u32()?;
+    let anchor_col = r.u32()?;
+    let expression = match r.u8()? {
+        wire::EXPR_TEXT => RequestExpression::Text(r.string()?),
+        wire::EXPR_PREPARED => RequestExpression::Prepared(r.u32()? as usize),
+        other => {
+            return Err(ShimError {
+                code: ERR_WIRE,
+                message: format!("unknown expression kind {other}"),
+            })
+        }
+    };
+    let cells = r.u32()?;
+
+    match expression {
+        RequestExpression::Text(text) => {
+            let p = analyse(h, sheet_index, anchor_row, anchor_col, &text)?;
+            if cells == 0 {
+                if !r.at_end() {
+                    return Err("trailing bytes after the analysis request".into());
+                }
+                // Registered even when refused, and registered LAST so the id in the response is
+                // the index the entry lands at. A refused expression stays addressable on purpose:
+                // the caller may ask for its analysis again by token rather than re-sending a text
+                // it has already been told the answer for.
+                let mut table = h.prepared.lock().map_err(|_| "the prepared table is poisoned")?;
+                let id = table.len() as u32;
+                let payload = write_analysis(id, &p);
+                let status = analysis_status(h, &p);
+                table.push(p);
+                Ok((status, payload))
+            } else {
+                Ok((OK, evaluate_cells(h, &p, cells, &mut r)?))
+            }
+        }
+        RequestExpression::Prepared(id) => {
+            let table = h.prepared.lock().map_err(|_| "the prepared table is poisoned")?;
+            let p = table.get(id).ok_or_else(|| ShimError {
+                code: ERR_ARGUMENT,
+                message: format!("no expression has been prepared with id {id}"),
+            })?;
+            // The anchor travels with the token and is checked against it rather than believed.
+            // FS-11 §4 rule 2: "An origin was fixed at `PrepareExpression`" — the Δ is measured
+            // from THAT origin, so a request that re-anchors a prepared expression by sending a
+            // different one is asking for values the FS does not define. Answering it would
+            // silently paint the wrong cells; refusing it costs the caller one field it already
+            // holds.
+            if p.sheet_index != sheet_index
+                || p.anchor_row != anchor_row
+                || p.anchor_col != anchor_col
+            {
+                return Err(ShimError {
+                    code: ERR_ARGUMENT,
+                    message: format!(
+                        "expression {id} was prepared at sheet {} R{}C{} and the request anchors \
+                         it at sheet {sheet_index} R{anchor_row}C{anchor_col}; the origin is \
+                         fixed at analysis",
+                        p.sheet_index, p.anchor_row, p.anchor_col
+                    ),
+                });
+            }
+            if cells == 0 {
+                if !r.at_end() {
+                    return Err("trailing bytes after the analysis request".into());
+                }
+                Ok((analysis_status(h, p), write_analysis(id as u32, p)))
+            } else {
+                Ok((OK, evaluate_cells(h, p, cells, &mut r)?))
+            }
+        }
+    }
+}
+
+/// Parse one expression at its anchor and inspect it once — **without evaluating anything**.
+///
+/// A parser rejection is recorded as [`PARSE_REJECTED`] rather than returned as an error, because
+/// it is one of the rows the analysis form reports rather than a fault: the caller gets the same
+/// payload shape whatever the verdict, and [`analysis_status`] turns the verdict into the call's
+/// status.
+fn analyse(
+    h: &WorkbookHandle,
+    sheet_index: usize,
+    anchor_row: u32,
+    anchor_col: u32,
+    text: &str,
+) -> Result<Prepared, ShimError> {
     let sheet = h
         .sheet_names
         .get(sheet_index)
         .ok_or("the request names a sheet the workbook does not have")?;
-    let anchor_row = r.u32()?;
-    let anchor_col = r.u32()?;
-    let text = r.string()?;
-    if !r.at_end() {
-        return Err("trailing bytes after the prepare request".into());
-    }
 
     // The name lookup is scoped to the anchor's sheet, because a sheet-scoped name shadows a
     // workbook-scoped one for references made from that sheet (FS-11 §3.2 step 3).
     let name_is_defined = |name: &str| h.wb.engine().has_name(name, Some(sheet.as_str()));
 
-    let (ast, inspection, parse_status, message) = match formualizer_parse::parse(&text) {
+    let (ast, inspection, parse_status, message) = match formualizer_parse::parse(text) {
         Ok(ast) => {
-            let i = preflight::inspect(&text, &ast, &name_is_defined);
+            let i = preflight::inspect(text, &ast, &name_is_defined);
             // An expression the inspection already refuses can never be evaluated, so its AST is
             // dropped here rather than held for the life of the workbook handle. That is not only
             // memory: the tree of a refused expression is the one most likely to be pathological
@@ -713,147 +927,194 @@ fn prepare_expression(h: &WorkbookHandle, req: &[u8]) -> Result<Vec<u8>, ShimErr
         ),
     };
 
-    // A rejection is data, but it is still the reason behind the next refusal, so the message goes
-    // into the error slot where `last_error` will find it.
+    // A rejection is data, but it is still the reason behind the refusal status, so the message
+    // goes into the error slot where `last_error` will find it.
     if let Some(m) = message {
         record(Some(&h.last_error), m);
     }
 
+    // FS-11 §4: a populated `Refusal` means "the other members of the record are unspecified,
+    // except `RelativeExtent`, which is `(0, 0, 0, 0)`". `ast` is `Some` exactly when nothing was
+    // refused — that is what `keep` above decides — so the two rules are one expression here
+    // rather than two that could disagree.
+    let extent = ast
+        .as_ref()
+        .map(|a| reanchor::relative_extent(a, anchor_row, anchor_col))
+        .unwrap_or_default();
+
+    Ok(Prepared { sheet_index, anchor_row, anchor_col, ast, inspection, parse_status, extent })
+}
+
+/// The analysis form's response — every fact one parse produced, refused or not.
+fn write_analysis(id: u32, p: &Prepared) -> Vec<u8> {
     let mut w = wire::Writer::new(wire::MAGIC_PREPARED);
-    let mut prepared = h.prepared.lock().map_err(|_| "the prepared table is poisoned")?;
-    let id = prepared.len() as u32;
     w.u32(id);
-    w.u32(inspection.flags);
-    w.u32(inspection.limits);
-    w.u32(parse_status);
-    w.u32(inspection.length as u32);
-    w.u32(inspection.depth as u32);
-    w.u32(inspection.max_args as u32);
-    w.u32(inspection.functions.len() as u32);
-    for f in &inspection.functions {
+    w.u32(p.inspection.flags);
+    w.u32(p.inspection.limits);
+    w.u32(p.parse_status);
+    w.u32(p.inspection.length as u32);
+    w.u32(p.inspection.depth as u32);
+    w.u32(p.inspection.max_args as u32);
+    w.i32(p.extent.min_row);
+    w.i32(p.extent.max_row);
+    w.i32(p.extent.min_col);
+    w.i32(p.extent.max_col);
+    w.u32(p.inspection.functions.len() as u32);
+    for f in &p.inspection.functions {
         w.string(f);
     }
-    w.u32(inspection.excluded.len() as u32);
-    for f in &inspection.excluded {
+    w.u32(p.inspection.excluded.len() as u32);
+    for f in &p.inspection.excluded {
         w.string(f);
     }
-    w.u32(inspection.unresolved_names.len() as u32);
-    for n in &inspection.unresolved_names {
+    w.u32(p.inspection.unresolved_names.len() as u32);
+    for n in &p.inspection.unresolved_names {
         w.string(n);
     }
+    w.finish()
+}
 
-    prepared.push(Prepared { sheet_index, anchor_row, anchor_col, ast, inspection, parse_status });
+/// The analysis form's STATUS: `OK`, or the per-rule refusal FS-11 §5.2 spells as [`ERR_REFUSED`]
+/// or [`ERR_LIMIT`]. The payload is written either way — see the entry point's doc comment.
+fn analysis_status(h: &WorkbookHandle, p: &Prepared) -> c_int {
+    if p.parse_status == PARSE_REJECTED {
+        // §2.7 (c) row 7. The reason is already in the slot, put there by `analyse`.
+        return ERR_REFUSED;
+    }
+    match p.inspection.refusal() {
+        Some(refusal) => {
+            let e = ShimError::from(refusal);
+            record(Some(&h.last_error), e.message);
+            e.code
+        }
+        None => OK,
+    }
+}
+
+/// The evaluating form's response: one value per requested cell, in request order.
+///
+/// For every cell the shim re-anchors the parsed AST by FS-04 §5.1's delta — relative parts shift
+/// with wrap, `$` parts stay — and evaluates it against the values snapshot with the evaluated cell
+/// as the origin, so `ROW()` and `COLUMN()` answer for the formatted cell rather than for the
+/// anchor.
+///
+/// **Nothing that is not a value becomes one.** A refused expression, an array result and an engine
+/// fault all end the call with a status and no payload, because FS-04 §5.1 reads an error operand
+/// as "this rule does not match this cell" — so writing one into the covered cells would turn a
+/// refusal, or a fault, into a rule that silently matches nothing. FS-11 §2.7 (g) case 2 is
+/// explicit that a rule's batches are a unit against a fault: "its values are held until the rule
+/// ends, and a fault ends it by discarding all of them".
+fn evaluate_cells(
+    h: &WorkbookHandle,
+    p: &Prepared,
+    cells: u32,
+    r: &mut wire::Reader<'_>,
+) -> Result<Vec<u8>, ShimError> {
+    // The refusal is decided once per expression rather than per cell: an expression is refused
+    // for every cell it covers or for none of them, and the caller gets a status instead of a
+    // buffer.
+    if p.parse_status == PARSE_REJECTED {
+        return Err(ShimError {
+            code: ERR_REFUSED,
+            message:
+                "the expression was rejected by the parser at analysis; it cannot be evaluated"
+                    .to_string(),
+        });
+    }
+    if let Some(refusal) = p.inspection.refusal() {
+        return Err(refusal.into());
+    }
+    // Unreachable in practice: the two refusal branches above cover every case in which `analyse`
+    // dropped the AST. Kept as a fault rather than an `unwrap` because a future branch that adds a
+    // third refusal reason would otherwise panic here, and the boundary's job is to turn a bug into
+    // a status rather than into a crash.
+    let ast = p.ast.as_ref().ok_or("a prepared expression with no AST")?;
+    let sheet = h
+        .sheet_names
+        .get(p.sheet_index)
+        .ok_or("the prepared expression names a sheet the workbook does not have")?;
+
+    let mut w = wire::ValueWriter::new();
+    for _ in 0..cells {
+        let row = r.u32()?;
+        let col = r.u32()?;
+        let shifted = reanchor::reanchor(
+            ast,
+            i64::from(row) - i64::from(p.anchor_row),
+            i64::from(col) - i64::from(p.anchor_col),
+        );
+        write_value(&mut w, eval_ast(&h.wb, sheet, row, col, &shifted), sheet, row, col)?;
+    }
+    if !r.at_end() {
+        return Err("trailing bytes after the evaluation request".into());
+    }
     Ok(w.finish())
 }
 
-// -- C ABI: evaluate ------------------------------------------------------------------------------
-
-/// Evaluate prepared expressions over batches of target cells.
+/// One evaluated cell, onto the wire — the whole of FS-11 §4's `EngineValue` mapping, and the
+/// three outcomes that are **not** values.
 ///
-/// Each batch names a prepared expression and the cells the rule covers. For every cell the shim
-/// re-anchors the parsed AST by FS-04 §5.1's delta — relative parts shift with wrap, `$` parts stay
-/// — and evaluates it against the values snapshot with the evaluated cell as the origin, so
-/// `ROW()` and `COLUMN()` answer for the formatted cell rather than for the anchor. Results are
-/// positional: one value per requested cell, in request order, across all batches.
-///
-/// An expression whose preparation found a breach is refused for the whole call, with no values
-/// written — see [`ERR_REFUSED`] for why that is not a cell error.
-///
-/// # Safety
-/// `wb` must be a live handle; `req`/`len` must describe a readable request blob; `out` writable.
-#[no_mangle]
-pub unsafe extern "C" fn rendlio_recalc_v1_evaluate_expressions(
-    wb: *mut c_void,
-    req: *const u8,
-    len: usize,
-    out: *mut RBuf,
-) -> c_int {
-    if wb.is_null() || req.is_null() || out.is_null() {
-        record(None, "null argument");
-        return ERR_ARGUMENT;
-    }
-    let h = &*(wb as *mut WorkbookHandle);
-    let slot = h.last_error.clone();
-    guard(Some(&slot), || match evaluate_expressions(h, core::slice::from_raw_parts(req, len)) {
-        Ok(bytes) => {
-            *out = RBuf::from_vec(bytes);
-            OK
-        }
-        Err(e) => {
-            record(Some(&h.last_error), e.message);
-            *out = RBuf::empty();
-            e.code
-        }
-    })
-}
-
-fn evaluate_expressions(h: &WorkbookHandle, req: &[u8]) -> Result<Vec<u8>, ShimError> {
-    let mut r = wire::Reader::new(req);
-    r.expect_magic(wire::MAGIC_REQUEST)?;
-    let prepared = h.prepared.lock().map_err(|_| "the prepared table is poisoned")?;
-    let mut w = wire::ValueWriter::new();
-    let batches = r.u32()?;
-    for _ in 0..batches {
-        let id = r.u32()? as usize;
-        let p = prepared.get(id).ok_or_else(|| ShimError {
-            code: ERR_ARGUMENT,
-            message: format!("no expression has been prepared with id {id}"),
-        })?;
-        let cells = r.u32()?;
-
-        // The refusal is decided once per expression rather than per cell: an expression is
-        // refused for every cell it covers or for none of them, and the caller gets a status
-        // instead of a buffer.
-        if p.parse_status == PARSE_REJECTED {
+/// A free function rather than five lines inside the loop above because these five arms are where
+/// the FS is most easily betrayed and the only ones `crate::tests` can drive without an engine that
+/// obliges by faulting on cue: two of them were `w.error(ERR_VALUE, "#VALUE!")` until this round,
+/// which spelled a fault and a refusal as the one thing FS-04 §5.1 reads as "this rule does not
+/// match this cell".
+fn write_value(
+    w: &mut wire::ValueWriter,
+    value: Result<LiteralValue, String>,
+    sheet: &str,
+    row: u32,
+    col: u32,
+) -> Result<(), ShimError> {
+    match value {
+        Ok(LiteralValue::Number(n)) => w.number(n),
+        // FS-11 §4's `EngineValue` has ONE numeric kind and the engine returns two, so the
+        // normalisation happens here rather than in C# — ADR-019 decision 4, third bullet.
+        Ok(LiteralValue::Int(i)) => w.number(i as f64),
+        Ok(LiteralValue::Text(s)) => w.text(&s),
+        Ok(LiteralValue::Boolean(b)) => w.boolean(b),
+        Ok(LiteralValue::Empty) => w.empty(),
+        // An error VALUE is an ordinary result and is the one thing here that legitimately
+        // reaches a cell: the engine computed it, and FS-04 §5.1 is entitled to read it.
+        Ok(LiteralValue::Error(e)) => w.error(error_code_of(e.kind), &e.to_string()),
+        // An array result is FS-11 §2.7 (c) row 4 — the half of "any array formula" that no
+        // parse can see — so it is that row's refusal and not a `#VALUE!` in every covered
+        // cell. Flattening it to its first element would be the silent approximation CONTRIBUTING.md
+        // bans; spelling it as a cell error would be the silently MATCHLESS rule §5.2's status
+        // pair exists to prevent.
+        Ok(LiteralValue::Array(_)) => {
             return Err(ShimError {
                 code: ERR_REFUSED,
                 message: format!(
-                    "expression {id} was rejected by the parser at prepare; it cannot be evaluated"
+                    "the expression produced an array result at {sheet}!R{row}C{col}; FS-11 \
+                     §2.7 (c) row 4 refuses an array formula, and a refusal is never a cell \
+                     value"
                 ),
-            });
+            })
         }
-        if let Some(refusal) = p.inspection.refusal() {
-            return Err(refusal.into());
+        // A kind this crate does not map. A fault rather than a guess at which of FS-11 §4's
+        // five `EngineValue` kinds it resembles — the mapping above is the whole of what the
+        // engine's value model and this wire format have agreed on.
+        Ok(other) => {
+            return Err(ShimError {
+                code: ERR_ENGINE,
+                message: format!(
+                    "the engine returned a value kind this shim does not map, at \
+                     {sheet}!R{row}C{col}: {other:?}"
+                ),
+            })
         }
-        // Unreachable in practice: the two refusal branches above cover every case in which
-        // `prepare_expression` dropped the AST. Kept as a fault rather than an `unwrap` because a
-        // future branch that adds a third refusal reason would otherwise panic here, and the
-        // boundary's job is to turn a bug into a status rather than into a crash.
-        let ast = p.ast.as_ref().ok_or("a prepared expression with no AST")?;
-        let sheet = h
-            .sheet_names
-            .get(p.sheet_index)
-            .ok_or("the prepared expression names a sheet the workbook does not have")?;
-
-        for _ in 0..cells {
-            let row = r.u32()?;
-            let col = r.u32()?;
-            let shifted = reanchor::reanchor(
-                ast,
-                i64::from(row) - i64::from(p.anchor_row),
-                i64::from(col) - i64::from(p.anchor_col),
-            );
-            match eval_ast(&h.wb, sheet, row, col, &shifted) {
-                Ok(LiteralValue::Number(n)) => w.number(n),
-                // FS-11 §4's `EngineValue` has ONE numeric kind and the engine returns two, so the
-                // normalisation happens here rather than in C# — ADR-019 decision 4, third bullet.
-                Ok(LiteralValue::Int(i)) => w.number(i as f64),
-                Ok(LiteralValue::Text(s)) => w.text(&s),
-                Ok(LiteralValue::Boolean(b)) => w.boolean(b),
-                Ok(LiteralValue::Empty) => w.empty(),
-                Ok(LiteralValue::Error(e)) => w.error(error_code_of(e.kind), &e.to_string()),
-                // An array result in a formatting rule is out of scope for profile v1 (FS-11 §3.3
-                // step 2's W6103 territory); reported as a value error rather than flattened to
-                // its first element, which would be a silent approximation.
-                Ok(_) => w.error(wire::ERR_VALUE, "#VALUE!"),
-                Err(_) => w.error(wire::ERR_VALUE, "#VALUE!"),
-            }
+        // An engine evaluation fault. FS-11 §5.2: "a fault from `…_evaluate_formatting` maps
+        // to §2.7 (g) case 2's per-rule refusal (`EngineFault`)" — so it is [`ERR_ENGINE`]
+        // with the engine's own message, naming the cell it happened at, and never a value.
+        Err(message) => {
+            return Err(ShimError {
+                code: ERR_ENGINE,
+                message: format!("evaluating at {sheet}!R{row}C{col}: {message}"),
+            })
         }
     }
-    if !r.at_end() {
-        return Err("trailing bytes after the evaluate request".into());
-    }
-    Ok(w.finish())
+    Ok(())
 }
 
 fn eval_text(

@@ -366,6 +366,33 @@ jobs:
             dotnet publish src/Rendlio.Cli -c Release -r "$rid" --self-contained true \
               -p:PublishSingleFile=true -p:ContinuousIntegrationBuild=true -p:Version="$VERSION" \
               -o "artifacts/cli/$rid"
+            # The other three RIDs' recalc shims, out. src/Rendlio.Recalc lays down every library
+            # present under `artifacts/native/`, and it cannot do otherwise: MEASURED, the SDK
+            # builds a library that declares no `RuntimeIdentifier(s)` as RID-agnostic, so
+            # `$(RuntimeIdentifier)` is EMPTY inside that project even under this `-r "$rid"`
+            # publish, and a condition on it there resolves through its RID-less arm every time.
+            # Here the RID is a shell variable that is simply correct. Left unpruned each archive
+            # carries roughly 110 MB of libraries no host in it can load (the win-x64 cdylib alone
+            # measures ~37 MB). The archive check below asserts the SURVIVOR by name, so a prune
+            # that took one too many fails there rather than shipping.
+            #
+            # By filename, not by removing foreign `runtimes/<rid>/` directories wholesale: the
+            # blast radius stays exactly what this change put there, and a package native that a
+            # self-contained publish decides to keep under another RID is none of this step's
+            # business.
+            #
+            # `if`, not `[ … ] && continue`: GitHub runs this body under `bash -e`, where a
+            # trailing `&&` whose test is FALSE returns non-zero as the statement's own status and
+            # aborts the step — on the RID that is its own, which is every RID.
+            for dir in "artifacts/cli/$rid"/runtimes/*/; do
+              if [ ! -d "$dir" ] || [ "$(basename "$dir")" = "$rid" ]; then
+                continue
+              fi
+              rm -f "$dir/native/rendlio_recalc_shim.dll" \
+                    "$dir/native/librendlio_recalc_shim.so" \
+                    "$dir/native/librendlio_recalc_shim.dylib"
+              rmdir "$dir/native" "$dir" 2>/dev/null || true
+            done
             cp LICENSE.txt NOTICE "artifacts/cli/$rid/"
             case "$rid" in
               win-*) (cd "artifacts/cli/$rid" && zip -qr "$GITHUB_WORKSPACE/artifacts/dist/rendlio-$VERSION-$rid.zip" .) ;;
@@ -390,6 +417,11 @@ jobs:
       # away and `unzip -Z1` lists bare names. The match below is anchored (`grep -Fqx`) because
       # an unanchored one would accept `docs/LICENSE.txt.bak`, so the two listings have to be
       # brought to one spelling first.
+      # The NAME is a contract, which is why it still says only "licence texts" though the step now
+      # also asserts the native: `ReleaseArchiveLicenceGateTests` looks this step up by exact name
+      # to pin its position in the job, and `DependencyNoticeShippingTests` reads it too. Renaming
+      # it to describe the second duty costs four assertions in another assembly and buys nothing
+      # the comment below does not say.
       - name: Verify every archive carries its licence texts
         run: |
           required="LICENSE.txt NOTICE"
@@ -404,13 +436,27 @@ jobs:
               win-*) archive="artifacts/dist/rendlio-$VERSION-$rid.zip"; lister="unzip -Z1" ;;
               *)     archive="artifacts/dist/rendlio-$VERSION-$rid.tar.gz"; lister="tar -tzf" ;;
             esac
+            # THE PAYLOAD, not just its notice. The download read-back above proves the four
+            # libraries reached this runner; this proves the one that belongs in THIS archive
+            # reached the archive, which is a different claim and the one a user's build
+            # depends on. Without it a `dotnet publish` that stopped carrying the library — the
+            # prune step above taking one directory too many is the live way — ships four
+            # native-free archives beside a notice for a library that
+            # is not in any of them, and every step of this job stays green. FS-11 §2.7 (g) case 1
+            # then makes that silent at runtime too: the CLI reports `EngineUnavailable` and
+            # converts anyway, exactly as a build that never had the library does.
+            case "$rid" in
+              win-*)   native="runtimes/$rid/native/rendlio_recalc_shim.dll" ;;
+              linux-*) native="runtimes/$rid/native/librendlio_recalc_shim.so" ;;
+              osx-*)   native="runtimes/$rid/native/librendlio_recalc_shim.dylib" ;;
+            esac
             if [[ ! -f "$archive" ]]; then
               echo "::error::$archive was not produced"
               status=1
               continue
             fi
             entries=$($lister "$archive" | sed 's|^\./||')
-            for want in $required; do
+            for want in $required $native; do
               if ! printf '%s\n' "$entries" | grep -Fqx "$want"; then
                 echo "::error::$archive does not contain '$want'"
                 status=1

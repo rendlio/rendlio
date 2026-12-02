@@ -75,6 +75,11 @@ on:
       # preset catalogue is empty, and green. Both were measured in RE-1255, on the built image.
       - 'spec/regional-profiles/**'
       - 'schemas/regional-profile.v1.schema.json'
+      # The fourth, added with the recalc shim (RE-1182): src/Rendlio.Recalc ships the crate tree's
+      # notice bill into the CLI publish's `licenses/`, so the Dockerfile copies that one file and
+      # a change to it changes what the image carries. The file rather than `native/**`: nothing
+      # else under that directory reaches this image, and the built libraries never do.
+      - 'native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt'
       - '.github/workflows/apps-publish.yml'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
