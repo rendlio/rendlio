@@ -218,6 +218,18 @@ public sealed class Fs02BatteryAuditTests
             + @"Excel has been started (?<starts>[a-z-]+) times",
         RegexOptions.Singleline);
 
+    /// <summary>
+    /// §8.4 point 2's headline sentence, which restates two of <see cref="RefusedReachClaim"/>'s
+    /// cardinals in words before the paragraph argues for them.
+    /// </summary>
+    /// <remarks>
+    /// Its count is capitalised because it opens the sentence, so it is lower-cased before
+    /// <see cref="Cardinal"/>, which matches its spellings exactly.
+    /// </remarks>
+    private static readonly Regex RefusedHeadlineClaim = new(
+        @"\*\*(?<unreachable>[A-Za-z-]+) of the (?<total>[a-z-]+) rows have no Excel-readable carrier",
+        RegexOptions.None);
+
     /// <summary>An Excel error literal as FS-02 §13 and the record both spell one: backtick-quoted.</summary>
     /// <remarks>
     /// The terminator is optional because two of §13's fourteen carry none — <c>#N/A</c> and
@@ -892,10 +904,14 @@ public sealed class Fs02BatteryAuditTests
     {
         // The rest of §8.4 point 2's arithmetic, and the part a run planning the export acts on: how
         // many of the fifty rows the ruled route can answer, how many it cannot, how many carriers
-        // Excel opens, and how many times an export would start Excel. Four numbers in one
-        // paragraph, none of them gated by the guard above or by the one that names the carrier —
-        // those settle WHICH carrier refuses and which rows it holds, and would stay green with
-        // every count in this sentence wrong.
+        // Excel opens, how many times an export would start Excel — and, in the sentence that opens
+        // the point, the first two of those again in words. Six numbers in one paragraph, none of
+        // them gated by the guard above or by the one that names the carrier — those settle WHICH
+        // carrier refuses and which rows it holds, and would stay green with every count here wrong.
+        //
+        // The headline sentence is read separately rather than folded into the pattern below because
+        // it is a restatement: it can be edited alone, and a paragraph whose opening claim and whose
+        // arithmetic disagree is the failure this is here to catch.
         //
         // Each is derived from the claims rather than from this file's constants: RefusedCarrierRows
         // is what the paragraph is about, so a count checked against it would agree with itself.
@@ -911,7 +927,8 @@ public sealed class Fs02BatteryAuditTests
         int rows = Claims.Select(static claim => claim.Row).Distinct().Count();
         int carriers = Claims.Select(static claim => claim.Fixture).Distinct(StringComparer.Ordinal).Count();
 
-        Match stated = RefusedReachClaim.Match(WhitespaceRun.Replace(RepoPaths.Text(BatteryRecord), " "));
+        string record = WhitespaceRun.Replace(RepoPaths.Text(BatteryRecord), " ");
+        Match stated = RefusedReachClaim.Match(record);
 
         stated.Success.ShouldBeTrue(
             $"{BatteryRecord} §8.4 point 2 no longer states its reach cardinals in the form this "
@@ -939,6 +956,21 @@ public sealed class Fs02BatteryAuditTests
             carriers,
             $"{BatteryRecord} §8.4 point 2's count of the times an export by the route of §4.1 would "
             + "start Excel, which is one per claiming carrier.");
+
+        Match headline = RefusedHeadlineClaim.Match(record);
+
+        headline.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.4 point 2 no longer opens with the claim the rest of it argues for, "
+            + $"in the form this guard reads it back — pattern: {RefusedHeadlineClaim}");
+
+        Cardinal(headline.Groups["unreachable"].Value.ToLowerInvariant()).ShouldBe(
+            unreachable.Length,
+            $"{BatteryRecord} §8.4 point 2's opening sentence counts the §18 rows left with no "
+            + $"Excel-readable carrier; {RefusedCarrier} carries the {Describe(unreachable)}.");
+
+        Cardinal(headline.Groups["total"].Value).ShouldBe(
+            rows,
+            $"{BatteryRecord} §8.4 point 2's opening sentence counts the §18 rows in all.");
     }
 
     [Fact]
