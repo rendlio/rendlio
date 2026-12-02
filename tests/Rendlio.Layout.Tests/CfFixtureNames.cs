@@ -197,9 +197,9 @@ internal static class CfFixtureNames
     internal const string CellIsComputedSheet = "Computed";
 
     /// <summary>
-    /// The second sheet <see cref="CellIsComputed"/> declares — the only CF fixture with one.
-    /// §5.1's sheet-qualified operand names a sheet, and a workbook stating one sheet would give it
-    /// nothing to name.
+    /// The second sheet <see cref="CellIsComputed"/> declares — one of the two CF fixtures that
+    /// declare one, <see cref="DefinedNameToday"/> being the other. §5.1's sheet-qualified operand
+    /// names a sheet, and a workbook stating one sheet would give it nothing to name.
     /// </summary>
     internal const string CellIsComputedSecondSheet = "Sheet2";
 
@@ -314,16 +314,22 @@ internal static class CfFixtureNames
     internal const string UnknownIconSetName = "7Bogus";
 
     /// <summary>
-    /// The sheet a fixture's CF assertions are made against, for the fixtures whose workbook
-    /// declares more than one — <see langword="null"/> for every other, which then has to declare
-    /// exactly one.
+    /// The sheet a fixture's CF assertions are made against when its caller names none —
+    /// <see cref="CellIsComputed"/>'s rule sheet, and <see langword="null"/> for every other id.
     /// </summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <returns>The sheet name, or <see langword="null"/> to take the workbook's only sheet.</returns>
     /// <remarks>
     /// <para><b>One fixture answers non-null</b>, and it is not a convenience: FS-04 §5.1's
     /// sheet-qualified operand names a sheet, and a workbook stating one sheet would give it nothing
-    /// to name. Every other CF workbook states exactly one sheet and <c>CfRun</c> asserts so, which
+    /// to name. So <see cref="CellIsComputed"/> is read through the sheet its rules live on whether
+    /// or not the caller knows it has two.</para>
+    /// <para><b>Two CF workbooks declare a second sheet; only this one defaults through here.</b>
+    /// <see cref="DefinedNameToday"/> declares two as well — a sheet-scoped defined name cannot
+    /// exist without a sheet to scope it to — but neither of its sheets is <em>the</em> one to
+    /// evaluate: the shadowing across the pair is what that fixture is about, so both are visited
+    /// and <see cref="AllSheets"/> names them outright rather than defaulting through here. Every
+    /// CF workbook other than those two states exactly one sheet and <c>CfRun</c> asserts so, which
     /// is what keeps a second appearing by accident from silently making an assertion about an
     /// arbitrary half of a workbook.</para>
     /// <para>Read by <c>CfRun.Of</c> as the default, so the whole-set walks —
@@ -365,15 +371,22 @@ internal static class CfFixtureNames
 
     /// <summary>Every (fixture, sheet) pair a sweep that actually <em>evaluates</em> has to visit.</summary>
     /// <remarks>
-    /// <see cref="All"/> is a list of fixture ids, and every entry of it but one declares a single
-    /// sheet — which is what <c>CfRun.Of</c>'s one-sheet guard is for.
+    /// <para><see cref="All"/> is a list of fixture ids, and every entry of it but <b>two</b>
+    /// declares a single sheet — which is what <c>CfRun.Of</c>'s one-sheet guard is for.
     /// <see cref="DefinedNameToday"/> declares two, because a sheet-scoped defined name cannot exist
-    /// without a sheet to scope it to, so a sweep that iterates <see cref="All"/> and evaluates each
-    /// id reaches one of its two sheets at best and trips that guard at worst. This is the unit such
-    /// a sweep iterates: the fixture id, and the sheet to evaluate — <see langword="null"/> meaning
-    /// "the only one there is", which is what keeps the guard doing its job for every other id here.
-    /// A sweep that only reads a fixture's files (its README, its ledger row) wants
-    /// <see cref="All"/> instead; a directory has one of each however many sheets it holds.
+    /// without a sheet to scope it to, and <see cref="CellIsComputed"/> declares two, because FS-04
+    /// §5.1's sheet-qualified operand has to have a sheet to name; a sweep that iterates
+    /// <see cref="All"/> and evaluates each id reaches one of their two sheets at best and trips
+    /// that guard at worst. This is the unit such a sweep iterates: the fixture id, and the sheet to
+    /// evaluate.</para>
+    /// <para><b><see langword="null"/> here does not mean "the only sheet there is".</b> It means
+    /// "not named at this level", and <c>CfRun.Of</c> resolves it through
+    /// <see cref="EvaluatedSheetOf"/> — which answers <see cref="CellIsComputedSheet"/> for
+    /// <see cref="CellIsComputed"/> and <see langword="null"/> for every other id, so the one-sheet
+    /// guard still does its job for all of them. <see cref="DefinedNameToday"/> is the one fixture
+    /// named outright here, and named twice, because both of its sheets have to be visited.</para>
+    /// <para>A sweep that only reads a fixture's files (its README, its ledger row) wants
+    /// <see cref="All"/> instead; a directory has one of each however many sheets it holds.</para>
     /// </remarks>
     internal static IReadOnlyList<(string Fixture, string? Sheet)> AllSheets =>
     [

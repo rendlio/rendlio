@@ -61,9 +61,11 @@ public sealed class CfPipelineIrTests
     {
         get
         {
-            // CF/defined-name-today declares two sheets and every other fixture declares one, so the
-            // sweep unit is a (fixture, sheet) pair rather than an id — CfFixtureNames.AllSheets's
-            // own remarks say why, and a null sheet means "the only one there is".
+            // CF/defined-name-today and CF/cellis-computed each declare two sheets and every other
+            // fixture declares one, so the sweep unit is a (fixture, sheet) pair rather than an id —
+            // CfFixtureNames.AllSheets's own remarks say why. A null sheet does NOT mean "the only
+            // one there is": it means "not named here", and CfRun.Of resolves it through
+            // CfFixtureNames.EvaluatedSheetOf, which names CF/cellis-computed's rule sheet.
             TheoryData<string, string?> data = [];
             foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
             {
