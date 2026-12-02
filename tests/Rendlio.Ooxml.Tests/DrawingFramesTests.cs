@@ -193,6 +193,45 @@ public sealed class DrawingFramesTests
         Should.Throw<ArgumentNullException>(() => DrawingFrames.Report(Workbook(), null!));
     }
 
+    /// <summary>
+    /// <see cref="DrawingFrames.Locate"/> — public surface since FS-03 §12's layer 7 composes it too
+    /// — answers with exactly the location this pass publishes for the same frame.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The reason the member is public at all is that two callers must agree: a frame the report
+    /// flags and the same frame a painter draws have to name one place, or one frame carries two
+    /// identities in one report. That is a claim about the pair, so it is asserted against the pass's
+    /// own output rather than against a literal — a change to the composition that moved both would
+    /// still be caught by the components below, and a change that moved one would be caught here.
+    /// </para>
+    /// <para>
+    /// An <c>xdr:absoluteAnchor</c> is the arm the cell-anchored fixtures cannot reach: it states no
+    /// corner, and the <c>ref</c> is left out rather than given <c>A1</c>.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_public_locate_answers_exactly_what_the_pass_publishes()
+    {
+        DrawingFrame frame = Frame(DrawingFrameKind.Shape, GraphicFrameContent.None);
+        Sheet sheet = Workbook(frame).Sheets.ShouldHaveSingleItem();
+        ReportLocation published = Report(frame).Features.ShouldHaveSingleItem().Locations.ShouldHaveSingleItem();
+
+        DrawingFrames.Locate(sheet, frame).ShouldBe(published);
+        published.Sheet.ShouldBe("Sheet1");
+        published.Ref.ShouldBe("B7");
+        published.ObjectId.ShouldBe("Frame");
+
+        ReportLocation absolute = DrawingFrames.Locate(sheet, frame with { Anchor = frame.Anchor with { From = null } });
+
+        absolute.Ref.ShouldBeNull();
+        absolute.Sheet.ShouldBe("Sheet1");
+        absolute.ObjectId.ShouldBe("Frame");
+
+        Should.Throw<ArgumentNullException>(() => DrawingFrames.Locate(null!, frame));
+        Should.Throw<ArgumentNullException>(() => DrawingFrames.Locate(sheet, null!));
+    }
+
     [Fact]
     public void A_form_control_is_attributed_to_the_sheet_whose_part_declared_it()
     {
