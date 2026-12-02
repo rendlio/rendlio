@@ -142,9 +142,11 @@ public static class PngDecoder
     /// <exception cref="InvalidDataException">
     /// The bytes are not a PNG, break one of the format's structural rules, declare a
     /// colour-type/bit-depth pair the format does not define, carry a filter byte above 4, carry a
-    /// palette index with no entry behind it, do not inflate to exactly the samples the header
-    /// describes, or describe more pixels than <paramref name="maxPixels"/>. Every message names
-    /// the chunk the violation is in.
+    /// palette index with no entry behind it, carry image data that is not a decodable zlib stream
+    /// or whose Adler-32 does not hold, do not inflate to exactly the samples the header describes,
+    /// describe more pixels than <paramref name="maxPixels"/>, or — within a cap large enough to
+    /// admit them — need more bytes for their scanlines or their samples than a single array can
+    /// hold. Every message names the chunk, or the signature, the violation is in.
     /// </exception>
     /// <remarks>
     /// <b>16-bit samples are reduced to 8-bit by taking the high byte, and that choice is this
