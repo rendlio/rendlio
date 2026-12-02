@@ -86,6 +86,13 @@ public sealed class Fs01SvgProbeEvidenceTests
     /// <param name="Svg">The SVG document text, exactly as the driver writes it.</param>
     private sealed record ProbeCell(string Id, string Svg);
 
+    /// <summary>One row of the record's §5 verdict grid — what Excel's exporter drew for a cell.</summary>
+    /// <param name="Page">The PDF page the cell was drawn on, which is also its grid position.</param>
+    /// <param name="Id">The cell id, as §4 spells it.</param>
+    /// <param name="Images">Image XObjects inside the frame — 0 is what "no raster" means.</param>
+    /// <param name="Verdict">The verdict cell, e.g. <c>**VECTOR** (text)</c>.</param>
+    private sealed record VerdictEntry(int Page, string Id, int Images, string Verdict);
+
     /// <summary>
     /// The driver's cell list: <c>Id    = '…'</c> followed by the <c>Svg   = @' … '@</c> here-string
     /// that belongs to it.
@@ -103,6 +110,21 @@ public sealed class Fs01SvgProbeEvidenceTests
     /// <summary>The record's §4 digest table: <c>| 1 | `01-…` | 460 | `29a9…` |</c>.</summary>
     private static readonly Regex DigestRow = new(
         @"^\|\s*\d+\s*\|\s*`(?<id>[^`]+)`\s*\|\s*(?<bytes>[\d ]+?)\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
+        RegexOptions.Multiline);
+
+    /// <summary>
+    /// The record's §5 verdict grid: <c>| 1 | `01-…` | 4 | 4 | 0 | 0 | **VECTOR** |</c>.
+    /// </summary>
+    /// <remarks>
+    /// The counting columns are optionally bold because the record emphasises the readings that
+    /// surprised it — <c>| 2 | **3** |</c> on page 8, the sub-path count that does not equal the
+    /// path count — and a grid reader that could not see through the asterisks would silently drop
+    /// exactly the rows the write-up argues from. §4's rows cannot match this: their fourth column
+    /// is a digest, not a count.
+    /// </remarks>
+    private static readonly Regex VerdictRow = new(
+        @"^\|\s*(?<page>\d+)\s*\|\s*`(?<id>[^`]+)`\s*\|\s*\*{0,2}\d+\*{0,2}\s*\|\s*\*{0,2}\d+\*{0,2}"
+            + @"\s*\|\s*\*{0,2}(?<img>\d+)\*{0,2}\s*\|\s*\*{0,2}\d+\*{0,2}\s*\|\s*(?<verdict>[^|]+?)\s*\|",
         RegexOptions.Multiline);
 
     /// <summary>
@@ -156,6 +178,85 @@ public sealed class Fs01SvgProbeEvidenceTests
                 $"{ProbeRecord} §4's digest for '{cell.Id}' describes bytes {Driver} no longer "
                 + "writes. The readings in §5 were taken from the old input; re-run the probe.");
         }
+    }
+
+    /// <summary>
+    /// §5's verdict grid measures every cell §4 digests, in the same order — and the three counts
+    /// the paragraph under it states are counted from that grid rather than stated beside it.
+    /// </summary>
+    /// <remarks>
+    /// <para>§4 is pinned above and §5 was not, and §5 is the half everything rests on: FS-01
+    /// §2.1.1's construct table is derived from these sixteen readings, and the sentence
+    /// "<c>**Fourteen** of sixteen pages carry the construct as drawn geometry</c>" IS the operator
+    /// premise this probe was run to test. Nothing counted it. A later correction to one verdict
+    /// cell — the sort of edit a re-run or a review round makes — would leave the headline
+    /// asserting what the grid no longer shows, which is the exact failure the §5.3 package-shape
+    /// cardinal had before the test below caught it.</para>
+    /// <para>Both halves are derived: the row set from <see cref="Cells"/>, the cardinals from the
+    /// rows. So neither the grid nor the sentence can be edited alone, and the pairing is the same
+    /// double entry §4 gets — with the difference that these readings cannot be recomputed, only
+    /// re-measured, which is why agreement between the grid and the prose above it is all there is
+    /// to hold.</para>
+    /// </remarks>
+    [Fact]
+    public void The_verdict_grid_measures_every_cell_and_states_its_own_counts_FS01_2_1_1()
+    {
+        VerdictEntry[] grid = VerdictGrid();
+        ProbeCell[] cells = Cells();
+
+        grid.Select(static row => row.Id).ShouldBe(
+            cells.Select(static cell => cell.Id),
+            $"{ProbeRecord} §5's grid is one row per cell of {Driver}, in the driver's own order — "
+            + "§4's `#` column is §5's `page` column, which is the convention §4 states where the "
+            + "grid is introduced. A cell with no row was never measured, and a row with no cell "
+            + "describes an input nothing authors.");
+
+        foreach ((VerdictEntry row, int index) in grid.Select(static (row, index) => (row, index)))
+        {
+            row.Page.ShouldBe(
+                index + 1,
+                $"{ProbeRecord} §5 numbers pages by position and '{row.Id}' sits at position "
+                + (index + 1).ToString(Culture) + ".");
+        }
+
+        // Counted from the grid above, never from the sentence being checked.
+        int drawn = grid.Count(static row => Drew(row.Verdict));
+        int vectorOnly = grid.Count(static row =>
+            row.Verdict.Contains("VECTOR", StringComparison.Ordinal));
+        int withoutImage = grid.Count(static row => row.Images == 0);
+
+        // A grid every row of which drew, or none of which did, would make the three sentences
+        // below vacuous rather than false — so the mix the record argues from is asserted first.
+        drawn.ShouldBeInRange(
+            1,
+            grid.Length - 1,
+            $"{ProbeRecord} §5's paragraph contrasts the pages that drew geometry with the ones "
+            + "that did not; if every row now falls on one side the paragraph needs rewriting, not "
+            + "renumbering.");
+
+        string record = Whitespace.Replace(Doc(ProbeRecord), " ");
+
+        record.ShouldContain(
+            $"**{Capitalised(Spelled(drawn))}** of {Spelled(grid.Length)} pages carry the construct "
+                + "as drawn geometry",
+            Case.Sensitive,
+            $"{ProbeRecord} §5's grid has {drawn} of {grid.Length} rows whose verdict is VECTOR or "
+            + "MIXED. That sentence is the operator premise ADR-020 and FS-01 §2.1.1 were written "
+            + "on, so it states the grid's count or it states nothing.");
+
+        record.ShouldContain(
+            $"({Spelled(vectorOnly)} VECTOR and the MIXED one)",
+            Case.Sensitive,
+            $"the parenthesis splits the {drawn} into its two kinds, and the grid now has "
+            + $"{vectorOnly} VECTOR rows.");
+
+        record.ShouldContain(
+            $"**{Spelled(withoutImage)}** of {Spelled(grid.Length)} pages carry no image XObject at "
+                + "all",
+            Case.Sensitive,
+            $"{ProbeRecord} §5 counts the same grid a second way — {withoutImage} of {grid.Length} "
+            + "rows have an empty `img` column — and §5.1 takes each of the other "
+            + (grid.Length - withoutImage).ToString(Culture) + " in turn.");
     }
 
     /// <summary>
@@ -720,6 +821,43 @@ public sealed class Fs01SvgProbeEvidenceTests
             .Matches(Doc(Driver))
             .Select(match => new ProbeCell(match.Groups["id"].Value, match.Groups["svg"].Value)),
     ];
+
+    /// <summary>The record's §5 verdict grid, in the order it is written.</summary>
+    /// <returns>One entry per grid row.</returns>
+    private static VerdictEntry[] VerdictGrid() =>
+    [
+        .. VerdictRow
+            .Matches(Doc(ProbeRecord))
+            .Select(match => new VerdictEntry(
+                int.Parse(match.Groups["page"].Value, Culture),
+                match.Groups["id"].Value,
+                int.Parse(match.Groups["img"].Value, Culture),
+                match.Groups["verdict"].Value)),
+    ];
+
+    /// <summary>
+    /// Whether a verdict cell says the construct reached the page as geometry.
+    /// </summary>
+    /// <remarks>
+    /// §5 states the vocabulary above its grid: VECTOR is drawn geometry with no image XObject,
+    /// MIXED is both, RASTER is an image and no geometry. So the two that drew are VECTOR and
+    /// MIXED, and the qualifier the text verdict carries — <c>**VECTOR** (text)</c> — does not
+    /// change which side it is on.
+    /// </remarks>
+    /// <param name="verdict">The verdict cell as written.</param>
+    /// <returns><see langword="true"/> if the page carries drawn geometry.</returns>
+    private static bool Drew(string verdict) =>
+        verdict.Contains("VECTOR", StringComparison.Ordinal)
+        || verdict.Contains("MIXED", StringComparison.Ordinal);
+
+    /// <summary>
+    /// <paramref name="word"/> with its first letter capitalised, for a cardinal the record spells
+    /// at the start of a sentence.
+    /// </summary>
+    /// <param name="word">A word from <see cref="Spelled"/>.</param>
+    /// <returns>The word, sentence-initial.</returns>
+    private static string Capitalised(string word) =>
+        char.ToUpperInvariant(word[0]) + word[1..];
 
     /// <summary>One row of FS-01's Open-decisions table, by id.</summary>
     /// <param name="id">The row's id, e.g. <c>OPEN-38</c>.</param>
