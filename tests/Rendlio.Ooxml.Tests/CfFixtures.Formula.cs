@@ -609,9 +609,11 @@ internal static partial class CfFixtures
     // -----------------------------------------------------------------------------------------
 
     /// <summary>
-    /// A package declaring <b>two</b> sheets. <see cref="CellIsComputed"/> is the only CF fixture
-    /// that needs one: §5.1's sheet-qualified operand names a sheet, and a workbook stating one
-    /// sheet gives it nothing to name.
+    /// A package declaring <b>two</b> sheets. <see cref="CellIsComputed"/> is the only fixture this
+    /// generator builds that needs one: §5.1's sheet-qualified operand names a sheet, and a workbook
+    /// stating one sheet gives it nothing to name. It is not the only CF fixture with a second sheet
+    /// — <c>CF/defined-name-today</c>, authored in desktop Excel rather than written here, declares
+    /// two for the analogous reason that a sheet-scoped defined name needs a sheet to scope it to.
     /// </summary>
     /// <param name="firstName">The first sheet's name.</param>
     /// <param name="firstXml">The first worksheet part.</param>

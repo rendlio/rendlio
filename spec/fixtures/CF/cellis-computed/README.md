@@ -150,9 +150,10 @@ The committed bytes are then written by `tests/Rendlio.Ooxml.Tests/CfFixtures.Fo
 the runtime that packed them (`spec/fixtures/README.md` §4). No theme part, and every colour an
 explicit `@rgb`, for the reason `spec/fixtures/README.md` §3 gives.
 
-This is the only CF fixture whose workbook declares **two** sheets. It has to: §5.1's
-sheet-qualified operand names a sheet, and a workbook stating one sheet gives it nothing to name.
-`Sheet2` holds one cell and no rule.
+This workbook declares **two** sheets, and it has to: §5.1's sheet-qualified operand names a sheet,
+and a workbook stating one sheet gives it nothing to name. `Sheet2` holds one cell and no rule.
+It is one of two CF fixtures that declare a second sheet — `CF/defined-name-today` is the other,
+for the analogous reason that a sheet-scoped defined name needs a sheet to scope it to.
 
 ## Excel verdict: opens
 
