@@ -125,6 +125,24 @@ public sealed class ConfidentialStoreTests
     }
 
     [Fact]
+    public void A_store_pin_this_platform_cannot_resolve_is_a_config_error_too()
+    {
+        // An embedded NUL, which every platform's `Path.GetFullPath` refuses — so this row is the
+        // same row on both. Unguarded it would leave `Resolve` as an `ArgumentException`, and the
+        // run would end as a stack trace under exit 2: a config the operator can fix, reported as
+        // though the harness had broken.
+        ConfidentialRunnerMode.Resolution resolved = ConfidentialRunnerMode.Resolve(
+            new ConfidentialRunnerPin(RegisteredMachine, "C:/rendlio\0store"),
+            RegisteredMachine,
+            "harness");
+
+        resolved.Policy.ShouldBeNull("there is no store, so there is no mode to run in.");
+        resolved.Notice.ShouldBeNull();
+        resolved.Error.ShouldNotBeNull().ShouldContain("is not one this platform can resolve");
+        resolved.Error.ShouldContain(ConfidentialRunnerMode.RecordPath);
+    }
+
+    [Fact]
     public void A_store_that_is_not_rooted_is_a_config_error_on_every_machine()
     {
         HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
@@ -388,6 +406,33 @@ public sealed class ConfidentialStoreTests
     }
 
     [Fact]
+    public void A_checkout_entrys_evidence_is_never_looked_for_in_the_stores_legal_tree()
+    {
+        // The predicate is "confidential, and NOT in the store", and rule 4's store arm applies it
+        // like every other consumer. A checkout is not the confidential tier on any machine, so its
+        // evidence is not the store's to vouch for: resolving it there would make the verdict on a
+        // checkout depend on a tree it has no relationship to — passing when some store entry's
+        // grant happens to share the name, failing with a diagnostic that tells an operator to file
+        // evidence for a checkout entry into the store.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId, permissionRef: "2026-09-ACME.pdf");
+        WriteConfidentialEntry(repo.CorpusRoot, "CNF-0002", permissionRef: "not-in-the-store.pdf");
+
+        ToolRun run = repo.Run(RegisteredMachine, "validate");
+
+        // The arm is still live where it belongs: the STORE's entry names a grant that is not in
+        // <store>/legal/, and that is still a rule-4 breach.
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stderr.ShouldContain("names no document in the confidential legal store");
+        run.Stderr.ShouldContain(CorpusScanner.StorePrefix + "confidential/" + StoreId);
+
+        // And it does not reach across to the checkout's entry, whose reference names nothing in
+        // that tree either. Off the store, presence of the reference is all rule 4 can ask — so
+        // nothing is said about that entry at all.
+        run.Stderr.ShouldNotContain("CNF-0002");
+    }
+
+    [Fact]
     public async Task Score_writes_a_store_entrys_run_directory_under_the_store()
     {
         using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
@@ -405,6 +450,63 @@ public sealed class ConfidentialStoreTests
         File.Exists(repo.RunFile(StoreId, ScoreDocument.FileName)).ShouldBeFalse(
             "nothing derived from a confidential file may be written into the repository.");
         File.ReadAllText(repo.StoreRunFile(StoreId, ScoreDocument.FileName)).ShouldContain(StoreId);
+    }
+
+    [Fact]
+    public async Task Score_refuses_the_checkouts_copy_of_an_id_the_store_also_holds()
+    {
+        // ONE id, TWO roots — the arrangement confidential mode makes possible and the only one in
+        // which an id stops identifying an entry. `CorpusScanner.StorePrefix` exists so the two are
+        // distinguishable, and every lookup over a two-root scan has to key on something that
+        // carries it: keyed on the NAME, the backlog lookup matches both rows and throws out of
+        // LINQ, so the refusal FS-13 §1.6 requires for the checkout's copy would leave as an
+        // unhandled exception under exit 2 instead of as HRN008 under exit 1.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+        repo.WriteEntryIn(
+            CorpusScanner.ConfidentialTierDirectory,
+            StoreId,
+            IdenticalPair,
+            oracle: false,
+            features: "F-NUM-locale");
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        stderr.ShouldContain(
+            "Confidential file " + StoreId + " referenced outside confidential runner paths");
+        stderr.Contains(nameof(InvalidOperationException), StringComparison.Ordinal).ShouldBeFalse(
+            "the run has to end as a refusal, not as a stack trace.");
+
+        // And the store's own copy is still measured: the checkout's entry is refused, not the id.
+        stdout.ShouldContain(StoreId);
+        File.Exists(repo.StoreRunFile(StoreId, ScoreDocument.FileName)).ShouldBeTrue(
+            "the entry that IS in the store is scored, under the store's run root.");
+        File.Exists(repo.RunFile(StoreId, ScoreDocument.FileName)).ShouldBeFalse(
+            "nothing derived from the checkout's copy may be written at all.");
+    }
+
+    [Fact]
+    public async Task Pagecount_refuses_the_checkouts_copy_of_an_id_the_store_also_holds()
+    {
+        // `pagecount` reads the backlog through the same lookup `score` does, so it breaks and is
+        // fixed the same way. Driven separately because the two verbs share no code path here.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+        repo.WriteEntryIn(
+            CorpusScanner.ConfidentialTierDirectory,
+            StoreId,
+            IdenticalPair,
+            oracle: false,
+            features: "F-NUM-locale");
+
+        (int exit, _, string stderr) = await repo.PageCount();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        stderr.ShouldContain(
+            "Confidential file " + StoreId + " referenced outside confidential runner paths");
+        stderr.Contains(nameof(InvalidOperationException), StringComparison.Ordinal).ShouldBeFalse(
+            "the run has to end as a refusal, not as a stack trace.");
     }
 
     [Fact]
@@ -446,6 +548,39 @@ public sealed class ConfidentialStoreTests
         stdout.ShouldNotContain(ConfidentialIsolation.IdPrefix);
     }
 
+    [Fact]
+    public async Task Export_benchmarks_refuses_a_score_whose_id_both_roots_claim()
+    {
+        // The third site of the two-root keying class, and the one that does not throw: this walk
+        // resolves a score's id back to a corpus entry to read RUBRIC §7's denominator off its
+        // sidecar. With one id in both roots the checkout's entry is the one a first-match lookup
+        // finds, so a STORE score would be aggregated against the feature tags of a file in the one
+        // tree §1.6 says is not the corpus — a wrong percentage, published, with nothing said.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteEntry("PUB-0001", IdenticalPair, features: "F-NUM-locale");
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+
+        (int scored, _, string scoreErr) = await repo.Score();
+        scored.ShouldBe(Program.ExitPass, scoreErr);
+
+        // Planted AFTER the store's score exists, which is the only order this tree can arise in:
+        // `score` refuses the checkout's copy, so it can never have written one of its own.
+        repo.WriteEntryIn(
+            CorpusScanner.ConfidentialTierDirectory,
+            StoreId,
+            IdenticalPair,
+            oracle: false,
+            features: "F-NUM-locale");
+
+        (int exit, _, string stderr) = repo.Export(
+            new DateTimeOffset(2026, 9, 13, 8, 0, 0, TimeSpan.Zero));
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        stderr.ShouldContain("entries of that name");
+        stderr.ShouldContain(CorpusScanner.StorePrefix + "confidential/" + StoreId);
+        stderr.ShouldContain("no aggregate was written");
+    }
+
     /// <summary>A valid sidecar for a store entry, with a confidential source block.</summary>
     private static string ConfidentialSidecar(string id, string sha256, string? permissionRef) =>
         "id: " + id + "\n"
@@ -464,7 +599,14 @@ public sealed class ConfidentialStoreTests
             + "notes: null\n";
 
     /// <summary>Writes a confidential entry into a CHECKOUT's corpus tree — the refused shape.</summary>
-    private static void WriteConfidentialEntry(string corpusRoot, string id)
+    /// <param name="corpusRoot">The checkout's <c>paths.corpus</c>.</param>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="permissionRef">
+    /// When given, the entry claims <c>source.kind: confidential</c> and names this document — the
+    /// shape §1.3 rule 4's store arm reads. Null writes the suite's ordinary synthetic sidecar,
+    /// whose source kind never reaches that arm at all.
+    /// </param>
+    private static void WriteConfidentialEntry(string corpusRoot, string id, string? permissionRef = null)
     {
         string entry = Path.Combine(corpusRoot, CorpusScanner.ConfidentialTierDirectory, id);
         Directory.CreateDirectory(entry);
@@ -473,7 +615,9 @@ public sealed class ConfidentialStoreTests
         File.WriteAllBytes(
             Path.Combine(entry, CorpusScanner.SidecarFileName),
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
-                .GetBytes(TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook))));
+                .GetBytes(permissionRef is null
+                    ? TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook))
+                    : ConfidentialSidecar(id, TestCorpus.Hash(workbook), permissionRef)));
     }
 
     /// <summary>The committed config's text with one <c>confidentialRunner</c> body, or none.</summary>

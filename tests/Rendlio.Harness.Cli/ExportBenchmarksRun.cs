@@ -651,10 +651,19 @@ internal static class ExportBenchmarksRun
 
         private CorpusSidecar? Load(string id, TextWriter stderr)
         {
-            CorpusEntry? entry = entries.FirstOrDefault(candidate =>
-                string.Equals(candidate.DirectoryName, id, StringComparison.Ordinal));
+            // Every match, not the first. A score document names an id and nothing else, and since
+            // RE-1274 an id is unique only within ONE root: the checkout and the store can each hold
+            // a `CNF-0001`, and this walk aggregates both run trees. `FirstOrDefault` would answer
+            // with whichever the scan enumerated first — the checkout's — and read a store score's
+            // denominator off a sidecar belonging to a file in the one tree §1.6 says is not the
+            // corpus, silently.
+            CorpusEntry[] matches =
+            [
+                .. entries.Where(candidate =>
+                    string.Equals(candidate.DirectoryName, id, StringComparison.Ordinal)),
+            ];
 
-            if (entry is null)
+            if (matches.Length == 0)
             {
                 // RUBRIC §7's denominator and §8's obligations are both read off the sidecar, so a
                 // scored id the corpus does not hold cannot be aggregated at all — and dropping it
@@ -666,6 +675,28 @@ internal static class ExportBenchmarksRun
                             + " name, so its feature tags cannot be read").Line);
                 return null;
             }
+
+            if (matches.Length > 1)
+            {
+                // Refused rather than resolved. FS-13 §1.3 rule 1 makes ids unique across both
+                // tiers, so two entries of one name is a corpus fault `harness validate` names — and
+                // an aggregate that picked one of them would publish a percentage computed from a
+                // denominator nobody could attribute to a file. The same reason the absent case
+                // above fails the run rather than dropping it.
+                stderr.WriteLine(
+                    Hrn.Sidecar(
+                        id,
+                        "the run tree scores it and '" + corpusName + "' holds "
+                            + matches.Length.ToString(CultureInfo.InvariantCulture)
+                            + " entries of that name ("
+                            + string.Join(", ", matches.Select(match => match.RelativePath))
+                            + "), so whose feature tags belong to this score is not decidable."
+                            + " FS-13 §1.3 rule 1 makes ids unique across both tiers; run harness"
+                            + " validate").Line);
+                return null;
+            }
+
+            CorpusEntry entry = matches[0];
 
             if (!File.Exists(entry.SidecarPath))
             {

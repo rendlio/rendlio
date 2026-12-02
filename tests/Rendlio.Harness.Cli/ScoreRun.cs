@@ -234,8 +234,16 @@ internal static class ScoreRun
         {
             ct.ThrowIfCancellationRequested();
 
+            // Keyed on the RELATIVE path, never on the id. Two roots are scanned in confidential
+            // mode, and an id is unique only within one of them: a `CNF-0001` in the store and a
+            // `CNF-0001` somebody planted in the checkout are two entries, two backlog rows and one
+            // name, so keying on the name matches both and `Single` throws — turning the HRN008 that
+            // FS-13 §1.6 requires for the checkout's copy into an unhandled exception and exit 2.
+            // `Compute` emits one row per entry carrying that entry's own `RelativePath`, and
+            // `CorpusScanner.StorePrefix` is there precisely so the two roots cannot collide in it,
+            // so this lookup is unique by construction. `ExportPlan.Build` keys the same way.
             OracleBacklogEntry state = backlog.Single(row =>
-                string.Equals(row.Id, entry.DirectoryName, StringComparison.Ordinal));
+                string.Equals(row.RelativePath, entry.RelativePath, StringComparison.Ordinal));
 
             switch (state.State)
             {

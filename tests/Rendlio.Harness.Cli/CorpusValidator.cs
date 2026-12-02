@@ -401,6 +401,18 @@ internal static class CorpusValidator
                 // more would be a check that passes by pretending. ON the registered machine the
                 // store IS reachable — <store>/legal/ is the confidential legal store — so the
                 // reference is resolved there and the rule means what it says.
+                //
+                // Gated on `entry.InStore` and not merely on there being a store, which is the one
+                // predicate every consumer of this branch applies: confidential, and not in the
+                // store. An entry sitting in a git CHECKOUT is never the confidential tier on any
+                // machine (§1.2's amendment), so resolving its evidence inside <store>/legal/ would
+                // make the verdict on a checkout depend on a tree it has no relationship to — it
+                // could pass because some store entry's grant happens to be filed there — and, when
+                // it failed, the diagnostic would tell an operator to put evidence for a checkout
+                // entry into the store, which is advice to keep the file where it may not be. Off
+                // the store the entry falls through to the presence-only check, which is all rule 4
+                // could ask before RE-1274 and all it can ask of a tree this run may not read
+                // evidence for.
                 if (meta.Source.PermissionRef is not { } confidentialRef)
                 {
                     diagnostics.Add(Hrn.Sidecar(
@@ -408,7 +420,7 @@ internal static class CorpusValidator
                         "rule 4: source.kind is confidential, which requires source.permissionRef"
                             + " naming the document in the confidential legal store"));
                 }
-                else if (policy.Store is { } store)
+                else if (entry.InStore && policy.Store is { } store)
                 {
                     RuleFourConfidentialEvidence(entry, confidentialRef, store, diagnostics);
                 }
