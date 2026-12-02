@@ -85,6 +85,14 @@ public sealed class CfvoFormulaFixtureTests
     private static readonly string[] RefusedFeatureIds =
         [Features.F_CF_ColorScale, Features.F_CF_IconSet, Features.F_CF_DataBar];
 
+    /// <summary>
+    /// Each block's column and the step its own domain climbs by. The colour scale climbs by 3
+    /// where the other three climb by 2, so a rule's statistics taken over the wrong column land on
+    /// a different maximum rather than on the same one.
+    /// </summary>
+    /// <remarks>A field rather than a collection written at the call site because CA1861 is on.</remarks>
+    private static readonly (string Column, int Step)[] BlockSteps = [("C", 2), ("D", 3), ("E", 2), ("F", 2)];
+
     [Fact]
     public void The_workbook_states_four_rules_one_per_threshold_carrier()
     {
@@ -347,6 +355,40 @@ public sealed class CfvoFormulaFixtureTests
     }
 
     [Fact]
+    public void Each_blocks_own_domain_is_the_column_of_values_the_README_states()
+    {
+        // The other half of the fixture, and the half no assertion reached. Every claim above is
+        // about a THRESHOLD or a refusal, and a refusal is settled before any cell is read — so all
+        // of them would stay green over four columns of zeroes, and the workbook would have stopped
+        // being able to show a bar, a ramp or an icon walk at phase 3f without anything saying so.
+        // The byte pin does not cover it: `FixtureRegeneration` compares the package to the
+        // generator, so a generator edit plus a regeneration moves both sides together.
+        CfRunResult run = Run();
+
+        run.Rules.Count.ShouldBe(BlockSteps.Length);
+
+        foreach ((string column, int step) in BlockSteps)
+        {
+            Domain(run, column)
+                .ShouldBe(
+                    [.. Enumerable.Range(0, LastRow - FirstRow + 1).Select(offset => (double)(offset * step))],
+                    customMessage: column);
+        }
+
+        // `MAX($A$2:$A$20)/2` is 9.5 on purpose — not an integer, and not a value any cell in any
+        // rule's own range holds — so a threshold read off the wrong column, or rounded, lands
+        // somewhere visible instead of on a domain value. That is a claim about these four columns
+        // together, so it is asserted over them together.
+        BlockSteps
+            .SelectMany(block => Domain(run, block.Column))
+            .ShouldNotContain(Helper(run, "C", HelperRow + 1));
+
+        // The source every `$B$1` threshold in the sheet reads, which is why 4, 8 and 12 are the
+        // helper block's numbers rather than three unrelated ones.
+        Helper(run, "B", 1).ShouldBe(4d);
+    }
+
+    [Fact]
     public void The_helper_rows_are_outside_every_rules_range()
     {
         // A helper value inside a rule's @sqref would take part in that rule's own statistics —
@@ -385,6 +427,12 @@ public sealed class CfvoFormulaFixtureTests
     private static string Refusal(string subject) =>
         $"CF rule operand '{subject}' is not a literal or a single-cell reference on "
         + "the rule's own sheet; rule not applied";
+
+    /// <summary>One block's nine subject values, top row first.</summary>
+    private static IReadOnlyList<double> Domain(CfRunResult run, string column) =>
+    [
+        .. Enumerable.Range(FirstRow, LastRow - FirstRow + 1).Select(row => Helper(run, column, row)),
+    ];
 
     /// <summary>One cell's cached value, by A1 column letter and row.</summary>
     private static double Helper(CfRunResult run, string column, int row)

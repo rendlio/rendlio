@@ -72,6 +72,21 @@ public sealed class CellIsComputedFixtureTests
     private static readonly string[] RefusedOperands =
         ["$B$1*2", "B1*2", "TODAY()+7", "LEN(A2)>3", "Sheet2!$A$1", "$B$1*4", "INDIRECT(\"A1\")"];
 
+    /// <summary>
+    /// The value class of rows 2…7 in every column but <c>F</c> — all five of §5.1's, at the same
+    /// six rows in each, so a coercion row that moved would move in every column at once.
+    /// </summary>
+    /// <remarks>A field rather than an array written at the call site because CA1861 is on.</remarks>
+    private static readonly string[] BlockClasses = ["Number", "Number", "Text", "Boolean", "Error", "Blank"];
+
+    /// <summary>Column <c>F</c>'s, which trades a Number for a Boolean and back.</summary>
+    /// <remarks>A field rather than an array written at the call site because CA1861 is on.</remarks>
+    private static readonly string[] BooleanBlockClasses =
+        ["Boolean", "Boolean", "Text", "Number", "Error", "Blank"];
+
+    /// <summary>The README section holding the desktop-Excel oracle, and the whole of the slice.</summary>
+    private const string ExcelReadingHeading = "### What desktop Excel does with these bytes";
+
     [Fact]
     public void The_workbook_states_seven_computed_operands_one_per_column()
     {
@@ -254,6 +269,53 @@ public sealed class CellIsComputedFixtureTests
     }
 
     [Fact]
+    public void Every_helper_value_is_what_the_workbooks_own_sources_make_of_its_operand()
+    {
+        // What makes the helper block a READING and not six columns of numbers. The block above
+        // asserts the values; this asserts that each one is the arithmetic its operand names over
+        // cells this same workbook states — so a source edited without its helper, or a helper
+        // edited without its source, reddens here instead of at the phase that has to reproduce it.
+        // Column E has its own method: its operand is the clock, whose source is the run's options
+        // rather than a cell.
+        CfRunResult run = Run();
+
+        // `A1` — what INDIRECT("A1") resolves to, and column I's operand at every row.
+        double indirectTarget = Number(run, "A", 1);
+        Helper(run, "I").ShouldBe([.. Repeated(indirectTarget)]);
+
+        // `B1:B6` — the operand sources. `$B$1` is B1 at every row; the Δ shift walks the rest.
+        IReadOnlyList<double> sources =
+        [
+            .. Enumerable.Range(1, LastRow - FirstRow + 1).Select(row => Number(run, "B", row)),
+        ];
+
+        Helper(run, "C").ShouldBe([.. Repeated(sources[0] * 2)]);
+        Helper(run, "H").ShouldBe([.. Repeated(sources[0] * 4)]);
+
+        // §5.1's Δ: the rule's anchor is row 2 and its operand is `B1`, so at row r it names
+        // B(r − 1). Read off the B column rather than restated, which is the whole point.
+        Helper(run, "D").ShouldBe([.. sources.Select(static source => source * 2)]);
+
+        // The sheet-qualified operand's target is on the other sheet, so it is read from there.
+        Helper(run, "G").ShouldBe([.. Repeated(CrossSheetValue())]);
+
+        // `LEN(A2..A7) > 3` over the strings the A column holds, whose lengths straddle 3 in an
+        // alternating pattern — so the Boolean operand's answer changes at every row and a column
+        // that had stopped alternating is visible rather than merely wrong.
+        IReadOnlyList<bool> lengths =
+        [
+            .. Enumerable.Range(FirstRow, LastRow - FirstRow + 1)
+                .Select(row =>
+                    CfMatcher.PlainText(Subject(run, "A", row).ShouldBeOfType<CellValue.Text>().Value).Length > 3),
+        ];
+
+        lengths.ShouldBe([false, true, false, true, false, true]);
+        HelperValues(run, "F")
+            .Select(static value => value.ShouldBeOfType<CellValue.Boolean>().Value)
+            .ShouldBe(lengths);
+    }
+
+    [Fact]
     public void The_second_sheet_holds_the_value_the_sheet_qualified_operand_names()
     {
         // §5.1's sheet-qualified operand is evaluated rather than refused (Open 10 (b) superseded),
@@ -285,6 +347,100 @@ public sealed class CellIsComputedFixtureTests
             .ShouldContain("--reference-date 2026-09-11", Case.Sensitive);
     }
 
+    [Fact]
+    public void Every_column_holds_all_five_value_classes_at_the_rows_the_README_states()
+    {
+        // The fixture's other half, and until now the half nothing read. Every assertion above is
+        // about the REFUSAL, which is settled before a cell is looked at — so all seven of them
+        // would stay green over a block of six identical numbers, and the workbook would have
+        // stopped being the coercion specimen §5.1 needs without anything saying so. The byte pin
+        // does not cover it either: `FixtureRegeneration` compares the package to the generator, so
+        // a generator edit plus a regeneration moves both sides together.
+        //
+        // The classes are read off the parsed model rather than the markup because §5.1's rows are
+        // about the value's CLASS, and the class is what FS-01's parse front decides — `t="e"` and
+        // an absent cell are markup, `CellValue.Error` and `CellValue.Blank` are the input to cmp.
+        CfRunResult run = Run();
+        IReadOnlyList<string> columns = Columns(run);
+
+        columns.Count.ShouldBe(RuleCount);
+
+        foreach (string column in columns)
+        {
+            IReadOnlyList<string> classes =
+            [
+                .. Enumerable.Range(FirstRow, LastRow - FirstRow + 1)
+                    .Select(row => ClassOf(Subject(run, column, row))),
+            ];
+
+            // Column F trades row 3's second Number for a second Boolean and row 5's Boolean for a
+            // Number: its operand is the Boolean-valued one and `equal` is class-strict, so a
+            // Boolean on each side of the operand's own answer is what makes the rule falsifiable
+            // and the Number at row 5 is what shows the strictness.
+            classes.ShouldBe(
+                string.Equals(column, "F", StringComparison.Ordinal) ? BooleanBlockClasses : BlockClasses,
+                customMessage: column);
+
+            // All five of them, in every column — the claim the README's value-class table makes
+            // and the reason a coercion row that moved would move in every column at once.
+            classes.Distinct().Count().ShouldBe(5, column);
+        }
+    }
+
+    [Fact]
+    public void The_READMEs_desktop_Excel_readings_are_what_section_5_1_makes_of_these_cells()
+    {
+        // The fixture's ORACLE, and the one claim in it that had no assertion at all: the README's
+        // §"What desktop Excel does with these bytes" table is what phase 3f compares a rendered
+        // page to, and until 3f nothing computes anything to disagree with it. A number mistyped
+        // into it would be discovered by the front that has to reproduce it, which is the worst
+        // moment and the wrong seat.
+        //
+        // Three-way, and deliberately not circular. The subject cells and the operand values both
+        // come from the committed bytes; the comparison is the ENGINE'S OWN `cmp` — §5.1 is already
+        // implemented here for a literal operand, and "the engine's typed result enters cmp as a
+        // literal of that class would" is the section's own sentence, so substituting each refused
+        // operand by the literal its helper records is exactly the substitution §5.1 licenses. What
+        // is left over — the ranking, the blank coercions, the class-strict `equal`, "Error never
+        // matches" — is CfCellIs's and is not re-transcribed here. So a disagreement is a real one:
+        // either Excel was misread into the README, or this build's cmp does not agree with Excel.
+        //
+        // This is NOT phase 3d's work arriving early. Nothing is injected into the evaluator and no
+        // formula is parsed or computed: the operands are read out of cells desktop Excel already
+        // computed and saved, which is the same thing the helper block is for at every milestone.
+        CfRunResult run = Run();
+        IReadOnlyList<string> columns = Columns(run);
+        IReadOnlyList<(string Column, IReadOnlyList<string> Highlighted)> readme = ReadmeHighlights();
+
+        readme.Select(static row => row.Column).ShouldBe(columns);
+
+        foreach ((string column, IReadOnlyList<string> highlighted) in readme)
+        {
+            CfRule rule = Rule(run, column);
+            List<string> matched = [];
+
+            for (int row = FirstRow; row <= LastRow; row++)
+            {
+                CfRule resolved = WithResolvedOperand(rule, HelperAt(run, column, row + HelperOffset));
+
+                if (CfCellIs.Matches(
+                    resolved,
+                    Subject(run, column, row),
+                    new CellRef(row, Column(column)),
+                    CfSheetValues.Empty))
+                {
+                    matched.Add($"{column}{row}");
+                }
+            }
+
+            matched.ShouldBe(highlighted, customMessage: column);
+        }
+
+        // The README counts the readings and the count is part of the claim: seven rules over six
+        // rows, every one of them compared, none of them a row this test quietly skipped.
+        (RuleCount * (LastRow - FirstRow + 1)).ShouldBe(42);
+    }
+
     // -------------------------------------------------------------------------------------------
 
     private static CfRunResult Run() => CfRun.Of(
@@ -308,16 +464,136 @@ public sealed class CellIsComputedFixtureTests
 
     private static IReadOnlyList<CellValue> HelperValues(CfRunResult run, string column) =>
     [
-        .. Enumerable.Range(FirstRow, LastRow - FirstRow + 1).Select(row =>
-        {
-            CellRef reference = A1.Parse($"{column}{row + HelperOffset}");
-            return run.Sheet.Rows
-                .Where(candidate => candidate.Index1 == reference.Row1)
-                .SelectMany(static candidate => candidate.Cells)
-                .Where(cell => cell.Ref.Col1 == reference.Col1)
-                .ToList()
-                .ShouldHaveSingleItem()
-                .Value;
-        }),
+        .. Enumerable.Range(FirstRow, LastRow - FirstRow + 1)
+            .Select(row => HelperAt(run, column, row + HelperOffset)),
+    ];
+
+    /// <summary>One helper cell's saved value — present by construction, so absence is a failure.</summary>
+    private static CellValue HelperAt(CfRunResult run, string column, int row) =>
+        At(run, column, row).ToList().ShouldHaveSingleItem();
+
+    /// <summary>One source cell's number.</summary>
+    private static double Number(CfRunResult run, string column, int row) =>
+        HelperAt(run, column, row).ShouldBeOfType<CellValue.Number>().Value;
+
+    /// <summary>The same value at every one of a block's six rows.</summary>
+    private static IEnumerable<double> Repeated(double value) =>
+        Enumerable.Repeat(value, LastRow - FirstRow + 1);
+
+    /// <summary>What <c>Sheet2!$A$1</c> names, read from the sheet that holds it.</summary>
+    private static double CrossSheetValue() =>
+        CfRun.Of(CfFixtureNames.CellIsComputed, sheetName: CfFixtureNames.CellIsComputedSecondSheet)
+            .Sheet.Rows.ToList().ShouldHaveSingleItem()
+            .Cells.ToList().ShouldHaveSingleItem()
+            .Value.ShouldBeOfType<CellValue.Number>().Value;
+
+    /// <summary>
+    /// One subject cell's value, or <see cref="CellValue.Blank"/> where the workbook states no cell
+    /// at all — which is what row 7 is, and the reason this is not <see cref="HelperAt"/>.
+    /// </summary>
+    /// <remarks>
+    /// FS-01 §4.1 makes a cell that is not there Blank, and the generator writes row 7 as <em>no
+    /// element</em> rather than as an empty <c>&lt;c/&gt;</c>. A reader that materialised it would
+    /// make this method's fallback unreachable and nothing here would notice; that is fine, because
+    /// the class assertions read the value either way and would still see Blank.
+    /// </remarks>
+    private static CellValue Subject(CfRunResult run, string column, int row) =>
+        At(run, column, row).SingleOrDefault() ?? CellValue.Blank.Instance;
+
+    private static IEnumerable<CellValue> At(CfRunResult run, string column, int row)
+    {
+        CellRef reference = A1.Parse($"{column}{row}");
+        return run.Sheet.Rows
+            .Where(candidate => candidate.Index1 == reference.Row1)
+            .SelectMany(static candidate => candidate.Cells)
+            .Where(cell => cell.Ref.Col1 == reference.Col1)
+            .Select(static cell => cell.Value);
+    }
+
+    /// <summary>The columns the workbook's own rules cover, in document order.</summary>
+    private static IReadOnlyList<string> Columns(CfRunResult run) =>
+    [
+        .. run.Rules.Select(static rule => $"{(char)('A' + rule.Ranges[0].From.Col1 - 1)}"),
+    ];
+
+    /// <summary>§5.1's five value classes, by the model type FS-01's parse front produced.</summary>
+    private static string ClassOf(CellValue value) => value switch
+    {
+        CellValue.Number => "Number",
+        CellValue.Text => "Text",
+        CellValue.Boolean => "Boolean",
+        CellValue.Error => "Error",
+        CellValue.Blank => "Blank",
+        _ => value.GetType().Name,
+    };
+
+    /// <summary>
+    /// The rule with every operand §5.1's grammar refuses replaced by the literal its helper cell
+    /// records — the substitution §5.1 licenses ("the engine's typed result enters <c>cmp</c> as a
+    /// literal of that class would"), and the only thing this file does on the engine's behalf.
+    /// </summary>
+    /// <remarks>
+    /// The rule's own literal operands are left exactly where they are, which is what keeps the
+    /// <c>between</c> block honest: its <c>10</c> is the file's and only its <c>$B$1*4</c> is
+    /// substituted.
+    /// </remarks>
+    private static CfRule WithResolvedOperand(CfRule rule, CellValue resolved) => rule with
+    {
+        Operands =
+        [
+            .. rule.Operands.Select(operand =>
+                operand.Kind == CfOperandKind.Expression ? Literal(resolved) : operand),
+        ],
+    };
+
+    private static CfOperand Literal(CellValue value) => value switch
+    {
+        CellValue.Number number => new(CfOperandKind.Number, number.Value, null, null, null, false, false),
+        CellValue.Boolean flag => new(CfOperandKind.Boolean, null, null, flag.Value, null, false, false),
+        _ => throw new InvalidOperationException(
+            $"a helper cell holds {ClassOf(value)}, which is not a class §5.1 states a literal operand in"),
+    };
+
+    /// <summary>
+    /// The README's desktop-Excel table: each rule's column, and the cells Excel highlighted for it.
+    /// </summary>
+    /// <remarks>
+    /// Sliced to the one section rather than read over the whole file, because the rule letters and
+    /// the cell references both occur elsewhere in it — §"The rules" states the same seven columns
+    /// and §"The sources" the same A1 references, and a whole-file read would be satisfied by either.
+    /// </remarks>
+    private static IReadOnlyList<(string Column, IReadOnlyList<string> Highlighted)> ReadmeHighlights()
+    {
+        string readme = File.ReadAllText(
+            Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.CellIsComputed), "README.md"));
+
+        int start = readme.IndexOf(ExcelReadingHeading, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, ExcelReadingHeading);
+
+        int end = readme.IndexOf("\n## ", start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start, "the oracle section runs to the next level-2 heading");
+
+        string slice = readme[start..end];
+
+        // The section's own count of what it states, pinned against the count this test makes.
+        slice.ShouldContain("All **forty-two** readings", Case.Sensitive);
+
+        return
+        [
+            .. slice.Split('\n')
+                .Select(static line => line.Trim())
+                .Where(static line => line.StartsWith("| `", StringComparison.Ordinal))
+                .Select(static line => line.Split('|'))
+                .Where(static fields => fields.Length == 5)
+                .Select(static fields =>
+                    (Column: Backticked(fields[1])[0], Highlighted: Backticked(fields[3]))),
+        ];
+    }
+
+    /// <summary>Every backticked run in one markdown table cell, in order.</summary>
+    private static IReadOnlyList<string> Backticked(string cell) =>
+    [
+        .. cell.Split('`')
+            .Where(static (_, index) => index % 2 == 1),
     ];
 }
