@@ -280,9 +280,14 @@ than by `Path.IsPathRooted`, which answers differently on the two operating syst
 on (`docs/DEVELOPMENT.md` §6 checklist row 2): one sidecar gets one verdict everywhere.
 
 For `kind: confidential`, §1.3 rule 4 asks a deliberately different question — the document is
-"present in the confidential legal store", which §1.6 places in a separate container this process
-cannot reach. So presence of the reference is all `validate` asserts. Asserting more would be a check
-that passes by pretending.
+"present in the confidential legal store". For an entry **in the registered store** that tree is
+reachable (`<store>/legal/`), so the reference is resolved inside it and the rule means what it says.
+For every other confidential entry — off the registered machine, or in a `confidential/` directory
+somebody put in a git checkout, which §1.6's amendment says is not the store on any machine —
+presence of the reference is all `validate` asserts. Asserting more would be a check that passes by
+pretending: resolving a checkout entry's evidence inside the store would make the verdict on one tree
+depend on the contents of another, and its diagnostic would be advice to file evidence for a file
+that may not be where it is.
 
 ### Three things FS-13 does not state
 
@@ -431,9 +436,12 @@ goes out.
   write-time guard therefore cannot fire. The diagnostic, the exit code and the empty stdout are the
   same ones the write-time guard produced. What is still outside this build's reach is §1.6's
   "processed only on the dedicated confidential runner": there is no dedicated runner, and
-  `docs/ops/confidential-store.md` §3 item 5 records that. Elsewhere — a staged file named after a
-  confidential id, a public entry whose sidecar claims a `CNF-` id — the write-time guard is still
-  what catches it, and still after the screen.
+  `docs/ops/confidential-store.md` §3 item 5 records that. A staged file named after a confidential
+  id is still the write-time guard's, and still caught after the screen — staging has no tiers, so
+  there is nothing else to key on. A public entry whose sidecar claims a `CNF-` id is the guard's in
+  public mode only: on the registered machine a `CNF-` id in a verdict is admitted, so what names
+  that entry is §1.3 rule 1 at step 4 — a sidecar id that does not match its tier — and the run ends
+  at exit 1 with no HRN008 in it.
 - **Which verbs read the store, and which read no store on any machine.** `validate`, `intake`,
   `coverage`, `oracle-export`, `score`, `pagecount` and `export-benchmarks` read the confidential
   tier in confidential mode. `run --nightly|--smoke`, `rebaseline` and `competitors` do not, on any

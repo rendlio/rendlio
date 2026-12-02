@@ -141,9 +141,10 @@ layout under the store is:
       CNF-0001/
         workbook.xlsx         # or workbook.xlsm — §1.2's own rule, unchanged
         meta.yaml
-  legal/                      # THE confidential legal store §1.3 rule 4 names. A `kind: confidential`
-                              # sidecar's permissionRef resolves HERE, and containment is asserted
-                              # the way OPEN-11 asserts it for the public tree.
+  legal/                      # THE confidential legal store §1.3 rule 4 names. The permissionRef of a
+                              # `kind: confidential` sidecar IN THIS STORE resolves HERE, and containment
+                              # is asserted the way OPEN-11 asserts it for the public tree. One in a
+                              # checkout keeps the presence-only check: that tree is not the store.
   oracle/
     16.0.20326.20132-CC/      # keyed exactly like the public tree (§2.3), and never under
       CNF-0001.pdf            # paths.oracle — OPEN-16's answer

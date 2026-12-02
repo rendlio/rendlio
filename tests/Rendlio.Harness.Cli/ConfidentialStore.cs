@@ -87,9 +87,15 @@ internal sealed record ConfidentialStore(string Root)
     /// <remarks>
     /// <para>Compared after <see cref="Path.GetFullPath(string)"/> on both sides, so a relative
     /// <c>--report</c> and a <c>..</c> that climbs back in are answered by where the file would
-    /// actually land rather than by how it was spelled. Ordinal-case-insensitive, because this
-    /// comparison only ever runs on the registered machine and that machine's file system is
-    /// Windows' — a case-sensitive comparison there would refuse a path that is the same file.</para>
+    /// actually land rather than by how it was spelled. The comparison itself is the platform's,
+    /// because <see cref="Path.GetRelativePath(string, string)"/> is: case-insensitive on Windows,
+    /// case-sensitive on Unix. That is the correct answer on each, and for one reason rather than
+    /// two — the question is whether two spellings name the same file, and the file system is what
+    /// decides that. On Windows, refusing <c>c:\store\r.json</c> against a store spelled
+    /// <c>C:\store</c> would refuse a path that IS inside the store; on Unix, admitting
+    /// <c>/srv/Store/r.json</c> against <c>/srv/store</c> would admit one that is not. The
+    /// registered machine is a Windows workstation today, so the first case is the live one; the
+    /// second is not hypothetical, because this suite drives confidential mode on Linux CI.</para>
     /// <para>Symbolic links are not resolved, for the reason
     /// <see cref="RepoLocator.TryResolveInside"/> gives: following them would make the verdict depend
     /// on the checkout rather than on the bytes under review.</para>
@@ -225,7 +231,27 @@ internal static class ConfidentialRunnerMode
             return new Resolution(IsolationPolicy.Public, Error: null, Notice: null);
         }
 
-        string root = Path.GetFullPath(pin.Store);
+        // A pin the platform will not resolve at all — an embedded NUL, a character this file
+        // system refuses, or a path over its length limit. `Contains` already catches exactly these
+        // two for exactly this reason; unhandled here they would leave the run as a stack trace
+        // under exit 2, which reports an unreadable pin as though the harness had broken. It is a
+        // config error and it is said as one, next to the refusal below: the operator's remedy is
+        // the same either way — fix the pin, or move the pin and the record together.
+        string root;
+        try
+        {
+            root = Path.GetFullPath(pin.Store);
+        }
+        catch (ArgumentException)
+        {
+            return Unresolvable(pin, tool);
+        }
+        catch (IOException)
+        {
+            // PathTooLongException.
+            return Unresolvable(pin, tool);
+        }
+
         if (!Directory.Exists(root))
         {
             // NEVER a silent fall-back to public mode. Public mode is the stricter of the two, so
@@ -252,4 +278,19 @@ internal static class ConfidentialRunnerMode
             Notice: tool + ": confidential-runner mode: this machine is the registered confidential"
                 + " store (" + RecordPath + "), rooted at '" + root.Replace('\\', '/') + "'.");
     }
+
+    /// <summary>The config error for a store pin this platform will not resolve into a path.</summary>
+    /// <param name="pin">The block that named it.</param>
+    /// <param name="tool">The tool name the diagnostic opens with.</param>
+    /// <returns>A resolution with no policy and the reason there is not one.</returns>
+    private static Resolution Unresolvable(ConfidentialRunnerPin pin, string tool) =>
+        new(
+            Policy: null,
+            Error: tool + ": " + RepoLocator.ConfigRelativePath + " registers this machine ('"
+                + pin.Machine + "') as the confidential store, and its store path '"
+                + pin.Store.Replace('\\', '/') + "' is not one this platform can resolve. FS-13 §1.6"
+                + " has no fall-back here: a run on the registered machine with no store would"
+                + " refuse every confidential entry as though the corpus had shrunk. Fix the pin, or"
+                + " move the pin and " + RecordPath + " §1 together.",
+            Notice: null);
 }

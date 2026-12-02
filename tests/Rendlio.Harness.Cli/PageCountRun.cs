@@ -179,8 +179,12 @@ internal static class PageCountRun
         {
             ct.ThrowIfCancellationRequested();
 
+            // Keyed on the RELATIVE path for the reason `ScoreRun` gives at the same lookup: in
+            // confidential mode two roots are scanned, an id is unique only within one of them, and
+            // a name-keyed `Single` over a `CNF-0001` held by both throws instead of refusing the
+            // checkout's copy under HRN008.
             OracleBacklogEntry state = backlog.Single(row =>
-                string.Equals(row.Id, entry.DirectoryName, StringComparison.Ordinal));
+                string.Equals(row.RelativePath, entry.RelativePath, StringComparison.Ordinal));
 
             switch (state.State)
             {

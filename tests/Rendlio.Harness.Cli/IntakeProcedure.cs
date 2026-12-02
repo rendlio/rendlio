@@ -136,9 +136,17 @@ internal static class IntakeProcedure
         // Step 5: what the oracle owes for everything admitted. The tree an id's export is looked
         // for in is the tree its own tier exports into — the store's for a store entry, and
         // `paths.oracle` for everything else.
+        //
+        // The set and the lookup are keyed on the same thing the rest of this front keys a two-root
+        // scan on: the entry's RELATIVE path, which a row carries as its `Candidate`. Keyed on ids
+        // instead they would be two different things — `stored` would hold DIRECTORY names and
+        // `row.Id` is what the SIDECAR claims — so a sidecar whose id disagrees with its directory
+        // (a rule-1 breach, which step 4 above reports) would send the oracle probe to the other
+        // tier's tree. And an id is unique only within one root: in confidential mode the checkout
+        // and the store can each hold a `CNF-0001`, which is one name and two entries.
         var queue = new List<string>();
         var stored = new HashSet<string>(
-            scanned.Entries.Where(entry => entry.InStore).Select(entry => entry.DirectoryName),
+            scanned.Entries.Where(entry => entry.InStore).Select(entry => entry.RelativePath),
             StringComparer.Ordinal);
 
         foreach (IntakeRow row in rows.Where(candidate =>
@@ -147,7 +155,7 @@ internal static class IntakeProcedure
             QueueOracleExport(
                 row.Id!,
                 oracle,
-                stored.Contains(row.Id!) && roots.Store is { } store ? store.Oracle : roots.Oracle,
+                stored.Contains(row.Candidate) && roots.Store is { } store ? store.Oracle : roots.Oracle,
                 queue,
                 diagnostics);
         }
