@@ -269,6 +269,32 @@ public sealed class ConfidentialStoreTests
     }
 
     [Fact]
+    public void The_corpus_override_re_points_the_public_root_and_leaves_the_store_where_it_is()
+    {
+        // `--corpus` overrides the PUBLIC root and nothing else: the store is a pin, and a pin a
+        // command line may re-point is not one — `TierRoots`' own summary says so and nothing asked
+        // it. The two roots are resolved in one expression and only one of them reads the override,
+        // so the shapes this separates are real: an override that also moved the store, and one
+        // that dropped it (`policy.Store` behind the same `corpusOverride is null`).
+        //
+        // Three trees in play, which is what makes the row readable: `paths.corpus` holds
+        // PUB-0001 and is the tree the override REPLACES, the override's own tree holds PUB-0002,
+        // and the store holds CNF-0001 and must be read from exactly where the pin says.
+        using var repo = new StoreRepo();
+        using var elsewhere = new TestCorpus();
+        repo.WriteStoreEntry(StoreId);
+        repo.WritePublicEntry("PUB-0001");
+        elsewhere.WriteValidPublicEntry("PUB-0002");
+
+        ToolRun run = repo.Run(RegisteredMachine, "intake", "--corpus", elsewhere.Root);
+
+        run.Codes.ShouldNotContain("HRN008");
+        run.Stdout.ShouldContain(CorpusScanner.StorePrefix + "confidential/" + StoreId);
+        run.Stdout.ShouldContain("public/PUB-0002");
+        run.Stdout.ShouldNotContain("PUB-0001");
+    }
+
+    [Fact]
     public void Coverage_counts_the_store_tier_and_reports_the_index_beside_the_verdict()
     {
         using var repo = new StoreRepo();
@@ -465,6 +491,80 @@ public sealed class ConfidentialStoreTests
         // second string on a string assertion to the char-predicate overload, not to a message.)
         screened.Stdout.ShouldNotContain("does not resolve inside the confidential legal store");
         screened.Stdout.ShouldNotContain("names no document in the confidential legal store");
+
+        // The positive anchor under those two negatives, without which an `intake` that aborted
+        // before step 1 — or that never emitted this row at all — would satisfy them while
+        // asserting nothing. The row has to be shown to have been REACHED and to have passed step
+        // 1: `W1001` is step 2's verdict on the synthetic workbook these fixtures write, which is
+        // deliberately not a ZIP, so getting that far is what proves step 1 admitted the entry
+        // rather than refusing it on the strength of the store's legal tree.
+        screened.Stdout.ShouldContain("reject public/PUB-0002 — W1001");
+    }
+
+    [Fact]
+    public void Intake_resolves_a_store_entrys_permission_ref_in_the_stores_legal_tree()
+    {
+        // The positive control for the row above, and the row that tells "`intake` asked rule 4 of
+        // the store" apart from "`intake` waved rule 4 through". The row above asserts only that a
+        // rule-4 refusal is ABSENT for an entry outside the store, which an `intake` that never
+        // consulted <store>/legal/ at all satisfies just as well; and
+        // `Intake_admits_the_stores_entry_and_still_refuses_one_planted_in_a_checkout` writes the
+        // grant, so its entry is admitted either way. Neither distinguishes the arm, and with the
+        // arm cut out of `IntakeProcedure.Evidence` this assembly was still green.
+        //
+        // `validate`'s pair of this is
+        // `A_confidential_sidecars_permission_ref_resolves_in_the_stores_legal_tree`. Both verbs ask
+        // `IsolationPolicy.LegalStoreFor` for the same entry, which is what makes rule 4 one rule;
+        // one rule asked at two sites has to be pinned at both, or the site nothing watches is free
+        // to drift back to a spelling of its own.
+        using var repo = new StoreRepo();
+
+        // Named in the sidecar and filed nowhere: `WriteStoreEntry` writes the grant only for the
+        // reference it defaults to.
+        repo.WriteStoreEntry(StoreId, permissionRef: "2026-09-ACME.pdf");
+
+        ToolRun missing = repo.Run(RegisteredMachine, "intake");
+
+        missing.ExitCode.ShouldBe(Program.ExitGateFailure);
+        missing.Stdout.ShouldContain(
+            "names no document in the confidential legal store: no evidence, no intake");
+
+        // Filed where §1.3 rule 4 says it lives, step 1 is satisfied and the entry goes on to step
+        // 2. That it reaches the workbook screen at all is the positive half: the step-1 refusal is
+        // gone because the reference resolved, not because it stopped being asked. The synthetic
+        // workbook these fixtures write is deliberately not a ZIP, so what step 2 then says is
+        // stable and is the marker for "got past step 1".
+        Directory.CreateDirectory(Path.Combine(repo.Store, "legal"));
+        File.WriteAllText(Path.Combine(repo.Store, "legal", "2026-09-ACME.pdf"), "a scanned grant");
+
+        ToolRun held = repo.Run(RegisteredMachine, "intake");
+
+        held.Stdout.ShouldContain("W1001");
+        held.Stdout.ShouldNotContain("names no document in the confidential legal store");
+    }
+
+    [Fact]
+    public void Intake_refuses_a_permission_ref_that_climbs_out_of_the_stores_legal_tree()
+    {
+        // The containment half of rule 4, at the second of its two sites. `validate`'s pair of
+        // this is `A_confidential_permission_ref_that_climbs_out_of_the_legal_store_is_refused`;
+        // `intake` calls `RepoLocator.TryResolveInside` for itself, and nothing pinned that call.
+        // The row above proves only that a reference which DOES resolve is admitted, which an
+        // `intake` that joined the path and asked `File.Exists` would satisfy just as well — and
+        // that `intake` would then read evidence from outside <store>/legal/ and call it held.
+        // A reference that climbs out is the shape that separates the two, and containment is
+        // what OPEN-11 asks of a permission reference.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId, permissionRef: "../corpus/confidential/" + StoreId + "/meta.yaml");
+
+        ToolRun run = repo.Run(RegisteredMachine, "intake");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("does not resolve inside the confidential legal store");
+
+        // And it was refused at step 1 rather than reaching the bytes: this fixture's workbook is
+        // not a ZIP, so `W1001` is what step 2 would have said, and it must not have been said.
+        run.Stdout.ShouldNotContain("W1001");
     }
 
     [Fact]
@@ -672,6 +772,51 @@ public sealed class ConfidentialStoreTests
         // store's run root is named beside it.
         stderr.ShouldContain("'runs'");
         stderr.ShouldContain(repo.Store!.Runs.Replace('\\', '/'));
+    }
+
+    [Fact]
+    public async Task A_nightly_reads_the_public_tier_and_no_store_even_where_one_is_registered()
+    {
+        // The other arm of this branch, and the one it is easiest to leave unasserted because
+        // nothing about it changed: FS-13 `OPEN-34` is the row RE-1274 files, and until it is
+        // decided `run --nightly` gates on a band baseline that a confidential file cannot have —
+        // `spec/corpus-baseline.json` is committed, so a `CNF-` row in it is the per-file record
+        // §1.6 forbids. Four comments now rest on the sentence "a nightly reads the public tier and
+        // no store, on every machine including the registered one" — `NightlyRun`'s, `NightlyGate`'s,
+        // `MergeFreeze`'s and `BandBaseline`'s — and no test said it. The one nightly row that
+        // mentions the tier, `RunVerbTests.A_confidential_entry_stops_the_run_…`, plants its entry in
+        // the CHECKOUT, where it is refused for the other reason and would be refused whether or not
+        // the store were read; that row cannot separate the two and says so itself.
+        //
+        // So this one puts the entry where it IS admissible. The store here holds exactly what
+        // `Score_writes_a_store_entrys_run_directory_under_the_store` scores on this machine, which
+        // makes "the nightly did not measure it" a statement about the verb rather than about a
+        // fixture that could not have been measured anyway.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteEntry("PUB-0001", IdenticalPair);
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        // Green, because the tier it read is clean — not because it stopped: a run that failed would
+        // satisfy every negative below while proving nothing about which roots it walked.
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("PUB-0001");
+        repo.Renders.ShouldBe(
+            1,
+            "one entry was in scope — the public tier's — so one candidate was rendered.");
+
+        // Named nowhere, and — the half a naming assertion cannot make, because the id is elided
+        // from published documents by design rather than by absence — nothing was written into the
+        // store either. A nightly that read it would have scored it there.
+        stdout.ShouldNotContain(StoreId);
+        stderr.ShouldNotContain(StoreId);
+        Directory.Exists(repo.Store!.Runs).ShouldBeFalse(
+            "a nightly that never read the store has nothing to write into it.");
+
+        // And the committed document the whole refusal exists to protect carries the public row and
+        // only it (FS-13 §4.2, §1.6).
+        repo.Baseline().Entries.Select(row => row.FileId).ShouldBe(["PUB-0001"]);
     }
 
     /// <summary>A valid sidecar for a store entry, with a confidential source block.</summary>
