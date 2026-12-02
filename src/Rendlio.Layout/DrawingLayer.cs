@@ -192,6 +192,9 @@ internal sealed class DrawingLayer
     /// <param name="setup">The sheet's resolved page setup, for §5.4's printable body rect.</param>
     /// <returns>The ops, in paint order; empty when this page draws no part of any frame.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Either title extent is not a finite, non-negative number of points.
+    /// </exception>
     internal IReadOnlyList<IrOp> Page(
         PagePlacement placement,
         double titleWidthPt,
@@ -206,8 +209,8 @@ internal sealed class DrawingLayer
         // Where the page's BODY slice begins, on the page and on the sheet. §6.5 anchors the whole
         // content block — titles first, then the body — so the body's own origin is the block's plus
         // the band's scaled extent, which is exactly what PageAxis's offsets already carry for a cell.
-        double bodyOriginXPt = placement.OriginXPt + (scale * titleWidthPt);
-        double bodyOriginYPt = placement.OriginYPt + (scale * titleHeightPt);
+        double bodyOriginXPt = placement.OriginXPt + (scale * Extent(titleWidthPt, nameof(titleWidthPt)));
+        double bodyOriginYPt = placement.OriginYPt + (scale * Extent(titleHeightPt, nameof(titleHeightPt)));
         double sliceOriginXPt = _metrics.ColumnOffsetPt(placement.Slice.C1);
         double sliceOriginYPt = _metrics.RowOffsetPt(placement.Slice.R1);
 
@@ -253,6 +256,26 @@ internal sealed class DrawingLayer
         }
 
         return ops ?? [];
+    }
+
+    /// <summary>One repeated-title extent, checked the way <see cref="BorderLayer"/> checks it.</summary>
+    /// <remarks>
+    /// Today's caller hands both layers the same expression, so this cannot fire — which is the
+    /// reason to keep it rather than to drop it as unreachable. A non-finite extent does not throw
+    /// on arrival: it flows through <see cref="FrameTransform"/> into every clip rectangle the page
+    /// emits, and an IR carrying a page of <c>NaN</c> rectangles is a worse answer than an
+    /// exception naming the argument that produced them. The two layers agreeing is also what makes
+    /// the doc comment above — "the same number <see cref="BorderLayer"/> is handed" — checkable.
+    /// </remarks>
+    private static double Extent(double value, string name)
+    {
+        if (!double.IsFinite(value) || value < 0.0)
+        {
+            throw new ArgumentOutOfRangeException(
+                name, value, "A title extent must be a finite, non-negative number of points.");
+        }
+
+        return value;
     }
 
     /// <summary>

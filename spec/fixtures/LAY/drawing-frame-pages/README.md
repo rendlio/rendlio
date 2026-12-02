@@ -147,9 +147,15 @@ answer about where it landed.
 Frame 3 carries `cNvPr/@hidden="1"` and is **neither planned nor painted**. It is deliberately a
 *chart* frame — the one kind the painter at this seam does claim — so what the assertion shows is the
 hidden test rather than the switch falling through to its default arm. It is also anchored at
-`Z60:AE70`, twenty-two columns and thirty-three rows past the answer: if OPEN-50's reading inverted,
-the sheet would not lose a rectangle by a column, it would gain four column strips and two more row
-bands, and the page count would say so before any rectangle was compared.
+`Z60:AE70`, **twenty-two columns and twenty-three rows** past the answer — `Z` is column 26 against
+`D`'s 4, and row 60 is 23 past row 37.
+
+If OPEN-50's reading inverted, the sheet would not lose a rectangle by a column. Clause (e) would
+take the range out to the cells that frame covers — `A1:AD69`, because its offsets are zero and so
+its `to` anchor is a boundary rather than a covered cell, the same reading frame 1 gets above — and
+§6.3 over `A1:AD69` is **four column strips** (30 columns at nine a strip: 9 × 56.25 = 506.25 ≤
+511.2, where ten would be 562.5) and **three row bands** (69 rows at 34 a band: 34 + 34 + 1) against
+today's one strip and two bands. The page count would say so before any rectangle was compared.
 
 ## Base versus grown row heights — FS-03 ~~OPEN-51~~
 

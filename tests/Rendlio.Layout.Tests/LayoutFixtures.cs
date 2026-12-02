@@ -925,10 +925,11 @@ internal static class LayoutFixtures
     /// straddling frame is cut at is one §6.3 put there and not one the file asked for.
     /// </para>
     /// <para>
-    /// <b>The hidden frame is anchored seventeen columns and twenty-three rows away</b>, at
-    /// <c>Z60:AE70</c>: if OPEN-50's reading inverted it would not move an edge by one, it would
-    /// take the sheet to five column strips and two more bands, and the page count would say so
-    /// before any rectangle was compared.
+    /// <b>The hidden frame is anchored twenty-two columns and twenty-three rows away</b>, at
+    /// <c>Z60:AE70</c> — <c>Z</c> against <c>D</c>, row 60 against row 37: if OPEN-50's reading
+    /// inverted it would not move an edge by one, §4.2(e) would take the range out to
+    /// <c>A1:AD69</c> and §6.3 over that is four column strips and three row bands against today's
+    /// one and two, and the page count would say so before any rectangle was compared.
     /// </para>
     /// </remarks>
     private static Sheet StraddleWorksheet() => new(
