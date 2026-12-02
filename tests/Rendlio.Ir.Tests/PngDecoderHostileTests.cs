@@ -498,6 +498,50 @@ public class PngDecoderHostileTests
     }
 
     [Fact]
+    public void An_unknown_critical_chunk_is_skipped_rather_than_refused()
+    {
+        // PNG 1.2 §3.3 tells a decoder that meets a critical chunk it does not know to stop; this
+        // one skips it by its declared length, as it skips every other chunk it has no use for.
+        // Recorded here because neither FS-07 §6 nor this decoder's own enumeration of the
+        // structural rules it enforces names the case, so it is a tolerance rather than a decision
+        // — and a tolerance nothing measures is one that changes without anybody noticing.
+        // 'MyCK' is the shape §3.3 gives a private critical chunk: critical, private, reserved bit
+        // clear, unsafe to copy.
+        byte[] png = Assemble(
+            Ihdr(width: 4, height: 3),
+            PngWriter.Chunk("MyCK", [0xDE, 0xAD, 0xBE, 0xEF]),
+            PngWriter.Chunk("IDAT", PngWriter.ZlibStored(Scanlines(4, 3))),
+            PngWriter.Chunk("IEND", []));
+
+        DecodedImage decoded = PngDecoder.Decode(png, SixtyFourMegapixels);
+
+        Assert.Equal(4, decoded.Width);
+        Assert.Equal(3, decoded.Height);
+    }
+
+    [Fact]
+    public void Bytes_after_the_zlib_streams_trailer_inside_IDAT_are_tolerated()
+    {
+        // The third tolerance, beside the chunk CRC and the unknown critical chunk. The decoder
+        // reads one byte past the samples the header describes to drive ZLibStream through its
+        // trailer; what sits in IDAT after that trailer is never reached, so an IDAT that is a
+        // valid zlib stream followed by anything at all decodes. Measured rather than argued,
+        // because the answer is the runtime's and not this file's.
+        byte[] stream = PngWriter.ZlibStored(Scanlines(4, 3));
+        byte[] payload = [.. stream, 0xFF, 0xFF, 0xFF, 0xFF];
+
+        byte[] png = Assemble(
+            Ihdr(width: 4, height: 3),
+            PngWriter.Chunk("IDAT", payload),
+            PngWriter.Chunk("IEND", []));
+
+        DecodedImage decoded = PngDecoder.Decode(png, SixtyFourMegapixels);
+
+        Assert.Equal(4, decoded.Width);
+        Assert.Equal(3 * 4 * 3, decoded.Rgb.Length);
+    }
+
+    [Fact]
     public void Every_truncation_of_a_real_image_is_refused_with_the_one_declared_type()
     {
         // The shape the fuzz target will meet all night, run here over every prefix: nothing but
@@ -548,6 +592,29 @@ public class PngDecoderHostileTests
         }
 
         return new PngImage(width, height, 8, 2, Interlaced: false, samples, Filter: 1);
+    }
+
+    /// <summary>
+    /// The unfiltered scanlines of an 8-bit truecolour image — a filter byte of zero and then the
+    /// row's bytes — for the rows that assemble an <c>IDAT</c> payload themselves.
+    /// </summary>
+    /// <param name="width">Pixel width.</param>
+    /// <param name="height">Pixel height.</param>
+    /// <returns>Exactly the bytes the header for that shape describes.</returns>
+    private static byte[] Scanlines(int width, int height)
+    {
+        int stride = (width * 3) + 1;
+        byte[] raw = new byte[stride * height];
+
+        for (int row = 0; row < height; row++)
+        {
+            for (int index = 0; index < width * 3; index++)
+            {
+                raw[(row * stride) + 1 + index] = (byte)((((row * width * 3) + index) * 37) + 11);
+            }
+        }
+
+        return raw;
     }
 
     /// <summary>Builds an <c>IHDR</c> chunk with the fields a test wants to break.</summary>
