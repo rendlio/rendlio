@@ -174,7 +174,7 @@
       "sha256": "a398bbd72ebf986594f9d4eb403ea7ea7d13e92486694411b03a2c6f97cec378",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all nine FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 11's own row names the FS-13 rig for its export, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-11-negative-border-color-absent/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all ten FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 11's own row names the FS-13 rig for its export, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-11-negative-border-color-absent/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -198,7 +198,7 @@
       "sha256": "8a812a2670c5acd00d66faf20ea45cfd188d6d17de74a1a51d34463390c01e70",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all nine FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 3 is queued to the FS-13 oracle rig because both candidate answers carry a locale surface, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-3-text-rule-numeric-serialization/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all ten FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 3 is queued to the FS-13 oracle rig because both candidate answers carry a locale surface, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-3-text-rule-numeric-serialization/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {

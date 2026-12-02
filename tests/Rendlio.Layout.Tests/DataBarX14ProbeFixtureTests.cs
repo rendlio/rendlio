@@ -6,11 +6,19 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-04 §5.9's x14 bullets over the two committed <b>probe inputs</b> that state them:
+/// FS-04 §5.9's x14 bullets over the two committed <b>probe inputs</b> this front asserts against:
 /// <c>CF/open-6-data-bar-automatic-axis</c> — an <c>automatic</c> axis twice and a <c>middle</c> one
 /// — and <c>CF/open-11-negative-border-color-absent</c>, whose two bars are bordered.
 /// </summary>
 /// <remarks>
+/// <para><b>Two, not a census of the workbooks that state those bullets.</b> A third does:
+/// <c>CF/open-13-x14-cfvo-twin</c> (RE-1179) carries four <c>x14:dataBar</c> elements stating
+/// <c>@axisPosition</c>, <c>x14:negativeFillColor</c> and <c>x14:axisColor</c>
+/// (<c>CfProbeFixtures.X14Bar</c> and <c>X14FormulaBar</c>). It is out of scope here by the same
+/// rule that keeps it out of <see cref="CfFixtureNames.All"/> — it is a rig input, so no module
+/// asserts what Rendlio draws for it, and its markup is pinned in <c>CfProbeFixtureTests</c>
+/// instead. The clause was "the two … that state them" until RE-1179 authored it and made that
+/// a count of three.</para>
 /// <para><b>What these two workbooks add that <c>CF/data-bar-x14</c> cannot.</b> They are the only
 /// committed x14 bars desktop Excel has actually <em>rendered</em>: the OPEN-6 probe exported this
 /// first workbook to PDF and measured the axis off the page's own content stream

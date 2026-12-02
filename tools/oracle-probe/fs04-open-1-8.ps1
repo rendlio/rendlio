@@ -31,11 +31,15 @@
     runs on the dev workstation and records the Excel build instead of pinning a channel. Every
     §2.2 setting IS applied, verbatim, below.
 
-    `display` and `export` deliberately cover only the SEVEN dev-box-eligible probes. Open 3
-    (a text rule over a numeric cell) and Open 11 (a negative bar's border) are queued to the
-    FS-13 oracle rig — Open 3 because both candidate serializations carry locale-dependent
-    separators, Open 11 because its own FS row names the rig for the export — and settling either
-    on one dev box in one locale is the thing the RE-34 precedent forbids.
+    `display` and `export` deliberately cover only the SEVEN dev-box-eligible probes. The other
+    three — Open 3 (a text rule over a numeric cell), Open 11 (a negative bar's border) and
+    Open 13 (a twinned bar's zero anchor) — are queued to the FS-13 oracle rig: Open 3 because
+    both candidate serializations carry locale-dependent separators, Open 11 because its own FS
+    row names the rig for the export, Open 13 because its answer is read off an exported PDF,
+    which FS-13 §2.2 makes a rig reading. Settling any of the three on one dev box is the thing
+    the RE-34 precedent forbids. Opens 3 and 11 were dispatched together with Open 17 and refused
+    (`docs/internal/oracle-probes/FS-04-open-3-11-17.md`); Open 13's input was authored later
+    (RE-1179) and no run has ever been dispatched for it, so it is in no refusal record.
 
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs04-open-1-8.ps1 -Verb verdicts
