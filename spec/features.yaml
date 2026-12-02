@@ -98,7 +98,7 @@ features:
   - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline] }
   - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
   - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1S, fs: FS-03, fixtures: [LAY/shapes-flagged] }
-  - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width] }
+  - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width, LAY/drawing-frame-pages] }
   - { id: F-LAY-form-control,    area: LAY, title: "form-control shapes in a worksheet drawing (button, checkbox, list box)", milestone: M1S, fs: FS-03, fixtures: [LAY/form-control-flagged] }
   - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color, LAY/assembly-order] }
   - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1S, fs: FS-03, fixtures: [LAY/shapes-flagged] }
@@ -116,7 +116,7 @@ features:
   - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/mdw-probes] }
   - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03, fixtures: [LAY/merged-layout, LAY/assembly-order] }
   - { id: F-LAY-page-order,      area: LAY, title: "downThenOver / overThenDown",                       milestone: M1,  fs: FS-03, fixtures: [LAY/page-order] }
-  - { id: F-LAY-pagination,      area: LAY, title: "automatic pagination",                              milestone: M1,  fs: FS-03, fixtures: [LAY/oversize-column, LAY/pagination-basic] }
+  - { id: F-LAY-pagination,      area: LAY, title: "automatic pagination",                              milestone: M1,  fs: FS-03, fixtures: [LAY/oversize-column, LAY/pagination-basic, LAY/drawing-frame-pages] }
   - { id: F-LAY-paper,           area: LAY, title: "Paper size, explicit paper dimensions, orientation",      milestone: M1,  fs: FS-03, fixtures: [LAY/paper-orientation] }
   - { id: F-LAY-print-area,      area: LAY, title: "_xlnm.Print_Area incl. multi-range",                milestone: M1,  fs: FS-03, fixtures: [LAY/print-area-multi, LAY/print-area-whole-column] }
   - { id: F-LAY-print-errors,    area: LAY, title: "pageSetup/@errors display",                         milestone: M1,  fs: FS-03 }

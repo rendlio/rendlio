@@ -739,16 +739,16 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-11-27, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 225 workbooks under <c>spec/fixtures/</c>, 217 open as packages and
+    /// Of 226 workbooks under <c>spec/fixtures/</c>, 218 open as packages and
     /// <strong>eighteen</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
-    /// first two totals move whenever a fixture is added — they last did on 2026-11-28, when
-    /// RE-1157 landed four generator-authored drawing-flagging packages, RE-1180's
-    /// <c>CF/expression-refused</c> added two more out of one directory and RE-1179 added three
-    /// CF workbooks authored from readings taken in desktop Excel but written by this tree's own
-    /// generators, which is why that last one moved these two totals and not the third — and the
-    /// third moved for
-    /// the first and so far only time on 2026-11-28, when the FS-03 §2.1 digit-width sweep promoted
-    /// eight more Excel saves into <c>spec/fixtures/LAY/mdw-probes/</c> and FS-04 §5.11's two
+    /// first two totals move whenever a fixture is added — they last did on 2026-11-29, when
+    /// RE-1163 landed <c>LAY/drawing-frame-pages</c>, a day after RE-1157 landed four
+    /// generator-authored drawing-flagging packages, RE-1180's <c>CF/expression-refused</c>
+    /// added two more out of one directory and RE-1179 added three CF workbooks authored from
+    /// readings taken in desktop Excel but written by this tree's own generators, which is why
+    /// that last one moved these two totals and not the third — and the third moved for the first
+    /// and so far only time on 2026-11-28, when the FS-03 §2.1 digit-width sweep promoted eight
+    /// more Excel saves into <c>spec/fixtures/LAY/mdw-probes/</c> and FS-04 §5.11's two
     /// Excel-authored CF fixtures landed beside them; it is the one the paragraph below rests on,
     /// and the paragraph survived that growth unchanged. All eighteen
     /// carry an <c>mc:AlternateContent</c> in <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c>
@@ -760,11 +760,14 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// eighteen of them now, across three authoring runs on <em>one</em> Excel build: all eighteen
     /// carry <c>rupBuild="30326"</c>. Three builds would have been three independent chances at a
     /// counter-example; one build authored three times is the weaker claim, and it is the one the
-    /// bytes carry. Still zero of the <strong>twelve</strong> drawing parts in the tree carry the
-    /// wrapper at all — the eighth arrived with <c>LAY/drawing-extent</c> (RE-1147) and the ninth
-    /// through twelfth with RE-1157's four drawing-flagging packages, every one of them
-    /// generator-authored rather than a
-    /// producer's save, so "not once here" is unchanged as a statement about real producers. Every
+    /// bytes carry. Still zero of the drawing parts held by the <strong>thirteen</strong> packages
+    /// in the tree that hold one carry the wrapper at all — the eighth package arrived with
+    /// <c>LAY/drawing-extent</c> (RE-1147), the ninth through twelfth with RE-1157's four
+    /// drawing-flagging packages and the thirteenth with RE-1163's <c>LAY/drawing-frame-pages</c>,
+    /// every one of them generator-authored rather than a producer's save, so "not once here" is
+    /// unchanged as a statement about real producers. The cardinal counts packages holding a
+    /// drawing part rather than drawing parts, and since RE-1163 the two differ: that package holds
+    /// two, and every part of it is read for the wrapper even so. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
     /// <c>spec/fixtures/</c> rather than left as prose, so a nineteenth Excel save reddens here —
     /// which is how the ten that arrived on 2026-11-28 were found and checked one by one. FS-13

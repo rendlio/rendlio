@@ -49,9 +49,17 @@ public sealed class LayoutConstantsTests
         @"FS-stated, not provisional",
         RegexOptions.None);
 
-    /// <summary>An <c>Open decisions</c> row of FS-03: <c>| OPEN-n | question | discovery task |</c>.</summary>
+    /// <summary>
+    /// An <c>Open decisions</c> row of FS-03: <c>| OPEN-n | question | discovery task |</c>, struck
+    /// or not. The convention on resolving a row is to keep its number in the register and strike
+    /// it — <c>| ~~OPEN-51~~ **RESOLVED** (RE-1163) |</c>, the form FS-06, FS-08 and FS-10 already
+    /// carry — so the strike markers and whatever names the change are admitted in the first cell.
+    /// A register read without the struck rows would report a hole where a settled decision sits,
+    /// and would call every citation of that row dead; FS-02's <c>CitableOpenRow</c> reads its own
+    /// register the same way, and for the same reason.
+    /// </summary>
     private static readonly Regex OpenRow = new(
-        @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|(?<question>[^|]*)\|(?<task>[^|]*)\|",
+        @"^\|\s*~{0,2}OPEN-(?<number>[0-9]+)~{0,2}[^|]*\|(?<question>[^|]*)\|(?<task>[^|]*)\|",
         RegexOptions.Multiline);
 
     [Fact]

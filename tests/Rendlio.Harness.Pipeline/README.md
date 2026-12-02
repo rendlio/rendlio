@@ -497,25 +497,28 @@ region set short by a chart frame reads exactly like a workbook that has none, s
 source unavailable with the part and the count in the `HRN013`. One test row per walk for the
 resolved case and one per walk for the drop, for exactly the reason the decorator exists.
 
-**Measured 2026-11-22, re-counted 2026-11-27 (RE-1149 added three fixtures, RE-1148 one, RE-1151
+**Measured 2026-11-22, re-counted 2026-11-29 (RE-1149 added three fixtures, RE-1148 one, RE-1151
 four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves, RE-1180 two — one
 directory, `CF/expression-refused`, holding two generator-authored workbooks — RE-1157 four
 generator-authored drawing-flagging packages, RE-1179 three more generator-authored ones under
-`CF/`, and RE-1153 two more), and it is why `OPEN-26` is
+`CF/`, RE-1153 two more, and RE-1163 one), and it is why `OPEN-26` is
 narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or the first wrapped drawing part reddens instead of leaving this paragraph quietly false. Of
-225 workbooks under `spec/fixtures/`, 217 open as packages and **eighteen** are desktop-Excel
+226 workbooks under `spec/fixtures/`, 218 open as packages and **eighteen** are desktop-Excel
 saves — the third cardinal moved for the first time since the measurement when RE-1158's eight and
 RE-1153's two landed, and not one of those ten is the counter-example the row is waiting for; all
 eighteen carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. Zero of the
-**twelve** drawing parts in the tree carry the wrapper at all, which is the 2026-11-21 measurement
-unchanged — the eighth part arrived with `LAY/drawing-extent` (RE-1147) and the ninth through
-twelfth with RE-1157's four drawing-flagging packages, every one of them generator-authored rather
-than saved by a producer, so they move the count without touching what the count is evidence for.
+drawing parts held by the **thirteen** packages in the tree that hold one carry the wrapper at all,
+which is the 2026-11-21 measurement unchanged — the eighth package arrived with
+`LAY/drawing-extent` (RE-1147), the ninth through twelfth with RE-1157's four drawing-flagging
+packages and the thirteenth with RE-1163's `LAY/drawing-frame-pages`, every one of them
+generator-authored rather than saved by a producer, so they move the count without touching what
+the count is evidence for. The cardinal counts packages holding a drawing part rather than drawing
+parts, and since RE-1163 the two differ: that package holds two, and both are read for the wrapper.
 The question `OPEN-26` now holds is whether a §2.3 drop — content the *engine* does not read
 either — is a short measurement or an agreement with the engine; answering it needs a `@Requires` or
 an `mc:Ignorable` the `Action` callback does not carry, which is an `Rendlio.Ooxml` change.
