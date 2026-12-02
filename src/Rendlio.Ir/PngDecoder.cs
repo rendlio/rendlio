@@ -108,6 +108,13 @@ public static class PngDecoder
     /// </summary>
     private const string ChunkKey = "Rendlio.Ir.PngDecoder.Chunk";
 
+    /// <summary>
+    /// One byte more than an array can hold — what <see cref="RawLength"/> returns in place of a
+    /// sum it declined to finish. Not a <c>const</c>, because <see cref="Array.MaxLength"/> is a
+    /// property rather than a compile-time constant.
+    /// </summary>
+    private static readonly long TooLongForAnArray = Array.MaxLength + 1L;
+
     /// <summary>Adam7's seven passes: first column, first row, column step, row step (PNG 1.2 §8.2).</summary>
     private static readonly (int X, int Y, int XStep, int YStep)[] Adam7 =
     [
@@ -192,8 +199,11 @@ public static class PngDecoder
                     + " pixels, above the cap of " + Count(maxPixels) + ".");
         }
 
+        // Divided rather than multiplied: `pixels` is bounded only by the cap the caller chose, and
+        // `pixels * 3` overflows a long above one third of its range — where the product of the
+        // format's own two limits already sits.
         long rawLength = RawLength(shape);
-        if (pixels * 3 > Array.MaxLength || rawLength > Array.MaxLength)
+        if (pixels > Array.MaxLength / 3 || rawLength > Array.MaxLength)
         {
             throw Refuse(
                 "IHDR",
@@ -468,12 +478,20 @@ public static class PngDecoder
     /// byte plus a packed scanline per row, over the one image or over Adam7's seven passes.
     /// </summary>
     /// <param name="shape">What <c>IHDR</c> said.</param>
-    /// <returns>The byte count.</returns>
+    /// <returns>
+    /// The byte count when an array could hold it, and otherwise a value above
+    /// <see cref="Array.MaxLength"/> — the sum is abandoned at the first step that clears that bar,
+    /// which is the only question <see cref="Decode"/> asks of an over-long image. Saturating is
+    /// what keeps this arithmetic in range rather than a shortcut: the format admits a row of
+    /// 2<sup>34</sup> bytes (2<sup>31</sup>−1 pixels at 64 bits each) and 2<sup>31</sup>−1 of them,
+    /// whose exact product is about 3.7 × 10<sup>19</sup> and does not fit in a
+    /// <see cref="long"/> either.
+    /// </returns>
     private static long RawLength(ImageShape shape)
     {
         if (!shape.Interlaced)
         {
-            return (long)shape.Height * (1 + RowBytes(shape.Width, shape.BitsPerPixel));
+            return PassLength(shape.Height, RowBytes(shape.Width, shape.BitsPerPixel));
         }
 
         long total = 0;
@@ -488,11 +506,27 @@ public static class PngDecoder
             // whole rest of the stream.
             if (width > 0 && height > 0)
             {
-                total += (long)height * (1 + RowBytes(width, shape.BitsPerPixel));
+                total += PassLength(height, RowBytes(width, shape.BitsPerPixel));
+                if (total > Array.MaxLength)
+                {
+                    return TooLongForAnArray;
+                }
             }
         }
 
         return total;
+
+        // One pass: its rows, each a filter byte plus the packed scanline. Saturates instead of
+        // multiplying whenever the product would pass the bar, so neither operand's size can turn
+        // the answer into a small number — which is exactly how a 66-byte header used to buy
+        // itself a two-gigabyte allocation.
+        static long PassLength(int height, long rowBytes)
+        {
+            long stride = 1 + rowBytes;
+            return stride > Array.MaxLength || height > Array.MaxLength / stride
+                ? TooLongForAnArray
+                : height * stride;
+        }
     }
 
     /// <summary>How many pixels of one axis an Adam7 pass covers.</summary>
@@ -506,9 +540,14 @@ public static class PngDecoder
     /// <summary>Bytes one packed scanline of <paramref name="width"/> pixels occupies.</summary>
     /// <param name="width">Pixels in the row.</param>
     /// <param name="bitsPerPixel">Bits one pixel occupies.</param>
-    /// <returns>The byte count, rounded up.</returns>
-    private static int RowBytes(int width, int bitsPerPixel) =>
-        (int)((((long)width * bitsPerPixel) + 7) / 8);
+    /// <returns>
+    /// The byte count, rounded up. <see cref="long"/>, and not narrowed here: at the format's own
+    /// limits a row is up to 2<sup>34</sup> bytes — 2<sup>31</sup>−1 pixels of colour type 6 at
+    /// depth 16 — so an <see cref="int"/> is the wrong width for the answer even though every row
+    /// this decoder goes on to allocate for fits in one.
+    /// </returns>
+    private static long RowBytes(int width, int bitsPerPixel) =>
+        (((long)width * bitsPerPixel) + 7) / 8;
 
     /// <summary>
     /// Inflates the concatenated <c>IDAT</c> payloads to exactly the length the header describes.
@@ -709,7 +748,11 @@ public static class PngDecoder
         int stepX,
         int stepY)
     {
-        int rowBytes = RowBytes(passWidth, shape.BitsPerPixel);
+        // `checked` asserts an invariant rather than guarding an input: Decode has already had
+        // RawLength agree that every row of every pass, plus its filter byte, fits inside one
+        // array. If that ever stops being true this throws where the old narrowing silently
+        // wrapped, and the wrap is what this line is here to make impossible.
+        int rowBytes = checked((int)RowBytes(passWidth, shape.BitsPerPixel));
         byte[] current = new byte[rowBytes];
         byte[] previous = new byte[rowBytes];
         int offset = 0;
