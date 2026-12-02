@@ -12,9 +12,13 @@ namespace Rendlio.Harness.OracleRunner.Tests;
 /// the machine it runs on: <c>Program.Run</c> takes the machine name, a run given none is public on
 /// every box, and the name below is one this class invents rather than
 /// <see cref="Environment.MachineName"/> or the committed pin.</para>
-/// <para><c>export</c> is not driven here. It needs Windows, a licensed Excel and an interactive
-/// session (FS-13 §2.1); what it shares with <c>plan</c> is the plan, and the plan is what decides
-/// which tree an entry is exported into.</para>
+/// <para><c>export</c> IS driven here, once. It needs Windows, a licensed Excel and an interactive
+/// session only for the RIG (FS-13 §2.1), and <see cref="FakeRig"/> is how the rest of this suite
+/// drives the verb without one. Leaving it out on the strength of "the plan is what decides which
+/// tree an entry is exported into" left that decision — FS-13 <c>OPEN-16</c>, the one this change
+/// makes — asserted by nothing: a plan's destination is a field, and no row read it, so reverting
+/// the destination to <c>paths.oracle</c> and writing a confidential PDF into a git checkout left
+/// this assembly green.</para>
 /// </remarks>
 public sealed class ConfidentialStorePlanTests
 {
@@ -34,6 +38,19 @@ public sealed class ConfidentialStorePlanTests
         return null;
     };
 
+    /// <summary>
+    /// A factory handing back a scripted rig — <see cref="RunnerCliTests"/>' own, restated here for
+    /// the one row that drives <c>export</c>. No Excel is started; the fake writes the bytes.
+    /// </summary>
+    /// <param name="rig">The scripted rig.</param>
+    /// <returns>A factory that always produces it.</returns>
+    private static RigFactory Rig(IOracleRig rig) =>
+        (OracleBaseline pin, out string? failure) =>
+        {
+            failure = null;
+            return rig;
+        };
+
     [Fact]
     public void A_store_entry_is_queued_into_the_stores_own_oracle_tree()
     {
@@ -50,6 +67,41 @@ public sealed class ConfidentialStorePlanTests
         run.Stderr.ShouldContain("oracle-runner: confidential-runner mode");
         run.Stdout.ShouldContain(CorpusScanner.StorePrefix + "confidential/" + StoreId);
         run.Stdout.ShouldContain(StoreId + OracleRecord.PdfSuffix);
+    }
+
+    [Fact]
+    public void Export_writes_a_store_entrys_oracle_into_the_store_and_not_into_the_checkout()
+    {
+        // OPEN-16's answer where it is a FILE rather than a field. The row above reads the plan's
+        // rendered line, which names the entry and the PDF's file name and neither of the two roots
+        // — so it is satisfied by a plan that queues a store entry into `paths.oracle`, which is a
+        // confidential PDF written into a git checkout and the one outcome FS-13 §1.6 exists to
+        // prevent. Nothing else in either assembly reads the destination: it is
+        // `ExportItem.OraclePath`, and only `export` opens it.
+        //
+        // So `export` is driven, with the same fake rig the rest of this suite uses — the verb needs
+        // an interactive Excel only for the rig, and there is none here.
+        using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
+        repo.WithStoreEntry(StoreId);
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported);
+        RunnerRun run = repo.RunOn(RegisteredMachine, Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+
+        // Keyed exactly like the public tree — `<build>-<channelCode>/<id>.pdf` — under the store's
+        // own oracle root, which is what lets one reader find either.
+        string stored = Path.Combine(repo.Store!.Oracle, TestRepo.Baseline.Directory);
+        File.Exists(Path.Combine(stored, StoreId + OracleRecord.PdfSuffix)).ShouldBeTrue(
+            "a store entry's oracle belongs under <store>/oracle/<build>-<channelCode>/.");
+        File.Exists(Path.Combine(stored, StoreId + OracleRecord.FileSuffix)).ShouldBeTrue(
+            "the sidecar goes where its PDF goes; a record in the other tree names a file "
+                + "that is not beside it.");
+
+        // And the checkout's oracle root was not so much as created: nothing derived from a
+        // confidential workbook may be written into a repository.
+        Directory.Exists(repo.OracleRoot).ShouldBeFalse(
+            "paths.oracle is in a checkout, which is removed — and published before it is.");
     }
 
     [Fact]
