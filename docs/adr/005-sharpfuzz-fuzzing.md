@@ -83,8 +83,16 @@ structurally cannot catch a regression of it.
   of ambient state is `ResourceLimits.FromProcessEnvironment()`, which is the FS-12 §5 mechanism
   and is memoised on the first iteration — so every input in a run is measured against the same
   registry and no verdict depends on when it was tried.
-- Image codecs are an explicit non-target (FS-12 §14.3): they are Skia's, tracked through CVE
-  monitoring (§15.4), and no target here decodes an image.
+- **Skia's** image codecs are an explicit non-target (FS-12 §14.3): they are tracked through CVE
+  monitoring (§15.4) rather than fuzzed. That clause is about whose code it is, not about what the
+  format is, so it does not bound this project's target list: `PngDecode` drives FS-07 §6's
+  first-party `Rendlio.Ir.PngDecoder` over encoded image bytes, and `ImageHeader` drives FS-12
+  §11.2's header read — both `live` rows in FS-12 §14.1. What this bullet exists to bound is
+  unchanged by them: neither reaches a SkiaSharp decode. Both enter through `Rendlio.Ir`, which has
+  no SkiaSharp reference and may not gain one (FS-07 §1), and no project this harness references
+  carries one — so fuzzing an image added nothing to the dependency scope above. **Amended
+  2026-11-29 (RE-1225)**: the two image targets landed with FS-07 §6's decoder; the decision is
+  unchanged, only this description of what the scope contains.
 
 ## Consequences
 

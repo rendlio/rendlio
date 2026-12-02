@@ -320,7 +320,7 @@ The schedule, and whether a destination that stays locked deserves a W-code of i
 
 **The reader named in item 2 is first-party, and the rule is unchanged by that.** An earlier draft of the parenthesis named SkiaSharp's `SKCodec` bounds query, which this guard cannot call: it runs in the parse stage, `Rendlio.Ooxml` carries no SkiaSharp reference and FS-00 §4 does not let it gain one. `Rendlio.Ir.ImageHeader.TryRead` reads a PNG `IHDR` or a JPEG `SOFn` out of the encoded bytes, stopping at the first `IDAT` and at `SOS` respectively, and never throws — the input is attacker-controlled by §2, so a throw here would be the denial of service this clause exists to prevent. What is multiplied, and against what, does not move.
 3. Decoded pixel buffers are registered with the governor (§7.4) before allocation.
-4. Rendlio does not fuzz image codecs: they are Skia's. Mitigation is CVE tracking (§15.4) plus the pre-decode caps above.
+4. **Skia's** image codecs are not fuzzed: mitigation is CVE tracking (§15.4) plus the pre-decode caps above. That clause is about whose code it is, not about what the format is, and it does not reach the two image paths this repository owns — item 2's `Rendlio.Ir.ImageHeader` and FS-07 §6's `Rendlio.Ir.PngDecoder` are both fuzzed, as `fuzz-image-header` and `fuzz-png-decode` in §14.1's table, and §14.3 item 3 is where that line is drawn. What stays Skia's: **JPEG pixel decoding**, which is in the PNG back-end and nowhere else, and the BMP/GIF/TIFF transcode of FS-01's `F-IMG-transcode`.
 
 ## 12. Font trust domains
 
