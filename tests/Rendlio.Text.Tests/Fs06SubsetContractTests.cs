@@ -290,15 +290,36 @@ public sealed partial class Fs06SubsetContractTests
         // name is the convention and a reader called something else passes it — which is exactly
         // how `src/Rendlio.Render.Png/TrueTypeFace.cs` sat in the tree, an sfnt reader by any
         // reading, while this test was green. So the second sweep is by CONSTRUCTION: a reader has
-        // to turn a four-character table tag into a comparable word, and nothing else in the tree
-        // does. The prose that argues all of the above spells `hmtx` and `glyf` in both FS documents
-        // and in `IPdfEmitter`'s remarks, which is why the needle is the construction and not the
-        // tag — and TableTagConstruction records which spellings it recognises and which it cannot.
+        // to turn a four-character table tag into a comparable word, and the prose that argues all
+        // of the above spells `hmtx` and `glyf` in both FS documents and in `IPdfEmitter`'s remarks
+        // — which is why the needle is the construction and not the tag in the text.
+        //
+        // But the construction ALONE is not the class either, and RE-1225 is how that came out: a
+        // four-character tag turned into a comparable word is how every tagged-chunk format is
+        // read, not just sfnt. FS-07 §6's PNG decoder and FS-12 §11.2's header reader build
+        // `IHDR`, `IDAT`, `tRNS`, `gAMA` exactly the way this front builds `head` and `hmtx`, and
+        // the shape needle called both of them a third sfnt reader. So the sweep reads the tag
+        // the construction spells and asks whether it names an sfnt TABLE — the discriminator the
+        // shape cannot carry, and a set the format closes rather than this tree.
+        //
+        // The narrowing costs nothing the shape needle was buying, because the shape needle still
+        // runs: every file it matches has to yield a tag to TableTagLiteral, so a spelling the
+        // extractor cannot read reddens here instead of silently classifying a font reader as a
+        // chunk reader. Teach the extractor the spelling; never narrow the needle to fit it.
         string[] byName = ReadersUnderSrc(path => Path.GetFileName(path).StartsWith("Sfnt", StringComparison.Ordinal));
-        string[] byConstruction = ReadersUnderSrc(path => TableTagConstruction().IsMatch(File.ReadAllText(path)));
+        string[] tagBuilders = ReadersUnderSrc(path => TableTagConstruction().IsMatch(File.ReadAllText(path)));
+        string[] byConstruction = [.. tagBuilders.Where(path => TagsIn(path).Any(SfntTableTags.Contains))];
 
         byName.ShouldNotBeEmpty("this project's own sfnt reader has been renamed away from Sfnt*");
         byConstruction.ShouldNotBeEmpty("no file in src/ builds a table tag any more; the needle has gone stale");
+
+        foreach (string builder in tagBuilders)
+        {
+            TagsIn(builder).ShouldNotBeEmpty(
+                $"{builder} builds a four-character tag in a spelling TableTagLiteral cannot read, "
+                + "so this sweep cannot tell an sfnt table from a container's chunk type in it. "
+                + "Teach the extractor that spelling rather than narrowing the needle to fit.");
+        }
 
         foreach (string reader in byName.Concat(byConstruction).Distinct(StringComparer.Ordinal))
         {
@@ -629,6 +650,80 @@ public sealed partial class Fs06SubsetContractTests
     /// <returns>The pattern.</returns>
     [GeneratedRegex(@"\(\s*uint\s*\)\s*'[A-Za-z]'\s*<<\s*24|""[A-Za-z]{4}""u8", RegexOptions.CultureInvariant)]
     private static partial Regex TableTagConstruction();
+
+    /// <summary>
+    /// The same construction, read rather than merely recognised: the four characters a tag word is
+    /// built from, in the two spellings the tree uses.
+    /// </summary>
+    /// <remarks>
+    /// <b>Why the tag and not only the shape.</b> Every tagged-chunk format is read this way — a
+    /// PNG chunk type is four ASCII bytes in a big-endian word exactly as an sfnt table tag is — so
+    /// the shape alone cannot say whether a file reads a FONT. The characters can: <c>head</c> is a
+    /// table and <c>IHDR</c> is not, and which four-letter words name sfnt tables is closed by the
+    /// format rather than by this tree. The shape needle above still decides WHICH files this is
+    /// run over, so a spelling this pattern cannot read is a failure rather than a silent
+    /// reclassification.
+    /// <para>
+    /// The first alternative is written for the one spelling every tag constant in <c>src/</c>
+    /// currently uses, the shifts in descending order with the last character unshifted, and
+    /// tolerant of whitespace because that is what a formatter varies. The character classes are
+    /// deliberately wide — <c>OS/2</c> and <c>CFF&#160;</c> are real tags whose third and fourth
+    /// characters are not letters.
+    /// </para>
+    /// </remarks>
+    /// <returns>The pattern.</returns>
+    [GeneratedRegex(
+        @"\(\s*\(\s*uint\s*\)\s*'(?<a>[^'\\])'\s*<<\s*24\s*\)\s*\|\s*"
+        + @"\(\s*\(\s*uint\s*\)\s*'(?<b>[^'\\])'\s*<<\s*16\s*\)\s*\|\s*"
+        + @"\(\s*\(\s*uint\s*\)\s*'(?<c>[^'\\])'\s*<<\s*8\s*\)\s*\|\s*'(?<d>[^'\\])'"
+        + @"|""(?<tag>[A-Za-z]{4})""u8",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex TableTagLiteral();
+
+    /// <summary>
+    /// The four-character words that name an sfnt table or an sfnt version, so that a file building
+    /// one of them is reading a font rather than some other tagged-chunk container.
+    /// </summary>
+    /// <remarks>
+    /// The OpenType table registry plus the four version words a wrapper can carry. Generous on
+    /// purpose: the set decides what counts as a font reader, so a table this tree does not read
+    /// today has to be in it for a future reader of that table to be caught. <b>The recorded
+    /// ceiling</b>, in the same sense as the needles': a reader of a tag outside the registry —
+    /// a private or vendor table — escapes, and FS-06 §11.6 states the rule in words for that case
+    /// the way it does for every other limit here.
+    /// </remarks>
+    private static readonly HashSet<string> SfntTableTags = new(StringComparer.Ordinal)
+    {
+        // sfnt wrappers and version words.
+        "OTTO", "true", "ttcf", "typ1", "wOFF", "wOF2",
+
+        // Required and common tables.
+        "cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post", "cvt ", "fpgm", "glyf",
+        "loca", "prep", "gasp", "CFF ", "CFF2", "VORG", "SVG ", "EBDT", "EBLC", "EBSC", "CBDT",
+        "CBLC", "sbix", "BASE", "GDEF", "GPOS", "GSUB", "JSTF", "MATH", "avar", "cvar", "fvar",
+        "gvar", "HVAR", "MVAR", "STAT", "VVAR", "COLR", "CPAL", "DSIG", "hdmx", "kern", "LTSH",
+        "MERG", "meta", "PCLT", "VDMX", "vhea", "vmtx",
+
+        // Apple-flavoured tables an sfnt can carry.
+        "acnt", "ankr", "bdat", "bhed", "bloc", "bsln", "fdsc", "feat", "fmtx", "fond", "gcid",
+        "just", "lcar", "ltag", "mort", "morx", "opbd", "prop", "trak", "xref", "Zapf",
+    };
+
+    /// <summary>Every four-character tag word a file builds, in file order.</summary>
+    /// <param name="path">A repo-relative path under <c>src/</c>.</param>
+    /// <returns>The tags, which is empty when the file builds none this extractor can read.</returns>
+    private static string[] TagsIn(string path) =>
+    [
+        .. TableTagLiteral()
+            .Matches(File.ReadAllText(Path.Combine(TextRepoPaths.Root, path.Replace('/', Path.DirectorySeparatorChar))))
+            .Select(match => match.Groups["tag"].Success
+                ? match.Groups["tag"].Value
+                : string.Concat(
+                    match.Groups["a"].Value,
+                    match.Groups["b"].Value,
+                    match.Groups["c"].Value,
+                    match.Groups["d"].Value)),
+    ];
 
     /// <summary>
     /// How code that decodes a <c>glyf</c> record's contours gives itself away: it names TrueType's
