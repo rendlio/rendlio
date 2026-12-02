@@ -320,7 +320,7 @@ public sealed class SupplyChainWiringTests
     }
 
     [Fact]
-    public void Build_ci_stays_on_one_linux_runner()
+    public void Build_ci_stays_on_linux_runners()
     {
         // The private-repo minutes budget (build.yml header) forbids a leg on another OS: a Windows
         // leg bills at 2x and a macOS one at 10x, so anything needing another OS belongs in a

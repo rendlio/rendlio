@@ -447,22 +447,30 @@ pub unsafe extern "C" fn rendlio_recalc_v1_engine_info(
     engine: *mut c_void,
     out: *mut RBuf,
 ) -> c_int {
+    // Two frames, as `load_workbook` has: a caller holding an engine handle reads
+    // `rendlio_recalc_v1_last_error(engine, …)`, which reads the ENGINE's slot, so a panic in the
+    // body has to be recorded there and not into the thread's bootstrap slot. The outer frame
+    // covers the null checks, which have no engine to write to yet.
     guard(None, || {
         if engine.is_null() || out.is_null() {
             record(None, "null argument");
             return ERR_ARGUMENT;
         }
-        // The handle is REQUIRED and deliberately not dereferenced. The identity is a property of
-        // the build — one engine, one pinned version, compiled in — so there is nothing per-handle
-        // to read, and dereferencing a pointer whose data is not wanted would only widen what a
-        // caller's mistake can cost. Requiring it anyway is what keeps FS-11 §2.7 (g)'s two cases
-        // apart: a caller with no handle cannot ask, which is case 1's `null` name and version.
-        let mut w = wire::Writer::new(wire::MAGIC_ENGINE_INFO);
-        w.string(ENGINE_NAME);
-        w.string(ENGINE_VERSION);
-        w.u32(ABI_VERSION);
-        *out = RBuf::from_vec(w.finish());
-        OK
+        // The handle is REQUIRED and its data is not read. The identity is a property of the build
+        // — one engine, one pinned version, compiled in — so there is nothing per-handle to report.
+        // Requiring it anyway is what keeps FS-11 §2.7 (g)'s two cases apart: a caller with no
+        // handle cannot ask, which is case 1's `null` name and version. The dereference below
+        // exists only to reach the error slot a fault in this body must be recorded against.
+        let e = &*(engine as *mut Engine);
+        let slot = e.last_error.clone();
+        guard(Some(&slot), || {
+            let mut w = wire::Writer::new(wire::MAGIC_ENGINE_INFO);
+            w.string(ENGINE_NAME);
+            w.string(ENGINE_VERSION);
+            w.u32(ABI_VERSION);
+            *out = RBuf::from_vec(w.finish());
+            OK
+        })
     })
 }
 
@@ -482,21 +490,27 @@ pub unsafe extern "C" fn rendlio_recalc_v1_supported_functions(
     engine: *mut c_void,
     out: *mut RBuf,
 ) -> c_int {
+    // Two frames, for the reason given on `rendlio_recalc_v1_engine_info`: the caller has a handle
+    // and will read the engine's slot, so that is where a panic in this body belongs.
     guard(None, || {
         if engine.is_null() || out.is_null() {
             record(None, "null argument");
             return ERR_ARGUMENT;
         }
-        let mut names: Vec<String> = formualizer_eval::function_registry::snapshot_registered()
-            .into_iter()
-            .map(|(ns, name, _)| format!("{ns}\t{name}"))
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        let mut s = names.join("\n");
-        s.push('\n');
-        *out = RBuf::from_vec(s.into_bytes());
-        OK
+        let e = &*(engine as *mut Engine);
+        let slot = e.last_error.clone();
+        guard(Some(&slot), || {
+            let mut names: Vec<String> = formualizer_eval::function_registry::snapshot_registered()
+                .into_iter()
+                .map(|(ns, name, _)| format!("{ns}\t{name}"))
+                .collect();
+            names.sort_unstable();
+            names.dedup();
+            let mut s = names.join("\n");
+            s.push('\n');
+            *out = RBuf::from_vec(s.into_bytes());
+            OK
+        })
     })
 }
 
@@ -570,8 +584,21 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     };
     let mut wb = Workbook::new_with_config(config);
 
+    // `Vec::new()`, NOT `with_capacity(sheet_count)`. The count is a field in the blob and nothing
+    // has bounded it yet: a 13-byte blob saying `0xFFFFFFFF` would ask for 4,294,967,295 × 24 bytes
+    // (~96 GiB), the allocator would refuse, and `handle_alloc_error` ABORTS — which is not a panic,
+    // so `guard`'s `catch_unwind` cannot see it and the process dies with no status, no
+    // `last_error` and none of FS-11 §3.7's exit codes. That is the one outcome this crate spends
+    // two paragraphs (`guard`, and `Cargo.toml`'s release profile) arguing it must never produce.
+    //
+    // Growing instead costs a few reallocations on the real path and makes the loop self-bounding:
+    // `r.string()?` fails on the first read past the end of the blob. Every other count in this
+    // function is already read through the blob before it sizes anything — `r.bytes(n)?` at the top
+    // of the cell block, `pool_len` likewise — so this was the one site where a field decided an
+    // allocation the buffer had not yet proved it could fill.
     let sheet_count = r.u32()? as usize;
-    let mut sheet_names = Vec::with_capacity(sheet_count);
+    let mut sheet_names = Vec::new();
+    let mut unmodelled: Vec<String> = Vec::new();
     for _ in 0..sheet_count {
         let name = r.string()?;
         wb.add_sheet(&name).ok();
@@ -610,7 +637,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                 wire::KIND_BOOL_FALSE => LiteralValue::Boolean(false),
                 wire::KIND_EMPTY => continue, // an empty cell is an absent cell
                 wire::KIND_ERROR => LiteralValue::Error(formualizer_common::ExcelError::new(
-                    error_kind_from_code(nums[i]),
+                    error_kind_from_code(nums[i])?,
                 )),
                 other => {
                     return Err(ShimError {
@@ -645,27 +672,67 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                 wb.engine().sheet_id(sheet).ok_or_else(|| format!("unknown sheet {sheet}"))?,
             )
         };
+        // A name this shim cannot MODEL is skipped, never fatal — FS-11 §2.7 (c) row 6: "an
+        // unresolvable name is a refusal of every rule that reads it", and that row says in terms
+        // that a refusal is of "that rule — never the conversion, and never another rule".
+        //
+        // Skipping is not a workaround for the failure; it is how the refusal is delivered. An
+        // unregistered name makes `analyse`'s `name_is_defined` answer false, which puts it in the
+        // inspection's `unresolved_names`, which `Inspection::refusal` turns into `ERR_REFUSED`
+        // carrying the identifier — for the rules that READ it, and no others.
+        //
+        // It is reachable and this round widened it: `parse_reference_text` accepts only `Cell`
+        // and `Range`, so a 3-D (`Sheet1:Sheet3!$A$1`) or multi-area name is `Ok(None)`; and
+        // `eval_text` now consults a preflight that refuses array constants and structured
+        // references, so `Thresholds = {10,20,30}` — an ordinary Excel feature — began failing
+        // here. Fatal, that is a workbook whose 40 unrelated cfRules all come back `EngineFault`
+        // and a page that loses every conditional format Excel paints.
+        //
+        // WIRE faults above stay fatal, and the line is deliberate: a scope naming a sheet that
+        // does not exist, bad UTF-8, a truncated record — those are a corrupt blob, not a name the
+        // engine's model cannot hold.
         let definition = if is_formula {
             let sheet = sheet_names.first().cloned().unwrap_or_else(|| "Sheet1".to_string());
-            let value = eval_text(&wb, &sheet, 1, 1, &text)
-                .map_err(|e| format!("defined name {name}: {e}"))?;
-            NamedDefinition::Literal(value)
+            match eval_text(&wb, &sheet, 1, 1, &text) {
+                Ok(value) => NamedDefinition::Literal(value),
+                Err(e) => {
+                    unmodelled.push(format!("{name} ({e})"));
+                    continue;
+                }
+            }
         } else {
-            match parse_reference_text(&text)? {
-                Some(reference) => reference,
-                None => {
-                    return Err(ShimError {
-                        code: ERR_REFUSED,
-                        message: format!(
-                            "defined name {name} is not a statically resolvable reference"
-                        ),
-                    })
+            match parse_reference_text(&text) {
+                Ok(Some(reference)) => reference,
+                Ok(None) => {
+                    unmodelled
+                        .push(format!("{name} (not a statically resolvable reference: {text})"));
+                    continue;
+                }
+                Err(e) => {
+                    unmodelled.push(format!("{name} ({e})"));
+                    continue;
                 }
             }
         };
-        wb.engine_mut()
-            .define_name(&name, definition, scope)
-            .map_err(|err| format!("define_name {name}: {err}"))?;
+        if let Err(err) = wb.engine_mut().define_name(&name, definition, scope) {
+            unmodelled.push(format!("{name} (define_name: {err})"));
+        }
+    }
+
+    // "Sent but not modellable" kept distinguishable from "never sent". The workbook's slot is the
+    // engine's own (`WorkbookHandle.last_error` clones it), so this is readable through
+    // `rendlio_recalc_v1_last_error` after a load that SUCCEEDED — which is the only time the
+    // question is interesting, since a failed load has a fault message of its own to carry.
+    if !unmodelled.is_empty() {
+        record(
+            Some(&e.last_error),
+            format!(
+                "load_workbook: {} defined name(s) were not modelled and every rule that reads one \
+                 will be refused (FS-11 §2.7 (c) row 6): {}",
+                unmodelled.len(),
+                unmodelled.join("; ")
+            ),
+        );
     }
 
     if !r.at_end() {
@@ -701,16 +768,38 @@ fn parse_reference_text(text: &str) -> Result<Option<NamedDefinition>, String> {
     }))
 }
 
-fn error_kind_from_code(code: f64) -> ExcelErrorKind {
-    match code as u32 {
+/// One wire error code, as the engine kind it names — or a fault.
+///
+/// **The unknown arm is a fault, like every other unknown discriminant this decoder reads**
+/// (`unknown date system`, `unknown cell kind`, `unknown expression kind`). It answered `#N/A`
+/// until this round, which is the silent approximation CONTRIBUTING.md bans: a cached `#SPILL!` encoded
+/// by ordinal arrived as `#N/A`, and a rule reading `=ISNA($A1)` over that column then matched
+/// every spilled cell with nothing anywhere recording that a value had been substituted.
+///
+/// The codes this accepts are [`wire`]'s nine, and the five FS-01 §4.3 kinds the engine cannot
+/// represent land here by construction rather than by accident — see that module's table.
+fn error_kind_from_code(code: f64) -> Result<ExcelErrorKind, ShimError> {
+    Ok(match code as u32 {
         0 => ExcelErrorKind::Null,
         1 => ExcelErrorKind::Div,
         2 => ExcelErrorKind::Value,
         3 => ExcelErrorKind::Ref,
         4 => ExcelErrorKind::Name,
         5 => ExcelErrorKind::Num,
-        _ => ExcelErrorKind::Na,
-    }
+        6 => ExcelErrorKind::Na,
+        8 => ExcelErrorKind::Spill,
+        9 => ExcelErrorKind::Calc,
+        _ => {
+            return Err(ShimError {
+                code: ERR_WIRE,
+                message: format!(
+                    "unknown error kind {code}; the engine's value model carries FS-01 §4.3's \
+                     ordinals 0-6, 8 and 9, and a cell holding any other kind is a fault here \
+                     rather than a substituted value"
+                ),
+            })
+        }
+    })
 }
 
 fn error_code_of(kind: ExcelErrorKind) -> f64 {
@@ -722,6 +811,10 @@ fn error_code_of(kind: ExcelErrorKind) -> f64 {
         ExcelErrorKind::Name => wire::ERR_NAME,
         ExcelErrorKind::Num => wire::ERR_NUM,
         ExcelErrorKind::Na => wire::ERR_NA,
+        ExcelErrorKind::Spill => wire::ERR_SPILL,
+        ExcelErrorKind::Calc => wire::ERR_CALC,
+        // `Error`, `NImpl`, `Circ` and `Cancelled` — the engine kinds FS-01 §4.3 does not name.
+        // 255 rather than a guessed ordinal, with the error's own text beside it on the wire.
         _ => wire::ERR_OTHER,
     }
 }
