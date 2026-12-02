@@ -48,6 +48,7 @@ public sealed class DependencyNoticeShippingTests
         ("CompactIccProfiles-CC0.txt", "the bundled sRGB ICC profile (CC0-1.0, FS-07 §7, ADR-016)"),
         ("Gelasio-OFL.txt", "Gelasio (OFL-1.1, FS-06 §2, ADR-018)"),
         ("Liberation-OFL.txt", "Liberation Sans/Serif/Mono (OFL-1.1, FS-06 §2, ADR-018)"),
+        ("RecalcShim-THIRD-PARTY-NOTICES.txt", "the crate tree compiled into rendlio_recalc_shim (FS-11 §5, ADR-019)"),
         ("Selawik-OFL.txt", "Selawik (OFL-1.1, FS-06 §2, ADR-018)"),
         ("SkiaSharp-HarfBuzzSharp-LICENSE.txt", "the SkiaSharp/HarfBuzzSharp wrappers (MIT)"),
         ("SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt", "what libSkiaSharp/libHarfBuzzSharp incorporate"),

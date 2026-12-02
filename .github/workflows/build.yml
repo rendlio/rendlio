@@ -18,6 +18,12 @@
 #   9. PDF/A-2b conformance (FS-07 §7): veraPDF over every PdfA2b fixture the suite emitted, at
 #      ZERO failed rules, with its report and failed-rule count uploaded as the `verapdf` artifact.
 #      veraPDF is GPL and Java and never becomes a dependency — `tools/verapdf-gate/README.md`.
+#  11. The native recalc shim (FS-11 §5, ADR-019): the Rust crate under native/ is formatted,
+#      lint-clean, its own tests pass, and it links — built from the COMMITTED Cargo.lock with
+#      --locked, in a job of its own whose artefact the build job then consumes. Only the two
+#      Linux RIDs are built here; win-x64 (MSVC) and osx-arm64 cannot be linked from Ubuntu at
+#      all (ADR-019 §Cross-RID build measured both failing for want of a linker), so the four
+#      shipping RIDs are release.yml's per-OS matrix and never this workflow's.
 #  10. Merge freeze (FS-13 §4.2 rule 3): spec/merge-freeze.json says whether the last nightly corpus
 #      run left a band regression on main. This workflow is what ENFORCES it — a frozen marker fails
 #      the build, which blocks every pull request whose checks are required and reddens the next
@@ -52,12 +58,152 @@ env:
   RENDLIO_LOCKED_RESTORE: 'true'
 
 jobs:
-  # Single Linux job while the repo is private — minutes-frugal (the org runs on the
-  # free Actions pool). The Windows leg is added at the M2 public flip, when minutes
-  # are free for public repos. The job id/name `build-test` is the required status
+  # The Rust half of the product (FS-11 §5.1), gated on every PR because nothing else in this
+  # repository can see it: `dotnet build` does not compile it, `dotnet format` cannot read a `.rs`
+  # file, and RepoEncodingHygieneTests sweeps the crate for a BOM and for trailing whitespace but
+  # never for layout or for a borrow error. Its own toolchain is therefore the gate, and this is
+  # where it runs — the same three commands `tools/recalc-shim/build.ps1 -Check` runs locally, so
+  # the developer loop and CI cannot disagree about what "clean" means.
+  #
+  # WHY ONLY THE TWO LINUX RIDs, when release.yml ships four. ADR-019 §Cross-RID build measured
+  # all five targets in this toolchain: `x86_64-pc-windows-msvc` fails with ``linker `link.exe`
+  # not found`` and `aarch64-apple-darwin` with ``linking with `cc` failed``. Both are linker
+  # AVAILABILITY rather than compilation — every crate compiles and `rustup target add` succeeds
+  # for all five — so an Ubuntu job cannot produce a shippable win-x64 or osx-arm64 however it is
+  # written, and decision 8 answers that with a per-OS runner matrix in release.yml. What this job
+  # can prove, it proves on every PR: the crate compiles, its tests pass, and it LINKS for two
+  # targets including a cross-linked one. A compile error is platform-independent and is caught
+  # here; a Windows-only or Apple-only link break is not, and release.yml is where it surfaces.
+  # That gap is deliberate and named rather than discovered.
+  #
+  # `x86_64-pc-windows-gnu` is NOT built here even though it is the third target Ubuntu can link.
+  # It is the GNU ABI, which ADR-019 decision 8 refuses for release ("a licence ADR is the wrong
+  # place to take a runtime-ABI risk, and win-x64 is the wrong RID to take it on"); building it in
+  # CI would produce a win-x64 artefact that must never ship, one `actions/download-artifact` away
+  # from the job that assembles the release. build.ps1 builds it locally because the local loop
+  # runs on Windows and has no other option, and writes an `abi.txt` beside it saying so.
+  native-shim:
+    name: native-shim
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The cross-linker for the aarch64 target. `x86_64-unknown-linux-gnu` needs nothing: it is
+      # the runner's own.
+      - name: Cross-linker for linux-arm64
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-aarch64-linux-gnu
+
+      # rustup ships preinstalled on every GitHub-hosted runner, so the toolchain is pinned with a
+      # plain command instead of a third-party action. That is a supply-chain choice, not a
+      # stylistic one: every `uses:` in this repository's workflows is a first-party `actions/*`
+      # one, and a Rust-toolchain action would be the first outside that set — reviewable only by
+      # reading somebody else's repository, in the job that exists to police what this product is
+      # built from.
+      #
+      # The version is the one `tools/recalc-shim/build.ps1` pins its container to
+      # (`rust:1.98-bookworm`). The two are written down twice and must move together; the step
+      # after this one fails loudly rather than letting them drift quietly.
+      - name: Rust 1.98 (the version build.ps1's container pins)
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          rustup default 1.98.0
+          rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+          rustc --version
+
+      # The pin above and the pin in build.ps1 are the same number in two files. Nothing forces
+      # them to agree, and a silent disagreement is the kind that shows up as "clippy passes
+      # locally and fails in CI", so it is asserted here where both are cheap to read.
+      - name: The container pin and the runner pin are one version
+        run: |
+          want=$(grep -oE 'rust:[0-9]+\.[0-9]+' tools/recalc-shim/build.ps1 | head -1 | cut -d: -f2)
+          have=$(rustc --version | cut -d' ' -f2 | cut -d. -f1,2)
+          if [ -z "$want" ]; then
+            echo "::error::could not read the rust image pin out of tools/recalc-shim/build.ps1"
+            exit 1
+          fi
+          if [ "$want" != "$have" ]; then
+            echo "::error::tools/recalc-shim/build.ps1 pins rust $want; this job installed $have. They build the same crate and must be the same toolchain."
+            exit 1
+          fi
+          echo "rust $have, matching build.ps1's container pin."
+
+      # Keyed on the committed lock: a bump changes the key, and `--locked` below means nothing
+      # else can. Restoring a stale registry would only ever slow the build, never change what it
+      # resolves.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/rendlio-recalc-shim/target
+          key: cargo-${{ runner.os }}-1.98.0-${{ hashFiles('native/rendlio-recalc-shim/Cargo.lock') }}
+
+      # `--locked` on every command that resolves, and that is the supply-chain rule rather than a
+      # speed one (FS-12 §15.1): the committed Cargo.lock is what `tools/licence-gate` attests
+      # against spec/dependency-policy.json's `nativeComponents` roster, so a CI build permitted to
+      # re-resolve would build something the register does not describe and still go green. With
+      # --locked, a lock that does not satisfy the manifest fails here instead.
+      #
+      # `cargo fmt` takes no --locked: it reads sources and never touches the resolve graph.
+      - name: cargo fmt --check
+        working-directory: native/rendlio-recalc-shim
+        run: cargo fmt --check
+
+      - name: cargo clippy -D warnings
+        working-directory: native/rendlio-recalc-shim
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: cargo test
+        working-directory: native/rendlio-recalc-shim
+        run: cargo test --locked
+
+      # Laid out as `artifacts/native/<rid>/` — the exact shape build.ps1 writes on a developer
+      # box and the exact shape src/Rendlio.Recalc/Rendlio.Recalc.csproj globs into
+      # `runtimes/<rid>/native/`. One layout, three producers (this job, build.ps1, release.yml),
+      # so the consumer never has to learn where a library came from.
+      - name: Build the two Linux RIDs
+        working-directory: native/rendlio-recalc-shim
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          cargo build --release --locked --target x86_64-unknown-linux-gnu
+          cargo build --release --locked --target aarch64-unknown-linux-gnu
+          cd "$GITHUB_WORKSPACE"
+          for pair in linux-x64:x86_64-unknown-linux-gnu linux-arm64:aarch64-unknown-linux-gnu; do
+            rid="${pair%%:*}"
+            triple="${pair#*:}"
+            mkdir -p "artifacts/native/$rid"
+            cp "native/rendlio-recalc-shim/target/$triple/release/librendlio_recalc_shim.so" \
+               "artifacts/native/$rid/"
+            printf 'rid=%s\ntriple=%s\nabi=gnu\nbuilt-by=.github/workflows/build.yml native-shim\n' \
+              "$rid" "$triple" > "artifacts/native/$rid/abi.txt"
+            ls -l "artifacts/native/$rid/"
+          done
+
+      - name: Upload the native shim
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-shim-linux
+          path: artifacts/native
+          if-no-files-found: error
+          retention-days: 7
+
+  # Two Linux jobs while the repo is private — minutes-frugal (the org runs on the free
+  # Actions pool). The Windows leg of the .NET build is added at the M2 public flip, when
+  # minutes are free for public repos. The job id/name `build-test` is the required status
   # check named in the main-protection ruleset — do not rename either without
   # updating the ruleset.
+  #
+  # `needs: native-shim` orders the two so the download below has something to download.
+  # native-shim runs UNCONDITIONALLY — no `paths:` filter, no `if:` — and that is deliberate:
+  # a `needs` edge onto a job that can be skipped skips this job too, and this job is the
+  # required status check. A required check that never reports blocks a pull request forever
+  # with nothing red to point at.
   build-test:
+    needs: native-shim
     name: build-test
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -166,6 +312,36 @@ jobs:
         run: |
           dotnet run --project tools/licence-gate -c Release -- check --require-nuspec
           dotnet run --project tools/licence-gate -c Release -- self-test
+
+      # The native-shim job's libraries, into the one directory
+      # src/Rendlio.Recalc/Rendlio.Recalc.csproj globs. This is what makes the build below
+      # exercise the POPULATED path of that glob: without it CI would only ever build the empty
+      # case — which also has to work and does, on every developer checkout — and a csproj change
+      # that stopped laying `runtimes/<rid>/native/` down would go unnoticed until a release.
+      # The step after it is what actually reads the result; the download on its own proves
+      # nothing, because a download that produced an empty tree is a successful download.
+      - name: Download the native shim
+        uses: actions/download-artifact@v4
+        with:
+          name: native-shim-linux
+          path: artifacts/native
+
+      # The glob is `Include`-only and silent by design (a missing directory yields zero items and
+      # no warning), which is exactly the property that makes it safe on a fresh checkout and
+      # useless as evidence. So the payload is asserted here, before the build consumes it: a
+      # download that landed the wrong shape, or an upload that quietly changed its layout, is a
+      # green `dotnet build` with nothing under `runtimes/` and no message anywhere.
+      - name: The downloaded shim has the shape the csproj globs
+        run: |
+          status=0
+          for rid in linux-x64 linux-arm64; do
+            lib="artifacts/native/$rid/librendlio_recalc_shim.so"
+            if [ ! -s "$lib" ]; then
+              echo "::error::$lib is missing or empty — the native-shim job's upload and this download disagree about the layout artifacts/native/RID/LIBRARY."
+              status=1
+            fi
+          done
+          exit "$status"
 
       # TreatWarningsAsErrors is already set repo-wide in Directory.Build.props (FS-00);
       # -warnaserror re-asserts it so a local override can never slip through CI.

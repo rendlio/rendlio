@@ -27,9 +27,17 @@ pwsh -File tools/linux-gate/linux-gate.ps1 engine     # rendlio.sln, plus tools/
 pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
 
-`engine`, `apps` and `licence` are the three solutions CI builds. Anything else is read as a
-repo-relative path to a `.sln`, a `.csproj` or a project directory, so a single test project is a
-scope too. The other parameters are `-Configuration` (`Release` by default, as in CI), `-Filter` (a
+`engine`, `apps` and `licence` are the solutions CI builds; `native` is a fourth name, pointing at
+`native/native.sln` — RE-1153 phase 2a-ii's lane for the tests that P/Invoke the recalc shim, which
+lives outside `rendlio.sln`. **That row is dormant until the solution exists**: nothing parses the
+map ahead of use, so it names a file that is not there yet without costing anything, and it landed
+with the commit that created `native/` rather than in a later one that would have to remember. Its
+counterpart, the `GateScopes` row in `tests/Rendlio.Cli.Tests/PlatformSensitivityGateTests.cs`, is
+deliberately NOT there yet: that census asserts every scope it names resolves to an existing file,
+so declaring it early would red `rendlio.sln` on every work item in the tree.
+
+Anything else is read as a repo-relative path to a `.sln`, a `.csproj` or a project directory, so a
+single test project is a scope too. The other parameters are `-Configuration` (`Release` by default, as in CI), `-Filter` (a
 `dotnet test --filter` expression — it narrows the chase, never the verdict), `-Image`, and
 `-Probe`:
 

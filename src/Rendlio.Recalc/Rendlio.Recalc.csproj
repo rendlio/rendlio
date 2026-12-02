@@ -18,4 +18,73 @@
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- FS-11 §5.3: the `rendlio-recalc-shim` native libraries, laid out as
+         `runtimes/<rid>/native/<lib>` — the path the .NET host's own RID-graph probing resolves, so
+         a self-contained publish and a framework-dependent one both find the library without this
+         project knowing which RID it will run on. `Rendlio.Recalc` is the only project permitted to
+         P/Invoke the shim (§5.3), which is why the payload rides here rather than on the CLI.
+
+         The source is `artifacts/native/<rid>/`, which `tools/recalc-shim/build.ps1` writes on this
+         machine and which `.github/workflows/build.yml`'s `native-shim` job downloads into on a
+         runner. It is GIT-IGNORED — `artifacts/` has been in `.gitignore` since bootstrap and
+         FS-12 §15.1 forbids a committed third-party binary — so the ordinary state of a fresh
+         checkout is that this glob matches NOTHING.
+
+         **That empty state has to build cleanly, and the glob is what makes it do so.** An MSBuild
+         `Include` over a directory that does not exist yields zero items and no warning, so there
+         is no `Condition` to get wrong and no error to suppress. The managed side degrades rather
+         than fails (FS-11 §2.7(g)): a conversion that cannot load the shim reports it, and the
+         hundreds of work items that never touch recalculation never build a Rust crate.
+
+         Only the library extensions, deliberately. `build.ps1` also drops an `abi.txt` beside each
+         artefact recording whether a win-x64 directory holds the `-gnu` library it builds locally
+         or the `-msvc` one CI ships (ADR-019 §Cross-RID build refuses the first for release). That
+         marker is a local diagnostic and has no business in a published `runtimes/` folder, so the
+         glob names what ships instead of excluding what does not.
+
+         `%(RecursiveDir)` is the `<rid>/` segment the `**` matched, which is what makes one item
+         group serve all four RIDs without naming any of them. -->
+    <None Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.dll;
+                   $(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.so;
+                   $(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.dylib"
+          Link="runtimes\%(RecursiveDir)native\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The notice-retention half of the payload above, in the same `licenses/` directory FS-06 §2
+         puts the OFL font texts and ADR-016's CC0 text in — and on THIS project rather than on
+         `src/Rendlio.Cli`, which is the siting rule `Rendlio.Cli.Tests.DependencyNoticeShippingTests`
+         states from the other side: each text sits beside the project that owns its component, and
+         the component here is the `cdylib` this csproj ships.
+
+         ADR-019 §What ships where is the bill. A hundred and thirty-three crates are compiled INTO
+         that library, so they appear in no `packages.lock.json`, in no `Directory.Packages.props`
+         pin and in nothing `dotnet-CycloneDX` walks — every one of them could ship inside a binary
+         in the product package with no notice travelling with it. MIT's one condition is that "the
+         above copyright notice and this permission notice shall be included in all copies", and a
+         release archive is a copy.
+
+         Generated, never written: `tools/recalc-shim/build.ps1 -Notices` harvests the file from the
+         crate sources cargo unpacks, over the roster in `spec/dependency-policy.json` that
+         `tools/licence-gate` already holds against the committed `Cargo.lock`. So the bill and the
+         attestation are one record — DEP003 fails a crate the register does not attest, and the
+         same roster is what the notice is generated from.
+
+         UNCONDITIONAL, unlike the payload above, and deliberately so. The glob matches nothing on a
+         fresh checkout, so a conditional notice would make the contents of `licenses/` depend on
+         whether the reader had run a container build — and
+         `DependencyNoticeShippingTests.The_licences_directory_enumerates_every_third_party_component`
+         is a set-equality assertion, so that would be a test whose verdict changes with the state
+         of `artifacts/`. Shipping the notice for a component a dev build happens not to carry
+         over-states the bill and never under-states it, which is the direction ADR-019 takes
+         everywhere else (its register attests the whole resolve graph, not just what links). -->
+    <None Include="$(MSBuildThisFileDirectory)..\..\native\rendlio-recalc-shim\THIRD-PARTY-NOTICES.txt"
+          Link="licenses\RecalcShim-THIRD-PARTY-NOTICES.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+
 </Project>

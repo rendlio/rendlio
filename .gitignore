@@ -82,3 +82,15 @@ Thumbs.db
 
 # NOTE: packages.lock.json files ARE committed (RestorePackagesWithLockFile in
 # Directory.Build.props feeds the SBOM pipeline) — never add them here.
+
+# ---- Cargo build output under native/ ----------------------------------------
+# `cargo build` writes a target/ beside the crate. tools/recalc-shim/build.ps1 builds inside a
+# container from a copy and never creates one here, so this covers the developer who runs cargo
+# directly. SCOPED to native/, not a bare `target/` rule, for the reason the note above gives about
+# widening: a bare pattern would also swallow a future source directory that happens to be called
+# that, and tests/Rendlio.Report.Tests/RepoEncodingHygieneTests.cs prunes the NAME on the same
+# evidence (no committed path holds a `target` segment).
+#
+# NOTE: native/rendlio-recalc-shim/Cargo.lock IS committed — FS-12 §15.1 requires it and the
+# licence gate's DEP017 fails the build without it. Never add a `Cargo.lock` rule here.
+native/**/target/

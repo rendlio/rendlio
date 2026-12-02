@@ -1,0 +1,61 @@
+# `rendlio-recalc-shim` — FS-11 §5.1's thin Rust crate over the external formula engine.
+#
+# The crate root is `native/rendlio-recalc-shim/` and that path is not negotiable: ADR-019
+# decision 10 fixes it, `spec/dependency-policy.json`'s `nativeComponents` entry names this
+# directory's `Cargo.lock`, and `.github/dependabot.yml`'s `cargo` ecosystem watches
+# `/native/rendlio-recalc-shim` — an agreement `licence-gate.Tests` asserts rather than trusts.
+#
+# **Not a workspace member, and that is what keeps the three in agreement.** A Cargo workspace
+# writes ONE `Cargo.lock`, at the workspace root — so a `native/Cargo.toml` declaring this crate a
+# member would put the lock at `native/Cargo.lock`, which is not the path the register attests, not
+# the path DEP017 sweeps for and not where Dependabot's `cargo` updater looks for the directory it
+# watches. Measured rather than reasoned about: with the workspace in place,
+# `cargo build --locked` failed with `cannot create the lock file /native/Cargo.lock`. If a second
+# Rust crate ever lands under `native/`, making the two a workspace MOVES this lock and is
+# therefore an edit to ADR-019 decision 10 and to `.github/dependabot.yml`, not a tidy-up.
+[package]
+name = "rendlio-recalc-shim"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "LicenseRef-PurposeSource-1.0"
+description = "C ABI over Formualizer for Rendlio Sheets conditional-formatting evaluation (FS-11 §5, ADR-019)."
+
+[lib]
+# `cdylib` is what ships under `runtimes/<rid>/native/`; `rlib` is what `cargo test` links, so the
+# unit tests below drive the very symbols the C# side will P/Invoke rather than a parallel path.
+crate-type = ["cdylib", "rlib"]
+
+# `default-features = false` on every dependency is NORMATIVE, not tidiness — ADR-019 decision 2.
+# `formualizer-workbook`'s defaults are `["json", "csv", "system-clock", "xlsx-recalc"]`, and
+# `xlsx-recalc -> calamine -> zip -> flate2 -> zlib-rs` brings in a crate whose licence (`Zlib`) is
+# NOT on spec/dependency-policy.json's allow-list, by two routes at once. With the four off there
+# are zero non-allow-listed crates on all four RIDs. Re-enabling any of them is a licence-policy
+# change needing its own ADR under FS-00 §5 — and it is not a change a reviewer has to spot,
+# because the crate arrives in Cargo.lock and fails DEP004 by name.
+#
+# `system-clock` is off for a second reason of its own (decision 3): with no ambient time to fall
+# back to, the injected `DeterministicMode` is the ONLY clock the engine has, so FS-11 §3.5's
+# frozen parameters stop being defence-in-depth and become the single source.
+#
+# The versions are exact (`=`). ADR-019 decision 7 pins the upstream at tag `v0.9.3`
+# (72771cee2b2ed4751f593a8b090faa754511762e); `formualizer-parse` and `formualizer-common` are at
+# 3.1.2 because they are separately versioned members of the same workspace, which is not a
+# mismatch and does not make a bump of one a bump of the other.
+[dependencies]
+formualizer-workbook = { version = "=0.9.3", default-features = false }
+formualizer-eval = { version = "=0.9.3", default-features = false }
+formualizer-parse = "=3.1.2"
+formualizer-common = "=3.1.2"
+chrono = { version = "0.4", default-features = false }
+
+# `panic = "abort"` is deliberately NOT set, and that is a correctness requirement rather than a
+# size or speed trade. FS-11 §3.7 wants an engine fault to come back as a nonzero status the CLI
+# turns into exit 5; a native library that aborts takes the whole process with it — no output, no
+# compat report, no exit code — which is exactly the failure mode ADR-019 §Items 4, 5 and 10
+# disqualified the alternative engine for. `catch_unwind` at every `extern "C"` boundary is what
+# turns a panic into that status, and `catch_unwind` cannot catch anything under `panic = "abort"`.
+[profile.release]
+opt-level = 3
+lto = true
+panic = "unwind"

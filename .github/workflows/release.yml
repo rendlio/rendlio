@@ -100,7 +100,111 @@ env:
   RENDLIO_LOCKED_RESTORE: 'true'
 
 jobs:
+  # ADR-019 decision 8, and the one job in this workflow that is NOT ubuntu-latest.
+  #
+  # Everything else here cross-publishes happily from Linux, because `dotnet publish -r <rid>`
+  # needs no native toolchain. A Rust `cdylib` does. §Cross-RID build measured every target in one
+  # Ubuntu container with both cross-compilers installed:
+  #
+  #   x86_64-unknown-linux-gnu    linux-x64     OK, 235 s
+  #   aarch64-unknown-linux-gnu   linux-arm64   OK, 260 s
+  #   x86_64-pc-windows-gnu       win-x64       OK, 285 s   (GNU ABI — refused for release)
+  #   x86_64-pc-windows-msvc      win-x64       FAILED — `linker `link.exe` not found`
+  #   aarch64-apple-darwin        osx-arm64     FAILED — `linking with `cc` failed`
+  #
+  # Both failures are linker AVAILABILITY, not compilation. The two alternatives were priced in
+  # the ADR and refused: `cargo-xwin` + `osxcross` adds two build tools to the supply chain and,
+  # for the Apple target, requires redistributing the Apple SDK — a licence question FS-00 §5's
+  # allow-list cannot answer — and accepting a GNU-ABI `.dll` on win-x64 is a mixed-CRT gamble on
+  # the platform most Rendlio Sheets users run. So each RID is built by the toolchain its own
+  # platform ships, and the four artefacts are collected by the Ubuntu job below.
+  #
+  # `fail-fast: false` because a release wants all four verdicts. Cancelling three healthy legs to
+  # report the first failure faster costs a re-run to learn what the others would have said.
+  native-shim:
+    name: native-shim (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            triple: x86_64-unknown-linux-gnu
+            lib: librendlio_recalc_shim.so
+          - os: ubuntu-latest
+            rid: linux-arm64
+            triple: aarch64-unknown-linux-gnu
+            lib: librendlio_recalc_shim.so
+            apt: g++-aarch64-linux-gnu
+          - os: windows-latest
+            rid: win-x64
+            triple: x86_64-pc-windows-msvc
+            lib: rendlio_recalc_shim.dll
+          - os: macos-latest
+            rid: osx-arm64
+            triple: aarch64-apple-darwin
+            lib: librendlio_recalc_shim.dylib
+    # One shell for four operating systems. `bash` is present on every GitHub-hosted runner
+    # including the Windows ones, and the alternative is the same script written twice.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Cross-linker
+        if: matrix.apt != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ${{ matrix.apt }}
+
+      # rustup is preinstalled on all three runner images, so the toolchain is pinned with a plain
+      # command rather than a third-party action — the same supply-chain reasoning build.yml's
+      # native-shim job records, and it weighs more here: this is the job whose output ships.
+      - name: Rust 1.98 (the version build.ps1's container pins)
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup default 1.98.0
+          rustup target add ${{ matrix.triple }}
+          rustc --version
+
+      # `--locked`, and on a release path it is the whole supply-chain claim rather than a
+      # convenience: FS-12 §15.1 says native libraries are built by Rendlio CI from a pinned
+      # upstream tag with a checked-in Cargo.lock, and `tools/licence-gate` attests THAT lock
+      # against spec/dependency-policy.json. A release build allowed to re-resolve would ship a
+      # crate tree the register does not describe, the notice bill does not cover, and the SBOM
+      # does not list — and would do it green.
+      - name: Build ${{ matrix.rid }}
+        working-directory: native/rendlio-recalc-shim
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: cargo build --release --locked --target ${{ matrix.triple }}
+
+      # Staged as `<rid>/<lib>` INSIDE the artefact, so that the collecting job below can take all
+      # four with one `merge-multiple` download and land them as `artifacts/native/<rid>/<lib>` —
+      # the layout src/Rendlio.Recalc/Rendlio.Recalc.csproj globs and the same one
+      # tools/recalc-shim/build.ps1 writes locally.
+      - name: Stage the artefact
+        run: |
+          mkdir -p "staging/${{ matrix.rid }}"
+          cp "native/rendlio-recalc-shim/target/${{ matrix.triple }}/release/${{ matrix.lib }}" \
+             "staging/${{ matrix.rid }}/"
+          printf 'rid=%s\ntriple=%s\nbuilt-by=.github/workflows/release.yml native-shim\n' \
+            '${{ matrix.rid }}' '${{ matrix.triple }}' > "staging/${{ matrix.rid }}/abi.txt"
+          ls -l "staging/${{ matrix.rid }}/"
+
+      - name: Upload ${{ matrix.rid }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-shim-${{ matrix.rid }}
+          path: staging
+          if-no-files-found: error
+          retention-days: 7
+
   release:
+    needs: native-shim
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -140,6 +244,47 @@ jobs:
 
       - name: Restore
         run: dotnet restore rendlio.sln
+
+      # The four native libraries, before anything is built — which is the ONLY placement that
+      # works, because every artefact this job produces carries them and each takes them from the
+      # build output rather than from here: the per-RID archives via `dotnet publish`, the
+      # Rendlio.Sheets.Tool package via `PackAsTool` (which packs the publish output), and the
+      # product image via the worker image's publish of src/Rendlio.Cli. A download placed after
+      # any one of those would ship a native-free artefact and stay green.
+      #
+      # `merge-multiple` flattens the four artefacts into one tree, and they do not collide
+      # because each was staged under its own `<rid>/` directory.
+      - name: Collect the native shim (all four RIDs)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: native-shim-*
+          merge-multiple: true
+          path: artifacts/native
+
+      # Read back before anything consumes it. `merge-multiple` over a pattern that matched
+      # nothing is a successful download of an empty tree, and the csproj glob is silent by
+      # design on an empty tree (that silence is what lets a fresh checkout build at all) — so
+      # without this step a release could ship four archives with no native library in any of
+      # them and report success at every step. The RIDs are spelled out rather than globbed, for
+      # the reason the archive check below gives about its own list: a loop over whatever is
+      # present cannot notice what is absent.
+      - name: Every shipping RID brought a library
+        run: |
+          status=0
+          for pair in linux-x64:librendlio_recalc_shim.so \
+                      linux-arm64:librendlio_recalc_shim.so \
+                      win-x64:rendlio_recalc_shim.dll \
+                      osx-arm64:librendlio_recalc_shim.dylib; do
+            rid="${pair%%:*}"
+            lib="${pair#*:}"
+            if [ ! -s "artifacts/native/$rid/$lib" ]; then
+              echo "::error::the native-shim matrix produced no artifacts/native/$rid/$lib — FS-11 5.3 ships one per RID and ADR-019 decision 8 builds each on its own runner."
+              status=1
+            else
+              echo "$rid: $(stat -c%s "artifacts/native/$rid/$lib") bytes"
+            fi
+          done
+          exit "$status"
 
       - name: Build (deterministic, warnings are errors)
         run: >
@@ -249,7 +394,7 @@ jobs:
         run: |
           required="LICENSE.txt NOTICE"
           for text in Caladea-OFL Carlito-OFL CompactIccProfiles-CC0 Gelasio-OFL \
-                      Liberation-OFL Selawik-OFL \
+                      Liberation-OFL RecalcShim-THIRD-PARTY-NOTICES Selawik-OFL \
                       SkiaSharp-HarfBuzzSharp-LICENSE SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES; do
             required="$required licenses/$text.txt"
           done
@@ -374,7 +519,7 @@ jobs:
         run: |
           required="LICENSE.txt NOTICE"
           for text in Caladea-OFL Carlito-OFL CompactIccProfiles-CC0 Gelasio-OFL \
-                      Liberation-OFL Selawik-OFL \
+                      Liberation-OFL RecalcShim-THIRD-PARTY-NOTICES Selawik-OFL \
                       SkiaSharp-HarfBuzzSharp-LICENSE SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES; do
             required="$required licenses/$text.txt"
           done

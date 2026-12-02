@@ -88,12 +88,22 @@ $ErrorActionPreference = 'Stop'
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 
-# The three solutions CI builds: build.yml's, and the two apps-ci.yml jobs'. Anything else is read
-# as a path, so `apps/playground-api/tests/Rendlio.Playground.Api.Tests` is a scope too.
+# The solutions CI builds: build.yml's, the two apps-ci.yml jobs', and the native shim's own test
+# lane. Anything else is read as a path, so `apps/playground-api/tests/Rendlio.Playground.Api.Tests`
+# is a scope too.
+#
+# `native` is DORMANT until RE-1153 phase 2a-ii creates `native/native.sln`: nothing parses this map
+# ahead of use, so a row naming a file that does not exist yet costs nothing and is here so the pin
+# lands in the commit that creates the directory rather than in a later one that has to remember.
+# The deliberately-absent counterpart is the `GateScopes` row in
+# `tests/Rendlio.Cli.Tests/PlatformSensitivityGateTests.cs`, which ASSERTS every scope it names
+# resolves to an existing file — declaring `native` there before the solution exists would red
+# `rendlio.sln` on every work item in the tree, so that row lands with the solution.
 $Targets = @{
     engine  = 'rendlio.sln'
     apps    = 'apps/apps.sln'
     licence = 'apps/licence-service/Rendlio.Commerce.sln'
+    native  = 'native/native.sln'
 }
 
 # The package cache is a named docker volume, never a bind mount of the host's: a Linux container

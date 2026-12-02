@@ -209,7 +209,692 @@
       "why": "FS-06 §12's oracle: Unicode's own conformance data for UAX #14 at 15.1.0, committed whole (10,274 cases) with the licence text beside it, so 'UAX #14 conformant' is a measurement rather than a claim. Not a NuGet package and not under src/, so neither the package list above nor DEP015's binary sweep can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5, ADR-017). The Line_Break tables LineBreakProperty derives from the same UCD release are source rather than vendored files and carry their provenance in that type's own remarks - ADR-017 §Why a derived table is not a 'vendored file'."
     }
   ],
-  "nativeComponents": [],
+  "nativeComponents": [
+    {
+      "id": "rendlio-recalc-shim",
+      "licence": "MIT",
+      "upstreamUrl": "https://github.com/psu3d0/formualizer",
+      "upstreamTag": "v0.9.3",
+      "upstreamCommit": "72771cee2b2ed4751f593a8b090faa754511762e",
+      "cargoLock": "native/rendlio-recalc-shim/Cargo.lock",
+      "crateLicences": "native/rendlio-recalc-shim/cargo-licences.json",
+      "rids": [
+        "win-x64",
+        "linux-x64",
+        "linux-arm64",
+        "osx-arm64"
+      ],
+      "crates": [
+        {
+          "name": "ahash",
+          "version": "0.8.12",
+          "licence": "MIT"
+        },
+        {
+          "name": "aho-corasick",
+          "version": "1.1.5",
+          "licence": "MIT"
+        },
+        {
+          "name": "android_system_properties",
+          "version": "0.1.6",
+          "licence": "MIT"
+        },
+        {
+          "name": "arrow-arith",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-array",
+          "version": "59.3.0",
+          "licence": "Apache-2.0 AND MIT"
+        },
+        {
+          "name": "arrow-buffer",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-cast",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-csv",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-data",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-ipc",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-json",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-ord",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-row",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-schema",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-select",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow-string",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "arrow",
+          "version": "59.3.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "atoi",
+          "version": "2.0.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "autocfg",
+          "version": "1.5.1",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "base64",
+          "version": "0.23.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "bitflags",
+          "version": "2.13.2",
+          "licence": "MIT"
+        },
+        {
+          "name": "bumpalo",
+          "version": "3.20.3",
+          "licence": "MIT"
+        },
+        {
+          "name": "bytes",
+          "version": "1.12.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "cc",
+          "version": "1.4.5",
+          "licence": "MIT"
+        },
+        {
+          "name": "cfg-if",
+          "version": "1.0.4",
+          "licence": "MIT"
+        },
+        {
+          "name": "chrono",
+          "version": "0.4.45",
+          "licence": "MIT"
+        },
+        {
+          "name": "const-random-macro",
+          "version": "0.1.16",
+          "licence": "MIT"
+        },
+        {
+          "name": "const-random",
+          "version": "0.1.18",
+          "licence": "MIT"
+        },
+        {
+          "name": "core-foundation-sys",
+          "version": "0.8.7",
+          "licence": "MIT"
+        },
+        {
+          "name": "crossbeam-deque",
+          "version": "0.8.8",
+          "licence": "MIT"
+        },
+        {
+          "name": "crossbeam-epoch",
+          "version": "0.9.21",
+          "licence": "MIT"
+        },
+        {
+          "name": "crossbeam-utils",
+          "version": "0.8.23",
+          "licence": "MIT"
+        },
+        {
+          "name": "crunchy",
+          "version": "0.2.4",
+          "licence": "MIT"
+        },
+        {
+          "name": "csv-core",
+          "version": "0.1.13",
+          "licence": "MIT"
+        },
+        {
+          "name": "csv",
+          "version": "1.4.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "dashmap",
+          "version": "6.2.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "either",
+          "version": "1.18.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "equivalent",
+          "version": "1.0.2",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "errno",
+          "version": "0.3.14",
+          "licence": "MIT"
+        },
+        {
+          "name": "fastrand",
+          "version": "2.5.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "find-msvc-tools",
+          "version": "0.1.12",
+          "licence": "MIT"
+        },
+        {
+          "name": "flatbuffers",
+          "version": "25.12.19",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "formualizer-common",
+          "version": "3.1.2",
+          "licence": "MIT"
+        },
+        {
+          "name": "formualizer-eval",
+          "version": "0.9.3",
+          "licence": "MIT"
+        },
+        {
+          "name": "formualizer-macros",
+          "version": "0.9.3",
+          "licence": "MIT"
+        },
+        {
+          "name": "formualizer-parse",
+          "version": "3.1.2",
+          "licence": "MIT"
+        },
+        {
+          "name": "formualizer-workbook",
+          "version": "0.9.3",
+          "licence": "MIT"
+        },
+        {
+          "name": "futures-core",
+          "version": "0.3.34",
+          "licence": "MIT"
+        },
+        {
+          "name": "futures-task",
+          "version": "0.3.34",
+          "licence": "MIT"
+        },
+        {
+          "name": "futures-util",
+          "version": "0.3.34",
+          "licence": "MIT"
+        },
+        {
+          "name": "getrandom",
+          "version": "0.2.17",
+          "licence": "MIT"
+        },
+        {
+          "name": "getrandom",
+          "version": "0.3.4",
+          "licence": "MIT"
+        },
+        {
+          "name": "getrandom",
+          "version": "0.4.3",
+          "licence": "MIT"
+        },
+        {
+          "name": "half",
+          "version": "2.7.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "hashbrown",
+          "version": "0.14.5",
+          "licence": "MIT"
+        },
+        {
+          "name": "hashbrown",
+          "version": "0.17.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "iana-time-zone-haiku",
+          "version": "0.1.2",
+          "licence": "MIT"
+        },
+        {
+          "name": "iana-time-zone",
+          "version": "0.1.65",
+          "licence": "MIT"
+        },
+        {
+          "name": "indexmap",
+          "version": "2.14.2",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "itoa",
+          "version": "1.0.18",
+          "licence": "MIT"
+        },
+        {
+          "name": "js-sys",
+          "version": "0.3.105",
+          "licence": "MIT"
+        },
+        {
+          "name": "lexical-core",
+          "version": "1.0.6",
+          "licence": "MIT"
+        },
+        {
+          "name": "lexical-parse-float",
+          "version": "1.0.6",
+          "licence": "MIT"
+        },
+        {
+          "name": "lexical-parse-integer",
+          "version": "1.0.6",
+          "licence": "MIT"
+        },
+        {
+          "name": "lexical-util",
+          "version": "1.0.7",
+          "licence": "MIT"
+        },
+        {
+          "name": "lexical-write-float",
+          "version": "1.0.6",
+          "licence": "MIT"
+        },
+        {
+          "name": "lexical-write-integer",
+          "version": "1.0.6",
+          "licence": "MIT"
+        },
+        {
+          "name": "libc",
+          "version": "0.2.189",
+          "licence": "MIT"
+        },
+        {
+          "name": "libm",
+          "version": "0.2.16",
+          "licence": "MIT"
+        },
+        {
+          "name": "linux-raw-sys",
+          "version": "0.12.1",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "lock_api",
+          "version": "0.4.14",
+          "licence": "MIT"
+        },
+        {
+          "name": "log",
+          "version": "0.4.34",
+          "licence": "MIT"
+        },
+        {
+          "name": "memchr",
+          "version": "2.8.3",
+          "licence": "MIT"
+        },
+        {
+          "name": "num-bigint",
+          "version": "0.5.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "num-complex",
+          "version": "0.4.6",
+          "licence": "MIT"
+        },
+        {
+          "name": "num-integer",
+          "version": "0.1.47",
+          "licence": "MIT"
+        },
+        {
+          "name": "num-traits",
+          "version": "0.2.19",
+          "licence": "MIT"
+        },
+        {
+          "name": "once_cell",
+          "version": "1.21.4",
+          "licence": "MIT"
+        },
+        {
+          "name": "parking_lot",
+          "version": "0.12.5",
+          "licence": "MIT"
+        },
+        {
+          "name": "parking_lot_core",
+          "version": "0.9.12",
+          "licence": "MIT"
+        },
+        {
+          "name": "pin-project-lite",
+          "version": "0.2.17",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "proc-macro2",
+          "version": "1.0.107",
+          "licence": "MIT"
+        },
+        {
+          "name": "quote",
+          "version": "1.0.47",
+          "licence": "MIT"
+        },
+        {
+          "name": "r-efi",
+          "version": "5.3.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "r-efi",
+          "version": "6.0.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "rand",
+          "version": "0.8.8",
+          "licence": "MIT"
+        },
+        {
+          "name": "rand_core",
+          "version": "0.6.4",
+          "licence": "MIT"
+        },
+        {
+          "name": "rayon-core",
+          "version": "1.13.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "rayon",
+          "version": "1.12.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "redox_syscall",
+          "version": "0.5.18",
+          "licence": "MIT"
+        },
+        {
+          "name": "regex-automata",
+          "version": "0.4.18",
+          "licence": "MIT"
+        },
+        {
+          "name": "regex-syntax",
+          "version": "0.8.11",
+          "licence": "MIT"
+        },
+        {
+          "name": "regex",
+          "version": "1.13.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "rustc-hash",
+          "version": "1.1.0",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "rustc_version",
+          "version": "0.4.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "rustix",
+          "version": "1.1.4",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "rustversion",
+          "version": "1.0.23",
+          "licence": "MIT"
+        },
+        {
+          "name": "ryu",
+          "version": "1.0.23",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "scopeguard",
+          "version": "1.2.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "semver",
+          "version": "1.0.28",
+          "licence": "MIT"
+        },
+        {
+          "name": "serde",
+          "version": "1.0.229",
+          "licence": "MIT"
+        },
+        {
+          "name": "serde_core",
+          "version": "1.0.229",
+          "licence": "MIT"
+        },
+        {
+          "name": "serde_derive",
+          "version": "1.0.229",
+          "licence": "MIT"
+        },
+        {
+          "name": "serde_json",
+          "version": "1.0.151",
+          "licence": "MIT"
+        },
+        {
+          "name": "shlex",
+          "version": "2.0.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "simdutf8",
+          "version": "0.1.5",
+          "licence": "MIT"
+        },
+        {
+          "name": "slab",
+          "version": "0.4.12",
+          "licence": "MIT"
+        },
+        {
+          "name": "smallvec",
+          "version": "1.16.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "syn",
+          "version": "2.0.119",
+          "licence": "MIT"
+        },
+        {
+          "name": "syn",
+          "version": "3.0.5",
+          "licence": "MIT"
+        },
+        {
+          "name": "tempfile",
+          "version": "3.27.0",
+          "licence": "MIT"
+        },
+        {
+          "name": "thiserror-impl",
+          "version": "2.0.20",
+          "licence": "MIT"
+        },
+        {
+          "name": "thiserror",
+          "version": "2.0.20",
+          "licence": "MIT"
+        },
+        {
+          "name": "tiny-keccak",
+          "version": "2.0.2",
+          "licence": "CC0-1.0"
+        },
+        {
+          "name": "unicode-ident",
+          "version": "1.0.24",
+          "licence": "MIT AND Unicode-3.0"
+        },
+        {
+          "name": "version_check",
+          "version": "0.9.5",
+          "licence": "MIT"
+        },
+        {
+          "name": "wasi",
+          "version": "0.11.1+wasi-snapshot-preview1",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "wasip2",
+          "version": "1.0.4+wasi-0.2.12",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "wasm-bindgen-macro-support",
+          "version": "0.2.128",
+          "licence": "MIT"
+        },
+        {
+          "name": "wasm-bindgen-macro",
+          "version": "0.2.128",
+          "licence": "MIT"
+        },
+        {
+          "name": "wasm-bindgen-shared",
+          "version": "0.2.128",
+          "licence": "MIT"
+        },
+        {
+          "name": "wasm-bindgen",
+          "version": "0.2.128",
+          "licence": "MIT"
+        },
+        {
+          "name": "windows-core",
+          "version": "0.62.2",
+          "licence": "MIT"
+        },
+        {
+          "name": "windows-implement",
+          "version": "0.60.2",
+          "licence": "MIT"
+        },
+        {
+          "name": "windows-interface",
+          "version": "0.59.3",
+          "licence": "MIT"
+        },
+        {
+          "name": "windows-link",
+          "version": "0.2.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "windows-result",
+          "version": "0.4.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "windows-strings",
+          "version": "0.5.1",
+          "licence": "MIT"
+        },
+        {
+          "name": "windows-sys",
+          "version": "0.61.2",
+          "licence": "MIT"
+        },
+        {
+          "name": "wit-bindgen",
+          "version": "0.57.1",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "zerocopy-derive",
+          "version": "0.8.57",
+          "licence": "BSD-2-Clause"
+        },
+        {
+          "name": "zerocopy",
+          "version": "0.8.57",
+          "licence": "BSD-2-Clause"
+        },
+        {
+          "name": "zmij",
+          "version": "1.0.23",
+          "licence": "MIT"
+        }
+      ],
+      "evidence": "docs/adr/019-external-formula-engine-formatting-evaluation.md \u00a7The pin and \u00a7The transitive crate tree. The upstream is Formualizer at tag v0.9.3, tag object 72771cee2b2ed4751f593a8b090faa754511762e; Rendlio elects the MIT branch of its 'MIT OR Apache-2.0' disjunction (\u00a7Which branch Rendlio takes, and why: MIT's one condition is notice retention, where Apache-2.0 adds NOTICE propagation and a statement of changes). Both texts were read rather than looked up - LICENSE-MIT (1103 B, a2d81ebc...) and LICENSE-APACHE (11358 B, cfc7749b...) are present in every published .crate and byte-identical to the repository at the tag. Every 'licence' below is the first allow-listed alternative in the crate's own declaration order, preferring a plain identifier over one carrying WITH; a conjunction keeps every conjunct, which is why unicode-ident reads 'MIT AND Unicode-3.0' (the case ADR-017 added Unicode-3.0 for) and arrow-array 'Apache-2.0 AND MIT'. Regenerated from the committed Cargo.lock by tools/recalc-shim/build.ps1, which writes cargo-licences.json from `cargo metadata` rather than adding a tool to the supply chain the gate polices (ADR-007).",
+      "why": "FS-11 \u00a75.1's rendlio-recalc-shim: the Rust cdylib between Rendlio Sheets and the external formula engine, exporting the C ABI \u00a75.2 fixes and shipped in runtimes/<rid>/native/ (\u00a75.3). Its crate tree is a dependency graph no packages.lock.json, no Directory.Packages.props and no dotnet-CycloneDX run can see, so without this entry roughly a hundred crates would ship inside a binary in the product package under no gate and in no bill of materials. The lock records the RESOLVE graph, which is deliberately a superset of what links on any one RID - r-efi (declaring 'MIT OR Apache-2.0 OR LGPL-2.1-or-later') is in it and in none of the four linked trees, and attesting more than links is the conservative direction (tools/licence-gate/README.md \u00a711). The tree is clean only because every dependency is taken with default-features = false: formualizer-workbook's defaults reach zlib-rs (licence Zlib, not on the allow-list) by two routes, so re-enabling xlsx-recalc, json, csv or system-clock is a licence-policy change needing its own ADR under FS-00 \u00a75 - and one that would announce itself here as a DEP004."
+    }
+  ],
   "packages": [
     {
       "id": "Azure.Core",
