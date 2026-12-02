@@ -253,17 +253,22 @@ public sealed class Fs01SvgProbeEvidenceTests
     /// <summary>
     /// FS-01 §2.1.1's <c>MsftOfcThm_*</c> grammar, <b>executed</b> against every hook name this
     /// branch measured — the ones the driver's cell 16 authored, and the nine the census declares
-    /// in the record.
+    /// in the record — and against the names the rule legislates for without measuring.
     /// </summary>
     /// <remarks>
     /// <para>The grammar and the evidence for it were pinned in two assertions that never met, and
     /// they drifted: the rule put <c>_v2</c> before <c>_(Fill|Stroke)</c> while every name it was
     /// written from puts it last. Both assertions passed, because neither read the other.</para>
-    /// <para>This one reads the sentence's own regex out of the FS, fills in its two placeholders
-    /// and runs it. A rule that stops matching what was measured fails here rather than reaching
-    /// the translator — where an unrecognised hook is not an error but a wrong colour, the file's
+    /// <para>This one reads the sentence's own regex out of the FS, fills in its placeholders and
+    /// runs it. A rule that stops matching what was measured fails here rather than reaching the
+    /// translator — where an unrecognised hook is not an error but a wrong colour, the file's
     /// declared value instead of the workbook's theme, which is the outcome the whole subsection
     /// exists to prevent.</para>
+    /// <para>The measured names cannot catch every way that outcome arrives, which is why the third
+    /// population is synthesised. A grammar narrower than the rule's own fall-through is silent in
+    /// exactly the same way and by construction invisible to both bands above: every name either of
+    /// them holds matches whatever the grammar says, because the grammar was written from them.
+    /// </para>
     /// </remarks>
     [Fact]
     public void The_theme_hook_grammar_matches_every_name_it_was_written_from_FS01_2_1_1()
@@ -302,6 +307,35 @@ public sealed class Fs01SvgProbeEvidenceTests
             "FS-01 §2.1.1's grammar admits `_v2` before the `_Fill`/`_Stroke` segment. No measured "
             + "name spells it there — the census has it last in seven of nine distinct names and "
             + "never as an infix — so the rule would be describing a name shape nothing observed.");
+
+        // And the third population: the names the rule legislates for but nothing measured. Neither
+        // side above can hold this one — cell 16 authors no such band and the census carries none —
+        // so the only name that puts the two sentences in the same room is one built here.
+        string[] unresolved = [.. UnresolvedTransformSegments()];
+
+        unresolved.ShouldNotBeEmpty(
+            $"{Fs01} §2.1.1's second fall-through is where the unmeasured transform segments are "
+            + "legislated for, and their names are read out of it rather than listed here. Finding "
+            + "none means either that sentence moved — follow it — or OPEN-40 closed and took the "
+            + "fall-through with it, in which case retire this block alongside the row.");
+        unresolved.ShouldNotContain(
+            "lumMod",
+            $"{Fs01} §2.1.1 resolves `lumMod`, so reading it out of the sentence that lists what "
+            + "the rule does *not* resolve means the sentence is being parsed wrong.");
+
+        foreach (string segment in unresolved)
+        {
+            string name = $"MsftOfcThm_Accent1_{segment}_50_Fill";
+
+            grammar.IsMatch(name).ShouldBeTrue(
+                $"FS-01 §2.1.1's grammar does not match '{name}', so by the rule's own opening "
+                + $"sentence that name is not a theme hook at all — yet the same subsection "
+                + $"legislates for a `{segment}` segment, promising W4105 and `approximated`. A "
+                + "translator reading the two together never reaches the second: the name takes the "
+                + "ordinary-class row instead and is painted the colour its file declares, with "
+                + "nothing in the report. That is the silent deviation FS-09 §3 forbids, arrived at "
+                + "by grammar rather than by decision.");
+        }
     }
 
     /// <summary>
@@ -506,7 +540,24 @@ public sealed class Fs01SvgProbeEvidenceTests
     {
         string fs12 = Doc(Fs12);
         fs12.ShouldContain("| fuzz-svg | `SvgTranslate` | pending |", Case.Sensitive);
-        fs12.ShouldContain("the nine M1 targets below, no more and no fewer", Case.Sensitive);
+
+        // The sentence counts the table it sits above, so the count comes from the table. Spelling
+        // it as a literal here would make an assembly with nothing to do with fuzzing the first
+        // thing to redden when a target lands, with a message that did not say why.
+        int m1Targets = Regex.Count(
+            fs12,
+            @"^\|\s*fuzz-\S+\s*\|\s*`[^`]+`\s*\|\s*(?:live|pending)\s*\|",
+            RegexOptions.Multiline);
+
+        m1Targets.ShouldBeGreaterThan(
+            0,
+            $"{Fs12} §14.1's target table no longer parses row by row, so the sentence counting "
+            + "those rows is being checked against nothing.");
+        fs12.ShouldContain(
+            $"the {Spelled(m1Targets)} M1 targets below, no more and no fewer",
+            Case.Sensitive,
+            $"{Fs12} §14.1 counts its own table in prose, and the table now carries {m1Targets} "
+            + "rows whose State is not `M1S`.");
         fs12.ShouldNotContain(
             "**No M1 row is `pending` today.**",
             Case.Sensitive,
@@ -563,9 +614,10 @@ public sealed class Fs01SvgProbeEvidenceTests
     private static readonly Regex Whitespace = new(@"\s+");
 
     /// <summary>
-    /// The record writes its counts as words. Spelled here rather than hard-coded so the cell list
-    /// stays the single source of the number; the range is the one a construct grid can plausibly
-    /// take, and a grid outside it should fail loudly rather than silently stop checking.
+    /// The record and FS-12 §14.1 both write their counts as words. Spelled here rather than
+    /// hard-coded so the list being counted stays the single source of the number; the range covers
+    /// a construct grid and a fuzz-target table alike, and a count outside it should fail loudly
+    /// rather than silently stop checking.
     /// </summary>
     /// <param name="value">The count to spell.</param>
     /// <returns>The English word for <paramref name="value"/>.</returns>
@@ -578,7 +630,7 @@ public sealed class Fs01SvgProbeEvidenceTests
             "eighteen", "nineteen", "twenty",
         ];
 
-        value.ShouldBeInRange(0, words.Length - 1, $"{Driver}'s cell count is outside the spelled range");
+        value.ShouldBeInRange(0, words.Length - 1, "a count being checked is outside the spelled range");
         return words[value];
     }
 
@@ -586,25 +638,58 @@ public sealed class Fs01SvgProbeEvidenceTests
     /// FS-01 §2.1.1's theme-hook grammar, lifted out of the sentence that states it and compiled.
     /// </summary>
     /// <remarks>
-    /// The FS writes the rule as a regex with two placeholders, <c>&lt;Slot&gt;</c> and
-    /// <c>&lt;n&gt;</c>, so filling those in is the only transformation here. That is deliberate: a
-    /// guard that re-spelled the pattern would go on passing while the FS said something else,
-    /// which is exactly how the ordering defect survived every gate this branch has.
+    /// The FS writes the rule as a regex with three placeholders — <c>&lt;Slot&gt;</c>,
+    /// <c>&lt;transform&gt;</c> and <c>&lt;n&gt;</c> — so filling those in is the only
+    /// transformation here. That is deliberate: a guard that re-spelled the pattern would go on
+    /// passing while the FS said something else, which is exactly how the ordering defect survived
+    /// every gate this branch has. The alphabets are not chosen here either; the sentence after the
+    /// grammar states them, and the assertion below makes reading it a precondition.
     /// </remarks>
     /// <returns>The grammar as the FS states it, anchored at both ends.</returns>
     private static Regex ThemeHookGrammar()
     {
-        Match rule = Regex.Match(Doc(Fs01), @"A class name matching `(?<grammar>MsftOfcThm_[^`]+)`");
+        string fs01 = Doc(Fs01);
+        Match rule = Regex.Match(fs01, @"A class name matching `(?<grammar>MsftOfcThm_[^`]+)`");
 
         rule.Success.ShouldBeTrue(
             $"{Fs01} §2.1.1's theme-hook rule no longer opens with its grammar in backticks, so "
             + "this suite cannot read the rule it exists to check.");
 
+        fs01.ShouldContain(
+            "`<Slot>` and `<transform>` of letters and digits, `<n>` of digits",
+            Case.Sensitive,
+            $"the substitutions below are read from that sentence rather than chosen here. Without "
+            + $"it this helper invents the alphabets {Fs01} §2.1.1's grammar is written over, and a "
+            + "rule that widened or narrowed one of them would go on passing against the old one.");
+
         string pattern = rule.Groups["grammar"].Value
             .Replace("<Slot>", "[A-Za-z0-9]+", StringComparison.Ordinal)
+            .Replace("<transform>", "[A-Za-z0-9]+", StringComparison.Ordinal)
             .Replace("<n>", "[0-9]+", StringComparison.Ordinal);
 
         return new Regex($"^{pattern}$");
+    }
+
+    /// <summary>
+    /// The transform-segment names FS-01 §2.1.1's second fall-through legislates for — the ones the
+    /// grammar admits into the family but the rule does not resolve.
+    /// </summary>
+    /// <remarks>
+    /// Read out of the sentence for the same reason the grammar itself is: a list restated in this
+    /// file would go on agreeing with itself while the FS said something else.
+    /// </remarks>
+    /// <returns>The names, in the order the sentence gives them.</returns>
+    private static IEnumerable<string> UnresolvedTransformSegments()
+    {
+        Match fallThrough = Regex.Match(
+            Doc(Fs01),
+            @"transform segment other than `lumMod`/`lumOff`\*\*[^`]*(?<names>(?:`[A-Za-z]+`(?:, )?)+)");
+
+        return fallThrough.Success
+            ? Regex
+                .Matches(fallThrough.Groups["names"].Value, "`(?<name>[A-Za-z]+)`")
+                .Select(match => match.Groups["name"].Value)
+            : [];
     }
 
     /// <summary>Every <c>MsftOfcThm_*</c> name in a document, however it is written.</summary>
