@@ -433,6 +433,41 @@ public sealed class ConfidentialStoreTests
     }
 
     [Fact]
+    public void Intake_reads_rule_4_the_way_validate_does_for_an_entry_outside_the_store()
+    {
+        // The same predicate as the row above — "confidential, and NOT in the store" — asked of the
+        // OTHER verb that implements §1.3 rule 4. `CorpusValidator` gates its store arm on
+        // `entry.InStore`; `IntakeProcedure.Evidence` gates its own on there merely BEING a store,
+        // and `ScreenCorpusEntry`'s refusal does not cover the difference: that one throws for a
+        // confidential-TIER entry outside the store, and this entry is in the public tier. Nothing
+        // in §1.3 forbids that combination — rule 1 reads the id's prefix, rule 4 reads the kind —
+        // so the entry below validates, and rule 4's two implementations must not reach opposite
+        // verdicts on it.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+        repo.WritePublicEntry("PUB-0002", permissionRef: "not-in-the-store.pdf");
+
+        // `validate` is the verb whose whole job is rules 1-5, and it says nothing about the entry:
+        // off the store, presence of the reference is all rule 4 can ask.
+        ToolRun validated = repo.Run(RegisteredMachine, "validate");
+
+        validated.ExitCode.ShouldBe(Program.ExitPass, validated.Stderr);
+
+        // So `intake`'s step 1 must not refuse it on the strength of the confidential legal store.
+        // Resolving a PUBLIC entry's evidence there is the defect rule 4's store arm was gated
+        // against: the verdict would depend on a tree the entry has no relationship to — passing
+        // when some store entry's grant happens to share the name — and the refusal tells an
+        // operator to file a public corpus file's permission document into the confidential store.
+        ToolRun screened = repo.Run(RegisteredMachine, "intake");
+
+        // Both halves of the store arm: a public-tier entry is not the store's to vouch for, and
+        // its evidence is not looked for there either. (No message argument — Shouldly binds a
+        // second string on a string assertion to the char-predicate overload, not to a message.)
+        screened.Stdout.ShouldNotContain("does not resolve inside the confidential legal store");
+        screened.Stdout.ShouldNotContain("names no document in the confidential legal store");
+    }
+
+    [Fact]
     public async Task Score_writes_a_store_entrys_run_directory_under_the_store()
     {
         using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
@@ -484,6 +519,41 @@ public sealed class ConfidentialStoreTests
             "the entry that IS in the store is scored, under the store's run root.");
         File.Exists(repo.RunFile(StoreId, ScoreDocument.FileName)).ShouldBeFalse(
             "nothing derived from the checkout's copy may be written at all.");
+    }
+
+    [Fact]
+    public async Task Pagecount_writes_a_store_entrys_candidate_render_under_the_store()
+    {
+        // The run-root question for the verb that writes a render and no score.json. It is a row of
+        // its own because the refusal below cannot answer it: that run aborts before anything is
+        // rendered, so a `pagecount` resolving a STORE entry's run root to `paths.runs` would leave
+        // every assertion in it true while putting a confidential workbook's candidate PDF inside
+        // the repository — which is the one thing FS-13 §1.6 forbids outright, and which no
+        // write-time guard would catch, because a PDF is bytes rather than a document the guard
+        // scans.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+
+        // Set before the entry is written: the oracle sidecar is written with it, and without one
+        // the store's entry is a v1 sidecar that this verb reports and does not count.
+        repo.SheetPagesOf[StoreId] = [new OracleSheetPages("Summary", true, 2)];
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+        repo.ReportOf[StoreId] = CompatReportFacts.Empty with
+        {
+            Sheets = [new ReportedSheet("Summary", 0, true, 2)],
+        };
+
+        (int exit, string stdout, string stderr) = await repo.PageCount();
+
+        // A run that compared nothing would also report no findings, so the compared count is what
+        // says the store's oracle was the one read — `paths.oracle` holds no sidecar for this id.
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("1 file(s) compared, 0 " + FindingCodes.SheetPageCount + ".");
+        stdout.ShouldContain(StoreId);
+
+        File.Exists(repo.StoreRunFile(StoreId, ScoreRun.CandidateFileName)).ShouldBeTrue(
+            "a store entry's candidate render belongs under <store>/runs/, not in the checkout.");
+        File.Exists(repo.RunFile(StoreId, ScoreRun.CandidateFileName)).ShouldBeFalse(
+            "nothing rendered from a confidential file may be written into the repository.");
     }
 
     [Fact]
@@ -716,7 +786,13 @@ public sealed class ConfidentialStoreTests
 
         /// <summary>Writes a public-tier entry into the checkout.</summary>
         /// <param name="id">The corpus id.</param>
-        internal void WritePublicEntry(string id)
+        /// <param name="permissionRef">
+        /// When given, the sidecar claims <c>source.kind: confidential</c> and names this document.
+        /// Nothing in FS-13 §1.3 ties a tier to a source kind — rule 1 reads the id's prefix and
+        /// rule 4 reads the kind — so this shape is a misfiling that validates, and it is the one
+        /// that reaches rule 4's confidential arm from OUTSIDE the store.
+        /// </param>
+        internal void WritePublicEntry(string id, string? permissionRef = null)
         {
             string entry = Path.Combine(CorpusRoot, CorpusScanner.PublicTierDirectory, id);
             Directory.CreateDirectory(entry);
@@ -724,7 +800,9 @@ public sealed class ConfidentialStoreTests
             File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);
             Write(
                 Path.Combine(entry, CorpusScanner.SidecarFileName),
-                TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook)));
+                permissionRef is null
+                    ? TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook))
+                    : ConfidentialSidecar(id, TestCorpus.Hash(workbook), permissionRef));
         }
 
         /// <summary>Writes an entry into the registered store's confidential tier.</summary>

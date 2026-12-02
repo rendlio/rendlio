@@ -406,7 +406,15 @@ internal sealed class SyntheticRepo : IDisposable
                 TestCorpus.Hash(pdf),
                 TestCorpus.Hash([1]),
                 TestCorpus.Hash([2]),
-                null).ToJson());
+
+                // Read from the same dictionary a checkout entry's sidecar is written from, and
+                // absent still means a v1 sidecar. Hard-coding null here would make the store the
+                // one tier `pagecount` could never count — that verb's whole input is the oracle's
+                // `sheetPages` — so the confidential arm of the one verb that reads it would be
+                // unreachable from this suite rather than merely unwritten.
+                SheetPagesOf.TryGetValue(id, out IReadOnlyList<OracleSheetPages>? sheets)
+                    ? sheets
+                    : null).ToJson());
     }
 
     /// <summary>Runs <c>harness score</c> over this repository with the pair adapter.</summary>
