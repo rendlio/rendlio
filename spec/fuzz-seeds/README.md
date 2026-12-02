@@ -240,6 +240,17 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `system-long-date-high-bits.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | rule 1 composed with rule 2 — W2103 then W2110, the only seed that reaches both |
 | `NumberFormatParser` | `system-long-date-with-pattern.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | FS-02 **OPEN-9**'s shape — the `[$-F800]dddd, mmmm dd, yyyy` spelling desktop Excel writes, which the splice reading prints twice |
 
+| `PngDecode` | `zorder-1x1-truecolour.png` | `spec/fixtures/IR/zorder-standard/expected.ir.json`, the base64 of `images[0].bytes` decoded — byte-for-byte | The whole of FS-07 §6's decode over the only real-encoder PNG in the tree: signature, `IHDR`, one `IDAT`, `IEND` |
+| `PngDecode` | `indexed-4bit-trns.png` | Generated (see *The two image corpora* below) | Colour type 3 at 4 bits with a `PLTE` of 16 and a short `tRNS` of 4 — sub-byte unpacking, palette lookup, and §11.3.2.1's "the rest are opaque"; filter 1 (Sub) |
+| `PngDecode` | `interlaced-grey16-paeth.png` | Generated (see *The two image corpora* below) | Adam7 over a 9 x 9 image, so five of the seven passes are one pixel wide or less; 16-bit samples reduced to 8; filter 4 (Paeth) |
+| `PngDecode` | `rgba8-average.png` | Generated (see *The two image corpora* below) | Colour type 6 — the four-channel filter distance — with filter 3 (Average) and an alpha plane that survives to the output |
+| `PngDecode` | `grey1-colourkey.png` | Generated (see *The two image corpora* below) | One bit per pixel over a 13-pixel row, so the last byte of every scanline is part padding, with a `tRNS` colour key on the source sample; filter 0 (None) |
+| `ImageHeader` | `zorder-1x1-truecolour.png` | `spec/fixtures/IR/zorder-standard/expected.ir.json`, as above — byte-for-byte | The PNG branch's whole walk on a file a real encoder wrote |
+| `ImageHeader` | `header-only-rgba16-interlaced.png` | Generated (see *The two image corpora* below) | The walk over `gAMA`, `sRGB` and `iCCP` before the first `IDAT` — and the FS-12 §11.2 property itself: 1024 x 768 reported by a file that carries no image data at all |
+| `ImageHeader` | `baseline-jfif-ycbcr.jpg` | Generated (see *The two image corpora* below) | ITU-T T.81 §B.2.2's frame header behind a JFIF `APP0`, then `SOS` — the marker walk's ordinary path |
+| `ImageHeader` | `progressive-exif-orientation.jpg` | Generated (see *The two image corpora* below) | An `APP1` Exif segment: identifier, TIFF header, IFD0 and tag `0x0112` — every offset in it relative to the TIFF header, which is where a hostile file points past the end |
+| `ImageHeader` | `cmyk-adobe-app14.jpg` | Generated (see *The two image corpora* below) | FS-07 §6 row 2's shape — four components and an Adobe `APP14` whose transform is 2 |
+
 Reproduce any extracted seed with:
 
 ```bash
@@ -267,6 +278,32 @@ and none is inferred from them. When a `spec/fixtures/**` workbook carrying a re
 shared-strings, calc-chain or drawing part lands, replace the corresponding seed with its
 extracted part, move its row into the derived table in
 `tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that test pins.
+
+### The two image corpora
+
+`PngDecode` and `ImageHeader` take **encoded image bytes**, and FS-12 §14.2's "seeded from
+`spec/fixtures/**`" can supply exactly one of them. There is no `.png` and no `.jpg` anywhere under
+`spec/`: the only encoded image the tree holds is the 69-byte PNG inside
+`spec/fixtures/IR/zorder-standard/expected.ir.json`'s image table, base64 in a JSON golden rather
+than a file. That one is derived, byte-for-byte, and both corpora carry it — it is the only seed
+here a real encoder wrote, which is worth a slot in each. Reproduce it with:
+
+```bash
+python -c "import base64,json,sys; sys.stdout.buffer.write(base64.b64decode(json.load(open(sys.argv[1]))['images'][0]['bytes']))"   spec/fixtures/IR/zorder-standard/expected.ir.json   > spec/fuzz-seeds/PngDecode/zorder-1x1-truecolour.png
+```
+
+The rest are **generated**, and are a debt of the same kind as the four hand-authored part seeds
+above: a fixture carrying a 16-bit interlaced PNG, a 4-bit palette or a CMYK JPEG would replace
+them, and none exists. They are assembled from the format specifications — PNG 1.2's chunk
+framing with **stored** deflate blocks (so the bytes are a function of the pixels and of nothing
+else, the same property `tests/Rendlio.Ir.Tests/PngWriter.cs` is built for), and ITU-T T.81's
+marker segments with no entropy-coded data behind them. Each row above says which shape its seed
+is, and `tests/Rendlio.Fuzz.Tests` replays every one of them plus fixed truncations and byte flips.
+
+They assert nothing and they are **not spec fixtures** — no Excel behaviour is claimed for them,
+and none is inferred from them. The JPEG seeds in particular carry a frame header and a scan
+marker and then stop: `ImageHeader` never reads entropy-coded data, so bytes behind the `SOS`
+would be corpus weight AFL spends its mutation budget on for no coverage.
 
 ### The `NumberFormatParser` corpus
 

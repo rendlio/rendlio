@@ -138,7 +138,7 @@ public class FuzzNightlyMatrixTests
         // The other half of the step above, and the sharper failure. Written as one pipeline —
         // `if dotnet … --list | awk … | grep -qx <target>` — the `if` takes GREP's exit status, so a
         // dotnet that cannot load the assembly feeds awk nothing, grep matches nothing, and the
-        // else branch fires: a BROKEN HARNESS is reported as `State: pending`, all eight targets
+        // else branch fires: a BROKEN HARNESS is reported as `State: pending`, all ten targets
         // skip, and the nightly reports success having fuzzed nothing. `set -e` does not help (an
         // `if` condition is exempt) and `pipefail` would only route the failure to the same else.
         //

@@ -18,11 +18,11 @@ namespace Rendlio.Fuzz;
 internal static class FuzzTargets
 {
     /// <summary>
-    /// Every target this harness exposes — all eight FS-12 §14.1 M1 rows. Seven take part or
-    /// container bytes; <c>fuzz-numfmt</c> is the one whose input is format code strings, and it
-    /// went live with FS-02's compiler. The M1S <c>fuzz-xml-chart</c> row is out of the programme
-    /// entirely, so no row is <c>pending</c> today — the nightly job's skip path stays wired for
-    /// the next row that is (FS-12 §14.1).
+    /// Every target this harness exposes — all ten FS-12 §14.1 M1 rows. Seven take part or
+    /// container bytes and two take encoded image bytes; <c>fuzz-numfmt</c> is the one whose input
+    /// is format code strings, and it went live with FS-02's compiler. The M1S
+    /// <c>fuzz-xml-chart</c> row is out of the programme entirely, so no row is <c>pending</c>
+    /// today — the nightly job's skip path stays wired for the next row that is (FS-12 §14.1).
     /// </summary>
     internal static IReadOnlyList<FuzzTarget> All { get; } =
     [
@@ -54,6 +54,30 @@ internal static class FuzzTargets
             // renderers were landing a section kind at a time (the engine's staged
             // NotImplementedException); the front's closing work item retired that throw and this
             // tolerance together.
+            isDeclaredRefusal: static _ => false),
+
+        new FuzzTarget(
+            name: "PngDecode",
+            specName: "fuzz-png-decode",
+            summary: "First-party PNG 1.2 decode (FS-07 §6) over encoded image bytes.",
+            exercise: static (input, _) => PngDecode.Exercise(input),
+
+            // ONE type, and the narrowest declared set of any byte target here. FS-07 §6's decoder
+            // restates every refusal — its own structural rules and the inflater's — as an
+            // InvalidDataException naming the chunk, so there is no framework exception left to
+            // tolerate beside it and no second type to widen the set with later without saying so.
+            isDeclaredRefusal: static exception => exception is InvalidDataException),
+
+        new FuzzTarget(
+            name: "ImageHeader",
+            specName: "fuzz-image-header",
+            summary: "PNG/JPEG codec-header read (FS-12 §11.2) over encoded image bytes.",
+            exercise: static (input, _) => ImageHeaderRead.Exercise(input),
+
+            // EMPTY, like fuzz-numfmt's and for a stronger reason: TryRead's contract is that it
+            // never throws, because FS-12 §11.2 calls it on unvalidated bytes before any decode.
+            // A throw there is the denial of service that clause exists to prevent, so every
+            // exception out of this target is the finding.
             isDeclaredRefusal: static _ => false),
     ];
 

@@ -36,7 +36,7 @@ public class FuzzCommandLineTests
         // plausible cosmetic edit to a method whose own summary calls it human-facing — leaves
         // every other assertion in this file passing, because they only ask whether the name
         // appears somewhere in the buffer. Every matrix entry would then resolve live=false, all
-        // eight targets would skip as "pending", and the nightly would report success having
+        // ten targets would skip as "pending", and the nightly would report success having
         // fuzzed nothing.
         (int exit, string stdout, string stderr) = Invoke("--list");
 

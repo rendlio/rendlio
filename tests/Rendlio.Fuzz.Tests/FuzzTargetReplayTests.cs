@@ -78,17 +78,34 @@ public class FuzzTargetReplayTests
     [InlineData("SharedStrings", "minimal-sharedStrings.xml")]
     [InlineData("CalcChainXml", "minimal-calcChain.xml")]
     [InlineData("DrawingXml", "minimal-drawing1.xml")]
+    [InlineData("PngDecode", "zorder-1x1-truecolour.png")]
+    [InlineData("PngDecode", "indexed-4bit-trns.png")]
+    [InlineData("PngDecode", "interlaced-grey16-paeth.png")]
+    [InlineData("PngDecode", "rgba8-average.png")]
+    [InlineData("PngDecode", "grey1-colourkey.png")]
+    [InlineData("ImageHeader", "zorder-1x1-truecolour.png")]
+    [InlineData("ImageHeader", "header-only-rgba16-interlaced.png")]
+    [InlineData("ImageHeader", "baseline-jfif-ycbcr.jpg")]
+    [InlineData("ImageHeader", "progressive-exif-orientation.jpg")]
+    [InlineData("ImageHeader", "cmyk-adobe-app14.jpg")]
     public void The_clean_seeds_are_read_to_completion(string targetName, string seed)
     {
         // The other half of the same argument: if every seed were refused, AFL would start from a
         // corpus that never reaches the code past the guard.
         //
-        // One row per byte target and none for NumberFormatParser, which is not a gap: that target
-        // has no guard in front of it and every one of its seeds completes, so the row worth pinning
-        // is a specific outcome line rather than "one of them gets through". It lives in
-        // NumberFormatParserTargetTests, beside the diagnostics each seed is expected to produce.
-        // Stated without a count deliberately — the corpus grows with every NUM fixture, and a
-        // number here would be a claim nothing checks.
+        // One row per part and container seed, and none for NumberFormatParser, which is not a
+        // gap: that target has no guard in front of it and every one of its seeds completes, so the
+        // row worth pinning is a specific outcome line rather than "one of them gets through". It
+        // lives in NumberFormatParserTargetTests, beside the diagnostics each seed is expected to
+        // produce. Stated without a count deliberately — the corpus grows with every NUM fixture,
+        // and a number here would be a claim nothing checks.
+        //
+        // The two image corpora are listed seed by seed instead, because for them "read to
+        // completion" is the whole verdict and it differs per seed: each one is a colour type, a
+        // bit depth, an interlace method or a JPEG frame shape no other seed carries, so a single
+        // row would leave the rest reaching the target only through the mutation test below.
+        // Neither corpus carries a hostile seed — the refusal paths are asserted by name in
+        // tests/Rendlio.Ir.Tests, and reached here by truncating and flipping these.
         string outcome = Replay(
             Target(targetName),
             RepoTree.Absolute($"{RepoTree.SeedsDirectory}/{targetName}/{seed}"));
