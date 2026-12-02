@@ -234,8 +234,10 @@ public sealed class Fs04ProbeEvidenceTests
         //
         // It was called `The_record_names_exactly_the_nine_committed_probe_inputs` until RE-1179
         // authored Open 13's, and the assertion below never said nine: a cardinal in a name has no
-        // reader that can fail it, which is the same class `The_three_queued_rows_…` two methods
-        // down carries in its own remark.
+        // reader that can fail it, which is the same class `The_three_queued_rows_…` carries in its
+        // own remark. Named rather than located: a positional locator in a comment decays on the
+        // next method inserted between them, which is how the first draft of this line came to say
+        // "two methods down" about a method seven below it.
         RecordedHashes().Keys.Order(StringComparer.Ordinal).ShouldBe(
             CfProbeFixtures.All.Select(static fixture => $"spec/fixtures/{fixture}/input.xlsx")
                 .Order(StringComparer.Ordinal));
