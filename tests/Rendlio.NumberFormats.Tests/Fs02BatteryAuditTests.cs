@@ -90,9 +90,11 @@ public sealed class Fs02BatteryAuditTests
     private const string Opens = "opens";
 
     /// <summary>
-    /// The ledger verdict of the one §18 carrier Excel will not load — two of FS-04 §2's nine error
-    /// kinds are literals it refuses from a cached <c>t="e"</c> cell, and that fixture carries them
-    /// on purpose.
+    /// The ledger verdict of the one §18 carrier Excel will not load — seven of the fifteen error
+    /// kinds FS-02 §13 requires (§13's requirement being "the full FS-01 §4.3 list") are literals it
+    /// refuses from a cached <c>t="e"</c> cell, and that fixture carries them on purpose. The
+    /// ledger's own <c>evidence</c> field is where that reads from, and
+    /// <c>docs/internal/oracle-probes/FS-02-num-fixture-load.md</c> §9.2 is the probe behind it.
     /// </summary>
     private const string RefusedVerdict = "refuses-by-design";
 
@@ -132,6 +134,31 @@ public sealed class Fs02BatteryAuditTests
         @"^\|\s*`(?<staged>(?:PUB|CNF)-[0-9]{4})`\s*\|\s*`(?<fixture>NUM/[a-z0-9-]+)`\s*\|"
             + @"\s*(?<rows>[0-9]{1,2}(?:\s*,\s*[0-9]{1,2})*)\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
         RegexOptions.Multiline);
+
+    /// <summary>
+    /// The three fixture-set cardinals §8.1 states in prose, matched over whitespace-collapsed text
+    /// because the record is hard-wrapped and two of the three sit across a line break.
+    /// </summary>
+    private static readonly Regex StagedCardinals = new(
+        @"Fixtures table has \*\*(?<table>[a-z-]+)\*\* rows.*?"
+            + @"\*\*(?<workbooks>[a-z-]+)\*\* of those are workbook fixtures.*?"
+            + @"\*\*(?<claiming>[a-z-]+)\*\* claim one",
+        RegexOptions.Singleline);
+
+    /// <summary>A run of whitespace, for reading a hard-wrapped sentence as one line.</summary>
+    private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.None);
+
+    /// <summary>The cardinals below twenty, by value.</summary>
+    private static readonly string[] SmallCardinals =
+    [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+        "nineteen",
+    ];
+
+    /// <summary>The tens, indexed by their tens digit; the first two slots have no spelling.</summary>
+    private static readonly string[] TensCardinals =
+        ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 
     /// <summary>
     /// A row of FS-02's Fixtures table: <c>| NUM/name | ids | key assertions |</c>. The same anchor
@@ -508,6 +535,66 @@ public sealed class Fs02BatteryAuditTests
         // battery, and the count is the one thing §18 itself fixes.
         staged.Values.Sum(static rows => rows.Length).ShouldBe(RowCount, "staged §18 rows.");
     }
+
+    [Fact]
+    public void The_records_three_fixture_set_cardinals_are_the_trees()
+    {
+        // §8.1 states three counts in prose — the Fixtures table's rows, the workbook-bearing subset,
+        // and the set that claims a §18 row — because a reader who meets only one of them cannot
+        // tell which set a sentence is about. Prose cardinals in this tree go stale silently: §3 of
+        // the same record said "twenty-three fixture ids" from the day it was written until
+        // 2026-12-02, and it stopped being true when RE-1154 added §16.4's two regional-profile rows
+        // to the table with nothing anywhere to notice. Three numbers in one paragraph is exactly
+        // the shape that earns a gate rather than another proofread.
+        //
+        // Each is counted off the FS or the tree, never off this file's own constants: a cardinal
+        // checked against RowCount or LedgerCount would pass on a tree where the FS and the constant
+        // had gone stale together, which is the state this is here to find.
+        string[] table = Ledger();
+        int workbooks = table.Count(static fixture =>
+            File.Exists(Path.Combine(RepoPaths.Fixture(fixture), NumFixtures.InputFileName)));
+        int claiming = Claims.Select(static claim => claim.Fixture).Distinct(StringComparer.Ordinal).Count();
+
+        Match stated = StagedCardinals.Match(WhitespaceRun.Replace(RepoPaths.Text(BatteryRecord), " "));
+
+        stated.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.1 no longer states its three fixture-set cardinals in the form this "
+            + $"guard reads them back — pattern: {StagedCardinals}");
+
+        Cardinal(stated.Groups["table"].Value).ShouldBe(
+            table.Length,
+            $"{BatteryRecord} §8.1's count of FS-02's Fixtures table rows.");
+
+        Cardinal(stated.Groups["workbooks"].Value).ShouldBe(
+            workbooks,
+            $"{BatteryRecord} §8.1's count of the table's fixtures that carry an "
+            + $"{NumFixtures.InputFileName}, which is the set a staging run could draw from.");
+
+        Cardinal(stated.Groups["claiming"].Value).ShouldBe(
+            claiming,
+            $"{BatteryRecord} §8.1's count of the fixtures that claim a §18 row.");
+
+        // And that the three are genuinely different questions: a paragraph whose numbers had
+        // collapsed into one would satisfy every line above while telling the reader nothing.
+        new[] { table.Length, workbooks, claiming }.Distinct().Count().ShouldBe(
+            3,
+            "the three fixture sets §8.1 distinguishes no longer have three different sizes, so the "
+            + "paragraph's reason for existing has gone — re-read it before changing this.");
+    }
+
+    [Theory]
+    [InlineData("sixteen", 16)]
+    [InlineData("twenty", 20)]
+    [InlineData("twenty-three", 23)]
+    [InlineData("twenty-five", 25)]
+    [InlineData("fifty", 50)]
+    public void The_cardinal_reader_reads_the_spellings_this_record_uses(string word, int value) =>
+        // The other half of "a guard which finds nothing cannot be a guard which can find nothing":
+        // a reader that returned -1 for every word would make the three assertions above compare two
+        // numbers that are never equal, which reds honestly — but one that returned the SAME wrong
+        // number for two different words would not. Both the plain and the hyphenated forms, and the
+        // exact tens the sets above sit at.
+        Cardinal(word).ShouldBe(value, word);
 
     [Fact]
     public void The_records_staging_table_pins_the_committed_fixture_bytes()
@@ -1005,6 +1092,41 @@ public sealed class Fs02BatteryAuditTests
                 yield return $"{fixture.Key} → {id}";
             }
         }
+    }
+
+    /// <summary>The value of an English cardinal spelled as a word, below one hundred.</summary>
+    /// <param name="word">The word, lowercase, hyphenated above twenty.</param>
+    /// <returns>The value.</returns>
+    /// <remarks>
+    /// Throws rather than returning a sentinel on a word it cannot read: a cardinal guard that
+    /// silently answered -1 would compare two numbers that are never equal and red with a message
+    /// about the document, for a defect in this reader.
+    /// </remarks>
+    /// <exception cref="FormatException">The word is not a cardinal below one hundred.</exception>
+    private static int Cardinal(string word)
+    {
+        int small = Array.IndexOf(SmallCardinals, word);
+        if (small >= 0)
+        {
+            return small;
+        }
+
+        string[] parts = word.Split('-', 2);
+        int tens = Array.IndexOf(TensCardinals, parts[0]);
+        if (tens < 2)
+        {
+            throw new FormatException($"'{word}' is not a cardinal below one hundred.");
+        }
+
+        if (parts.Length == 1)
+        {
+            return tens * 10;
+        }
+
+        int units = Array.IndexOf(SmallCardinals, parts[1]);
+        return units is > 0 and < 10
+            ? (tens * 10) + units
+            : throw new FormatException($"'{word}' is not a cardinal below one hundred.");
     }
 
     /// <summary>
