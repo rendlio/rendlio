@@ -179,8 +179,16 @@ internal static class LayoutEngineRun
     /// <param name="parse">The parse.</param>
     /// <param name="container">The committed bytes.</param>
     /// <param name="text">The FS-06 stage.</param>
+    /// <param name="chartPainter">
+    /// FS-03 §12's layer 7 for a chart frame, or <see langword="null"/> — the default, and what
+    /// every golden is written under, because no painter exists at this milestone.
+    /// </param>
     /// <returns>The inputs.</returns>
-    internal static LayoutInputs Inputs(LayoutFixtureRunResult parse, byte[] container, TextStage text) => new(
+    internal static LayoutInputs Inputs(
+        LayoutFixtureRunResult parse,
+        byte[] container,
+        TextStage text,
+        IChartFramePainter? chartPainter = null) => new(
         parse.Styles,
         NormalFace,
         NormalSizePt,
@@ -189,7 +197,9 @@ internal static class LayoutEngineRun
         ResourceLimits.Defaults,
         CfReferenceDate.DeterministicReferenceDate,
         EngineVersion,
-        Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant());
+        Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant(),
+        Regional: null,
+        chartPainter);
 
     /// <summary>Parses a fixture and lays it out under <see cref="Options"/>.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
@@ -200,7 +210,14 @@ internal static class LayoutEngineRun
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <param name="options">The options — a non-deterministic run, another culture, another file name.</param>
     /// <returns>The outcome.</returns>
-    internal static LayoutEngineRunResult Layout(string fixture, RenderOptions options)
+    /// <param name="chartPainter">
+    /// FS-03 §12's layer 7 for a chart frame, or <see langword="null"/> — the default, and the one
+    /// every golden is written under.
+    /// </param>
+    internal static LayoutEngineRunResult Layout(
+        string fixture,
+        RenderOptions options,
+        IChartFramePainter? chartPainter = null)
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
         byte[] container = File.ReadAllBytes(LayoutFixtureRun.InputPath(fixture));
@@ -212,7 +229,8 @@ internal static class LayoutEngineRun
         GlyphUsage usage;
         using (var text = TextStage.Create(builder))
         {
-            result = new LayoutEngine(Inputs(parse, container, text)).Layout(parse.Workbook, options, builder);
+            result = new LayoutEngine(Inputs(parse, container, text, chartPainter))
+                .Layout(parse.Workbook, options, builder);
 
             // FS-06 §11.1's union, off the shaper the host built — the object a conversion hands to
             // FontSubsetter once LAYOUT has returned (OPEN-18). Captured rather than reached for

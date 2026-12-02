@@ -16,10 +16,14 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>What it does not do.</b> §14's last bullet maps <c>frameRect</c> "through pagination (§6) to
-/// page coordinates", paints it in layer 7 of §12 and clips it to the page body. None of that is
-/// here: nothing draws a frame at this milestone, and the one consumer is §4.2(e), which asks for
-/// the rectangle in sheet space. <c>@editAs</c> is not read at all —
-/// <see cref="DrawingAnchor"/> carries no member for it, for the reason §14 gives.
+/// page coordinates", paints it in layer 7 of §12 and clips it to the page body rect. None of that
+/// is here — it is <see cref="DrawingLayer"/>'s — and the split is the section's own: this type
+/// answers "where is the frame on the sheet", which is what both of §14's consumers start from.
+/// §4.2(e) asks it at §3.1's base heights and stops at <see cref="Cells"/>; the page mapping asks
+/// it at the paginated grid's grown ones (FS-03 ~~OPEN-51~~) and carries the rectangle on. The
+/// difference between the two is one argument to <see cref="SheetAxisMetrics.For"/> and nothing
+/// here. <c>@editAs</c> is not read at all — <see cref="DrawingAnchor"/> carries no member for it,
+/// for the reason §14 gives.
 /// </para>
 /// </remarks>
 internal static class AnchorGeometry

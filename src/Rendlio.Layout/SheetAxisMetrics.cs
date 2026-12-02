@@ -17,14 +17,29 @@ namespace Rendlio.Layout;
 /// <c>xdr:absoluteAnchor</c> hanging off the sheet origin and there is no range in sight.
 /// </para>
 /// <para>
-/// <b>It is §3.1's base heights, not §3.2's grown ones</b>, and that is a stated deviation rather
-/// than an oversight: §3.2's auto-height measures the cells of a grid that does not exist yet, and
-/// §14's parenthesis "including auto-grown rows" describes the rectangle a <em>renderer</em> will
-/// paint, after §4 has chosen a range and §3.2 has run over it. The one consumer here is §4.2(e),
-/// which asks only which cells a rectangle covers. FS-03 <b>OPEN-51</b> carries the question and
-/// the two readings; a <c>twoCellAnchor</c> — every frame Excel writes for a picture or a chart it
-/// places on the grid — is unaffected either way, because its corners name cells outright and no
-/// height enters the answer.
+/// <b>Both of FS-03 ~~OPEN-51~~'s readings are built here, and the caller chooses which.</b> §14 is
+/// read twice and the row settled which reading belongs where: the anchor → <em>cell</em> mapping of
+/// §4.2(e) takes §3.1's <b>base</b> heights, because it runs before §4 has chosen a range and there
+/// is therefore no grid for §3.2 to have measured; the anchor → <em>page</em> mapping of §14's fourth
+/// bullet takes the <b>grown</b> ones the paginated grid carries, which is what §14's parenthesis
+/// "including auto-grown rows" describes. The two differ by <see cref="For"/>'s last argument alone —
+/// omit it for §4.2(e) (<see cref="DrawingAnchorBounds"/>), pass the paginated sheet's grown rows for
+/// the page mapping (<see cref="DrawingLayer"/>) — so the section has one implementation and the row's
+/// two readings are one argument apart rather than two walks of a sheet.
+/// </para>
+/// <para>
+/// <b>A grown height is a fact about the sheet, which is what makes one set of metrics serve every
+/// area.</b> <see cref="RowAutoHeight"/> memoises §3.2's answer per row across a sheet's print areas
+/// — its candidate set is "the row's own cells, wherever in the sheet they sit" — so two areas
+/// cannot disagree about how tall one <c>row</c> element is, and the overrides below are a map from
+/// row index to height rather than a map per area. A row no area's grid carries was never measured
+/// and keeps §3.1's base, which is the honest answer for a row §3.2 never ran over.
+/// </para>
+/// <para>
+/// A <c>twoCellAnchor</c> — every frame Excel writes for a picture or a chart it places on the grid
+/// — has the same <em>cell</em> coverage under either reading, because its corners name cells
+/// outright and no height enters that answer; its <em>rectangle</em> does differ, and that is the
+/// half the page mapping spends.
 /// </para>
 /// <para>
 /// <b>Cost.</b> One <see cref="double"/> per addressable column (16 384, a prefix sum built whole)
@@ -64,10 +79,20 @@ internal sealed class SheetAxisMetrics
     /// <param name="sheet">The sheet, as FS-01 §4.1 produced it.</param>
     /// <param name="normalFace">The Normal cell style's resolved font (see <see cref="SheetGridBuilder.MeasureMdw"/>).</param>
     /// <param name="normalSizePt">The size the Normal font record states, in points.</param>
+    /// <param name="grownHeightsPt">
+    /// FS-03 ~~OPEN-51~~'s page-mapping reading: the heights §3.2 grew, by 1-based row index, or
+    /// <see langword="null"/> for §4.2(e)'s base-height reading. An entry replaces §3.1's ladder for
+    /// that row outright — including its hidden arm, which §3.2 never produces an entry for — so a
+    /// caller passes the rows the paginated grid marked <c>AutoGrown</c> and nothing else.
+    /// </param>
     /// <returns>The metrics.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">The face's bytes cannot be read as an sfnt.</exception>
-    internal static SheetAxisMetrics For(Sheet sheet, ResolvedFont normalFace, double normalSizePt)
+    internal static SheetAxisMetrics For(
+        Sheet sheet,
+        ResolvedFont normalFace,
+        double normalSizePt,
+        IReadOnlyDictionary<int, double>? grownHeightsPt = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
@@ -84,7 +109,7 @@ internal sealed class SheetAxisMetrics
 
         return new SheetAxisMetrics(
             ColumnOffsets(sheet, mdwPx, defaultColumnWidthPt),
-            RowRuns(sheet, defaultRowHeightPt, out double sheetHeightPt),
+            RowRuns(sheet, defaultRowHeightPt, grownHeightsPt, out double sheetHeightPt),
             sheetHeightPt);
     }
 
@@ -305,38 +330,48 @@ internal sealed class SheetAxisMetrics
 
     /// <summary>
     /// §3.1 and §3.3 for every addressable row, as runs of equal height: one run per stated
-    /// <see cref="Row"/> and one per gap between them.
+    /// <see cref="Row"/> or overridden index, and one per gap between them.
     /// </summary>
-    private static RowRun[] RowRuns(Sheet sheet, double defaultHeightPt, out double sheetHeightPt)
+    private static RowRun[] RowRuns(
+        Sheet sheet,
+        double defaultHeightPt,
+        IReadOnlyDictionary<int, double>? grownHeightsPt,
+        out double sheetHeightPt)
     {
         // §3.1's zeroHeight bullet decides what a row with no entry of its own is: hidden at 0 pt
         // with the flag set, the sheet default without it. A gap run is exactly that case.
         double gapHeightPt = sheet.Format.ZeroHeight ? 0.0 : defaultHeightPt;
 
-        List<RowRun> runs = new(Math.Max(1, (2 * sheet.Rows.Count) + 1));
+        List<RowRun> runs = new(Math.Max(1, (2 * (sheet.Rows.Count + (grownHeightsPt?.Count ?? 0))) + 1));
         double offset = 0.0;
         int next = 1;
 
-        foreach (Row row in sheet.Rows)
+        foreach ((int index1, Row? row) in Breaks(sheet, grownHeightsPt))
         {
             // Sheet.Rows is sparse and ascending (FS-01 §4.1). A duplicate or out-of-order index
             // cannot happen — FS-01 §3 normalises one (W1030) — and is stepped over rather than
             // trusted, because this class is reachable from a hand-built model.
-            if (row.Index1 < next || row.Index1 > CellRef.MaxRow)
+            if (index1 < next || index1 > CellRef.MaxRow)
             {
                 continue;
             }
 
-            if (row.Index1 > next)
+            if (index1 > next)
             {
-                runs.Add(new RowRun(next, row.Index1 - 1, gapHeightPt, offset));
-                offset += (row.Index1 - next) * gapHeightPt;
+                runs.Add(new RowRun(next, index1 - 1, gapHeightPt, offset));
+                offset += (index1 - next) * gapHeightPt;
             }
 
-            double heightPt = RowHeightPt(row, defaultHeightPt);
-            runs.Add(new RowRun(row.Index1, row.Index1, heightPt, offset));
+            // An override replaces §3.1's whole ladder for the row — OPEN-51's page-mapping
+            // reading is "the height the paginated grid carries", and that grid has already run
+            // §3.1's precedence and §3.2's growth over it.
+            double heightPt = grownHeightsPt is not null && grownHeightsPt.TryGetValue(index1, out double grown)
+                ? grown
+                : row is { } stated ? RowHeightPt(stated, defaultHeightPt) : gapHeightPt;
+
+            runs.Add(new RowRun(index1, index1, heightPt, offset));
             offset += heightPt;
-            next = row.Index1 + 1;
+            next = index1 + 1;
         }
 
         if (next <= CellRef.MaxRow)
@@ -347,6 +382,60 @@ internal sealed class SheetAxisMetrics
 
         sheetHeightPt = offset;
         return [.. runs];
+    }
+
+    /// <summary>
+    /// The row indices that break a run, ascending, each with the <see cref="Row"/> the sheet
+    /// states for it or <see langword="null"/> where the break is an override's alone.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// With no overrides this is <see cref="Sheet.Rows"/> itself, walked exactly as it was before
+    /// the parameter existed — so §4.2(e)'s reading is the same arithmetic over the same sequence
+    /// and not a new path that happens to agree.
+    /// </para>
+    /// <para>
+    /// With overrides the two sources are merged, because an override on a row the sheet does not
+    /// state has to split the gap run it sits in rather than be dropped. §3.2 never produces such an
+    /// index — <see cref="RowAutoHeight.Grow"/> skips a row with no entry, so every height it grows
+    /// is a stated row's — but a caller handing over a paginated grid's rows wholesale would, and a
+    /// silently ignored override is a frame placed at the wrong height with nothing to show for it.
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<(int Index1, Row? Entry)> Breaks(
+        Sheet sheet,
+        IReadOnlyDictionary<int, double>? grownHeightsPt)
+    {
+        if (grownHeightsPt is null || grownHeightsPt.Count == 0)
+        {
+            foreach (Row row in sheet.Rows)
+            {
+                yield return (row.Index1, row);
+            }
+
+            yield break;
+        }
+
+        SortedSet<int> indices = [.. grownHeightsPt.Keys];
+        foreach (Row row in sheet.Rows)
+        {
+            indices.Add(row.Index1);
+        }
+
+        // One forward cursor over the ascending Sheet.Rows rather than a search per index — the
+        // same walk RowAutoHeight.Grow makes, and for the same reason.
+        int cursor = 0;
+        foreach (int index1 in indices)
+        {
+            while (cursor < sheet.Rows.Count && sheet.Rows[cursor].Index1 < index1)
+            {
+                cursor++;
+            }
+
+            yield return (
+                index1,
+                cursor < sheet.Rows.Count && sheet.Rows[cursor].Index1 == index1 ? sheet.Rows[cursor] : null);
+        }
     }
 
     /// <summary>

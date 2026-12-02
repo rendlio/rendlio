@@ -103,8 +103,10 @@ which is §6.1's repetition visible in the golden rather than only in the assert
 assertions still state it in slice terms. Layers 2 (§7's gridlines) and 5 (§9's borders) are
 implemented as well, and this workbook declares neither printed gridlines nor a border, so they
 contribute nothing here; layer 3 (§12's cell fills) is implemented too and this workbook declares no
-filled cell, so it contributes nothing here either; layers 4 and 7 are still empty because FS-04's
-CF child and §12's drawing child have yet to land. Each will regenerate this golden when it does.
+filled cell, so it contributes nothing here either; layer 4 is still empty because FS-04's CF child
+has yet to land, and it will regenerate this golden when it does. Layer 7 is wired (§14's fourth
+bullet) and is empty here for a different reason: no painter is composed at this milestone, and this
+workbook anchors no frame.
 
 **The repeated title band is painted by layer 6 and by no other layer — FS-03 OPEN-30.** §6.5's block
 includes the titles' extent, which is what makes pages 2 and 3 shorter in body rows than page 1.

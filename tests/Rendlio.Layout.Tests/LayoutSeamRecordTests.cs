@@ -24,7 +24,8 @@ public sealed class LayoutSeamRecordTests
     /// <summary>
     /// Every record this assembly exports, with a canonical argument vector — §13's nine, the ones
     /// FS-04's evaluation module publishes into the same assembly (§3's warning row and per-run
-    /// context, §5's three plans, §6's claim and composed format, and §7's emitted pair).
+    /// context, §5's three plans, §6's claim and composed format, and §7's emitted pair), and §14's
+    /// layer-7 seam (the frame transform and the plan request).
     /// The vectors are written
     /// out rather than generated so that the perturbation sweep below reads as data: each one is one
     /// plausible instance, and no value coincides with another of the same type in the same vector
@@ -139,6 +140,35 @@ public sealed class LayoutSeamRecordTests
             new BorderEdge(BorderStyle.Medium, Rgba.FromRgb(0xDD, 0xEE, 0xFF)),
             new BorderEdge(BorderStyle.Thick, null),
             "0.000",
+        ]),
+
+        // §14's layer-7 seam (RE-1163). FrameTransform is the assembly's first exported record
+        // STRUCT — three doubles, none of them equal to another, because a transposed origin pair
+        // is exactly what a positional record makes easy and this sweep exists to catch, and a
+        // scale that happened to equal an origin would hide a member read in place of another.
+        (typeof(FrameTransform), [50.4, 54.5, 0.75]),
+
+        // Its request. The sheet and the frame are model values rather than stand-ins: what a
+        // painter is handed has to compare by what it IS, and a request that had quietly started
+        // comparing a Sheet by reference would pass a sweep built over two placeholders.
+        (typeof(ChartFramePlanRequest),
+        [
+            TestSheets.Of([TestSheets.PlainRow(1, TestSheets.Text("A1", "x"))], name: "Frames"),
+            new DrawingFrame(
+                DrawingFrameKind.GraphicFrame,
+                GraphicFrameContent.Chart,
+                new DrawingAnchor(
+                    DrawingAnchorKind.OneCell,
+                    new DrawingAnchorCell(Col1: 2, ColOffsetEmu: 0, Row1: 3, RowOffsetEmu: 0),
+                    To: null,
+                    Position: null,
+                    new EmuVector(1_428_750, 762_000)),
+                "Chart 1",
+                Hidden: false,
+                ChartPartName: "xl/charts/chart1.xml",
+                ImagePartName: null),
+            new IrRect(112.5, 580.0, 168.75, 160.0),
+            new ReportLocation("Frames", "B3", "Chart 1"),
         ]),
     ];
 
@@ -942,6 +972,16 @@ public sealed class LayoutSeamRecordTests
         // the first body row is the one a consumer keys a page off.
         SheetGrid grid => grid with { MdwPx = grid.MdwPx + 1 },
         PageSlice slice => slice with { R1 = slice.R1 + 1 },
+
+        // §14's layer-7 seam. The sheet and the frame each move in a member the OTHER one also has
+        // — a name — so neither perturbation could be satisfied by the wrong member of the request;
+        // the rectangle moves in X, which is the coordinate a page transform translates and so the
+        // one a member dropped from equality would show up in first.
+        Sheet sheet => sheet with { Name = sheet.Name + "-perturbed" },
+        DrawingFrame frame => frame with { Name = frame.Name + "-perturbed" },
+        IrRect rect => rect with { X = rect.X + 1.0 },
+        ReportLocation location =>
+            new ReportLocation(location.Sheet + "-perturbed", location.Ref, location.ObjectId),
         CfRule rule => rule with { Priority = rule.Priority + 1 },
         DataBarSpec bar => bar with { MinLength = bar.MinLength + 1 },
         IconSetSpec icons => icons with { SetName = icons.SetName + "-perturbed" },

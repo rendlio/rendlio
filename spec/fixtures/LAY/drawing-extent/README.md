@@ -201,11 +201,13 @@ from that face — so a rectangle certified under one of them is not certified u
 **`expected.ir.json` is here**, and it is the wired arm — the only arm `LayoutEngine` has, since
 `SheetPaginator` passes a real `DrawingAnchorBounds`.
 
-**Nothing in it is a drawing.** FS-03 §12's layer 7 is the drawings layer and this engine emits no
-op into it: §14's `frameRect` is consumed by §4.2(e) alone, in sheet space, and the golden's two
-pages hold §12's layer 1 (the page fill), the body clip frame and layer 6's two stated cells. The
-frames are visible in the golden only as the *extent* the pages cover — which is the whole of what
-this fixture claims, and why its golden is worth having: the second page exists because of an
-anchor. The golden is regenerated when layer 7 lands, and every op it then gains is that child's.
+**Nothing in it is a drawing.** FS-03 §12's layer 7 is wired — RE-1163 landed §14's fourth bullet —
+but no painter is composed at this milestone, so no op is emitted into it: the golden's two pages
+hold §12's layer 1 (the page fill), the body clip frame and layer 6's two stated cells. The frames
+are visible in the golden only as the *extent* the pages cover — which is the whole of what this
+fixture claims, and why its golden is worth having: the second page exists because of an anchor.
+The golden gains ops on the day a painter for these frames' kinds is composed — a picture painter
+here, since two of the four are `xdr:pic` and two are `xdr:sp` — and every op it then gains is that
+front's.
 
 No row is grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline it.

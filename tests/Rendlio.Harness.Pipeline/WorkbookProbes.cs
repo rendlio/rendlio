@@ -555,8 +555,10 @@ internal static class WorkbookProbeMapping
     /// <para>A chart frame gets the opposite treatment, and since RE-1147 the reason for it is
     /// narrower than it was. The engine <em>does</em> read drawing anchors now —
     /// <c>Rendlio.Ooxml.DrawingReader</c> takes them into <c>Sheet.Drawings</c> and FS-03 §14's
-    /// <c>AnchorGeometry</c> resolves each to a rectangle — but all it does with one is extend a
-    /// used range: §12's layer 7 is still empty and no op the engine emits names a frame. So there
+    /// <c>AnchorGeometry</c> resolves each to a rectangle — and since RE-1163 §12's layer 7 maps
+    /// that rectangle onto the pages that hold it. What it does not do is <em>draw</em> one: the
+    /// layer paints through a composed painter and no run composes one at this milestone, so no op
+    /// the engine emits names a frame. So there
     /// is still no engine behaviour of a frame's <em>position on a page</em> to mirror, and on a
     /// sheet that <em>printed</em>, an anchor outside the metrics stays a refusal rather than a
     /// guess.

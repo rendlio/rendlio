@@ -68,7 +68,8 @@ public class IrGoldenFixtureTests
     public void ZOrderStandard_OpOrderFollowsTheZOrderContract()
     {
         // FS-08 §5, layer by layer: background, gridlines, cell fills, CF, borders, content text
-        // and CF icon, image (clipped) then chart, footer.
+        // and CF icon, then layer 7's drawing frames in the drawing part's document order — here a
+        // clipped image followed by a chart — and the footer.
         string[] expected =
         [
             IrOpNames.FillRect,   // 1. page background
@@ -81,7 +82,7 @@ public class IrGoldenFixtureTests
             IrOpNames.Line,
             IrOpNames.Text,       // 6. cell content, then the CF icon
             IrOpNames.FillPath,
-            IrOpNames.Save,       // 7. images, then charts
+            IrOpNames.Save,       // 7. drawing frames, in document order
             IrOpNames.ClipRect,
             IrOpNames.Image,
             IrOpNames.Restore,

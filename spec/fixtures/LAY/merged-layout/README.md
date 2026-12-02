@@ -112,5 +112,7 @@ fills) is implemented as well: since RE-657 it draws §8.9's "the anchor's effec
 whole union rect" over exactly the geometry `MergeLayout` exposes for it
 (`MergePlacement.UnionRect`), so a filled range is one `fillRect` and not one per member. None of
 this workbook's four ranges states a fill, so the layer contributes no op here and what the golden
-shows of the rule is that no range is painted at all. Layers 4 and 7 — FS-04's CF geometry and
-drawings — are still their own children's, and each will regenerate this golden when it lands.
+shows of the rule is that no range is painted at all. Layer 4 — FS-04's CF geometry — is still its
+own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing frames — is
+wired, and draws nothing here: no painter is composed at this milestone, and this workbook anchors
+no frame.

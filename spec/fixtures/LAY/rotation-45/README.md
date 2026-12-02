@@ -130,8 +130,10 @@ contributing two because its hard break divides it (§8.6 step 1 divides at U+00
 in, so §8.10 owes no wrapper on this page. Layers 2 (§7's gridlines) and 5 (§9's borders) are
 implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
-filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are
-still their own children's, and each will regenerate this golden when it lands.
+filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still its own
+child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing frames — is
+wired, and draws nothing here: no painter is composed at this milestone, and this workbook anchors
+no frame.
 
 **Reading a golden of coordinates.** Before §8.6 step 5 this file was seven `text` ops and could be
 read for the words drawn and the baselines they sat on; it is now 253 kB of path coordinates and

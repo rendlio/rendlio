@@ -120,6 +120,8 @@ holding §12's layer 1, its body clip frame, and layer 6 — three `text` ops on
 `Cases`, `C1` being three of them since §8.5 step 2 divides it. Layers 2 (§7's gridlines) and 5
 (§9's borders) are implemented; this workbook declares neither printed gridlines nor a border, so
 they contribute nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook
-declares no filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and
-drawings — are still their own children's, and each will regenerate this golden when it lands. It
-will also be regenerated when OPEN-4 reports, which is the point of the fixture.
+declares no filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still
+its own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing frames —
+is wired, and draws nothing here: no painter is composed at this milestone, and this workbook
+anchors no frame. It will also be regenerated when OPEN-4 reports, which is the point of the
+fixture.
