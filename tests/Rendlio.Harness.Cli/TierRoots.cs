@@ -54,6 +54,13 @@ internal sealed record TierRoots(
     /// </summary>
     internal string? StoreCorpusName => StoreCorpus?.Replace('\\', '/');
 
+    /// <summary>
+    /// The store's run root as a diagnostic names it, or null in public mode. Forward-slashed and
+    /// absolute for <see cref="StoreCorpusName"/>'s reason, and here for its own: a refusal from a
+    /// verb that walked BOTH run trees is a claim about what was searched, so both are nameable.
+    /// </summary>
+    internal string? StoreRunsName => Store?.Runs.Replace('\\', '/');
+
     /// <summary>Scans both roots.</summary>
     /// <returns>Every entry of the checkout's tiers and of the store's confidential tier.</returns>
     internal CorpusScanner.Result Scan() => CorpusScanner.Scan(Corpus, StoreCorpus);

@@ -302,16 +302,22 @@ internal static class IntakeProcedure
         IsolationPolicy policy,
         List<HarnessDiagnostic> diagnostics)
     {
-        // A confidential entry that is not in the registered store stops the run here, before its
-        // bytes are read at all — FS-13 §1.6, and the one predicate every consumer applies:
-        // confidential, and not in the store. In public mode there is no store, so this is every
-        // confidential entry, and what it produces is exactly what the write-time guard produced
-        // before: HRN008 naming the id, the same "stopped before writing the verdict" line, no
-        // stdout and no report. What changes is that it now fires in CONFIDENTIAL mode too, where
-        // the write guard cannot: there, a `CNF-` id in a verdict is admitted, so an entry somebody
-        // planted in a git checkout would otherwise be screened and named as though the checkout
-        // were the store. A checkout is not the store — it is removed, and §1.6's KILL clause needs
-        // one known location — so this refusal is the rule rather than a mode.
+        // An entry of the confidential TIER that is not in the registered store stops the run here,
+        // before its bytes are read at all — FS-13 §1.6: confidential, and not in the store. In
+        // public mode there is no store, so this is every confidential entry, and what it produces
+        // is exactly what the write-time guard produced before: HRN008 naming the id, the same
+        // "stopped before writing the verdict" line, no stdout and no report. What changes is that
+        // it now fires in CONFIDENTIAL mode too, where the write guard cannot: there, a `CNF-` id in
+        // a verdict is admitted, so an entry somebody planted in a git checkout would otherwise be
+        // screened and named as though the checkout were the store. A checkout is not the store — it
+        // is removed, and §1.6's KILL clause needs one known location — so this refusal is the rule
+        // rather than a mode.
+        //
+        // It is a refusal about the TIER and it stands in for no other check. In particular it does
+        // NOT bound what reaches rule 4's confidential arm below, which reads the sidecar's KIND:
+        // nothing in §1.3 ties the two — rule 1 reads the id's prefix, rule 4 reads the kind — so a
+        // public-tier entry declaring `source.kind: confidential` walks past this and must be
+        // answered on its own terms. `IsolationPolicy.LegalStoreFor` is where it is.
         //
         // Raised rather than returned, for ConfidentialIsolationException's own reason: a caller
         // that can carry on past a returned row is a caller that will one day carry on past it.
@@ -345,7 +351,7 @@ internal static class IntakeProcedure
             ? null
             : SizeClasses.Classify(new FileInfo(location.Path).Length).ToString();
 
-        (bool ok, string detail) = Evidence(meta, repoRoot, policy);
+        (bool ok, string detail) = Evidence(entry, meta, repoRoot, policy);
         if (!ok)
         {
             return new IntakeRow(
@@ -562,7 +568,13 @@ internal static class IntakeProcedure
     }
 
     /// <summary>Step 1 in corpus mode: the evidence the sidecar's <c>source.kind</c> requires.</summary>
+    /// <remarks>
+    /// Takes the <paramref name="entry"/> and not only its <paramref name="meta"/> because rule 4's
+    /// confidential arm is answered per entry — see <see cref="IsolationPolicy.LegalStoreFor"/>,
+    /// which is the same method <c>validate</c> asks.
+    /// </remarks>
     private static (bool Ok, string Detail) Evidence(
+        CorpusEntry entry,
         CorpusMeta meta,
         string repoRoot,
         IsolationPolicy policy)
@@ -610,23 +622,25 @@ internal static class IntakeProcedure
 
             case SourceKind.Confidential:
             default:
-                // §1.3 rule 4 asks for presence "in the confidential legal store". Off the registered
-                // machine that store is unreachable, so presence of the REFERENCE is all step 1 can
-                // check — and an entry of this kind never reaches a report there anyway, because
-                // naming it would be the HRN008 breach. On the registered machine the store is
-                // <store>/legal/ and the reference is resolved in it, which is the rule as written.
+                // §1.3 rule 4 asks for presence "in the confidential legal store". Where there is no
+                // such store for this entry — off the registered machine, or on it for an entry that
+                // is not the store's — presence of the REFERENCE is all step 1 can check, which is
+                // what the rule asked before RE-1274. Where there is one it is <store>/legal/ and the
+                // reference is resolved in it, which is the rule as written. `validate` asks
+                // `LegalStoreFor` the same question about the same entry; asking it here for a second
+                // time in a second spelling is what made one rule two.
                 if (meta.Source.PermissionRef is not { } confidentialRef)
                 {
                     return (false, "source.kind confidential with no source.permissionRef naming the"
                         + " document in the confidential legal store (FS-13 §1.3 rule 4)");
                 }
 
-                if (policy.Store is not { } store)
+                if (policy.LegalStoreFor(entry) is not { } legalStore)
                 {
                     return (true, "evidence recorded in the confidential legal store");
                 }
 
-                if (!RepoLocator.TryResolveInside(store.Legal, confidentialRef, out string? held))
+                if (!RepoLocator.TryResolveInside(legalStore, confidentialRef, out string? held))
                 {
                     return (false, "source.permissionRef '" + confidentialRef + "' does not resolve"
                         + " inside the confidential legal store (FS-13 §1.3 rule 4)");
