@@ -14,7 +14,7 @@ namespace Rendlio.Ooxml.Tests;
 /// bytes to pin — and the pairing that has to hold instead is <b>driver ↔ record</b>. This class is
 /// that double entry.
 /// </para>
-/// <para>Five kinds of drift would each leave the FS citing evidence about something else:</para>
+/// <para>Eight kinds of drift would each leave the FS citing evidence about something else:</para>
 /// <list type="bullet">
 /// <item>a probe cell edited in the driver without the record, so a recorded SHA-256 describes an
 /// input that was never measured — the failure mode a committed fixture would have caught and that
@@ -27,7 +27,14 @@ namespace Rendlio.Ooxml.Tests;
 /// MS-PL quietly joining the allow-list, either of which turns §B.1 from a decision into a
 /// contradiction;</item>
 /// <item>the rig's registration record moving underneath §1 of the write-up, which quotes its state
-/// as the premise for deviating from FS-13 §2.</item>
+/// as the premise for deviating from FS-13 §2;</item>
+/// <item>the record's stated package shape drifting from the cell list it was taken from — how a
+/// sixteen-cell run came to be written up as fifteen parts, and repeated in the FS;</item>
+/// <item>§2.1's SVG detection row and <see cref="MediaParts.Classify"/> parting company in either
+/// direction: normative text for an arm nothing raises, or an arm that lands while the FS still
+/// says nothing raises it;</item>
+/// <item>§2.1.1's <c>stroke-miterlimit</c> grade inverting — it has to fire on the values that
+/// deviate from the fixed limit FS-07 §4 writes, not on the one that matches it.</item>
 /// </list>
 /// </summary>
 public sealed class Fs01SvgProbeEvidenceTests
@@ -39,6 +46,8 @@ public sealed class Fs01SvgProbeEvidenceTests
     private const string Adr = "docs/adr/020-first-party-svg-subset-translator.md";
 
     private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
+
+    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
 
     private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
 
@@ -139,6 +148,47 @@ public sealed class Fs01SvgProbeEvidenceTests
     }
 
     /// <summary>
+    /// The package shape the record states is the one the driver's own cell list produces: one
+    /// picture per cell, one SVG part per picture, and one PNG blip per picture except where two
+    /// cells rasterise identically and Office stores the blip once.
+    /// </summary>
+    /// <remarks>
+    /// <para>This is the drift that got past review once already. §5.3 gave "15 SVG parts and 14
+    /// PNGs" for a sixteen-cell run and FS-01 §2.1.1 repeated the count, because the numbers were
+    /// taken before cells 14–16 were added — a stale cardinal in normative text, with nothing
+    /// reading it.</para>
+    /// <para>Derived from <see cref="Cells"/> rather than restated, so adding or removing a cell
+    /// moves the expectation and the record has to move with it. The shared-blip count is the one
+    /// thing that cannot be derived — it is Office's de-duplication, measured — so it is named here
+    /// as the single constant it is.</para>
+    /// </remarks>
+    [Fact]
+    public void The_record_states_the_package_shape_the_driver_produces_FS01_2_1_1()
+    {
+        const int SharedBlips = 1; // 12a and 12b rasterise identically: one part, two pictures.
+
+        int pictures = Cells().Length;
+
+        // Whitespace-flattened, because both sentences wrap in the source and a phrase broken over
+        // two lines is exactly what a literal search fails to find.
+        string record = Whitespace.Replace(Doc(ProbeRecord), " ");
+
+        record.ShouldContain(
+            $"**{pictures} SVG parts and {pictures - SharedBlips} PNGs**",
+            Case.Sensitive,
+            $"{Driver} declares {pictures} cells and inserts one picture per cell, so the package it "
+            + $"saves holds {pictures} SVG parts and {pictures - SharedBlips} PNG blips — 12a and 12b "
+            + $"share one. {ProbeRecord} §5.3 states a different shape, so either a cell was added "
+            + "without re-reading the package or the record was written from an earlier run.");
+
+        record.ShouldContain(
+            $"Every one of the {Spelled(pictures)} stored parts",
+            Case.Sensitive,
+            $"{ProbeRecord} §5.3 opens on the stored-part count, which is one per cell of {Driver} "
+            + "and has to agree with the shape stated below it.");
+    }
+
+    /// <summary>
     /// The three cells added mid-run are still there. They are not decoration: cells 14 and 15 are
     /// the ones that turned <c>MsftOfcThm_*</c> from an anomaly on page 1 into §2.1.1's normative
     /// theme-hook rule, and cell 13 is the control that separates "Excel ignores
@@ -212,6 +262,72 @@ public sealed class Fs01SvgProbeEvidenceTests
                 $"FS-00 §15 rule 3: {neighbour} is where a reader arrives asking what is drawn in a "
                 + "drawing frame, and it has to point at the subsection that answers for an SVG.");
         }
+    }
+
+    /// <summary>
+    /// §2.1's SVG detection row and <see cref="MediaParts.Classify"/> say the same thing about an
+    /// SVG part — in whichever direction they currently agree.
+    /// </summary>
+    /// <remarks>
+    /// RE-1226 wrote the row and, deliberately, no engine code: the arm lands with the
+    /// <c>svgBlip</c> reader and its fixtures in RE-1254. That is only honest while the FS says so,
+    /// and the failure this guards is the FS quietly describing an arm nothing raises. It is an
+    /// interlock rather than a pin — when the arm lands, this fails and the FS text has to move
+    /// with it, which is the moment a reader would otherwise be told the wrong thing.
+    /// </remarks>
+    [Fact]
+    public void The_FS_says_what_the_engine_does_with_an_SVG_part_FS01_2_1()
+    {
+        (MediaFormat format, _) = MediaParts.Classify("image/svg+xml", "xl/media/logo.svg");
+        string fs01 = Whitespace.Replace(Doc(Fs01), " ");
+
+        if (format == MediaFormat.Unrecognised)
+        {
+            fs01.ShouldContain(
+                "The SVG row is declared here and is raised by nothing yet.",
+                Case.Sensitive,
+                "MediaParts.Classify still has no image/svg+xml arm, so FS-01 §2.1 may not read as "
+                + "though W4104 were live: the paragraph naming what runs instead is what keeps the "
+                + "table honest.");
+            fs01.ShouldContain("`unsupported` (exit 2) — §2.1.1; **not raised yet**", Case.Sensitive);
+        }
+        else
+        {
+            fs01.ShouldNotContain(
+                "raised by nothing yet",
+                Case.Sensitive,
+                "the SVG detection arm has landed, so FS-01 §2.1's paragraph saying nothing raises "
+                + "W4104 — and §2.1.1's Milestone paragraph beside it — now describe the previous "
+                + "release. Both say what runs; update them with the arm.");
+        }
+    }
+
+    /// <summary>
+    /// §2.1.1's <c>stroke-miterlimit</c> grade fires on the side of the threshold that actually
+    /// deviates: the emitter writes a fixed limit of 10, so 10 is the value that renders exactly.
+    /// </summary>
+    /// <remarks>
+    /// The row was written against SVG's initial value of 4, which inverted it — a file declaring
+    /// the PDF default would have been reported as approximated while the common case deviated in
+    /// silence, which is the one thing FS-09 §3 does not allow. The threshold belongs to FS-07 §4's
+    /// stroke row, so both ends are read here rather than the number being restated.
+    /// </remarks>
+    [Fact]
+    public void The_miter_limit_grade_fires_on_the_value_that_deviates_FS01_2_1_1()
+    {
+        Doc(Fs07).ShouldContain(
+            "10 M",
+            Case.Sensitive,
+            $"{Fs07} §4 is where the emitter's fixed miter limit is stated; §2.1.1's grade is only "
+            + "right while that value is 10.");
+
+        string fs01 = Whitespace.Replace(Doc(Fs01), " ");
+        fs01.ShouldContain("| `stroke-miterlimit` other than `10` |", Case.Sensitive);
+        fs01.ShouldNotContain(
+            "| `stroke-miterlimit` other than `4` |",
+            Case.Sensitive,
+            "4 is SVG's initial value and what Office writes — the case that deviates from the "
+            + "emitter's fixed 10, not the case that matches it.");
     }
 
     /// <summary>
@@ -319,6 +435,29 @@ public sealed class Fs01SvgProbeEvidenceTests
 
         // And the residual it left behind has a row of its own rather than living in prose.
         OpenRow("OPEN-40").ShouldContain("MsftOfcThm", Case.Sensitive);
+    }
+
+    /// <summary>Any run of whitespace, so a phrase that wraps in the source still reads as one.</summary>
+    private static readonly Regex Whitespace = new(@"\s+");
+
+    /// <summary>
+    /// The record writes its counts as words. Spelled here rather than hard-coded so the cell list
+    /// stays the single source of the number; the range is the one a construct grid can plausibly
+    /// take, and a grid outside it should fail loudly rather than silently stop checking.
+    /// </summary>
+    /// <param name="value">The count to spell.</param>
+    /// <returns>The English word for <paramref name="value"/>.</returns>
+    private static string Spelled(int value)
+    {
+        string[] words =
+        [
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+            "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+            "eighteen", "nineteen", "twenty",
+        ];
+
+        value.ShouldBeInRange(0, words.Length - 1, $"{Driver}'s cell count is outside the spelled range");
+        return words[value];
     }
 
     private static ProbeCell[] Cells() =>
