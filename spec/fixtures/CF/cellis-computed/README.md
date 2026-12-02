@@ -60,7 +60,7 @@ would move in every column at once:
 | 3 | Number | the other side of it | `TRUE` |
 | 4 | Text | an inline string | an inline string |
 | 5 | Boolean | `TRUE`/`FALSE` | the number `1` |
-| 6 | Error | one of FS-01's nine literals, a different one per column | `#VALUE!` |
+| 6 | Error | one of FS-04 §2's nine literals — six distinct over the seven columns, `C` and `D` sharing `#DIV/0!` | `#VALUE!` |
 | 7 | Blank | **no cell at all** — FS-01 §4.1 makes a cell that is not there Blank | — |
 
 Column `F` trades row 3's second Number for a second Boolean and row 5's Boolean for a Number,

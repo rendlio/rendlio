@@ -10,7 +10,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <para>
 /// Those seven amendments are normative FS text whose entire justification is one document —
 /// the unpublished oracle-probe record FS-04-open-1-8 — recording what licensed Excel did with
-/// nine committed workbooks. The driver survives, so the observations CAN be re-derived; but they
+/// ten committed workbooks. The driver survives, so the observations CAN be re-derived; but they
 /// can only be re-derived against the bytes they were taken from. This class protects that pairing,
 /// on the model <see cref="Fs04Open9ProbeEvidenceTests"/> established for open decision 9.
 /// </para>
@@ -226,11 +226,16 @@ public sealed class Fs04ProbeEvidenceTests
     }
 
     [Fact]
-    public void The_record_names_exactly_the_nine_committed_probe_inputs()
+    public void The_record_names_exactly_the_ten_committed_probe_inputs()
     {
         // Guards the other direction: an input added to the family and probed without being
-        // recorded, or a recorded path that no longer exists. The two queued inputs are in the
+        // recorded, or a recorded path that no longer exists. The three queued inputs are in the
         // table too — their bytes still have to be the bytes the rig will run.
+        //
+        // It was called `The_record_names_exactly_the_nine_committed_probe_inputs` until RE-1179
+        // authored Open 13's, and the assertion below never said nine: a cardinal in a name has no
+        // reader that can fail it, which is the same class `The_three_queued_rows_…` two methods
+        // down carries in its own remark.
         RecordedHashes().Keys.Order(StringComparer.Ordinal).ShouldBe(
             CfProbeFixtures.All.Select(static fixture => $"spec/fixtures/{fixture}/input.xlsx")
                 .Order(StringComparer.Ordinal));
@@ -259,11 +264,12 @@ public sealed class Fs04ProbeEvidenceTests
             stated.ShouldHaveSingleItem(readme).ShouldBe(committed[fixture], readme);
         }
 
-        // And nothing anywhere in either record that is not one of the nine. The queued record is
-        // held to the same rule for the same reason: it names the two queued inputs and Open 4's by
-        // SHA-256 to say which bytes are waiting on the rig, and a regenerated input would leave it
-        // describing a workbook that no longer exists — with every other assertion here green,
-        // because nothing else reads it.
+        // And nothing anywhere in either record that is not one of the ten. The queued record is
+        // held to the same rule for the same reason: it names the two inputs its own rows have
+        // (Open 3's and Open 11's — Open 13 is queued to the same rig but is not one of its rows)
+        // and Open 4's by SHA-256 to say which bytes are waiting on the rig, and a regenerated
+        // input would leave it describing a workbook that no longer exists — with every other
+        // assertion here green, because nothing else reads it.
         foreach (string record in new[] { ProbeRecord, QueuedRecord })
         {
             foreach (Match literal in Sha256Literal.Matches(Doc(record)))
@@ -278,9 +284,9 @@ public sealed class Fs04ProbeEvidenceTests
     {
         // Deliberate, and the reason every hash above lives in the record and the READMEs instead.
         // FS-04 is normative prose read by implementers; a hash there would have to be updated by
-        // anyone regenerating any of ten CF inputs, and `Fs04Open9ProbeEvidenceTests` already holds
-        // every SHA-shaped literal in this file to open decision 9's input. Two probes cannot both
-        // satisfy that rule, so this one states none.
+        // anyone regenerating any of eleven CF inputs, and `Fs04Open9ProbeEvidenceTests` already
+        // holds every SHA-shaped literal in this file to open decision 9's input. Two probes cannot
+        // both satisfy that rule, so this one states none.
         Sha256Literal.Matches(Doc(Fs04)).ShouldBeEmpty();
         Sha256Literal.Matches(Doc("tools/oracle-probe/README.md")).ShouldBeEmpty();
     }
@@ -768,10 +774,10 @@ public sealed class Fs04ProbeEvidenceTests
     public void The_driver_says_out_loud_which_inputs_it_did_not_measure()
     {
         // An omission is not a statement. `display` and `export` filter the queued inputs out by
-        // Kind, so a transcript of either shows seven inputs measured out of nine with nothing in it
-        // saying the other two were skipped on purpose — and the transcript is what gets pasted into
-        // a record. The note that says so is worth only as much as its reach: every verb that skips
-        // them has to print it, and the record it points a reader at has to exist. It is PRINTED,
+        // Kind, so a transcript of either shows seven inputs measured out of ten with nothing in it
+        // saying the other three were skipped on purpose — and the transcript is what gets pasted
+        // into a record. The note that says so is worth only as much as its reach: every verb that
+        // skips them has to print it, and the record it points a reader at has to exist. It is PRINTED,
         // not linked, so no markdown check and no assertion above would see that path go dead.
         string driver = Code(Doc(Driver));
 
@@ -783,15 +789,16 @@ public sealed class Fs04ProbeEvidenceTests
                 $"the '{verb}' verb skips the inputs queued to the rig without saying so");
         }
 
-        // And `verdicts` must not: it opens all nine, so nothing is omitted there and a note about
+        // And `verdicts` must not: it opens all ten, so nothing is omitted there and a note about
         // skipped inputs would be a false statement rather than a missing one.
         Arm(driver, "verdicts").ShouldNotContain(
             "Show-Queued",
             Case.Sensitive,
-            "the 'verdicts' verb measures all nine inputs, so it omits nothing to explain");
+            "the 'verdicts' verb measures every input, so it omits nothing to explain");
 
-        // Counted, not written down: RE-836 authoring Open 17's input turns two queued inputs into
-        // three, and a cardinal spelled into the string would then be wrong in every transcript.
+        // Counted, not written down: RE-836 authoring Open 17's input turns three queued inputs
+        // into four — RE-1179 already took it from two to three — and a cardinal spelled into the
+        // string would then be wrong in every transcript.
         driver.ShouldContain(
             "$($queued.Count) input(s) queued",
             Case.Sensitive,

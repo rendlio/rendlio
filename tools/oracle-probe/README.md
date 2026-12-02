@@ -14,12 +14,16 @@ FS-04 **OPEN-1, 2, 4, 5, 6, 7, 8** (mixed-class ordering, reversed `between`, du
 `top10` percent rounding, the automatic data-bar axis, icon glyph metrics, a degenerate colour
 scale — all seven resolved 2026-10-20) — record:
 [`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../docs/internal/oracle-probes/FS-04-open-1-8.md).
-FS-04 **OPEN-3** and **OPEN-11** have inputs in that family and are deliberately **not** measured
-here: both are queued to the FS-13 rig, and the driver's `display`/`export` verbs skip them —
-`Show-Queued` prints why at the end of either verb. They were dispatched on 2026-11-02 together with
-**OPEN-17**, and refused: FS-13 §2.1's rig had not been commissioned, so there was no machine
-entitled to answer them. Record:
+FS-04 **OPEN-3**, **OPEN-11** and **OPEN-13** have inputs in that family and are deliberately **not**
+measured here: all three are queued to the FS-13 rig, and the driver's `display`/`export` verbs skip
+them — `Show-Queued` prints why at the end of either verb. OPEN-3 and OPEN-11 were dispatched on
+2026-11-02 together with **OPEN-17**, and refused: FS-13 §2.1's rig had not been commissioned, so
+there was no machine entitled to answer them. Record:
 [`docs/internal/oracle-probes/FS-04-open-3-11-17.md`](../../docs/internal/oracle-probes/FS-04-open-3-11-17.md).
+**OPEN-13 is in no refusal record**: its input was authored later (RE-1179) and no run has ever been
+dispatched for it, so what it waits on is a run rather than a machine —
+[`spec/fixtures/CF/open-13-x14-cfvo-twin/README.md`](../../spec/fixtures/CF/open-13-x14-cfvo-twin/README.md)
+states its question and its read-out.
 FS-02 **OPEN-1, 2, 3, 5, 6, 7, 8, 9** went the same way: dispatched on 2026-11-06 behind a
 dependency edge whose premise was that a pinned rig existed by then, and refused for the same
 reason, with no driver written because a read-out path that has never been executed cannot be
@@ -79,7 +83,7 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | script | decision | verbs |
 |---|---|---|
 | `fs04-open-9.ps1` | FS-04 OPEN-9 — the five `DataBarSpec` members a classic-only `dataBar` has no stated value for | `export`, `model`, `calibrate`, `all` |
-| `fs04-open-1-8.ps1` | FS-04 OPEN-1, 2, 4, 5, 6, 7, 8 — matching semantics and data-bar/icon geometry, over nine committed probe inputs | `verdicts`, `display`, `export`, `all` |
+| `fs04-open-1-8.ps1` | FS-04 OPEN-1, 2, 4, 5, 6, 7, 8 — matching semantics and data-bar/icon geometry, over ten committed probe inputs | `verdicts`, `display`, `export`, `all` |
 | `fs06-open-2.ps1` | FS-06 OPEN-2 — what Excel stores as `sheetFormatPr/@defaultRowHeight` across Normal-style font sizes | `author`, `read`, `fonts`, `all` |
 | `fs03-open-1-mdw.ps1` | FS-03 OPEN-1 — Excel's Maximum Digit Width for the Normal font, over nine families at 8–14 pt in two slopes. `author` needs Excel; `calibrate` checks GDI against what `author` recorded, cell by cell; `measure` reads the qualified instrument at 96 dpi and prints the table as the `MdwCalibration.BuildRows` `Add(...)` lines it becomes, one per family, or names the cells that keep a family out of them; `read` re-derives the committed evidence with no Excel; `absent` settles what Excel does with a Normal family it cannot resolve, on save and on open. `-OutputDirectory` exists because Excel writes the saving directory into `xl/workbook.xml` — author anything destined for `spec/fixtures/` somewhere neutral | `author`, `calibrate`, `measure`, `read`, `absent`, `all` |
 | `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
@@ -121,9 +125,9 @@ question backwards. Where a reading exists on only one path, the record says so.
   a rectangle's numbers mean nothing until the graphics state that painted it is known, and an
   *unpainted* `re` is a clipping path, which Excel emits around every cell.
 
-Its `verdicts` verb also covers the two inputs whose decisions are **queued to the FS-13 rig**
-(OPEN-3, OPEN-11): "Excel loads these bytes" is a file-level fact the verdict ledger needs, and it is
-not an answer to an open decision. `display` and `export` skip them on purpose.
+Its `verdicts` verb also covers the three inputs whose decisions are **queued to the FS-13 rig**
+(OPEN-3, OPEN-11, OPEN-13): "Excel loads these bytes" is a file-level fact the verdict ledger needs,
+and it is not an answer to an open decision. `display` and `export` skip them on purpose.
 
 `fs06-open-2.ps1` is the exception to "read the committed fixture bytes": the thing being measured
 *is* a workbook Excel authored, so `author` writes the eight and `read` re-derives the whole

@@ -1,16 +1,16 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-    FS-04 open decisions 1-8 and 11 — what desktop Excel does with the nine probe workbooks under
-    `spec/fixtures/CF/open-*/`.
+    FS-04 open decisions 1-8, 11 and 13 — what desktop Excel does with the ten probe workbooks
+    under `spec/fixtures/CF/open-*/`.
 
 .DESCRIPTION
     Drives licensed desktop Excel over COM against the committed probe inputs and produces the
     read-out paths recorded in `docs/internal/oracle-probes/FS-04-open-<n>.md`:
 
-      verdicts — opens every one of the nine under the FS-13 §2.2 pinned settings and reports the
+      verdicts — opens every one of the ten under the FS-13 §2.2 pinned settings and reports the
                  verdict. This is the row `spec/excel-verdicts.json` carries, and it is the only
-                 verb that touches the two workbooks queued to the FS-13 rig: a file-level "Excel
+                 verb that touches the three workbooks queued to the FS-13 rig: a file-level "Excel
                  loads these bytes" is not an answer to their open decision.
       display  — Range.DisplayFormat.Interior for every cell of the matching-semantics probes
                  (Open 1, 2, 4, 5, 8). DisplayFormat is Excel's own resolved formatting WITH
@@ -469,7 +469,7 @@ function Invoke-Export {
 
 # The queued probes, said out loud. `display` and `export` filter them out by `Kind`, and an
 # omission is not a statement: a reader of a `-Verb all` transcript would see seven inputs measured
-# out of nine and have nothing telling them the other two were skipped on purpose. Printed rather
+# out of ten and have nothing telling them the other three were skipped on purpose. Printed rather
 # than merely commented because the transcript is what gets pasted into a record.
 function Show-Queued {
     $queued = @($Probes | Where-Object { $_.Kind -eq 'queued' })
@@ -481,6 +481,10 @@ function Show-Queued {
     'export-dependent and their rows name the rig; settling either on a dev box is what the RE-34'
     'precedent forbids. FS-04 Open 17 is queued with them and has no input authored yet.'
     'Refusal and blocker: docs/internal/oracle-probes/FS-04-open-3-11-17.md'
+    ''
+    'FS-04 Open 13 is queued for its own reason and is NOT in that refusal: its answer is a bar''s'
+    'zero anchor read off an exported PDF, which FS-13 §2.2 makes a rig reading, and no run was ever'
+    'dispatched for it. Its question and read-out: spec/fixtures/CF/open-13-x14-cfvo-twin/README.md'
     foreach ($probe in $queued) {
         "  Open $($probe.Open): $($probe.Fixture) -- see its README, 'How ground truth will be obtained'"
     }
