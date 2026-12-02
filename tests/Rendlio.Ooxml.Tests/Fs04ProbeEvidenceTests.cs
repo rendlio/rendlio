@@ -528,15 +528,24 @@ public sealed class Fs04ProbeEvidenceTests
                 + "a later reading would arrive, and a restructure of it is a deliberate act that "
                 + "should be reviewed rather than absorbed.");
 
-        // The generator and the FS have to agree on WHICH two, or a third row could be queued in
-        // prose while its probe runs anyway. Two INPUTS against three queued ROWS, and the mismatch
-        // is not a bug: row 17 has no workbook — see the note above the loop — so it is queued in
-        // FS-04 and absent from the generator until RE-836 authors one, at which point this list
-        // grows to three and so does `CfProbeFixtures.All`.
+        // The generator and the FS have to agree on WHICH rows are queued, or one could be queued in
+        // prose while its probe runs anyway. Three INPUTS here against the three queued ROWS the
+        // loop above reads, and the two sets are NOT the same three — which is a fact about the
+        // tree rather than an oversight, and is the reason this pin is a list and not a count:
+        //
+        //   * row 17 is queued in FS-04 and has no workbook at all — see the note above the loop —
+        //     so it is absent from the generator until RE-836 authors one;
+        //   * row 13 has a workbook (RE-1179 authored it) and is queued to the same rig, but its
+        //     run was never dispatched and so never refused, so it cites no `QueuedRecord` and is
+        //     correctly outside the loop above, which reads that citation from every row it visits.
+        //
+        // What the three share, and all this list claims, is that no dev-box run may answer them:
+        // that is what `CfProbeFixtures.QueuedToRig` means and what the driver check below enforces.
         CfProbeFixtures.QueuedToRig.ShouldBe(
         [
             CfProbeFixtures.TextRuleNumericSerialization,
             CfProbeFixtures.NegativeBorderColorAbsent,
+            CfProbeFixtures.X14CfvoTwin,
         ]);
 
         // The driver is the enforcement: its display/export verbs must not name them. Asserted on

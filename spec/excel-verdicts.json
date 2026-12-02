@@ -34,6 +34,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/cellis-computed/input.xlsx",
+      "sha256": "32a5498ea8413cc2ab227200d1d0f9e575e2439efff2ffebf1fddc58704bda9b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/cellis-computed/README.md §Excel verdict — an ordinary workbook stating seven cellIs rules with computed operands; every rule states @type, @priority and @operator, every @dxfId addresses a dxf the styles part supplies, and sheetData is in row order. Its §Ground truth subsection -What desktop Excel does with these bytes- records the forty-two per-cell readings taken off Range.DisplayFormat.Interior on these bytes, and the six error literals it uses are the ones spec/fixtures/CF/blanks-errors/README.md measured this Excel loading.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/cellis-mixed-types/input.xlsx",
       "sha256": "ba939eefbf6d45540773ef170a8d93125f99fb71b1253026772f6fa8075b0d10",
       "verdict": "opens",
@@ -47,6 +55,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/cellis-operators/README.md §\"Excel verdict\" — an ordinary hand-authored workbook of FS-04 §5.1 cellIs rules: every rule states a @type, a @priority and an @operator (the one cellIs construct docs/internal/oracle-probes/cf-blocks-parse-refusal.md §4.3 measured Excel refusing a package over), every @dxfId addresses a record the styles part supplies, and the SUM(A1:A2) operand of column D is ordinary Excel markup — unsupported by Rendlio Sheets at M1, not by Excel. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/cfvo-formula/input.xlsx",
+      "sha256": "b7fd3206f202b8d7487ba0d54c9169b7010eaebe9d9a9b1c3a80582220370e68",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/cfvo-formula/README.md §Excel verdict — the cfvo shapes are desktop Excel's own output (§Provenance quotes what its writer produced for a formula threshold), and Excel loads all four rules including the hand-authored relative-reference cfvo of FS-04 Open 44.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -159,6 +175,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all nine FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 11's own row names the FS-13 rig for its export, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-11-negative-border-color-absent/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/open-13-x14-cfvo-twin/input.xlsx",
+      "sha256": "97355362ce92a0f5558db7df53a7dc423ab1e075391e8301411e14cee5e98f4b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/open-13-x14-cfvo-twin/README.md §Excel verdict — a two-sheet probe input whose autoMin/autoMax twin shape is written by desktop Excel itself; Excel loads both sheets, three rules on Probe and one on Fx.",
       "excelBuild": "16.0.20326"
     },
     {

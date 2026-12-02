@@ -96,13 +96,18 @@ public sealed class CfProbeFixtureTests
         // isolated a dangling `@dxfId` as a cause of desktop Excel refusing a package outright,
         // and an oracle input Excel refuses answers nothing. Asserted over the markup rather than
         // the model because the reader tolerates the dangling case that Excel does not.
-        string sheet = Part(fixture, "xl/worksheets/sheet1.xml");
+        //
+        // Over every worksheet part, not `sheet1.xml`: CF/open-13-x14-cfvo-twin declares two, and a
+        // dangling dxfId on the second would refuse the package while this census stayed green.
         int supplied = Regex.Count(Part(fixture, "xl/styles.xml"), "<dxf>");
 
-        foreach (Match stated in Regex.Matches(sheet, @"dxfId=""(\d+)"""))
+        foreach (string sheet in Worksheets(fixture))
         {
-            int.Parse(stated.Groups[1].Value, CultureInfo.InvariantCulture)
-                .ShouldBeLessThan(supplied, $"{fixture}: dxfId {stated.Groups[1].Value} has no dxf");
+            foreach (Match stated in Regex.Matches(sheet, @"dxfId=""(\d+)"""))
+            {
+                int.Parse(stated.Groups[1].Value, CultureInfo.InvariantCulture)
+                    .ShouldBeLessThan(supplied, $"{fixture}: dxfId {stated.Groups[1].Value} has no dxf");
+            }
         }
     }
 
@@ -405,13 +410,74 @@ public sealed class CfProbeFixtureTests
         }.Distinct().Count().ShouldBe(4);
     }
 
+    [Fact]
+    public void Open_13_asks_both_arms_of_its_own_condition_beside_the_control_that_coincides()
+    {
+        // FS-04 Open 13's discovery task names data "spanning zero" and its own next sentence says
+        // the two readings differ only when `min(V) > 0` or `max(V) < 0`. Over data spanning zero
+        // they COINCIDE — `autoMin` is `min(0, min(V))` — so a workbook carrying only the task's
+        // first sentence could not settle the row. This one carries three columns and this test is
+        // what stops the two discriminating ones being "simplified" back to the inert shape.
+        IReadOnlyList<string> sheets = Worksheets(CfProbeFixtures.X14CfvoTwin);
+        sheets.Count.ShouldBe(2, "the row names two twin shapes, one per sheet");
+
+        string probe = sheets[0];
+
+        // A: min(V) = 20 > 0.  C: max(V) = -20 < 0.  B: the row's own words, where they coincide.
+        probe.ShouldContain("""<c r="A2"><v>20</v></c>""", Case.Sensitive);
+        probe.ShouldContain("""<c r="A6"><v>100</v></c>""", Case.Sensitive);
+        probe.ShouldContain("""<c r="B2"><v>-100</v></c>""", Case.Sensitive);
+        probe.ShouldContain("""<c r="B6"><v>100</v></c>""", Case.Sensitive);
+        probe.ShouldContain("""<c r="C2"><v>-100</v></c>""", Case.Sensitive);
+        probe.ShouldContain("""<c r="C6"><v>-20</v></c>""", Case.Sensitive);
+
+        // Three classic bars stating min/max, three twins stating autoMin/autoMax. Counted rather
+        // than merely present: a twin that lost its pair would leave the row asking nothing.
+        Regex.Count(probe, """<cfvo type="min"/><cfvo type="max"/>""").ShouldBe(3);
+        Regex.Count(probe, """<x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/>""").ShouldBe(3);
+
+        // `automatic` is the only §5.9 branch whose geometry depends on where zero falls between
+        // barMin and barMax, and so the only one on which the two readings are visible at all.
+        Regex.Count(probe, "axisPosition=\"automatic\"").ShouldBe(3);
+
+        // The twin match is what makes this the twinned case: three classic ids, three x14 ids, and
+        // every classic rule paired with a twin.
+        foreach (CfBlock block in Blocks(CfProbeFixtures.X14CfvoTwin))
+        {
+            foreach (CfRule rule in block.Rules)
+            {
+                rule.TwinId.ShouldNotBeNull(
+                    $"priority {rule.Priority}: every bar here carries FS-04 §1's twin key");
+            }
+        }
+
+        // The `xm:f` sheet. Its two carriers disagree on purpose — 20/100 classic against 30/60
+        // through the twin — because Excel's own output states the same thresholds twice and no
+        // reading of this row can be taken from a file where both answers draw the same bar.
+        string formula = sheets[1];
+        formula.ShouldContain("""<c r="B1"><v>30</v></c>""", Case.Sensitive);
+        formula.ShouldContain("""<cfvo type="min"/><cfvo type="max"/>""", Case.Sensitive);
+        formula.ShouldContain("""<x14:cfvo type="formula"><xm:f>$B$1</xm:f></x14:cfvo>""", Case.Sensitive);
+        formula.ShouldContain("""<x14:cfvo type="formula"><xm:f>$B$1*2</xm:f></x14:cfvo>""", Case.Sensitive);
+    }
+
     // -------------------------------------------------------------------------------------------
 
     private static IReadOnlyList<CfRule> Rules(string fixture) =>
         [.. Blocks(fixture).SelectMany(static block => block.Rules)];
 
+    /// <summary>Every conditional-formatting block of every sheet a probe input declares.</summary>
+    /// <remarks>
+    /// Over <c>Contents</c> rather than <c>Only</c>: <see cref="CfProbeFixtures.X14CfvoTwin"/> is the
+    /// first probe input with two sheets, and a census that read the first would have gone quiet
+    /// about the second rather than failing — which is the shape of miss these censuses exist to
+    /// prevent.
+    /// </remarks>
     private static IReadOnlyList<CfBlock> Blocks(string fixture) =>
-        WorksheetRun.BuildFile(RepoPaths.FixtureInput(fixture)).Only.Sheet.ConditionalFormatting;
+    [
+        .. WorksheetRun.BuildFile(RepoPaths.FixtureInput(fixture)).Contents
+            .SelectMany(static content => content.Sheet.ConditionalFormatting),
+    ];
 
     /// <summary>
     /// Each classic <c>dataBar</c> paired with the x14 twin FS-04 §1's key matches it to. Paired by
@@ -451,6 +517,23 @@ public sealed class CfProbeFixtureTests
             CfOperandKind.Boolean => operand.Bool!.Value ? "TRUE" : "FALSE",
             _ => operand.Kind.ToString(),
         }));
+
+    /// <summary>Every <c>xl/worksheets/sheetN.xml</c> part a probe input carries, in name order.</summary>
+    private static IReadOnlyList<string> Worksheets(string fixture)
+    {
+        using ZipArchive package = ZipFile.OpenRead(RepoPaths.FixtureInput(fixture));
+        return
+        [
+            .. package.Entries
+                .Where(static entry => entry.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal))
+                .OrderBy(static entry => entry.FullName, StringComparer.Ordinal)
+                .Select(static entry =>
+                {
+                    using var reader = new StreamReader(entry.Open());
+                    return reader.ReadToEnd();
+                }),
+        ];
+    }
 
     private static string Part(string fixture, string part)
     {

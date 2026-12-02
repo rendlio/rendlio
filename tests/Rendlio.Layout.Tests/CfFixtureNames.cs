@@ -186,6 +186,61 @@ internal static class CfFixtureNames
     /// <summary>The sheet <see cref="CellIsMixedTypes"/> declares.</summary>
     internal const string CellIsMixedTypesSheet = "Mixed";
 
+    /// <summary>
+    /// FS-04 §5.1's **computed operands** — absolute and relative arithmetic, the clock binding, a
+    /// Boolean-valued operand, a sheet-qualified reference, <c>between</c> with one literal and one
+    /// computed operand, and one operand the formatting profile refuses.
+    /// </summary>
+    internal const string CellIsComputed = "CF/cellis-computed";
+
+    /// <summary>The sheet <see cref="CellIsComputed"/>'s rules live on.</summary>
+    internal const string CellIsComputedSheet = "Computed";
+
+    /// <summary>
+    /// The second sheet <see cref="CellIsComputed"/> declares — the only CF fixture with one.
+    /// §5.1's sheet-qualified operand names a sheet, and a workbook stating one sheet would give it
+    /// nothing to name.
+    /// </summary>
+    internal const string CellIsComputedSecondSheet = "Sheet2";
+
+    /// <summary>
+    /// FS-04 §5.7's <b>R</b> for <see cref="CellIsComputed"/>: <b>2026-09-11</b>, whose 1900-system
+    /// serial is 46276 — so <c>TODAY()+7</c> is 46283, the value its helper block records as
+    /// <c>DATE(2026,9,18)</c>.
+    /// </summary>
+    /// <remarks>
+    /// Restated here rather than shared with the generator, which is <c>internal</c> to its own
+    /// assembly, and stated as a literal rather than derived from anything — the whole point is that
+    /// R is pinned. §5.7 resolves R from the run's options, so it is not in the workbook.
+    /// </remarks>
+    internal static DateOnly CellIsComputedReference { get; } = new(2026, 9, 11);
+
+    /// <summary>Excel's 1900-system serial for <c>DATE(2026,9,18)</c>, the reference date plus seven.</summary>
+    internal const int CellIsComputedTodayPlusSeven = 46283;
+
+    /// <summary>
+    /// FS-04 §4's <c>formula</c> cfvo on each of the three rule types that reads a threshold, the
+    /// x14 <c>xm:f</c> twin Excel writes beside the classic carrier, and Open 44's relative
+    /// reference.
+    /// </summary>
+    internal const string CfvoFormula = "CF/cfvo-formula";
+
+    /// <summary>The sheet <see cref="CfvoFormula"/> declares.</summary>
+    internal const string CfvoFormulaSheet = "Thresholds";
+
+    /// <summary>
+    /// FS-04 Open 13's probe input — a classic <c>dataBar</c> twinned to an <c>x14:dataBar</c>
+    /// stating <c>autoMin</c>/<c>autoMax</c>, and a second sheet carrying the same row's
+    /// <c>xm:f</c> shape.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately <b>not</b> in <see cref="All"/>: it is a probe input, so this module asserts
+    /// nothing about what Rendlio draws for it, and the only claim it owes here is the registry
+    /// pairing <c>Fs04FixtureWiringTests</c> checks. Its markup is pinned in
+    /// <c>CfProbeFixtureTests</c>, where its generator lives.
+    /// </remarks>
+    internal const string X14CfvoTwin = "CF/open-13-x14-cfvo-twin";
+
     /// <summary>FS-04 §5.7 — all ten <c>timePeriod</c> windows against a pinned reference date.</summary>
     internal const string TimePeriod = "CF/time-period";
 
@@ -258,6 +313,26 @@ internal static class CfFixtureNames
     /// </summary>
     internal const string UnknownIconSetName = "7Bogus";
 
+    /// <summary>
+    /// The sheet a fixture's CF assertions are made against, for the fixtures whose workbook
+    /// declares more than one — <see langword="null"/> for every other, which then has to declare
+    /// exactly one.
+    /// </summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The sheet name, or <see langword="null"/> to take the workbook's only sheet.</returns>
+    /// <remarks>
+    /// <para><b>One fixture answers non-null</b>, and it is not a convenience: FS-04 §5.1's
+    /// sheet-qualified operand names a sheet, and a workbook stating one sheet would give it nothing
+    /// to name. Every other CF workbook states exactly one sheet and <c>CfRun</c> asserts so, which
+    /// is what keeps a second appearing by accident from silently making an assertion about an
+    /// arbitrary half of a workbook.</para>
+    /// <para>Read by <c>CfRun.Of</c> as the default, so the whole-set walks —
+    /// <c>CfPipelineIrTests</c>, <c>CfEvaluatorTests</c> and the two culture-invariance classes —
+    /// evaluate this fixture's rule sheet without each of them having to know it has two.</para>
+    /// </remarks>
+    internal static string? EvaluatedSheetOf(string fixture) =>
+        string.Equals(fixture, CellIsComputed, StringComparison.Ordinal) ? CellIsComputedSheet : null;
+
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
     internal static IReadOnlyList<string> All =>
     [
@@ -278,6 +353,8 @@ internal static class CfFixtureNames
         CellIsOperators,
         CellIsCellRef,
         CellIsMixedTypes,
+        CellIsComputed,
+        CfvoFormula,
         TimePeriod,
         Top10Variants,
         AboveAverage,

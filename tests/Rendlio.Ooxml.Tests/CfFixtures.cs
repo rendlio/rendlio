@@ -276,6 +276,8 @@ internal static partial class CfFixtures
         CellIsOperators,
         CellIsCellRef,
         CellIsMixedTypes,
+        CellIsComputed,
+        CfvoFormula,
         TimePeriod,
         Top10Variants,
         AboveAverage,
@@ -336,6 +338,11 @@ internal static partial class CfFixtures
         CellIsOperators => BuildCellIsOperators(),
         CellIsCellRef => BuildCellIsCellRef(),
         CellIsMixedTypes => BuildCellIsMixedTypes(),
+
+        // FS-04 §5.1's computed operands and §4's `formula` cfvos, built by the partial half of
+        // this type in CfFixtures.Formula.cs — the two workbooks whose cells carry formulas.
+        CellIsComputed => BuildCellIsComputed(),
+        CfvoFormula => BuildCfvoFormula(),
         TimePeriod => BuildTimePeriod(),
         Top10Variants => BuildTop10Variants(),
         AboveAverage => BuildAboveAverage(),

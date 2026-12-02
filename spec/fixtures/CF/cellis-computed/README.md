@@ -1,0 +1,214 @@
+# CF/cellis-computed
+
+## Intent
+
+FS-04 §5.1's **computed operands**, as amended — the paragraph that stopped refusing an operand
+outside the literal grammar and started evaluating it:
+
+> *An operand outside that grammar is not refused: it is a formula, and the engine evaluates it.
+> FS-01's parse front classifies such a `<formula>` child `CfOperandKind.Expression` and keeps its
+> text verbatim; this section prepares it once per rule and evaluates it per cell at the anchor and
+> Δ rule below, exactly as §5.11 does for an `expression` rule's own formula and through the same
+> engine (FS-11 §2.7). The engine's typed result enters `cmp(a, b)` below **as a literal of that
+> class would**.*
+
+Seven rules, one per column, each stating one of the operand shapes the section names. One rule per
+column for the reason `CF/open-1-mixed-type-ordering` gives: overlapping matches would compose by
+§6's facet rules and priority, and a cell's resolved fill would stop saying which rule matched it.
+Every rule has a `dxf` of its own, so the fill **is** the rule's name.
+
+### The sources
+
+| cell | value | what reads it |
+|---|---|---|
+| `A1` | the number `7` | `INDIRECT("A1")` |
+| `A2:A7` | `ab`, `abcd`, `xyz`, `wxyz!`, `q`, `abcdef` | `LEN(A2)>3` and its Δ shifts |
+| `B1` | the number `6` | `$B$1` at every row, and `B1` at the first |
+| `B2:B6` | `1`, `9`, `2`, `8`, `3` | what the Δ shift of `B1*2` walks onto |
+| `Sheet2!A1` | the number `30` | the sheet-qualified operand |
+
+`B2:B6` is deliberately **not monotone**: a front that shifted by the wrong Δ lands on a different
+number rather than on a neighbouring one.
+
+### The rules
+
+Each rule's `@sqref` is its own column, rows 2–7, so its anchor — §5.1's "top-left cell of the FIRST
+range in sqref" — is that column's row 2.
+
+| col | `@operator` | operands | the shape it states |
+|---|---|---|---|
+| `C` | `greaterThan` | `$B$1*2` | absolute arithmetic: one operand value for all six cells |
+| `D` | `greaterThan` | `B1*2` | **relative** — §5.1's Δ rule, one operand value per cell |
+| `E` | `lessThan` | `TODAY()+7` | the clock binding (FS-11 §2.7) |
+| `F` | `equal` | `LEN(A2)>3` | a **Boolean**-valued operand into `cmp` |
+| `G` | `greaterThan` | `Sheet2!$A$1` | sheet-qualified — FS-04 Open 10 (b) superseded for an `Expression`-kind operand |
+| `H` | `between` | `10` **and** `$B$1*4` | one literal and one computed operand in one rule |
+| `I` | `greaterThan` | `INDIRECT("A1")` | the one operand the `formatting` profile refuses |
+
+`H` is the only rule that mixes the two operand kinds, and it is what makes §5.1's "the operator's
+arity is untouched: `between` reads two operands whatever each one is, and both are resolved before
+either is compared" something the fixture can fail.
+
+### The value classes
+
+Every column holds all five of §5.1's classes at the same six rows, so a coercion row that moved
+would move in every column at once:
+
+| row | class | `C`, `D`, `E`, `G`, `H`, `I` | `F` |
+|---|---|---|---|
+| 2 | Number | a number below or above the operand | `FALSE` |
+| 3 | Number | the other side of it | `TRUE` |
+| 4 | Text | an inline string | an inline string |
+| 5 | Boolean | `TRUE`/`FALSE` | the number `1` |
+| 6 | Error | one of FS-01's nine literals, a different one per column | `#VALUE!` |
+| 7 | Blank | **no cell at all** — FS-01 §4.1 makes a cell that is not there Blank | — |
+
+Column `F` trades row 3's second Number for a second Boolean and row 5's Boolean for a Number,
+because its operand is the Boolean-valued one and `equal` is class-strict: a Boolean cell on each
+side of the operand's own answer is what makes that rule falsifiable, and the Number at row 5 is
+what shows the class-strictness.
+
+## The helper block — Excel's arithmetic, in the workbook
+
+`C12:I17` holds, **as values desktop Excel computed and saved**, what each rule's computed operand
+resolves to at each of its six cells. The rule is `helper = subject + 10 rows`: the operand value
+for `D5` is in `D15`.
+
+| col | helper formula | value at rows 2…7 |
+|---|---|---|
+| `C` | `$B$1*2` | 12, 12, 12, 12, 12, 12 |
+| `D` | `B1*2`, `B2*2`, `B3*2`, `B4*2`, `B5*2`, `B6*2` | 12, 2, 18, 4, 16, 6 |
+| `E` | `DATE(2026,9,18)` | 46283 ×6 |
+| `F` | `LEN(A2)>3` … `LEN(A7)>3` | `FALSE`, `TRUE`, `FALSE`, `TRUE`, `FALSE`, `TRUE` |
+| `G` | `Sheet2!$A$1` | 30 ×6 |
+| `H` | `$B$1*4` | 24 ×6 |
+| `I` | `INDIRECT("A1")` | 7 ×6 |
+
+**Column `E` states `DATE(2026,9,18)` and not `TODAY()+7`**, deliberately. A helper stating the
+volatile call would have recorded the day its author sat down; this one is the same 46283 whenever
+the file is saved, and it is the value `TODAY()+7` takes **at the reference date this fixture is run
+with**. Run it `--reference-date 2026-09-11` — serial 46276, and 46276 + 7 = 46283. The reference
+date is not in the workbook, because §5.7 and FS-11 §2.7 resolve the clock from the run's options;
+every test that reads this fixture passes it in, and one that forgot to would silently be asserting
+against the deterministic default.
+
+**Why the block is here at all.** It is what makes the three milestones below honest against one
+another, and each of them reads it for a different reason:
+
+- at **RE-1153 phase 3d** the layout front's injected fake looks operand values up in it, and never
+  parses or computes a formula;
+- at **phase 2a-ii** (the native adapter) and **phase 3e** (the profile certification) the engine's
+  own answers are measured against it;
+- at **phase 3f** the rendered result is compared with it.
+
+A number in it that nobody measured would make all three of those agree about the wrong thing.
+
+## Ground truth
+
+FS-04 §5.1 as amended, plus the Excel-saved helper values above. The assertions are
+`tests/Rendlio.Layout.Tests/CellIsComputedFixtureTests.cs`.
+
+### What desktop Excel does with these bytes
+
+Measured on **Excel 16.0 build 20326** by opening the committed workbook read-only and reading
+`Range.DisplayFormat.Interior.Color` — Excel's own resolved formatting — over `C2:I7`. Each rule's
+`dxf` is a distinct fill, so a highlighted cell names the rule that highlighted it:
+
+| rule | operand value(s) | cells Excel highlights |
+|---|---|---|
+| `C` `>$B$1*2` | 12 | `C2`, `C4`, `C5` |
+| `D` `>B1*2` | 12, 2, 18, 4, 16, 6 | `D2`, `D3`, `D4`, `D5` |
+| `E` `<TODAY()+7` | 46283 | `E2`, `E7` |
+| `F` `=LEN(A2)>3` | `FALSE`, `TRUE`, `FALSE`, `TRUE`, `FALSE`, `TRUE` | `F2`, `F3` |
+| `G` `>Sheet2!$A$1` | 30 | `G2`, `G4`, `G5` |
+| `H` `between 10, $B$1*4` | 10 and 24 | `H2` |
+| `I` `>INDIRECT("A1")` | 7 | `I3`, `I4`, `I5` |
+
+All **forty-two** readings agree with §5.1 as written — the Δ shift, the mixed-class ranking
+`Number < Text < Boolean`, the blank coercions (`E7` matches because a blank cell is Number 0
+against a Number operand; `H7` does not, because 0 is outside 10…24), the class-strict `equal` in
+column `F`, and "Error in cell: never matches" on every row 6. That is a corroboration of the
+section, not a resolution of anything open in it: the reading was taken on a dev box at one build,
+so it stands beside Opens 1–8's evidence rather than above it.
+
+**One reading here is load-bearing for column `I` and is easy to misread.** Excel evaluates
+`INDIRECT("A1")` perfectly well and highlights three cells for it. The refusal this fixture expects
+at every milestone below is therefore **not** a statement about Excel: it is FS-11 §3.4's, a
+function outside the `formatting` scope of the supported profile. The helper records the value all
+the same, because a helper that recorded nothing would suggest it was unknowable.
+
+## Provenance
+
+**The shapes were read off desktop Excel before they were written.** Excel 16.0 build 20326 was
+driven through the object model to author each of these operand shapes, and the saved package
+unpacked: Excel writes a computed `cellIs` operand as a plain `<formula>` child holding the text
+**without** a leading `=` — `<formula>$B$1*2</formula>`, `<formula>INDIRECT("A1")</formula>`,
+`<formula>Sheet2!$A$1</formula>` — which is the spelling this workbook uses.
+
+The committed bytes are then written by `tests/Rendlio.Ooxml.Tests/CfFixtures.Formula.cs`
+(`CfFixtures.CellIsComputed`), packed **stored** so they are a function of their content and not of
+the runtime that packed them (`spec/fixtures/README.md` §4). No theme part, and every colour an
+explicit `@rgb`, for the reason `spec/fixtures/README.md` §3 gives.
+
+This is the only CF fixture whose workbook declares **two** sheets. It has to: §5.1's
+sheet-qualified operand names a sheet, and a workbook stating one sheet gives it nothing to name.
+`Sheet2` holds one cell and no rule.
+
+## Excel verdict: opens
+
+Observed, not assumed — see `spec/excel-verdicts.json`. An ordinary workbook: every rule states a
+`@type`, a `@priority` and an `@operator`, every `@dxfId` addresses a record the styles part
+supplies, `sheetData` is in row order, and the six error literals used here are among the ones this
+Excel loads from a cached `t="e"` cell (`spec/fixtures/CF/blanks-errors/README.md` records the two
+it does not).
+
+## Expectation at this milestone
+
+This fixture's expectation **moves twice**, and the two moves belong to two different phases of
+RE-1153. Nothing below is a guess about a third.
+
+### Before phase 3d — what is asserted today
+
+No engine is integrated, so §5.1's grammar is still a refusal and every one of the seven rules is
+refused whole, before any cell is looked at:
+
+- one **W2501** per rule, quoting the refused operand verbatim — and for column `H` that is
+  `$B$1*4`, the **first operand in document order that the grammar refuses**, not the literal `10`
+  that precedes it;
+- one `unsupported` occurrence per rule against **`F-CF-cellis-expr`**, detail
+  `CfCellIs.ExpressionOperandDetail`;
+- no rule matches any cell, claims any facet or truncates anybody's candidate list;
+- `F-CF-cellis` is not counted at all: no rule here is broken on its operand *count*, so §5.1's
+  arity paragraph never fires.
+
+### At phase 3d — the layout front that hands an operand to an engine
+
+**The refusal's reason changes and nothing else does.** That child depends on neither the native
+adapter nor the profile certification, so at its merge point there is no native library and
+`scopes.formatting` of `spec/recalc-profile-v1.yaml` is empty — every one of these operands still
+refuses at preflight. What moves is the code and the wording: **W2502**, once per rule, carrying
+`engine unavailable: {detail}` or, for column `I`, a named profile cause — FS-04 §5.11's own worked
+example of the latter is `operand '=INDIRECT("A1")': function INDIRECT is outside the formatting
+profile`. The code is settled by FS-04's Warning-codes table, under *"Which code a refused computed
+operand draws, and why it is W2502"*, and is not this fixture's to choose.
+
+The resolved-threshold and per-cell claims named in the table above are asserted at that phase in
+`tests/Rendlio.Layout.Tests`, against an **injected fake** that looks values up in this fixture's
+helper block and never parses or computes a formula. Any assertion that needs the native library
+present belongs in the native lane (`native/native.sln`), never in a `rendlio.sln` assembly.
+
+### At phase 3f — the join of the layout front and the certified profile
+
+The refusals are gone for the six rules whose functions the profile certifies, the highlights are
+the ones the table above records for desktop Excel, and `F-CF-cellis-expr` counts `rendered` once
+per rule that ran. Column `I` stays refused, with the profile named in `{reason}` — see the reading
+above.
+
+## Rebuilding
+
+```bash
+RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filter FullyQualifiedName~FixtureRegeneration
+```
+
+Then re-probe the ledger row — changing the bytes fails `fixture-verdicts check` with `XLV032` until
+a human confirms the verdict still holds.

@@ -84,6 +84,12 @@ $Probes = @(
     @{ Open = '7'; Fixture = 'CF/open-7-icon-glyph-metrics'; Kind = 'export'; Cells = @() }
     @{ Open = '8'; Fixture = 'CF/open-8-color-scale-degenerate'; Kind = 'display'; Cells = (Block 'ABCD' 2 6) }
     @{ Open = '11'; Fixture = 'CF/open-11-negative-border-color-absent'; Kind = 'queued'; Cells = @() }
+
+    # Queued like 3 and 11, and for the row's own reason rather than for theirs: Open 13's answer
+    # is a bar's zero anchor read off an exported PDF, which is a rig reading under FS-13 §2.2 and
+    # not something a dev box may settle. Its `verdicts` verb still opens it, which is how the
+    # ledger row and the README's "opens" were observed.
+    @{ Open = '13'; Fixture = 'CF/open-13-x14-cfvo-twin'; Kind = 'queued'; Cells = @() }
 )
 
 # PIDs of every EXCEL.EXE that was already running when New-Excel last ran. Anything outside this

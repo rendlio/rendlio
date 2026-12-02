@@ -352,16 +352,28 @@ public sealed class CfCfvoRefusalTests
         // CF/cellis-operators states a computed operand deliberately, which is what F-CF-cellis-expr
         // is attached to it for. Only this child's subject names a cfvo, so that is what is pinned
         // to zero; W2505 has no second producer and stays a plain count.
+        //
+        // ONE fixture is exempt and it is not an exception to the guard, it is the guard's subject
+        // seen from the other end: CF/cfvo-formula exists to state FS-04 §4's `formula` cfvos and
+        // Open 44's relative reference, so a zero there would mean the workbook had stopped asking
+        // its question. It is counted rather than skipped — four cfvo refusals, exactly the ones
+        // CfvoFormulaFixtureTests attributes block by block; its fifth W2501 is §1's unread-content
+        // path and names a twin rather than a cfvo, so it is outside this count. A fixture that
+        // acquired a fifth cfvo refusal, or a different fixture that acquired its first, still
+        // reddens here.
         foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
         {
             CfRunResult run = CfRun.Of(fixture, sheetName: sheet);
 
-            run.Warnings.Count(warning => string.Equals(
+            int cfvoRefusals = run.Warnings.Count(warning => string.Equals(
                     warning.Code,
                     CfWarnings.OperandNotLiteralOrCellRef,
                     StringComparison.Ordinal)
-                && warning.Message.Contains("cfvo ", StringComparison.Ordinal))
-                .ShouldBe(0, $"{fixture} {sheet}");
+                && warning.Message.Contains("cfvo ", StringComparison.Ordinal));
+
+            cfvoRefusals.ShouldBe(
+                string.Equals(fixture, CfFixtureNames.CfvoFormula, StringComparison.Ordinal) ? 4 : 0,
+                $"{fixture} {sheet}");
             run.Count(CfWarnings.MalformedCfvo).ShouldBe(0, $"{fixture} {sheet}");
         }
     }
