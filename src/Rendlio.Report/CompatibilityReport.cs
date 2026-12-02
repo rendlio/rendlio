@@ -116,12 +116,73 @@ public sealed record FontReport(IReadOnlyList<FontSubstitution> Substitutions, I
     public static FontReport Empty { get; } = new([], []);
 }
 
+/// <summary>
+/// The external engine that evaluated a run's conditional-formatting and defined-name expressions,
+/// and that run's per-rule counts (FS-09 §2, FS-11 §2.7 (h)).
+/// </summary>
+/// <param name="Name">
+/// The engine's name — the wrapped engine, not the shim. <see langword="null"/> in exactly one
+/// case: no engine instance was ever created (FS-11 §2.7 (g) case 1).
+/// </param>
+/// <param name="Version">The engine's semver. <see langword="null"/> with <paramref name="Name"/>.</param>
+/// <param name="Prepared">
+/// Rules the engine was <em>asked</em> to prepare — those for which <c>PrepareExpression</c>
+/// returned, with or without a refusal. Stands apart from the four dispositions below.
+/// </param>
+/// <param name="Evaluated">Rules the engine answered at <b>every</b> cell they cover.</param>
+/// <param name="Partial">Rules the CF evaluation budget cut mid-sheet (FS-04 §8).</param>
+/// <param name="Refused">Rules FS-11 §2.7 refused — its nine preflight rows and its two engine-failure cases.</param>
+/// <param name="Skipped">Rules the same budget cut before any cell of theirs was evaluated.</param>
+/// <remarks>
+/// <para><b>The two identity fields carry their state in their value.</b> FS-09 §2 rule 4 keeps
+/// both <c>required</c> in the schema and types them <c>["string", "null"]</c>, so the key is
+/// always present: <see langword="null"/> marks the absence of an engine <em>handle</em>, not the
+/// presence of a failure. An engine that loaded and then faulted has an identity and reports it —
+/// including the case where the fault leaves no workbook to evaluate against and every rule is
+/// refused, which is why a report may legitimately carry a name and a version beside
+/// <c>evaluated: 0</c>.</para>
+/// <para><b>The four dispositions partition the rules that needed the engine</b>, one bucket each
+/// and none in two, and all four are measured over <em>evaluation coverage</em> rather than over
+/// what was painted. So <c>Evaluated + Partial + Refused + Skipped</c> is the number of rules that
+/// needed the engine, exactly, and <c>Evaluated + Partial ≤ Prepared</c> everywhere.
+/// <c>Refused = Prepared − Evaluated</c> is <em>not</em> a definition and fails in (g) case 1,
+/// where nothing reaches <c>PrepareExpression</c> and nine expression rules report
+/// <c>prepared: 0, evaluated: 0, partial: 0, refused: 9, skipped: 0</c>.</para>
+/// </remarks>
+public sealed record ExpressionEvaluatorReport(
+    string? Name,
+    string? Version,
+    int Prepared,
+    int Evaluated,
+    int Partial,
+    int Refused,
+    int Skipped);
+
 /// <summary>Formula and recalculation facts for the run (FS-09 §2, ENG-50).</summary>
 /// <param name="CellsTotal">Formula cells seen.</param>
 /// <param name="CachedMissing">Formula cells with no cached result.</param>
 /// <param name="RecalcMode">Recalculation mode in force.</param>
 /// <param name="ClosureSize">Closure size when strict-v1 evaluated or refused; otherwise <see langword="null"/>.</param>
-public sealed record FormulaReport(int CellsTotal, int CachedMissing, RecalcMode RecalcMode, int? ClosureSize)
+/// <param name="ExpressionEvaluator">
+/// FS-11 §2.7's formatting evaluation, or <see langword="null"/> when no rule ever needed the
+/// engine — see the remarks.
+/// </param>
+/// <remarks>
+/// <para><b><see cref="ExpressionEvaluator"/> is optional and defaults to absent</b>, which is
+/// FS-09 §2 rule 1: "it is absent when the engine was never asked for anything — a workbook with
+/// no expression formatting emits the <c>formulas</c> object it emits today, unchanged byte for
+/// byte. A consumer must therefore treat absence as 'not applicable', never as 'no engine'."
+/// FS-11 §2.7 (g) case 1 is present-with-nulls, not absent.</para>
+/// <para><b><see cref="RecalcMode"/> stays <see cref="RecalcMode.Off"/> while it is present</b>
+/// (FS-09 §2 rule 2). Nothing was recalculated; a third enum token would tell every existing
+/// consumer that a mode it does not know about ran.</para>
+/// </remarks>
+public sealed record FormulaReport(
+    int CellsTotal,
+    int CachedMissing,
+    RecalcMode RecalcMode,
+    int? ClosureSize,
+    ExpressionEvaluatorReport? ExpressionEvaluator = null)
 {
     /// <summary>No formulas seen and recalculation off — the shape a failed run reports.</summary>
     public static FormulaReport None { get; } = new(0, 0, RecalcMode.Off, null);
@@ -225,4 +286,21 @@ public sealed record CompatibilityReport(
     /// unchanged and a v1.0 consumer reading one of these reports loses nothing it knew about.
     /// </remarks>
     public const string SchemaVersion = "1.1";
+
+    /// <summary>
+    /// The schema version a report <b>carrying <see cref="FormulaReport.ExpressionEvaluator"/></b>
+    /// writes instead of <see cref="SchemaVersion"/> (FS-09 §2 rule 3).
+    /// </summary>
+    /// <remarks>
+    /// <para><c>1.2</c>, and the rule that names it is the reason it is a second constant rather
+    /// than a move of the first: "the emitted <c>schemaVersion</c> moves to <c>1.2</c> in the build
+    /// that first emits the object, <b>and not before</b>", while rule 1 of the same section keeps a
+    /// report with no expression formatting "unchanged byte for byte". §2's own shape block states
+    /// the consequence in the form this constant takes — <c>"schemaVersion": "1.1", // 1.2 in a
+    /// report carrying expressionEvaluator</c> — so the version is per <em>report</em> and not per
+    /// build, and one version string never stands for two shapes.</para>
+    /// <para>Additive and optional, so the <c>$id</c> URL is untouched (a new URL is for a major)
+    /// and a <c>1.1</c> report validates against the <c>1.2</c> schema unchanged.</para>
+    /// </remarks>
+    public const string SchemaVersionWithExpressionEvaluator = "1.2";
 }

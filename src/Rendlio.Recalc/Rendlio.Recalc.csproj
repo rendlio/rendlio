@@ -19,6 +19,27 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- FS-11 §6's normative artefact: the published, versioned promise of what the external
+         engine evaluates, per scope. Embedded rather than read from disk for the reason FS-00 §3 R3
+         gives — no stage between PARSE and EMIT performs I/O, and FS-11 §2.7 (c)'s preflight is
+         neither — which also removes path resolution from the contract entirely: there is no
+         probing order, no deployment in which the promise is missing or has been edited, and no
+         way for the published artefact and the enforced one to become two files.
+
+         Included from spec/ rather than copied into this project because FS-11 §6 names
+         `spec/recalc-profile-v1.yaml` as the artefact published on rendlio.com: a copy under src/
+         would be a second one, and the copy that drifts is always the one nobody is looking at.
+         Same arrangement, and the same reasons, as Rendlio.Layout's spec/icons/cf-icons.json.
+
+         LogicalName is stated rather than left to the SDK's default. For a file outside the project
+         cone that default is derived from the link path, which an unrelated directory move changes
+         silently; RecalcProfile.ResourceName spells this string out and RecalcProfileTests reads
+         both, so a rename is a red build rather than a missing resource at run time. -->
+    <EmbeddedResource Include="..\..\spec\recalc-profile-v1.yaml"
+                      LogicalName="Rendlio.Recalc.recalc-profile-v1.yaml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- FS-11 §5.3: the `rendlio-recalc-shim` native libraries, laid out as
          `runtimes/<rid>/native/<lib>` — the path the FS fixes, and the same one the NuGet
          convention uses. `Rendlio.Recalc` is the only project permitted to P/Invoke the shim

@@ -72,7 +72,16 @@ public static class CompatibilityReportSerializer
     private static void WriteReport(Utf8JsonWriter writer, CompatibilityReport report)
     {
         writer.WriteStartObject();
-        writer.WriteString("schemaVersion", CompatibilityReport.SchemaVersion);
+
+        // FS-09 §2 rule 3 and §2's shape block: the minor is a property of the REPORT, not of the
+        // build — 1.2 for one carrying the optional expressionEvaluator member, 1.1 for one that
+        // does not, so a run with no expression formatting is still byte for byte what it was
+        // (rule 1) and one version string never stands for two shapes.
+        writer.WriteString(
+            "schemaVersion",
+            report.Formulas.ExpressionEvaluator is null
+                ? CompatibilityReport.SchemaVersion
+                : CompatibilityReport.SchemaVersionWithExpressionEvaluator);
 
         writer.WriteStartObject("engine");
         writer.WriteString("name", EngineInfo.Name);
@@ -225,7 +234,39 @@ public static class CompatibilityReportSerializer
             writer.WriteNull("closureSize");
         }
 
+        // FS-09 §2 rule 1: written only when FS-11 §2.7 asked the engine for something. Absence
+        // means "no rule needed the engine" and never "no engine" — (g) case 1 is this object with
+        // both identity fields null, which is why they are written rather than skipped.
+        if (formulas.ExpressionEvaluator is { } evaluator)
+        {
+            writer.WriteStartObject("expressionEvaluator");
+            WriteStringOrNull(writer, "name", evaluator.Name);
+            WriteStringOrNull(writer, "version", evaluator.Version);
+            writer.WriteNumber("prepared", evaluator.Prepared);
+            writer.WriteNumber("evaluated", evaluator.Evaluated);
+            writer.WriteNumber("partial", evaluator.Partial);
+            writer.WriteNumber("refused", evaluator.Refused);
+            writer.WriteNumber("skipped", evaluator.Skipped);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
+    }
+
+    /// <summary>
+    /// A key whose value carries its own state: the string when there is one, <c>null</c> when
+    /// there is not, and never an absent key or a placeholder (FS-09 §2 rule 4).
+    /// </summary>
+    private static void WriteStringOrNull(Utf8JsonWriter writer, string name, string? value)
+    {
+        if (value is null)
+        {
+            writer.WriteNull(name);
+        }
+        else
+        {
+            writer.WriteString(name, value);
+        }
     }
 
     private static void WriteWarnings(Utf8JsonWriter writer, IReadOnlyList<ReportWarning> warnings)

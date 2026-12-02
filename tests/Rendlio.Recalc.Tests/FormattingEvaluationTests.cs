@@ -1,0 +1,425 @@
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Recalc.Tests;
+
+/// <summary>
+/// FS-11 §2.7 (b), (d), (e), (f) and (h): how a prepared rule is evaluated — batched, metered
+/// against FS-04 §8's budget, checkpointed between batches, converted without rounding, and
+/// counted into the report object.
+/// </summary>
+public sealed class FormattingEvaluationTests
+{
+    private const string Expression = "=WEEKDAY(D$1,2)>5";
+
+    /// <summary>
+    /// FS-11 §2.7 (b): "evaluations are batched per rule so the adapter crosses the ABI once per
+    /// batch rather than once per cell", and §5.2 prices that as the whole reason the entry point
+    /// takes a cell list. The last batch is the remainder.
+    /// </summary>
+    [Fact]
+    public void A_rules_cells_are_asked_for_in_batches()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        CellRef[] cells = RecalcFixtures.Column((FormattingEvaluation.BatchSize * 2) + 7);
+        ExpressionEvaluation answered = Evaluate(evaluation, cells);
+
+        answered.Disposition.ShouldBe(ExpressionDisposition.Evaluated);
+        engine.BatchSizes.ShouldBe(
+            [FormattingEvaluation.BatchSize, FormattingEvaluation.BatchSize, 7],
+            "One crossing per batch and one batch per BatchSize cells, with the remainder last.");
+        engine.CellsAsked.Count.ShouldBe(cells.Length);
+        engine.CellsAsked.SequenceEqual(cells).ShouldBeTrue(
+            "Every cell of the rule's range, once each, in the caller's order.");
+    }
+
+    /// <summary>
+    /// FS-11 §4 rule 2: the results are positional — <c>result[i]</c> is the value at
+    /// <c>cells[i]</c> — because the same prepared expression is evaluated at many origins and a
+    /// <c>CellRef</c> key would lose the re-anchoring that distinguishes them.
+    /// </summary>
+    [Fact]
+    public void The_values_come_back_positional_against_the_cells()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        CellRef[] cells = RecalcFixtures.Column(FormattingEvaluation.BatchSize + 3);
+        ExpressionEvaluation answered = Evaluate(evaluation, cells);
+
+        answered.Values.Count.ShouldBe(cells.Length);
+        for (int at = 0; at < cells.Length; at++)
+        {
+            answered.Values[at].ShouldBe(FakeRecalcEngine.Serial(cells[at]).ToCellValue());
+        }
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (f): "every engine evaluation of a (rule, cell) pair spends one unit" of FS-04
+    /// §8's existing per-sheet budget, and no new FS-12 §5 row is registered — "a second meter for
+    /// it would be a second limits mechanism over one quantity".
+    /// </summary>
+    [Fact]
+    public void One_budget_unit_is_spent_per_rule_cell_pair()
+    {
+        List<int> asks = [];
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, RecalcFixtures.Budget(10_000, asks));
+
+        Evaluate(evaluation, RecalcFixtures.Column(1_500)).Disposition
+            .ShouldBe(ExpressionDisposition.Evaluated);
+
+        asks.Count.ShouldBe(1_500, "One ask per pair, and no pair charged twice.");
+        asks.ShouldAllBe(static ask => ask == 1);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (f): "no batch is ever issued larger than the budget's remainder, so the cap is
+    /// never overspent and the rule the breach lands in is the rule whose batch the remainder ran
+    /// out in". What the cut rule keeps is what returned — FS-04 §8's own reading — so the
+    /// disposition is <c>partial</c> and the answered cells are applied.
+    /// </summary>
+    [Fact]
+    public void A_budget_that_runs_out_mid_rule_cuts_it_partial_and_keeps_what_returned()
+    {
+        const int Budget = 1_100;
+
+        List<int> asks = [];
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(
+            governor,
+            engine,
+            RecalcFixtures.Budget(Budget, asks));
+
+        CellRef[] cells = RecalcFixtures.Column(3_000);
+        ExpressionEvaluation answered = Evaluate(evaluation, cells);
+
+        answered.Disposition.ShouldBe(ExpressionDisposition.Partial);
+        answered.Refusal.ShouldBeNull("A cap is not a fault, and FS-04 §8 reports it as W2512.");
+        answered.Values.Count.ShouldBe(Budget);
+        engine.CellsAsked.Count.ShouldBe(
+            Budget,
+            "The cap is never overspent: the engine is asked for exactly the pairs the budget took.");
+        engine.BatchSizes.ShouldBe([FormattingEvaluation.BatchSize, Budget - FormattingEvaluation.BatchSize]);
+        asks.Count.ShouldBe(Budget + 1, "The refusal is the ask past the remainder.");
+
+        evaluation.ExpressionEvaluator!.Partial.ShouldBe(1);
+        evaluation.ExpressionEvaluator.Evaluated.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (f): a rule the breach cuts "before the engine was asked for any cell of theirs"
+    /// is a third disposition — FS-04 reports it under W2512 with status <c>skipped</c>, "a
+    /// different code, a different status and a different word from a refusal", and this section
+    /// counts it without refusing or re-reporting it.
+    /// </summary>
+    [Fact]
+    public void A_rule_the_budget_cuts_before_any_cell_is_skipped_and_never_refused()
+    {
+        List<int> asks = [];
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, RecalcFixtures.Budget(0, asks));
+
+        ExpressionEvaluation answered = Evaluate(evaluation, RecalcFixtures.Column(40));
+
+        answered.Disposition.ShouldBe(ExpressionDisposition.Skipped);
+        answered.Values.ShouldBeEmpty();
+        answered.Refusal.ShouldBeNull();
+        engine.BatchSizes.ShouldBeEmpty("The ABI is not crossed for a rule the cap already cut.");
+
+        evaluation.ExpressionEvaluator!.Skipped.ShouldBe(1);
+        evaluation.ExpressionEvaluator.Refused.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (f): "every adapter call honours the FS-12 §8 watchdog and §9 cancellation
+    /// through <c>CancellationToken</c> checkpoints <b>between batches</b>, which is the
+    /// granularity §4's rule already requires". So a run cancelled during the first batch stops at
+    /// the next boundary rather than after the rule.
+    /// </summary>
+    [Fact]
+    public void Cancellation_is_observed_between_batches()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"))
+        {
+            AfterBatch = batch =>
+            {
+                if (batch == 1)
+                {
+                    cancellation.Cancel();
+                }
+            },
+        };
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        PreparedRuleExpression prepared = Prepare(evaluation);
+        CellRef[] cells = RecalcFixtures.Column(FormattingEvaluation.BatchSize * 4);
+
+        Should.Throw<OperationCanceledException>(
+            () => evaluation.Evaluate(prepared, cells, cancellation.Token));
+
+        engine.BatchSizes.Count.ShouldBe(1, "The checkpoint is taken before the second batch.");
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (g) case 2: "a rule's batches are a unit against a fault — its values are held
+    /// until the rule ends, and a fault ends it by discarding all of them, so a fault on the second
+    /// batch of a three-batch rule refuses the whole rule and paints none of its cells, the first
+    /// batch's answers included". Half a painted range reads as a rendering defect rather than as
+    /// a refusal.
+    /// </summary>
+    [Fact]
+    public void A_fault_mid_rule_discards_every_batch_that_had_already_answered()
+    {
+        int batch = 0;
+        using var engine = new FakeRecalcEngine(
+            _ => FakeRecalcEngine.Accepted("WEEKDAY"),
+            cells => ++batch == 2
+                ? throw new InvalidOperationException("shim returned ERR_INTERNAL")
+                : [.. cells.Select(FakeRecalcEngine.Serial)]);
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        ExpressionEvaluation answered = Evaluate(
+            evaluation,
+            RecalcFixtures.Column(FormattingEvaluation.BatchSize * 3));
+
+        answered.Disposition.ShouldBe(ExpressionDisposition.Refused);
+        answered.Values.ShouldBeEmpty();
+        answered.Refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
+        answered.Refusal.Reason.ShouldBe("engine fault: shim returned ERR_INTERNAL");
+
+        evaluation.ExpressionEvaluator!.Refused.ShouldBe(1);
+        evaluation.ExpressionEvaluator.Partial.ShouldBe(
+            0,
+            "(g) case 2's batch rule is what keeps an engine fault out of (h) rule 3's `partial`, "
+            + "which the budget breach is then the only way to reach.");
+    }
+
+    /// <summary>
+    /// An engine answering a different number of cells than it was asked about has broken §4
+    /// rule 2's positional contract, and a positional list read against the wrong cells would paint
+    /// the wrong ones. That is a fault, not a silent truncation.
+    /// </summary>
+    [Fact]
+    public void An_answer_that_is_not_one_value_per_requested_cell_is_a_fault()
+    {
+        using var engine = new FakeRecalcEngine(
+            _ => FakeRecalcEngine.Accepted("WEEKDAY"),
+            cells => [.. cells.Skip(1).Select(FakeRecalcEngine.Serial)]);
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        ExpressionEvaluation answered = Evaluate(evaluation, RecalcFixtures.Column(10));
+
+        answered.Disposition.ShouldBe(ExpressionDisposition.Refused);
+        answered.Refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
+        answered.Refusal.Reason.ShouldContain("positional");
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (d) and §4 rule 3: <c>ReferenceDate</c> is R, <c>FrozenNow</c> is that date at
+    /// midnight UTC and the adapter constructs the record so the two can never disagree, the date
+    /// system is the workbook's, and §3.5's other two parameters are fixed in both modes.
+    /// <c>MaxEvalCells</c> is FS-04 §8's own cap rather than a new FS-12 §5 row.
+    /// </summary>
+    [Theory]
+    [InlineData(DateSystem.Date1900)]
+    [InlineData(DateSystem.Date1904)]
+    public void The_clock_binding_reaches_the_engine_as_a_date_and_a_date_system(DateSystem dateSystem)
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor(maxCfEvaluations: 4_321);
+        using var evaluation = FormattingEvaluation.Create(
+            () => engine,
+            RecalcFixtures.Workbook(dateSystem),
+            RecalcFixtures.ReferenceDate,
+            dateSystem,
+            FormattingPreflightTests.CertifyingProfile("WEEKDAY"),
+            governor,
+            RecalcFixtures.Unlimited());
+
+        Evaluate(evaluation, RecalcFixtures.Column(3));
+
+        EvalOptions options = engine.OptionsSeen.ShouldHaveSingleItem();
+        options.ReferenceDate.ShouldBe(RecalcFixtures.ReferenceDate);
+        options.DateSystem.ShouldBe(dateSystem);
+        options.FrozenNow.ShouldBe(
+            new DateTimeOffset(RecalcFixtures.ReferenceDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)),
+            "FS-11 §4 rule 3 derives FrozenNow from ReferenceDate — that date at 00:00:00Z.");
+        options.TimeZoneId.ShouldBe(EvalOptions.UtcTimeZoneId);
+        options.RandSeed.ShouldBe(EvalOptions.FrozenRandSeed);
+        options.MaxEvalCells.ShouldBe(4_321, "FS-04 §8's cap: one budget, two callers.");
+        options.MaxEvalMs.ShouldBe((int)ResourceLimits.Defaults.Timeout.TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (e): identical input bytes and identical options produce identical results. The
+    /// two runs share nothing but the inputs — separate engines, separate governors, separate
+    /// evaluations.
+    /// </summary>
+    [Fact]
+    public void Two_runs_over_the_same_inputs_agree()
+    {
+        static (IReadOnlyList<CellValue> Values, ExpressionEvaluatorReport Report) Run()
+        {
+            using ResourceGovernor governor = RecalcFixtures.Governor();
+            using var evaluation = FormattingEvaluation.Create(
+                static () => new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY")),
+                RecalcFixtures.Workbook(),
+                RecalcFixtures.ReferenceDate,
+                DateSystem.Date1900,
+                FormattingPreflightTests.CertifyingProfile("WEEKDAY"),
+                governor,
+                RecalcFixtures.Unlimited());
+
+            PreparedRuleExpression prepared = evaluation.Prepare(
+                0,
+                new CellRef(1, 4),
+                Expression,
+                out _) ?? throw new InvalidOperationException("the preflight refused a certified function");
+
+            ExpressionEvaluation answered = evaluation.Evaluate(
+                prepared,
+                RecalcFixtures.Column(2_500),
+                CancellationToken.None);
+
+            return (answered.Values, evaluation.ExpressionEvaluator!);
+        }
+
+        (IReadOnlyList<CellValue> first, ExpressionEvaluatorReport firstReport) = Run();
+        (IReadOnlyList<CellValue> second, ExpressionEvaluatorReport secondReport) = Run();
+
+        first.ShouldBe(second);
+        firstReport.ShouldBe(secondReport);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (h) rule 3: the four dispositions "are a partition of the rules that needed the
+    /// engine", and <c>evaluated + partial ≤ prepared</c> is what a consumer may rely on
+    /// everywhere. One run carrying all four buckets is what makes that checkable at all.
+    /// </summary>
+    [Fact]
+    public void The_four_dispositions_partition_the_rules_that_needed_the_engine()
+    {
+        const int Budget = 30;
+
+        List<int> asks = [];
+        using var engine = new FakeRecalcEngine(
+            text => text.Contains("INDIRECT", StringComparison.Ordinal)
+                ? FakeRecalcEngine.Accepted("INDIRECT")
+                : FakeRecalcEngine.Accepted("WEEKDAY"));
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, RecalcFixtures.Budget(Budget, asks));
+
+        // Refused: a function the profile cannot promise.
+        evaluation.Prepare(0, new CellRef(1, 4), "=INDIRECT(\"A1\")", out _).ShouldBeNull();
+
+        // Evaluated: inside the budget at every cell it covers.
+        Evaluate(evaluation, RecalcFixtures.Column(20)).Disposition
+            .ShouldBe(ExpressionDisposition.Evaluated);
+
+        // Partial: the budget runs out inside the rule.
+        Evaluate(evaluation, RecalcFixtures.Column(20)).Disposition
+            .ShouldBe(ExpressionDisposition.Partial);
+
+        // Skipped: nothing left at all, and the rule is still handed over so it reaches a bucket.
+        Evaluate(evaluation, RecalcFixtures.Column(20)).Disposition
+            .ShouldBe(ExpressionDisposition.Skipped);
+
+        ExpressionEvaluatorReport report = evaluation.ExpressionEvaluator!;
+        report.ShouldBe(new ExpressionEvaluatorReport("fakecalc", "1.2.3", 4, 1, 1, 1, 1));
+        (report.Evaluated + report.Partial + report.Refused + report.Skipped).ShouldBe(4);
+        (report.Evaluated + report.Partial).ShouldBeLessThanOrEqualTo(report.Prepared);
+    }
+
+    /// <summary>
+    /// A rule covering no rendered cell is evaluated vacuously and spends nothing: FS-04 §5.11
+    /// still reports it at collection, and the engine has nothing to be asked.
+    /// </summary>
+    [Fact]
+    public void A_rule_covering_no_rendered_cell_costs_nothing()
+    {
+        List<int> asks = [];
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, RecalcFixtures.Budget(10, asks));
+
+        ExpressionEvaluation answered = evaluation.Evaluate(
+            Prepare(evaluation),
+            [],
+            CancellationToken.None);
+
+        answered.Disposition.ShouldBe(ExpressionDisposition.Evaluated);
+        answered.Values.ShouldBeEmpty();
+        asks.ShouldBeEmpty();
+        engine.BatchSizes.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A prepared expression carries the engine's own parse (§4's <c>EngineAst</c>), so handing it
+    /// to another evaluation would hand one engine's AST to another.
+    /// </summary>
+    [Fact]
+    public void An_expression_prepared_elsewhere_is_refused()
+    {
+        using var firstEngine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using var secondEngine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation first = Create(governor, firstEngine);
+        using FormattingEvaluation second = Create(governor, secondEngine);
+
+        Should.Throw<ArgumentException>(
+            () => second.Evaluate(Prepare(first), RecalcFixtures.Column(1), CancellationToken.None));
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 leaves <c>--recalculate=off</c> exactly where it was: nothing here recalculates a
+    /// cell, so the mode token stays <c>off</c> and a workbook with no expression formatting
+    /// produces the formula block it produced before (FS-09 §2 rule 1 and rule 2).
+    /// </summary>
+    [Fact]
+    public void Off_mode_is_untouched_by_the_formatting_scope()
+    {
+        var report = new ReportBuilder(RecalcWarnings.Messages);
+        FormulaReport formulas = CachedValues.ReportOffMode(RecalcFixtures.Workbook(), report);
+
+        formulas.RecalcMode.ShouldBe(RecalcMode.Off);
+        formulas.ClosureSize.ShouldBeNull();
+        formulas.ExpressionEvaluator.ShouldBeNull();
+        formulas.ShouldBe(FormulaReport.None);
+    }
+
+    private static FormattingEvaluation Create(
+        ResourceGovernor governor,
+        FakeRecalcEngine engine,
+        Func<int, bool>? spend = null) =>
+        FormattingEvaluation.Create(
+            () => engine,
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            FormattingPreflightTests.CertifyingProfile("WEEKDAY"),
+            governor,
+            spend ?? RecalcFixtures.Unlimited());
+
+    private static PreparedRuleExpression Prepare(FormattingEvaluation evaluation) =>
+        evaluation.Prepare(0, new CellRef(1, 4), Expression, out _)
+        ?? throw new InvalidOperationException("the preflight refused a certified function");
+
+    private static ExpressionEvaluation Evaluate(FormattingEvaluation evaluation, IReadOnlyList<CellRef> cells) =>
+        evaluation.Evaluate(Prepare(evaluation), cells, CancellationToken.None);
+}
