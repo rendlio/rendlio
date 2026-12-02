@@ -356,10 +356,12 @@ public sealed class CfCfvoRefusalTests
         // ONE fixture is exempt and it is not an exception to the guard, it is the guard's subject
         // seen from the other end: CF/cfvo-formula exists to state FS-04 §4's `formula` cfvos and
         // Open 44's relative reference, so a zero there would mean the workbook had stopped asking
-        // its question. It is counted rather than skipped — four cfvo refusals, exactly the ones
-        // CfvoFormulaFixtureTests attributes block by block; its fifth W2501 is §1's unread-content
-        // path and names a twin rather than a cfvo, so it is outside this count. A fixture that
-        // acquired a fifth cfvo refusal, or a different fixture that acquired its first, still
+        // its question. It is counted rather than skipped — six cfvo refusals, exactly the ones
+        // CfvoFormulaFixtureTests attributes block by block. All six are §4's: since RE-1177 put
+        // `xm:f` on §1's read list, that workbook's twinned bar carries nothing unread, so the
+        // merge completes and its two classic `formula` cfvos are refused here like the other
+        // four instead of the whole rule being refused by §1 over its twin. A fixture that
+        // acquired a seventh cfvo refusal, or a different fixture that acquired its first, still
         // reddens here.
         foreach ((string fixture, string? sheet) in CfFixtureNames.AllSheets)
         {
@@ -372,7 +374,7 @@ public sealed class CfCfvoRefusalTests
                 && warning.Message.Contains("cfvo ", StringComparison.Ordinal));
 
             cfvoRefusals.ShouldBe(
-                string.Equals(fixture, CfFixtureNames.CfvoFormula, StringComparison.Ordinal) ? 4 : 0,
+                string.Equals(fixture, CfFixtureNames.CfvoFormula, StringComparison.Ordinal) ? 6 : 0,
                 $"{fixture} {sheet}");
             run.Count(CfWarnings.MalformedCfvo).ShouldBe(0, $"{fixture} {sheet}");
         }

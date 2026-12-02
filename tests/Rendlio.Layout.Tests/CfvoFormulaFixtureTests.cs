@@ -31,11 +31,16 @@ namespace Rendlio.Layout.Tests;
 /// stays its code at every milestone. Today that makes it indistinguishable from the other three,
 /// which is stated here rather than hidden — what makes it its own block is the phase at which the
 /// others stop refusing and it does not.</para>
-/// <para><b>Block C's refusal is not the one it will eventually be, and not for the reason the other
-/// three's is.</b> Its x14 twin carries <c>xm:f</c>, which FS-01's read list reaches but §2's
-/// <c>Cfvo</c> cannot hold, so §1's unread-content path refuses the whole rule in the twin merge —
-/// before §4 ever looks at the classic pair. That is FS-04 Open 13's and Open 14's territory rather
-/// than §4's, and it is asserted as what it is.</para>
+/// <para><b>Block C is §4's too, and since RE-1177 it always was.</b> Its x14 twin carries
+/// <c>xm:f</c>, which that front put on FS-01's read list and on <see cref="Cfvo.Formula"/> — so
+/// the twin holds nothing §1's read list cannot name, the unread-content path does not fire, and
+/// the twin merge runs to completion. §4 then sees the classic pair and refuses it cfvo by cfvo,
+/// exactly as it does for the twinless three. Its two carriers state the <em>same</em> two
+/// formulas, so §1's "a twin that states its own thresholds" bullet does not fire either: nothing
+/// of the file's was replaced, and the <c>approximated</c> occurrence Open 13 owes falls to a twin
+/// whose pair differs from the classic one — <c>CF/open-13-x14-cfvo-twin</c>'s <c>Fx</c> sheet,
+/// which states carriers that disagree on purpose. What is still Open 13's here is the twin's
+/// <c>autoMin</c>/<c>autoMax</c> zero anchor, and that question is not about the formula.</para>
 /// </remarks>
 public sealed class CfvoFormulaFixtureTests
 {
@@ -47,13 +52,33 @@ public sealed class CfvoFormulaFixtureTests
     /// <summary>The row the helper block starts on.</summary>
     private const int HelperRow = 12;
 
+    /// <summary>Block C's range — the twinned bar's, which its two W2501s are located on.</summary>
+    private const string TwinnedBarRange = "C2:C10";
+
+    /// <summary>The twinned bar's two thresholds, as <b>both</b> of its carriers spell them.</summary>
+    private const string BarMinFormula = "$B$1";
+
+    private const string BarMaxFormula = "MAX($A$2:$A$20)/2";
+
     /// <summary>
-    /// W2501's subject on each of the sheet's five refusals, in document order: §1's unread-content
-    /// path for the twinned bar, then §4's own, cfvo by cfvo.
+    /// W2501's subject and the block it is located on, for each of the sheet's six refusals in
+    /// document order — all six §4's own, cfvo by cfvo.
     /// </summary>
-    /// <remarks>A field rather than an array written at the call site because CA1861 is on.</remarks>
-    private static readonly string[] RefusalSubjects =
-        ["x14:cfRule content", "cfvo 2 (formula)", "cfvo 2 (formula)", "cfvo 3 (formula)", "cfvo 1 (formula)"];
+    /// <remarks>
+    /// The range is carried beside the subject because the subject alone does not identify a rule:
+    /// three of the six read <c>cfvo 2 (formula)</c>, and a warning attributed to the wrong rule
+    /// would still match a list that held positions only. A field rather than an array written at
+    /// the call site because CA1861 is on.
+    /// </remarks>
+    private static readonly (string Subject, string Range)[] RefusalsInDocumentOrder =
+    [
+        ("cfvo 1 (formula)", TwinnedBarRange),
+        ("cfvo 2 (formula)", TwinnedBarRange),
+        ("cfvo 2 (formula)", "D2:D10"),
+        ("cfvo 2 (formula)", "E2:E10"),
+        ("cfvo 3 (formula)", "E2:E10"),
+        ("cfvo 1 (formula)", "F2:F10"),
+    ];
 
     /// <summary>The three CF ids this sheet's refusals are counted against.</summary>
     /// <remarks>A field rather than an array written at the call site because CA1861 is on.</remarks>
@@ -83,26 +108,32 @@ public sealed class CfvoFormulaFixtureTests
     public void The_three_twinless_rules_state_a_formula_cfvo_this_build_cannot_resolve()
     {
         // §4 splits a `formula` cfvo by its @val: "text that parses as a bare numeric literal is
-        // that number and nothing is evaluated. Anything else is a formula." §2's Cfvo holds the
-        // parsed number and — on this build — nothing else, so a formula @val arrives as a null Val
-        // on a Formula-typed cfvo, which is exactly the shape §4 refuses today.
+        // that number and nothing is evaluated. Anything else is a formula." Since RE-1177 §2's
+        // Cfvo holds both halves of that split — the parsed number on Val, the text on Formula —
+        // so a formula @val arrives as a null Val beside the characters the file wrote, which is
+        // exactly the shape §4 refuses today and the shape phase 3d will hand to an engine.
         CfRunResult run = RunWithoutTwinMerge();
 
         Cfvo scaleMid = run.Rules[1].ColorScale.ShouldNotBeNull().Cfvos[1];
         scaleMid.Type.ShouldBe(CfvoType.Formula);
         scaleMid.Val.ShouldBeNull();
+        scaleMid.Formula.ShouldBe("$B$1*3");
 
         IReadOnlyList<Cfvo> icons = run.Rules[2].IconSet.ShouldNotBeNull().Cfvos;
         icons.Count.ShouldBe(3);
         icons[0].Type.ShouldBe(CfvoType.Percent);
         icons[0].Val.ShouldBe(0d);
+        icons[0].Formula.ShouldBeNull("§2 populates exactly one of Val and Formula, never both");
         icons[1].Type.ShouldBe(CfvoType.Formula);
+        icons[1].Formula.ShouldBe("$B$1");
         icons[2].Type.ShouldBe(CfvoType.Formula);
+        icons[2].Formula.ShouldBe("$B$1*2");
 
         // Open 44's block: a formula cfvo whose text is a relative reference, beside a plain `max`.
         DataBarSpec open44 = run.Rules[3].DataBar.ShouldNotBeNull();
         open44.Min.Type.ShouldBe(CfvoType.Formula);
         open44.Min.Val.ShouldBeNull();
+        open44.Min.Formula.ShouldBe("A2");
         open44.Max.Type.ShouldBe(CfvoType.Max);
     }
 
@@ -111,44 +142,68 @@ public sealed class CfvoFormulaFixtureTests
     {
         // Desktop Excel writes a formula threshold TWICE — the classic `@val` and the twin's
         // `xm:f`. This is that shape, element for element (the fixture's README quotes what Excel
-        // produced). FS-01's read list reaches the `xm:f` and §2's Cfvo cannot hold it, so the twin
-        // comes back flagged as carrying unread content rather than with the formula on it.
+        // produced). Since RE-1177 FS-01's read list reaches the `xm:f` and §2's Cfvo.Formula holds
+        // it, so BOTH carriers arrive carrying the text and the twin carries nothing unread.
         CfRunResult run = RunWithoutTwinMerge();
 
         DataBarSpec classic = run.Rules[0].DataBar.ShouldNotBeNull();
         new[] { classic.Min, classic.Max }
             .ShouldAllBe(cfvo => cfvo.Type == CfvoType.Formula && cfvo.Val == null);
+        classic.Min.Formula.ShouldBe(BarMinFormula);
+        classic.Max.Formula.ShouldBe(BarMaxFormula);
 
         CfRuleExtension twin = run.Sheet.ConditionalFormattingExtensions.ToList().ShouldHaveSingleItem();
         twin.Id.ShouldBe(run.Rules[0].TwinId);
         twin.Type.ShouldBe(CfRuleType.DataBar);
-        twin.CarriesUnreadContent.ShouldBeTrue("the twin's two x14:cfvo elements each carry an xm:f");
+        twin.UnreadContent.ShouldBe(
+            CfUnreadX14Content.None,
+            "an x14:cfvo's xm:f is on §1's read list since RE-1177, and the twin holds nothing else");
 
-        // The twin's own pair is carried unread — FS-04 Open 13's documented fallback, and the
-        // reason its probe input exists at all.
-        twin.DataBar.ShouldNotBeNull().Cfvos.Count.ShouldBe(2);
+        // The twin's own pair, through the other carrier and stating the same two formulas.
+        IReadOnlyList<Cfvo> twinCfvos = twin.DataBar.ShouldNotBeNull().Cfvos;
+        twinCfvos.Count.ShouldBe(2);
+        twinCfvos.ShouldAllBe(cfvo => cfvo.Type == CfvoType.Formula && cfvo.Val == null);
+        twinCfvos[0].Formula.ShouldBe(BarMinFormula);
+        twinCfvos[1].Formula.ShouldBe(BarMaxFormula);
     }
 
     [Fact]
-    public void The_twinned_bar_is_refused_by_ones_unread_content_path_before_section_4_sees_it()
+    public void The_twinned_bars_merge_completes_and_section_4_refuses_its_classic_pair()
     {
-        // Today's answer for block C, and it is NOT §4's. §1 routes x14 content its read list
-        // cannot hold to W2501 and clears the visual child, so the classic formula pair is never
-        // resolved and the refusal's detail names the twin rather than a cfvo. FS-04 Open 13 is the
-        // row that moves it; Open 14 is the row about the subject it prints.
+        // Today's answer for block C, and since RE-1177 it is §4's like every other block's. The
+        // twin holds nothing §1's read list cannot name, so the unread-content path does not fire
+        // and the merge runs to completion instead of withholding the rule.
         CfRunResult run = Run();
 
-        run.Rules[0].DataBar.ShouldBeNull("§1's unread-content path withholds the visual child");
+        // That the merge ran is observable, and these two attributes are what make it so. The
+        // classic markup states neither length, so it parses to §1's classic defaults — which is
+        // what block F, twinless, still carries — and the twin's minLength="0" maxLength="100"
+        // are what stand after Override.
+        DataBarSpec merged = run.Rules[0].DataBar.ShouldNotBeNull(
+            "§4's refusal marks the compiled rule refused; it does not withhold the visual child");
+        merged.MinLength.ShouldBe(0);
+        merged.MaxLength.ShouldBe(100);
+        run.Rules[3].DataBar.ShouldNotBeNull().MinLength.ShouldBe(10, "block F states no twin");
 
-        ReportWarning warning = Refusals(run)
-            .Where(static candidate => candidate.Message.Contains("x14:cfRule content", StringComparison.Ordinal))
-            .ToList()
-            .ShouldHaveSingleItem();
+        // ... and Min/Max are untouched by it: Open 13's fallback keeps the CLASSIC pair. Here the
+        // twin restated that pair character for character, so §1's "a twin that states its own
+        // thresholds" bullet declines nothing and no `approximated` occurrence is owed — asserted
+        // rather than left as a silence, because that is the half of Open 13 this fixture is a
+        // specimen of.
+        merged.Min.Formula.ShouldBe(BarMinFormula);
+        merged.Max.Formula.ShouldBe(BarMaxFormula);
+        run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Approximated).ShouldBeFalse();
 
-        warning.Code.ShouldBe(CfWarnings.OperandNotLiteralOrCellRef);
-        warning.Message.ShouldBe(
-            "CF rule operand 'x14:cfRule content' is not a literal or a single-cell reference on "
-            + "the rule's own sheet; rule not applied");
+        // Two W2501s, one per refused cfvo, both located on this block's own range.
+        Refusals(run)
+            .Where(static warning =>
+                string.Equals(warning.Location?.Ref, TwinnedBarRange, StringComparison.Ordinal))
+            .Select(static warning => warning.Message)
+            .ShouldBe([Refusal("cfvo 1 (formula)"), Refusal("cfvo 2 (formula)")]);
+
+        run.Feature(Features.F_CF_DataBar, FeatureStatus.Unsupported)
+            .Detail
+            .ShouldBe(CfCfvo.FormulaDetail);
     }
 
     [Fact]
@@ -156,46 +211,52 @@ public sealed class CfvoFormulaFixtureTests
     {
         // §4: W2501's {formula} hole "carries the cfvo's 1-based position among the rule's and its
         // type". The colour scale and the icon set each state `min`/`percent 0` first, so the first
-        // cfvo each of them has refused is its second; Open 44's bar states its formula first; and
-        // the icon set states TWO, at positions 2 and 3.
+        // cfvo each of them has refused is its second; the twinned bar and Open 44's bar each state
+        // their formula first; and the icon set states TWO, at positions 2 and 3.
         //
-        // In document order, so a warning attributed to the wrong rule is visible as an order that
-        // does not match the sheet's.
-        Refusals(Run()).Select(static warning => warning.Message).ShouldBe(
-        [
-            .. RefusalSubjects.Select(static subject =>
-                    $"CF rule operand '{subject}' is not a literal or a single-cell reference on "
-                    + "the rule's own sheet; rule not applied"),
-        ]);
+        // Position and not text, even though RE-1177 put the text within reach: FS-04 §4 states
+        // that convention — "a threshold is identified by where it sits in the rule … and a cfvo
+        // formula is the one construct here that has no operand-shaped spelling".
+        //
+        // In document order and with each warning's own location, so a warning attributed to the
+        // wrong rule is visible twice over.
+        Refusals(Run())
+            .Select(static warning => $"{warning.Location?.Ref} {warning.Message}")
+            .ShouldBe(
+            [
+                .. RefusalsInDocumentOrder.Select(static row => $"{row.Range} {Refusal(row.Subject)}"),
+            ]);
     }
 
     [Fact]
     public void The_warning_is_once_per_refused_cfvo_and_the_occurrence_is_once_per_rule()
     {
-        // A measured asymmetry, recorded rather than tidied. The icon set states two formula cfvos
-        // and draws TWO W2501s, while its `unsupported` occurrence is counted ONCE — so a consumer
-        // reading the warning list and a consumer reading the feature list get different numbers
-        // for the same file.
+        // A measured asymmetry, recorded rather than tidied. Two of the four rules state two
+        // formula cfvos each — the twinned bar and the icon set — and each draws TWO W2501s while
+        // counting its `unsupported` occurrence ONCE, so a consumer reading the warning list and a
+        // consumer reading the feature list get different numbers for the same file: six against
+        // four.
         //
-        // Only one of the two is stated anywhere: §5.1 fixes a cadence for a computed OPERAND
+        // Only one of the two cadences is stated anywhere: §5.1 fixes one for a computed OPERAND
         // ("one refusal with one cause to quote") and §5.11 fixes one for W2502 ("once per rule"),
         // and neither reaches a cfvo's W2501 — FS-04 §4 and the Warning-codes table's W2501 row are
         // both silent on it. This test therefore pins what the build does and names the silence; it
-        // is NOT evidence that the build is right, and whoever states the cadence in §4 should
-        // expect to re-point this method rather than to find it already agreeing with them.
+        // is NOT evidence that the build is right. RE-1292 owns the §4 sentence that settles it,
+        // and whoever writes that sentence should expect to re-point this method rather than to
+        // find it already agreeing with them.
         CfRunResult run = Run();
 
-        Refusals(run).Count.ShouldBe(5);
+        Refusals(run).Count.ShouldBe(6);
 
         run.Feature(Features.F_CF_ColorScale, FeatureStatus.Unsupported).Count.ShouldBe(1);
         run.Feature(Features.F_CF_IconSet, FeatureStatus.Unsupported).Count.ShouldBe(1);
 
-        // Two rules of the sheet are data bars — block C, refused by §1's unread-content path, and
-        // block F, refused by §4 — and FS-09 §6 aggregates one (id, status) into one entry, so this
-        // id counts two and carries whichever detail was recorded first.
+        // Two rules of the sheet are data bars — the twinned block C and Open 44's block F, both
+        // refused by §4 — and FS-09 §6 aggregates one (id, status) into one entry, so this id
+        // counts two and carries whichever detail was recorded first. Both recorded the same one.
         FeatureEntry bars = run.Feature(Features.F_CF_DataBar, FeatureStatus.Unsupported);
         bars.Count.ShouldBe(2);
-        bars.Detail.ShouldBe(CfTwinMerge.UnreadContentDetail);
+        bars.Detail.ShouldBe(CfCfvo.FormulaDetail);
 
         foreach (string id in RefusedFeatureIds)
         {
@@ -215,17 +276,18 @@ public sealed class CfvoFormulaFixtureTests
     }
 
     [Fact]
-    public void No_rule_claims_a_facet_and_only_the_twinned_bar_still_matches()
+    public void No_rule_claims_a_facet_and_none_of_the_four_is_even_a_candidate()
     {
         // The half a warning cannot state, over every cell of every block — so a rule that refused
         // its threshold and painted anyway cannot hide in the middle of a column.
         //
-        // The two refusal paths differ here and the difference is §1's, not §4's. A rule §4 refuses
-        // never becomes a candidate at all. §1's pre-pass cannot stop a rule matching — it runs
-        // before the sort — so block C's bar keeps its place in the list and matches, and what it is
-        // denied is everything a match would produce: its visual child, its @dxfId and its
-        // @stopIfTrue. Claims are empty either way, which is what "not applied" has to mean for a
-        // cell.
+        // Empty on BOTH counts, which is §4's disposition and not §1's, and the difference is worth
+        // keeping in view because this sheet used to show one of each. §4 settles a refusal before
+        // any cell and marks the compiled rule refused, so the rule never becomes a candidate at
+        // all. §1's pre-pass cannot do that — it runs before the sort, so a rule it refuses keeps
+        // its place and still matches, and what it is denied is everything a match would produce.
+        // Since RE-1177 no rule on this sheet takes §1's path, so nothing here matches; that shape
+        // is asserted where it lives, in CfTwinMergeEffectTests.
         CfRunResult run = Run();
 
         for (int column = 3; column <= 6; column++)
@@ -236,8 +298,7 @@ public sealed class CfvoFormulaFixtureTests
                 CfResolvedFacets resolved = run.At(reference);
 
                 resolved.Claims.ShouldBeEmpty(reference);
-                resolved.Matched
-                    .ShouldAllBe(rule => rule.Priority == 1 && rule.DataBar == null, reference);
+                resolved.Matched.ShouldBeEmpty(reference);
             }
         }
     }
@@ -308,8 +369,8 @@ public sealed class CfvoFormulaFixtureTests
 
     /// <summary>
     /// The same fixture with FS-04 §1's pre-pass stood down, so the classic markup can be read as
-    /// the file states it. The twin merge withholds block C's visual child, which is the right
-    /// answer for the evaluator and the wrong one for an assertion about what the workbook says.
+    /// the file states it — separately from the twin, whose pair states the same two formulas and
+    /// whose attributes the merge does apply.
     /// </summary>
     private static CfRunResult RunWithoutTwinMerge() =>
         CfRun.Of(CfFixtureNames.CfvoFormula, twinMerge: new NoTwinMerge());
@@ -319,6 +380,11 @@ public sealed class CfvoFormulaFixtureTests
         .. run.Warnings.Where(static warning =>
             string.Equals(warning.Code, CfWarnings.OperandNotLiteralOrCellRef, StringComparison.Ordinal)),
     ];
+
+    /// <summary>W2501's whole message for one subject — the row's template, filled.</summary>
+    private static string Refusal(string subject) =>
+        $"CF rule operand '{subject}' is not a literal or a single-cell reference on "
+        + "the rule's own sheet; rule not applied";
 
     /// <summary>One cell's cached value, by A1 column letter and row.</summary>
     private static double Helper(CfRunResult run, string column, int row)

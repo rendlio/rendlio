@@ -125,37 +125,55 @@ RE-1153. Nothing below is a guess about a third.
 
 No engine is integrated, so §4's non-literal `formula` cfvo is still refused before the engine is
 asked. All four rules are **not applied**. The exact shape is asserted in
-`CfvoFormulaFixtureTests` and is worth reading carefully, because two of its three parts are not
-what §4 alone would lead a reader to expect.
+`CfvoFormulaFixtureTests` and is worth reading carefully, because two things about it do not follow
+from §4 alone: what the twinned block `C` does, and how the warning count relates to the occurrence
+count.
 
-**Five W2501s, not four**, in document order:
+**Six W2501s, one per refused cfvo**, in document order and each located on its own block's range:
 
-| # | subject | which block, and whose refusal |
-|---|---|---|
-| 1 | `x14:cfRule content` | `C` — **§1's**, not §4's; see below |
-| 2 | `cfvo 2 (formula)` | `D`, whose first value object is a `min` |
-| 3 | `cfvo 2 (formula)` | `E`, whose first is `percent 0` |
-| 4 | `cfvo 3 (formula)` | `E` again — its **second** formula threshold |
-| 5 | `cfvo 1 (formula)` | `F`, whose formula is its first |
+| # | subject | location | which block |
+|---|---|---|---|
+| 1 | `cfvo 1 (formula)` | `C2:C10` | `C`, whose formula pair is its whole pair |
+| 2 | `cfvo 2 (formula)` | `C2:C10` | `C` again — its **second** formula threshold |
+| 3 | `cfvo 2 (formula)` | `D2:D10` | `D`, whose first value object is a `min` |
+| 4 | `cfvo 2 (formula)` | `E2:E10` | `E`, whose first is `percent 0` |
+| 5 | `cfvo 3 (formula)` | `E2:E10` | `E` again — its **second** formula threshold |
+| 6 | `cfvo 1 (formula)` | `F2:F10` | `F`, whose formula is its first |
 
-**Block `C` is refused by §1 and never reaches §4.** Its twin's two `x14:cfvo` elements each carry an
-`xm:f`, which FS-01's read list reaches and §2's `Cfvo` cannot hold, so §1's unread-content path
-refuses the whole rule in the twin merge and withholds the visual child, the `@dxfId` and the
-`@stopIfTrue`. The classic `formula` pair is therefore never resolved and the refusal's subject names
-the twin rather than a cfvo. That is FS-04 Open 13's and Open 14's territory, and it is what the
-rule's occurrence detail says.
+**All six are §4's, block `C`'s included — and that is a change RE-1177 made.** That front put an
+`x14:cfvo`'s `xm:f` on FS-01's read list and on §2's `Cfvo.Formula`, so this workbook's twin now
+carries nothing §1's read list cannot name: `CfRuleExtension.UnreadContent` comes back `None`, §1's
+unread-content path does not fire, and the twin merge runs to completion rather than withholding the
+rule. §4 then sees the classic pair and refuses it cfvo by cfvo, exactly as it does for `D`, `E` and
+`F`.
 
-**The warning cadence and the occurrence cadence disagree, and only one of them is stated.** Block
-`E` draws **two** warnings and counts **one** `unsupported` occurrence. §5.1 fixes a cadence for a
-computed *operand* ("one refusal with one cause to quote, not two") and §5.11 fixes one for W2502
-("once per rule"); neither reaches a cfvo's W2501, and §4 and the Warning-codes table's W2501 row are
-both silent on it. This fixture pins what the build does and names the silence — it is not evidence
-that the build is right, and a separate row asks FS-04 to say.
+**The merge is observable, and block `C`'s bar carries the proof.** The classic `<dataBar>` states
+neither length, so on its own it takes §1's classic defaults — 10 and 90, which is what twinless
+block `F` still carries — and the twin's `minLength="0" maxLength="100"` are what stand after the
+override. `Min`/`Max` are untouched by it: Open 13's fallback keeps the **classic** pair, which here
+is character-for-character what the twin stated anyway.
 
-The occurrences themselves are one per rule, against each rule's own type's feature:
-`F-CF-color-scale` ×1 and `F-CF-icon-set` ×1 with detail `CfCfvo.FormulaDetail`, and `F-CF-data-bar`
-×2 — blocks `C` and `F` are both data bars, and FS-09 §6 aggregates one (id, status) into one entry.
-No bar, no ramp and no glyph is drawn, and no facet is claimed anywhere.
+**No `approximated` occurrence is owed here, and the reason is FS-04 §1's own scope sentence.** The
+interim Open 13 disposition — the bar renders from the classic pair and the rule counts one
+`approximated` occurrence naming the row — is scoped to a twin whose pair the bar does **not** render
+from, compared as a pair and by value. Block `C`'s two carriers state the *same* two formulas, so
+nothing of the file's was replaced and `approximated` ("rendered inexactly") would be the report
+asserting a deviation that did not happen. The workbook that *does* owe it is
+`CF/open-13-x14-cfvo-twin`, whose `Fx` sheet states carriers that disagree on purpose.
+
+**The warning cadence and the occurrence cadence disagree, and only one of them is stated.** Blocks
+`C` and `E` each draw **two** warnings and count **one** `unsupported` occurrence — six warnings
+against four occurrences for the sheet. §5.1 fixes a cadence for a computed *operand* ("one refusal
+with one cause to quote, not two") and §5.11 fixes one for W2502 ("once per rule"); neither reaches a
+cfvo's W2501, and §4 and the Warning-codes table's W2501 row are both silent on it. This fixture pins
+what the build does and names the silence — it is not evidence that the build is right, and
+**RE-1292** owns the §4 sentence that settles it.
+
+The occurrences themselves are one per rule, against each rule's own type's feature, all four
+carrying detail `CfCfvo.FormulaDetail`: `F-CF-color-scale` ×1, `F-CF-icon-set` ×1 and
+`F-CF-data-bar` ×2 — blocks `C` and `F` are both data bars, and FS-09 §6 aggregates one (id, status)
+into one entry. No bar, no ramp and no glyph is drawn, and no facet is claimed anywhere: a rule §4
+refuses is settled before any cell and never becomes a candidate at all.
 
 Block `F` is **not** otherwise a special case today: Open 44's fallback is the same W2501 the twinless
 two take, so today's assertions cannot tell it apart from them. That is stated rather than hidden —
@@ -163,23 +181,19 @@ what makes `F` its own block is the milestone below, where the others stop refus
 
 ### At phase 3d — the layout front that hands a threshold to an engine
 
-**For blocks `D` and `E` the refusal's reason changes and nothing else does.** That child depends on
-neither the native adapter nor the profile certification, so at its merge point there is no native
-library and `scopes.formatting` of `spec/recalc-profile-v1.yaml` is empty — both of these thresholds
-still refuse at preflight. What moves is the code and the wording: **W2502**, carrying
+**For blocks `C`, `D` and `E` the refusal's reason changes and nothing else does.** That child depends
+on neither the native adapter nor the profile certification, so at its merge point there is no native
+library and `scopes.formatting` of `spec/recalc-profile-v1.yaml` is empty — all three of these
+thresholds still refuse at preflight. What moves is the code and the wording: **W2502**, carrying
 `engine unavailable: {detail}` or a named profile cause, with the cfvo identified as §4 states
 (`cfvo 2 (formula): …`).
 
-**Block `C` is not that child's to move.** Its refusal is §1's unread-content path, which fires
-before §4 looks at anything, and what moves it is the **parse front that puts `xm:f` on FS-01's read
-list** and gives `CfRuleExtension` an enum naming the unread element — the change FS-04 **Open 14**
-records as owed and **Open 13**'s amendment already describes the consequence of. Only once that
-lands does block `C` become a `formula`-cfvo case at all, and take the interim disposition Open 13
-states: the bar renders from the **classic** pair and the rule counts one `approximated` occurrence
-naming that row. That is FS-09 §3's second status and not its third, because the bar is still drawn
-— the thresholds the file stated in `xm:f` were replaced by a documented fallback rather than
-dropped. Which of the two fronts lands first is not this file's to predict, and nothing here depends
-on the order.
+Block `C` is in that list rather than in a paragraph of its own, which is where it sat until RE-1177
+landed. While `xm:f` was off FS-01's read list block `C`'s refusal was §1's and fired before §4
+looked at anything, so what moved it was the **parse front**, not this one — the change FS-04
+**Open 14** recorded as owed. That front has landed, `Cfvo.Formula` carries the text from either
+carrier, and block `C` is now a `formula`-cfvo case like the other two: three absolute thresholds,
+one preflight cause, one wording.
 
 **Block `F` keeps W2501 at that phase and at every later one.** Open 44's fallback refuses a
 relative-reference threshold *before the engine is asked*, so no preflight cause exists to name and
@@ -193,13 +207,15 @@ never in a `rendlio.sln` assembly.
 
 ### At phase 3f — the join of the layout front and the certified profile
 
-Blocks `D` and `E` render: the scale's midpoint is 12, and the icon walk's two thresholds are 4 and
-8 — each resolved **once per rule**, at §5.11's origin, to the values the helper block records.
-Block `C` renders too once the parse front above has landed with it, its `barMin`/`barMax` taken
-from the **classic** pair at 4 and 9.5, beside the `approximated` occurrence Open 13 owes.
+Blocks `C`, `D` and `E` render: the twinned bar's `barMin`/`barMax` are 4 and 9.5, the scale's
+midpoint is 12, and the icon walk's two thresholds are 4 and 8 — each resolved **once per rule**, at
+§5.11's origin, to the values the helper block records. Block `C`'s two come from the **classic**
+pair, which is what Open 13's fallback keeps.
 
-**Here the two carriers state the same two formulas, so Open 13's substitution costs nothing
-numerically and the occurrence is the only observable.** That is deliberate — this is the shape
+**Here the two carriers state the same two formulas, so Open 13's fallback costs nothing at all —
+not numerically, and not in the report either.** Both carriers ask for 4 and 9.5, so no threshold the
+file states is replaced, and §1's scope sentence withholds the `approximated` occurrence as well as
+the substitution. That this fixture settles nothing about Open 13 is deliberate — this is the shape
 desktop Excel writes, and a fixture of Excel's own output should not be quietly turned into
 something Excel does not produce to make an assertion easier. The workbook that *separates* the two
 readings is `CF/open-13-x14-cfvo-twin`, whose `Fx` sheet states carriers that disagree on purpose and
