@@ -739,11 +739,14 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-11-27, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 222 workbooks under <c>spec/fixtures/</c>, 214 open as packages and
+    /// Of 225 workbooks under <c>spec/fixtures/</c>, 217 open as packages and
     /// <strong>eighteen</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
     /// first two totals move whenever a fixture is added — they last did on 2026-11-28, when
-    /// RE-1157 landed four generator-authored drawing-flagging packages and RE-1180's
-    /// <c>CF/expression-refused</c> added two more out of one directory — and the third moved for
+    /// RE-1157 landed four generator-authored drawing-flagging packages, RE-1180's
+    /// <c>CF/expression-refused</c> added two more out of one directory and RE-1179 added three
+    /// CF workbooks authored from readings taken in desktop Excel but written by this tree's own
+    /// generators, which is why that last one moved these two totals and not the third — and the
+    /// third moved for
     /// the first and so far only time on 2026-11-28, when the FS-03 §2.1 digit-width sweep promoted
     /// eight more Excel saves into <c>spec/fixtures/LAY/mdw-probes/</c> and FS-04 §5.11's two
     /// Excel-authored CF fixtures landed beside them; it is the one the paragraph below rests on,

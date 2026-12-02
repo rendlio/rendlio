@@ -960,14 +960,14 @@ public sealed class WorkbookProbeReaderTests
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-11-28, and the enumeration is now ten landings deep. Six of them moved
+        // Re-counted 2026-11-28, and the enumeration is now eleven landings deep. Six of them moved
         // the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
         // under LAY/, RE-1147's one under LAY/drawing-extent and RE-1150's two under
         // TXT/synthetic-bold and TXT/synthetic-oblique.
         //
-        // Two of the last four moved the THIRD cardinal, which before them had not moved since the
+        // Two of the last five moved the THIRD cardinal, which before them had not moved since the
         // measurement. RE-1158 — the refresh this assertion was written for — promoted **eight
         // desktop-Excel saves** into spec/fixtures/LAY/mdw-probes/; RE-1153's CF/expression-gantt
         // and CF/defined-name-today are two more, authored by
@@ -975,8 +975,8 @@ public sealed class WorkbookProbeReaderTests
         // Excel's own computed values. Between them the Excel-save count moves by ten and more
         // than doubles.
         //
-        // The other two of the last four left the third alone, both because a generator wrote them
-        // rather than Excel. RE-1180's CF/expression-refused is one fixture directory holding TWO
+        // The other three of the last five left the third alone, every one because a generator
+        // wrote them rather than Excel. RE-1180's CF/expression-refused is one fixture directory holding TWO
         // workbooks — `input.xlsx` and the `excel-refused.xlsx` that carries the four causes
         // desktop Excel will not load — so the first two totals moved by two and the third stood
         // still; that `excel-refused.xlsx` is also the tree's first committed workbook that desktop
@@ -985,9 +985,14 @@ public sealed class WorkbookProbeReaderTests
         // a file Excel wrote. RE-1157's four drawing-flagging packages — IMG/anchored-picture-png-
         // jpeg and the three LAY/*-flagged — moved the first two by four and left the third alone
         // for the same reason: all four are written by tests/Rendlio.Ooxml.Tests generators and
-        // none is a save.
+        // none is a save. RE-1179's three CF workbooks — CF/cellis-computed, CF/cfvo-formula and
+        // the CF/open-13-x14-cfvo-twin probe input — moved the first two by three and left the
+        // third alone for a reason worth stating precisely, because it is the one case here where
+        // the two could be confused: they are authored FROM readings taken in desktop Excel, but
+        // written by this tree's own generators through the deterministic stored packer, so no
+        // Excel build ever wrote these bytes and none of them is a save.
         //
-        // So the first two totals stand thirty-one above the 2026-11-22 measurement and the third
+        // So the first two totals stand thirty-four above the 2026-11-22 measurement and the third
         // stands ten above it.
         //
         // Ten more real Excel saves is ten more chances for OPEN-26's counter-example, and not one
@@ -996,8 +1001,8 @@ public sealed class WorkbookProbeReaderTests
         // per-file assertions below walk. The OPEN-26 argument survives the doubling rather than
         // assuming it. That is why the three cardinals are asserted separately rather than as one
         // tuple: which of them moved says what kind of change happened.
-        census.Workbooks.ShouldBe(222, RefreshTheProse);
-        census.Packages.ShouldBe(214, RefreshTheProse);
+        census.Workbooks.ShouldBe(225, RefreshTheProse);
+        census.Packages.ShouldBe(217, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(18, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice

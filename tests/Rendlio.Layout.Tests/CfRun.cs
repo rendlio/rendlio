@@ -214,9 +214,11 @@ internal static class CfRun
     /// declares. Only the <c>timePeriod</c> fixture cares, and it states its own.
     /// </param>
     /// <param name="sheetName">
-    /// The sheet to evaluate, for a fixture that declares more than one. Omitted keeps the
-    /// one-sheet rule below, which is a guard rather than a default: a fixture that grew a second
-    /// sheet by accident fails here instead of being evaluated on whichever one came first.
+    /// The sheet to evaluate. Omitted takes <see cref="CfFixtureNames.EvaluatedSheetOf"/>'s answer
+    /// for the fixture, which is <see langword="null"/> for every workbook whose callers want its
+    /// only sheet and the rule sheet's name for <c>CF/cellis-computed</c> — so a caller that does
+    /// not care gets the right sheet, a workbook that grew a second one by accident still fails,
+    /// and <c>CF/defined-name-today</c>, whose tests each name the sheet they mean, is unaffected.
     /// </param>
     /// <returns>The outcome.</returns>
     internal static CfRunResult Of(
@@ -230,7 +232,7 @@ internal static class CfRun
             Limits,
             twinMerge,
             referenceDate,
-            sheetName);
+            sheetName ?? CfFixtureNames.EvaluatedSheetOf(fixture));
 
     /// <summary>
     /// Parses a workbook this assembly holds in memory and builds its evaluator — the entry point
@@ -278,11 +280,14 @@ internal static class CfRun
         var strings = new RichTextReader(builder, theme, IndexedPalette.Default);
         IReadOnlyList<RichText> table = SharedStringReader.Read(package, graph, governor, builder, strings);
 
-        // A caller that named no sheet gets the one-sheet rule as a guard: a fixture that grew a
-        // second sheet by accident fails here rather than being evaluated on whichever part came
-        // first. A caller that DID name one is a fixture whose second sheet is the point —
-        // CF/defined-name-today's sheet-scoped `today` cannot exist without a second sheet to scope
-        // it to.
+        // A caller that named no sheet gets CfFixtureNames.EvaluatedSheetOf's answer, which is
+        // null for every fixture read through its only sheet and so keeps the one-sheet rule as a
+        // guard: one that grew a second sheet by accident fails here rather than being evaluated
+        // on whichever part came first. A sheet that IS named — by the caller, or by
+        // EvaluatedSheetOf on its behalf — belongs to a fixture whose second sheet is the point.
+        // CF/defined-name-today's sheet-scoped `today` cannot exist without a second sheet to
+        // scope it to, and CF/cellis-computed's `=Sheet2!$A$1` operand cannot exist without a
+        // second sheet to reference.
         //
         // Named, and never positional. LayoutFixtureRun, Rendlio.Ooxml.Tests' WorksheetRun and
         // Rendlio.Harness.Cli.Tests' LayoutProbeGeometryTests.Read each pair the n-th sheet with the

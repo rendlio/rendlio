@@ -59,8 +59,19 @@ internal static class CfProbeFixtures
     /// <summary>FS-04 Open 11 — a negative bar's border when <c>x14:negativeBorderColor</c> is absent.</summary>
     internal const string NegativeBorderColorAbsent = "CF/open-11-negative-border-color-absent";
 
+    /// <summary>FS-04 Open 13 — whether a twin's <c>x14:cfvo</c> pair replaces the classic pair.</summary>
+    internal const string X14CfvoTwin = "CF/open-13-x14-cfvo-twin";
+
     /// <summary>The sheet name every workbook here declares.</summary>
     internal const string ProbeSheet = "Probe";
+
+    /// <summary>
+    /// The second sheet <see cref="X14CfvoTwin"/> declares, carrying the <c>xm:f</c> arm of FS-04
+    /// Open 13. The only probe input in this set with more than one sheet: the row names two twin
+    /// shapes — <c>autoMin</c>/<c>autoMax</c> and <c>formula</c> — and putting them on one sheet
+    /// would make every bar on it answer two questions at once.
+    /// </summary>
+    internal const string X14CfvoTwinFormulaSheet = "Fx";
 
     /// <summary>
     /// Column width, in Excel character units, of every probed column. Wide enough that a data
@@ -137,17 +148,18 @@ internal static class CfProbeFixtures
         IconGlyphMetrics,
         ColorScaleDegenerate,
         NegativeBorderColorAbsent,
+        X14CfvoTwin,
     ];
 
     /// <summary>
     /// The subset that is <b>queued to the FS-13 oracle rig</b> rather than observed on a dev box.
     /// Open 3's answer has a locale surface (both candidate serializations carry locale-dependent
-    /// separators) and Open 11's own FS row names the rig for its export, so neither may be settled
-    /// ad-hoc — the RE-34 precedent. Their workbooks are authored all the same, because a queue
-    /// entry with no input is a wish.
+    /// separators) and Open 11's and Open 13's own FS rows each name the rig for their export, so
+    /// none of them may be settled ad-hoc — the RE-34 precedent. Their workbooks are authored all
+    /// the same, because a queue entry with no input is a wish.
     /// </summary>
     internal static IReadOnlyList<string> QueuedToRig =>
-        [TextRuleNumericSerialization, NegativeBorderColorAbsent];
+        [TextRuleNumericSerialization, NegativeBorderColorAbsent, X14CfvoTwin];
 
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id of one of <see cref="All"/>.</param>
@@ -164,6 +176,7 @@ internal static class CfProbeFixtures
         IconGlyphMetrics => BuildIconGlyphMetrics(),
         ColorScaleDegenerate => BuildColorScaleDegenerate(),
         NegativeBorderColorAbsent => BuildNegativeBorderColorAbsent(),
+        X14CfvoTwin => BuildX14CfvoTwin(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF probe fixture."),
     };
 
@@ -746,6 +759,107 @@ internal static class CfProbeFixtures
     }
 
     // ---------------------------------------------------------------------------------------
+    // Open 13 — does a twin's x14:cfvo pair replace the classic pair? QUEUED to the FS-13 rig.
+    // ---------------------------------------------------------------------------------------
+
+    /// <summary>The twin ids of the three <c>autoMin</c>/<c>autoMax</c> bars, in column order.</summary>
+    private const string AutoTwinA = "{0D5C8A71-4E62-4F09-B1A7-3C6E2F90D301}";
+
+    private const string AutoTwinB = "{0D5C8A71-4E62-4F09-B1A7-3C6E2F90D302}";
+
+    private const string AutoTwinC = "{0D5C8A71-4E62-4F09-B1A7-3C6E2F90D303}";
+
+    /// <summary>The twin id of the <c>xm:f</c> bar on the second sheet.</summary>
+    private const string FormulaTwin = "{0D5C8A71-4E62-4F09-B1A7-3C6E2F90D304}";
+
+    /// <summary>The cell the <c>xm:f</c> sheet's threshold formulas are stated in terms of.</summary>
+    private const double FormulaTwinSource = 30d;
+
+    /// <summary>
+    /// FS-04 Open 13's probe input: a classic <c>dataBar</c> with <c>cfvo type="min"/"max"</c>
+    /// twinned to an <c>x14:dataBar</c> stating <c>autoMin</c>/<c>autoMax</c>, and a second sheet
+    /// carrying the same row's <c>xm:f</c> shape.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The row's discovery task names data "spanning zero", and its own next sentence says
+    /// the two readings differ only when <c>min(V) &gt; 0</c> or <c>max(V) &lt; 0</c>.</b> Those do
+    /// not agree: over data spanning zero, <c>autoMin = min(0, min(V)) = min(V)</c> and
+    /// <c>autoMax = max(0, max(V)) = max(V)</c>, so the classic pair and the twin's resolve to the
+    /// same two numbers and a bar drawn from either is the same bar. This workbook therefore carries
+    /// <b>both</b>, and the README says which is which rather than leaving a rig operator to notice:
+    /// A is <c>min(V) &gt; 0</c> and C is <c>max(V) &lt; 0</c> — the two arms the row's own condition
+    /// names, where the readings separate — and B is the row's own words kept as the <b>control</b>,
+    /// where they coincide. The control is what the Open 2 and Open 4 probes each needed for the same
+    /// reason: a column whose answer is not in doubt is what separates "the reading is X" from "the
+    /// export did not reproduce the rule at all".</para>
+    /// <para><b>Every bar is <c>axisPosition="automatic"</c>.</b> §5.9's <c>automatic</c> bullet is
+    /// the only one whose geometry is a function of where zero falls between barMin and barMax, so it
+    /// is the branch on which the two candidate resolutions are visible in the content stream at all:
+    /// under <c>none</c> both readings draw <c>[0, p(v)]</c> from the leading edge and differ only in
+    /// length, while under <c>automatic</c> the <c>min(V) &gt; 0</c> arm either anchors at
+    /// <c>p(barMin)</c> or draws an axis line at <c>p(0)</c>. Solid, not gradient, for the reason the
+    /// Open 6 and Open 11 bars are: a solid bar is one rectangle in the page where a gradient is an
+    /// axial shading.</para>
+    /// <para><b>The second sheet's two carriers deliberately disagree.</b> Desktop Excel writes the
+    /// classic pair and the <c>xm:f</c> pair stating the <em>same</em> two thresholds — measured, and
+    /// that shape is <c>CF/cfvo-formula</c>'s block C — which is a file no reading of this row can be
+    /// taken from, because both answers draw the same bar. Here the classic pair is
+    /// <c>min</c>/<c>max</c> (20 and 100 over the column) and the twin's <c>xm:f</c> pair resolves to
+    /// 30 and 60, so the bar's length says which pair was read.</para>
+    /// </remarks>
+    private static byte[] BuildX14CfvoTwin()
+    {
+        double[] positive = [20, 40, 60, 80, 100];
+        double[] spansZero = [-100, -50, 0, 50, 100];
+        double[] negative = [-100, -80, -60, -40, -20];
+
+        ProbeRow[] rows =
+        [
+            .. Enumerable.Range(0, 5).Select(offset => Row(
+                2 + offset,
+                [Number(1, positive[offset]), Number(2, spansZero[offset]), Number(3, negative[offset])])),
+        ];
+
+        ProbeBlock[] blocks =
+        [
+            new("A2:A6", ClassicBar(1, BarFill, AutoTwinA)),
+            new("B2:B6", ClassicBar(2, BarFill, AutoTwinB)),
+            new("C2:C6", ClassicBar(3, BarFill, AutoTwinC)),
+        ];
+
+        string autoExtLst = X14DataBars(
+            (AutoTwinA, "A2:A6", X14Bar("automatic", border: false, negativeBorderStated: null)),
+            (AutoTwinB, "B2:B6", X14Bar("automatic", border: false, negativeBorderStated: null)),
+            (AutoTwinC, "C2:C6", X14Bar("automatic", border: false, negativeBorderStated: null)));
+
+        ProbeRow[] formulaRows =
+        [
+            Row(1, [Number(2, FormulaTwinSource)]),
+            .. Enumerable.Range(0, 5).Select(offset => Row(2 + offset, [Number(1, positive[offset])])),
+        ];
+
+        string formulaExtLst = X14DataBars(
+            (FormulaTwin, "A2:A6", X14FormulaBar("$B$1", "$B$1*2")));
+
+        return TwoSheetPackage(
+            Sheet("A2:C6", 1, 3, rows, blocks, autoExtLst),
+            Sheet("A1:B6", 1, 2, formulaRows, [new("A2:A6", ClassicBar(1, BarFill, FormulaTwin))], formulaExtLst),
+            Styles());
+    }
+
+    /// <summary>
+    /// An x14 <c>dataBar</c> whose two cfvos state their thresholds through <c>xm:f</c> — the shape
+    /// desktop Excel writes for a formula threshold, measured on Excel 16.0 build 20326 and quoted
+    /// in <c>spec/fixtures/CF/open-13-x14-cfvo-twin/README.md</c>.
+    /// </summary>
+    /// <param name="minFormula">The lower threshold's formula, spelt as <c>xm:f</c> carries it.</param>
+    /// <param name="maxFormula">The upper threshold's formula.</param>
+    private static string X14FormulaBar(string minFormula, string maxFormula) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<x14:dataBar minLength="0" maxLength="100" gradient="0" negativeBarColorSameAsPositive="0" axisPosition="automatic"><x14:cfvo type="formula"><xm:f>{minFormula}</xm:f></x14:cfvo><x14:cfvo type="formula"><xm:f>{maxFormula}</xm:f></x14:cfvo><x14:negativeFillColor rgb="{NegativeFill}"/><x14:axisColor rgb="{AxisBlack}"/></x14:dataBar>""");
+
+    // ---------------------------------------------------------------------------------------
     // Rule fragments.
     // ---------------------------------------------------------------------------------------
 
@@ -917,6 +1031,34 @@ internal static class CfProbeFixtures
     private static string Workbook() => string.Create(
         CultureInfo.InvariantCulture,
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{ProbeSheet}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
+
+    /// <summary>
+    /// The same package declaring <b>two</b> sheets. <see cref="X14CfvoTwin"/> is the only probe
+    /// input that needs one, for the reason <see cref="X14CfvoTwinFormulaSheet"/> gives.
+    /// </summary>
+    /// <param name="first">The first worksheet part, on <see cref="ProbeSheet"/>.</param>
+    /// <param name="second">The second worksheet part, on <see cref="X14CfvoTwinFormulaSheet"/>.</param>
+    /// <param name="styles">The styles part.</param>
+    private static byte[] TwoSheetPackage(string first, string second, string styles) =>
+        TestPackage.Of(
+        [
+            ("[Content_Types].xml", TestPackage.ContentTypes(
+                ("/xl/workbook.xml", TestPackage.WorkbookType),
+                ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
+                ("/xl/worksheets/sheet2.xml", TestPackage.WorksheetType),
+                ("/xl/styles.xml", StylesContentType))),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{ProbeSheet}" sheetId="1" r:id="rId1"/><sheet name="{X14CfvoTwinFormulaSheet}" sheetId="2" r:id="rId2"/></sheets></workbook>""")),
+            ("xl/_rels/workbook.xml.rels", TestPackage.Rels(
+                Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
+                Rel.Office("rId2", "worksheet", "worksheets/sheet2.xml"),
+                Rel.Office("rId3", "styles", "styles.xml"))),
+            ("xl/worksheets/sheet1.xml", first),
+            ("xl/worksheets/sheet2.xml", second),
+            ("xl/styles.xml", styles),
+        ]);
 
     /// <summary>
     /// A worksheet part. <c>CT_Worksheet</c>'s sequence is fixed and desktop Excel enforces it, so
