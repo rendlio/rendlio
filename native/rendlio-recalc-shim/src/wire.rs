@@ -44,8 +44,26 @@ pub const KIND_BOOL_FALSE: u8 = 3;
 pub const KIND_EMPTY: u8 = 4;
 pub const KIND_ERROR: u8 = 5;
 
-/// Error-kind codes on the wire. FS-01 §4.3's list, in its order, so a C# `CellErrorKind` maps by
-/// ordinal without a lookup table.
+/// Error-kind codes on the wire. Each one **is** the ordinal of the matching `CellError` member in
+/// `src/Rendlio.Model/CellValue.cs` (FS-01 §4.3's list) — but the set is deliberately a SUBSET of
+/// that list, and the gap is the point of this comment rather than an omission from it.
+///
+/// FS-01 §4.3 names fourteen kinds plus `Unknown`; the engine's `ExcelErrorKind` names thirteen,
+/// and the two lists only partly overlap. The nine below are the intersection: the kinds BOTH
+/// sides can represent, each carrying FS-01's ordinal so the managed side needs no lookup table
+/// **for a code it receives**.
+///
+/// The five FS-01 kinds the engine cannot represent — `GettingData` (7), `Field` (10),
+/// `Connect` (11), `Blocked` (12), `Python` (13) — have no code here and are **rejected by
+/// [`crate::error_kind_from_code`] as `ERR_WIRE`**, never silently folded into a neighbour. That
+/// is the whole reason the gap is safe: a caller that encodes one gets a loud fault at the
+/// boundary instead of a cell value the engine never computed. What the managed side does with
+/// that fault — a per-rule refusal naming the kind — is FS-11 §2.7's business, not this crate's.
+///
+/// Going the other way, the engine has four kinds FS-01 does not name (`Error`, `NImpl`, `Circ`,
+/// `Cancelled`). Those encode as [`ERR_OTHER`], which is deliberately **not** an ordinal of
+/// anything: at 255 it can never be mistaken for a `CellError` member, and the error's own text
+/// travels beside it on the wire so the managed side can decide what to do with it.
 pub const ERR_NULL: f64 = 0.0;
 pub const ERR_DIV0: f64 = 1.0;
 pub const ERR_VALUE: f64 = 2.0;
@@ -53,6 +71,12 @@ pub const ERR_REF: f64 = 3.0;
 pub const ERR_NAME: f64 = 4.0;
 pub const ERR_NUM: f64 = 5.0;
 pub const ERR_NA: f64 = 6.0;
+/// `#SPILL!` — FS-01 §4.3 ordinal 8. Ordinal 7 (`GettingData`) has no engine counterpart, which is
+/// why this jumps.
+pub const ERR_SPILL: f64 = 8.0;
+/// `#CALC!` — FS-01 §4.3 ordinal 9.
+pub const ERR_CALC: f64 = 9.0;
+/// An engine error kind FS-01 §4.3 does not name. Not an ordinal — see the note above.
 pub const ERR_OTHER: f64 = 255.0;
 
 /// The 1900 date system (`workbookPr/@date1904` absent or `0`) on the wire.

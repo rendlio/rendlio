@@ -84,6 +84,43 @@ fn gantt_workbook() -> Vec<u8> {
     numeric_workbook(&cells, wire::DATE_SYSTEM_1900)
 }
 
+/// The Gantt grid plus exactly ONE defined name, so a name the shim cannot model can be shown to
+/// leave every rule that does not read it alone.
+fn gantt_with_name(name: &str, is_formula: bool, text: &str) -> Vec<u8> {
+    let mut v = gantt_workbook();
+    v.truncate(v.len() - 4); // the trailing "no defined names" word
+    v.extend_from_slice(&1u32.to_le_bytes());
+    v.extend_from_slice(&(name.len() as u32).to_le_bytes());
+    v.extend_from_slice(name.as_bytes());
+    v.extend_from_slice(&wire::SCOPE_WORKBOOK.to_le_bytes());
+    v.push(u8::from(is_formula));
+    v.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    v.extend_from_slice(text.as_bytes());
+    v
+}
+
+/// One sheet, one cell at A1 holding an ERROR whose kind code is `code` — the input class that
+/// exercises the wire's error-kind table in both directions.
+fn error_cell_workbook(code: f64) -> Vec<u8> {
+    let mut v = Vec::new();
+    v.extend_from_slice(&wire::MAGIC_WORKBOOK.to_le_bytes());
+    v.push(wire::DATE_SYSTEM_1900);
+    v.extend_from_slice(&1u32.to_le_bytes()); // one sheet
+    v.extend_from_slice(&6u32.to_le_bytes());
+    v.extend_from_slice(b"Sheet1");
+    v.extend_from_slice(&1u32.to_le_bytes()); // one cell
+    v.push(wire::KIND_ERROR);
+    v.extend_from_slice(&code.to_le_bytes());
+    for _ in 0..=1u32 {
+        v.extend_from_slice(&0u32.to_le_bytes()); // string offsets
+    }
+    v.extend_from_slice(&0u32.to_le_bytes()); // empty string pool
+    v.extend_from_slice(&1u32.to_le_bytes()); // row
+    v.extend_from_slice(&1u32.to_le_bytes()); // column
+    v.extend_from_slice(&0u32.to_le_bytes()); // no defined names
+    v
+}
+
 /// The expression field of a formatting request: a text to parse, or a token an analysis returned.
 #[derive(Clone, Copy)]
 enum Expression<'a> {
@@ -764,6 +801,127 @@ fn an_undefined_name_is_flagged_and_refused() {
     let (status, message) = s.evaluate((11, 4), p.id, &[(11, 4)]).expect_err("refused");
     assert_eq!(status, ERR_REFUSED);
     assert!(message.contains("SalesTotal"), "{message}");
+}
+
+/// A defined name this shim cannot turn into a `NamedDefinition` refuses **the rules that read it**
+/// and nothing else — FS-11 §2.7 (c) row 6, whose refusal is of "that rule — never the conversion,
+/// and never another rule".
+///
+/// Every row below made `load_workbook` fail outright before this round, which under §2.7 (g)
+/// case 2 refuses every rule in the workbook: a page that loses all its conditional formatting
+/// because one unrelated name held an array constant. Each row asserts the three things that
+/// together are the fix — the workbook LOADS (`Session::open` asserts the status), an unrelated
+/// rule still evaluates, and a rule reading the name is refused with the identifier in the payload.
+#[test]
+fn a_name_the_shim_cannot_model_refuses_its_readers_and_nothing_else() {
+    for (label, is_formula, text) in [
+        // `Cell3D`/`Range3D`: parsed fine, but not placement-independent, so not modellable.
+        ("a 3-D name", false, "Sheet1:Sheet2!$A$1"),
+        ("a multi-area name", false, "Sheet1!$A$1:$B$2,Sheet1!$D$1"),
+        // The two the preflight began refusing this round, which is what widened the blast radius.
+        ("an array-constant name", true, "={10,20,30}"),
+        ("a structured-reference name", true, "=SUM(Table1[Amount])"),
+        // An excluded family (FS-11 §3.4) reached through a name.
+        ("a RAND()-valued name", true, "=RAND()"),
+    ] {
+        let s = Session::open(&options(), &gantt_with_name("Thresholds", is_formula, text));
+
+        // "Sent but not modellable" is distinguishable from "never sent".
+        let note = last_error(s.engine);
+        assert!(note.contains("Thresholds"), "{label}: last_error said {note:?}");
+        assert!(note.contains("not modelled"), "{label}: last_error said {note:?}");
+
+        // A rule that does NOT read the name is untouched — this is the whole point.
+        let mut out = s.run((11, 4), "=AND($B11<=D$10,D$10<=$C11)", &[(11, 4)]);
+        assert_eq!(kinds_of(&out, 1), vec![wire::KIND_BOOL_TRUE], "{label}");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
+
+        // A rule that DOES read it is refused, by name.
+        let (status, p) = s.analyse((11, 4), "=$D$10>Thresholds");
+        assert_eq!(status, ERR_REFUSED, "{label}");
+        assert_eq!(p.unresolved, vec!["Thresholds"], "{label}");
+    }
+}
+
+/// An error kind the wire has no code for is a FAULT, never a substituted value.
+///
+/// FS-01 §4.3 names fourteen kinds and the engine's `ExcelErrorKind` thirteen; the wire carries the
+/// nine both can represent, at FS-01's own ordinals. The other five used to decode as `#N/A` — so a
+/// cached `#SPILL!` became `#N/A`, and `=ISNA($A1)` over that column painted every spilled cell.
+#[test]
+fn an_unmapped_error_kind_is_a_wire_fault_rather_than_a_substituted_value() {
+    unsafe {
+        let o = options();
+        let mut engine: *mut c_void = core::ptr::null_mut();
+        assert_eq!(rendlio_recalc_v1_create(o.as_ptr(), o.len(), &mut engine), OK);
+
+        // The five FS-01 kinds with no engine counterpart, plus `Unknown` (14) and the
+        // encode-only escape (255): each one a fault naming the code, not a value.
+        for code in [7.0, 10.0, 11.0, 12.0, 13.0, 14.0, 255.0, 4096.0] {
+            let blob = error_cell_workbook(code);
+            let mut wb: *mut c_void = core::ptr::null_mut();
+            let status =
+                rendlio_recalc_v1_load_workbook(engine, blob.as_ptr(), blob.len(), &mut wb);
+            assert_eq!(status, ERR_WIRE, "error kind {code} must not load");
+            assert!(wb.is_null(), "error kind {code}");
+            assert!(
+                last_error(engine).contains("unknown error kind"),
+                "error kind {code}: {}",
+                last_error(engine)
+            );
+        }
+        rendlio_recalc_v1_destroy(engine);
+    }
+
+    // And the two kinds the table gained this round DO round-trip, at FS-01's ordinals, which is
+    // what makes the fault above a narrow gap rather than a wall.
+    for (code, expected) in [(wire::ERR_SPILL, wire::ERR_SPILL), (wire::ERR_CALC, wire::ERR_CALC)] {
+        let s = Session::open(&options(), &error_cell_workbook(code));
+        let mut out = s.run((1, 1), "=$A$1", &[(1, 1)]);
+        assert_eq!(kinds_of(&out, 1), vec![wire::KIND_ERROR], "code {code}");
+        assert_eq!(numbers_of(&out, 1), vec![expected], "code {code}");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
+    }
+}
+
+/// A hostile COUNT field is a wire fault, not an allocation the allocator refuses.
+///
+/// `Vec::with_capacity(u32::MAX as usize)` calls `handle_alloc_error`, which **aborts** — not a
+/// panic, so `guard`'s `catch_unwind` cannot see it, and the process dies with no status, no
+/// `last_error` and none of FS-11 §3.7's exit codes.
+///
+/// This is a different input class from
+/// [`a_malformed_blob_is_a_wire_fault_rather_than_a_crash`], which only ever feeds counts that a
+/// well-formed blob wrote: here the blob is the right SIZE and one field lies about it.
+#[test]
+fn a_hostile_count_field_is_a_wire_fault_rather_than_an_abort() {
+    // The offsets are derived from `numeric_workbook`'s layout for the nine-cell Gantt grid, and
+    // the length assertion is the control: a change to the builder fails here rather than quietly
+    // patching four bytes of something else.
+    let blob = gantt_workbook();
+    assert_eq!(blob.len(), 224, "the Gantt blob's layout moved; re-derive the offsets below");
+
+    unsafe {
+        let o = options();
+        let mut engine: *mut c_void = core::ptr::null_mut();
+        assert_eq!(rendlio_recalc_v1_create(o.as_ptr(), o.len(), &mut engine), OK);
+
+        for (label, at) in [
+            ("sheet count", 5),
+            ("cell count", 19),
+            ("string-pool length", 144),
+            ("name count", 220),
+        ] {
+            let mut hostile = blob.clone();
+            hostile[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+            let mut wb: *mut c_void = core::ptr::null_mut();
+            let status =
+                rendlio_recalc_v1_load_workbook(engine, hostile.as_ptr(), hostile.len(), &mut wb);
+            assert_eq!(status, ERR_WIRE, "{label} = u32::MAX must be a wire fault");
+            assert!(wb.is_null(), "{label}");
+        }
+        rendlio_recalc_v1_destroy(engine);
+    }
 }
 
 /// [`EXCLUDED`] is FS-11 §3.4's table minus the clock row, exactly — no additions, no omissions.
