@@ -91,6 +91,8 @@ rendlio/
 │   ├── Rendlio.Engine/          # the orchestrator: options → pipeline → outputs
 │   └── Rendlio.Cli/             # thin shell over Rendlio.Engine — see FS-10
 ├── tests/                       # one test project per src project + Rendlio.Harness/ + Rendlio.Fuzz/ (FS-12 fuzz targets)
+├── native/                      # Rust sources of the shipped native libraries — NOT in rendlio.sln
+│   └── rendlio-recalc-shim/     # FS-11 §5.1's cdylib over the ADR-019 formula engine; Cargo.lock committed
 ├── spec/
 │   ├── features.yaml            # THE feature registry (single source of truth)
 │   ├── fixtures/<AREA>/...      # unit fixtures (input.xlsx + expected + README)
@@ -105,6 +107,8 @@ rendlio/
 ```
 
 Dependency direction is strictly downward in the pipeline order; `Rendlio.Ir`, `Rendlio.Report`, and `Rendlio.NumberFormats` are leaf libraries with no project references. `Rendlio.Engine` is the only project that references everything.
+
+`native/` is the one tree MSBuild does not own. Its crates are built by `cargo` — in a container on the developer loop (`tools/recalc-shim/build.ps1`), on a per-OS runner matrix in CI (ADR-019 decision 8) — and the resulting libraries reach a build as `runtimes/<rid>/native/` payloads on the one project permitted to P/Invoke them (FS-11 §5.3), never as a project reference. So `dotnet build rendlio.sln` neither needs a Rust toolchain nor fails without one: the payload is absent from a fresh checkout and the managed side degrades (FS-11 §2.7(g)). The tests that do require the library live in their own solution outside `rendlio.sln`, because §11's definition of done makes the solution-wide suite mandatory on every change: an assembly inside it that fails without a Rust build would put a container build in front of every work item in the tree, whatever that item touched.
 
 ## 5. Platform & dependency policy
 

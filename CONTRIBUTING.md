@@ -135,6 +135,41 @@ runs exactly what `dotnet build rendlio.sln` wrote. Never pass `-p:Platform=…`
 the pin, splits the output tree in two, and a later `--no-build` run then reports a verdict —
 green as easily as red — for a stale assembly.
 
+**The native lane is a FOURTH lane, and `dotnet test rendlio.sln` does not run it.** The Rust
+sources of the shipped formula-engine shim live at `native/rendlio-recalc-shim/` (FS-11 §5.1,
+ADR-019) — one top-level directory, outside `rendlio.sln`, built by `cargo` and never by MSBuild.
+Build it on this box with:
+
+```bash
+pwsh -File tools/recalc-shim/build.ps1          # add -Check for cargo fmt + clippy + test
+```
+
+It builds inside a pinned `rust:` container from a copy, so no local Rust toolchain is needed, and
+writes `artifacts/native/<rid>/` (git-ignored), which `src/Rendlio.Recalc/Rendlio.Recalc.csproj`
+globs into `runtimes/<rid>/native/`. **The absent case is the normal one:** a fresh checkout has no
+`artifacts/native/`, `dotnet build` is clean, and the managed side degrades (FS-11 §2.7(g)). No work
+on this tree needs a Rust build unless it is work on the shim.
+
+The tests that P/Invoke the library are `native/tests/Rendlio.Recalc.Native.Tests/` under
+`native/native.sln`, and they are deliberately **outside** `rendlio.sln`, with no row in
+`spec/test-assemblies.json` and no `tools/test-gate` entry. They **fail rather than skip** without
+the native library — correct inside a lane whose own gate builds it first, and the reason the lane
+exists at all: the solution-wide verdict above is mandatory on every change, so an assembly inside
+`rendlio.sln` that failed without a Rust build would put a container build in front of every change
+in the tree, whatever it touched. The one command that runs the lane is its own:
+
+```bash
+pwsh -File tools/recalc-shim/build.ps1 && dotnet test native/native.sln
+```
+
+Who runs it: RE-1153 phases 2a-ii, 3e and 3f. Nothing else — if your change does not touch
+`native/`, `src/Rendlio.Recalc/` or the shim's P/Invoke surface, this lane is not yours and
+`dotnet test rendlio.sln` remains the whole of your suite obligation.
+
+*(`native/native.sln` and the test project are phase 2a-ii's to create. Until they land, the two
+commands above describe the lane rather than a path you can run; `tools/recalc-shim/build.ps1` and
+everything above it are live today.)*
+
 ## Platform-sensitivity gate
 
 Every workflow in `.github/workflows/` runs on `ubuntu-latest`; every gate in this project's local
@@ -150,7 +185,7 @@ any API on the platform-sensitivity checklist anywhere in the tree, runs the Lin
 proposed.** The checklist is `docs/DEVELOPMENT.md` §6.
 
 ```bash
-pwsh -File tools/linux-gate/linux-gate.ps1 apps   # engine | apps | licence | <path to one project>
+pwsh -File tools/linux-gate/linux-gate.ps1 apps   # engine | apps | native | <path to one project>
 ```
 
 It builds and tests that scope on Ubuntu in `mcr.microsoft.com/dotnet/sdk:10.0`, from a copy made

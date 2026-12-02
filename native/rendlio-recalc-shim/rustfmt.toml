@@ -1,0 +1,12 @@
+# The Rust tree's own style gate. `dotnet format` cannot see a `.rs` file and
+# `RepoEncodingHygieneTests` sweeps for a BOM and for Markdown whitespace rather than for layout,
+# so `cargo fmt --check` is what holds this crate to a house style at all — it runs in the
+# `native-shim` CI job and in `tools/recalc-shim/build.ps1`.
+#
+# Two settings, both chosen to match what the rest of this repository already looks like rather
+# than to express a preference: `.editorconfig` and every `.cs` file here run to about a hundred
+# columns, and rustfmt's 100 is the same number. `use_small_heuristics = "Max"` keeps a short
+# struct literal or call on one line instead of exploding `Self { ptr, len, cap }` into five, which
+# is the shape the surrounding C# uses for the same construct.
+max_width = 100
+use_small_heuristics = "Max"

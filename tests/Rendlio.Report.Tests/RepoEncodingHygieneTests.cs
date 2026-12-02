@@ -46,9 +46,18 @@ public sealed class RepoEncodingHygieneTests
     /// Directories under the repo root that hold committed sources. <c>legal</c> holds no source but
     /// is committed text all the same (FS-13 §1.5 step 1, §1.6), and a tree no sweep reaches is a
     /// tree where a BOM can sit indefinitely.
+    /// <para>
+    /// <c>native</c> joined the list with the commit that created it (RE-1182,
+    /// <c>native/rendlio-recalc-shim</c> — FS-11 §5.1's Rust shim, ADR-019 decision 10). A new
+    /// top-level directory is outside every name here by construction, so its committed text would
+    /// have been gated by nothing and the failure mode would have been that nothing fails. The
+    /// ordering is pinned in the other direction too:
+    /// <see cref="The_scan_reaches_the_repo_sources"/> asserts every name here EXISTS, so adding
+    /// one before its directory does reds the whole solution.
+    /// </para>
     /// </summary>
     private static readonly string[] ScannedDirectories =
-        [".github", "docs", "legal", "schemas", "spec", "src", "tests", "tools"];
+        [".github", "docs", "legal", "native", "schemas", "spec", "src", "tests", "tools"];
 
     /// <summary>
     /// Extensions treated as text. An allowlist, not a denylist: the binaries declared in
@@ -59,15 +68,27 @@ public sealed class RepoEncodingHygieneTests
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".bat", ".cmd", ".config", ".cs", ".csproj", ".current", ".editorconfig",
-        ".gitattributes", ".gitignore", ".json", ".md", ".props", ".ps1", ".sh",
-        ".sln", ".targets", ".xml", ".yaml", ".yml",
+        ".gitattributes", ".gitignore", ".json", ".lock", ".md", ".props", ".ps1", ".rs", ".sh",
+        ".sln", ".targets", ".toml", ".xml", ".yaml", ".yml",
     };
 
-    /// <summary>Build output, editor state and the uncommitted trees from <c>.gitignore</c>.</summary>
+    /// <summary>
+    /// Build output, editor state and the uncommitted trees from <c>.gitignore</c>.
+    /// <para>
+    /// <c>target</c> is cargo's build directory, pruned since RE-1182 brought a crate tree into the
+    /// repo. <c>tools/recalc-shim/build.ps1</c> builds inside a container from a copy and writes
+    /// nothing here, so the scripted path never creates one — but a developer running
+    /// <c>cargo build</c> under <c>native/</c> directly does, and <c>.json</c> is a scanned
+    /// extension, so an unpruned <c>target/</c> would put thousands of generated files under a
+    /// sweep whose whole point is committed text. Pruning a NAME narrows the sweep wherever that
+    /// name appears, so it was checked first: no committed path holds a <c>target</c> segment
+    /// (<c>git ls-files | grep -c "/target/"</c> → 0).
+    /// </para>
+    /// </summary>
     private static readonly HashSet<string> PrunedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
         ".scratch", ".git", ".idea", ".vs", ".vscode", "artifacts", "bin", "corpus",
-        "node_modules", "obj", "oracle-output", "publish", "TestResults",
+        "node_modules", "obj", "oracle-output", "publish", "target", "TestResults",
     };
 
     private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
