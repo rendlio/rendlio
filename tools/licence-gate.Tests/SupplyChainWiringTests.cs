@@ -322,8 +322,16 @@ public sealed class SupplyChainWiringTests
     [Fact]
     public void Build_ci_stays_on_one_linux_runner()
     {
-        // The private-repo minutes budget (build.yml header) forbids a second leg; a Windows leg
-        // bills at 2x. Anything needing another OS belongs in a nightly workflow.
+        // The private-repo minutes budget (build.yml header) forbids a leg on another OS: a Windows
+        // leg bills at 2x and a macOS one at 10x, so anything needing another OS belongs in a
+        // nightly or a tag-only workflow.
+        //
+        // The OS is the rule; the COUNT is not, and used to be asserted only because there was one
+        // job. RE-1182 added a second ubuntu leg — `native-shim` builds the Rust crate and
+        // `build-test` consumes its artefact, which cannot be one job because an artefact has to
+        // cross a job boundary to be downloadable — so this reads every declaration and holds each
+        // to ubuntu rather than counting them. A Windows or macOS leg still fails here, which is
+        // what the budget argument above is actually about.
         string[] runners =
         [
             .. Read(BuildWorkflow)
@@ -332,7 +340,9 @@ public sealed class SupplyChainWiringTests
                 .Where(line => line.StartsWith("runs-on:", StringComparison.Ordinal)),
         ];
 
-        runners.ShouldBe(["runs-on: ubuntu-latest"]);
+        // Self-check: a renamed key would make the assertion below vacuously true.
+        runners.ShouldNotBeEmpty();
+        runners.ShouldAllBe(runner => runner == "runs-on: ubuntu-latest");
     }
 
     [Fact]

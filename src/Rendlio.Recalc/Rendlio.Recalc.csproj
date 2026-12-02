@@ -20,11 +20,36 @@
 
   <ItemGroup>
     <!-- FS-11 §5.3: the `rendlio-recalc-shim` native libraries, laid out as
-         `runtimes/<rid>/native/<lib>` — the path the .NET host's own RID-graph probing resolves, so
-         a self-contained publish and a framework-dependent one both find the library without this
-         project knowing which RID it will run on. `Rendlio.Recalc` is the only project permitted to
-         P/Invoke the shim (§5.3), which is why the payload rides here rather than on the CLI.
+         `runtimes/<rid>/native/<lib>` — the path the FS fixes, and the same one the NuGet
+         convention uses. `Rendlio.Recalc` is the only project permitted to P/Invoke the shim
+         (§5.3), which is why the payload rides here rather than on the CLI.
 
+         **WHAT LOADS IT — because the layout alone does not, and that has to be written down here
+         rather than discovered in phase 2a-ii.** The .NET host's RID-graph probing is driven by
+         `runtimeTargets` entries in `<app>.deps.json`, which a NuGet package (or
+         `RuntimeTargetsCopyLocalItems`) produces; a loose file copied by a `None` item with `Link`
+         is invisible to it. MEASURED: with a library staged under `artifacts/native/win-x64/`,
+         a framework-dependent `dotnet publish src/Rendlio.Cli -r win-x64` emits a `deps.json`
+         with a `runtimes/win-x64/native/libHarfBuzzSharp.dll` row — HarfBuzzSharp arrives as a
+         package — and NO row of any kind for the shim. A self-contained publish is no better: it
+         flattens package natives to the app root and leaves this one where it was put, so the
+         default probe misses it there too.
+
+         (Both flags are written in prose rather than spelled here: an XML comment may not contain
+         a double hyphen, so a literal `self-contained` switch in this block is an MSB4025 that
+         stops the project loading at all.)
+
+         So `Rendlio.Recalc` installs a `NativeLibrary.SetDllImportResolver` in phase 2a-ii, which
+         probes `AppContext.BaseDirectory/runtimes/<RuntimeInformation.RuntimeIdentifier>/native/`
+         and falls back to the default resolution. That is the plan this item group is written
+         against; a `[LibraryImport("rendlio_recalc_shim")]` with no resolver would throw
+         `DllNotFoundException` on every shipped build, which FS-11 §2.7 (g) case 1 then turns into
+         a permanent, silent `EngineUnavailable` — the library is never loaded once in production
+         and every conversion reports it as though nobody had built it.
+
+         The other route — a real `runtimeTargets` row, via `RuntimeTargetsCopyLocalItems` or a
+         `PackagePath` — is not taken here because it is a property of PACKAGING, and these
+         libraries arrive as build outputs of a container build rather than as a package.
          The source is `artifacts/native/<rid>/`, which `tools/recalc-shim/build.ps1` writes on this
          machine and which `.github/workflows/build.yml`'s `native-shim` job downloads into on a
          runner. It is GIT-IGNORED — `artifacts/` has been in `.gitignore` since bootstrap and
@@ -43,8 +68,31 @@
          marker is a local diagnostic and has no business in a published `runtimes/` folder, so the
          glob names what ships instead of excluding what does not.
 
-         `%(RecursiveDir)` is the `<rid>/` segment the `**` matched, which is what makes one item
-         group serve all four RIDs without naming any of them. -->
+         **ONE ITEM, TAKING EVERY RID PRESENT — and a `Condition` on `$(RuntimeIdentifier)` here
+         would be INERT rather than wrong-headed, which is why the pruning lives elsewhere.**
+         MEASURED: `dotnet publish src/Rendlio.Cli -r win-x64` leaves `$(RuntimeIdentifier)` EMPTY
+         in this project. The SDK treats a library that declares no `RuntimeIdentifier(s)` as
+         RID-agnostic and builds it once, without the RID, however the consumer was invoked — so
+         `src/Rendlio.Recalc/bin/…` never grows a `win-x64/` directory during that publish, and a
+         two-item group keyed on the RID resolves through its RID-LESS arm every time. A win-x64
+         archive built that way carried `runtimes/linux-x64/native/librendlio_recalc_shim.so`, from
+         a clean output tree. Restoring the RID here means declaring `RuntimeIdentifiers` on this
+         library, which multiplies its restore graph by four for a packaging concern.
+
+         Carrying every RID is right for the RID-LESS consumers anyway: the NuGet tool package is
+         installed on whatever machine runs it, and a framework-dependent build does not know where
+         it will run either. FS-11 §5.3's "shipped in `runtimes/<rid>/native/` for win-x64,
+         linux-x64, linux-arm64 and osx-arm64 inside the `Rendlio` package family" is the package's
+         obligation and is met here.
+
+         The one consumer that wants a single RID is `release.yml`'s per-RID archive — the win-x64
+         cdylib alone measures ~37 MB, so four of them in each of four archives is ~110 MB of
+         libraries no host in that archive can load. That is pruned in the step that publishes the
+         archives, where the RID is a shell variable rather than an MSBuild property nothing set,
+         and the archive check below it then asserts the surviving one by name.
+
+         `%(RecursiveDir)` is the `<rid>/` segment the `**` matched, which is what lets one item
+         serve all four without naming any of them. -->
     <None Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.dll;
                    $(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.so;
                    $(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.dylib"
@@ -68,10 +116,16 @@
          release archive is a copy.
 
          Generated, never written: `tools/recalc-shim/build.ps1 -Notices` harvests the file from the
-         crate sources cargo unpacks, over the roster in `spec/dependency-policy.json` that
-         `tools/licence-gate` already holds against the committed `Cargo.lock`. So the bill and the
-         attestation are one record — DEP003 fails a crate the register does not attest, and the
-         same roster is what the notice is generated from.
+         crate sources cargo unpacks, over the roster in `spec/dependency-policy.json` that the
+         licence policy gate under `tools/` already holds against the committed `Cargo.lock`. So the
+         bill and the attestation are one record — DEP003 fails a crate the register does not
+         attest, and the same roster is what the notice is generated from.
+
+         (That gate is named in prose rather than spelled: `SupplyChainWiringTests`
+         `.No_shipping_project_references_the_gate` reads every `src/**/*.csproj` as TEXT and fails
+         on its hyphenated name, because a reference from `src/` would drag a filesystem-walking
+         tool into the product. A comment is not a reference, but the census cannot tell, and
+         keeping it strict is worth one rephrased sentence here.)
 
          UNCONDITIONAL, unlike the payload above, and deliberately so. The glob matches nothing on a
          fresh checkout, so a conditional notice would make the contents of `licenses/` depend on

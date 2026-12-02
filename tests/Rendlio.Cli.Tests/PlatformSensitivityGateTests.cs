@@ -169,18 +169,48 @@ public sealed class PlatformSensitivityGateTests
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests/Rendlio.Playground.Email.Tests.csproj",
     ];
 
+    /// <summary>
+    /// The jobs allowed to run somewhere other than Linux, and the argument for each — which is
+    /// what keeps this an exception rather than a relaxation.
+    /// </summary>
+    /// <remarks>
+    /// <para><c>release.yml</c>'s <c>native-shim</c> matrix builds the recalc shim's <c>cdylib</c>
+    /// for each shipping RID on that RID's own operating system, because ADR-019 §Cross-RID build
+    /// measured <c>x86_64-pc-windows-msvc</c> and <c>aarch64-apple-darwin</c> failing to LINK from
+    /// Ubuntu for want of a linker, and refused the two alternatives (a GNU-ABI <c>.dll</c>, and
+    /// <c>osxcross</c> redistributing the Apple SDK).</para>
+    /// <para><strong>It does not relax §6</strong>, and the reason is what the leg does rather than
+    /// where it runs: those jobs run <c>cargo</c> over <c>native/</c> and nothing else. No .NET
+    /// builds there, no test in <c>rendlio.sln</c> executes there, and <c>apps/**</c> is untouched
+    /// — so no managed code gets a Windows verdict out of CI, which is the asymmetry §6 exists for.
+    /// They also run only on a version tag, where <c>main</c> has long since moved.</para>
+    /// </remarks>
+    private static readonly (string Workflow, string Job)[] NonLinuxLegs =
+    [
+        ("release.yml", "native-shim"),
+    ];
+
     [Fact]
     public void No_workflow_runs_on_a_windows_or_macos_runner()
     {
         // The premise. If a Windows leg ever appears in CI, the gate's whole rationale changes —
         // the divergence would be caught upstream and the checklist would be describing a hazard
         // that no longer exists. Failing here does not mean the leg is wrong; it means §6 has to
-        // be re-read against the new topology.
+        // be re-read against the new topology, and `NonLinuxLegs` is where the re-reading is
+        // recorded once it has happened.
         //
         // Only the hosted-runner half is assertable. `corpus-nightly` runs on
         // `[self-hosted, corpus]`, and no label in the YAML says what that box runs, so its OS is
         // documented in §6 rather than pinned here — the same line Fs12Open4Tests draws around
         // throughput.
+        //
+        // EVERY `runs-on:` IS RESOLVED TO LITERALS, and one that cannot be resolved fails. Reading
+        // the `runs-on:` line alone was this assertion's shape until RE-1182, and it is blind
+        // exactly where it matters: `runs-on: ${{ matrix.os }}` puts the operating system in
+        // `strategy.matrix`, which a line-at-a-time scan never reads, so a Windows leg added that
+        // way passed this test 10/10 with the leg in place. An expression this method cannot
+        // resolve is therefore a failure rather than a skip — the evasion has to be loud the first
+        // time, not the second.
         string[] workflows =
         [
             .. Directory.EnumerateFiles(
@@ -192,24 +222,48 @@ public sealed class PlatformSensitivityGateTests
 
         List<string> declarations = [];
         List<string> offenders = [];
+        List<string> unresolved = [];
+        List<string> expected = [.. NonLinuxLegs.Select(leg => $"{leg.Workflow}: {leg.Job}")];
+        List<string> exercised = [];
 
         foreach (string workflow in workflows)
         {
-            foreach (string line in File.ReadAllLines(workflow))
+            string file = Path.GetFileName(workflow);
+
+            foreach ((string job, string[] body) in Jobs(File.ReadAllLines(workflow)))
             {
-                string trimmed = line.TrimStart();
-                if (trimmed.StartsWith('#') || !trimmed.StartsWith("runs-on:", StringComparison.Ordinal))
+                foreach (string declared in RunsOnValues(body))
                 {
-                    continue;
-                }
+                    string[] runners = Resolve(declared, body);
+                    string where = $"{file}: {job}: runs-on: {declared}";
 
-                string declaration = $"{Path.GetFileName(workflow)}: {trimmed}";
-                declarations.Add(declaration);
+                    if (runners.Length == 0)
+                    {
+                        unresolved.Add(where);
+                        continue;
+                    }
 
-                if (trimmed.Contains("windows", StringComparison.OrdinalIgnoreCase)
-                    || trimmed.Contains("macos", StringComparison.OrdinalIgnoreCase))
-                {
-                    offenders.Add(declaration);
+                    foreach (string runner in runners)
+                    {
+                        declarations.Add($"{where} -> {runner}");
+
+                        if (!runner.Contains("windows", StringComparison.OrdinalIgnoreCase)
+                            && !runner.Contains("macos", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        string leg = $"{file}: {job}";
+
+                        if (expected.Contains(leg))
+                        {
+                            exercised.Add(leg);
+                        }
+                        else
+                        {
+                            offenders.Add($"{where} -> {runner}");
+                        }
+                    }
                 }
             }
         }
@@ -218,11 +272,27 @@ public sealed class PlatformSensitivityGateTests
         Assert.NotEmpty(declarations);
 
         Assert.True(
+            unresolved.Count == 0,
+            "A `runs-on:` does not resolve to a literal runner label: "
+                + string.Join("; ", unresolved)
+                + ". This assertion resolves `${{ matrix.<key> }}` through the job's own "
+                + "`strategy.matrix` and takes anything else as unreadable, because an unreadable "
+                + "declaration is how a Windows leg last entered CI unnoticed. Teach it the new "
+                + "form rather than dropping the job.");
+
+        Assert.True(
             offenders.Count == 0,
             "A workflow now runs on a Windows or macOS runner: "
                 + string.Join("; ", offenders)
-                + $". {DevelopmentDoc} §6 and {GateScript} are both premised on CI being Linux-only, so "
-                + "that premise needs re-reading rather than this assertion needs relaxing.");
+                + $". {DevelopmentDoc} §6 and {GateScript} are both premised on CI being Linux-only for "
+                + "everything that builds or tests managed code, so that premise needs re-reading "
+                + "— and if the leg is right, recording in `NonLinuxLegs` with the argument for it "
+                + "— rather than this assertion needing relaxing.");
+
+        // The allow-list is held to being live, the same way every other census here is: a row
+        // that stops matching any job is a row describing a topology this repository no longer has,
+        // and it would go on excusing a job that came back under the same name.
+        Assert.Equal(expected.Order(StringComparer.Ordinal), exercised.Distinct().Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -1187,6 +1257,178 @@ public sealed class PlatformSensitivityGateTests
     /// <summary><paramref name="value"/> as a single-quoted PowerShell string literal.</summary>
     private static string Literal(string value) =>
         "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+    /// <summary>
+    /// Every job in a workflow, as (id, body). A job id is a two-space-indented key under the
+    /// top-level <c>jobs:</c>; the body runs to the next one.
+    /// </summary>
+    /// <remarks>
+    /// Line-based, like everything else in this class, and enough for the shapes this repository
+    /// writes: `jobs:` is at column 0 and every job body is indented past its own id. The point of
+    /// splitting at all is that `runs-on:` has to be read against ITS OWN job's `strategy.matrix`
+    /// and no other's — a workflow with two matrix jobs would otherwise resolve one through the
+    /// other's values.
+    /// </remarks>
+    private static IEnumerable<(string Id, string[] Body)> Jobs(string[] lines)
+    {
+        int start = Array.FindIndex(lines, line => line.TrimEnd() == "jobs:");
+
+        if (start < 0)
+        {
+            yield break;
+        }
+
+        string? id = null;
+        List<string> body = [];
+
+        for (int index = start + 1; index < lines.Length; index++)
+        {
+            string line = lines[index];
+            Match header = Regex.Match(line, @"^  ([A-Za-z0-9_-]+):\s*$");
+
+            if (header.Success)
+            {
+                if (id is not null)
+                {
+                    yield return (id, [.. body]);
+                }
+
+                id = header.Groups[1].Value;
+                body = [];
+                continue;
+            }
+
+            body.Add(line);
+        }
+
+        if (id is not null)
+        {
+            yield return (id, [.. body]);
+        }
+    }
+
+    /// <summary>Every <c>runs-on:</c> value declared in one job body, as written.</summary>
+    private static IEnumerable<string> RunsOnValues(string[] body)
+    {
+        foreach (string line in body)
+        {
+            string trimmed = line.TrimStart();
+
+            if (trimmed.StartsWith('#') || !trimmed.StartsWith("runs-on:", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            yield return trimmed["runs-on:".Length..].Trim();
+        }
+    }
+
+    /// <summary>
+    /// The runner labels a <c>runs-on:</c> value names: itself when it is a literal, and every
+    /// value the job's <c>strategy.matrix</c> gives the key when it is <c>${{ matrix.key }}</c>.
+    /// </summary>
+    /// <returns>The labels, or an empty array when the value cannot be resolved at all.</returns>
+    private static string[] Resolve(string declared, string[] body)
+    {
+        Match expression = Regex.Match(declared, @"^\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}$");
+
+        if (!expression.Success)
+        {
+            // A literal, either bare (`ubuntu-latest`) or a label list (`[self-hosted, corpus]`).
+            // Anything else carrying `${{` is an expression this method does not read, and the
+            // caller fails on the empty array rather than passing it.
+            return declared.Contains("${{", StringComparison.Ordinal)
+                ? []
+                : [.. Labels(declared)];
+        }
+
+        return [.. MatrixValues(body, expression.Groups[1].Value)];
+    }
+
+    /// <summary>A YAML scalar or inline sequence, as the labels it names.</summary>
+    private static IEnumerable<string> Labels(string value)
+    {
+        string trimmed = value.Trim();
+
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
+        {
+            trimmed = trimmed[1..^1];
+        }
+
+        return trimmed
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(label => label.Trim('\'', '"'))
+            .Where(label => label.Length > 0);
+    }
+
+    /// <summary>
+    /// Every value a job's <c>strategy.matrix</c> gives one key — under <c>include:</c> entries,
+    /// as an inline list, or as a block sequence.
+    /// </summary>
+    private static IEnumerable<string> MatrixValues(string[] body, string key)
+    {
+        int start = Array.FindIndex(body, line => line.TrimEnd().EndsWith("matrix:", StringComparison.Ordinal));
+
+        if (start < 0)
+        {
+            yield break;
+        }
+
+        int indent = body[start].Length - body[start].TrimStart().Length;
+
+        for (int index = start + 1; index < body.Length; index++)
+        {
+            string line = body[index];
+
+            if (line.Trim().Length == 0)
+            {
+                continue;
+            }
+
+            int here = line.Length - line.TrimStart().Length;
+
+            if (here <= indent)
+            {
+                // Out of the matrix block.
+                yield break;
+            }
+
+            string trimmed = line.TrimStart().TrimStart('-', ' ');
+
+            if (trimmed.StartsWith('#') || !trimmed.StartsWith(key + ":", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string value = trimmed[(key.Length + 1)..].Trim();
+
+            if (value.Length > 0)
+            {
+                foreach (string label in Labels(value))
+                {
+                    yield return label;
+                }
+
+                continue;
+            }
+
+            // A block sequence under the key: `os:` on its own line, then `- ubuntu-latest`.
+            for (int item = index + 1; item < body.Length; item++)
+            {
+                string entry = body[item].TrimStart();
+
+                if (!entry.StartsWith("- ", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                foreach (string label in Labels(entry[2..]))
+                {
+                    yield return label;
+                }
+            }
+        }
+    }
 
     /// <summary>
     /// The index of the first line of <paramref name="lines"/> containing

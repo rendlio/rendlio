@@ -150,6 +150,24 @@ COPY src/ ./src/
 COPY spec/icons/ ./spec/icons/
 COPY spec/regional-profiles/ ./spec/regional-profiles/
 COPY schemas/regional-profile.v1.schema.json ./schemas/regional-profile.v1.schema.json
+# AND A FOURTH, which is not an `EmbeddedResource` and fails LOUDER than the three above (RE-1182).
+# src/Rendlio.Recalc ships `native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt` into the publish
+# output's `licenses/` — the notice-retention bill for the 133 crates compiled into the recalc shim
+# (ADR-019 §What ships where) — as a `None` item with `CopyToOutputDirectory`, and that item is
+# deliberately UNCONDITIONAL. A plain (non-wildcard) copy item whose source is absent is not a
+# silent no-op like the preset glob above: MSBuild stops the publish with
+# `error MSB3030: Could not copy the file "…/native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt"
+# because it was not found`. Measured by deleting the file and building src/Rendlio.Recalc.
+#
+# The file alone, not the crate directory: the Rust sources, Cargo.lock and the 37 MB of built
+# libraries are no business of this image. And the LIBRARY itself is not here at all — the shim's
+# artefacts live under `artifacts/`, which the ignore file excludes from every image built from
+# this repository, so this image carries the bill and not the goods. That is FS-11 §2.7 (g) case 1
+# for the container distribution — a build with no loadable shim reports `EngineUnavailable` per
+# rule and converts anyway — and over-stating the notice is the direction ADR-019 takes everywhere
+# else. Putting the libraries in the image is a change to the ignore file and to what the
+# playground worker runs, and it is not this Dockerfile's to make on the way past.
+COPY native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt ./native/rendlio-recalc-shim/
 RUN dotnet publish src/Rendlio.Cli/Rendlio.Cli.csproj -c Release -o /out/real-cli \
     -p:ContinuousIntegrationBuild=true \
     -p:RestoreLockedMode=true \

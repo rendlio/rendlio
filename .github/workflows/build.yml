@@ -18,17 +18,18 @@
 #   9. PDF/A-2b conformance (FS-07 §7): veraPDF over every PdfA2b fixture the suite emitted, at
 #      ZERO failed rules, with its report and failed-rule count uploaded as the `verapdf` artifact.
 #      veraPDF is GPL and Java and never becomes a dependency — `tools/verapdf-gate/README.md`.
-#  11. The native recalc shim (FS-11 §5, ADR-019): the Rust crate under native/ is formatted,
-#      lint-clean, its own tests pass, and it links — built from the COMMITTED Cargo.lock with
-#      --locked, in a job of its own whose artefact the build job then consumes. Only the two
-#      Linux RIDs are built here; win-x64 (MSVC) and osx-arm64 cannot be linked from Ubuntu at
-#      all (ADR-019 §Cross-RID build measured both failing for want of a linker), so the four
-#      shipping RIDs are release.yml's per-OS matrix and never this workflow's.
 #  10. Merge freeze (FS-13 §4.2 rule 3): spec/merge-freeze.json says whether the last nightly corpus
 #      run left a band regression on main. This workflow is what ENFORCES it — a frozen marker fails
 #      the build, which blocks every pull request whose checks are required and reddens the next
 #      build of main. It cannot block a local fast-forward push, and neither the FS nor the harness
 #      README claims it can.
+#  11. The native recalc shim (FS-11 §5, ADR-019): the Rust crate under native/ is formatted,
+#      lint-clean, its own tests pass, the four engine features ADR-019 decision 2 disables are
+#      still off, and it links — built from the COMMITTED Cargo.lock with
+#      --locked, in a job of its own whose artefact the build job then consumes. Only the two
+#      Linux RIDs are built here; win-x64 (MSVC) and osx-arm64 cannot be linked from Ubuntu at
+#      all (ADR-019 §Cross-RID build measured both failing for want of a linker), so the four
+#      shipping RIDs are release.yml's per-OS matrix and never this workflow's.
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
 # needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
@@ -159,6 +160,36 @@ jobs:
       - name: cargo test
         working-directory: native/rendlio-recalc-shim
         run: cargo test --locked
+
+      # The feature posture ADR-019 decision 2 fixes, asserted rather than trusted — the same check
+      # `tools/recalc-shim/build.ps1` runs in its container, so the local loop and CI hold the crate
+      # to one claim.
+      #
+      # Three of the four features drag a crate in and would fail `licence-gate` by name (DEP004).
+      # `system-clock` is the one whose whole point is that it adds NO crate: re-enable it and
+      # Cargo.lock is byte-identical, the licence gate is green, and FS-11 §5.4's "the injected
+      # clock is the only clock" and ADR-019 decision 3 both quietly stop being true. This step is
+      # the only gate under that claim.
+      - name: The four disabled features are still disabled
+        working-directory: native/rendlio-recalc-shim
+        run: |
+          cargo tree -e features --locked > features.txt
+          # The control first, because a grep that finds nothing passes: this reads cargo's own
+          # spelling of a feature node, so a change to that spelling fails here instead of turning
+          # the loop below into a no-op.
+          if ! grep -q ' feature "' features.txt; then
+            echo "::error::cargo tree no longer spells feature nodes as '<pkg> feature \"<name>\"'; this check reads that spelling and would pass on anything"
+            exit 1
+          fi
+          status=0
+          for f in json csv system-clock xlsx-recalc; do
+            if grep -q "formualizer-workbook feature \"$f\"" features.txt; then
+              echo "::error::the '$f' feature of formualizer-workbook is ENABLED; ADR-019 decision 2 requires all four off"
+              status=1
+            fi
+          done
+          rm -f features.txt
+          exit "$status"
 
       # Laid out as `artifacts/native/<rid>/` — the exact shape build.ps1 writes on a developer
       # box and the exact shape src/Rendlio.Recalc/Rendlio.Recalc.csproj globs into

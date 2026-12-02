@@ -107,11 +107,141 @@ fn shift_reference(r: &ReferenceType, dr: i64, dc: i64) -> ReferenceType {
         // The remaining five at 3.1.2 — `Cell3D`, `Range3D`, `External`, `Table`, `NamedRange`.
         // `Cell` and `Range` are what FS-04 §5.1's shifting is defined over; the others are left
         // exactly as parsed rather than relocated on a guess. `External` and `Table` do not reach
-        // an evaluation: `prepare_expression` reports them as `FLAG_EXTERNAL_REFERENCE` and
+        // an evaluation: the analysis form reports them as `FLAG_EXTERNAL_REFERENCE` and
         // `FLAG_STRUCTURED_REFERENCE`, which is FS-11 §3.3 step 2's W6101 and §3.2 step 2's flag,
         // and the caller refuses the conversion before asking for a value. A `NamedRange` is
         // placement-invariant by definition, and `Cell3D`/`Range3D` carry their own sheet.
         other => other.clone(),
+    }
+}
+
+/// FS-11 §4's `RelativeExtent`: "the smallest and largest offsets the expression's RELATIVE
+/// references take from the prepared origin; absolute parts are excluded because they do not
+/// shift. All zero when it has none."
+///
+/// It is computed here rather than in [`crate::preflight`] because it is defined over exactly what
+/// [`reanchor`] moves: a part this module leaves alone is a part no Δ can push off the sheet, so
+/// the two walks answer about the same set of nodes or the number is not the one FS-11 §2.7 (b)
+/// asks for. `Cell3D`/`Range3D` therefore contribute nothing — [`shift_reference`] leaves them as
+/// parsed — and neither do `External`, `Table` or `NamedRange`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Extent {
+    pub min_row: i32,
+    pub max_row: i32,
+    pub min_col: i32,
+    pub max_col: i32,
+}
+
+/// The measurement in progress. An axis with no relative part yet is `None` rather than `(0, 0)`,
+/// and that distinction is the whole of the difference between "reaches nothing" and "reaches its
+/// own row": folding a zero into an axis that HAS parts would report `=SUM(A:C)`, two columns left
+/// of its origin, as reaching columns −3 to **0** instead of −3 to −1 — an extent wider than the
+/// expression, handed to the one check (FS-11 §2.7 (c) row 9) that decides from it whether a rule
+/// can be pushed off the sheet. [`Extent`]'s four zeros are the answer for an axis that stayed
+/// `None`, which is the FS's "all zero when it has none".
+#[derive(Default)]
+struct Measured {
+    rows: Option<(i32, i32)>,
+    cols: Option<(i32, i32)>,
+}
+
+impl Measured {
+    fn row(&mut self, offset: i32) {
+        self.rows = Some(match self.rows {
+            None => (offset, offset),
+            Some((lo, hi)) => (lo.min(offset), hi.max(offset)),
+        });
+    }
+
+    fn col(&mut self, offset: i32) {
+        self.cols = Some(match self.cols {
+            None => (offset, offset),
+            Some((lo, hi)) => (lo.min(offset), hi.max(offset)),
+        });
+    }
+}
+
+/// Measure [`Extent`] over an expression parsed at (`origin_row`, `origin_col`), both 1-based as
+/// the parser's own fields are.
+///
+/// **Only ever called for an expression the preflight did not refuse**, which is what bounds this
+/// recursion: [`crate::preflight::Inspection::refusal`] refuses anything deeper than
+/// [`crate::MAX_NESTING_DEPTH`], so the tree here is at most 64 levels. That is the same guarantee
+/// [`reanchor`] runs under and for the same reason — see [`crate::preflight`]'s `MAX_WALK_DEPTH`
+/// for what an unbounded walk over a legal `.xlsx` costs.
+pub fn relative_extent(node: &ASTNode, origin_row: u32, origin_col: u32) -> Extent {
+    let mut m = Measured::default();
+    measure(node, origin_row, origin_col, &mut m);
+    Extent {
+        min_row: m.rows.map_or(0, |(lo, _)| lo),
+        max_row: m.rows.map_or(0, |(_, hi)| hi),
+        min_col: m.cols.map_or(0, |(lo, _)| lo),
+        max_col: m.cols.map_or(0, |(_, hi)| hi),
+    }
+}
+
+fn measure(node: &ASTNode, origin_row: u32, origin_col: u32, e: &mut Measured) {
+    let row_offset = |row: u32| i64::from(row) - i64::from(origin_row);
+    let col_offset = |col: u32| i64::from(col) - i64::from(origin_col);
+    match &node.node_type {
+        ASTNodeType::Reference { reference, .. } => match reference {
+            ReferenceType::Cell { row, col, row_abs, col_abs, .. } => {
+                if !*row_abs {
+                    e.row(row_offset(*row) as i32);
+                }
+                if !*col_abs {
+                    e.col(col_offset(*col) as i32);
+                }
+            }
+            ReferenceType::Range {
+                start_row,
+                start_col,
+                end_row,
+                end_col,
+                start_row_abs,
+                start_col_abs,
+                end_row_abs,
+                end_col_abs,
+                ..
+            } => {
+                for (axis, is_abs) in [(start_row, start_row_abs), (end_row, end_row_abs)] {
+                    if let (Some(v), false) = (axis, *is_abs) {
+                        e.row(row_offset(*v) as i32);
+                    }
+                }
+                for (axis, is_abs) in [(start_col, start_col_abs), (end_col, end_col_abs)] {
+                    if let (Some(v), false) = (axis, *is_abs) {
+                        e.col(col_offset(*v) as i32);
+                    }
+                }
+            }
+            // The five `shift_reference` leaves alone, for the reasons stated there.
+            _ => {}
+        },
+        ASTNodeType::UnaryOp { expr, .. } => measure(expr, origin_row, origin_col, e),
+        ASTNodeType::BinaryOp { left, right, .. } => {
+            measure(left, origin_row, origin_col, e);
+            measure(right, origin_row, origin_col, e);
+        }
+        ASTNodeType::Function { args, .. } => {
+            for a in args {
+                measure(a, origin_row, origin_col, e);
+            }
+        }
+        ASTNodeType::Call { callee, args } => {
+            measure(callee, origin_row, origin_col, e);
+            for a in args {
+                measure(a, origin_row, origin_col, e);
+            }
+        }
+        ASTNodeType::Array(rows) => {
+            for r in rows {
+                for a in r {
+                    measure(a, origin_row, origin_col, e);
+                }
+            }
+        }
+        ASTNodeType::Literal(_) | ASTNodeType::Omitted => {}
     }
 }
 
@@ -276,5 +406,65 @@ mod tests {
         }
         let cell = only_ref("=A1", 0, 0);
         assert_eq!(assert_exhaustive(&cell), "Cell");
+    }
+
+    fn extent_of(text: &str, origin: (u32, u32)) -> Extent {
+        let ast = formualizer_parse::parse(text).expect("parse");
+        relative_extent(&ast, origin.0, origin.1)
+    }
+
+    /// FS-11 §4's definition, on the rule this whole programme is built around: `$B11` is
+    /// column-absolute so only its row counts, `D$10` is row-absolute so only its column does.
+    ///
+    /// Two anchors, because the interesting property is that the answer moves with the origin.
+    /// At D11 — the rule's own anchor — every relative part sits exactly on it and the extent is
+    /// zero; measured from F10 the same expression reaches one row down and two columns left.
+    #[test]
+    fn the_extent_counts_relative_parts_and_ignores_absolute_ones() {
+        let rule = "=AND($B11<=D$10,D$10<=$C11)";
+        assert_eq!(
+            extent_of(rule, (11, 4)),
+            Extent::default(),
+            "at its own anchor the rule's relative rows are row 11 and its relative column is D"
+        );
+        assert_eq!(
+            extent_of(rule, (10, 6)),
+            Extent { min_row: 1, max_row: 1, min_col: -2, max_col: -2 }
+        );
+    }
+
+    /// "All zero when it has none" — an expression with no reference at all, and one whose every
+    /// part is absolute, answer the same way. Both are the case FS-11 §2.7 (b)'s row-9 check reads
+    /// as "this rule cannot be pushed off the sheet".
+    #[test]
+    fn an_expression_with_no_relative_part_measures_zero() {
+        assert_eq!(extent_of("=TODAY()", (11, 4)), Extent::default());
+        assert_eq!(extent_of("=$D$10+$A$1", (11, 4)), Extent::default());
+    }
+
+    /// A range contributes all four of its axes, each under its own `$` flag, and an OPEN axis
+    /// contributes nothing — the same three rules [`shift_reference`] applies, which is why the
+    /// two walks have to name the same set of parts.
+    #[test]
+    fn a_range_contributes_every_axis_it_names() {
+        assert_eq!(
+            extent_of("=SUM(B2:E20)", (10, 4)),
+            Extent { min_row: -8, max_row: 10, min_col: -2, max_col: 1 }
+        );
+        assert_eq!(
+            extent_of("=SUM(A:C)", (10, 4)),
+            Extent { min_row: 0, max_row: 0, min_col: -3, max_col: -1 },
+            "an open row axis has no offset to take, and the columns still do"
+        );
+    }
+
+    /// The extent is what FS-11 §2.7 (b) hands its row-9 check, so the sign matters: a reference
+    /// ABOVE and LEFT of the origin is negative, and one below and right is positive.
+    #[test]
+    fn offsets_carry_their_sign_from_the_origin() {
+        assert_eq!(
+            extent_of("=A1+ZZ100", (50, 50)),
+            Extent { min_row: -49, max_row: 50, min_col: -49, max_col: 652 }
+        );
     }
 }

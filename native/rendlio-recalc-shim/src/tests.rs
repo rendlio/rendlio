@@ -1,5 +1,10 @@
 //! The crate's own tests, driving the exported symbols the C# side will P/Invoke rather than a
 //! parallel Rust path — the `rlib` half of `crate-type` exists for exactly that.
+//!
+//! One test departs from that rule and says so where it sits:
+//! `a_fault_and_an_array_are_refusals_rather_than_cell_values` drives `write_value` directly,
+//! because reaching its two arms through the ABI would mean picking a formula on a guess about what
+//! this engine faults on.
 
 use super::*;
 
@@ -79,35 +84,49 @@ fn gantt_workbook() -> Vec<u8> {
     numeric_workbook(&cells, wire::DATE_SYSTEM_1900)
 }
 
-fn prepare_request(sheet: u32, anchor: (u32, u32), formula: &str) -> Vec<u8> {
+/// The expression field of a formatting request: a text to parse, or a token an analysis returned.
+#[derive(Clone, Copy)]
+enum Expression<'a> {
+    Text(&'a str),
+    Prepared(u32),
+}
+
+/// The ONE request FS-11 §5.2 gives this scope, in whichever form the cell list selects: empty is
+/// the analysis form, non-empty the evaluating one. Built by hand here, rather than through a
+/// helper the crate exports, so the bytes the C# side will send are the bytes under test.
+fn formatting_request(
+    sheet: u32,
+    anchor: (u32, u32),
+    expression: Expression<'_>,
+    cells: &[(u32, u32)],
+) -> Vec<u8> {
     let mut v = Vec::new();
-    v.extend_from_slice(&wire::MAGIC_PREPARE.to_le_bytes());
+    v.extend_from_slice(&wire::MAGIC_FORMATTING.to_le_bytes());
     v.extend_from_slice(&sheet.to_le_bytes());
     v.extend_from_slice(&anchor.0.to_le_bytes());
     v.extend_from_slice(&anchor.1.to_le_bytes());
-    v.extend_from_slice(&(formula.len() as u32).to_le_bytes());
-    v.extend_from_slice(formula.as_bytes());
-    v
-}
-
-fn evaluate_request(batches: &[(u32, &[(u32, u32)])]) -> Vec<u8> {
-    let mut v = Vec::new();
-    v.extend_from_slice(&wire::MAGIC_REQUEST.to_le_bytes());
-    v.extend_from_slice(&(batches.len() as u32).to_le_bytes());
-    for (id, cells) in batches {
-        v.extend_from_slice(&id.to_le_bytes());
-        v.extend_from_slice(&(cells.len() as u32).to_le_bytes());
-        for (r, c) in *cells {
-            v.extend_from_slice(&r.to_le_bytes());
-            v.extend_from_slice(&c.to_le_bytes());
+    match expression {
+        Expression::Text(formula) => {
+            v.push(wire::EXPR_TEXT);
+            v.extend_from_slice(&(formula.len() as u32).to_le_bytes());
+            v.extend_from_slice(formula.as_bytes());
         }
+        Expression::Prepared(id) => {
+            v.push(wire::EXPR_PREPARED);
+            v.extend_from_slice(&id.to_le_bytes());
+        }
+    }
+    v.extend_from_slice(&(cells.len() as u32).to_le_bytes());
+    for (r, c) in cells {
+        v.extend_from_slice(&r.to_le_bytes());
+        v.extend_from_slice(&c.to_le_bytes());
     }
     v
 }
 
 // -- response readers ---------------------------------------------------------------------------
 
-/// What `prepare_expression` answered, decoded.
+/// What the ANALYSIS form answered, decoded.
 #[derive(Debug)]
 struct PreparedResponse {
     id: u32,
@@ -117,6 +136,7 @@ struct PreparedResponse {
     length: u32,
     depth: u32,
     max_args: u32,
+    extent: reanchor::Extent,
     functions: Vec<String>,
     excluded: Vec<String>,
     unresolved: Vec<String>,
@@ -133,6 +153,12 @@ fn read_prepared(buf: &RBuf) -> PreparedResponse {
     let length = r.u32().expect("length");
     let depth = r.u32().expect("depth");
     let max_args = r.u32().expect("max args");
+    let extent = reanchor::Extent {
+        min_row: r.i32().expect("min row offset"),
+        max_row: r.i32().expect("max row offset"),
+        min_col: r.i32().expect("min col offset"),
+        max_col: r.i32().expect("max col offset"),
+    };
     let strings = |r: &mut wire::Reader<'_>| {
         let n = r.u32().expect("count");
         (0..n).map(|_| r.string().expect("string")).collect::<Vec<_>>()
@@ -149,10 +175,23 @@ fn read_prepared(buf: &RBuf) -> PreparedResponse {
         length,
         depth,
         max_args,
+        extent,
         functions,
         excluded,
         unresolved,
     }
+}
+
+/// What `engine_info` answered — FS-11 §4's `EngineInfo`, decoded.
+fn read_engine_info(buf: &RBuf) -> (String, String, u32) {
+    let bytes = unsafe { core::slice::from_raw_parts(buf.ptr, buf.len) };
+    let mut r = wire::Reader::new(bytes);
+    r.expect_magic(wire::MAGIC_ENGINE_INFO).expect("magic");
+    let name = r.string().expect("name");
+    let version = r.string().expect("version");
+    let abi = r.u32().expect("abi version");
+    assert!(r.at_end(), "the engine-info response is exactly as long as its three fields");
+    (name, version, abi)
 }
 
 /// The kind plane of a value payload.
@@ -219,38 +258,65 @@ impl Session {
         Self::open(&options(), &gantt_workbook())
     }
 
-    /// Prepare and assert the call itself succeeded. The FS-level verdict is in the response.
-    fn prepare(&self, anchor: (u32, u32), formula: &str) -> PreparedResponse {
-        let q = prepare_request(0, anchor, formula);
+    /// The raw call, in whichever form `cells` selects.
+    fn call(
+        &self,
+        anchor: (u32, u32),
+        expression: Expression<'_>,
+        cells: &[(u32, u32)],
+    ) -> (c_int, RBuf) {
+        let q = formatting_request(0, anchor, expression, cells);
         let mut out = RBuf::empty();
-        let status =
-            unsafe { rendlio_recalc_v1_prepare_expression(self.wb, q.as_ptr(), q.len(), &mut out) };
-        assert_eq!(status, OK, "prepare {formula}: {}", last_error(self.engine));
+        let status = unsafe {
+            rendlio_recalc_v1_evaluate_formatting(self.wb, q.as_ptr(), q.len(), &mut out)
+        };
+        (status, out)
+    }
+
+    /// The ANALYSIS form: status **and** payload, because FS-11 §5.2 has this form answer with
+    /// both — a per-rule refusal is a status beside a payload that says every reason for it.
+    fn analyse(&self, anchor: (u32, u32), formula: &str) -> (c_int, PreparedResponse) {
+        let (status, mut out) = self.call(anchor, Expression::Text(formula), &[]);
+        assert!(
+            !out.ptr.is_null(),
+            "the analysis form answers with a payload whatever its status; {formula} returned \
+             {status} and nothing: {}",
+            last_error(self.engine)
+        );
         let parsed = read_prepared(&out);
         unsafe { rendlio_recalc_v1_free(&mut out) };
+        (status, parsed)
+    }
+
+    /// The analysis form for an expression expected to pass the preflight.
+    fn prepare(&self, anchor: (u32, u32), formula: &str) -> PreparedResponse {
+        let (status, parsed) = self.analyse(anchor, formula);
+        assert_eq!(status, OK, "analyse {formula}: {}", last_error(self.engine));
         parsed
     }
 
-    fn evaluate(&self, batches: &[(u32, &[(u32, u32)])]) -> Result<RBuf, (c_int, String)> {
-        let q = evaluate_request(batches);
-        let mut out = RBuf::empty();
-        let status = unsafe {
-            rendlio_recalc_v1_evaluate_expressions(self.wb, q.as_ptr(), q.len(), &mut out)
-        };
+    /// The EVALUATING form, by the token an analysis returned.
+    fn evaluate(
+        &self,
+        anchor: (u32, u32),
+        id: u32,
+        cells: &[(u32, u32)],
+    ) -> Result<RBuf, (c_int, String)> {
+        let (status, out) = self.call(anchor, Expression::Prepared(id), cells);
         if status == OK {
             Ok(out)
         } else {
-            assert!(out.ptr.is_null(), "a faulting call writes no values");
-            assert_eq!(out.len, 0, "a faulting call writes no values");
+            assert!(out.ptr.is_null(), "a refused or faulting evaluation writes no values");
+            assert_eq!(out.len, 0, "a refused or faulting evaluation writes no values");
             Err((status, last_error(self.engine)))
         }
     }
 
-    /// Prepare one expression and evaluate it over `cells`, the ordinary happy path.
+    /// Analyse one expression and evaluate it over `cells`, the ordinary happy path.
     fn run(&self, anchor: (u32, u32), formula: &str, cells: &[(u32, u32)]) -> RBuf {
         let p = self.prepare(anchor, formula);
         assert_eq!(p.parse_status, PARSE_ACCEPTED, "{formula}");
-        self.evaluate(&[(p.id, cells)])
+        self.evaluate(anchor, p.id, cells)
             .unwrap_or_else(|(s, m)| panic!("{formula}: status {s}, {m}"))
     }
 }
@@ -363,13 +429,16 @@ fn a_reference_date_that_is_not_midnight_is_refused_at_create() {
     }
 }
 
-/// `prepare_expression` REPORTS and does not refuse, which is what lets a caller collect FS-11
-/// §3.3's violations across every rule before deciding. Three different rows in one response.
+/// The analysis form REPORTS every violation in one payload — three different FS-11 §2.7 (c) rows
+/// from one parse — while its STATUS refuses the rule. Both halves at once, because that pairing is
+/// the contract: §5.2's per-rule refusal beside §3.3 step 3's "collected and reported together,
+/// never just the first", and nothing was evaluated either way.
 #[test]
-fn prepare_reports_every_violation_without_evaluating() {
+fn the_analysis_form_reports_every_violation_and_refuses_in_its_status() {
     let s = Session::gantt();
     let text = format!("=IF(RAND()<0.5,INDIRECT(\"A1\"),SUM({}))", vec!["1"; 300].join(","));
-    let p = s.prepare((11, 4), &text);
+    let (status, p) = s.analyse((11, 4), &text);
+    assert_eq!(status, ERR_LIMIT, "a structural breach outranks the profile rows — row 8");
     assert_eq!(p.parse_status, PARSE_ACCEPTED);
     assert_eq!(p.excluded, vec!["INDIRECT", "RAND"], "both excluded families, from one parse");
     assert_eq!(p.limits, wire::LIMIT_ARGS, "and the argument-count breach beside them");
@@ -378,23 +447,58 @@ fn prepare_reports_every_violation_without_evaluating() {
     assert_eq!(p.depth, 2, "IF's arguments are one level down, SUM's own are two");
     assert!(p.functions.contains(&"IF".to_string()));
     assert!(p.functions.contains(&"SUM".to_string()));
+    assert_eq!(
+        p.extent,
+        reanchor::Extent::default(),
+        "FS-11 §4: a refused analysis reports RelativeExtent as (0, 0, 0, 0)"
+    );
+    assert!(last_error(s.engine).contains("255"), "the refusal names the limit it broke");
 }
 
-/// A parser rejection is data at prepare and a refusal at evaluate — one bad rule must not end the
-/// measurement of the others.
+/// FS-11 §4's `RelativeExtent` reaches the wire, and it is measured from the anchor the request
+/// carried. §2.7 (b) gives it one consumer — (c) row 9, "decided by Rendlio from
+/// `PreparedExpression.RelativeExtent` and the rule's `sqref`" — which cannot be decided at all if
+/// the four numbers are not reported.
 #[test]
-fn a_parser_rejection_is_reported_at_prepare_and_refused_at_evaluate() {
+fn the_analysis_form_reports_the_relative_extent() {
     let s = Session::gantt();
-    let bad = s.prepare((11, 4), "=AND($B11<=D$10,");
+    let at_its_anchor = s.prepare((11, 4), "=AND($B11<=D$10,D$10<=$C11)");
+    assert_eq!(
+        at_its_anchor.extent,
+        reanchor::Extent::default(),
+        "every relative part of the Gantt rule sits on its own anchor"
+    );
+
+    let from_above = s.prepare((10, 6), "=AND($B11<=D$10,D$10<=$C11)");
+    assert_eq!(
+        from_above.extent,
+        reanchor::Extent { min_row: 1, max_row: 1, min_col: -2, max_col: -2 },
+        "the same expression, measured from a different origin"
+    );
+
+    let range = s.prepare((11, 4), "=SUM(B2:E20)");
+    assert_eq!(range.extent, reanchor::Extent { min_row: -9, max_row: 9, min_col: -2, max_col: 1 });
+}
+
+/// A parser rejection — FS-11 §2.7 (c) row 7 — is `ERR_REFUSED` with a payload at analysis and
+/// `ERR_REFUSED` with nothing at evaluation, and it ends neither the session nor the measurement of
+/// the next rule, which is the whole point of a PER-RULE refusal.
+#[test]
+fn a_parser_rejection_is_a_per_rule_refusal_in_both_forms() {
+    let s = Session::gantt();
+    let (status, bad) = s.analyse((11, 4), "=AND($B11<=D$10,");
+    assert_eq!(status, ERR_REFUSED);
     assert_eq!(bad.parse_status, PARSE_REJECTED);
     assert_eq!(bad.functions, Vec::<String>::new(), "nothing was parsed, so nothing is claimed");
+    assert!(last_error(s.engine).contains("parse:"), "the reason is readable");
 
     // The measurement of the NEXT rule still happens, which is the whole point.
     let good = s.prepare((11, 4), "=AND($B11<=D$10,D$10<=$C11)");
     assert_eq!(good.parse_status, PARSE_ACCEPTED);
     assert_eq!(good.functions, vec!["AND"]);
+    assert_ne!(good.id, bad.id, "a refused expression still took an id, and keeps it");
 
-    let (status, message) = s.evaluate(&[(bad.id, &[(11, 4)])]).expect_err("refused");
+    let (status, message) = s.evaluate((11, 4), bad.id, &[(11, 4)]).expect_err("refused");
     assert_eq!(status, ERR_REFUSED);
     assert!(message.contains("rejected by the parser"), "{message}");
 }
@@ -406,16 +510,25 @@ fn a_refused_expression_never_becomes_a_cell_value() {
     let s = Session::gantt();
     let cells: &[(u32, u32)] = &[(11, 4), (11, 5)];
     for (formula, want, why) in [
-        // FS-11 §3.4's excluded-by-design list, inside an otherwise ordinary rule: exit 2.
+        // FS-11 §3.4's excluded-by-design list, inside an otherwise ordinary rule — §2.7 (c) row 2.
         ("=AND(RAND()<0.5,$B11<=D$10)".to_string(), ERR_REFUSED, "excluded by design"),
-        // FS-11 §3.3 step 2: an external reference, W6101, exit 2.
+        // §2.7 (c) row 3: an external reference, W6101.
         ("=[1]Sheet1!A1".to_string(), ERR_REFUSED, "external reference"),
-        // FS-11 §3.2's nesting maximum, inside the 65..71 band the parser accepts: W6109, exit 3.
+        // Row 4, the half a parse can see, and row 5.
+        ("=OR(D$10={1,2})".to_string(), ERR_REFUSED, "array constant"),
+        ("=SUM(Table1[Amount])".to_string(), ERR_REFUSED, "structured table reference"),
+        // FS-11 §3.2's nesting maximum, inside the 65..71 band the parser accepts: row 8, W6109.
         (preflight::tests::nest(70), ERR_LIMIT, "nesting depth"),
     ] {
-        let p = s.prepare((11, 4), &formula);
-        let (status, message) = s.evaluate(&[(p.id, cells)]).expect_err("refused");
-        assert_eq!(status, want, "status for {formula}");
+        // The analysis form refuses it, in its status, with the reason readable...
+        let (status, p) = s.analyse((11, 4), &formula);
+        assert_eq!(status, want, "analysis status for {formula}");
+        let message = last_error(s.engine);
+        assert!(message.contains(why), "the refusal says why: {message}");
+
+        // ...and asking for values anyway is the same refusal with nothing written.
+        let (status, message) = s.evaluate((11, 4), p.id, cells).expect_err("refused");
+        assert_eq!(status, want, "evaluation status for {formula}");
         assert!(message.contains(why), "the refusal says why: {message}");
     }
 
@@ -441,10 +554,11 @@ fn every_excluded_family_is_refused_through_the_abi() {
         ("pivot/cube", "=GETPIVOTDATA(\"Sales\",A1)"),
         ("pivot/cube", "=CUBEVALUE(\"c\",\"m\")"),
     ] {
-        let p = s.prepare((11, 4), formula);
+        let (status, p) = s.analyse((11, 4), formula);
+        assert_eq!(status, ERR_REFUSED, "{family}: {formula}");
         assert_eq!(p.parse_status, PARSE_ACCEPTED, "{formula}");
-        assert!(!p.excluded.is_empty(), "{family}: {formula} must be reported at prepare");
-        let (status, message) = s.evaluate(&[(p.id, &[(11, 4)])]).expect_err("refused");
+        assert!(!p.excluded.is_empty(), "{family}: {formula} must be named in the payload");
+        let (status, message) = s.evaluate((11, 4), p.id, &[(11, 4)]).expect_err("refused");
         assert_eq!(status, ERR_REFUSED, "{family}: {formula}");
         assert!(message.contains("excluded by design"), "{family}: {message}");
     }
@@ -528,21 +642,35 @@ fn a_malformed_blob_is_a_wire_fault_rather_than_a_crash() {
         rendlio_recalc_v1_destroy(engine);
     }
 
-    // A truncated PREPARE request, at every length.
+    // A truncated FORMATTING request, at every length, in both of its forms.
     let s = Session::gantt();
-    let q = prepare_request(0, (11, 4), "=AND($B11<=D$10,D$10<=$C11)");
-    for cut in 0..q.len() {
-        let mut out = RBuf::empty();
-        let status =
-            unsafe { rendlio_recalc_v1_prepare_expression(s.wb, q.as_ptr(), cut, &mut out) };
-        assert_eq!(status, ERR_WIRE, "a {cut}-byte prepare request");
-        assert!(out.ptr.is_null());
+    for cells in [&[][..], &[(11u32, 4u32)][..]] {
+        let q =
+            formatting_request(0, (11, 4), Expression::Text("=AND($B11<=D$10,D$10<=$C11)"), cells);
+        for cut in 0..q.len() {
+            let mut out = RBuf::empty();
+            let status =
+                unsafe { rendlio_recalc_v1_evaluate_formatting(s.wb, q.as_ptr(), cut, &mut out) };
+            assert_eq!(status, ERR_WIRE, "a {cut}-byte request over {} cells", cells.len());
+            assert!(out.ptr.is_null());
+        }
     }
 
-    // An evaluate request naming an id nothing prepared.
-    let (status, message) = s.evaluate(&[(99, &[(11, 4)])]).expect_err("no such id");
+    // An evaluating request naming a token nothing prepared.
+    let (status, message) = s.evaluate((11, 4), 99, &[(11, 4)]).expect_err("no such id");
     assert_eq!(status, ERR_ARGUMENT);
     assert!(message.contains("99"), "{message}");
+
+    // An expression-kind byte this crate does not know is a wire fault rather than a silent
+    // reading of the bytes that follow it as whichever form the reader expected.
+    let mut q = formatting_request(0, (11, 4), Expression::Prepared(0), &[]);
+    // magic, sheet index, anchor row, anchor column — then the expression-kind byte.
+    q[16] = 9;
+    let mut out = RBuf::empty();
+    let status =
+        unsafe { rendlio_recalc_v1_evaluate_formatting(s.wb, q.as_ptr(), q.len(), &mut out) };
+    assert_eq!(status, ERR_WIRE);
+    assert!(last_error(s.engine).contains("expression kind"), "{}", last_error(s.engine));
 }
 
 /// Null pointers are an argument fault on every entry point that takes one, not a segfault.
@@ -559,17 +687,9 @@ fn a_null_handle_is_an_argument_fault() {
             rendlio_recalc_v1_supported_functions(core::ptr::null_mut(), &mut out),
             ERR_ARGUMENT
         );
+        assert_eq!(rendlio_recalc_v1_engine_info(core::ptr::null_mut(), &mut out), ERR_ARGUMENT);
         assert_eq!(
-            rendlio_recalc_v1_prepare_expression(core::ptr::null_mut(), one.as_ptr(), 1, &mut out),
-            ERR_ARGUMENT
-        );
-        assert_eq!(
-            rendlio_recalc_v1_evaluate_expressions(
-                core::ptr::null_mut(),
-                one.as_ptr(),
-                1,
-                &mut out
-            ),
+            rendlio_recalc_v1_evaluate_formatting(core::ptr::null_mut(), one.as_ptr(), 1, &mut out),
             ERR_ARGUMENT
         );
         assert_eq!(
@@ -631,14 +751,17 @@ fn a_formula_valued_defined_name_resolves_against_the_frozen_clock() {
     unsafe { rendlio_recalc_v1_free(&mut out) };
 }
 
-/// An undefined name is flagged at prepare and refused at evaluate — FS-11 §3.2 step 3's W6104.
+/// An undefined name is named in the analysis payload and refused by both forms — FS-11 §2.7 (c)
+/// row 6, §3.2 step 3's W6104. The payload is what carries the offending identifier §4's
+/// `ExpressionRefusal.Subject` needs.
 #[test]
 fn an_undefined_name_is_flagged_and_refused() {
     let s = Session::gantt();
-    let p = s.prepare((11, 4), "=SUM(SalesTotal)");
+    let (status, p) = s.analyse((11, 4), "=SUM(SalesTotal)");
+    assert_eq!(status, ERR_REFUSED);
     assert_eq!(p.flags, wire::FLAG_UNRESOLVED_NAME);
     assert_eq!(p.unresolved, vec!["SalesTotal"]);
-    let (status, message) = s.evaluate(&[(p.id, &[(11, 4)])]).expect_err("refused");
+    let (status, message) = s.evaluate((11, 4), p.id, &[(11, 4)]).expect_err("refused");
     assert_eq!(status, ERR_REFUSED);
     assert!(message.contains("SalesTotal"), "{message}");
 }
@@ -711,28 +834,192 @@ fn a_two_hundred_thousand_cell_snapshot_loads_and_evaluates() {
     unsafe { rendlio_recalc_v1_free(&mut out) };
 }
 
-/// One prepared expression, many batches, one call — the shape the caller actually uses, and the
-/// reason the results are positional across batches rather than per batch.
+/// One rule analysed once and evaluated in batches — FS-11 §5.2's "the ABI is crossed once for the
+/// analysis and once per batch, never once per cell". Each batch answers positionally against its
+/// own cell list, and the token from the one analysis serves every batch.
 #[test]
-fn several_batches_answer_positionally_in_one_call() {
+fn one_analysis_serves_every_batch_and_each_answers_positionally() {
     let s = Session::gantt();
     let row11 = s.prepare((11, 4), "=AND($B11<=D$10,D$10<=$C11)");
     let row12 = s.prepare((12, 4), "=AND($B12<=D$10,D$10<=$C12)");
-    let first: &[(u32, u32)] = &[(11, 4), (11, 7)];
-    let second: &[(u32, u32)] = &[(12, 4), (12, 7)];
-    let mut out = s
-        .evaluate(&[(row11.id, first), (row12.id, second)])
-        .unwrap_or_else(|(s, m)| panic!("status {s}: {m}"));
+
+    for (prepared, anchor, cells, expected) in [
+        (
+            &row11,
+            (11u32, 4u32),
+            &[(11u32, 4u32), (11, 7)][..],
+            [wire::KIND_BOOL_TRUE, wire::KIND_BOOL_FALSE],
+        ),
+        (&row12, (12, 4), &[(12, 4), (12, 7)][..], [wire::KIND_BOOL_FALSE, wire::KIND_BOOL_TRUE]),
+    ] {
+        let mut out = s
+            .evaluate(anchor, prepared.id, cells)
+            .unwrap_or_else(|(status, m)| panic!("status {status}: {m}"));
+        assert_eq!(kinds_of(&out, cells.len()), expected.to_vec(), "batch at {anchor:?}");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
+    }
+
+    // Two batches of ONE rule, which is the shape (f)'s budget actually issues: the second batch
+    // reads the same prepared parse, and the values are the same ones the single-batch call above
+    // produced for those cells.
+    let mut first = s.evaluate((11, 4), row11.id, &[(11, 4)]).expect("first batch");
+    let mut second = s.evaluate((11, 4), row11.id, &[(11, 7)]).expect("second batch");
+    assert_eq!(kinds_of(&first, 1), vec![wire::KIND_BOOL_TRUE]);
+    assert_eq!(kinds_of(&second, 1), vec![wire::KIND_BOOL_FALSE]);
+    unsafe {
+        rendlio_recalc_v1_free(&mut first);
+        rendlio_recalc_v1_free(&mut second);
+    }
+}
+
+/// FS-11 §5.2 makes `engine_info` an ENGINE-level export so §2.7 (g) can tell its two cases apart,
+/// and names the case that needs it: "a fault from `…_load_workbook` is case **2** … it is handed
+/// an engine handle `create` has already returned, so the identity is readable and is reported".
+/// So the fault comes first here and the identity is read after it.
+#[test]
+fn the_engine_identity_survives_a_workbook_that_never_loaded() {
+    unsafe {
+        let o = options();
+        let mut engine: *mut c_void = core::ptr::null_mut();
+        assert_eq!(rendlio_recalc_v1_create(o.as_ptr(), o.len(), &mut engine), OK);
+
+        // A workbook blob the reader refuses: (g) case 2, with no workbook handle to show for it.
+        let mut wb: *mut c_void = core::ptr::null_mut();
+        let bad = [0u8; 8];
+        assert_ne!(rendlio_recalc_v1_load_workbook(engine, bad.as_ptr(), 8, &mut wb), OK);
+        assert!(wb.is_null());
+
+        let mut out = RBuf::empty();
+        assert_eq!(rendlio_recalc_v1_engine_info(engine, &mut out), OK, "the identity is readable");
+        let (name, version, abi) = read_engine_info(&out);
+        assert_eq!(name, ENGINE_NAME);
+        assert_eq!(version, ENGINE_VERSION);
+        assert_eq!(abi, ABI_VERSION);
+        rendlio_recalc_v1_free(&mut out);
+
+        // Byte-stable: FS-11 §2.7 (e) makes the engine's name and version part of what "identical
+        // options" means, so two reads in one process cannot differ.
+        let mut again = RBuf::empty();
+        assert_eq!(rendlio_recalc_v1_engine_info(engine, &mut again), OK);
+        assert_eq!(read_engine_info(&again), (name, version, abi));
+        rendlio_recalc_v1_free(&mut again);
+
+        rendlio_recalc_v1_destroy(engine);
+    }
+}
+
+/// The identity is a claim about the BUILD, and this is what holds it to one: `Cargo.lock` is what
+/// `tools/licence-gate` attests and what CI builds `--locked` from, so it is the authority for what
+/// engine is actually linked. A dependency bump that left [`ENGINE_VERSION`] behind would put a
+/// false version in every compat report that names it.
+#[test]
+fn the_reported_engine_version_is_the_one_cargo_lock_resolved() {
+    const LOCK: &str = include_str!("../Cargo.lock");
+    let mut found: Vec<&str> = Vec::new();
+    for block in LOCK.split("[[package]]") {
+        let mut name = None;
+        let mut version = None;
+        for line in block.lines() {
+            if let Some(v) = line.strip_prefix("name = ") {
+                name = Some(v.trim().trim_matches('"'));
+            }
+            if let Some(v) = line.strip_prefix("version = ") {
+                version = Some(v.trim().trim_matches('"'));
+            }
+        }
+        if name == Some("formualizer-workbook") {
+            found.push(version.expect("a locked package has a version"));
+        }
+    }
     assert_eq!(
-        kinds_of(&out, 4),
-        vec![
-            wire::KIND_BOOL_TRUE,
-            wire::KIND_BOOL_FALSE,
-            wire::KIND_BOOL_FALSE,
-            wire::KIND_BOOL_TRUE,
-        ],
-        "batch one's two cells, then batch two's two cells"
+        found,
+        vec![ENGINE_VERSION],
+        "Cargo.lock resolves formualizer-workbook to a version ENGINE_VERSION does not report"
     );
+    assert_eq!(ABI_VERSION, 1, "the `v1` in every exported symbol");
+}
+
+/// The two arms that were a `#VALUE!` cell value until this round. Driven at the mapping rather
+/// than through the engine — deliberately, and the one place in this file that departs from the
+/// header's rule: provoking an evaluation fault, or an array result from an expression carrying no
+/// array constant, would mean choosing a formula on a guess about what this engine does with it,
+/// which is the guess CONTRIBUTING.md bans. What the FS fixes is the MAPPING, and that is what is under
+/// test here; `evaluate_cells` has exactly one call site for it.
+#[test]
+fn a_fault_and_an_array_are_refusals_rather_than_cell_values() {
+    let mut w = wire::ValueWriter::new();
+
+    // FS-11 §5.2: "a fault from `…_evaluate_formatting` maps to §2.7 (g) case 2's per-rule refusal
+    // (`EngineFault`)". It carries the engine's message and the cell, so the report can say which.
+    let fault = write_value(&mut w, Err("divide by zero in AND".to_string()), "Sheet1", 11, 4)
+        .expect_err("an engine fault is not a value");
+    assert_eq!(fault.code, ERR_ENGINE);
+    assert!(fault.message.contains("Sheet1!R11C4"), "{}", fault.message);
+    assert!(fault.message.contains("divide by zero in AND"), "{}", fault.message);
+
+    // FS-11 §2.7 (c) row 4, observed at evaluation rather than at the parse.
+    let array =
+        LiteralValue::Array(vec![vec![LiteralValue::Number(1.0), LiteralValue::Number(2.0)]]);
+    let refused = write_value(&mut w, Ok(array), "Sheet1", 12, 7)
+        .expect_err("an array result is not a value");
+    assert_eq!(refused.code, ERR_REFUSED);
+    assert!(refused.message.contains("array"), "{}", refused.message);
+    assert!(refused.message.contains("Sheet1!R12C7"), "{}", refused.message);
+
+    // The control: an error VALUE is the one non-number outcome that DOES reach a cell, and the
+    // ordinary kinds still write. Nothing above wrote anything, so the writer holds these three.
+    write_value(&mut w, Ok(LiteralValue::Number(1.5)), "Sheet1", 1, 1).expect("a number");
+    write_value(&mut w, Ok(LiteralValue::Empty), "Sheet1", 1, 2).expect("an empty cell");
+    write_value(
+        &mut w,
+        Ok(LiteralValue::Error(formualizer_common::ExcelError::new(ExcelErrorKind::Div))),
+        "Sheet1",
+        1,
+        3,
+    )
+    .expect("an error value");
+    let bytes = w.finish();
+    let mut r = wire::Reader::new(&bytes);
+    r.expect_magic(wire::MAGIC_VALUES).expect("magic");
+    assert_eq!(r.u32().expect("count"), 3, "a refusal writes no value, and the three others do");
+}
+
+/// The origin is fixed at analysis (FS-11 §4 rule 2), so a request that pairs a token with a
+/// different anchor is refused rather than answered against one of the two.
+#[test]
+fn a_prepared_expression_cannot_be_re_anchored_by_the_request() {
+    let s = Session::gantt();
+    let p = s.prepare((11, 4), "=AND($B11<=D$10,D$10<=$C11)");
+    let (status, out) = s.call((12, 4), Expression::Prepared(p.id), &[(12, 4)]);
+    assert_eq!(status, ERR_ARGUMENT);
+    assert!(out.ptr.is_null());
+    let message = last_error(s.engine);
+    assert!(message.contains("origin is fixed"), "{message}");
+}
+
+/// The expression field takes either spelling in either form: a token re-reports the analysis
+/// without re-parsing, and a text evaluates without registering a token. Both are §5.2's one
+/// request shape, `(expression, anchor, cells[])`, and neither is a second entry point.
+#[test]
+fn either_spelling_of_the_expression_field_serves_either_form() {
+    let s = Session::gantt();
+    let rule = "=AND($B11<=D$10,D$10<=$C11)";
+    let first = s.prepare((11, 4), rule);
+
+    // The analysis form, by token: the same payload, and no new id.
+    let (status, mut out) = s.call((11, 4), Expression::Prepared(first.id), &[]);
+    assert_eq!(status, OK);
+    let again = read_prepared(&out);
+    unsafe { rendlio_recalc_v1_free(&mut out) };
+    assert_eq!(again.id, first.id);
+    assert_eq!(again.functions, first.functions);
+    assert_eq!(again.extent, first.extent);
+
+    // The evaluating form, by text: values without a prior analysis.
+    let cells: &[(u32, u32)] = &[(11, 4), (11, 7)];
+    let (status, mut out) = s.call((11, 4), Expression::Text(rule), cells);
+    assert_eq!(status, OK, "{}", last_error(s.engine));
+    assert_eq!(kinds_of(&out, 2), vec![wire::KIND_BOOL_TRUE, wire::KIND_BOOL_FALSE]);
     unsafe { rendlio_recalc_v1_free(&mut out) };
 }
 
