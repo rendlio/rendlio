@@ -153,13 +153,13 @@ normative; this is the shape of the code that satisfies it.
 | part | what it does | scale |
 |---|---|---|
 | Reader | `GuardedXml.CreateReader` over the SVG part; element dispatch | small |
-| Path data | the `M`/`L`/`C`/`Z` grammar, plus the relative, `H`/`V`, `Q`/`T`/`S` and `A` forms the specification has and the population does not — arcs by SVG 1.1 F.6.5, quadratics exactly | the largest single piece |
+| Path data | the `M`/`L`/`C`/`Z` grammar, plus the relative, `H`/`V`, `Q`/`T`/`S` and `A` forms the specification has and the population does not — arcs by SVG 1.1 F.6.5 **and FS-01 §2.1.1's split rule**, which is where the cubics F.6.5 does not supply come from, quadratics exactly | the largest single piece |
 | Shapes | `rect` (with `rx`/`ry`), `circle`, `ellipse`, `line`, `polyline`, `polygon` → path segments | small, mechanical |
 | Transforms | `matrix`/`translate`/`scale`/`rotate`/`skewX`/`skewY`, composed and **flattened into coordinates** — the IR has none and Excel emits none | small |
 | Viewport | `viewBox` + `width`/`height` + `preserveAspectRatio` → the outer CTM, and the viewport clip | small |
 | Paint | `#rgb`, `#rrggbb`, `rgb()`, the 147 named colours, `none`, `currentColor`; the opacity attributes folded into alpha | a table and some arithmetic |
 | Style | presentation attributes, the `style` attribute, and `<style>` with class / element / id selectors and comma lists, in SVG 1.1 §6.4 cascade order | small — §A reading 2 makes it a *correctness* feature rather than a *coverage* one |
-| Theme hook | `MsftOfcThm_<Slot>[_lumMod_n][_lumOff_n][_v2]_(Fill\|Stroke)` → FS-01 §6.7.2 | a name parser over machinery that exists |
+| Theme hook | `MsftOfcThm_<Slot>[_lumMod_n][_lumOff_n]_(Fill\|Stroke)[_v2]` → FS-01 §6.7.2 | a name parser over machinery that exists |
 | Report | every not-carried construct → a `ReportBuilder` entry at the moment of decision (FS-09), `detail` naming the construct | per the construct table |
 
 **Zero dependencies, no network, no clock, no randomness** — RENDLIO001/002 apply as they do to

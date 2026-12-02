@@ -138,9 +138,10 @@ public class FuzzNightlyMatrixTests
         // The other half of the step above, and the sharper failure. Written as one pipeline —
         // `if dotnet … --list | awk … | grep -qx <target>` — the `if` takes GREP's exit status, so a
         // dotnet that cannot load the assembly feeds awk nothing, grep matches nothing, and the
-        // else branch fires: a BROKEN HARNESS is reported as `State: pending`, all ten targets
-        // skip, and the nightly reports success having fuzzed nothing. `set -e` does not help (an
-        // `if` condition is exempt) and `pipefail` would only route the failure to the same else.
+        // else branch fires: a BROKEN HARNESS is reported as `State: pending`, every target in the
+        // matrix skips, and the nightly reports success having fuzzed nothing. `set -e` does not
+        // help (an `if` condition is exempt) and `pipefail` would only route the failure to the
+        // same else.
         //
         // "Cannot be trusted" and "not implemented yet" must not share the green outcome, so the
         // probe is a statement of its own and its failure is red.
@@ -195,6 +196,84 @@ public class FuzzNightlyMatrixTests
         // not a code change. Adding targets to the matrix is safe precisely because the job is
         // disarmed, so the guard that makes it safe is worth pinning alongside it.
         Workflow().ShouldContain("vars.NIGHTLY_ENABLED == 'true'");
+    }
+
+    /// <summary>
+    /// The workflow's own prose about the matrix counts the matrix, and its liveness claim survives
+    /// a <c>pending</c> row.
+    /// </summary>
+    /// <remarks>
+    /// Two sentences in <c>fuzz-nightly.yml</c> state a cardinal — the MATRIX INVARIANT in the
+    /// header and the note above <c>target:</c> — and both were written when every row was live.
+    /// Adding a row moves the <c>target:</c> list and FS-12 §14.1, both of which are asserted
+    /// above; the sentences counting them are YAML comments that nothing read, so they stayed
+    /// behind saying "the eight M1 targets ... all eight are live today" beside a nine-entry
+    /// matrix whose ninth row is pending. A comment is the only documentation a reader of this
+    /// file has, so it is held to the same list the job runs on.
+    /// </remarks>
+    [Fact]
+    public void The_workflows_own_prose_counts_the_matrix_it_sits_above()
+    {
+        string yaml = Workflow();
+        int targets = MatrixTargets().Length;
+        string[] pending = Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Pending);
+
+        string spelled = Spelled(targets);
+        yaml.ShouldContain(
+            $"the {spelled} M1 targets, no more and no fewer",
+            Case.Sensitive,
+            $"The MATRIX INVARIANT comment counts the matrix, which now has {targets} entries. It "
+                + "is the same sentence FS-12 §14.1 states, and the two have to spell the same "
+                + "number.");
+
+        // The liveness half. A matrix carrying a pending row may not say every row is live — that
+        // is precisely the coverage hole the pending State exists to keep visible.
+        if (pending.Length == 0)
+        {
+            yaml.ShouldNotContain(
+                "is FS-12 §14.1's one `pending` row",
+                Case.Sensitive,
+                "No row is pending any more, so the note above `target:` describes a skip that no "
+                    + "longer happens. Say that every row is live instead.");
+            return;
+        }
+
+        yaml.ShouldContain(
+            $"{Spelled(targets - pending.Length)} of the {spelled} are live today",
+            Case.Sensitive,
+            $"FS-12 §14.1 calls [{string.Join(", ", pending)}] pending, so the note above `target:` "
+                + $"may not claim all {targets} are live — the nightly skips the pending ones and "
+                + "the comment is where a reader learns why.");
+
+        foreach (string name in pending)
+        {
+            yaml.ShouldContain(
+                $"`{name}`",
+                Case.Sensitive,
+                $"'{name}' is pending and the comment above `target:` names the pending rows, so a "
+                    + "reader can tell which entry the nightly is expected to skip.");
+        }
+    }
+
+    /// <summary>
+    /// The workflow's comments spell their counts as words. Spelled from the matrix rather than
+    /// hard-coded, so the assertion above moves with the list it reads.
+    /// </summary>
+    /// <param name="value">The count to spell.</param>
+    /// <returns>The English word for <paramref name="value"/>.</returns>
+    private static string Spelled(int value)
+    {
+        string[] words =
+        [
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+            "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+        ];
+
+        value.ShouldBeInRange(
+            0,
+            words.Length - 1,
+            $"The {RepoTree.NightlyWorkflow} matrix has grown past the spelled range; extend it.");
+        return words[value];
     }
 
     [Fact]

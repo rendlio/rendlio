@@ -14,7 +14,7 @@ namespace Rendlio.Ooxml.Tests;
 /// bytes to pin — and the pairing that has to hold instead is <b>driver ↔ record</b>. This class is
 /// that double entry.
 /// </para>
-/// <para>Eight kinds of drift would each leave the FS citing evidence about something else:</para>
+/// <para>Ten kinds of drift would each leave the FS citing evidence about something else:</para>
 /// <list type="bullet">
 /// <item>a probe cell edited in the driver without the record, so a recorded SHA-256 describes an
 /// input that was never measured — the failure mode a committed fixture would have caught and that
@@ -34,7 +34,14 @@ namespace Rendlio.Ooxml.Tests;
 /// direction: normative text for an arm nothing raises, or an arm that lands while the FS still
 /// says nothing raises it;</item>
 /// <item>§2.1.1's <c>stroke-miterlimit</c> grade inverting — it has to fire on the values that
-/// deviate from the fixed limit FS-07 §4 writes, not on the one that matches it.</item>
+/// deviate from the fixed limit FS-07 §4 writes, not on the one that matches it;</item>
+/// <item>§2.1.1's <c>MsftOfcThm_*</c> grammar and the names it was written from parting company —
+/// the rule spelled <c>_v2</c> on the wrong side of <c>_(Fill|Stroke)</c> while every name it was
+/// written from spelled it last, with the grammar and the evidence pinned in separate assertions
+/// that never met;</item>
+/// <item>the two constants §2.1.1's arc rule borrows moving in the modules that own them — FS-05
+/// §8's 90° magnitude and FS-08 §6.1 rule 6's coordinate quantum, which is what the `rendered`
+/// grade on an approximation rests on.</item>
 /// </list>
 /// </summary>
 public sealed class Fs01SvgProbeEvidenceTests
@@ -47,7 +54,11 @@ public sealed class Fs01SvgProbeEvidenceTests
 
     private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
 
+    private const string Fs05 = "docs/FS/FS-05-charts.md";
+
     private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
+
+    private const string Fs08 = "docs/FS/FS-08-layout-ir.md";
 
     private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
 
@@ -189,11 +200,19 @@ public sealed class Fs01SvgProbeEvidenceTests
     }
 
     /// <summary>
-    /// The three cells added mid-run are still there. They are not decoration: cells 14 and 15 are
+    /// The three cells added mid-run are still there. They are not decoration: cells 15 and 16 are
     /// the ones that turned <c>MsftOfcThm_*</c> from an anomaly on page 1 into §2.1.1's normative
-    /// theme-hook rule, and cell 13 is the control that separates "Excel ignores
+    /// theme-hook rule, and cell 14 is the control that separates "Excel ignores
     /// <c>&lt;style&gt;</c>" from "Excel substitutes for this class name".
     /// </summary>
+    /// <remarks>
+    /// Cells are numbered by grid <b>position</b> here and in the record — §4's <c>#</c> column,
+    /// which is also §5's <c>page</c> column and the convention §4 states where the grid is
+    /// introduced. The ids do not line up with it: three cells were added mid-run, so the ids
+    /// beginning <c>13-</c>, <c>14-</c> and <c>15-</c> sit at positions 14, 15 and 16, and a
+    /// remark that said "cell 13" meaning <c>13-style-plain-selectors</c> sent a reader to
+    /// <c>12b-preserve-slice</c> instead.
+    /// </remarks>
     [Fact]
     public void The_theme_hook_rule_keeps_its_control_and_its_two_probes_FS01_2_1_1()
     {
@@ -207,18 +226,18 @@ public sealed class Fs01SvgProbeEvidenceTests
         control.ShouldNotContain(
             "MsftOfcThm",
             Case.Sensitive,
-            "cell 13 is the control: its selectors must be ordinary ones, or it cannot tell a "
+            "cell 14 is the control: its selectors must be ordinary ones, or it cannot tell a "
             + "theme substitution apart from a <style> block being ignored.");
 
         string substitution = Cells().Single(cell => cell.Id == "14-msft-theme-class").Svg;
         substitution.ShouldContain(
             "MsftOfcThm_Accent1_Fill",
             Case.Sensitive,
-            "cell 14 must declare the same class name cell 1 does, or the two readings do not pair.");
+            "cell 15 must declare the same class name cell 1 does, or the two readings do not pair.");
         substitution.ShouldContain(
             "#FF0000",
             Case.Sensitive,
-            "cell 14's declared colours have to be ones the theme cannot contain — that is the "
+            "cell 15's declared colours have to be ones the theme cannot contain — that is the "
             + "whole argument that the declared value is ignored rather than coincidentally equal.");
 
         string grammar = Cells().Single(cell => cell.Id == "15-msft-theme-grammar").Svg;
@@ -227,8 +246,102 @@ public sealed class Fs01SvgProbeEvidenceTests
             grammar.ShouldContain(
                 segment,
                 Case.Sensitive,
-                $"cell 15 measured '{segment}' and FS-01 §2.1.1's grammar rule cites that reading.");
+                $"cell 16 measured '{segment}' and FS-01 §2.1.1's grammar rule cites that reading.");
         }
+    }
+
+    /// <summary>
+    /// FS-01 §2.1.1's <c>MsftOfcThm_*</c> grammar, <b>executed</b> against every hook name this
+    /// branch measured — the ones the driver's cell 16 authored, and the nine the census declares
+    /// in the record.
+    /// </summary>
+    /// <remarks>
+    /// <para>The grammar and the evidence for it were pinned in two assertions that never met, and
+    /// they drifted: the rule put <c>_v2</c> before <c>_(Fill|Stroke)</c> while every name it was
+    /// written from puts it last. Both assertions passed, because neither read the other.</para>
+    /// <para>This one reads the sentence's own regex out of the FS, fills in its two placeholders
+    /// and runs it. A rule that stops matching what was measured fails here rather than reaching
+    /// the translator — where an unrecognised hook is not an error but a wrong colour, the file's
+    /// declared value instead of the workbook's theme, which is the outcome the whole subsection
+    /// exists to prevent.</para>
+    /// </remarks>
+    [Fact]
+    public void The_theme_hook_grammar_matches_every_name_it_was_written_from_FS01_2_1_1()
+    {
+        Regex grammar = ThemeHookGrammar();
+
+        // Cell 16 authored the grammar readings; the record's §3.3 table is what the census
+        // declares. Both sides, so neither the authored evidence nor the real-world spelling can
+        // move under the rule on its own.
+        string[] authored = [.. HookNames(Cells().Single(cell => cell.Id == "15-msft-theme-grammar").Svg)];
+        string[] recorded = [.. QuotedHookNames(Doc(ProbeRecord))];
+
+        authored.Length.ShouldBeGreaterThanOrEqualTo(
+            11,
+            $"{Driver}'s cell 16 is the eleven-band grammar picture; finding fewer hook names in it "
+            + "means this assertion is reading the wrong thing and is no longer checking anything.");
+        recorded.ShouldContain(
+            "MsftOfcThm_Accent1_Fill_v2",
+            $"{ProbeRecord} is where the `_v2` spelling is measured — §3.3's census table and "
+            + "§5.4's grid both carry it. Not finding it means the names are no longer being read "
+            + "out of the record and the grammar below is being checked against nothing.");
+
+        foreach (string name in authored.Concat(recorded).Distinct(StringComparer.Ordinal))
+        {
+            grammar.IsMatch(name).ShouldBeTrue(
+                $"FS-01 §2.1.1's theme-hook grammar does not match '{name}', which is a name this "
+                + $"branch measured. A translator reading the rule as written would not treat it as "
+                + "a hook at all and would paint the colour the file declares — the exact failure "
+                + "§2.1.1 says must not happen.");
+        }
+
+        // And the ordering from the other side: `_v2` was measured as a trailing suffix in every
+        // one of the population's nine names and as an infix in none, so a grammar admitting the
+        // infix claims something no reading supports.
+        grammar.IsMatch("MsftOfcThm_Accent1_v2_Fill").ShouldBeFalse(
+            "FS-01 §2.1.1's grammar admits `_v2` before the `_Fill`/`_Stroke` segment. No measured "
+            + "name spells it there — the census has it last in seven of nine distinct names and "
+            + "never as an infix — so the rule would be describing a name shape nothing observed.");
+    }
+
+    /// <summary>
+    /// FS-01 §2.1.1's arc rule is stated, and the two constants it leans on are still the ones the
+    /// modules that own them write.
+    /// </summary>
+    /// <remarks>
+    /// SVG 1.1 F.6.5 stops at the centre parameterisation, so a citation to it does not supply a
+    /// cubic; the split and the control-point magnitude are §2.1.1's own, and the `rendered` grade
+    /// rests on the residual being under FS-08 §6.1 rule 6's coordinate quantum. Both numbers
+    /// belong to other modules — the 90° magnitude to FS-05 §8's marker circle, the quantum to
+    /// FS-08 — so both are read there rather than restated here, the same way the miter grade above
+    /// reads FS-07's own limit.
+    /// </remarks>
+    [Fact]
+    public void The_arc_rule_supplies_the_cubics_F_6_5_does_not_FS01_2_1_1()
+    {
+        string fs01 = Whitespace.Replace(Doc(Fs01), " ");
+
+        fs01.ShouldContain("**The arc rule (normative).**", Case.Sensitive);
+        fs01.ShouldContain(
+            "F.6.5 does not produce cubics",
+            Case.Sensitive,
+            "the row grades arc conversion `rendered`, so the FS has to say where the cubics come "
+            + "from — F.6.5 yields a centre, two radii and two angles and stops.");
+        fs01.ShouldContain("`k = (4/3)·tan(θseg/4)`", Case.Sensitive);
+
+        Doc(Fs05).ShouldContain(
+            "k=0.5523",
+            Case.Sensitive,
+            $"{Fs01} §2.1.1 cites FS-05 §8's marker constant as the 90° value of its own k family; "
+            + "the citation is only true while FS-05 still writes that number.");
+        fs01.ShouldContain("the constant **FS-05 §8** already writes", Case.Sensitive);
+
+        Doc(Fs08).ShouldContain(
+            "rounded to **1e-4 pt**",
+            Case.Sensitive,
+            $"{Fs01} §2.1.1 grades arc conversion `rendered` because the residual is under FS-08 "
+            + "§6.1 rule 6's quantum. Move the quantum and the grade has to be re-argued.");
+        fs01.ShouldContain("FS-08 §6.1 rule 6's coordinate quantum", Case.Sensitive);
     }
 
     /// <summary>
@@ -247,6 +360,15 @@ public sealed class Fs01SvgProbeEvidenceTests
         fs01.ShouldContain(
             "##### Constructs not carried — the whole picture falls back to the PNG blip",
             Case.Sensitive);
+
+        // Three tables enumerate; without a default they are a list, not a rule, and a construct
+        // none of them names would be left to the translator to invent a grade for.
+        fs01.ShouldContain(
+            "**A construct in none of the three tables (normative).**",
+            Case.Sensitive,
+            $"{Fs01} §2.1.1's tables are a subset of SVG and §2.1's arm classifies any "
+            + "image/svg+xml part, so the subsection has to say what happens to a construct it does "
+            + "not name — CONTRIBUTING.md's second hard rule forbids the translator inferring one.");
 
         // The id, the two codes, and the record itself.
         fs01.ShouldContain("F-IMG-svg", Case.Sensitive);
@@ -459,6 +581,53 @@ public sealed class Fs01SvgProbeEvidenceTests
         value.ShouldBeInRange(0, words.Length - 1, $"{Driver}'s cell count is outside the spelled range");
         return words[value];
     }
+
+    /// <summary>
+    /// FS-01 §2.1.1's theme-hook grammar, lifted out of the sentence that states it and compiled.
+    /// </summary>
+    /// <remarks>
+    /// The FS writes the rule as a regex with two placeholders, <c>&lt;Slot&gt;</c> and
+    /// <c>&lt;n&gt;</c>, so filling those in is the only transformation here. That is deliberate: a
+    /// guard that re-spelled the pattern would go on passing while the FS said something else,
+    /// which is exactly how the ordering defect survived every gate this branch has.
+    /// </remarks>
+    /// <returns>The grammar as the FS states it, anchored at both ends.</returns>
+    private static Regex ThemeHookGrammar()
+    {
+        Match rule = Regex.Match(Doc(Fs01), @"A class name matching `(?<grammar>MsftOfcThm_[^`]+)`");
+
+        rule.Success.ShouldBeTrue(
+            $"{Fs01} §2.1.1's theme-hook rule no longer opens with its grammar in backticks, so "
+            + "this suite cannot read the rule it exists to check.");
+
+        string pattern = rule.Groups["grammar"].Value
+            .Replace("<Slot>", "[A-Za-z0-9]+", StringComparison.Ordinal)
+            .Replace("<n>", "[0-9]+", StringComparison.Ordinal);
+
+        return new Regex($"^{pattern}$");
+    }
+
+    /// <summary>Every <c>MsftOfcThm_*</c> name in a document, however it is written.</summary>
+    /// <param name="text">The text to read — an authored SVG.</param>
+    /// <returns>The names, in order, with duplicates.</returns>
+    private static IEnumerable<string> HookNames(string text) =>
+        Regex.Matches(text, "MsftOfcThm_[A-Za-z0-9_]+").Select(match => match.Value);
+
+    /// <summary>
+    /// Every <c>MsftOfcThm_*</c> name the record quotes as a name, with the leading selector dot
+    /// dropped.
+    /// </summary>
+    /// <remarks>
+    /// Backticks are the filter. The record also writes <c>MsftOfcThm_*</c> with a literal asterisk
+    /// when it means the family rather than a name, and that is not a name to match a grammar
+    /// against; requiring a word character after the underscore leaves it out.
+    /// </remarks>
+    /// <param name="text">The record's text.</param>
+    /// <returns>The quoted names, in order, with duplicates.</returns>
+    private static IEnumerable<string> QuotedHookNames(string text) =>
+        Regex
+            .Matches(text, "`\\.?(?<name>MsftOfcThm_[A-Za-z0-9_]+)`")
+            .Select(match => match.Groups["name"].Value);
 
     private static ProbeCell[] Cells() =>
     [

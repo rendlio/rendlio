@@ -316,7 +316,8 @@ function Invoke-Census {
     $values = @{}
     foreach ($name in $interesting) { $values[$name] = @{} }
     $commands = @{}
-    $classSelectors = @{}
+    $classAttributeTokens = @{}
+    $styleSelectors = @{}
     $longest = @{ Length = 0; Workbook = ''; Part = ''; Element = '' }
     $perWorkbook = [Collections.Generic.List[object]]::new()
     $fallbackBlips = [Collections.Generic.List[object]]::new()
@@ -436,10 +437,10 @@ function Invoke-Census {
                             }
 
                             if ($attribute -eq 'class') {
-                                foreach ($selector in ($reader.Value -split '\s+' | Where-Object { $_ })) {
-                                    $key = if ($selector -like 'MsftOfcThm_*') { 'MsftOfcThm_*' } else { $selector }
-                                    if (-not $classSelectors.ContainsKey($key)) { $classSelectors[$key] = 0 }
-                                    $classSelectors[$key]++
+                                foreach ($token in ($reader.Value -split '\s+' | Where-Object { $_ })) {
+                                    $key = if ($token -like 'MsftOfcThm_*') { 'MsftOfcThm_*' } else { $token }
+                                    if (-not $classAttributeTokens.ContainsKey($key)) { $classAttributeTokens[$key] = 0 }
+                                    $classAttributeTokens[$key]++
                                 }
                             }
 
@@ -468,6 +469,27 @@ function Invoke-Census {
                     if ($sawTransform) { $transformFiles++ }
                 }
                 finally { $reader.Dispose() }
+
+                # A `class` attribute says how often a hook is REFERENCED; a selector inside a
+                # <style> block says how often one is DECLARED, and they are different numbers over
+                # this population (52 and 20). FS-01 §2.1.1's grammar is written from the DECLARED
+                # spellings, so those are tallied by name instead of being collapsed to one shape —
+                # the position of `_v2` within the name is the whole reason this tally exists.
+                # Read off $text rather than off the XmlReader above: a selector is CSS inside an
+                # element's text, so the reader would have to consume the element to see it, and
+                # consuming it would drop <style>'s own attributes from the attribute census.
+                foreach ($block in [Regex]::Matches($text, '(?s)<style\b[^>]*>(.*?)</style>')) {
+                    $css = [Regex]::Replace($block.Groups[1].Value, '(?s)/\*.*?\*/', '')
+                    foreach ($rule in [Regex]::Matches($css, '(?s)([^{}]+)\{[^{}]*\}')) {
+                        foreach ($selector in ($rule.Groups[1].Value -split ',')) {
+                            $selector = $selector.Trim()
+                            if (-not $selector.StartsWith('.')) { continue }
+                            $key = $selector.Substring(1)
+                            if (-not $styleSelectors.ContainsKey($key)) { $styleSelectors[$key] = 0 }
+                            $styleSelectors[$key]++
+                        }
+                    }
+                }
             }
 
             # The svgBlip references are counted in the DRAWING parts, not in the media tree: one
@@ -525,10 +547,16 @@ function Invoke-Census {
     Write-Host 'census: path-data command letters —'
     Write-Host ('  ' + (@($commands.GetEnumerator() | Sort-Object -Property Key |
                 ForEach-Object { "$($_.Key)x$($_.Value)" }) -join ' '))
-    Write-Host 'census: class selectors —'
-    foreach ($pair in ($classSelectors.GetEnumerator() | Sort-Object -Property Value -Descending)) {
+    Write-Host 'census: class ATTRIBUTE tokens (how often a hook is referenced) —'
+    foreach ($pair in ($classAttributeTokens.GetEnumerator() | Sort-Object -Property Value -Descending)) {
         Write-Host "  $($pair.Key) $($pair.Value)"
     }
+    Write-Host 'census: class SELECTORS declared in <style> blocks (how often a hook is declared) —'
+    foreach ($pair in ($styleSelectors.GetEnumerator() | Sort-Object -Property Value -Descending)) {
+        Write-Host "  $($pair.Key) $($pair.Value)"
+    }
+    Write-Host ("  {0} occurrences over {1} distinct names" -f `
+        (@($styleSelectors.Values) | Measure-Object -Sum).Sum, $styleSelectors.Count)
     Write-Host 'census: distinct values of the attributes that decide the translator size —'
     foreach ($name in $interesting) {
         if ($values[$name].Count -eq 0) { continue }
@@ -590,7 +618,8 @@ function Invoke-Census {
         transformFiles    = $transformFiles
         attributeValues   = $values
         pathCommands      = $commands
-        classSelectors    = $classSelectors
+        classAttributeTokens = $classAttributeTokens
+        styleSelectors    = $styleSelectors
         longestAttribute  = $longest
         perWorkbook       = $perWorkbook
         fallbackBlips     = $fallbackBlips
