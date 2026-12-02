@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Rendlio.Model;
 
 namespace Rendlio.NumberFormats.Tests;
@@ -147,6 +149,43 @@ public sealed class Fs02BatteryAuditTests
 
     /// <summary>A run of whitespace, for reading a hard-wrapped sentence as one line.</summary>
     private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.None);
+
+    /// <summary>
+    /// A case's cell binding, as <see cref="ExpectedStringsCase.Cell"/> spells it — the form §8.1's
+    /// closing sentence and §8.4 point 3's opening clause both describe.
+    /// </summary>
+    private static readonly Regex BoundCell = new(@"^Sheet1!A(?<sheetRow>[0-9]+)$", RegexOptions.None);
+
+    /// <summary>The span of sheet rows §8.1 says the claimed cells occupy.</summary>
+    private static readonly Regex BoundRowSpan = new(
+        @"claimed cell is in `Sheet1` column A, at row (?<from>[0-9]+) to (?<to>[0-9]+) of the sheet",
+        RegexOptions.None);
+
+    /// <summary>§8.4 point 3's blank row — the one whose expectation prints nothing.</summary>
+    private static readonly Regex BlankRowClaim =
+        new(@"row (?<row>[0-9]+) prints the empty string", RegexOptions.None);
+
+    /// <summary>§8.4 point 3's two hash-fill rows.</summary>
+    private static readonly Regex HashFillRowsClaim =
+        new(@"Rows (?<first>[0-9]+) and (?<second>[0-9]+) expect hash fill", RegexOptions.None);
+
+    /// <summary>
+    /// §8.4 point 3's longest expectation, with the row that carries it and the length the record
+    /// counts for it. Read out rather than restated, so the string and its count are the record's.
+    /// </summary>
+    private static readonly Regex LongestExpectationClaim = new(
+        @"row (?<row>[0-9]+)'s `(?<text>[^`]+)` is (?<chars>[0-9]+) characters",
+        RegexOptions.None);
+
+    /// <summary>
+    /// §8.4 point 3's column-width sentence, whole: both cardinals, the one carrier that sets a
+    /// width and the width it sets. Matched over whitespace-collapsed text because it is
+    /// hard-wrapped between the first cardinal and the second.
+    /// </summary>
+    private static readonly Regex ColumnWidthClaim = new(
+        @"default width in (?<default>[a-z-]+) of the (?<total>[a-z-]+) workbooks "
+            + @"\(only `(?<carrier>NUM/[a-z0-9-]+)` sets one, `width=""(?<width>[0-9.]+)""`\)",
+        RegexOptions.None);
 
     /// <summary>The cardinals below twenty, by value.</summary>
     private static readonly string[] SmallCardinals =
@@ -596,6 +635,29 @@ public sealed class Fs02BatteryAuditTests
         // exact tens the sets above sit at.
         Cardinal(word).ShouldBe(value, word);
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("-five")]
+    [InlineData("hundred")]
+    [InlineData("Sixteen")]
+    [InlineData("sixteeen")]
+    [InlineData("ten-five")]
+    [InlineData("twenty-zero")]
+    [InlineData("twenty-ten")]
+    [InlineData("twenty-twenty")]
+    public void The_cardinal_reader_refuses_a_word_it_cannot_read(string word) =>
+        // The contract Cardinal's own documentation states, and the reason the guards above can
+        // trust it: a reader that answered a number for a word no writer wrote would let a sentence
+        // reading "twenty-frog of those are workbook fixtures" satisfy a count of twenty. The
+        // dangerous leniencies are the near misses, so those are the rows — a tens word with no
+        // units word after the hyphen, a units word outside 1..9 on both sides of the range, a tens
+        // word where a small one belongs, a capital, and a misspelling. Not a sentinel: the failure
+        // has to name this reader rather than red with a message about the document.
+        Should.Throw<FormatException>(() => Cardinal(word)).Message.ShouldContain(
+            "cardinal",
+            Case.Sensitive,
+            $"the refusal for '{word}' must say what it could not read.");
+
     [Fact]
     public void The_records_staging_table_pins_the_committed_fixture_bytes()
     {
@@ -672,6 +734,213 @@ public sealed class Fs02BatteryAuditTests
         string record = RepoPaths.Text(BatteryRecord);
         record.ShouldContain(RefusedCarrier, Case.Sensitive, $"{BatteryRecord} no longer names the carrier.");
         record.ShouldContain(RefusedVerdict, Case.Sensitive, $"{BatteryRecord} no longer names the verdict.");
+    }
+
+    [Fact]
+    public void Every_claimed_cell_sits_where_the_record_puts_it()
+    {
+        // §8.1's closing sentence and §8.4 point 3's opening clause are one claim: every claimed
+        // cell is in Sheet1 column A, one value per sheet row, across a stated span of rows. That is
+        // the whole geometric premise of the read-out path §8.6 point 3 says has to be built before
+        // any row of §18 has an oracle value — "a page's text runs top to bottom in row order" is
+        // true only while it holds — and it is a fact about the committed expected-strings rather
+        // than about Excel, so it is checkable whatever the rig is doing.
+        //
+        // Nothing checked it. Every other guard in this class reads row numbers, fixture ids and
+        // bytes; the cell binding is none of the three, so a case rebound to B1, or a second case
+        // landing on a sheet row another already uses, leaves the record's argument false with the
+        // whole class green. The span is read out of the record rather than stated here, for the
+        // same reason the three cardinals above are counted off the tree.
+        Match span = BoundRowSpan.Match(RepoPaths.Text(BatteryRecord));
+
+        span.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.1 no longer states the sheet rows the claimed cells occupy in the "
+            + $"form this guard reads them back — pattern: {BoundRowSpan}");
+
+        var bound = new List<(string Fixture, int Row, int SheetRow)>();
+        var misbound = new List<string>();
+
+        foreach (RowClaim claim in Claims)
+        {
+            Match cell = BoundCell.Match(claim.Cell ?? string.Empty);
+
+            if (cell.Success)
+            {
+                bound.Add((
+                    claim.Fixture,
+                    claim.Row,
+                    int.Parse(cell.Groups["sheetRow"].Value, CultureInfo.InvariantCulture)));
+                continue;
+            }
+
+            misbound.Add(FormattableString.Invariant(
+                $"§18 row {claim.Row}: {claim.Where} binds to '{claim.Cell ?? "nothing"}'"));
+        }
+
+        misbound.ShouldBeEmpty(
+            $"{BatteryRecord} §8.1 says every claimed cell is in `Sheet1` column A, and §8.4 point 3 "
+            + "rests a read-out in row order on it.");
+
+        // Counted by distinct §18 row, not by case: the conflict guard above lets two cases claim
+        // one row while they agree on its content, and two such cases at one cell are one value.
+        string[] shared =
+        [
+            .. bound
+                .GroupBy(static entry => (entry.Fixture, entry.SheetRow))
+                .Select(static cells => (cells.Key, Rows: cells.Select(static entry => entry.Row).Distinct().Order().ToArray()))
+                .Where(static cell => cell.Rows.Length > 1)
+                .Select(static cell => FormattableString.Invariant(
+                    $"spec/fixtures/{cell.Key.Fixture} sheet row {cell.Key.SheetRow}: §18 {Describe(cell.Rows)}"))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        shared.ShouldBeEmpty(
+            $"{BatteryRecord} §8.4 point 3 says \"one value per sheet row\", and a read-out that "
+            + "pairs text runs with cells in row order cannot tell two values on one row apart.");
+
+        // Non-vacuity, and the span itself: a binding regex that matched nothing would leave both
+        // assertions above satisfied by an empty list.
+        bound.Select(static entry => entry.Row).Distinct().Count().ShouldBe(
+            RowCount,
+            "§18 rows bound to a `Sheet1` column-A cell.");
+
+        bound.Min(static entry => entry.SheetRow).ShouldBe(
+            int.Parse(span.Groups["from"].Value, CultureInfo.InvariantCulture),
+            $"{BatteryRecord} §8.1's first sheet row.");
+
+        bound.Max(static entry => entry.SheetRow).ShouldBe(
+            int.Parse(span.Groups["to"].Value, CultureInfo.InvariantCulture),
+            $"{BatteryRecord} §8.1's last sheet row.");
+    }
+
+    [Fact]
+    public void The_rows_the_records_read_out_argument_turns_on_are_the_ones_it_names()
+    {
+        // §8.4 point 3 names three rows by number and rests a different argument on each: row 12
+        // prints nothing, so a read-out pairing the n-th text run with the n-th cell is off by one
+        // from there; rows 36 and 39 expect §17's hash fill, so a route that cannot tell "the format
+        // produced #####" from "the column was too narrow" can report neither; and row 27's
+        // expectation is longer than a default column, which is the question the point leaves open
+        // for the run that finally takes these readings.
+        //
+        // Three numbers doing three jobs, all three readable off the committed expected-strings, and
+        // none of them held by anything — the class's other guards stop at which fixture claims
+        // which row. Read as sets both ways, so a fourth row acquiring a hash fill is as visible as
+        // row 39 losing one; and read OUT of the record, so the document and this file cannot drift
+        // apart into two different true statements.
+        // Keyed by row rather than by case, and tolerant of the second case the conflict guard above
+        // allows on one row: two cases that agree on their content agree on their segments too,
+        // because the content this file compares is built from them.
+        string record = RepoPaths.Text(BatteryRecord);
+        var byRow = Claims
+            .GroupBy(static claim => claim.Row)
+            .ToDictionary(static row => row.Key, static row => row.First());
+
+        // Every §18 row states its segments. Without this, "prints nothing" below cannot be told
+        // from "says nothing about what is printed", and the two are opposite claims.
+        int[] unstated = [.. byRow.Values.Where(static claim => claim.Expect.Segments is null).Select(static claim => claim.Row).Order()];
+        unstated.ShouldBeEmpty($"§18 rows whose expected-strings case states no segments: {Describe(unstated)}.");
+
+        Match blank = BlankRowClaim.Match(record);
+        blank.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.4 point 3 no longer names the row that prints nothing — pattern: {BlankRowClaim}");
+
+        int[] silent = [.. byRow.Values.Where(static claim => claim.Expect.Segments is { Length: 0 }).Select(static claim => claim.Row).Order()];
+        silent.ShouldBe(
+            [int.Parse(blank.Groups["row"].Value, CultureInfo.InvariantCulture)],
+            $"the §18 rows whose expectation prints nothing, against {BatteryRecord} §8.4 point 3.");
+
+        Match hashed = HashFillRowsClaim.Match(record);
+        hashed.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.4 point 3 no longer names the hash-fill rows — pattern: {HashFillRowsClaim}");
+
+        int[] fills =
+        [
+            .. byRow.Values
+                .Where(static claim => claim.Expect.Segments?.Any(static segment => segment.Fill is not null) == true)
+                .Select(static claim => claim.Row)
+                .Order(),
+        ];
+
+        fills.ShouldBe(
+            [
+                .. new[] { hashed.Groups["first"].Value, hashed.Groups["second"].Value }
+                    .Select(static row => int.Parse(row, CultureInfo.InvariantCulture))
+                    .Order(),
+            ],
+            $"the §18 rows that expect §17's hash fill, against {BatteryRecord} §8.4 point 3.");
+
+        // The two are disjoint on purpose: a hash-filled row prints `#####`, not nothing, which is
+        // exactly the distinction the point says a read-out route has to be able to draw.
+        silent.Intersect(fills).ShouldBeEmpty(
+            "a §18 row cannot both print nothing and print a hash fill, so one of the two readings "
+            + "above has stopped meaning what §8.4 point 3 uses it for.");
+
+        Match longest = LongestExpectationClaim.Match(record);
+        longest.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.4 point 3 no longer states its longest expectation with the row and "
+            + $"the character count — pattern: {LongestExpectationClaim}");
+
+        int widest = int.Parse(longest.Groups["row"].Value, CultureInfo.InvariantCulture);
+        byRow.ContainsKey(widest).ShouldBeTrue($"{BatteryRecord} §8.4 point 3 names §18 row {widest}, which nothing claims.");
+
+        Printed(byRow[widest]).ShouldBe(
+            longest.Groups["text"].Value,
+            $"the string §18 row {widest} expects, against the one {BatteryRecord} §8.4 point 3 prints.");
+
+        longest.Groups["text"].Value.Length.ShouldBe(
+            int.Parse(longest.Groups["chars"].Value, CultureInfo.InvariantCulture),
+            $"{BatteryRecord} §8.4 point 3's character count for §18 row {widest}.");
+    }
+
+    [Fact]
+    public void Only_the_workbook_the_record_names_sets_a_column_width()
+    {
+        // The other half of §8.4 point 3, and the half that decides whether a PDF export of these
+        // bytes can answer the long rows at all: the column the claimed cells sit in is the default
+        // width everywhere but one workbook. That is a fact about sixteen committed files, stated in
+        // prose with two cardinals in it, and the sha guard above is not a substitute for it — a
+        // fixture regenerated with a <cols> entry updates its sha in the same commit, and the
+        // sentence goes false with the table still true.
+        //
+        // Read whole out of the record: both cardinals, the carrier, and the width it sets. Each is
+        // counted off the workbooks rather than off a constant here.
+        Match stated = ColumnWidthClaim.Match(WhitespaceRun.Replace(RepoPaths.Text(BatteryRecord), " "));
+
+        stated.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.4 point 3 no longer states its column-width sentence in the form "
+            + $"this guard reads it back — pattern: {ColumnWidthClaim}");
+
+        string[] claiming = [.. Claims.Select(static claim => claim.Fixture).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        var widths = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
+
+        foreach (string fixture in claiming)
+        {
+            string[] set = [.. ColumnWidths(fixture)];
+            if (set.Length > 0)
+            {
+                widths[fixture] = set;
+            }
+        }
+
+        widths.Keys.ShouldBe(
+            [stated.Groups["carrier"].Value],
+            Case.Sensitive,
+            $"{BatteryRecord} §8.4 point 3 says exactly one §18 carrier sets a column width.");
+
+        widths[stated.Groups["carrier"].Value].ShouldBe(
+            [stated.Groups["width"].Value],
+            Case.Sensitive,
+            $"the widths spec/fixtures/{stated.Groups["carrier"].Value}/{NumFixtures.InputFileName} sets.");
+
+        Cardinal(stated.Groups["total"].Value).ShouldBe(
+            claiming.Length,
+            $"{BatteryRecord} §8.4 point 3's count of the workbooks it read the widths of.");
+
+        Cardinal(stated.Groups["default"].Value).ShouldBe(
+            claiming.Length - widths.Count,
+            $"{BatteryRecord} §8.4 point 3's count of the §18 carriers that leave column A at the "
+            + "default width.");
     }
 
     // ---- The ledger's other half: the twenty-three fixture directories ----
@@ -871,7 +1140,21 @@ public sealed class Fs02BatteryAuditTests
     /// <param name="Where">The case, for a failure message.</param>
     /// <param name="Row">The §18 row claimed.</param>
     /// <param name="Content">The (value, format code, expectation) triple, canonically described.</param>
-    private sealed record RowClaim(string Fixture, string Where, int Row, string Content);
+    /// <param name="Cell">The <c>input.xlsx</c> cell the case is bound to, as <c>Sheet1!A1</c>, or null.</param>
+    /// <param name="Expect">The expectation as stated, for the guards that read its segments.</param>
+    /// <remarks>
+    /// <paramref name="Content"/> collapses the expectation into one comparable string, which is
+    /// what the conflict guard wants and what a guard about the shape of the printed output cannot
+    /// use — "prints nothing" and "prints a hash fill" are two segment lists, not two substrings.
+    /// Both views are kept off one read rather than read twice.
+    /// </remarks>
+    private sealed record RowClaim(
+        string Fixture,
+        string Where,
+        int Row,
+        string Content,
+        string? Cell,
+        ExpectedStringsExpectation Expect);
 
     /// <summary>Every §18 claim in the NUM fixture area.</summary>
     /// <returns>The claims.</returns>
@@ -899,7 +1182,9 @@ public sealed class Fs02BatteryAuditTests
                     fixture,
                     FormattableString.Invariant($"{fixture} case {index} ({item.Cell ?? "unbound"})"),
                     row,
-                    Content(file, item)));
+                    Content(file, item),
+                    item.Cell,
+                    item.Expect));
             }
         }
 
@@ -1127,6 +1412,48 @@ public sealed class Fs02BatteryAuditTests
         return units is > 0 and < 10
             ? (tens * 10) + units
             : throw new FormatException($"'{word}' is not a cardinal below one hundred.");
+    }
+
+    /// <summary>The characters a case's expectation prints — its text segments, concatenated.</summary>
+    /// <param name="claim">The claim.</param>
+    /// <returns>The printed string; empty for a case that prints nothing and for a hash fill.</returns>
+    /// <remarks>
+    /// A fill prints <em>something</em> — §17's <c>#####</c>, as wide as the column turns out to be —
+    /// but not a string this file can know, so it contributes nothing here. That is why
+    /// <see cref="The_rows_the_records_read_out_argument_turns_on_are_the_ones_it_names"/> separates
+    /// "prints nothing" from "prints a hash fill" by the segments rather than by this.
+    /// </remarks>
+    private static string Printed(RowClaim claim) =>
+        string.Concat((claim.Expect.Segments ?? []).Select(static segment => segment.Text ?? string.Empty));
+
+    /// <summary>Every column width a fixture's <c>input.xlsx</c> sets, across all its sheets.</summary>
+    /// <param name="fixture">The fixture id, e.g. <c>NUM/fill-skip</c>.</param>
+    /// <returns>The widths, as the attribute spells them, in sheet-part then document order.</returns>
+    /// <remarks>
+    /// A workbook that states no <c>cols</c> leaves every column at the application default, which
+    /// is the state §8.4 point 3 counts. Read straight off the committed part rather than through a
+    /// reader, for the same reason the sha guard reads bytes: the question is what the file says.
+    /// </remarks>
+    private static IEnumerable<string> ColumnWidths(string fixture)
+    {
+        using ZipArchive workbook = ZipFile.OpenRead(RepoPaths.FixtureInput(fixture));
+
+        foreach (ZipArchiveEntry sheet in workbook.Entries
+            .Where(static entry => entry.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal)
+                && entry.FullName.EndsWith(".xml", StringComparison.Ordinal))
+            .OrderBy(static entry => entry.FullName, StringComparer.Ordinal))
+        {
+            using Stream part = sheet.Open();
+
+            foreach (XElement column in XDocument.Load(part).Descendants()
+                .Where(static element => element.Name.LocalName == "col"))
+            {
+                if (column.Attribute("width")?.Value is string width)
+                {
+                    yield return width;
+                }
+            }
+        }
     }
 
     /// <summary>
