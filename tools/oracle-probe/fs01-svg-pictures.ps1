@@ -11,7 +11,10 @@
                  stores an SVG picture: the `asvg:svgBlip` extension count, the SVG parts, the PNG
                  fallback blips, the element and attribute vocabulary the parts actually use, and
                  the longest `d` attribute in UTF-16 units. The last number is the one that decides
-                 whether FS-12 §4's `RENDLIO_MAX_STRING_LENGTH` is reachable by a real icon.
+                 whether FS-12 §4's `RENDLIO_MAX_STRING_LENGTH` is reachable by a real icon. Each
+                 fallback blip is also measured against its SVG's own viewBox and against the
+                 rectangle the picture is anchored in, which is what FS-01 §2.1.1's fallback rule
+                 costs when it fires.
       author   — inserts each of §3's SVG constructs into its own worksheet through Excel's own
                  picture pipeline (`Shapes.AddPicture` over an .svg file), so the PNG fallback in
                  the saved package is Excel's rather than ours. That IS the file shape in the wild:
@@ -130,6 +133,157 @@ function Get-Sha256 {
     finally { $sha.Dispose() }
 }
 
+# FS-01 §2.1.1 grades seven constructs as a deviation from what the file says. Which of them a real
+# icon actually contains is the difference between a subset that costs the population nothing and one
+# that costs it a whole picture, so each is tallied per appearance with the workbooks it was seen in.
+# A `pscustomobject` rather than a hashtable because `@{ Count = 0 }.Count` is the hashtable's own
+# key count, not the value stored under it.
+function Add-Deviation {
+    param([System.Collections.Specialized.OrderedDictionary] $Tally, [string] $Row, [string] $Workbook)
+
+    if (-not $Tally.Contains($Row)) {
+        $Tally[$Row] = [pscustomobject]@{
+            Hits      = 0
+            Workbooks = [Collections.Generic.SortedSet[string]]::new()
+        }
+    }
+    $Tally[$Row].Hits++
+    [void]$Tally[$Row].Workbooks.Add($Workbook)
+}
+
+function Get-ZipBytes {
+    param([object] $Entry)
+
+    $stream = $Entry.Open()
+    try {
+        $buffer = [IO.MemoryStream]::new()
+        $stream.CopyTo($buffer)
+        $buffer.ToArray()
+    }
+    finally { $stream.Dispose() }
+}
+
+function Get-ZipText {
+    param([object] $Entry)
+
+    [Text.Encoding]::UTF8.GetString((Get-ZipBytes -Entry $Entry)).TrimStart([char]0xFEFF)
+}
+
+function Resolve-PartName {
+    param([string] $Base, [string] $Target)
+
+    # An OPC relationship target is relative to the part's own directory and routinely climbs out of
+    # it (`../media/image1.png`). An absolute or external target is a different question and neither
+    # appears in this population, so both are declined rather than guessed at.
+    if ($Target -match '^[A-Za-z][A-Za-z0-9+.-]*:' -or $Target.StartsWith('/')) { return $null }
+
+    $segments = [Collections.Generic.List[string]]::new()
+    foreach ($segment in ($Base -split '/')) {
+        if ($segment) { $segments.Add($segment) }
+    }
+    foreach ($segment in ($Target -split '/')) {
+        if ($segment -eq '' -or $segment -eq '.') { continue }
+        if ($segment -eq '..') {
+            if ($segments.Count -gt 0) { $segments.RemoveAt($segments.Count - 1) }
+            continue
+        }
+        $segments.Add($segment)
+    }
+    $segments -join '/'
+}
+
+function Get-PngPixelSize {
+    param([byte[]] $Bytes)
+
+    # IHDR is the first chunk of every PNG (ISO 15948 §11.2.2) and carries width and height as
+    # big-endian 4-byte integers at offsets 16 and 20. Read rather than decoded: this needs the two
+    # numbers, not the pixels, and no image library is in this script's reach.
+    if ($Bytes.Length -lt 24) { return $null }
+
+    [pscustomobject]@{
+        Width  = ([int]$Bytes[16] -shl 24) -bor ([int]$Bytes[17] -shl 16) -bor ([int]$Bytes[18] -shl 8) -bor [int]$Bytes[19]
+        Height = ([int]$Bytes[20] -shl 24) -bor ([int]$Bytes[21] -shl 16) -bor ([int]$Bytes[22] -shl 8) -bor [int]$Bytes[23]
+    }
+}
+
+# What drawing the PNG fallback blip instead of the SVG costs, per picture: how many pixels Office
+# rasterised per SVG user unit, and what that comes to in the rectangle the picture is anchored in.
+# FS-01 §2.1.1 adopts the blip as the fallback for a construct the IR cannot carry, so the cost is
+# normative text and belongs to the population rather than to the constructed cells of §4.
+#
+# One `<xdr:pic>` at a time, so the blip, the `svgBlip` and the extent are one picture's. Walking
+# `<a:blip>` elements instead undercounts — the element's own children close with `/>`, so a
+# non-greedy match for its end stops before the extension list that carries the `svgBlip`.
+function Measure-FallbackBlips {
+    param([object] $Zip, [string] $Workbook)
+
+    foreach ($entry in $Zip.Entries) {
+        if ($entry.FullName -notmatch '^xl/drawings/drawing\d+\.xml$') { continue }
+
+        $rels = $Zip.GetEntry(($entry.FullName -replace '^xl/drawings/', 'xl/drawings/_rels/') + '.rels')
+        if ($null -eq $rels) { continue }
+
+        $targets = @{}
+        foreach ($rel in [Regex]::Matches((Get-ZipText -Entry $rels), 'Id="([^"]+)"[^>]*Target="([^"]+)"')) {
+            $targets[$rel.Groups[1].Value] = Resolve-PartName -Base 'xl/drawings' -Target $rel.Groups[2].Value
+        }
+
+        $pictures = [Regex]::Matches(
+            (Get-ZipText -Entry $entry), '<xdr:pic[ >].*?</xdr:pic>',
+            [Text.RegularExpressions.RegexOptions]::Singleline)
+
+        foreach ($picture in $pictures) {
+            $raster = [Regex]::Match($picture.Value, '<a:blip[^>]*?r:embed="([^"]+)"')
+            $vector = [Regex]::Match($picture.Value, 'svgBlip[^>]*r:embed="([^"]+)"')
+            $extent = [Regex]::Match($picture.Value, '<a:ext cx="(\d+)" cy="(\d+)"')
+            if (-not ($raster.Success -and $vector.Success -and $extent.Success)) { continue }
+
+            $rasterName = $targets[$raster.Groups[1].Value]
+            $vectorName = $targets[$vector.Groups[1].Value]
+            if (-not $rasterName -or -not $vectorName) { continue }
+
+            $rasterEntry = $Zip.GetEntry($rasterName)
+            $vectorEntry = $Zip.GetEntry($vectorName)
+            if ($null -eq $rasterEntry -or $null -eq $vectorEntry) { continue }
+
+            $size = $null
+            if ($rasterName.ToLowerInvariant().EndsWith('.png')) {
+                $size = Get-PngPixelSize -Bytes (Get-ZipBytes -Entry $rasterEntry)
+            }
+
+            $box = [Regex]::Match(
+                (Get-ZipText -Entry $vectorEntry),
+                'viewBox="\s*(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)')
+
+            # EMU per point is a constant of the format (914400 per inch, 72 points to the inch).
+            $framePtW = [double]$extent.Groups[1].Value / 12700
+            $framePtH = [double]$extent.Groups[2].Value / 12700
+
+            [pscustomobject]@{
+                Workbook   = $Workbook
+                Raster     = $rasterName
+                Vector     = $vectorName
+                BlipW      = if ($size) { $size.Width } else { 0 }
+                BlipH      = if ($size) { $size.Height } else { 0 }
+                ViewBoxW   = if ($box.Success) { [double]$box.Groups[3].Value } else { 0 }
+                ViewBoxH   = if ($box.Success) { [double]$box.Groups[4].Value } else { 0 }
+                FramePtW   = [Math]::Round($framePtW, 2)
+                FramePtH   = [Math]::Round($framePtH, 2)
+                PxPerUnitX = if ($size -and $box.Success -and [double]$box.Groups[3].Value -gt 0) {
+                    [Math]::Round($size.Width / [double]$box.Groups[3].Value, 3)
+                }
+                else { 0 }
+                PxPerUnitY = if ($size -and $box.Success -and [double]$box.Groups[4].Value -gt 0) {
+                    [Math]::Round($size.Height / [double]$box.Groups[4].Value, 3)
+                }
+                else { 0 }
+                DpiX       = if ($size -and $framePtW -gt 0) { [Math]::Round($size.Width / ($framePtW / 72), 1) } else { 0 }
+                DpiY       = if ($size -and $framePtH -gt 0) { [Math]::Round($size.Height / ($framePtH / 72), 1) } else { 0 }
+            }
+        }
+    }
+}
+
 # ---------------------------------------------------------------------------------------------
 # census
 # ---------------------------------------------------------------------------------------------
@@ -165,6 +319,8 @@ function Invoke-Census {
     $classSelectors = @{}
     $longest = @{ Length = 0; Workbook = ''; Part = ''; Element = '' }
     $perWorkbook = [Collections.Generic.List[object]]::new()
+    $fallbackBlips = [Collections.Generic.List[object]]::new()
+    $deviations = [ordered]@{}
 
     foreach ($book in $books) {
         $zip = [IO.Compression.ZipFile]::OpenRead($book.FullName)
@@ -215,6 +371,23 @@ function Invoke-Census {
                         $elements[$name]++
                         if ($name -eq 'style') { $sawStyle = $true }
 
+                        # The element half of §2.1.1's deviation rows.
+                        if ($name -in @('linearGradient', 'radialGradient')) {
+                            Add-Deviation -Tally $deviations -Row 'gradient paint' -Workbook $book.Name
+                        }
+                        if ($name -in @('filter', 'mask')) {
+                            Add-Deviation -Tally $deviations -Row 'filter or mask' -Workbook $book.Name
+                        }
+                        if ($name -eq 'clipPath') {
+                            Add-Deviation -Tally $deviations -Row 'clipPath' -Workbook $book.Name
+                        }
+                        if ($name -eq 'pattern') {
+                            Add-Deviation -Tally $deviations -Row 'pattern' -Workbook $book.Name
+                        }
+                        if ($name -in @('text', 'tspan', 'textPath')) {
+                            Add-Deviation -Tally $deviations -Row "text ($name)" -Workbook $book.Name
+                        }
+
                         if (-not $reader.HasAttributes) { continue }
                         while ($reader.MoveToNextAttribute()) {
                             $attribute = $reader.LocalName
@@ -238,6 +411,28 @@ function Invoke-Census {
                                 }
                                 if (-not $values[$attribute].ContainsKey($value)) { $values[$attribute][$value] = 0 }
                                 $values[$attribute][$value]++
+                            }
+
+                            # The attribute half. `stroke-miterlimit` deviates at anything other than
+                            # the PDF default the emitter writes — FS-07 §4's `10 M` — and SVG's own
+                            # initial value is 4, so the common case is a deviation rather than the
+                            # rare one. A `stroke-dasharray` that is empty or `none` draws a solid
+                            # line, so the dash-phase row cannot fire on it whatever the offset says.
+                            # `opacity` is graded by what carries it: on a container it is a group
+                            # composite the IR has no expression for, on a leaf it folds into rgba
+                            # exactly.
+                            if ($attribute -eq 'stroke-miterlimit' -and $reader.Value.Trim() -ne '10') {
+                                Add-Deviation -Tally $deviations -Row 'stroke-miterlimit other than 10' -Workbook $book.Name
+                            }
+                            if ($attribute -eq 'stroke-dasharray' -and $reader.Value.Trim() -notin @('', 'none')) {
+                                Add-Deviation -Tally $deviations -Row 'live stroke-dasharray' -Workbook $book.Name
+                            }
+                            if ($attribute -eq 'opacity') {
+                                $carrier = if ($name -in @('g', 'svg', 'symbol', 'use', 'a')) { 'container' } else { "leaf $name" }
+                                Add-Deviation -Tally $deviations -Row "opacity on a $carrier" -Workbook $book.Name
+                            }
+                            if ($attribute -in @('fill', 'stroke') -and $reader.Value -match '^url\(') {
+                                Add-Deviation -Tally $deviations -Row 'url(#...) paint' -Workbook $book.Name
                             }
 
                             if ($attribute -eq 'class') {
@@ -288,6 +483,10 @@ function Invoke-Census {
 
                 $matches = [Regex]::Matches($text, [Regex]::Escape($SvgBlipNamespace))
                 $bookSvgRefs += $matches.Count
+            }
+
+            foreach ($blip in @(Measure-FallbackBlips -Zip $zip -Workbook $book.Name)) {
+                $fallbackBlips.Add($blip)
             }
 
             $svgBlipReferences += $bookSvgRefs
@@ -341,6 +540,43 @@ function Invoke-Census {
             $longest.Length, $longest.Element, $longest.Workbook, $longest.Part)
     Write-Host "census: FS-12 §4 RENDLIO_MAX_STRING_LENGTH is 32767 — headroom $((32767 - $longest.Length)) units"
 
+    Write-Host 'census: FS-01 §2.1.1 deviation rows with an instance in this population —'
+    if ($deviations.Count -eq 0) {
+        Write-Host '  none'
+    }
+    foreach ($pair in $deviations.GetEnumerator()) {
+        Write-Host ("  {0}: {1} appearance(s) in {2} workbook(s) — {3}" -f `
+                $pair.Key, $pair.Value.Hits, $pair.Value.Workbooks.Count, ($pair.Value.Workbooks -join ', '))
+    }
+
+    if ($fallbackBlips.Count -gt 0) {
+        # Exactly twice the viewBox extent, and within a pixel of it. The second number is the
+        # durable one: an extent with a fractional part cannot be doubled into a whole pixel, and
+        # a fifth of this population's viewBoxes have one, so the rule is "2 px per user unit,
+        # rounded to a pixel" rather than an equality.
+        $exactlyTwo = @($fallbackBlips | Where-Object {
+                $_.BlipW -eq 2 * $_.ViewBoxW -and $_.BlipH -eq 2 * $_.ViewBoxH
+            })
+        $withinOne = @($fallbackBlips | Where-Object {
+                [Math]::Abs($_.BlipW - 2 * $_.ViewBoxW) -le 1 -and [Math]::Abs($_.BlipH - 2 * $_.ViewBoxH) -le 1
+            })
+        $fractional = @($fallbackBlips | Where-Object {
+                $_.ViewBoxW -ne [Math]::Floor($_.ViewBoxW) -or $_.ViewBoxH -ne [Math]::Floor($_.ViewBoxH)
+            })
+        $dpi = @($fallbackBlips | Where-Object { $_.DpiX -gt 0 } | ForEach-Object { $_.DpiX } | Sort-Object)
+        Write-Host "census: PNG fallback blips measured = $($fallbackBlips.Count) pictures"
+        Write-Host ("  blip = 2 px per SVG user unit: exactly in {0}, within one pixel in {1}, of {2} ({3} viewBoxes are fractional)" -f `
+                $exactlyTwo.Count, $withinOne.Count, $fallbackBlips.Count, $fractional.Count)
+        if ($dpi.Count -gt 0) {
+            $median = $dpi[[int][Math]::Floor($dpi.Count / 2)]
+            $soft = @($dpi | Where-Object { $_ -lt 150 }).Count
+            $sharp = @($dpi | Where-Object { $_ -ge 300 }).Count
+            Write-Host ("  effective resolution in the anchor rectangle: {0} .. {1} dpi, median {2}" -f `
+                    $dpi[0], $dpi[$dpi.Count - 1], $median)
+            Write-Host "  under 150 dpi: $soft of $($dpi.Count); 300 dpi or better: $sharp of $($dpi.Count)"
+        }
+    }
+
     $report = Join-Path $OutDir 'census.json'
     [pscustomobject]@{
         corpusRoot        = $CorpusRoot
@@ -357,6 +593,10 @@ function Invoke-Census {
         classSelectors    = $classSelectors
         longestAttribute  = $longest
         perWorkbook       = $perWorkbook
+        fallbackBlips     = $fallbackBlips
+        deviationRows     = @($deviations.GetEnumerator() | ForEach-Object {
+                [pscustomobject]@{ Row = $_.Key; Hits = $_.Value.Hits; Workbooks = @($_.Value.Workbooks) }
+            })
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $report -Encoding utf8
     Write-Host "census: $report"
 }

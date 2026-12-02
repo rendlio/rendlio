@@ -51,7 +51,14 @@ public sealed class MediaPartsTests
         { "application/octet-stream", "xl/media/image1.emf", MediaFormat.Metafile, "emf" },
 
         // Neither resolves. The token is the declared type — the fact the file actually stated —
-        // then the extension, then the placeholder. §2.1's last row, FS-01 OPEN-38.
+        // then the extension, then the placeholder. §2.1's last row, FS-01 OPEN-38 (b) and the
+        // webp/undeclared half of (a).
+        //
+        // SVG is no longer one of OPEN-38's questions — §2.1 gives it its own row (W4104,
+        // F-IMG-svg) and §2.1.1 the rule — but that row is declared and not yet raised: the arm
+        // lands with the reader and the fixtures in RE-1254, and until then an SVG part is
+        // Unrecognised like any other unnamed format. This row is the "until then", and the change
+        // that adds the arm is expected to move it.
         { "image/svg+xml", "xl/media/image1.svg", MediaFormat.Unrecognised, "image/svg+xml" },
         { null, "xl/media/image1.webp", MediaFormat.Unrecognised, "webp" },
         { null, "xl/media/image1", MediaFormat.Unrecognised, MediaParts.UnknownCodec },
@@ -77,6 +84,15 @@ public sealed class MediaPartsTests
             // OPEN-38's documented fallback: reported under the raster arm rather than left
             // silent, because §2.1 words that arm as "any other raster format".
             "xl/media/image1.webp", "image/webp",
+            ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode
+        },
+        {
+            // An SVG part, which FS-01 §2.1 now gives a row of its own — W4104 + F-IMG-svg,
+            // §2.1.1 — and which this stage does not raise yet: RE-1254 lands the arm together
+            // with the svgBlip reader and the fixtures that can assert against it. Pinned at the
+            // value the engine actually produces, so the arm's absence is a stated interim rather
+            // than a silence, and so the change that adds it has a row to move.
+            "xl/media/logo.svg", "image/svg+xml",
             ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode
         },
     };

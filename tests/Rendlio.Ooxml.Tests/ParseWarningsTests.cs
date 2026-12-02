@@ -69,7 +69,7 @@ public sealed partial class ParseWarningsTests
         ("W4102", "Vector metafile '{0}' ({1}) not rendered."),
         ("W4103", "Image '{0}' ({1}) not rendered."),
         ("W4104", "SVG picture '{0}' not rendered."),
-        ("W4105", "SVG picture '{0}': construct '{1}' not carried; {2}."),
+        ("W4105", "SVG picture '{0}': construct '{1}' not carried as written; {2}."),
     ];
 
     // Derived, not a second hand-written list: two lists that must agree is a maintenance trap,

@@ -1,7 +1,7 @@
-# ADR-020 — FS-01 §2.1's SVG translator is written in this repository, not taken from a package
+# ADR-020 — FS-01 §2.1.1's SVG translator is written in this repository, not taken from a package
 
 **Status:** accepted (no code yet — the translator and its pipeline wiring are two dependent children of RE-1226)
-**Context:** FS-01 §2.1 "SVG pictures" (the construct table this decision serves), FS-08 §3.1 (the
+**Context:** FS-01 §2.1.1 "SVG pictures" (the construct table this decision serves), FS-08 §3.1 (the
 frozen IR path grammar — M/L/C/Z) and §3.2 (no transforms, no gradients, no transparency groups),
 FS-08 §2 rule 4 / FS-00 §14 (the IR is frozen at 1.0), FS-00 §5 (TFMs; licence policy; vendored
 assets), FS-12 §4 (hardened XML through `GuardedXml`) and §14 (fuzzing), `docs/DEVELOPMENT.md` §5
@@ -11,9 +11,9 @@ writing a component first-party rather than taking it), ADR-007 (`tools/licence-
 
 ## Decision
 
-**The SVG→IR translator behind FS-01 §2.1 is first-party code in `src/Rendlio.Layout`.** It reads
+**The SVG→IR translator behind FS-01 §2.1.1 is first-party code in `src/Rendlio.Layout`.** It reads
 the `asvg:svgBlip` part through `GuardedXml` and emits `fillPath` / `strokePath` / `clipRect` /
-`fillRect` ops into the existing IR. It implements the **subset FS-01 §2.1's construct table names**
+`fillRect` ops into the existing IR. It implements the **subset FS-01 §2.1.1's construct table names**
 and nothing beyond it.
 
 **No dependency is added and none is vendored.** There is no new `PackageReference`, no
@@ -47,16 +47,17 @@ and they are the four a reader should check before believing §B or §C:
    attribute.** Both in the files Excel writes here and in Microsoft's own templates
    (`class="MsftOfcThm_Accent1_Fill_v2" … fill="#1309A8" fill-opacity="1"`). A translator that never
    implements a cascade still reads every colour the file declares. Record §5.3.
-3. **Excel's own exporter keeps SVG as vectors for thirteen of sixteen constructs**, and where it
-   cannot, it re-renders that sub-tree at export time rather than drawing the package's PNG
-   fallback. Record §5 and §5.1.
+3. **Excel's own exporter keeps SVG as vectors for fourteen of sixteen constructs** — thirteen with
+   no raster on the page at all, and a fourteenth whose paths are drawn beside a raster of the one
+   sub-tree it could not express. Where it cannot, it re-renders that sub-tree at export time rather
+   than drawing the package's PNG fallback. Record §5 and §5.1.
 4. **The constructs no permissive-licensed managed library would save us implementing are the
    constructs that do not appear in the population**: no gradients, no `clipPath`, no `filter`, no
    `mask`, no `use`/`symbol`, no `image`, no `pattern`, and `stroke: none` in all 66 of its
    appearances. Record §3.2 and §3.3.
 
 Reading 1 and reading 4 together are the estimate. What a library would buy is the SVG *renderer*;
-what FS-01 §2.1 needs is a **translator into a nine-op display list that has no transforms, no
+what FS-01 §2.1.1 needs is a **translator into a nine-op display list that has no transforms, no
 gradients and no transparency groups**, over a grammar the population reduces to four commands.
 
 ---
@@ -93,7 +94,7 @@ for an exception whose shape the policy already refuses, for a component §A say
 **And the licence is not the only objection.** `Svg.Skia`'s output is a Skia scene graph. Even taken,
 it would still have to be walked and translated into IR ops, which is most of the work in §C; and it
 brings `HarfBuzzSharp` native assets for three platforms into a package we ship for the sake of a
-`<text>` element FS-01 §2.1 grades `approximated` anyway.
+`<text>` element FS-01 §2.1.1 grades `approximated` anyway.
 
 ### B.2 svg-net `Svg` — rejected on licence, and on the platform
 
@@ -131,7 +132,7 @@ every reading in §A: the IR would carry a bitmap where Excel carries paths, res
 a conversion-option question at every zoom level, and FS-00 §3 R4's determinism would then rest on
 Skia's rasteriser agreeing with itself across platforms and versions, which is the exact failure
 mode ADR-015 §A.1 measured for a different component. It is also strictly worse than the fallback
-FS-01 §2.1 does adopt, which costs no rasteriser at all: the package already contains a PNG of the
+FS-01 §2.1.1 does adopt, which costs no rasteriser at all: the package already contains a PNG of the
 same icon, made by Office.
 
 ### B.6 Report `unsupported` and draw nothing
@@ -146,7 +147,7 @@ templates in the census carries one.
 
 ## C. What is actually being written
 
-Sized against the census, not against the SVG specification. The construct table in FS-01 §2.1 is
+Sized against the census, not against the SVG specification. The construct table in FS-01 §2.1.1 is
 normative; this is the shape of the code that satisfies it.
 
 | part | what it does | scale |
@@ -171,17 +172,17 @@ what makes its golden IR reproducible.
 
 ## D. What this does *not* settle
 
-**Where the translator is called from.** FS-01 §2.1 states the rule and FS-03 §14 owns the anchor
+**Where the translator is called from.** FS-01 §2.1.1 states the rule and FS-03 §14 owns the anchor
 rectangle the picture lands in. Wiring is the second child's, and it is where the fallback branch —
 draw the package's PNG blip through the existing `image` op — is actually implemented.
 
 **The `approximated` rows are not deferred work.** Gradients, `filter`, `mask`, non-rectangular
-`clipPath`, `text` and the dash phase are graded in FS-01 §2.1's table with a stated fallback, and
+`clipPath`, `text` and the dash phase are graded in FS-01 §2.1.1's table with a stated fallback, and
 that grade is the specification, not a placeholder. A later WI may narrow one — routing `<text>`
 through `Rendlio.Text` is the obvious candidate — and each such narrowing is its own FS change.
 
 **Nothing here proposes an IR change.** FS-08 §2 rule 4 and FS-00 §14 freeze IR 1.0; every deviation
-in FS-01 §2.1's table exists *because* the IR is frozen, and the honest record of that is the
+in FS-01 §2.1.1's table exists *because* the IR is frozen, and the honest record of that is the
 `approximated` grade plus the warning, not an RFC.
 
 **The allow-list is unchanged.** No package is added and `spec/dependency-policy.json` is not

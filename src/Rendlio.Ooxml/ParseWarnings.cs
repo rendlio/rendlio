@@ -162,14 +162,21 @@ public static class ParseWarnings
     public const string MediaNotRendered = "W4103";
 
     /// <summary>
-    /// An SVG picture that nothing drew (§2.1.1) — the M1 detection arm before the translator
-    /// lands, and afterwards a picture whose SVG carries a construct the IR cannot express and
-    /// which has no PNG fallback blip to put in its place.
+    /// An SVG picture that nothing drew (§2.1.1) — §2.1's detection arm once RE-1254 raises it,
+    /// and afterwards a picture whose SVG carries a construct the IR cannot express and which has
+    /// no PNG fallback blip to put in its place.
     /// </summary>
     /// <remarks>
-    /// Distinct from <see cref="MediaNotRendered"/> rather than a case of it: W4103's sentence is
-    /// about a <em>codec</em> the model does not normalise, and FS-01 §2.1.1 measured that SVG is
-    /// not a codec question at all — Excel's own exporter keeps it as path operators.
+    /// <para>Distinct from <see cref="MediaNotRendered"/> rather than a case of it: W4103's
+    /// sentence is about a <em>codec</em> the model does not normalise, and FS-01 §2.1.1 measured
+    /// that SVG is not a codec question at all — Excel's own exporter keeps it as path
+    /// operators.</para>
+    /// <para><b>Declared, not yet raised.</b> <see cref="MediaParts.Classify"/> has no
+    /// <c>image/svg+xml</c> arm, so an SVG part is still <see cref="MediaFormat.Unrecognised"/>
+    /// and reports <see cref="MediaNotRendered"/>; RE-1254 lands the arm with the reader and the
+    /// fixtures. The code lives here from the moment FS-01's warning table names it, which is what
+    /// <see cref="ImageTranscoded"/> — W4101, the M1S codec's — has done since that paragraph was
+    /// written.</para>
     /// </remarks>
     public const string SvgNotRendered = "W4104";
 
@@ -178,6 +185,11 @@ public static class ParseWarnings
     /// Info, like <c>W2003</c> and <c>W2004</c>: the picture is on the page and a documented
     /// deviation applies to part of it.
     /// </summary>
+    /// <remarks>
+    /// One entry per picture and <em>distinct construct</em> — never one per occurrence, which is
+    /// why the template's holes are the construct and the rule rather than a path into the
+    /// drawing. Declared ahead of its emitter for the reason <see cref="SvgNotRendered"/> gives.
+    /// </remarks>
     public const string SvgConstructNotCarried = "W4105";
 
     /// <summary>FS-01 §1.1 detail for a container holding an <c>EncryptedPackage</c> stream.</summary>
@@ -270,6 +282,6 @@ public static class ParseWarnings
         new(MetafileNotRendered, "Vector metafile '{0}' ({1}) not rendered."),
         new(MediaNotRendered, "Image '{0}' ({1}) not rendered."),
         new(SvgNotRendered, "SVG picture '{0}' not rendered."),
-        new(SvgConstructNotCarried, "SVG picture '{0}': construct '{1}' not carried; {2}."),
+        new(SvgConstructNotCarried, "SVG picture '{0}': construct '{1}' not carried as written; {2}."),
     ]);
 }
