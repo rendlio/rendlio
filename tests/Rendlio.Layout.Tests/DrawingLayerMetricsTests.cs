@@ -52,7 +52,7 @@ public sealed class DrawingLayerMetricsTests
     {
         Sheet sheet = GrownRowSheet();
         var painter = new FillClipChartPainter();
-        CompatibilityReport report = Lay(sheet, painter);
+        CompatibilityReport report = Lay(sheet, painter).Report;
 
         // §3.2 really grew the row the frame hangs below — read off the occurrence rather than off
         // a height, because that is the branch that decides it (RowAutoHeight.Grow).
@@ -80,7 +80,7 @@ public sealed class DrawingLayerMetricsTests
     {
         Sheet sheet = PlainRowSheet();
         var painter = new FillClipChartPainter();
-        CompatibilityReport report = Lay(sheet, painter);
+        CompatibilityReport report = Lay(sheet, painter).Report;
 
         report.Features.ShouldNotContain(static entry => string.Equals(entry.Id, Features.F_LAY_RowAuto, StringComparison.Ordinal));
 
@@ -121,9 +121,15 @@ public sealed class DrawingLayerMetricsTests
         _ = Lay(TestSheets.Of([TestSheets.PlainRow(1, TestSheets.Text("A1", "x"))]), painter);
         painter.Requests.ShouldBeEmpty();
 
-        // And with a frame but no painter, nothing is asked of the sheet at all: the run below is
-        // the one every conversion makes at this milestone.
-        _ = Lay(GrownRowSheet(), chartPainter: null);
+        // And with a frame but no painter — the run every conversion makes at this milestone — the
+        // guard returns before the sheet is measured at all. That skip is a cost and leaves no
+        // trace to read; what it must not do is change the page, so what is asserted is the
+        // difference the painter makes to one, which is exactly this sheet's one frame and its
+        // wrapper. Layer 6's own §8.10 wrappers, whatever this sheet needs of them, are in both.
+        int clipsPainted = ClipRects(Lay(GrownRowSheet(), new FillClipChartPainter()));
+        int clipsBare = ClipRects(Lay(GrownRowSheet(), chartPainter: null));
+
+        (clipsPainted - clipsBare).ShouldBe(1);
     }
 
     /// <summary>
@@ -158,6 +164,10 @@ public sealed class DrawingLayerMetricsTests
 
         painter.Requests.ShouldBeEmpty();
     }
+
+    /// <summary>How many <c>clipRect</c> ops the sheet's one page carries.</summary>
+    private static int ClipRects(LayoutRun run) =>
+        run.Result.Ir.Pages.ShouldHaveSingleItem().Ops.Count(static op => op is IrClipRectOp);
 
     /// <summary>§14's metrics over a sheet at §3.1's base heights — §4.2(e)'s reading.</summary>
     private static SheetAxisMetrics BaseMetrics(Sheet sheet) =>
@@ -221,13 +231,13 @@ public sealed class DrawingLayerMetricsTests
     /// keeps a builder of its own so that the substitution §3 makes for Calibri does not land in the
     /// report these assertions read.
     /// </remarks>
-    private static CompatibilityReport Lay(Sheet sheet, IChartFramePainter? chartPainter)
+    private static LayoutRun Lay(Sheet sheet, IChartFramePainter? chartPainter)
     {
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
         using var text = TextStage.Create();
-        _ = new LayoutEngine(new LayoutInputs(
+        LayoutResult result = new LayoutEngine(new LayoutInputs(
             TestSheets.Styles(
                 [TestSheets.Xf(), TestSheets.Xf(fontId: 1)],
                 fonts: [FontRecord.Default, Tall()]),
@@ -242,8 +252,15 @@ public sealed class DrawingLayerMetricsTests
             Regional: null,
             chartPainter)).Layout(model, LayoutEngineRun.Options, builder);
 
-        return LayoutReport.Seal(builder);
+        return new LayoutRun(result, LayoutReport.Seal(builder));
     }
+
+    /// <summary>One run's two observables: the pages it laid out, and the report it sealed.</summary>
+    /// <remarks>
+    /// The pages outlive the <see cref="TextStage"/> they were shaped through — <see cref="IrOp"/>
+    /// is data — which is the same arrangement <see cref="LayoutEngineRun.Layout(string)"/> takes.
+    /// </remarks>
+    private readonly record struct LayoutRun(LayoutResult Result, CompatibilityReport Report);
 
     private static FontRecord Tall() => new(
         Name: "Calibri",

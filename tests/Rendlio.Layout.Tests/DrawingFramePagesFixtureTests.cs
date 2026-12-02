@@ -192,6 +192,12 @@ public sealed class DrawingFramePagesFixtureTests
                 continue;
             }
 
+            // The wrapper is read by index, so the room for it is asserted first: a regression that
+            // moved a frame paint to the head or the tail of the page should fail as this test's
+            // own sentence and not as an IndexOutOfRangeException from the line below.
+            at.ShouldBeGreaterThanOrEqualTo(2, "a frame paint with no room before it for save/clipRect");
+            (at + 1).ShouldBeLessThan(ops.Count, "a frame paint with no room after it for restore");
+
             ops[at - 2].ShouldBeOfType<IrSaveOp>();
             ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect.ShouldBe(fill.Rect);
             ops[at + 1].ShouldBeOfType<IrRestoreOp>();
@@ -213,10 +219,19 @@ public sealed class DrawingFramePagesFixtureTests
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture, LayoutEngineRun.Options, painter);
 
         IReadOnlyList<IrOp> ops = run.Result.Ir.Pages[0].Ops;
-        int lastText = ops.Select(static (op, at) => (op, at)).Last(static entry => entry.op is IrTextOp).at;
+
+        // Read against §12's own boundary — the body clip's `restore`, the one that closes the
+        // page's first `save` — rather than against the last text op on the page. Layer 8 is
+        // header/footer TEXT and is emitted after layer 7, outside that clip: this workbook
+        // declares neither, but a fixture that did would invert an assertion keyed on the page's
+        // last text and would still be perfectly ordered.
+        int bodyRestore = BodyClipRestore(ops);
+        int lastBodyText = ops.Select(static (op, at) => (op, at))
+            .Last(entry => entry.at < bodyRestore && entry.op is IrTextOp).at;
         int firstFrame = ops.Select(static (op, at) => (op, at)).First(FramePaint).at;
 
-        firstFrame.ShouldBeGreaterThan(lastText);
+        firstFrame.ShouldBeGreaterThan(lastBodyText);
+        firstFrame.ShouldBeLessThan(bodyRestore);
 
         // The drawing part lists the straddling frame first and the absolute one second, and page 1
         // holds both — so document order is observable on this page as x 162.9 before x 50.4, which
@@ -329,6 +344,32 @@ public sealed class DrawingFramePagesFixtureTests
         [.. run.Result.Ir.Pages[page].Ops.OfType<IrFillRectOp>()
             .Where(static op => op.Rgba == FillClipChartPainter.Rgba)
             .Select(static op => op.Rect)];
+
+    /// <summary>
+    /// Where the page's body clip is closed: the <c>restore</c> that matches the first <c>save</c>.
+    /// </summary>
+    /// <remarks>
+    /// §12 wraps layers 2–7 in one <c>save</c>/<c>clipRect</c>/…/<c>restore</c> around the printable
+    /// body, and layers 6 and 7 both nest wrappers of their own inside it — so the boundary is the
+    /// depth-0 <c>restore</c> and never the first one encountered.
+    /// </remarks>
+    private static int BodyClipRestore(IReadOnlyList<IrOp> ops)
+    {
+        int depth = 0;
+        for (int at = 0; at < ops.Count; at++)
+        {
+            if (ops[at] is IrSaveOp)
+            {
+                depth++;
+            }
+            else if (ops[at] is IrRestoreOp && --depth == 0)
+            {
+                return at;
+            }
+        }
+
+        throw new ShouldAssertException("the page closes no body clip");
+    }
 
     private static bool FramePaint((IrOp Op, int At) entry) => FramePaintOp(entry.Op);
 

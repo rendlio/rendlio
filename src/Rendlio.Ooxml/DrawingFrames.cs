@@ -247,18 +247,6 @@ public static class DrawingFrames
     };
 
     /// <summary>
-    /// FS-09 §2's three components as a frame can fill them: the sheet, the anchor's top-left cell
-    /// in A1, and <c>xdr:cNvPr/@name</c>.
-    /// </summary>
-    /// <remarks>
-    /// The <c>ref</c> is <c>xdr:from</c>'s cell and never the whole rectangle. Resolving the
-    /// rectangle is FS-03 §14's arithmetic over the sheet's grid metrics, which lives in
-    /// <c>Rendlio.Layout</c> and needs measurements this stage does not have; the corner the file
-    /// states is exact, needs nothing, and is what a reader opens the sheet at. An absolute anchor
-    /// states no cell at all and contributes none — a zero substituted for it would put the frame
-    /// at <c>A1</c>, a position the file never gave it.
-    /// </remarks>
-    /// <summary>
     /// FS-09 §2's location for one anchored frame: the sheet name, the anchor's top-left cell in
     /// A1 where the anchor states one, and <c>xdr:cNvPr/@name</c>.
     /// </summary>
