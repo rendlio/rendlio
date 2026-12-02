@@ -23,7 +23,12 @@ namespace Rendlio.Ir.Tests;
 /// </remarks>
 public class PngDecoderHostileTests
 {
-    private const long Unbounded = 64L * 1024 * 1024;
+    /// <summary>
+    /// The cap the tests below pass when the cap is not what they are about. Named for what it is:
+    /// it is far above the few dozen pixels those files carry, and it is <em>not</em> unbounded —
+    /// the arithmetic above 100 MP is reached only by the two rows that ask for it by name.
+    /// </summary>
+    private const long SixtyFourMegapixels = 64L * 1024 * 1024;
 
     /// <summary>The FS-12 §5 registry's default for <c>RENDLIO_MAX_IMAGE_PIXELS</c>, in the shape a caller uses.</summary>
     private const long HundredMegapixels = 100L * 1000 * 1000;
@@ -32,7 +37,7 @@ public class PngDecoderHostileTests
     public void Bytes_that_are_not_a_PNG_are_refused_by_the_signature()
     {
         InvalidDataException refusal = Assert.Throws<InvalidDataException>(
-            () => PngDecoder.Decode("not a PNG at all"u8, Unbounded));
+            () => PngDecoder.Decode("not a PNG at all"u8, SixtyFourMegapixels));
 
         Assert.Contains("signature", refusal.Message, StringComparison.Ordinal);
     }
@@ -40,7 +45,7 @@ public class PngDecoderHostileTests
     [Fact]
     public void An_empty_input_is_refused_by_the_signature()
     {
-        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode([], Unbounded));
+        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode([], SixtyFourMegapixels));
     }
 
     [Fact]
@@ -48,7 +53,7 @@ public class PngDecoderHostileTests
     {
         byte[] png = Assemble(Ihdr(width: 0, height: 4), PngWriter.Chunk("IEND", []));
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IHDR", refusal.Message, StringComparison.Ordinal);
     }
@@ -58,7 +63,7 @@ public class PngDecoderHostileTests
     {
         byte[] png = Assemble(Ihdr(width: 4, height: 0), PngWriter.Chunk("IEND", []));
 
-        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
     }
 
     [Fact]
@@ -67,7 +72,7 @@ public class PngDecoderHostileTests
         // Colour type 2 at one bit: §11.2.2's table admits 8 and 16 for truecolour and nothing else.
         byte[] png = Assemble(Ihdr(4, 4, bitDepth: 1, colorType: 2), PngWriter.Chunk("IEND", []));
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IHDR", refusal.Message, StringComparison.Ordinal);
     }
@@ -83,7 +88,7 @@ public class PngDecoderHostileTests
             .. PngWriter.Chunk("IEND", []),
         ];
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IHDR", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("gAMA", refusal.Message, StringComparison.Ordinal);
@@ -96,7 +101,7 @@ public class PngDecoderHostileTests
         int at = FindChunk(png, "IDAT");
         BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(at, 4), int.MaxValue - 32);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("past the end", refusal.Message, StringComparison.Ordinal);
     }
@@ -107,7 +112,7 @@ public class PngDecoderHostileTests
         byte[] complete = PngWriter.Write(Opaque(8, 8));
         byte[] truncated = complete[..(complete.Length - 20)];
 
-        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(truncated, Unbounded));
+        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(truncated, SixtyFourMegapixels));
     }
 
     [Fact]
@@ -119,7 +124,7 @@ public class PngDecoderHostileTests
         byte[] raw = new byte[3 * (1 + 4)];
         byte[] png = PngWriter.WriteRaw(4, 4, 8, 0, interlaced: false, raw);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IDAT", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("inflates to", refusal.Message, StringComparison.Ordinal);
@@ -131,7 +136,7 @@ public class PngDecoderHostileTests
         byte[] raw = new byte[5 * (1 + 4)];
         byte[] png = PngWriter.WriteRaw(4, 4, 8, 0, interlaced: false, raw);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IDAT", refusal.Message, StringComparison.Ordinal);
     }
@@ -141,7 +146,7 @@ public class PngDecoderHostileTests
     {
         byte[] png = Assemble(Ihdr(4, 4), PngWriter.Chunk("IEND", []));
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IDAT", refusal.Message, StringComparison.Ordinal);
     }
@@ -153,7 +158,7 @@ public class PngDecoderHostileTests
         // every IDAT — so this is a file whose zlib stream is empty rather than a malformed chunk.
         byte[] png = Assemble(Ihdr(4, 4), PngWriter.Chunk("IDAT", []), PngWriter.Chunk("IEND", []));
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IDAT", refusal.Message, StringComparison.Ordinal);
     }
@@ -169,7 +174,7 @@ public class PngDecoderHostileTests
         int at = FindChunk(complete, "IDAT");
         byte[] png = [.. complete[..at], .. PngWriter.Chunk("IDAT", []), .. complete[at..]];
 
-        DecodedImage decoded = PngDecoder.Decode(png, Unbounded);
+        DecodedImage decoded = PngDecoder.Decode(png, SixtyFourMegapixels);
 
         Assert.Equal(4, decoded.Width);
     }
@@ -188,7 +193,7 @@ public class PngDecoderHostileTests
             .. complete[at..],
         ];
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("contiguous", refusal.Message, StringComparison.Ordinal);
     }
@@ -199,7 +204,7 @@ public class PngDecoderHostileTests
         byte[] raw = [5, 0, 0, 0, 0];
         byte[] png = PngWriter.WriteRaw(4, 1, 8, 0, interlaced: false, raw);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("filter type 5", refusal.Message, StringComparison.Ordinal);
     }
@@ -212,7 +217,7 @@ public class PngDecoderHostileTests
         byte[] raw = [0, 0, 1, 2, 1];
         byte[] png = PngWriter.WriteRaw(4, 1, 8, 3, interlaced: false, raw, palette: [1, 2, 3, 4, 5, 6]);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("PLTE", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("palette entry 2", refusal.Message, StringComparison.Ordinal);
@@ -224,7 +229,7 @@ public class PngDecoderHostileTests
         byte[] raw = [0, 0, 0, 0, 0];
         byte[] png = PngWriter.WriteRaw(4, 1, 8, 3, interlaced: false, raw);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("PLTE", refusal.Message, StringComparison.Ordinal);
     }
@@ -243,7 +248,7 @@ public class PngDecoderHostileTests
             palette: [1, 2, 3, 4, 5, 6],
             transparency: [0, 1, 2, 3]);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("tRNS", refusal.Message, StringComparison.Ordinal);
     }
@@ -254,7 +259,7 @@ public class PngDecoderHostileTests
         byte[] raw = [0, 1, 2, 3, 4];
         byte[] png = PngWriter.WriteRaw(1, 1, 8, 6, interlaced: false, raw, transparency: [0, 0, 0, 0, 0, 0]);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("tRNS", refusal.Message, StringComparison.Ordinal);
     }
@@ -265,7 +270,7 @@ public class PngDecoderHostileTests
         byte[] raw = [0, 7];
         byte[] png = PngWriter.WriteRaw(1, 1, 8, 0, interlaced: false, raw, palette: [1, 2, 3]);
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("PLTE", refusal.Message, StringComparison.Ordinal);
     }
@@ -275,7 +280,7 @@ public class PngDecoderHostileTests
     {
         byte[] png = [.. PngWriter.Write(Opaque(2, 2)), 0, 0, 0, 0];
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IEND", refusal.Message, StringComparison.Ordinal);
     }
@@ -286,7 +291,7 @@ public class PngDecoderHostileTests
         byte[] complete = PngWriter.Write(Opaque(2, 2));
         byte[] png = complete[..^12];
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IEND", refusal.Message, StringComparison.Ordinal);
     }
@@ -301,7 +306,7 @@ public class PngDecoderHostileTests
         int at = FindChunk(complete, "IDAT");
         byte[] png = [.. complete[..at], .. PngWriter.Chunk("tEXt", new byte[40_000]), .. complete[at..]];
 
-        DecodedImage decoded = PngDecoder.Decode(png, Unbounded);
+        DecodedImage decoded = PngDecoder.Decode(png, SixtyFourMegapixels);
 
         Assert.Equal(2, decoded.Width);
     }
@@ -341,7 +346,7 @@ public class PngDecoderHostileTests
         ihdr[8] = 0xFF;
 
         InvalidDataException refusal = Assert.Throws<InvalidDataException>(
-            () => PngDecoder.Decode(Assemble(ihdr, PngWriter.Chunk("IEND", [])), Unbounded));
+            () => PngDecoder.Decode(Assemble(ihdr, PngWriter.Chunk("IEND", [])), SixtyFourMegapixels));
 
         Assert.Contains("IHDR", refusal.Message, StringComparison.Ordinal);
     }
@@ -369,6 +374,60 @@ public class PngDecoderHostileTests
         Assert.True(
             cheapest < 64 * 1024,
             "a refused 100 000 x 100 000 header cost " + cheapest + " bytes of allocation.");
+    }
+
+    [Theory]
+    [InlineData(268_435_457, 300_000_000L)]
+    [InlineData(536_870_912, 600_000_000L)]
+    public void A_row_too_long_for_an_array_is_refused_by_IHDR(int width, long maxPixels)
+    {
+        // Colour type 6 at depth 16 is the format's widest pixel — 64 bits — so these two widths
+        // put one row just past a 32-bit boundary and exactly on it: 268 435 457 pixels make
+        // 2 147 483 656 bytes, nine more than an int holds, and 536 870 912 make exactly 2^32.
+        // Computing a row length in 32 bits read the first as a large negative number and the
+        // second as zero, and a guard that compares the total against Array.MaxLength waves both
+        // through — the first into an allocation of a negative length, the second into expanding a
+        // 66-byte file to 1.5 GB of RGB.
+        //
+        // Both need a cap above FS-12 §5's 100 MP default before this arithmetic is reached at all,
+        // and that is a setting rather than a constant: RENDLIO_MAX_IMAGE_PIXELS is an operator
+        // override, §11.2's pre-decode guard admits whatever it is raised to, and this decoder is
+        // what stands behind that guard once it is raised.
+        byte[] png = Assemble(
+            Ihdr(width, height: 1, bitDepth: 16, colorType: 6),
+            PngWriter.Chunk("IDAT", PngWriter.ZlibStored([0])),
+            PngWriter.Chunk("IEND", []));
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, maxPixels));
+
+        Assert.Contains("IHDR", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("more bytes than one array can hold", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_row_length_that_wraps_to_zero_is_refused_before_the_image_is_allocated_for()
+    {
+        // The costlier half of the row above, measured the way the 100 000 x 100 000 case is rather
+        // than argued. At 536 870 912 pixels of 64 bits the row is exactly 2^32 bytes, which is
+        // zero in 32 bits — so the header claims to inflate to a single byte, clears every bound in
+        // front of it, and is then expanded into 1.5 GB. The refusal has to happen while the file
+        // is still the 71 bytes it actually is.
+        byte[] png = Assemble(
+            Ihdr(536_870_912, height: 1, bitDepth: 16, colorType: 6),
+            PngWriter.Chunk("IDAT", PngWriter.ZlibStored([0])),
+            PngWriter.Chunk("IEND", []));
+        long cheapest = long.MaxValue;
+
+        for (int round = 0; round < 8; round++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, 600_000_000L));
+            cheapest = Math.Min(cheapest, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.True(
+            cheapest < 64 * 1024,
+            "a refused 536 870 912 x 1 header cost " + cheapest + " bytes of allocation.");
     }
 
     [Theory]
@@ -403,7 +462,7 @@ public class PngDecoderHostileTests
         int at = FindChunk(png, "IDAT");
         png[at + 8] ^= 0xFF;
 
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IDAT", refusal.Message, StringComparison.Ordinal);
         Assert.NotNull(refusal.InnerException);
@@ -419,7 +478,7 @@ public class PngDecoderHostileTests
         int length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at, 4));
         png[at + 8 + length - 1] ^= 0xFF;
 
-        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, Unbounded));
+        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
     }
 
     [Fact]
@@ -433,7 +492,7 @@ public class PngDecoderHostileTests
         int length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at, 4));
         png[at + 8 + length] ^= 0xFF;
 
-        DecodedImage decoded = PngDecoder.Decode(png, Unbounded);
+        DecodedImage decoded = PngDecoder.Decode(png, SixtyFourMegapixels);
 
         Assert.Equal(4, decoded.Width);
     }
@@ -448,10 +507,10 @@ public class PngDecoderHostileTests
         for (int length = 0; length < complete.Length; length++)
         {
             byte[] prefix = complete[..length];
-            Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(prefix, Unbounded));
+            Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(prefix, SixtyFourMegapixels));
         }
 
-        Assert.Equal(6, PngDecoder.Decode(complete, Unbounded).Width);
+        Assert.Equal(6, PngDecoder.Decode(complete, SixtyFourMegapixels).Width);
     }
 
     [Fact]
@@ -468,7 +527,7 @@ public class PngDecoderHostileTests
 
             try
             {
-                _ = PngDecoder.Decode(mutated, Unbounded);
+                _ = PngDecoder.Decode(mutated, SixtyFourMegapixels);
             }
             catch (InvalidDataException)
             {

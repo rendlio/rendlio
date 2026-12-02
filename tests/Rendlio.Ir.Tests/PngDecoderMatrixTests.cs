@@ -28,8 +28,12 @@ namespace Rendlio.Ir.Tests;
 /// </remarks>
 public class PngDecoderMatrixTests
 {
-    /// <summary>A cap far above anything this file generates — the guard is tested elsewhere.</summary>
-    private const long Unbounded = 64L * 1024 * 1024;
+    /// <summary>
+    /// A cap far above anything this file generates — the guard is tested elsewhere. Named for its
+    /// value rather than for its role: it bounds at 64 megapixels, so it is no use for reaching the
+    /// arithmetic that only a larger cap admits.
+    /// </summary>
+    private const long SixtyFourMegapixels = 64L * 1024 * 1024;
 
     /// <summary>
     /// PNG 1.2 §8.2's pass grid: which Adam7 pass owns each pixel of an 8×8 block, transcribed from
@@ -104,7 +108,7 @@ public class PngDecoderMatrixTests
         // packing's padding bits are exercised, and every Adam7 pass is non-empty at that size.
         PngImage image = Generate(colorType, bitDepth, 13, 7, interlaced, filter);
 
-        DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), Unbounded);
+        DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), SixtyFourMegapixels);
 
         AssertMatches(image, decoded);
     }
@@ -125,7 +129,7 @@ public class PngDecoderMatrixTests
         {
             PngImage image = Generate(colorType, bitDepth, width, height, interlaced, filter: 4);
 
-            DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), Unbounded);
+            DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), SixtyFourMegapixels);
 
             AssertMatches(image, decoded);
         }
@@ -153,7 +157,7 @@ public class PngDecoderMatrixTests
 
         DecodedImage decoded = PngDecoder.Decode(
             PngWriter.WriteRaw(width: 4, height: 2, bitDepth: 8, colorType: 0, interlaced: false, raw),
-            Unbounded);
+            SixtyFourMegapixels);
 
         Assert.Null(decoded.Alpha);
         Assert.Equal(Grey(firstExpected, secondExpected), decoded.Rgb);
@@ -178,7 +182,7 @@ public class PngDecoderMatrixTests
 
         DecodedImage decoded = PngDecoder.Decode(
             PngWriter.WriteRaw(width: 8, height: 8, bitDepth: 8, colorType: 0, interlaced: true, [.. raw]),
-            Unbounded);
+            SixtyFourMegapixels);
 
         for (int y = 0; y < 8; y++)
         {
@@ -201,7 +205,7 @@ public class PngDecoderMatrixTests
         int[] samples = [0x1234, 0x12FF, 0x0000, 0xFFFF];
         var image = new PngImage(4, 1, 16, 0, Interlaced: false, samples, Transparency: [0x12, 0x34]);
 
-        DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), Unbounded);
+        DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), SixtyFourMegapixels);
 
         Assert.NotNull(decoded.Alpha);
         Assert.Equal(new byte[] { 0, 255, 255, 255 }, decoded.Alpha);
@@ -226,7 +230,7 @@ public class PngDecoderMatrixTests
             samples,
             Transparency: [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC]);
 
-        DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), Unbounded);
+        DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), SixtyFourMegapixels);
 
         Assert.NotNull(decoded.Alpha);
         Assert.Equal(new byte[] { 0, 255, 255 }, decoded.Alpha);
@@ -248,7 +252,7 @@ public class PngDecoderMatrixTests
             Palette: palette,
             Transparency: [0x00, 0x80]);
 
-        DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), Unbounded);
+        DecodedImage decoded = PngDecoder.Decode(PngWriter.Write(image), SixtyFourMegapixels);
 
         Assert.NotNull(decoded.Alpha);
         Assert.Equal(new byte[] { 0x00, 0x80, 0xFF, 0xFF }, decoded.Alpha);
@@ -272,8 +276,8 @@ public class PngDecoderMatrixTests
             Palette: [1, 2, 3, 4, 5, 6],
             Transparency: [0xFF, 0xFF]);
 
-        Assert.Null(PngDecoder.Decode(PngWriter.Write(rgba), Unbounded).Alpha);
-        Assert.Null(PngDecoder.Decode(PngWriter.Write(indexed), Unbounded).Alpha);
+        Assert.Null(PngDecoder.Decode(PngWriter.Write(rgba), SixtyFourMegapixels).Alpha);
+        Assert.Null(PngDecoder.Decode(PngWriter.Write(indexed), SixtyFourMegapixels).Alpha);
     }
 
     [Fact]
@@ -292,7 +296,7 @@ public class PngDecoderMatrixTests
         Assert.Equal(2, header.PngColorType);
         Assert.False(header.HasAlpha);
 
-        DecodedImage decoded = PngDecoder.Decode(png, Unbounded);
+        DecodedImage decoded = PngDecoder.Decode(png, SixtyFourMegapixels);
 
         Assert.Equal(1, decoded.Width);
         Assert.Equal(1, decoded.Height);
