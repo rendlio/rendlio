@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Rendlio.Model;
 
@@ -79,6 +81,28 @@ public sealed class Fs02BatteryAuditTests
     private const string HarnessConfig = "spec/harness-config.yaml";
 
     /// <summary>
+    /// The load-verdict ledger <c>tools/fixture-verdicts</c> owns: one row per committed workbook,
+    /// carrying what desktop Excel did with those exact bytes.
+    /// </summary>
+    private const string VerdictLedger = "spec/excel-verdicts.json";
+
+    /// <summary>The ledger verdict of a workbook Excel loads.</summary>
+    private const string Opens = "opens";
+
+    /// <summary>
+    /// The ledger verdict of the one §18 carrier Excel will not load — two of FS-04 §2's nine error
+    /// kinds are literals it refuses from a cached <c>t="e"</c> cell, and that fixture carries them
+    /// on purpose.
+    /// </summary>
+    private const string RefusedVerdict = "refuses-by-design";
+
+    /// <summary>The fixture carrying <see cref="RefusedVerdict"/>, named by the record's §8.4.</summary>
+    private const string RefusedCarrier = "NUM/bool-error";
+
+    /// <summary>The §18 rows <see cref="RefusedCarrier"/> carries, and so the ones it cannot answer.</summary>
+    private static readonly int[] RefusedCarrierRows = [45, 46];
+
+    /// <summary>
     /// The banner <see cref="BatteryRecord"/> carries while no §18 row has been read on the rig.
     /// Its presence is a claim about the battery, not a decoration.
     /// </summary>
@@ -92,6 +116,22 @@ public sealed class Fs02BatteryAuditTests
     /// which finds nothing cannot be a guard which can find nothing.
     /// </summary>
     private static readonly Regex ExportId = new(@"\b(?:PUB|CNF)-[0-9]{4}\b", RegexOptions.None);
+
+    /// <summary>
+    /// A row of the record's §8.1 staging table: the throwaway corpus id a fixture was copied to for
+    /// the 2026-12-02 attempt, the fixture, the §18 rows it claims, and the SHA-256 of the bytes
+    /// that were staged.
+    /// </summary>
+    /// <remarks>
+    /// The ids in that table are a mechanism and not a provenance line — they name entries of a
+    /// scratch tree that was deleted — which is why they are read from the record and never from a
+    /// fixture README. <see cref="An_export_id_with_no_S18_reference_near_it_is_not_a_citation"/>
+    /// draws the same boundary from the other side.
+    /// </remarks>
+    private static readonly Regex StagedInput = new(
+        @"^\|\s*`(?<staged>(?:PUB|CNF)-[0-9]{4})`\s*\|\s*`(?<fixture>NUM/[a-z0-9-]+)`\s*\|"
+            + @"\s*(?<rows>[0-9]{1,2}(?:\s*,\s*[0-9]{1,2})*)\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
+        RegexOptions.Multiline);
 
     /// <summary>
     /// A row of FS-02's Fixtures table: <c>| NUM/name | ids | key assertions |</c>. The same anchor
@@ -416,6 +456,136 @@ public sealed class Fs02BatteryAuditTests
         // elsewhere in a README — spec/fixtures/HARNESS/harness-meta-invalid/README.md carries
         // PUB-0001 as its own subject — is that README's own business.
         ExportIdsNear("The intake fixture's own id is PUB-0001, which FS-13 §1.5 keys.").ShouldBeEmpty();
+
+    [Fact]
+    public void The_records_staging_table_names_exactly_the_fixtures_that_claim_a_S18_row()
+    {
+        // §8.1 of the record is the list of what the 2026-12-02 attempt put in front of Excel, and
+        // it is only worth reading if it is the whole battery. A table that had drifted from the
+        // claims — a fixture added to the front and never staged, or a staged fixture whose rows
+        // moved — would describe an attempt at some other set of rows while still reading as an
+        // attempt at these fifty. Read as a set both ways, and per fixture down to the row numbers,
+        // because "sixteen rows" is satisfied by sixteen wrong ones.
+        var staged = new SortedDictionary<string, int[]>(StringComparer.Ordinal);
+
+        foreach (Match row in StagedInput.Matches(RepoPaths.Text(BatteryRecord)))
+        {
+            string fixture = row.Groups["fixture"].Value;
+
+            staged.ContainsKey(fixture).ShouldBeFalse(
+                $"{BatteryRecord} §8.1 stages {fixture} twice, so two scratch entries carry one "
+                + "fixture's rows and neither row of the table says which.");
+
+            staged[fixture] =
+            [
+                .. row.Groups["rows"].Value
+                    .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                    .Select(static cell => int.Parse(cell, CultureInfo.InvariantCulture))
+                    .Order(),
+            ];
+        }
+
+        var claimed = new SortedDictionary<string, int[]>(StringComparer.Ordinal);
+        foreach (IGrouping<string, RowClaim> fixture in Claims.GroupBy(static claim => claim.Fixture, StringComparer.Ordinal))
+        {
+            claimed[fixture.Key] = [.. fixture.Select(static claim => claim.Row).Distinct().Order()];
+        }
+
+        staged.Keys.ShouldBe(
+            claimed.Keys,
+            $"{BatteryRecord} §8.1's staging table and the fixtures whose "
+            + $"{ExpectedStrings.FileName} claims a §18 row are different sets.");
+
+        foreach ((string fixture, int[] rows) in claimed)
+        {
+            staged[fixture].ShouldBe(
+                rows,
+                $"{BatteryRecord} §8.1 stages {fixture} for §18 "
+                + $"{Describe(staged[fixture])}, which is not what it claims.");
+        }
+
+        // Non-vacuity: a regex that matched nothing would satisfy every line above against an empty
+        // battery, and the count is the one thing §18 itself fixes.
+        staged.Values.Sum(static rows => rows.Length).ShouldBe(RowCount, "staged §18 rows.");
+    }
+
+    [Fact]
+    public void The_records_staging_table_pins_the_committed_fixture_bytes()
+    {
+        // What makes the §8.1 table evidence rather than a list of names. The attempt copied the
+        // committed workbooks byte for byte into a scratch tree that no longer exists, so the only
+        // thing that still says WHICH bytes were put in front of Excel is this column — and a
+        // fixture regenerated afterwards would leave the record describing a file that is gone,
+        // with every other test here still green because they read whatever is committed.
+        //
+        // The same discipline spec/fixtures' other probe records keep: the FS-06 OPEN-2 sweep pins
+        // its eight workbooks the same way, for the same reason.
+        MatchCollection rows = StagedInput.Matches(RepoPaths.Text(BatteryRecord));
+
+        rows.Count.ShouldBeGreaterThan(0, $"{BatteryRecord} §8.1 states no staged input at all.");
+
+        foreach (Match row in rows)
+        {
+            string fixture = row.Groups["fixture"].Value;
+
+            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(RepoPaths.FixtureInput(fixture))))
+                .ShouldBe(
+                    row.Groups["sha"].Value,
+                    $"spec/fixtures/{fixture}/{NumFixtures.InputFileName}: the committed bytes are "
+                    + $"not the ones {BatteryRecord} §8.1 staged as {row.Groups["staged"].Value}.");
+        }
+    }
+
+    [Fact]
+    public void The_one_S18_carrier_Excel_refuses_is_the_one_the_record_names()
+    {
+        // §8.4 point 2: the battery is carried by sixteen workbooks and one of them is a workbook
+        // desktop Excel will not load, so two of the fifty rows have no Excel-readable carrier at
+        // all and the run that takes these readings owes them a second one. That is a fact about
+        // the committed ledger rather than about any rig, which is why it is asserted here and not
+        // left for an export to discover after Excel has been started sixteen times.
+        //
+        // Both directions. "bool-error refuses" alone would stay green if a second carrier started
+        // refusing too, and the record's count of the reachable rows would be wrong with nothing
+        // saying so.
+        Dictionary<string, string> verdicts = NumVerdicts();
+
+        string[] refused =
+        [
+            .. Claims
+                .Select(static claim => claim.Fixture)
+                .Distinct(StringComparer.Ordinal)
+                .Where(fixture => !string.Equals(verdicts.GetValueOrDefault(fixture), Opens, StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        refused.ShouldBe(
+            [RefusedCarrier],
+            $"{VerdictLedger} gives '{Opens}' to every §18 carrier except {RefusedCarrier}, which is "
+            + $"what {BatteryRecord} §8.4 rests its count of unreachable rows on.");
+
+        verdicts.GetValueOrDefault(RefusedCarrier).ShouldBe(
+            RefusedVerdict,
+            $"{VerdictLedger}'s verdict for {RefusedCarrier} is what makes its §18 rows unreadable "
+            + "by an Excel export rather than merely unread.");
+
+        int[] carried =
+        [
+            .. Claims
+                .Where(static claim => string.Equals(claim.Fixture, RefusedCarrier, StringComparison.Ordinal))
+                .Select(static claim => claim.Row)
+                .Distinct()
+                .Order(),
+        ];
+
+        carried.ShouldBe(RefusedCarrierRows, $"the §18 rows {RefusedCarrier} claims.");
+
+        // Held to the record in both spellings, so the document and this file cannot drift apart
+        // silently: the test would go on asserting a fact the record had stopped stating.
+        string record = RepoPaths.Text(BatteryRecord);
+        record.ShouldContain(RefusedCarrier, Case.Sensitive, $"{BatteryRecord} no longer names the carrier.");
+        record.ShouldContain(RefusedVerdict, Case.Sensitive, $"{BatteryRecord} no longer names the verdict.");
+    }
 
     // ---- The ledger's other half: the twenty-three fixture directories ----
 
@@ -835,6 +1005,39 @@ public sealed class Fs02BatteryAuditTests
                 yield return $"{fixture.Key} → {id}";
             }
         }
+    }
+
+    /// <summary>
+    /// Every NUM fixture's committed load verdict, keyed by fixture id — what desktop Excel did with
+    /// those exact bytes, as <c>tools/fixture-verdicts</c> recorded it.
+    /// </summary>
+    /// <returns>The verdicts; a fixture with no row is absent rather than defaulted.</returns>
+    private static Dictionary<string, string> NumVerdicts()
+    {
+        const string fixtures = "spec/fixtures/";
+        const string input = "/" + NumFixtures.InputFileName;
+
+        using var ledger = JsonDocument.Parse(RepoPaths.Text(VerdictLedger));
+        var verdicts = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (JsonElement workbook in ledger.RootElement.GetProperty("workbooks").EnumerateArray())
+        {
+            string path = workbook.GetProperty("path").GetString() ?? string.Empty;
+
+            if (path.StartsWith(fixtures + Area + "/", StringComparison.Ordinal)
+                && path.EndsWith(input, StringComparison.Ordinal))
+            {
+                verdicts[path[fixtures.Length..^input.Length]] =
+                    workbook.GetProperty("verdict").GetString() ?? string.Empty;
+            }
+        }
+
+        verdicts.Count.ShouldBeGreaterThan(
+            0,
+            $"{VerdictLedger} carries no {Area} workbook row, so a verdict read from it decides "
+            + "nothing.");
+
+        return verdicts;
     }
 
     /// <summary>The oracle build FS-13 §2.3 pins, or null when the harness pins none.</summary>
