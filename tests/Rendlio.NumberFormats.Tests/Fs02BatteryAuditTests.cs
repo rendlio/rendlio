@@ -187,6 +187,48 @@ public sealed class Fs02BatteryAuditTests
             + @"\(only `(?<carrier>NUM/[a-z0-9-]+)` sets one, `width=""(?<width>[0-9.]+)""`\)",
         RegexOptions.None);
 
+    /// <summary>
+    /// §8.4 point 2's error-kind cardinals and the literals it lists: how many of the kinds FS-02
+    /// §13 requires are ones this Excel will not load, out of how many §13 requires in all, and
+    /// which they are. Matched over whitespace-collapsed text because the sentence is hard-wrapped
+    /// four times between the first cardinal and the closing parenthesis.
+    /// </summary>
+    private static readonly Regex RefusedKindsClaim = new(
+        @"\*\*(?<refused>[a-z-]+) of the (?<kinds>[a-z-]+)\*\* error kinds \*\*FS-02 §13\*\* "
+            + @"requires.*?cached `t=""e""` cell \((?<literals>[^)]*)\)",
+        RegexOptions.Singleline);
+
+    /// <summary>
+    /// The same two cardinals where <see cref="VerdictLedger"/>'s <c>evidence</c> field states them,
+    /// which is the source §8.4 point 2 transcribes. Unmarked there: a JSON string carries neither
+    /// the record's bold nor its backticks.
+    /// </summary>
+    private static readonly Regex LedgerKindsClaim = new(
+        @"(?<refused>[a-z-]+) of the (?<kinds>[a-z-]+) error kinds FS-02 §13 requires",
+        RegexOptions.None);
+
+    /// <summary>
+    /// §8.4 point 2's four set cardinals: the §18 rows the ruled route reaches, the rows it does
+    /// not, the carriers Excel opens, and the number of times an export would start Excel.
+    /// </summary>
+    private static readonly Regex RefusedReachClaim = new(
+        @"(?<reachable>[0-9]+) of the (?<total>[a-z-]+) rows are reachable by the route of §4\.1 "
+            + @"and \*\*(?<unreachable>[a-z-]+) are not\*\*.*?"
+            + @"The other (?<opening>[a-z-]+) fixtures are `opens`.*?"
+            + @"Excel has been started (?<starts>[a-z-]+) times",
+        RegexOptions.Singleline);
+
+    /// <summary>An Excel error literal as FS-02 §13 and the record both spell one: backtick-quoted.</summary>
+    /// <remarks>
+    /// The terminator is optional because two of §13's fourteen carry none — <c>#N/A</c> and
+    /// <c>#GETTING_DATA</c> — and a pattern that required one would silently count twelve.
+    /// </remarks>
+    private static readonly Regex ErrorLiteral =
+        new(@"`(?<literal>#[A-Z0-9_/]+[!?]?)`", RegexOptions.None);
+
+    /// <summary>The same literal where the ledger's evidence field states it, without backticks.</summary>
+    private static readonly Regex BareErrorLiteral = new(@"#[A-Z0-9_/]+[!?]", RegexOptions.None);
+
     /// <summary>The cardinals below twenty, by value.</summary>
     private static readonly string[] SmallCardinals =
     [
@@ -734,6 +776,169 @@ public sealed class Fs02BatteryAuditTests
         string record = RepoPaths.Text(BatteryRecord);
         record.ShouldContain(RefusedCarrier, Case.Sensitive, $"{BatteryRecord} no longer names the carrier.");
         record.ShouldContain(RefusedVerdict, Case.Sensitive, $"{BatteryRecord} no longer names the verdict.");
+    }
+
+    [Fact]
+    public void The_error_kind_cardinals_the_refusal_rests_on_are_FS02_S13s()
+    {
+        // §8.4 point 2 is the paragraph a later run reads to decide whether it owes rows 45 and 46
+        // a second carrier, and its reason is two cardinals — seven kinds out of fifteen — which are
+        // unenforced prose in BOTH places they appear. tools/fixture-verdicts checks its evidence
+        // field for a length and for containing a slash, and for nothing else, so the ledger's copy
+        // is not gated; this record then transcribes it, making a second ungated copy of the same
+        // number. What would actually move is §13's list, which gained #PYTHON! once, and neither
+        // copy would notice.
+        //
+        // So the total is counted off FS-02 §13, the refused set is counted off the literals the
+        // record itself lists, and the ledger is held to the record: three documents, one number,
+        // and no restatement of it here.
+        string bullet = Array.Find(
+                Section("## 13. Booleans, errors, blanks", "## 14. Colour modifiers").Split('\n'),
+                static line => line.StartsWith("- Error:", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException(
+                $"{Fs02} §13 no longer opens a line with '- Error:', so the list this counts is not "
+                + "where it is read from.");
+
+        string[] required =
+        [
+            .. ErrorLiteral.Matches(bullet).Select(static match => match.Groups["literal"].Value),
+        ];
+
+        required.Length.ShouldBeGreaterThan(0, $"{Fs02} §13's Error bullet names no error literal.");
+
+        bullet.ShouldContain(
+            "`Unknown`",
+            Case.Sensitive,
+            $"{Fs02} §13's Error bullet no longer names the Unknown kind, which is the one the count "
+            + "below adds to its literals to reach the record's total.");
+
+        Match stated = RefusedKindsClaim.Match(WhitespaceRun.Replace(RepoPaths.Text(BatteryRecord), " "));
+
+        stated.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.4 point 2 no longer states its error-kind cardinals in the form "
+            + $"this guard reads them back — pattern: {RefusedKindsClaim}");
+
+        string[] refused =
+        [
+            .. ErrorLiteral.Matches(stated.Groups["literals"].Value)
+                .Select(static match => match.Groups["literal"].Value),
+        ];
+
+        Cardinal(stated.Groups["kinds"].Value).ShouldBe(
+            required.Length + 1,
+            $"{BatteryRecord} §8.4 point 2's count of the error kinds {Fs02} §13 requires: that "
+            + $"bullet names {required.Length} literals, and the Unknown kind is the one more.");
+
+        Cardinal(stated.Groups["refused"].Value).ShouldBe(
+            refused.Length,
+            $"{BatteryRecord} §8.4 point 2 counts the kinds this Excel refuses and then lists them "
+            + "in the same sentence; the count and the list no longer agree.");
+
+        // Six of the seven are kinds §13 names; the seventh deliberately is not, because Unknown is
+        // reached only by a literal no table carries. A record that had quietly swapped that one for
+        // an eighth in-table literal would still count seven and would no longer exercise Unknown at
+        // all — which is the half of FS-02 §13 this fixture exists to carry.
+        string[] outOfTable =
+        [
+            .. refused.Where(literal => !required.Contains(literal, StringComparer.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        outOfTable.Length.ShouldBe(
+            1,
+            $"{BatteryRecord} §8.4 point 2 lists {outOfTable.Length} literals {Fs02} §13 does not "
+            + $"name ({string.Join(", ", outOfTable)}); exactly one — the out-of-table literal that "
+            + "exercises Unknown — is what makes its count of kinds come out.");
+
+        stated.Groups["literals"].Value.ShouldContain(
+            "Unknown",
+            Case.Sensitive,
+            $"{BatteryRecord} §8.4 point 2 no longer says which kind its out-of-table literal "
+            + "exercises, so its count has lost the reason it is one more than the literals.");
+
+        // And the ledger row the paragraph is transcribing still says the same thing. Either may be
+        // reworded; they may not diverge, because the record cites the ledger as where it read this.
+        string evidence = NumEvidence(RefusedCarrier);
+        Match ledgered = LedgerKindsClaim.Match(evidence);
+
+        ledgered.Success.ShouldBeTrue(
+            $"{VerdictLedger}'s evidence for {RefusedCarrier} no longer states the two cardinals "
+            + $"{BatteryRecord} §8.4 point 2 transcribes — pattern: {LedgerKindsClaim}");
+
+        ledgered.Groups["refused"].Value.ShouldBe(
+            stated.Groups["refused"].Value,
+            $"{VerdictLedger}'s evidence for {RefusedCarrier} and {BatteryRecord} §8.4 point 2 no "
+            + "longer count the same refused kinds.");
+
+        ledgered.Groups["kinds"].Value.ShouldBe(
+            stated.Groups["kinds"].Value,
+            $"{VerdictLedger}'s evidence for {RefusedCarrier} and {BatteryRecord} §8.4 point 2 no "
+            + "longer count the same required kinds.");
+
+        string[] fromLedger =
+        [
+            .. BareErrorLiteral.Matches(evidence).Select(static match => match.Value)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        fromLedger.ShouldBe(
+            [.. refused.Order(StringComparer.Ordinal)],
+            $"{VerdictLedger}'s evidence for {RefusedCarrier} lists different literals from the ones "
+            + $"{BatteryRecord} §8.4 point 2 reports it listing.");
+    }
+
+    [Fact]
+    public void The_rows_and_carriers_the_refusal_paragraph_counts_are_the_claim_sets()
+    {
+        // The rest of §8.4 point 2's arithmetic, and the part a run planning the export acts on: how
+        // many of the fifty rows the ruled route can answer, how many it cannot, how many carriers
+        // Excel opens, and how many times an export would start Excel. Four numbers in one
+        // paragraph, none of them gated by the guard above or by the one that names the carrier —
+        // those settle WHICH carrier refuses and which rows it holds, and would stay green with
+        // every count in this sentence wrong.
+        //
+        // Each is derived from the claims rather than from this file's constants: RefusedCarrierRows
+        // is what the paragraph is about, so a count checked against it would agree with itself.
+        int[] unreachable =
+        [
+            .. Claims
+                .Where(static claim => string.Equals(claim.Fixture, RefusedCarrier, StringComparison.Ordinal))
+                .Select(static claim => claim.Row)
+                .Distinct()
+                .Order(),
+        ];
+
+        int rows = Claims.Select(static claim => claim.Row).Distinct().Count();
+        int carriers = Claims.Select(static claim => claim.Fixture).Distinct(StringComparer.Ordinal).Count();
+
+        Match stated = RefusedReachClaim.Match(WhitespaceRun.Replace(RepoPaths.Text(BatteryRecord), " "));
+
+        stated.Success.ShouldBeTrue(
+            $"{BatteryRecord} §8.4 point 2 no longer states its reach cardinals in the form this "
+            + $"guard reads them back — pattern: {RefusedReachClaim}");
+
+        int.Parse(stated.Groups["reachable"].Value, CultureInfo.InvariantCulture).ShouldBe(
+            rows - unreachable.Length,
+            $"{BatteryRecord} §8.4 point 2's count of the §18 rows the route of §4.1 can answer: "
+            + $"{rows} claimed, less the {Describe(unreachable)} {RefusedCarrier} carries.");
+
+        Cardinal(stated.Groups["total"].Value).ShouldBe(
+            rows,
+            $"{BatteryRecord} §8.4 point 2's count of the §18 rows in all.");
+
+        Cardinal(stated.Groups["unreachable"].Value).ShouldBe(
+            unreachable.Length,
+            $"{BatteryRecord} §8.4 point 2's count of the rows no Excel-readable carrier holds.");
+
+        Cardinal(stated.Groups["opening"].Value).ShouldBe(
+            carriers - 1,
+            $"{BatteryRecord} §8.4 point 2's count of the §18 carriers Excel opens: {carriers} claim "
+            + $"a row and {RefusedCarrier} is the one it refuses.");
+
+        Cardinal(stated.Groups["starts"].Value).ShouldBe(
+            carriers,
+            $"{BatteryRecord} §8.4 point 2's count of the times an export by the route of §4.1 would "
+            + "start Excel, which is one per claiming carrier.");
     }
 
     [Fact]
@@ -1487,6 +1692,32 @@ public sealed class Fs02BatteryAuditTests
             + "nothing.");
 
         return verdicts;
+    }
+
+    /// <summary>The evidence prose <see cref="VerdictLedger"/> records for a NUM fixture's workbook.</summary>
+    /// <param name="fixture">The fixture id, e.g. <c>NUM/bool-error</c>.</param>
+    /// <returns>The row's <c>evidence</c> field.</returns>
+    /// <remarks>
+    /// <c>tools/fixture-verdicts</c> validates this field for a minimum length and for containing a
+    /// slash, and for nothing else, so every cardinal inside it is unenforced — which is why
+    /// <see cref="The_error_kind_cardinals_the_refusal_rests_on_are_FS02_S13s"/> holds the record's
+    /// transcription of it to FS-02 §13 rather than to it.
+    /// </remarks>
+    private static string NumEvidence(string fixture)
+    {
+        string path = $"spec/fixtures/{fixture}/{NumFixtures.InputFileName}";
+
+        using var ledger = JsonDocument.Parse(RepoPaths.Text(VerdictLedger));
+
+        foreach (JsonElement workbook in ledger.RootElement.GetProperty("workbooks").EnumerateArray())
+        {
+            if (string.Equals(workbook.GetProperty("path").GetString(), path, StringComparison.Ordinal))
+            {
+                return workbook.GetProperty("evidence").GetString() ?? string.Empty;
+            }
+        }
+
+        throw new InvalidOperationException($"{VerdictLedger} carries no row for {path}.");
     }
 
     /// <summary>The oracle build FS-13 §2.3 pins, or null when the harness pins none.</summary>
