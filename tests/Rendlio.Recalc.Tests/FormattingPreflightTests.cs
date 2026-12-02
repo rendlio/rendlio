@@ -1,0 +1,507 @@
+using System.Text.RegularExpressions;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+
+namespace Rendlio.Recalc.Tests;
+
+/// <summary>
+/// FS-11 §2.7 (c)'s per-rule preflight and (g)'s two engine-failure cases — the eleven causes, who
+/// decides each, and the words FS-04's W2502 <c>{reason}</c> hole expects for it.
+/// </summary>
+/// <remarks>
+/// FS-04 §5.11 is the oracle for the three causes it spells out, and it is read out of the document
+/// rather than transcribed: the reason text is a published report string shared by two modules, and
+/// a hand copy of it is exactly as trustworthy as the last time somebody re-read both.
+/// </remarks>
+public sealed partial class FormattingPreflightTests
+{
+    private const string Origin = "=SUM(A1:A5)>0";
+
+    /// <summary>
+    /// FS-04 §5.11 spells three of the causes verbatim, and this reproduces all three from the
+    /// document. The <c>{detail}</c> hole is filled with itself, so the assertion is against the
+    /// template rather than against one run's message.
+    /// </summary>
+    [Fact]
+    public void The_three_reasons_FS_04_spells_out_are_reproduced_exactly()
+    {
+        string[] published = PublishedReasons();
+
+        published.ShouldContain(
+            new ExpressionRefusal(ExpressionRefusalKind.EngineUnavailable, string.Empty, "{detail}").Reason);
+        published.ShouldContain(
+            new ExpressionRefusal(ExpressionRefusalKind.OutsideProfile, "INDIRECT", string.Empty).Reason);
+        published.ShouldContain(
+            new ExpressionRefusal(ExpressionRefusalKind.UnresolvableName, "today", string.Empty).Reason);
+    }
+
+    /// <summary>
+    /// Every cause names itself. FS-04 §5.11: "<c>{reason}</c> names the one that fired" — so a
+    /// kind with no reason, or two kinds with one reason, would leave a consumer unable to tell
+    /// which of the eleven happened.
+    /// </summary>
+    [Fact]
+    public void Every_cause_produces_its_own_reason()
+    {
+        string[] reasons =
+        [
+            .. Enum.GetValues<ExpressionRefusalKind>()
+                .Select(kind => new ExpressionRefusal(kind, "SUBJECT", "DETAIL").Reason),
+        ];
+
+        reasons.Length.ShouldBe(
+            11,
+            "FS-11 §2.7 states nine preflight rows and two engine-failure cases, and §4 rule 4 says "
+            + "each has exactly one kind with no kind left without a producer.");
+        reasons.ShouldAllBe(static reason => reason.Length > 0);
+        reasons.Distinct(StringComparer.Ordinal).Count().ShouldBe(reasons.Length);
+    }
+
+    /// <summary>
+    /// FS-04 §5.11's split for composing the hole: a cause that belongs to the rule as a whole is
+    /// stated alone, "because naming a construct would suggest the others were fine". That is
+    /// (g)'s two cases and nothing else — the other nine are decided from one formula's own text.
+    /// </summary>
+    [Theory]
+    [InlineData(ExpressionRefusalKind.EngineUnavailable, true)]
+    [InlineData(ExpressionRefusalKind.EngineFault, true)]
+    [InlineData(ExpressionRefusalKind.OutsideProfile, false)]
+    [InlineData(ExpressionRefusalKind.ExcludedByDesign, false)]
+    [InlineData(ExpressionRefusalKind.UnresolvableName, false)]
+    [InlineData(ExpressionRefusalKind.ParserRejected, false)]
+    [InlineData(ExpressionRefusalKind.StructuralLimit, false)]
+    [InlineData(ExpressionRefusalKind.OutOfSheetReanchor, false)]
+    [InlineData(ExpressionRefusalKind.ExternalReference, false)]
+    [InlineData(ExpressionRefusalKind.ArrayFormula, false)]
+    [InlineData(ExpressionRefusalKind.StructuredReference, false)]
+    public void Only_the_two_engine_cases_belong_to_the_whole_rule(ExpressionRefusalKind kind, bool whole) =>
+        new ExpressionRefusal(kind, "SUBJECT", "DETAIL").BelongsToTheWholeRule.ShouldBe(whole);
+
+    /// <summary>
+    /// The theory above answers for one kind per row, which leaves it able to go stale by omission
+    /// rather than by contradiction: a twelfth kind would simply not be asked. This pins the row
+    /// set against the enum, so a kind added without a row reddens here and the answer is decided
+    /// rather than defaulted.
+    /// </summary>
+    [Fact]
+    public void Every_cause_is_asked_which_side_of_that_split_it_falls_on()
+    {
+        ExpressionRefusalKind[] asked =
+        [
+            .. typeof(FormattingPreflightTests)
+                .GetMethod(nameof(Only_the_two_engine_cases_belong_to_the_whole_rule))!
+                .GetCustomAttributes(typeof(InlineDataAttribute), inherit: false)
+                .Cast<InlineDataAttribute>()
+                .Select(row => (ExpressionRefusalKind)row.GetData(null!).Single()[0]!),
+        ];
+
+        asked.ShouldBe(Enum.GetValues<ExpressionRefusalKind>(), ignoreOrder: true);
+    }
+
+    /// <summary>
+    /// Rows 3 to 8 are the engine's (§4 rule 1): it reports them as a populated refusal rather than
+    /// as a fault, and the adapter hands them on unchanged — same kind, same subject — so a refused
+    /// rule reads the same downstream whichever side decided it.
+    /// </summary>
+    [Theory]
+    [InlineData(ExpressionRefusalKind.ParserRejected)]
+    [InlineData(ExpressionRefusalKind.UnresolvableName)]
+    [InlineData(ExpressionRefusalKind.ExternalReference)]
+    [InlineData(ExpressionRefusalKind.ArrayFormula)]
+    [InlineData(ExpressionRefusalKind.StructuredReference)]
+    [InlineData(ExpressionRefusalKind.StructuralLimit)]
+    public void An_engine_reported_refusal_is_passed_through(ExpressionRefusalKind kind)
+    {
+        var cause = new ExpressionRefusal(kind, "offender", "as the engine put it");
+        using var engine = new FakeRecalcEngine(_ => PreparedExpression.Refused(cause));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+
+        refusal.ShouldBe(cause);
+        evaluation.ExpressionEvaluator!.Prepared.ShouldBe(
+            1,
+            "FS-11 §2.7 (h) rule 3 counts a rule as prepared when PrepareExpression RETURNED, with "
+            + "or without a populated Refusal.");
+        evaluation.ExpressionEvaluator.Refused.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// Row 1, and it is Rendlio's: the profile is Rendlio's published promise and the shim does not
+    /// read it. With <c>scopes.formatting</c> empty, FS-11 §6 rule 4 says every rule is refused
+    /// with the function named — "an empty published promise promises nothing and refuses
+    /// everything".
+    /// </summary>
+    [Fact]
+    public void A_function_outside_the_formatting_scope_is_refused_by_Rendlio()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("SUM"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+
+        refusal!.Kind.ShouldBe(ExpressionRefusalKind.OutsideProfile);
+        refusal.Subject.ShouldBe("SUM");
+        refusal.Reason.ShouldBe("function SUM is outside the formatting profile");
+    }
+
+    /// <summary>
+    /// Row 2, checked before row 1: a §3.4 function is outside every profile <em>by definition</em>
+    /// and can never be added to v1.x, so reporting it as merely outside the scope would publish a
+    /// cause implying a certification could fix it. FS-11 §5.2 is the sentence followed — the
+    /// adapter "reads that name against §3.4's table and spec/recalc-profile-v1.yaml before it
+    /// chooses the kind".
+    /// </summary>
+    [Fact]
+    public void An_excluded_by_design_function_is_refused_as_excluded_rather_than_as_out_of_scope()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("RAND"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+
+        refusal!.Kind.ShouldBe(ExpressionRefusalKind.ExcludedByDesign);
+        refusal.Subject.ShouldBe("RAND");
+    }
+
+    /// <summary>
+    /// The clock row is not row 2's. FS-11 §2.7 (c) row 2 excepts it — "(d) binds it instead" — so
+    /// <c>TODAY</c> reaches row 1 like any other uncertified function and becomes evaluable the day
+    /// RE-1185 certifies it, rather than being permanently refused.
+    /// </summary>
+    [Theory]
+    [InlineData("NOW")]
+    [InlineData("TODAY")]
+    public void The_clock_row_is_not_refused_as_excluded_by_design(string function)
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted(function));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+
+        refusal!.Kind.ShouldBe(
+            ExpressionRefusalKind.OutsideProfile,
+            "FS-11 §3.4's clock row is bound rather than excluded, so what refuses it today is the "
+            + "empty formatting scope and not the excluded-by-design list.");
+    }
+
+    /// <summary>A rule whose every function the profile publishes passes the preflight.</summary>
+    [Fact]
+    public void A_profile_listed_function_passes()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("SUM", "WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, CertifyingProfile("SUM", "WEEKDAY"));
+
+        PreparedRuleExpression? prepared = evaluation.Prepare(
+            1,
+            new CellRef(5, 4),
+            Origin,
+            out ExpressionRefusal? refusal);
+
+        refusal.ShouldBeNull();
+        prepared.ShouldNotBeNull();
+        prepared.SheetIndex.ShouldBe(1);
+        prepared.Origin.ShouldBe(new CellRef(5, 4));
+        prepared.FormulaText.ShouldBe(Origin);
+        prepared.Functions.ShouldBe(["SUM", "WEEKDAY"]);
+        evaluation.ExpressionEvaluator!.Prepared.ShouldBe(1);
+        evaluation.ExpressionEvaluator.Refused.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// Row 8's length third, measured here by a linear count and not by a grammar (FS-11 §1
+    /// constraint 1). The maximum is FS-11 §3.2's 8,192 characters.
+    /// </summary>
+    [Fact]
+    public void A_formula_longer_than_the_structural_maximum_is_refused()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted());
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, CertifyingProfile());
+
+        string overlong = "=" + new string('1', FormattingEvaluation.MaxFormulaTextLength);
+        overlong.Length.ShouldBe(FormattingEvaluation.MaxFormulaTextLength + 1);
+
+        evaluation.Prepare(0, new CellRef(1, 1), overlong, out ExpressionRefusal? refusal).ShouldBeNull();
+
+        refusal!.Kind.ShouldBe(ExpressionRefusalKind.StructuralLimit);
+        refusal.Reason.ShouldContain("8192");
+
+        // Exactly at the maximum is inside it: §3.2 states the caps as "<= 8,192".
+        evaluation.Prepare(0, new CellRef(1, 1), overlong[..^1], out ExpressionRefusal? allowed)
+            .ShouldNotBeNull();
+        allowed.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// An engine that flags a construct §2.7 (c) refuses and reports no refusal has contradicted
+    /// itself — §4 rule 1 makes rows 3 to 5 a populated <c>Refusal</c>, and the flags are
+    /// "unspecified" wherever one is. Passing it through would evaluate an expression FS-11
+    /// refuses, so it is a fault: the rule is refused and the pass goes on.
+    /// </summary>
+    [Theory]
+    [InlineData("external")]
+    [InlineData("array")]
+    [InlineData("structured")]
+    public void An_engine_that_flags_a_refused_construct_without_refusing_is_a_fault(string flag)
+    {
+        PreparedExpression contradictory = FakeRecalcEngine.Accepted() with
+        {
+            HasExternalRef = flag == "external",
+            IsArrayFormula = flag == "array",
+            HasStructuredRef = flag == "structured",
+        };
+
+        using var engine = new FakeRecalcEngine(_ => contradictory);
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, CertifyingProfile());
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+
+        refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
+        refusal.Reason.ShouldContain("two different things");
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (g) <b>case 1</b>: the library is missing, so no handle is ever produced. Every
+    /// rule that needed the engine is refused by the adapter, the identity fields are null — the
+    /// one state in which they are — and the run continues. Nine rules report
+    /// <c>prepared: 0, evaluated: 0, partial: 0, refused: 9, skipped: 0</c>, which is the
+    /// counterexample FS-09 §2 rule 5 quotes to show <c>refused</c> is not <c>prepared −
+    /// evaluated</c>.
+    /// </summary>
+    [Fact]
+    public void An_engine_that_never_loaded_refuses_every_rule_and_reports_no_identity()
+    {
+        using var evaluation = FormattingEvaluation.Unavailable("librendlio_recalc not found");
+
+        for (int rule = 0; rule < 9; rule++)
+        {
+            evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+            refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineUnavailable);
+            refusal.Reason.ShouldBe("engine unavailable: librendlio_recalc not found");
+        }
+
+        evaluation.EngineIdentity.ShouldBeNull();
+        evaluation.ExpressionEvaluator.ShouldBe(
+            new Rendlio.Report.ExpressionEvaluatorReport(null, null, 0, 0, 0, 9, 0));
+    }
+
+    /// <summary>
+    /// The factory throwing is case 1 too, and its message becomes the cause: a build with no
+    /// native asset behaves exactly as a build carrying one behaves on a workbook whose rules are
+    /// all out of profile — on the page and on the exit-code ladder.
+    /// </summary>
+    [Fact]
+    public void A_factory_that_throws_or_returns_null_is_case_1()
+    {
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        using var thrown = FormattingEvaluation.Create(
+            () => throw new DllNotFoundException("librendlio_recalc"),
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            RecalcProfile.Published,
+            governor,
+            RecalcFixtures.Unlimited());
+
+        thrown.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? fromThrow).ShouldBeNull();
+        fromThrow!.Kind.ShouldBe(ExpressionRefusalKind.EngineUnavailable);
+        fromThrow.Reason.ShouldContain("librendlio_recalc");
+
+        using var absent = FormattingEvaluation.Create(
+            static () => null,
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            RecalcProfile.Published,
+            governor,
+            RecalcFixtures.Unlimited());
+
+        absent.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? fromNull).ShouldBeNull();
+        fromNull!.Kind.ShouldBe(ExpressionRefusalKind.EngineUnavailable);
+        absent.EngineIdentity.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (g) <b>case 2</b>, the <c>load_workbook</c> half. Routing it here rather than to
+    /// case 1 is the deliberate part: the engine handle exists, so the identity is readable and is
+    /// reported, and what records the failure is <c>prepared: 0</c> rather than a withheld name.
+    /// Emitting nulls would tell every consumer the library never loaded — about a run whose engine
+    /// is sitting right there.
+    /// </summary>
+    [Fact]
+    public void A_load_workbook_fault_refuses_every_rule_and_still_names_the_engine()
+    {
+        using var engine = new FakeRecalcEngine
+        {
+            LoadFailure = static () => new InvalidOperationException("values plane truncated"),
+        };
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+
+        refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
+        refusal.Reason.ShouldBe("engine fault: values plane truncated");
+        engine.Prepares.ShouldBeEmpty("There is no workbook handle to prepare against.");
+
+        evaluation.EngineIdentity.ShouldBe(engine.Info);
+        evaluation.ExpressionEvaluator.ShouldBe(
+            new Rendlio.Report.ExpressionEvaluatorReport("fakecalc", "1.2.3", 0, 0, 0, 1, 0));
+    }
+
+    /// <summary>
+    /// Case 2's per-call half: a fault from the analysis belongs to one call and refuses that rule
+    /// only, "after which the adapter goes on to the next". The faulted rule is not counted as
+    /// prepared — (h) rule 3 names it as one of the three shapes where that count falls short.
+    /// </summary>
+    [Fact]
+    public void A_prepare_fault_refuses_that_rule_only()
+    {
+        int call = 0;
+        using var engine = new FakeRecalcEngine(_ => ++call == 1
+            ? throw new InvalidOperationException("wire decode failed")
+            : FakeRecalcEngine.Accepted("SUM"));
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, CertifyingProfile("SUM"));
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? faulted).ShouldBeNull();
+        faulted!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? next).ShouldNotBeNull();
+        next.ShouldBeNull();
+
+        evaluation.ExpressionEvaluator!.Prepared.ShouldBe(1);
+        evaluation.ExpressionEvaluator.Refused.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (h) rule 1: the object is absent only when no rule needed the engine, "so a
+    /// workbook with no expression formatting produces the report it produces today, byte for
+    /// byte". Absence never means "no engine" — case 1 above is present-with-nulls.
+    /// </summary>
+    [Fact]
+    public void The_report_object_is_absent_when_no_rule_needed_the_engine()
+    {
+        using var engine = new FakeRecalcEngine();
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        evaluation.ExpressionEvaluator.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// The date system is the model's, checked rather than trusted: FS-01 §4.4's two epochs are
+    /// 1,462 days apart, so a serial computed under the wrong one compares against a date just over
+    /// four years away.
+    /// </summary>
+    [Fact]
+    public void A_date_system_that_is_not_the_models_is_refused()
+    {
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        Should.Throw<ArgumentException>(() => FormattingEvaluation.Create(
+            static () => new FakeRecalcEngine(),
+            RecalcFixtures.Workbook(DateSystem.Date1900),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1904,
+            RecalcProfile.Published,
+            governor,
+            RecalcFixtures.Unlimited()));
+    }
+
+    /// <summary>A sheet index naming no sheet is a caller defect, not a refusal.</summary>
+    [Fact]
+    public void A_sheet_index_naming_no_sheet_is_refused()
+    {
+        using var engine = new FakeRecalcEngine();
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => evaluation.Prepare(2, new CellRef(1, 1), Origin, out _));
+    }
+
+    /// <summary>The handle and the engine are both released, and the handle first.</summary>
+    [Fact]
+    public void Disposal_releases_the_workbook_handle_and_the_engine()
+    {
+        using var engine = new FakeRecalcEngine();
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        FormattingEvaluation evaluation = Create(governor, engine);
+        engine.Handle.ShouldNotBeNull();
+
+        evaluation.Dispose();
+        evaluation.Dispose();
+
+        engine.Handle.Disposed.ShouldBeTrue();
+        engine.Disposed.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// A profile whose formatting scope certifies <paramref name="functions"/> — what RE-1185
+    /// produces one function family at a time.
+    /// </summary>
+    internal static RecalcProfile CertifyingProfile(params string[] functions) => new(
+        RecalcProfile.SchemaId,
+        "1.0",
+        "fakecalc",
+        "1.2.3",
+        RecalcProfile.ReferenceDateClockBinding,
+        new Dictionary<string, IReadOnlyList<ProfileFunction>>(StringComparer.Ordinal)
+        {
+            [RecalcProfile.FormattingScope] =
+                [.. functions.Select(name => new ProfileFunction(name, [], "REC/format-eval-certify", string.Empty))],
+        },
+        RecalcProfile.Published.ExcludedByDesign,
+        RecalcProfile.Published.StructuralExclusions);
+
+    private static FormattingEvaluation Create(
+        ResourceGovernor governor,
+        FakeRecalcEngine engine,
+        RecalcProfile? profile = null) =>
+        FormattingEvaluation.Create(
+            () => engine,
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            profile ?? RecalcProfile.Published,
+            governor,
+            RecalcFixtures.Unlimited());
+
+    /// <summary>
+    /// The reason spellings FS-04 §5.11 publishes, read out of the document — every backticked run
+    /// in the paragraph that states W2502's causes.
+    /// </summary>
+    private static string[] PublishedReasons()
+    {
+        string fs04 = File.ReadAllText(
+            Path.Combine(RepoPaths.Root, "docs", "FS", "FS-04-conditional-formatting.md"));
+
+        Match paragraph = RefusalParagraph().Match(fs04);
+        paragraph.Success.ShouldBeTrue(
+            "FS-04 §5.11's refusal paragraph no longer opens with \"**Refusal.**\" followed by the "
+            + "W2502 cause list this test reads. A reworded paragraph is a deliberate edit — move "
+            + "this pattern with it rather than leaving the shared report strings unread.");
+
+        string[] quoted = [.. Backticked().Matches(paragraph.Value).Select(match => match.Groups["text"].Value)];
+        quoted.ShouldNotBeEmpty("FS-04 §5.11's refusal paragraph quotes no reason at all.");
+        return quoted;
+    }
+
+    [GeneratedRegex(@"\*\*Refusal\.\*\*.+?\n", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex RefusalParagraph();
+
+    [GeneratedRegex(@"`(?<text>[^`]+)`", RegexOptions.CultureInvariant)]
+    private static partial Regex Backticked();
+}

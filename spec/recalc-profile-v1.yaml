@@ -1,0 +1,52 @@
+# The Supported Profile — the published, versioned promise of what the external formula engine
+# evaluates, PER SCOPE (FS-11 §6). Published on rendlio.com next to the fidelity scoreboard.
+#
+# Two scopes, and one function list can belong to both:
+#   formatting — FS-11 §2.7, reached in the default mode (--recalculate=off) whenever the native
+#                engine is available. Certified against the values Excel SAVED: a
+#                REC/format-eval-certify-* fixture carries the same expression twice, once as the
+#                CF rule and once as a helper cell whose result Excel computed and saved, and the
+#                function is certified when the engine reproduces the saved value (§6 rule 1).
+#   strict-v1  — FS-11 §3, reached only under --recalculate=strict-v1. Certified against the
+#                FS-13 Excel oracle rig, because what it certifies is a recalculated CELL VALUE
+#                and only the rig can produce Excel's (§6 rule 1).
+#
+# BOTH SCOPES ARE EMPTY, and that is the honest state rather than a defect. §6 rule 4: "Until the
+# certification child (phase 3e, RE-1185) populates it, scopes.formatting is empty, and §2.7 (c)
+# row 1 therefore refuses every rule with the function named. That is the honest state, not a
+# defect: an empty published promise promises nothing and refuses everything, which is the failure
+# mode this document prefers to a silent approximation." scopes.strict-v1 is empty for the same
+# reason one milestone later — §3 ships at M4 and nothing has been run against the rig.
+#
+# A function enters a scope only with at least one certification fixture, named in certifiedBy, so
+# a scope entry with no fixture is visible as a missing key rather than as an absent argument.
+# Profile versions only ever ADD (1.0 -> 1.1); a removal would be a new major profile (§6 rule 3).
+#
+# Read by Rendlio.Recalc.RecalcProfile, which embeds THIS file as a resource — engine code performs
+# no I/O (FS-00 §3 R3), so the promise the engine refuses against and the promise that is published
+# are one artefact rather than two.
+
+schema: rendlio-recalc-profile/v1
+profileVersion: "1.0"
+engine: formualizer
+engineVersion: "0.9.3"
+clockBinding: reference-date          # NOW/TODAY evaluate to the run's reference date (§2.7 d, §3.5)
+
+scopes:
+  formatting: []
+  strict-v1: []
+
+# Excluded BY DEFINITION rather than merely unimplemented (§3.4), and applying to both scopes
+# (§6 rule 2). These can never be added to profile v1.x. The `clock` list is GONE: NOW and TODAY
+# are no longer excluded by design in either mode, and clockBinding above states in its place what
+# they do evaluate to. A file still carrying a `clock` list is stale.
+excludedByDesign:
+  rng: [RAND, RANDBETWEEN, RANDARRAY]
+  environment: [INFO, CELL]
+  dynamicReference: [INDIRECT, OFFSET]
+  externalData: [RTD, WEBSERVICE]
+  pivotCube: [GETPIVOTDATA, CUBEVALUE, CUBEMEMBER, CUBEMEMBERPROPERTY,
+              CUBERANKEDMEMBER, CUBESET, CUBESETCOUNT, CUBEKPIMEMBER]
+
+structuralExclusions: [external-references, iterative-calculation, circular-references,
+                       dynamic-arrays, cse-arrays]

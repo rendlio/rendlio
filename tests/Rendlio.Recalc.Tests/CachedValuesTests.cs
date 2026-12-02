@@ -173,7 +173,11 @@ public sealed class CachedValuesTests
         new(ParseWarnings.Messages.Combine(RecalcWarnings.Messages));
 
     private static CompatibilityReport Build(ReportBuilder builder) => builder.Build(new ReportEnvelope(
-        new EngineInfo("0.0.0", "1970-01-01"),
+        // Qualified: FS-11 §4 names the external engine's identity record `EngineInfo` too, and
+        // Rendlio.Recalc.EngineInfo wins the name lookup from inside Rendlio.Recalc.Tests. The two
+        // are different things — Rendlio Sheets' own identity in the report envelope, and the
+        // third-party engine's — so the report's is spelled out here.
+        new Rendlio.Report.EngineInfo("0.0.0", "1970-01-01"),
         new InputInfo(new string('0', 64), 0, "input.xlsx"),
         [],
         ReportMode.Diagnose,
