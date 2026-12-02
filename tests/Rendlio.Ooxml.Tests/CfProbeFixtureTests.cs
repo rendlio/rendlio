@@ -6,7 +6,7 @@ using Rendlio.Model;
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// The nine FS-04 open-decision probe inputs under <c>spec/fixtures/CF/open-*/</c>, asserted against
+/// The ten FS-04 open-decision probe inputs under <c>spec/fixtures/CF/open-*/</c>, asserted against
 /// the committed bytes the probe was run on.
 /// </summary>
 /// <remarks>

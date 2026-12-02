@@ -1008,7 +1008,7 @@ internal static class CfProbeFixtures
 
     /// <summary>
     /// The five-part probe package. <b>Stored, not deflated</b> — see
-    /// <see cref="ZipBuilder.BuildStored(IReadOnlyList{ZipEntrySpec})"/>: these nine workbooks'
+    /// <see cref="ZipBuilder.BuildStored(IReadOnlyList{ZipEntrySpec})"/>: these ten workbooks'
     /// SHA-256s are quoted as evidence in three places each, and a deflated container's bytes
     /// depend on which runtime packed it.
     /// </summary>
