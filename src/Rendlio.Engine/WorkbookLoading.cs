@@ -150,6 +150,20 @@ public static class WorkbookLoading
         // parse.
         MediaParts.Report(graph, report);
 
+        // FS-05 §12, beside the two above and for the same reason. Unlike them it opens a part,
+        // which is why it takes the package and the governor: per-family attribution needs the
+        // chart's element names, and RUBRIC §8 builds O(f) from tag ids, so one "a chart is
+        // present" entry would leave every per-family tag failing.
+        //
+        // It stays HERE, ahead of the read below, while FS-05 §1–§2's model read sits after it —
+        // the two chart stages are deliberately on opposite sides of the intake, and FS-05 Open 14
+        // is where that is written down. The intake throws on a malformed required part (W1004),
+        // so a detection pass moved behind it reports nothing at all for a workbook whose sheets
+        // do not parse, and the report that FS-12 §10.4 publishes anyway would carry no chart
+        // sentence. What the model read needs from the intake is the theme; what this pass needs
+        // is only the graph, so nothing is gained by moving it and a whole class of report is lost.
+        ChartParts.Report(package, graph, governor, report);
+
         // FS-01 §3.1's read: the workbook part, the theme, the styles, the shared strings, the
         // MODEL checkpoint and the per-sheet pass, in the order that section makes normative. It
         // lives in Rendlio.Ooxml rather than here because that section also publishes a
@@ -165,17 +179,17 @@ public static class WorkbookLoading
         // the seven ids and emitted none of them, and this call is the emission.
         DrawingFrames.Report(workbook, report);
 
-        // FS-05 §1–§2's model read, and FS-05 §12's detection with it — one call, because the two
-        // walk the same parts and a caller free to run one without the other could report a chart
-        // it did not read or read one it did not report.
+        // FS-05 §1–§2's model read, and AFTER the intake because that order is a requirement
+        // rather than a convenience: the theme is read inside §3.1's sequence, and a chart's
+        // a:schemeClr resolves against it (FS-01 §6.7.2). Run before, this stage would have no
+        // theme to resolve against and every themed series colour would come back unset —
+        // silently, because an absent slot and an absent theme look alike to the colour ladder.
         //
-        // AFTER the intake, and that order is the requirement rather than a convenience: the theme
-        // is read inside §3.1's sequence, and a chart's a:schemeClr resolves against it (FS-01
-        // §6.7.2). Run before, this stage would have no theme to resolve against and every themed
-        // series colour would come back unset — silently, because an absent slot and an absent
-        // theme look alike to the colour ladder. What the move costs is nothing the report can
-        // see: FS-09 §6 orders warnings by (severity, code, location) and feature entries by id,
-        // so §12's entries land exactly where they landed when this ran first.
+        // It reports nothing. §12's sentence was raised above, off the same part set, before the
+        // intake could throw; this read adds a model and no entry, so the report is identical
+        // whether or not it runs. The two passes derive their part set from the graph
+        // independently and neither is the other's guard — what holds them to one list is
+        // ChartParts.ChartTypeElements, which both dispatch on.
         IReadOnlyDictionary<string, ChartSpace> charts =
             ChartReader.Read(package, graph, governor, report, intake.Theme);
 
