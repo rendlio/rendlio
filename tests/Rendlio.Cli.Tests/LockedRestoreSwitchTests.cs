@@ -564,6 +564,30 @@ public sealed class LockedRestoreSwitchTests
             + $"in the file writes `{output}` to $GITHUB_OUTPUT. The guard is then false on every "
             + "run and the checks are never restarted — the failure this step exists to prevent, "
             + "reintroduced with no red anywhere to show it.");
+
+        // AND it writes the VALUE the guard compares against, which the probe above cannot see:
+        // the push step writes the output on BOTH of its paths, so `pushed=false` alone satisfies
+        // it. Deleting the line that writes the true one — the only write that can ever let the
+        // restart run — therefore left every fact in this class green while the step was dead on
+        // every run, measured on this file. The comparand is read out of the guard rather than
+        // spelled here, and an `if:` that does not compare at all is left to the probe above: what
+        // shape a guard may take is not this fact's to decide, and pinning one would be pinning
+        // punctuation.
+        string comparand = guard.Contains("==", StringComparison.Ordinal)
+            ? Unquote(guard.Split("==", 2)[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty)
+            : string.Empty;
+
+        Assert.True(
+            comparand.Length == 0
+                || lines.Any(line => !line.TrimStart().StartsWith('#')
+                    && line.Contains($"{output}={comparand}", StringComparison.Ordinal)
+                    && line.Contains("GITHUB_OUTPUT", StringComparison.Ordinal)),
+            $"{Regenerator}'s restart step runs when steps.{id}.outputs.{output} is "
+            + $"'{comparand}', and no step in the file ever writes `{output}={comparand}` to "
+            + "$GITHUB_OUTPUT. Every run then takes the other branch, the dispatch never happens, "
+            + "and the branch this job pushed to ends on a head with no check runs — which a "
+            + "branch-protection rule reads as pending rather than as red, so nothing anywhere "
+            + "says so.");
     }
 
     /// <summary>
