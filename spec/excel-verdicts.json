@@ -314,6 +314,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/data-labels-defaults/input.xlsx",
+      "sha256": "07f06746d0ebafcf45bbe95f61418463419c512fdbe022e4dd461550a101727f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §3 and spec/fixtures/CHT/data-labels-defaults/README.md §\"Excel verdict\" — eighteen sheets, one chart each, authored through Excel's own object model and saved by Excel for FS-05 §4.8. Nothing in it is meant to be refused: it is an ordinary workbook whose only unusual property is that every chart carries data labels.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/date-axis/input.xlsx",
+      "sha256": "6ac449f4cc0977ef5d2483e5ba48c8afb5e147febb42af2f272ce929ae40fa83",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §5 and spec/fixtures/CHT/date-axis/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §5's date axis, two with a deliberate seven-day gap and one of month ends. Ordinary date-formatted cells throughout; nothing here is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CHT/detect-families/dialect.xlsx",
       "sha256": "17c643a7addde2252285430d52a328c8e234653468dd06f59c5f7ae46c492752",
       "verdict": "refuses-by-design",
@@ -335,6 +351,38 @@
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/detect-families/README.md §\"malformed.xlsx — §12's W4020 row\" — REFUSED BY DESIGN. The one chart part is a complete c:pieChart followed by a c:barChart element that is never closed, which is the construct FS-05 W4020 is published for (\"Chart XML malformed ({detail}); chart skipped\"). With DisplayAlerts off the repair prompt a human would see becomes a failed Open, and an Excel that opened this file would mean the fixture had stopped being a malformed chart part. It is a separate workbook from input.xlsx for exactly that reason: the eight well-formed parts must not be refused along with it. Probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/manual-layout/input.xlsx",
+      "sha256": "3b6b3b1f549a61eea8430a4cec29e0eca3cb0964c3fb92d306439c658fa53fd0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §7 and spec/fixtures/CHT/manual-layout/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §4.5, carrying the c:manualLayout Excel wrote for an inner and an outer plot-area target at two frame widths. An ordinary workbook.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/pie-explosion/input.xlsx",
+      "sha256": "3196fc28b8b030c4cd3e74ba6208374e2fd6e924d1f885eaa75b6e6f6397866f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §8 and spec/fixtures/CHT/pie-explosion/README.md §\"Excel verdict\" — five sheets Excel authored for FS-05 §3.3, one unexploded pie, three whole-series explosions and one single-slice explosion. An ordinary workbook.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/secondary-axis/input.xlsx",
+      "sha256": "69fc90372cffa1cefbe7eccc0ff1ee0ad13e42d7d08333207a59d908f54a526e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §4 and spec/fixtures/CHT/secondary-axis/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §1 and §5, each binding a series to a second value axis. Excel wrote the four-axis shape itself, so the package is by construction one it loads.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/smooth-curves/input.xlsx",
+      "sha256": "4f8c263935648ad2eeb64817890dc06b49fe57996624c22daad9c2b5bae8fa84",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §6 and spec/fixtures/CHT/smooth-curves/README.md §\"Excel verdict\" — four sheets Excel authored for FS-05 §3.2 and §3.5, a smoothed and a straight line over the same points plus two smoothed scatters. An ordinary workbook.",
       "excelBuild": "16.0.20326"
     },
     {

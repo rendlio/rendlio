@@ -501,28 +501,34 @@ resolved case and one per walk for the drop, for exactly the reason the decorato
 four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves, RE-1180 two — one
 directory, `CF/expression-refused`, holding two generator-authored workbooks — RE-1157 four
 generator-authored drawing-flagging packages, RE-1179 three more generator-authored ones under
-`CF/`, RE-1153 two more, RE-1163 one, and RE-1228 five), and it is why `OPEN-26` is
+`CF/`, RE-1153 two more, RE-1163 one, RE-1228 five, and RE-1163 six desktop-Excel saves under
+`CHT/` — the second landing to move all three cardinals), and it is why `OPEN-26` is
 narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 231 workbooks under `spec/fixtures/`, 223 open as packages and **eighteen** are desktop-Excel
-saves — the third cardinal moved for the first time since the measurement when RE-1158's eight and
-RE-1153's two landed, and not one of those ten is the counter-example the row is waiting for; all
-eighteen carry
+Of 237 workbooks under `spec/fixtures/`, 229 open as packages and **twenty-four** are desktop-Excel
+saves — the third cardinal has moved twice since the measurement, when RE-1158's eight and
+RE-1153's two landed and again when RE-1163's six did, and not one of those sixteen is the
+counter-example the row is waiting for; all twenty-four carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. **One of the
-eighteen** packages in the tree that hold a drawing part carries the wrapper, and it does not move
-what the count is evidence for: `LAY/shapes-basic` carries it because RE-1228 wrote it in on
+twenty-four** packages in the tree that hold a drawing part carries the wrapper, and it does not
+move what the count is evidence for: `LAY/shapes-basic` carries it because RE-1228 wrote it in on
 purpose — FS-03 §14's form-control recognition row records Excel writing a control's shape inside
 an `mc:AlternateContent`, so FS-19's fixture carries one for the resolver to be asserted against —
-and it is generator-authored, like every package before it. The claim was always about a
-*producer's* save, and the tree still holds none that carry one. The eighth package arrived with
-`LAY/drawing-extent` (RE-1147), the ninth through twelfth with RE-1157's four drawing-flagging
-packages, the thirteenth with RE-1163's `LAY/drawing-frame-pages` and the fourteenth through
-eighteenth with RE-1228's five. The cardinal counts packages holding a drawing part rather than
-drawing parts, and since RE-1163 the two differ: that package holds two, and both are read for the
-wrapper.
+and it is generator-authored. The claim was always about a *producer's* save, and the tree still
+holds none that carry one — which has stopped being an inference from generators alone. The eighth
+package arrived with `LAY/drawing-extent` (RE-1147), the ninth through twelfth with RE-1157's four
+drawing-flagging packages, the thirteenth with RE-1163's `LAY/drawing-frame-pages` and the
+fourteenth through eighteenth with RE-1228's five, every one of them generator-authored rather than
+saved by a producer, so they moved the count without touching what the count is evidence for. The
+nineteenth through twenty-fourth are RE-1163's six chart probes, and those *are* producer saves —
+the first drawing parts here Excel itself wrote. None carries the wrapper, so the count now says
+something it could not say while every drawing part was a generator's. The cardinal counts packages
+holding a drawing part rather than drawing parts, and since RE-1163 the two differ:
+`LAY/drawing-frame-pages` holds two and each chart probe holds between three and eighteen, and every
+part of each is read for the wrapper.
 The question `OPEN-26` now holds is whether a §2.3 drop — content the *engine* does not read
 either — is a short measurement or an agreement with the engine; answering it needs a `@Requires` or
 an `mc:Ignorable` the `Action` callback does not carry, which is an `Rendlio.Ooxml` change.

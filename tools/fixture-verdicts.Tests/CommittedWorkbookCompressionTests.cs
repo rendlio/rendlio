@@ -36,30 +36,38 @@ public sealed class CommittedWorkbookCompressionTests
     private const ushort Stored = 0;
 
     /// <summary>
-    /// The eighteen workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
+    /// The twenty-four workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
     /// </summary>
     /// <remarks>
-    /// <para>Three sweeps, and in all three each file is a reading whose evidence is the bytes Excel
+    /// <para>Four groups, and in all four each file is a reading whose evidence is the bytes Excel
     /// produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes the row-height eight against
     /// <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c>, and that class also holds the
-    /// whole of this list against the tree — these eighteen are the only Excel-authored workbooks in
-    /// it. Re-packing one would destroy the thing it is for.</para>
+    /// whole of this list against the tree — these twenty-four are the only Excel-authored workbooks
+    /// in it. Re-packing one would destroy the thing it is for.</para>
     /// <para>FS-06 OPEN-2's row-height sweep is the eight under
     /// <c>spec/fixtures/TXT/default-row-height-excel-sweep/</c>; FS-03 OPEN-1's MDW sweep
     /// (<c>docs/internal/oracle-probes/FS-03-open-1-mdw.md</c>, 2026-11-28) is the eight under
-    /// <c>spec/fixtures/LAY/mdw-probes/</c>.</para>
+    /// <c>spec/fixtures/LAY/mdw-probes/</c>; FS-05's six M4 chart probes
+    /// (<c>docs/internal/oracle-probes/FS-05-m4-features.md</c>, 2026-11-29) are the six under
+    /// <c>spec/fixtures/CHT/</c>.</para>
     /// <para>The two under <c>spec/fixtures/CF/</c> are FS-04 §5.11's expression fixtures
     /// (RE-1153). Their subject is a <em>helper block</em> holding Excel's own computed value for
     /// every (rule, cell) pair their CF rules cover — the fixture's whole expectation — and only an
     /// Excel save can carry one. Their READMEs say so under "Provenance", and
     /// <c>tools/oracle-probe/fs04-expression-fixtures.ps1</c> is the driver that wrote them.</para>
-    /// <para>All eighteen are outside the defect this class exists for: nothing in this repository
-    /// re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
+    /// <para>All twenty-four are outside the defect this class exists for: nothing in this
+    /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
     /// </remarks>
     private static readonly string[] ExcelAuthored =
     [
         "spec/fixtures/CF/defined-name-today/input.xlsx",
         "spec/fixtures/CF/expression-gantt/input.xlsx",
+        "spec/fixtures/CHT/data-labels-defaults/input.xlsx",
+        "spec/fixtures/CHT/date-axis/input.xlsx",
+        "spec/fixtures/CHT/manual-layout/input.xlsx",
+        "spec/fixtures/CHT/pie-explosion/input.xlsx",
+        "spec/fixtures/CHT/secondary-axis/input.xlsx",
+        "spec/fixtures/CHT/smooth-curves/input.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-arial-10-bold.xlsx",

@@ -8,14 +8,14 @@ Purpose: Defines how Rendlio.Charts renders DrawingML charts (ChartML, `c:` name
 |---|---|---|---|---|
 | c:barChart barDir bar/col, grouping clustered | In | certify ≥95% | — | — |
 | c:barChart stacked/percentStacked | Detect → unsupported | — | — | M6 |
-| c:lineChart (grouping standard), markers; c:smooth → straight + approximated | In | smooth Béziers | — | — |
-| c:pieChart single series, firstSliceAng; explosion detect → approximated | In | explosion, labels | — | — |
+| c:lineChart (grouping standard), markers; c:smooth → straight + approximated | In | smooth curves §3.6 | — | — |
+| c:pieChart single series, firstSliceAng; explosion detect → approximated | In | explosion §3.3, labels §4.8 | — | — |
 | c:areaChart (grouping standard) | In | certify | — | — |
-| c:scatterChart lineMarker/marker/line; smooth styles → straight + approximated | In | smooth curves | — | — |
-| Automatic plot layout; manual c:layout | Auto (manual → approximated) | manual honoured | — | — |
-| Data labels (value only, per-family default positions) | Detect → W4013 | In | — | — |
-| Secondary value axes | Detect → unsupported | In | — | — |
-| Date axis (c:dateAx) as category axis; log scaling | Approximated / linear+warn | date axis | — | log M6 |
+| c:scatterChart lineMarker/marker/line; smooth styles → straight + approximated | In | smooth curves §3.6 | — | — |
+| Automatic plot layout; manual c:layout | Auto (manual → approximated) | manual honoured §4.5 | — | — |
+| Data labels (value only, per-family default positions) | Detect → W4013 | In §4.8; pie bestFit approximated | — | — |
+| Secondary value axes | Detect → unsupported | In §5.1 | — | — |
+| Date axis (c:dateAx) as category axis; log scaling | Approximated / linear+warn | date axis §5.2 | — | log M6 |
 | Doughnut, radar, bubble, stock, surface, ofPie, 3-D variants, chartEx | Detect → unsupported | — | — | M6 |
 | CJK/RTL chart text hardening | Basic via Rendlio.Text | — | In | — |
 
@@ -24,7 +24,7 @@ Purpose: Defines how Rendlio.Charts renders DrawingML charts (ChartML, `c:` name
 - A chart is referenced from `xl/drawings/drawingN.xml` via `xdr:graphicFrame/a:graphic/a:graphicData/c:chart/@r:id` → relationship to `xl/charts/chartN.xml` (`c:chartSpace`). Anchor geometry (twoCellAnchor/oneCellAnchor → frame rectangle in points, EMU/12700) is computed by the layout module (FS-03 §14, drawing anchors); Rendlio.Charts receives `frameRect` in **sheet points, plus the page transform** — *not* in page coordinates. The two are different contracts and the distinction is load-bearing: a chart is laid out **once** and emitted once per page that holds part of it, so a frame straddling a horizontal break would have to be laid out twice, at two origins, if its rectangle arrived already projected. Sheet points are also what FS-03 §5.3's closing paragraph asks for — scale is applied "at emission", to every coordinate, font size and glyph advance alike — so a chart lays out at its true size and the transform multiplies the result. The seam is `Rendlio.Layout.IChartFramePainter`: `Plan(ChartFramePlanRequest)` is called once per (selected sheet, chart frame) with the sheet-space rectangle and FS-09 §2's location, and the plan it returns is painted once per page with that page's own `FrameTransform` and clip rectangle. Every report entry the decision to draw owes is written from `Plan` and never from the paint, which is what keeps a straddling chart's counts at one (FS-00 §3 R2).
 - Chart style parts (`chartStyleN.xml`, `colorsN.xml`, MS extensions) are ignored at M1S; built-in defaults in §7 approximate the Office 2013+ look (W4018). `chartEx` parts (`cx:` treemap/sunburst/etc.) → W4002, F-CHT-other.
 - Structure consumed: `c:chartSpace/c:chart` → `c:title`, `c:autoTitleDeleted`, `c:plotArea` (one or more chart-type children + `c:catAx`/`c:valAx`/`c:dateAx`), `c:legend`, `c:dispBlanksAs`, `c:spPr`, `c:txPr`. **At M1 the part is fully parsed into a `ChartSpace` model** — that list, plus §2's series extraction with its cached values, its `c:spPr`/`c:txPr` styling and its DrawingML colours resolved to sRGB through FS-01 §6.7 — and **nothing is rendered from it**. The model carries what the file states and applies none of the defaults below, because every one of them belongs to the section that states it and a model that had substituted one could not tell a file that asked for it from a file that asked for nothing (Open 1 turns on exactly that difference). What the compat report carries until the families below land is still **§12**, whose element-name pass runs over the same part.
-- Combo plots: every supported chart-type child of `c:plotArea` renders in document order on the shared axes; unsupported children → W4002. Series whose `c:axId` pair resolves to a second value axis → W4019, not rendered (M4).
+- Combo plots: every supported chart-type child of `c:plotArea` renders in document order. Each chart-type child carries its own `c:axId` pair and renders against **that** pair's axes — a series is bound to an axis group by which chart-type element it sits in, not by anything on the `c:ser` (measured: Excel writes a **second chart-type element**, not a second series in the first, when a series is moved to the secondary axis). Unsupported children → W4002. A plot whose chart-type children resolve to more than one value axis is a secondary-axis plot and renders per **§5.1**.
 
 ## 2. Series data extraction (cached values only)
 
@@ -47,11 +47,18 @@ barDir=bar: identical maths on the transposed axes. Stacked/percentStacked: seri
 
 ### 3.2 Line (c:lineChart)
 
-Point x: `x_i = P.left + (i + 0.5)·S` (crossBetween=between default; `midCat`/`crossBetween=midCat` same at M1S). Polyline through numeric points as StrokePath, width 2.25 pt, series colour; `c:smooth val=1` → straight segments + W4004 (approximated; Catmull-Rom→cubic Bézier at M4). Blanks per §6. Markers per §8 when `c:marker/c:symbol` ≠ none (line-family default: none unless element present; symbol `auto` → circle, W4014-adjacent rule, see Open 2). grouping stacked/percentStacked → W4003.
+Point x: `x_i = P.left + (i + 0.5)·S` (crossBetween=between default; `midCat`/`crossBetween=midCat` same at M1S). Polyline through numeric points as StrokePath, width 2.25 pt, series colour; `c:smooth val=1` → the curve of **§3.6**. Blanks per §6. Markers per §8 when `c:marker/c:symbol` ≠ none (line-family default: none unless element present; symbol `auto` → circle, W4014-adjacent rule, see Open 2). grouping stacked/percentStacked → W4003.
 
 ### 3.3 Pie (c:pieChart)
 
-First `c:ser` only; extra series → W4006, skipped. Values: numeric, > 0; non-positive/non-numeric → slice skipped, W4008 (see Open 4). `sum = Σv`. Start angle `A0 = firstSliceAng` degrees (default 0) clockwise from 12 o'clock; slice i sweep `θ_i = v_i/sum × 360°`, drawn clockwise in point order. Centre = plot rect centre; radius `r = 0.40 × min(W,H)` (see Open 4). Slice path: MoveTo(centre) → LineTo(arc start) → arc → close, arc split into ≤90° segments each drawn as a cubic Bézier with control-point factor `k = 4/3 × tan(θseg/4)`: for a segment from angle α to α+θseg on radius r, control points are `p0 + k·r·tangent(α)` and `p3 − k·r·tangent(α+θseg)`. Slice colours: per-point cycle (§7) unless `c:dPt/c:spPr` solidFill overrides. `c:explosion` → rendered unexploded, W4007, approximated. Leader lines OUT. `varyColors` default 1 for pie.
+First `c:ser` only; extra series → W4006, skipped. Values: numeric, > 0; non-positive/non-numeric → slice skipped, W4008 (see Open 4). `sum = Σv`. Start angle `A0 = firstSliceAng` degrees (default 0) clockwise from 12 o'clock; slice i sweep `θ_i = v_i/sum × 360°`, drawn clockwise in point order. Centre = plot rect centre; radius `r = 0.40 × min(W,H)` (see Open 4). Slice path: MoveTo(centre) → LineTo(arc start) → arc → close, arc split into ≤90° segments each drawn as a cubic Bézier with control-point factor `k = 4/3 × tan(θseg/4)`: for a segment from angle α to α+θseg on radius r, control points are `p0 + k·r·tangent(α)` and `p3 − k·r·tangent(α+θseg)`. Slice colours: per-point cycle (§7) unless `c:dPt/c:spPr` solidFill overrides. Leader lines OUT. `varyColors` default 1 for pie.
+
+**Explosion.** `c:explosion val="N"` (N a percentage, default 0 when absent) appears in two places and they behave differently.
+
+- On the **`c:ser`**, it explodes every slice. The auto radius shrinks so the exploded figure occupies the radius the unexploded chart would have used: `r = r_auto / (1 + N/100)`, where `r_auto` is §3.3's `0.40 × min(W,H)`. Each slice's apex then moves `(N/100) × r` along its own mid-angle ray — mid-angle = `A0 + Σ(earlier sweeps) + θ_i/2`, measured clockwise from 12 o'clock — and the whole slice translates with it; the sweep angles are unchanged. Measured at N = 10, 25 and 50 against `r_auto` 99.03 pt: radii 90.03, 79.23, 66.03 (products 99.03, 99.04, 99.05) and apex displacements matching `(N/100)·r` in both coordinates to 0.01 pt.
+- On a **`c:dPt`** (beside its `c:idx`), it explodes that one slice, and **the radius is not reduced**. The offset is NOT `(N/100) × r`: measured at N = 25 with `r` 99.03 pt, the slice moved 10.88 pt where that rule predicts 24.76. Until **Open 21** settles it, a per-point `c:explosion` is rendered with the slice offset `min((N/100) × r, d)` where `d` is the distance from the slice's outermost point to the chart-area edge along the mid-angle ray, and the occurrence is reported `approximated` with **W4007**.
+
+`c:firstSliceAng` and the per-point offset compose: explosion moves the slice, it does not rotate it.
 
 ### 3.4 Area (c:areaChart, grouping=standard)
 
@@ -59,7 +66,26 @@ Same x positions as line. Baseline `yb = y(clamp(0, axisMin, axisMax))`. For eac
 
 ### 3.5 Scatter (c:scatterChart)
 
-`c:scatterStyle` val: `marker`/`none` → markers only; `lineMarker` → line + markers; `line` → line only; `smooth`/`smoothMarker` → straight-line rendering + W4004, approximated (true curves M4). X from `c:xVal` numCache; strCache or missing → ordinal 1..n, W4009. Y from `c:yVal`. Both axes are value axes scaled per §5 WITHOUT the include-zero rule. Points sorted by document idx (not by x). Line width 2.25 pt; markers per §8 (scatter default symbol when `auto`/absent: circle, size 5).
+`c:scatterStyle` val: `marker`/`none` → markers only; `lineMarker` → line + markers; `line` → line only; `smooth`/`smoothMarker` → the curve of **§3.6** through the same points. X from `c:xVal` numCache; strCache or missing → ordinal 1..n, W4009. Y from `c:yVal`. Both axes are value axes scaled per §5 WITHOUT the include-zero rule. Points sorted by document idx (not by x). Line width 2.25 pt; markers per §8 (scatter default symbol when `auto`/absent: circle, size 5).
+
+### 3.6 Smoothed curves (c:smooth, smooth scatterStyles)
+
+A smoothed series is drawn as a **uniform Catmull-Rom spline through every plotted point**, emitted as one cubic Bézier per interval. For plotted points `P_0 … P_n` in the order §3.2/§3.5 give them, the segment from `P_i` to `P_i+1` is a CurveTo whose control points are
+
+```
+C1 = P_i   + (P_i+1 − P_i−1) / 6
+C2 = P_i+1 − (P_i+2 − P_i)   / 6
+```
+
+with the ends closed by **reflection** — `P_−1 = 2·P_0 − P_1` and `P_n+1 = 2·P_n − P_n−1`, which is the same as `C1 = P_0 + (P_1 − P_0)/3` on the first segment and `C2 = P_n − (P_n − P_n−1)/3` on the last.
+
+Three properties of that rule are measured rather than assumed, and an implementation that gets any of them wrong still looks plausible:
+
+- **The parameter is the point INDEX, not the x distance and not the chord length.** The divisor is 6 whatever the spacing: measured on a scatter whose x values are 1, 1.5, 4, 4.4, 9, 12, the control points are still `(P_i+1 − P_i−1)/6`, predicted against measured to 0.00 pt.
+- **The curve interpolates every point**, so markers (§8) sit **on** it and the smoothed and straight renderings share their vertices (measured within 0.05 pt).
+- **The tension is the classic ⅙**, not a tunable — fitted independently in x and in y as 1/6.00, 1/5.93, 1/5.99, 1/6.03.
+
+The curve is a StrokePath at the series width and colour, clipped to the plot rect like any other series geometry (§4.7). Blanks split the run exactly as §6 splits a straight polyline, and each run is smoothed on its own points alone. Status `rendered`; W4004 is retired at M4 and is raised only by the M1S arm.
 
 ## 4. Layout pipeline
 
@@ -67,10 +93,67 @@ Same x positions as line. Baseline `yb = y(clamp(0, axisMin, axisMax))`. For eac
 2. Title: shown if `c:title` present, or `autoTitleDeleted=0` and exactly one series with a name (title = that name). Text from `c:title/c:tx/c:rich` runs, else the auto name. Font default 14 pt (§7). Wrap to inner width; reserve top band `h = wrappedTextHeight + 6 pt`; title centred horizontally in the band; inner.top += h.
 3. Legend (`c:legend`, default position `r`, `c:overlay` default 0): entry list per §9. Reserve (overlay=0): pos r/l → width `min(maxEntryWidth + 8 pt, 0.30 × inner.width)` on the right/left; pos t/b → height `min(rowsHeight + 4 pt, 0.30 × inner.height)` top/bottom; pos tr → same reserve as r, legend box anchored to the top of the band. overlay=1 → no reserve; drawn last over the plot.
 4. Axis reserves (axis-based families; pie skips 4–6): bottom band = category label height (font line height = 1.2 × size; only horizontal labels at M1S) + 2 pt gap + 2.25 pt tick; left band = max formatted value-label width + 2 pt + 2.25 pt tick. Axis titles add one line height + 2 pt each (category: below bottom band; value: left of left band, vertical text per §10). `c:delete val=1` on an axis → its line/ticks/labels are omitted but its reserve is dropped and its scale still computed.
-5. `rect_plot` = remaining rect. `c:plotArea/c:layout/c:manualLayout` present → ignored at M1S, W4005, approximated (honoured M4: x/y/w/h fractions of chart area, layoutTarget inner).
+5. `rect_plot` = remaining rect, unless `c:plotArea/c:layout/c:manualLayout` overrides it — **§4.5**.
 6. Compute axis scales (§5); draw plot-area fill (default none), major gridlines (§5), axis lines and ticks, axis labels (§5), axis titles.
 7. Draw series geometry (§3) wrapped in Save → ClipRect(rect_plot) → ops → Restore. Paint order: chart fill → plot fill → gridlines → series (document order; within bar family, series back-to-front = document order) → axis lines/ticks/labels → title → legend.
-8. Data labels: M4 (defaults: col/bar outEnd, line/scatter t (above), pie bestFit, area ctr). At M1S if `c:dLbls` requests them → W4013, approximated.
+8. Data labels — **§4.8**.
+
+### 4.5 Manual plot-area layout (c:manualLayout)
+
+`c:plotArea/c:layout/c:manualLayout` replaces step 5's computed rectangle. Its `c:x`, `c:y`, `c:w`, `c:h` are fractions **of the chart area** — `rect_chart` from step 1, not the inner rect and not the remaining rect — with `c:x`/`c:w` against its width and `c:y`/`c:h` against its height; `c:x` and `c:y` are offsets from the chart area's **top-left corner**.
+
+That the denominator is the chart area is measured, not assumed: the same absolute 26.20 pt inset was authored at a 360 pt and a 540 pt frame and Excel wrote `c:x` 0.0718681 and 0.0479121 respectively, each of which is 26.20 pt of its own chart area.
+
+`c:layoutTarget` decides **which** rectangle the four fractions describe:
+
+| `c:layoutTarget` | the rectangle is | what the engine does |
+|---|---|---|
+| `inner` | `rect_plot` itself — the axis box, excluding the axis-label bands | use it directly; step 4's reserves are **not** subtracted again, and the axis labels are drawn in bands *outside* it, laid out per step 4 against this rectangle's edges |
+| absent (`outer`) | the plot area **including** its axis-label bands | subtract step 4's reserves from it to get `rect_plot` |
+
+Excel writes `c:xMode`/`c:yMode` `edge` (the only mode this milestone honours) and writes no `c:wMode`/`c:hMode`. A `c:manualLayout` on any other `c:layout` — a title's, a legend's — is not this rule and is ignored.
+
+A manual rectangle is used as given even when it overflows the chart area or leaves no room for the axis bands; it is not clamped. Status `rendered`; W4005 is retired at M4 and is raised only by the M1S arm.
+
+### 4.8 Data labels
+
+Read from `c:dLbls`: on a `c:ser` it governs that series, on a chart-type element it governs every series in it, and a `c:dLbl` (keyed by `c:idx`) overrides both for one point. A `c:dLbls` whose **direct** child is `c:delete val="1"` requests nothing.
+
+**What is shown.** The `c:showVal`, `c:showCatName`, `c:showSerName`, `c:showPercent`, `c:showLegendKey` flags, each default `0` when its element is absent. Excel writes all five explicitly, and for a label added with no further instruction writes `c:showVal val="1"` and the rest `0` — **on every family, pie included**: the default label is the **value alone**, not the category name and not a percentage. **A label of more than one part is not measured by this project**: every probe chart showed the value alone, so neither `c:separator`’s default nor the order the parts are concatenated in is settled here — **Open 23**, with the documented fallback of one part per label in the element order above, joined by `", "`, reported `approximated` with **W4013**.
+
+**Number format.** `c:dLbls/c:numFmt/@formatCode` when present; `@sourceLinked="1"`, or the element absent, → the **cached value's** `c:formatCode` (§2), else General. Excel writes no `c:numFmt` at all for an ordinary label, so the absent case is the common one: measured, a series whose cells carry `$#,##0.00` produced no `c:numFmt` and labels reading `$1,234.50`. Formatting goes through the FS-02 engine like every other number.
+
+**Text.** 10 pt, theme minor latin, sRGB(89,89,89) per §7, overridable by `c:txPr`. No fill and no border by default.
+
+**Position.** `c:dLblPos` carries the token; **Excel writes no `c:dLblPos` for a default label**, so the per-family default below is what an absent element means:
+
+| family | default | tokens measured on that family |
+|---|---|---|
+| clustered column, clustered bar | `outEnd` | `outEnd`, `inEnd`, `ctr`, `inBase` |
+| line, XY scatter | **`r`** | `r`, `l`, `t`, `b` |
+| pie | `bestFit` | `bestFit` |
+| area | `ctr` | the default only |
+
+The right-hand column is what this project set and measured, not the schema's enumeration. A token the placement table below gives no row for **on that family** — `inBase` on a line, say — is not invented: the family default is used, and the occurrence is reported `approximated` with **W4013**.
+
+The label is placed against its own shape, with the anchor below and the text **centred on the anchor's cross-axis** unless the row says otherwise. Offsets are the **text baseline** — what an IR `TextRun` is positioned by — measured at the default 10 pt label font (exported at 9.96 pt); whether they scale with font size is **Open 22**.
+
+| family | token | anchor | placement |
+|---|---|---|---|
+| column | `outEnd` | bar's top edge, x-centred | baseline **7.32 pt above** it |
+| column | `inEnd` | bar's top edge, x-centred | baseline **13.87 pt below** it |
+| column | `ctr` | midpoint of top and base, x-centred | baseline **3.30 pt below** it |
+| column | `inBase` | bar's base, x-centred | baseline **7.29 pt above** it |
+| bar | `outEnd` | bar's end, y-centred on the bar | text's **left edge 6.1 pt beyond** the end, baseline **3.30 pt below** the bar's centre |
+| line, scatter | `r` | the data point | text's **left edge 10.6 pt right**, baseline **3.28 pt below** |
+| line, scatter | `l` | the data point | text's **right edge 10.6 pt left**, baseline **3.28 pt below** |
+| line, scatter | `t` | the data point, x-centred | baseline **11.83 pt above** |
+| line, scatter | `b` | the data point, x-centred | baseline **18.38 pt below** |
+| area | `ctr` | midpoint between the point's value and the axis baseline, x-centred on the point | baseline **3.30 pt below** it |
+
+`inEnd`/`inBase`/`ctr` on a bar or column are transposed with the family (§3.1); on a `barDir=bar` chart "top edge" is the bar's far end.
+
+**What is not decided here.** Pie `bestFit` has no closed form this project has measured — four slices do not admit one radius (**Open 17**). Until it lands, a `bestFit` label is placed at its slice's mid-angle ray at **0.87 × r** from the centre, centred on that point, and the occurrence is reported `approximated` with **W4013**. Overlapping labels are drawn where the table puts them, overlapping, and are neither moved nor dropped (**Open 18**) — no code, because nothing is omitted and the position is the one this section states. `c:showLeaderLines val="1"` is a different case: a leader line the file asks for is **not drawn** (**Open 19**), which omits something the file requested, so that occurrence is reported `approximated` with **W4013** rather than silently — FS-00 §7. With the flag `0`, or absent, nothing is owed and nothing is reported, which is the M1S "Leader lines OUT" of §3.3 unchanged. A label the engine places outside the chart area is clipped by it, not moved.
 
 ## 5. Axes
 
@@ -85,9 +168,37 @@ Value-axis auto scale — given plotted numeric data (union over all rendered se
 8. Explicit `c:scaling/c:min`, `c:max`, `c:majorUnit` each override their computed value (others recomputed around them). `c:logBase` → linear scale used, W4016, occurrence unsupported. `c:orientation maxMin` flips the mapping.
 Major ticks at axisMin + i·u; tick marks per `c:majorTickMark` (out default: 2.25 pt outward; in / cross / none honoured literally). Minor ticks/gridlines not rendered (W4011, approximated if present). Major gridlines: when `c:majorGridlines` present — Line ops across the plot at each tick, 0.75 pt sRGB(217,217,217). Labels: each tick value formatted per §6-numFmt, font §7, right-aligned 2 pt left of tick (or below for horizontal value axis).
 
-Category axis: line along the plot edge at the value-axis zero crossing (crosses autoZero; if 0 outside [axisMin,axisMax], the edge nearest zero). Tick marks at slot boundaries (crossBetween=between). Labels centred per slot, drawn in the reserved band; when the axis line is interior (negative bars) labels remain in the band adjacent to the plot edge. Label skipping: `maxLabelWidth` = widest label at axis font + 4 pt; `N = ceil(n × maxLabelWidth / axisLengthPt)`; render labels where `i mod N == 0`; explicit `c:tickLblSkip`/`c:tickMarkSkip` override. `c:dateAx` → treated as category axis, labels formatted via its numFmt, W4017, approximated.
+Category axis: line along the plot edge at the value-axis zero crossing (crosses autoZero; if 0 outside [axisMin,axisMax], the edge nearest zero). Tick marks at slot boundaries (crossBetween=between). Labels centred per slot, drawn in the reserved band; when the axis line is interior (negative bars) labels remain in the band adjacent to the plot edge. Label skipping: `maxLabelWidth` = widest label at axis font + 4 pt; `N = ceil(n × maxLabelWidth / axisLengthPt)`; render labels where `i mod N == 0`; explicit `c:tickLblSkip`/`c:tickMarkSkip` override. `c:dateAx` → **§5.2**.
 
 Axis number formats: `c:numFmt @sourceLinked=1` (or element absent) → formatCode of the first cached point that has one, else General; explicit `@formatCode` → used directly. All formatting through the FS-02 engine, workbook locale rules.
+
+### 5.1 Secondary value axes
+
+A plot whose chart-type children (§1) resolve to more than one `c:valAx` has a **secondary axis group**. Every axis is found through the `c:axId`/`c:crossAx` graph, never by document order or by count: the pair named on a chart-type element is that element's axes, and the series in it plot against those.
+
+The **primary** group is the one whose value axis carries `c:crosses val="autoZero"` (Excel writes `axPos="l"` for it); the **secondary** is the one whose value axis carries `c:crosses val="max"` (Excel writes `axPos="r"`). `c:crosses`, not `c:axPos`, is what places it: `max` puts the axis at the **maximum end of the category axis it crosses**, which is the right-hand edge for the left-to-right category axis this was measured on (a column plot and a line plot). The transposed case follows §3’s transposition like every other axis rule here and was **not** measured: a `barDir=bar` secondary pair is placed by the same rule applied to that chart’s own category direction. An explicit `c:crossesAt` places the axis at that value on the crossed axis instead.
+
+- **Each value axis is scaled independently**, by §5's algorithm over **only the series bound to it** — including the include-zero rule of step 3, judged per axis by the families plotted on that axis. Measured: series of 7…19 and 800…2100 on one chart produced 0…20 and 0…2500.
+- **Gridlines come from the primary only.** `c:majorGridlines` is honoured wherever it appears, and Excel writes it on the primary value axis alone; a secondary axis that does carry it draws its own gridlines at its own ticks.
+- **Tick labels** sit outside the plot on the axis's own side (`c:tickLblPos` default `nextTo`), and step 4 reserves a band for the secondary axis on its side exactly as it does for the primary.
+- **The secondary group's category axis is normally deleted.** Excel writes a second `c:catAx` with `c:delete val="1"`; §4.4's rule applies unchanged — no line, no ticks, no labels, no reserve, and its scale still computed. The category slots of the two groups coincide, so both groups share one set of slots: a secondary-group series plots at the same `x_i` as a primary-group one.
+
+W4019 is retired at M4: a series on a secondary axis is `rendered`.
+
+### 5.2 Date axis (c:dateAx)
+
+`c:dateAx` is a **value axis over serial dates**, not a category axis. Its cached category values are date serials (FS-02's epoch rules); the axis spans `[min, max]` of them and a point is placed at its serial's position on that span. A gap in the dates is therefore drawn **to scale**, not closed up — measured: points at 1, 2, 3, 10, 11, 12 January placed the seven-day gap at 153.6 pt against 21.94 pt per day.
+
+- **`c:baseTimeUnit`** (`days`, `months`, `years`) is the unit the axis steps in; Excel writes it always and chooses it from the data's span when the user did not. Absent → `days`.
+- **`c:majorUnit` with `c:majorTimeUnit`** gives the major step explicitly. Both absent (which is what Excel writes for an automatic axis) → the step is **one base time unit**, widened by the §5 ladder over the count of units only if the labels would not fit.
+- **Ticks and labels are per base time unit across the whole span, not per data point.** Measured: six points spanning twelve days produced **twelve** date labels, one for each day, including the six days carrying no point.
+- With `c:baseTimeUnit val="months"` (or `years`) the step is an **equal calendar month**, not an equal number of days: measured over month ends whose serial gaps are 29, 31, 30, 31 and 30 days, the pitch was 44.82–44.88 pt, a spread of 0.2% where an equal-days scale spreads by 7%.
+- **Labels** are formatted from `c:numFmt` — `@sourceLinked="1"` or absent → the cached value's `formatCode`, which for dates is the cell's own date format — through FS-02. `c:lblOffset` (default 100, a percentage of the label height) and `c:auto` are read and do not change placement at this milestone.
+- `c:delete val="1"` drops the axis's line, ticks, labels and reserve and keeps its scale, exactly as §4.4 says for every axis.
+
+Excel selects a date axis on its own for date-formatted categories; `c:auto val="1"` records that it chose, `0` that it was told, and the two produce identical geometry. **A `c:dateAx` whose cached categories are not numeric** is not a time scale: it falls back to §5's category-axis rules, W4017, `approximated`. W4017 is otherwise retired at M4.
+
+Excel rotates date labels rather than thinning them when they do not fit; this engine has no rotation op (§10), so it applies the category axis's **label-skipping** formula to the tick sequence instead and reports the occurrence `approximated` with **W4010** — **Open 20**.
 
 ## 6. Blanks and no-data
 
@@ -242,22 +353,22 @@ fill deserves a registry id once the families render is **Open 12**.
 | W4001 | warn | Series '{name}' has no cached values; rendered as no-data | numCache/strCache absent |
 | W4002 | warn | Chart type {element} not supported; plot omitted | non-M1S chart-type child |
 | W4003 | warn | Grouping '{grouping}' not supported; series not rendered | stacked/percentStacked |
-| W4004 | info | Smoothed line rendered as straight segments | c:smooth=1 / smooth scatterStyle |
-| W4005 | info | Manual plot-area layout ignored; automatic layout used | c:manualLayout at M1S |
+| W4004 | info | Smoothed line rendered as straight segments | c:smooth=1 / smooth scatterStyle, M1S only — retired at M4 by §3.6 |
+| W4005 | info | Manual plot-area layout ignored; automatic layout used | c:manualLayout at M1S — retired at M4 by §4.5 |
 | W4006 | warn | Pie chart has {n} extra series; only the first rendered | >1 c:ser in pieChart |
-| W4007 | info | Pie slice explosion ignored | c:explosion > 0 |
+| W4007 | info | Pie slice explosion ignored | c:explosion > 0 at M1S; at M4 the per-point arm §3.3 clamps the offset (Open 21) and reports approximated |
 | W4008 | warn | Pie value at idx {i} non-positive or non-numeric; slice skipped | §3.3 |
 | W4009 | info | Non-numeric or multi-level category/X data coerced to ordinal indices | §2/§3.5 |
 | W4010 | info | Rotated chart text rendered as upright glyph stack / horizontal | §10 |
 | W4011 | info | Minor gridlines/ticks not rendered | c:minorGridlines present |
 | W4012 | info | Legend entries clipped after {n} | §9 overflow |
-| W4013 | info | Data labels not rendered at this milestone | c:dLbls at M1S |
+| W4013 | info | Data labels not rendered at this milestone | c:dLbls at M1S; at M4 only the three arms §4.8 still approximates — a pie `bestFit` label (Open 17), a label of more than one part (Open 23), and a requested leader line (Open 19) |
 | W4014 | warn | Unknown marker symbol '{name}'; circle used | §8 |
 | W4015 | info | Gradient/pattern/picture fill approximated as solid | §7 |
 | W4016 | warn | Logarithmic axis unsupported; linear scale used | c:logBase |
-| W4017 | info | Date axis treated as category axis | c:dateAx |
+| W4017 | info | Date axis treated as category axis | c:dateAx at M1S; at M4 only a c:dateAx whose cached categories are not numeric §5.2 |
 | W4018 | info | Chart style part ignored; built-in defaults used | chartStyleN.xml present |
-| W4019 | warn | Series bound to secondary axis not rendered | second valAx pair |
+| W4019 | warn | Series bound to secondary axis not rendered | second valAx pair at M1S — retired at M4 by §5.1 |
 | W4020 | error | Chart XML malformed ({detail}); chart skipped | parse failure in chart part |
 | W4021 | warn | Chart '{name}' ({types}) not rendered. | §12: a chart part is present at M1, before any family renders |
 
@@ -281,6 +392,12 @@ fill deserves a registry id once the families render is **Open 12**.
 | CHT/unsupported-detect | stacked, doughnut, 3-D, chartEx, secondary axis | W4002/W4003/W4019; report statuses |
 | CHT/title-legend-text | rich-run title, axis titles, txPr overrides | fonts/sizes/colours; vertical stack + W4010 |
 | CHT/detect-families | one chart part per §12 row: the six M1S families, a stacked grouping, an M6 family, a chartEx, both axis kinds, a date axis, a secondary pair, gridlines, legend, titles, markers, an axis numFmt, smooth, a manual layout, live and deleted data labels, an explosion — and a malformed part. The same eight parts are §1–§2's model fixture, since every element the model reads is one §12's table already keys on | §12's whole table: one W4021 per part naming its chart-type children, every listed id `unsupported`, W4020 on the malformed part, exit 2. And §1–§2's model per part: series counts and cached values, category strings, axis ids/crossings/scaling, legend position, title runs, the manual layout, the marker, the explosion, the smooth flag, the deleted labels — with the malformed and dialect parts yielding **no model** |
+| CHT/data-labels-defaults | 18 Excel-authored charts: the six families' default labels, every `c:dLblPos` token, a crowded plot, a money format | §4.8's default table (absent `c:dLblPos`), the token spellings, the baseline offsets, the cache-`formatCode` source |
+| CHT/secondary-axis | a series moved to a second value axis on a bar and a line plot, and every series moved to it | §5.1: two chart-type elements, four axes, `crosses=max` on the right, gridlines on the primary only, independent scales |
+| CHT/date-axis | a seven-day gap in daily dates, the same left to Excel, and a year of month ends | §5.2: positional time scale, ticks per base time unit, equal calendar months |
+| CHT/smooth-curves | a smoothed and a straight line over one set of points, plus smoothed scatters at even and uneven x | §3.6: the ⅙ Catmull-Rom control points, the reflected endpoints, index parameterisation |
+| CHT/manual-layout | `c:manualLayout` for an inner and an outer target, and the inner one repeated at a wider frame | §4.5: fractions of the chart area, `layoutTarget` inner vs outer |
+| CHT/pie-explosion | an unexploded pie, whole-series explosion at 10/25/50, and one exploded slice | §3.3: `r_auto/(1+N/100)`, `(N/100)·r` along the mid-angle ray, and the per-point arm Open 21 carries |
 
 ## Traceability
 
@@ -313,3 +430,10 @@ fill deserves a registry id once the families render is **Open 12**.
 | 14 | §12's report entries are located by the chart **part name** alone, and a chart is anchored on a sheet. FS-03 §14's frame pass knows that anchor — sheet, `xdr:from` in A1, `cNvPr/@name` — and deliberately records nothing for a chart frame, because a second entry there would double every construct's count (`ReportBuilder.Add` aggregates by id and status). So the richer location exists and does not reach the report. The obstacle is ordering, not knowledge: §12 runs before MODEL so that a workbook whose sheets fail to parse still carries its chart rows, and simply moving it after the model read would trade that property away. **§1–§2's model read made that move and §12 did not travel with it**, which is the shape this row's option (a) describes and the reason the two chart stages are called separately from `Rendlio.Engine.WorkbookLoading` rather than one from inside the other: the model read has to follow FS-01 §3.1's sequence, because a chart's `a:schemeClr` resolves against the theme that sequence produces, while §12 needs only the part graph and must stay ahead of an intake that throws on a malformed required part. So the property still holds and now has a pin — `WorkbookLoadingTests.The_chart_rows_survive_a_workbook_whose_sheets_do_not_parse`, over the CHT package with its one worksheet made unparsable, which measured **zero** of the eight W4021 sentences when the detection sat behind the intake. What has *not* moved is this row's own question: the recording half is still early, so a chart's location is still its part name. | Not an Excel-behaviour question — an ordering one inside this engine, and it wants settling with FS-01's owner. Either (a) split §12 into a detection half that stays early and a recording half that runs after MODEL with the anchors in hand, and state what a failed sheet read then costs; or (b) give `ReportBuilder` a way to add a location to an existing occurrence without raising its count, which is an FS-09 §6 change and touches every front. Until one lands, a chart's `objectId` is its part name — the reading FS-01 OPEN-12 records for W1008 — and no location is invented for it. Filed by RE-1157, which emitted every OTHER frame kind at the anchor and could not emit this one. |
 | 15 | **FS-12 §5 caps no part of a chart's cached data.** §2 reads `c:ptCount` and every `c:pt` of every cache in every series of every plot, and the limit registry has a row for shared strings, styles, merged ranges, images per sheet and used-range cells — and none for chart cache points, series, plots or axes. So a 200 MB chart part with one hundred million `c:pt` elements is bounded only by the limits that are not about charts at all: the total-uncompressed and per-entry byte caps (W8003, W8013), the XML depth cap (W8010), the string-length cap (W8102) and the wall-clock deadline (W8109). Implemented meanwhile, and stated here rather than assumed: no cap, plus a **governor checkpoint on the cached-point cadence** (FS-12 §6's entry interval), so a part whose caches are millions of points observes cancellation and the deadline rather than running to either unchecked. The model itself is proportional to the file, so the byte caps do bound it — what they do not bound is the *time* spent, which is what the checkpoint answers. One consequence of the two passes belongs here rather than in a code comment: a chart part is decompressed twice, by §12's detection pass and by this read, so **its bytes are charged twice** against FS-12 §5's total-uncompressed counter (W8003). The per-entry and ratio guards are unaffected — each open is measured on its own — and the effect is that chart bytes count double toward the one cap the FS states in absolute terms | Measure: build chart parts with 10⁴, 10⁶ and 10⁸ cached points, run each under the shipped limits, and record where the existing caps actually bite and how long a part that passes them takes to model. If the byte caps turn out to bound it adequately, say so in FS-12 §5 as a deliberate absence; if they do not, add a row (`RENDLIO_MAX_CHART_POINTS`) with its breach code, and this section's §2 gains the sentence that states what a breach renders |
 | 16 | **Five silences §1–§2 leave the model read**, each of which needed a reading and none of which is an Excel-behaviour guess. (a) **Which `c:lvl` of a `c:multiLvlStrCache` is the leaf.** §2 says "`c:multiLvlStrRef` → leaf level only, W4009" and names no element; implemented as the **first** `c:lvl` in document order. (b) **A token outside a vocabulary §1–§9 states** — a `c:legendPos` that is not one of §4.3's five, a `c:dispBlanksAs` that is not one of §6's three, a `c:grouping` outside §3's four. FS-05 publishes no code for one and FS-01 §6.8's W2010 is the *parse* front's code for SpreadsheetML enums, which a ChartML attribute is not. Implemented: the model carries an `Unknown` reading — "the file stated something this module does not read", which is a different fact from "the file stated nothing" — and **nothing is reported**, because nothing is rendered from it at M1 either. (c) **`c:numLit` and `c:strLit`.** §2 names `c:strRef`/`c:numRef`/`c:multiLvlStrRef` and not the two inline forms, which hold the identical `CT_NumData`/`CT_StrData` content with no formula in front of it. Implemented: read as the caches they are — the alternative is reporting such a series as no-data (W4001) when its values are in the file. (d) **An `a:fld` inside a `c:rich` title.** §4.2 says "text from `c:title/c:tx/c:rich` runs"; a field's `a:t` is a producer's cached rendering of something else. Implemented: `a:r` runs only, so a stale cached field value never reaches the page. (e) **A `c:pt` whose `@idx` is absent or unreadable.** §2 reads a cache as "`c:ptCount` + sparse `c:pt idx`" and states nothing for a point that names no position; the attribute is schema-required, so this is hostile input rather than a shape a producer writes. Implemented: the point **keeps its value and states no index** (`CachePoint.Idx` is null, the reading `DataPoint.Idx` already takes for a `c:dPt`), because 0 is a real position in the cache and two such points would otherwise both claim the first category, indistinguishable from a point the file put there | (a) is the one an oracle settles: build a two-level category axis in Excel, save, read which `c:lvl` carries the labels nearest the data. (b) is an FS-05 owner decision — whether an out-of-vocabulary token owes the report a sentence of its own once a family renders, and under which code. (c) and (d): scan the acquisition corpus for `c:numLit`, `c:strLit` and `a:fld`, and give each a rule in §2/§4.2 if it turns out common. (e) wants a sentence in §2 rather than a probe — whether a point that names no position is carried unplaced, as here, or dropped; a corpus scan would say only whether any producer emits one |
+| 17 | Pie `bestFit` label placement. `docs/internal/oracle-probes/FS-05-m4-features.md` §3.7 fitted four slices and no single "centred at `k·r` along the mid-angle ray" model holds — the residual in the y equation ranges over 8 pt while the x equation gives `d` 70.0–74.7. `bestFit` is adaptive and four slices do not recover it | Export pies at several radii, slice counts and label widths, including labels Excel must push outside the slice; fit placement against slice width and label size rather than against radius alone; replace §4.8's 0.87·r fallback and retire W4013's last arm |
+| 18 | What Excel does when two data labels would overlap. The twelve-column probe drew all twelve at `outEnd` with none dropped or displaced, but its bars rise monotonically so the labels never actually collided | Build a chart whose default labels must overlap — near-equal adjacent values at a small frame, and a pie with several thin slices; record whether Excel moves, drops, shrinks or overlaps them, and encode it in §4.8 |
+| 19 | Whether Excel draws a leader line, and from where to where. `c:showLeaderLines` was written `0` by the probe build and no leader-line path was drawn, because every label stayed inside its slice | Force a label outside its slice (long category names on thin slices, or a label dragged out) with `c:showLeaderLines val="1"`; read the line's endpoints, width and colour out of the export; encode in §4.8 and lift §3.3's "Leader lines OUT" |
+| 20 | Two date-axis questions one probe could not reach: how a **gap** is drawn at `months`/`years` granularity (the month probe's points are consecutive, so equal calendar stepping is pinned and gap behaviour is not), and the label **rotation angle** (Excel rotates rather than thins, and its PDF export draws rotated labels as glyph outlines, so the instrument reads their boxes and not their angle) | A month-granularity series with a deliberate multi-month gap, and a day series dense enough to force rotation; measure the gap's pitch and the label baseline's angle from the glyph-outline boxes or from a re-export at a larger frame; settle §5.2's W4010 arm against FS-05 Open 5's rotation op |
+| 21 | The offset of a **single** exploded slice. The series-level law (`r = r_auto/(1+N/100)`, offset `(N/100)·r`) is exact over three magnitudes; a per-`c:dPt` explosion instead leaves the radius alone and moved the slice 10.88 pt at N=25 where that law predicts 24.76. 10.88 is within 0.13 pt of the distance to the chart-area edge, which is one sample against one boundary | Explode one slice at several N, at several mid-angles, and at two frame sizes, so a clamp is separated from a different law; if it is a clamp, state what it clamps against (chart area, plot rect, or the unexploded envelope) and replace §3.3's `min(…, d)` |
+| 22 | Whether §4.8's label offsets scale with the label font. Every offset was measured at one size — the default 10 pt, exported at 9.96 — and the 6.1 pt shape-edge gap reproduces all of them at that size alone | Re-export the position matrix at 8, 14 and 24 pt labels; if the gap is constant the offsets are font-independent and §4.8 stands, if it tracks the font state the offsets as multiples of it |
+| 23 | A data label of **more than one part**. Every chart this project probed showed the value alone (`c:showVal val="1"`, the other four flags `0`, which is what Excel writes for a label added with no further instruction), so nothing here measures what `c:separator` defaults to, nor the order Excel concatenates category name, series name, value and percentage in. The one reading taken — the object model’s `DataLabels.Separator`, which came back `1` rather than a string — does not answer it either | Turn the flags on in combination (value + category, value + percentage on a pie, all four) with and without an explicit `c:separator`, and read the written `c:dLbls` beside the rendered label text; encode the default and the part order in §4.8 and retire that arm of W4013 |

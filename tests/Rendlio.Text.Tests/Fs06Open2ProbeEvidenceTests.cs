@@ -398,8 +398,8 @@ public sealed class Fs06Open2ProbeEvidenceTests
     ];
 
     /// <summary>
-    /// The other one: the Excel-authored workbooks under <c>spec/fixtures/</c> that are neither this
-    /// sweep's nor the MDW sweep's, with the reason each one has to be an Excel save.
+    /// The Excel-authored workbooks under <c>spec/fixtures/</c> that are neither this sweep's nor
+    /// the MDW sweep's nor FS-05's chart probes, with the reason each one has to be an Excel save.
     /// </summary>
     /// <remarks>
     /// FS-04 §5.11's two expression fixtures (RE-1153). Each carries a <em>helper block</em> holding
@@ -412,6 +412,27 @@ public sealed class Fs06Open2ProbeEvidenceTests
     [
         "CF/defined-name-today/input.xlsx",
         "CF/expression-gantt/input.xlsx",
+    ];
+
+    /// <summary>
+    /// FS-05's six M4 chart probes, added 2026-11-29 (RE-1163).
+    /// </summary>
+    /// <remarks>
+    /// Same rule, same reason as <see cref="Fs03Open1MdwProbes"/> — an Excel save under
+    /// <c>spec/fixtures/</c> is a deliberate act with a record behind it
+    /// (<c>docs/internal/oracle-probes/FS-05-m4-features.md</c>), and the way to keep saying so is to
+    /// name it rather than loosen the assertion. These six measure chart constructs — data-label
+    /// positions, a secondary axis, a date axis, a smoothed curve, a manual plot layout and pie
+    /// explosion — and carry no reading of a row height or a column width at all.
+    /// </remarks>
+    private static readonly string[] Fs05M4ChartProbes =
+    [
+        "CHT/data-labels-defaults/input.xlsx",
+        "CHT/date-axis/input.xlsx",
+        "CHT/manual-layout/input.xlsx",
+        "CHT/pie-explosion/input.xlsx",
+        "CHT/secondary-axis/input.xlsx",
+        "CHT/smooth-curves/input.xlsx",
     ];
 
     [Fact]
@@ -451,23 +472,24 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 Readings.Select(static reading => $"{Fixture}/{reading.File}")
                     .Concat(Fs03Open1MdwProbes)
                     .Concat(ExcelAuthoredElsewhere)
+                    .Concat(Fs05M4ChartProbes)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
-                + "in Fs03Open1MdwProbes or ExcelAuthoredElsewhere with the reason it had to be one "
-                + "— the point of the equality is that nobody can add one silently, not that the set "
-                + "is frozen. This sweep's EIGHT are still the only Excel readings of a default ROW "
-                + "HEIGHT in this repository, and all eight were authored at 168 dpi — which is why "
-                + "the record says FS-06 §5's anchor is PREDICTED by §7's device-pixel model rather "
-                + "than observed. A ninth row-height workbook may well be the 96-dpi re-take "
-                + "OPEN-2 (a) is waiting for; if it is, the record §7, FS-06 §5 and FS-03 §3.1 all "
-                + "change with it. The LAY/mdw-probes eight and the CF/ two are different "
-                + "measurements and say nothing about row height; they are listed so this set stays "
-                + "closed rather than open.");
+                + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere or Fs05M4ChartProbes with the reason "
+                + "it had to be one — the point of the equality is that nobody can add one silently, "
+                + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
+                + "of a default ROW HEIGHT in this repository, and all eight were authored at "
+                + "168 dpi — which is why the record says FS-06 §5's anchor is PREDICTED by §7's "
+                + "device-pixel model rather than observed. A ninth row-height workbook may well be "
+                + "the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, the record §7, FS-06 §5 "
+                + "and FS-03 §3.1 all change with it. The LAY/mdw-probes eight, the CF/ two and the "
+                + "CHT/ six are different measurements and say nothing about row height; they are "
+                + "listed so this set stays closed rather than open.");
 
-        // And the two declared just above are still there, and still Excel's. A name that stopped
-        // matching anything would let the equality above read as clean while covering less than it
-        // says.
+        // And the two in ExcelAuthoredElsewhere are still there, and still Excel's. A name that
+        // stopped matching anything would let the equality above read as clean while covering less
+        // than it says.
         foreach (string workbook in ExcelAuthoredElsewhere)
         {
             IsExcelAuthored(Path.Combine(fixtures, workbook.Replace('/', Path.DirectorySeparatorChar)))
