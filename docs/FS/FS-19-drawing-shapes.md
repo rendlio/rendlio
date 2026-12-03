@@ -112,14 +112,29 @@ transcription has a target:
 { "<prst>": {
     "avLst": [ { "name": "adj", "fmla": "val 16667" }, … ],
     "gdLst": [ { "name": "x1",  "fmla": "*/ ss a 100000" }, … ],
+    "rect": { "l": "l", "t": "t", "r": "r", "b": "b" },
     "pathLst": [ { "w": 21600, "h": 21600, "fill": "norm", "stroke": true, "extrusionOk": false,
                    "cmds": [ { "c": "moveTo", "pts": [ … ] }, … ] }, … ] } }
 ```
 
 Per path: `w`, `h`, `fill`, `stroke`, `extrusionOk`, and a command list drawn from
 `moveTo lnTo arcTo quadBezTo cubicBezTo close` (ECMA-376 Part 1 §20.1.9.16 and the elements around
-it). `ahLst` and `cxnLst` are **omitted**: an adjust handle is an editing affordance and a connection
-site is §8's, read off the shape rather than off the preset.
+it). `ahLst` and `cxnLst` are the **only two children omitted**: an adjust handle is an editing
+affordance and a connection site is §8's, read off the shape rather than off the preset.
+
+**`rect` is carried, and it is carried because §7.1 reads it.** A `presetShapeDefinition` may state
+an `a:rect` — the *text* rectangle, a sibling of `pathLst` (ECMA-376 Part 1 §20.1.9; the element is
+named here rather than numbered, because a number for it is one thing this phase could not inherit
+from a citation already in force in this tree) — whose four edges are guide expressions like any
+other, evaluated by §2.3's machinery against the same `avLst`/`gdLst` and in the same coordinate
+space as a path. Transcribe it verbatim where the definition states one and **omit the key where it
+does not**; §7.1 then insets the frame box for a preset with no `rect` and that rectangle for a
+preset with one. Whether the standard states that same fallback for an absent `a:rect` is
+**OPEN-22**: this phase could not read the element's own prose (see the note on citations above), so
+the frame-box arm is the documented reading rather than a quoted one, and phase 3 — which opens the
+standard to transcribe these definitions — closes the row with what it finds. A transcription that silently dropped the key would make §7.1's second arm unreachable for
+every preset and inset the frame box everywhere, which is the kind of deviation nothing in the
+report would state.
 
 **Tier 1 is the set this module draws.** A preset in the table is drawn from its definition; one
 outside it draws nothing in its outline and records `F-LAY-shape-geometry-other` `unsupported` with
@@ -243,9 +258,9 @@ What *is* read off a top-level `a:xfrm`:
 
 **The order is flip, then rotate.** The standard states both operations and no order for their
 composition, and the two orders differ whenever a flip and a non-zero rotation are both present.
-This is a documented fallback: **OPEN-2**, probed by `LAY/shape-rotation`'s `Arrow FlipH Rot90`, and
-the *only* case that records `approximated` for it — a flip alone and a rotation alone compose with
-nothing, so neither is a deviation.
+This is a documented fallback: **OPEN-2**, probed by `LAY/shape-rotation`'s `Arrow FlipH Rot90`,
+recorded `approximated` + **W4216**, and the *only* case that records either for it — a flip alone
+and a rotation alone compose with nothing, so neither is a deviation.
 
 **A group maps its members' space before its own transform.** §9 states the recursion; what belongs
 here is that the two are applied in that order — child space → group box, then the group's own flip
@@ -319,7 +334,7 @@ bands exactly as a stated one does.
 | `a:custDash` | exact: `ds/@d` and `@sp` are thousandths of a percent of the width | `rendered` | — |
 | `@cap` `flat` / `rnd` / `sq` | IR `butt` / `round` / `square` | `rendered` | — |
 | `a:round` / `a:bevel` / `a:miter` | IR `round` / `bevel` / `miter` | `rendered` | — |
-| `@cmpd` ≠ `sng`, or `@algn="in"` | **one centred stroke** at the stated width | `approximated` | **W4209** (info) |
+| `@cmpd` ≠ `sng`, or `@algn="in"` | **one centred stroke** at the stated width | `approximated` | **W4215** (info) |
 | `a:headEnd` / `a:tailEnd` | an arrowhead path from `@type` × `@w` × `@len`, sized by a provisional table in multiples of the line width | `approximated` | **W4207** (info), **OPEN-11** |
 | `lnRef/@idx` 1–3 with no `a:ln` | `a:fmtScheme/a:lnStyleLst[idx − 1]`, `phClr` = the reference's colour, then read by this table | as resolved | as resolved |
 
@@ -357,8 +372,11 @@ than here: it is a property of a text body, no warp is applied, and §7's own `a
 
 ### 7.1 The body rectangle
 
-The body rect is the **frame box** — or, where the preset's definition states an `a:rect` text
-rectangle, that rectangle mapped into the frame box — inset by `a:bodyPr`'s four insets:
+The body rect is the **frame box** — or, where the preset's definition states a text rectangle,
+that rectangle mapped into the frame box — inset by `a:bodyPr`'s four insets. The text rectangle is
+§2.1's `rect` key: four guide expressions, evaluated by §2.3's machinery in the path coordinate space
+and scaled to the frame box exactly as a path is. A preset whose entry has no `rect` key uses the
+frame box itself, which is **OPEN-22**; `custGeom` is read the same way, from its own `a:rect`.
 
 | attribute | ECMA default |
 |---|---|
@@ -628,12 +646,23 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | W4206 | info | `Dash preset '{preset}' drawn with a provisional array` | §5, per frame |
 | W4207 | info | `Arrowhead '{type}' drawn at a provisional size` | §5, per frame |
 | W4208 | info | `{count} shape text runs emitted as outlines; not text-extractable` | §7.5, once per sheet |
-| W4209 | info | `Text in '{objectId}' approximated: {detail}` | §7.2, §7.3, §7.4, §7.5, §5 |
+| W4209 | info | `Text in '{objectId}' approximated: {detail}` | §7.2, §7.3, §7.4, §7.5 |
 | W4210 | warn | `Custom geometry in '{objectId}' could not be evaluated: {detail}` | §2.3 rule 7 |
 | W4211 | warn | `Drawing frame '{objectId}' skipped: {detail}` | §9.1 |
 | W4212 | info | `{count} drawing frames cut by a page break; drawn clipped per page` | §10.1, once per sheet |
 | W4213 | info | `Drawing frame '{objectId}' over a repeated title band drawn per the provisional rule` | §10.1, OPEN-17 |
 | W4214 | info | `Drawing frame '{objectId}' past the print area drawn per the provisional rule` | §10.1, OPEN-18 |
+| W4215 | info | `Line of '{objectId}' approximated: {detail}` | §5 |
+| W4216 | info | `Transform of '{objectId}' approximated: {detail}` | §3, OPEN-2 |
+
+**The three `approximated: {detail}` codes are split by *what* they are about, not by convenience.**
+W4209 is a text-body deviation, W4215 a stroke one and W4216 a transform one, and each says so in its
+own first word. A frame can take any of the three without taking the others — a compound-line
+rectangle need carry no text at all, and the census counts 280 `@cmpd` attributes against 713 text
+bodies — so one shared template would put a sentence about text in the report for a shape that has
+none. FS-00 §3 R2 makes the report the place a deviation is
+stated; a true code with a vague detail is a smaller failure than a precise detail under a false
+sentence, and here neither is necessary.
 
 Severity `warn` rows whose feature occurrence is `unsupported` participate in exit code 2 per
 FS-10 §4; `approximated` + warn → exit 1.
@@ -641,9 +670,12 @@ FS-10 §4; `approximated` + warn → exit 1.
 `Rendlio.Layout.ShapeWarnings` registers every row above, and
 `tests/Rendlio.Layout.Tests/Fs19WarningTableTests.cs` holds the registration to this table — both
 columns, in this order — and asserts the range is inside W4201–W4299 and collides with neither
-FS-05's nor FS-01's. `WarningMessageTable.Combine` throws on a collision rather than picking a
-winner, so the check is the only thing standing between a re-used code and a hard failure in
-whichever run happens to compose both tables first.
+FS-05's nor FS-01's. The severity column is read off `ShapeWarnings.Severity`, the accessor an
+emitter passes to `ReportBuilder.Warn`, and not off a warning the suite formatted for itself: `Warn`
+takes the severity from its caller, so a round trip through a builder returns the argument that went
+in and would hold whatever this table said. `WarningMessageTable.Combine` throws on a collision
+rather than picking a winner, so the check is the only thing standing between a re-used code and a
+hard failure in whichever run happens to compose both tables first.
 
 **The table is registered and composed before anything raises a row, deliberately.** RE-1228 renders
 nothing, so no code above has an emit site yet; what it has is a place in
@@ -705,7 +737,7 @@ runs them.**
 | # | Question | Reading implemented · fixture | Discovery task |
 |---|---|---|---|
 | OPEN-1 | §3: a top-level frame states both an anchor and an `a:xfrm/a:off|a:ext`, and they disagree in most real files. Which places the frame? | **The anchor.** `LAY/drawing-extent`'s four frames each carry a deliberately-disagreeing placeholder | Author one workbook whose picture's `a:xfrm` names a rectangle three columns right of its anchor, print from Excel, and read which rectangle the ink lands in. |
-| OPEN-2 | §3: `@flipH`/`@flipV` and `@rot` are both stated and the standard gives no order for their composition. | **Flip, then rotate**, `approximated` + W4209 when both are present. `LAY/shape-rotation`'s `Arrow FlipH Rot90` | Author a `rightArrow` with `flipH="1" rot="5400000"`, export to PDF from Excel, and read which way the head points. One shape settles it. |
+| OPEN-2 | §3: `@flipH`/`@flipV` and `@rot` are both stated and the standard gives no order for their composition. | **Flip, then rotate**, `approximated` + W4216 when both are present. `LAY/shape-rotation`'s `Arrow FlipH Rot90` | Author a `rightArrow` with `flipH="1" rot="5400000"`, export to PDF from Excel, and read which way the head points. One shape settles it. |
 | OPEN-3 | §7.5: a `@flipH` shape's text body — mirrored or not? | **Not mirrored.** `LAY/shape-rotation` | The same probe as OPEN-2 with a text run in the shape; read whether the glyphs are mirrored. |
 | OPEN-4 | §5: does a group's scaling (§9.1) scale its members' line widths, or only their geometry? | **Only the geometry; widths are unscaled.** `LAY/group-shapes`' `Scaled Group`, whose child space is half its box | Author a group at 2× and one at 0.5× holding identical 3 pt-outlined rects; measure the stroke width in the exported PDF. |
 | OPEN-5 | §2.1: a path `fill` of `lighten`/`lightenLess`/`darken`/`darkenLess` — what factor? | **No factor is invented; the preset is tier 2.** No fixture — tier 2 has no drawn arm to pin | Author one shape per mode from a preset that uses it, export, and sample the two regions' sRGB against the stated fill. |
@@ -725,3 +757,4 @@ runs them.**
 | OPEN-19 | §10.1: the page-edge clip — the content block, or the body rect? | **The content block.** `LAY/shape-rotation`'s break case pins the column-strip half | The same probe as OPEN-18, read at the page edge rather than at the area edge. |
 | OPEN-20 | §5: does the line width scale with the sheet's page-scale factor? | **Yes, with the page scale and nothing else.** No fixture yet | Print one shape at `@scale` 100 and 50 and measure the stroke width in each. |
 | OPEN-21 | The ECMA-376 section numbers in this document are **inherited from citations already in force in this repository** and were not verified against a copy of the standard — RE-1228 had none. | **Cited as pointers rather than as page numbers.** No fixture; this is a documentation row | RE-1162 phase 3, which must open the standard to transcribe `presetShapeDefinitions`: re-verify every citation here against the edition it reads, record the edition by name and date at the head of this document, and correct any that has moved. |
+| OPEN-22 | §2.1/§7.1: a preset definition that states no `a:rect` — does the standard put the text rectangle at the shape's own bounding box, or somewhere else? | **The frame box**, and `rendered`: the same rectangle a shape with no preset text rectangle already gets, so the fallback deviates from nothing a file states. `LAY/textbox-rich`'s boxes are all `rect`, whose definition does state one, so no committed fixture separates the arms yet | RE-1162 phase 3, at the same reading as OPEN-6 and OPEN-21: transcribe `a:rect` where `presetShapeDefinitions` states one, record which tier-1 presets state none, and quote the element's own prose for the absent case. If the standard leaves it open, phase 7 probes it — author one text body in a preset that states no `a:rect` and one in `rect`, same box and same string, and compare the first baseline. |

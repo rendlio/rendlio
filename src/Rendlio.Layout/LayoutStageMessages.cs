@@ -19,10 +19,18 @@ namespace Rendlio.Layout;
 /// two spellings is a table a change can widen in one of them.
 /// </para>
 /// <para>
-/// <b>The five fronts, and why each is reachable from a stage that only lays out pages.</b>
+/// <b>The six fronts, and why each is reachable from a stage that only lays out pages — except the
+/// one that is not, which says so.</b>
 /// </para>
 /// <list type="bullet">
 /// <item><description><c>LayoutWarnings</c> — FS-03's own W3xxx.</description></item>
+/// <item><description><c>ShapeWarnings</c> — FS-19's W42xx. <b>Reachable from nothing yet, and
+/// composed in deliberately.</b> RE-1228 wrote FS-19, its registry rows and its five fixtures and
+/// renders nothing, so FS-03 §12's layer 7 is still empty and no W42xx code has an emit site. The
+/// alternative is a table that first appears in the change that first warns, which is the one
+/// ordering that cannot be tested before it matters — FS-19's "Warning codes" section makes that
+/// argument and <c>EngineWarnings</c> takes the same one. <c>ConversionEngineTests</c>' census is
+/// what holds both.</description></item>
 /// <item><description><c>CfWarnings</c> — FS-04's W25xx, through §4.2(d)'s evaluation. FS-00 §4 puts
 /// conditional-format evaluation in this stage.</description></item>
 /// <item><description><c>TextWarnings</c> — FS-06's W5xxx, through the faces §3.2's measurement and
