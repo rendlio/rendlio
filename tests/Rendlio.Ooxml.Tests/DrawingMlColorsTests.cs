@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using Rendlio.Model;
@@ -333,6 +334,104 @@ public sealed class DrawingMlColorsTests
         }
 
         reader.LocalName.ShouldBe("ln");
+    }
+
+    [Fact]
+    public void The_arguments_are_checked_at_the_boundary()
+    {
+        // One arm per parameter of each member, and the ParamName asserted — the reading
+        // ChartPartsTests and MediaPartsTests both take. `theme` is deliberately absent from this
+        // list: a package with no theme part is the normal case, not an error (FS-01 §6.7 rule 5),
+        // and the rows above measure what it resolves to.
+        Should.Throw<ArgumentNullException>(() => DrawingMlColors.IsColorElement(null!))
+            .ParamName.ShouldBe("localName");
+        Should.Throw<ArgumentNullException>(() => DrawingMlColors.SlotFor(null!))
+            .ParamName.ShouldBe("value");
+        Should.Throw<ArgumentNullException>(() => DrawingMlColors.Read(null!, Theme))
+            .ParamName.ShouldBe("reader");
+        Should.Throw<ArgumentNullException>(() => DrawingMlColors.ReadFirst(null!, Theme))
+            .ParamName.ShouldBe("reader");
+
+        // Both readers take a null theme, which is the arm the ladder's "resolves to nothing"
+        // rule is written against.
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(Wrap("""<a:srgbClr val="00FF00"/>""")));
+        using XmlReader reader = GuardedXml.CreateReader(bytes, governor, "part.xml");
+
+        Position(reader);
+        Should.NotThrow(() => DrawingMlColors.Read(reader, null));
+    }
+
+    [Fact]
+    public void A_negative_percentage_transform_is_read_invariantly()
+    {
+        // The one culture-sensitive spelling this ladder has, and not an obvious one. `Percentage`
+        // parses with NumberStyles.AllowLeadingSign, and a leading sign is read through the CURRENT
+        // culture's NegativeSign unless the parse names the invariant one. `a:lumMod`/`a:lumOff`
+        // carry ST_Percentage, which — unlike the ST_PositiveFixedPercentage of `a:tint`/`a:shade`,
+        // rejected below zero a few rows above — admits a negative value, and the reader applies it.
+        //
+        // So this is the row a leaked culture fails. The positive spellings every other row uses
+        // (`lumMod val="60000"`) carry no sign and no separator and would pass under any culture at
+        // all — which is why "the ladder parses integers, so it has no culture exposure" is not a
+        // safe reading of this file, and why the row is written against the signed spelling.
+        DrawingMlColor ambient = Read(NegativeLuminanceOffset, Theme);
+        DrawingMlColor hostile = UnderAForeignNegativeSign(() => Read(NegativeLuminanceOffset, Theme));
+
+        hostile.ShouldBe(ambient);
+
+        // §6.7.2 by hand over accent1 = 4472C4, the standard this class holds its other transform
+        // rows to: L = 0.5176471, S = 0.5203252, H = 218.4375°. A lumOff of -30000 takes L to
+        // 0.2176471, and steps 3-4 re-encode that as (27, 47, 84).
+        hostile.Color.ShouldBe(Rgba.FromRgb(0x1B_2F54u));
+
+        // The second half of the damage, separately observable: a @val the parse refuses states no
+        // factor, so the colour comes back untransformed AND flagged. A culture leak would therefore
+        // put FS-00 §3 R2's reportable deviation on a file that contains no deviation, purely
+        // because of the locale the consumer's process happens to run under.
+        hostile.UnappliedTransforms.ShouldBeFalse();
+
+        // The control that keeps the two assertions above from passing on a read that ignored the
+        // element outright: the transform really did move the colour.
+        hostile.Color.ShouldNotBe(Rgba.FromRgb(Accent1));
+    }
+
+    /// <summary>accent1 under a negative <c>ST_Percentage</c> luminance offset.</summary>
+    private const string NegativeLuminanceOffset =
+        """<a:schemeClr val="accent1"><a:lumOff val="-30000"/></a:schemeClr>""";
+
+    /// <summary>Runs a read under a culture that spells the negative sign differently.</summary>
+    /// <typeparam name="T">What the read produces.</typeparam>
+    /// <param name="body">The read.</param>
+    /// <returns>What <paramref name="body"/> returned.</returns>
+    /// <remarks>
+    /// A clone rather than one of the named cultures <c>LimitsSurfaceTests</c> forces: every locale
+    /// ICU actually ships spells the negative sign either <c>-</c>, which would make this row
+    /// vacuous, or a codepoint that moves with the ICU version on the box, which would make it
+    /// unstable. The clone states the one difference the row is about and behaves identically on
+    /// this box and on the Linux runner.
+    /// </remarks>
+    private static T UnderAForeignNegativeSign<T>(Func<T> body)
+    {
+        var hostile = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        hostile.NumberFormat.NegativeSign = "!";
+
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = hostile;
+
+            // Non-vacuity, asserted rather than assumed: without this, "the reader is invariant"
+            // and "the culture was never hostile" produce the same green.
+            int.TryParse("-30000", NumberStyles.AllowLeadingSign, CultureInfo.CurrentCulture, out _)
+                .ShouldBeFalse("the hostile culture must reject the invariant spelling");
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     /// <summary>Wraps a colour element in a root that declares both namespaces the tests use.</summary>
