@@ -35,6 +35,11 @@ every git checkout, deliberately. **No dataset file is ever copied into this rep
 third-party workbook is a licensing incident, and neither of these datasets can be relicensed by
 us.
 
+The table below is this tool's own two populations. Other sets live under the same convention and
+are not swept by this tool — the acceptance inputs a local fidelity or column-fit run measures, for
+one. Those are registered in [`docs/ops/private-inputs.md`](../../docs/ops/private-inputs.md), with
+a set digest each so a restored copy can be identified rather than assumed.
+
 | Dataset | Where | What it is | Licence position |
 | --- | --- | --- | --- |
 | **Apache POI** `test-data/spreadsheet` | `$env:USERPROFILE\source\repos\poi\test-data\spreadsheet`, consumed in place | 829 files, of which **351 `.xlsx` + 14 `.xlsm`** are in FS-13 scope. Hand-built Excel edge cases, regression inputs, and OSS-Fuzz minimised crashers. | Apache-2.0, on the approved list. Corpus-eligible — but that is **RE-12**'s FS-13 §1.5 intake path, not this tool's. This WI consumes it only as a parser-stress population and authors no corpus row. |
