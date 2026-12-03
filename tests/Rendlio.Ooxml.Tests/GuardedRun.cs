@@ -122,7 +122,11 @@ internal static class GuardedRun
     /// <param name="terminal">The terminal condition the run observed.</param>
     /// <returns>The envelope to build the report from.</returns>
     internal static ReportEnvelope Envelope(byte[] container, TerminalCondition terminal) => new(
-        new EngineInfo("0.0.0", "1970-01-01"),
+        // Qualified: FS-11 §4 names the external engine's identity record `EngineInfo` too, and
+        // this file imports both namespaces — `Rendlio.Recalc` for `RecalcWarnings.Messages`
+        // above. The two are different things — Rendlio Sheets' own identity in the report
+        // envelope, and the third-party engine's — so the report's is spelled out here.
+        new Rendlio.Report.EngineInfo("0.0.0", "1970-01-01"),
         new InputInfo(Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant(), container.Length, "input.xlsx"),
         new JsonObject { ["deterministic"] = true },
         ReportMode.Convert,

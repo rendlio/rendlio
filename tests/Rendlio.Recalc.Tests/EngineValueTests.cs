@@ -107,6 +107,27 @@ public sealed class EngineValueTests
             () => new EngineValue(EngineValueKind.Text, 0, null, false, CellError.Null));
 
     /// <summary>
+    /// The two checks above guard the constructor, and a record has a second way in: the copy
+    /// constructor behind a <c>with</c> expression, which copies backing fields and re-runs no
+    /// initialiser. An <c>init</c> accessor on the tag would let
+    /// <c>EngineValue.Empty with { Kind = EngineValueKind.Text }</c> stand up a text result whose
+    /// characters are null — which <c>ToCellValue</c> then hands to <c>RichText.Plain</c>. The tag
+    /// and both checked members are declared read-only, which closes that door at compile time;
+    /// this asserts the property that door is made of, because a compile error is not something a
+    /// test can catch.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(EngineValue.Kind))]
+    [InlineData(nameof(EngineValue.Text))]
+    [InlineData(nameof(EngineValue.Error))]
+    public void No_checked_member_of_a_value_can_be_moved_by_a_with_expression(string member) =>
+        typeof(EngineValue).GetProperty(member)!.SetMethod.ShouldBeNull(
+            $"'{member}' carrying a setter — an `init` accessor counts — would let a `with` "
+            + "expression rebuild the record without the constructor's checks, and this type's "
+            + "own remarks put that failure where the shim builds the value rather than where "
+            + "ToCellValue reads it.");
+
+    /// <summary>
     /// FS-11 §4 rule 3: <c>FrozenNow</c> is derived from <c>ReferenceDate</c> — that date at
     /// <c>00:00:00Z</c> — "and the adapter constructs the record so the two can never disagree".
     /// Two members standing for one date is how a third date reaches the page (§3.5).
