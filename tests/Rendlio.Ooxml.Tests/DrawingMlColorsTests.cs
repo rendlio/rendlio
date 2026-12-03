@@ -128,7 +128,7 @@ public sealed class DrawingMlColorsTests
         // §6.7.2 pins 000000 for an unknown @val and calls the pair "a reported deviation, never a
         // silent one" — but the W2002 that reports it is raised where a THEME SLOT is read, and
         // nothing out here can raise it. So the substitution rides a flag to whoever paints the
-        // colour, instead of passing for the colour the file stated (FS-01 OPEN-40 (d), FS-00 §3
+        // colour, instead of passing for the colour the file stated (FS-01 OPEN-41 (d), FS-00 §3
         // R2). Black on its own is exactly what a painter cannot tell from windowText.
         //
         // menuBar is a real ST_SystemColorVal token outside §6.7.2's fourteen and notAName is no
@@ -158,7 +158,7 @@ public sealed class DrawingMlColorsTests
     public void The_three_choices_section_6_7_2_does_not_name_state_no_colour(string markup)
     {
         // FS-01 OPEN-21 (f) records exactly this disposition for the same three forms inside a
-        // theme slot — left unset rather than guessed at — and OPEN-40 (c) carries it outside one.
+        // theme slot — left unset rather than guessed at — and OPEN-41 (c) carries it outside one.
         Read(markup).ShouldBe(DrawingMlColor.None);
     }
 
@@ -196,7 +196,7 @@ public sealed class DrawingMlColorsTests
     {
         // §6.7 names satMod and alpha and gives neither a formula; it does not name the other two
         // at all. All four leave the colour where it was AND say so, which is what lets the module
-        // that paints it report the deviation (FS-00 §3 R2, FS-01 OPEN-40 (a)).
+        // that paints it report the deviation (FS-00 §3 R2, FS-01 OPEN-41 (a)).
         DrawingMlColor color = Read($"""<a:srgbClr val="FF0000">{transform}</a:srgbClr>""");
 
         color.Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
@@ -218,7 +218,7 @@ public sealed class DrawingMlColorsTests
     public void Transforms_apply_in_document_order()
     {
         // Document order is the only order the file itself offers, and §6.7 states none (FS-01
-        // OPEN-40 (b)). The two extremes make the claim exact rather than approximate: tint 0 takes
+        // OPEN-41 (b)). The two extremes make the claim exact rather than approximate: tint 0 takes
         // every channel to white (lin' = 1) and shade 0 takes every channel to black (lin' = 0), so
         // the pair composes to whichever came last — with no rounding anywhere in the arithmetic.
         Read("""<a:srgbClr val="FF0000"><a:tint val="0"/><a:shade val="0"/></a:srgbClr>""")
@@ -248,7 +248,7 @@ public sealed class DrawingMlColorsTests
             .Color.ShouldBe(Rgba.FromRgb(0x00_FF00u));
 
         // The first colour ELEMENT, not the first that resolves: an a:prstClr IS this wrapper's
-        // colour choice and it is the one §6.7.2 gives no reading for (OPEN-40 (c)). Reading past
+        // colour choice and it is the one §6.7.2 gives no reading for (OPEN-41 (c)). Reading past
         // it would make which colour a wrapper states depend on which of them this module can
         // resolve — and would contradict the "first in document order" contract above.
         ReadFirst("""<a:solidFill><a:prstClr val="red"/><a:srgbClr val="FF0000"/></a:solidFill>""")

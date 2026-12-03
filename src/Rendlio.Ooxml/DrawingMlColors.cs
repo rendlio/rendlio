@@ -11,7 +11,7 @@ namespace Rendlio.Ooxml;
 /// <param name="Color">
 /// The resolved opaque sRGB colour, or <see langword="null"/> when the element states no colour
 /// FS-01 §6.7.2 gives a reading for — an absent theme slot, or one of the colour choices §6.7.2
-/// does not name (FS-01 <b>OPEN-40</b> (c)).
+/// does not name (FS-01 <b>OPEN-41</b> (c)).
 /// </param>
 /// <param name="UnappliedTransforms">
 /// Whether a child transform was present and <em>not</em> applied: <c>a:satMod</c> and
@@ -27,7 +27,7 @@ namespace Rendlio.Ooxml;
 /// <c>000000</c> — "a reported deviation, never a silent one". Inside a theme slot
 /// <c>ThemeReader</c> raises the <b>W2002</b> that reports it; out here §6.7.2 states nothing and
 /// this module reaches no report, so the substitution travels on the flag and the module that
-/// paints the colour owns the entry (FS-01 <b>OPEN-40</b> (d), FS-00 §3 R2). Never
+/// paints the colour owns the entry (FS-01 <b>OPEN-41</b> (d), FS-00 §3 R2). Never
 /// <see langword="true"/> with a <see langword="null"/> <see cref="Color"/>: a substitution is a
 /// colour, which is exactly what distinguishes it from the choices §6.7.2 does not name at all.
 /// </param>
@@ -67,7 +67,7 @@ public readonly record struct DrawingMlColor(
 /// would be the deviation FS-00 §3 R2 forbids. So the colour comes back with
 /// <see cref="DrawingMlColor.UnappliedTransforms"/> set, and the module that paints it owns the
 /// report entry. The same flag covers a transform element §6.7 does not name at all
-/// (<c>a:hueMod</c>, <c>a:gray</c>, <c>a:inv</c>, …) — FS-01 <b>OPEN-40</b>.</para>
+/// (<c>a:hueMod</c>, <c>a:gray</c>, <c>a:inv</c>, …) — FS-01 <b>OPEN-41</b>.</para>
 /// <para><b>An <c>a:sysClr</c> name §6.7.2 does not carry is substituted, and the substitution is
 /// flagged too.</b> §6.7.2 pins <c>000000</c> for it and calls that "a reported deviation, never a
 /// silent one" — the report being the <b>W2002</b> <c>ThemeReader</c> raises for a theme slot. A
@@ -75,7 +75,7 @@ public readonly record struct DrawingMlColor(
 /// comes back with <see cref="DrawingMlColor.SubstitutedSystemColor"/> set instead, and the
 /// painter owns the entry. That is why this one case keeps a colour where <c>a:prstClr</c> and its
 /// two neighbours resolve to nothing: §6.7.2 <em>names</em> a substitution for an unknown
-/// <c>a:sysClr</c> and names nothing at all for those three (FS-01 <b>OPEN-40</b> (c), (d)).</para>
+/// <c>a:sysClr</c> and names nothing at all for those three (FS-01 <b>OPEN-41</b> (c), (d)).</para>
 /// <para><b>Theme slots resolve through §6.7.2's own swap.</b> DrawingML spells the first four
 /// slots <c>bg1</c>/<c>tx1</c>/<c>bg2</c>/<c>tx2</c> where the theme spells them
 /// <c>lt1</c>/<c>dk1</c>/<c>lt2</c>/<c>dk2</c>; that is the same dk/lt swap §6.7.2 tabulates for
@@ -115,7 +115,7 @@ public static class DrawingMlColors
     /// <summary>
     /// ECMA-376's <c>ST_SchemeColorVal</c> as FS-01 §6.7.2's twelve slots, both spellings of the
     /// first four. <c>phClr</c> is deliberately absent: it is a placeholder resolved from a style
-    /// matrix this module never reads, so it addresses no slot (FS-01 <b>OPEN-40</b> (c)).
+    /// matrix this module never reads, so it addresses no slot (FS-01 <b>OPEN-41</b> (c)).
     /// </summary>
     private static readonly FrozenDictionary<string, ThemeColorSlot> SchemeSlots =
         new KeyValuePair<string, ThemeColorSlot>[]
@@ -250,7 +250,7 @@ public static class DrawingMlColors
         DrawingMlColor found = DrawingMlColor.None;
 
         // "A colour element was seen" rather than "a colour resolved": an a:prstClr IS the
-        // element's colour choice, and it is the one §6.7.2 gives no reading for (OPEN-40 (c)).
+        // element's colour choice, and it is the one §6.7.2 gives no reading for (OPEN-41 (c)).
         // Reading past it to a later sibling would make which colour a wrapper states depend on
         // which of them this module happens to resolve.
         bool taken = false;
@@ -304,7 +304,7 @@ public static class DrawingMlColors
             // and the *reported* half is what this arm carries: §6.7.2 pins the W2002 for a theme
             // slot, where ThemeReader raises it, and states nothing for one out here, where no
             // code of this module's reaches the file. So the substitution rides the flag to
-            // whoever paints it rather than passing for the colour the file stated (OPEN-40 (d)).
+            // whoever paints it rather than passing for the colour the file stated (OPEN-41 (d)).
             SystemColorElement => ThemeColors.TryGetSystemColor(value, out Rgba system)
                 ? (system, false)
                 : (system, true),
@@ -312,7 +312,7 @@ public static class DrawingMlColors
             // a:prstClr, a:scrgbClr, a:hslClr — none of them named by §6.7.2, and no substitution
             // named for them either, which is the difference between this arm and the one above.
             // Left unset rather than guessed at, the disposition OPEN-21 (f) already records for
-            // the same three forms inside a theme slot. FS-01 OPEN-40 (c).
+            // the same three forms inside a theme slot. FS-01 OPEN-41 (c).
             _ => (null, false),
         };
     }
@@ -323,7 +323,7 @@ public static class DrawingMlColors
     /// </summary>
     /// <remarks>
     /// §6.7 states a formula per transform and no composition order for a colour carrying several
-    /// (FS-01 <b>OPEN-40</b> (b)); document order is the only order the file itself offers, so it
+    /// (FS-01 <b>OPEN-41</b> (b)); document order is the only order the file itself offers, so it
     /// is the order used. <c>a:lumMod</c> and <c>a:lumOff</c> are one transform rather than two —
     /// §6.7.2 writes them as the single <c>L' = L·mod + off</c> — so they are applied together, at
     /// the position of whichever of the two comes first.
@@ -414,7 +414,7 @@ public static class DrawingMlColors
                 default:
                     // a:satMod and a:alpha — named by §6.7 with no formula — and every transform
                     // element it does not name at all. Carried on the flag, never applied and
-                    // never silently dropped (FS-01 OPEN-40 (a)).
+                    // never silently dropped (FS-01 OPEN-41 (a)).
                     unapplied = true;
                     break;
             }

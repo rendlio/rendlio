@@ -591,7 +591,7 @@ public sealed class ChartReaderTests
         // The other half of the flag above, for the base colour rather than for a transform.
         // FS-01 §6.7.2 substitutes 000000 for an a:sysClr name it does not carry and requires the
         // substitution be reported; its W2002 is raised where a theme slot is read, so out here
-        // the renderer owes the entry and needs to be told (FS-01 OPEN-40 (d)). Without the flag
+        // the renderer owes the entry and needs to be told (FS-01 OPEN-41 (d)). Without the flag
         // this fill is indistinguishable from one that asked for windowText.
         ChartSpace? model = ChartRun.Model(Wrap("""
             <c:plotArea><c:barChart><c:ser><c:spPr>
