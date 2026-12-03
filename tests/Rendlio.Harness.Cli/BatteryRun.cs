@@ -179,6 +179,25 @@ internal static class BatteryRun
             return Program.ExitInfrastructure;
         }
 
+        // Bounded above as well, and here rather than where the handle is minted. §1.8 rule 4's
+        // handle is four digits, so position 10000 has no handle — and the walk and the screen run
+        // BEFORE the first handle is minted, so a ceiling left to `Handle`'s own throw would spend
+        // the expensive half of the verb over a quarter of a million files and then exit on a stack
+        // trace, with no ledger written and nothing naming the limit.
+        if (sample > BatteryPopulation.MaxPosition)
+        {
+            stderr.WriteLine(
+                "harness battery --plan: --sample is "
+                    + sample.ToString(CultureInfo.InvariantCulture)
+                    + ", and FS-13 §1.8 rule 4's handle is "
+                    + BatteryPopulation.HandleDigits.ToString(CultureInfo.InvariantCulture)
+                    + " digits, so one run samples at most "
+                    + BatteryPopulation.MaxPosition.ToString(CultureInfo.InvariantCulture)
+                    + " files. Take a larger population in several runs, each with its own seed:"
+                    + " a handle is a position in one run's ledger and means nothing across two.");
+            return Program.ExitInfrastructure;
+        }
+
         string root = Path.GetFullPath(options.Directory!);
         if (!Directory.Exists(root))
         {

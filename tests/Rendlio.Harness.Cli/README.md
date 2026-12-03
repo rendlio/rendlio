@@ -1191,6 +1191,13 @@ and writes `ledger.tsv` and `plan.json` under `<store>/battery/<runId>/`. It pri
 `oracle-runner battery-export --run <id>` line, and **starts no process**: the export half needs
 Windows, a licensed Excel and an interactive session, which is the same split `oracle-export` has.
 
+`--sample` is bounded at both ends, and both bounds are checked before the walk. Below 1 a plan
+measures nothing; above **9999** there is no handle to mint, because §1.8 rule 4's handle is four
+digits. The ceiling is enforced at parse time rather than left to the handle minter's own throw: the
+walk and the screen run first, so over the population §1.8 names by name the throw would arrive after
+the expensive half of the verb, as a stack trace, with no ledger written. A larger population is
+several runs, each with its own seed — a handle means nothing across two of them anyway.
+
 `--score` runs FS-13 §3 steps 1–6 over every handle desktop Excel opened, under §3.1's
 rubric-signature gate, §2.3's oracle pin and §2.5's font-profile lock, in that order. It goes
 **through `DiffPipeline` directly and not through `ScoreRun`**: every step of that verb reads a corpus

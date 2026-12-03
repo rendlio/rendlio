@@ -112,6 +112,53 @@ public sealed class BatteryExportTests
         rig.Calls.ShouldBe(["export BAT-0001", "export BAT-0003", "dispose"], ignoreOrder: false);
     }
 
+    [Theory]
+    [InlineData("MacroEnabled")]
+    [InlineData("Ole2")]
+    [InlineData("ZipNonSpreadsheet")]
+    public void A_parse_clean_handle_that_is_not_in_scope_is_withheld_too(string className)
+    {
+        // The OTHER of FS-13 §2.1's two ledger-recorded conditions, and the one a screen verdict
+        // cannot stand in for: `HostileFileScreen` reads OOXML parts and has no opinion about
+        // `xl/vbaProject.bin`, so a macro-enabled package is `ParseOk` — the exact row that would
+        // ride a ParseOk-only filter onto the registered workstation.
+        //
+        // `--plan` cannot mint this row: it samples from the in-scope set and hard-codes `InScope`.
+        // That is why the arrangement writes the ledger by hand, and why the check is worth having
+        // — the ledger is a hand-readable TSV under the store that §1.8 invites an operator to read,
+        // and an earlier or later build could have written it.
+        //
+        // The class arrives as its ledger spelling rather than as the enum, for the reason
+        // BatteryVerbTests states about modes: a public theory method may not take an internal
+        // parameter type, and the name is what the `class` column holds anyway.
+        BatteryFileClass measured = Enum.Parse<BatteryFileClass>(className);
+
+        using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
+        string runId = Ledger(
+            repo,
+            [
+                ("BAT-0001", true, BatteryFileClass.InScope),
+                ("BAT-0002", true, measured),
+            ]);
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported);
+        RunnerRun run = repo.RunOn(
+            RegisteredMachine,
+            Rig(rig),
+            null,
+            Program.BatteryExportVerb,
+            "--run",
+            runId);
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        rig.Calls.ShouldBe(["export BAT-0001", "dispose"], ignoreOrder: false);
+
+        // And the verdict says where the second row went, rather than dropping it out of an
+        // arithmetic a reader is invited to check against the ledger's length.
+        run.Stdout.ShouldContain("1 file to export");
+        run.Stdout.ShouldContain("1 file withheld as not macro-free");
+    }
+
     [Fact]
     public void An_opened_handle_gets_a_pdf_and_a_sidecar_the_battery_reader_reads_back()
     {
@@ -291,13 +338,22 @@ public sealed class BatteryExportTests
     /// <param name="repo">The repo, which must have registered a store.</param>
     /// <param name="handles">The handle and whether the screen passed it.</param>
     /// <returns>The run id the ledger produces.</returns>
-    private static string Ledger(TestRepo repo, IReadOnlyList<(string Handle, bool ParseOk)> handles)
+    /// <summary>A ledger whose every row is in scope — the only shape <c>--plan</c> mints.</summary>
+    private static string Ledger(TestRepo repo, IReadOnlyList<(string Handle, bool ParseOk)> handles) =>
+        Ledger(
+            repo,
+            [.. handles.Select(row => (row.Handle, row.ParseOk, BatteryFileClass.InScope))]);
+
+    /// <summary>A ledger whose rows carry a stated class, including one no <c>--plan</c> writes.</summary>
+    private static string Ledger(
+        TestRepo repo,
+        IReadOnlyList<(string Handle, bool ParseOk, BatteryFileClass Class)> handles)
     {
         string population = Population(repo);
         Directory.CreateDirectory(population);
 
         var rows = new List<BatteryLedgerRow>();
-        foreach ((string handle, bool parseOk) in handles)
+        foreach ((string handle, bool parseOk, BatteryFileClass measured) in handles)
         {
             string relativePath = "batch/" + handle.ToLowerInvariant();
             byte[] bytes = Encoding.UTF8.GetBytes("synthetic battery file for " + handle);
@@ -311,7 +367,7 @@ public sealed class BatteryExportTests
                 handle,
                 relativePath,
                 TestRepo.Sha256(bytes),
-                BatteryFileClass.InScope,
+                measured,
                 parseOk ? BatteryLedger.ParseOk : "LimitTrip",
                 parseOk ? null : "W8003"));
         }

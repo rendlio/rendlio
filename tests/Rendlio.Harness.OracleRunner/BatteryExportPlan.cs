@@ -17,12 +17,23 @@ namespace Rendlio.Harness.OracleRunner;
 /// population to the rig only for files that parsed cleanly, so the number is a condition being met
 /// rather than a statistic.
 /// </param>
+/// <param name="MacroExcluded">
+/// How many ledger rows were withheld by the other of §2.1's two ledger-recorded conditions — a
+/// class other than <c>InScope</c>, which is a macro-enabled package or something that is not a
+/// spreadsheet package at all.
+/// <para>Along the happy path this is always zero, because <c>harness battery --plan</c> samples
+/// from the in-scope set and writes <c>InScope</c> into every row it mints. It is counted rather
+/// than dropped so the printed verdict adds up: without it a four-row ledger reads as "2 to export,
+/// 1 screened out" and a reader cannot tell where the fourth went. A non-zero value here means the
+/// ledger disagrees with the rule that minted it — hand-edited, or written by another build.</para>
+/// </param>
 internal sealed record BatteryExportPlan(
     string RunId,
     string RunDirectory,
     OracleBaseline Baseline,
     IReadOnlyList<ExportItem> Queue,
-    int ScreenedOut)
+    int ScreenedOut,
+    int MacroExcluded)
 {
     /// <summary>What one attempt to build a battery export plan produced.</summary>
     /// <param name="Plan">The plan, or null.</param>
@@ -158,8 +169,19 @@ internal sealed record BatteryExportPlan(
         string oracleTree = BatteryRunPaths.Oracle(directory);
         string root = plan.Dir.Replace('/', Path.DirectorySeparatorChar);
 
+        // BOTH ledger-recorded conditions, and the class is not the redundant one it looks like.
+        // `--plan` samples from the in-scope set and writes `InScope` into every row it mints, so
+        // along the happy path a `ParseOk` row is already macro-free and this second clause never
+        // fires. It is here because the ledger is a hand-readable TSV under the store that §1.8
+        // invites an operator to read, that an operator can edit, and that an earlier or later
+        // build could have written — and because `ParseOk` is exactly what a macro-enabled package
+        // carries: `HostileFileScreen` reads OOXML parts, not the VBA project, so it has no opinion
+        // about `xl/vbaProject.bin`. Reading the class back and not consulting it would leave
+        // FS-13 §2.1's "all checked before Excel is started" true of the plan rather than of the
+        // queue, which is the boundary that sentence names.
         var queue = new List<ExportItem>();
-        foreach (BatteryLedgerRow row in rows!.Where(row => row.ParsedCleanly))
+        foreach (BatteryLedgerRow row in rows!.Where(
+            row => row.ParsedCleanly && row.Class == BatteryFileClass.InScope))
         {
             queue.Add(new ExportItem(
                 row.Handle,
@@ -186,7 +208,8 @@ internal sealed record BatteryExportPlan(
                 directory,
                 baseline,
                 queue,
-                rows!.Count(row => !row.ParsedCleanly)),
+                rows!.Count(row => !row.ParsedCleanly),
+                rows!.Count(row => row.ParsedCleanly && row.Class != BatteryFileClass.InScope)),
             findings,
             Program.ExitPass);
     }

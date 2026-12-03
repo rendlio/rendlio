@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 
@@ -53,6 +54,45 @@ public sealed class BatteryVerbTests
 
         exit.ShouldBe(Program.ExitInfrastructure);
         stderr.ShouldContain(option);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(10000)]
+    [InlineData(int.MaxValue)]
+    public async Task A_sample_outside_the_handle_grammar_is_refused_before_anything_is_walked(
+        int sample)
+    {
+        // Bounded at BOTH ends, and both at parse time. The ceiling is FS-13 §1.8 rule 4's
+        // four-digit handle: position 10000 has no handle, and `BatteryPopulation.Handle` throws
+        // there. But the walk and the screen run before the first handle is minted, so a ceiling
+        // left to that throw would classify a quarter of a million files, guard-parse the first
+        // 9,999 of them, and then exit 2 on a stack trace with no ledger and nothing naming the
+        // limit — the one unhandled-exception shape available in a verb whose rule is that every
+        // diagnostic is an `Hrn` code or a named usage error.
+        //
+        // The directory is real and non-empty, so a refusal here is the bound and not a missing
+        // --dir: this arrangement would otherwise pass for the wrong reason.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
+        using var population = new TempDirectory();
+
+        Populate(population);
+
+        (int exit, string stdout, string stderr) = await Plan(repo, population, sample, seed: "1");
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("--sample is " + sample.ToString(CultureInfo.InvariantCulture));
+        stdout.ShouldBeEmpty();
+
+        // Nothing was written: a refused plan mints no run directory, so there is no half-run for a
+        // later `--score` or `battery-export` to find. The store's `battery/` is created by the
+        // first run that writes one, so its absence is the same answer as its emptiness.
+        string[] minted = Directory.Exists(repo.Store!.Battery)
+            ? Directory.GetDirectories(repo.Store.Battery)
+            : [];
+
+        minted.ShouldBeEmpty();
     }
 
     /// <summary>FS-13 §7's spelling of a mode, as the verb's own options carry it.</summary>

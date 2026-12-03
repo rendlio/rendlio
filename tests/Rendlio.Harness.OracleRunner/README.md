@@ -39,7 +39,10 @@ nor a tier, and its run id is not a build. `--help` anywhere on the line prints 
 half of FS-13 §1.8, which opens a screened slice of a web-crawled population on the rig — a change
 to §2.1's isolation bullet, amended there and dated. Two of §2.1's three conditions are enforced
 here, before Excel is started: a handle is queued only if its ledger row says the file is macro-free
-by container inspection and `ParseOk` under FS-12 §5's default limits. The third is §2.2's pinned
+by container inspection and `ParseOk` under FS-12 §5's default limits. Both are *counted* and named
+in the verdict rather than dropped, so the line an operator reads adds up to the ledger's length —
+and a row withheld by the class is a ledger `harness battery --plan` did not write, which the verdict
+says in those words. The third is §2.2's pinned
 `AutomationSecurity = ForceDisable`, which every export on this runner already carries. The loop is
 `ExportRun.Execute` unchanged (§4), so §2.2 rule 1's budget, retry and HRN001 are the same rules
 over a different queue; what the verb adds is `export.json` and an **HRN021** per handle Excel

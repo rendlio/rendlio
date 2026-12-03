@@ -369,7 +369,7 @@ internal static class BatteryPopulation
     internal static string Handle(int position)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(position, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(position, 9999);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(position, MaxPosition);
 
         return HandlePrefix + position.ToString("0000", CultureInfo.InvariantCulture);
     }
@@ -379,6 +379,19 @@ internal static class BatteryPopulation
 
     /// <summary>Digits following the prefix in a handle.</summary>
     internal const int HandleDigits = 4;
+
+    /// <summary>
+    /// The largest position <see cref="HandleDigits"/> can mint a handle for, and so the largest
+    /// <c>--sample</c> one run can take.
+    /// </summary>
+    /// <remarks>
+    /// Named rather than written twice: <see cref="Handle"/> throws above it, and
+    /// <c>BatteryRun</c>'s <c>--plan</c> refuses a <c>--sample</c> above it at parse time so that
+    /// the throw is unreachable from the command line. A ceiling enforced only by the throw would
+    /// be enforced after the walk and the screen — which over FS-13 §1.8's named population is the
+    /// expensive half of the verb — and would arrive as a stack trace rather than as a diagnostic.
+    /// </remarks>
+    internal const int MaxPosition = 9999;
 
     /// <summary>Whether a string is a handle of this grammar.</summary>
     /// <param name="value">The candidate.</param>
