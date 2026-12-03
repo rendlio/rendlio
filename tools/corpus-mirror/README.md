@@ -179,3 +179,60 @@ It is a **measurement, not a gate**: it exits 0 whatever it finds, and it exits 
 `-Root` does not exist, because FS-13 §1.1 keeps `corpus/` out of git and an absent mirror is a fact
 about the checkout rather than a finding about the population. The reading RE-1227 took, and the
 decision it fed, are in that change's record.
+
+## 6. `new-staging-notes.ps1` — the `NOTES.md` skeleton for a staging batch
+
+`harness intake --staging <dir>` reads a `NOTES.md` whose grammar is `docs/CORPUS-INTAKE.md` §4:
+one `## <file>` block per staged workbook, five keys, one fact per line, headings naming their files
+relative to the staging root and forward-slashed. For a batch acquired in one sitting — the Excel
+template gallery walk of `docs/CORPUS-INTAKE.md` §8 is the case that prompted this — four of the
+five keys are the same on every block, and typing a hundred of them by hand is how a typo gets into
+a `permissionRef`.
+
+```powershell
+pwsh -File tools/corpus-mirror/new-staging-notes.ps1 `
+    -Staging "$env:USERPROFILE\datasets\staging\templates-2026-12-02" `
+    -Origin "Microsoft Excel template gallery, saved through the New pane by the operator" `
+    -PermissionRef '2026-11-microsoft-template-terms.md' `
+    -Locale en-US -Publishable no
+```
+
+**It is a typing aid, and the operator is the author.** It fills in the four constants, writes
+`visual:` **empty** on every block, and prints the block count. It allocates no id, opens no
+workbook, copies no bytes and authors no permission evidence — the operator reviews every block and
+writes every `visual` line before the sweep is run. `visual` is what a person saw in the workbook,
+which is exactly the field a tool has nothing to say about.
+
+**The sweep is the check that the skeleton parses.** Nothing here asserts that its own output is
+readable; `StagingNotes` is the reader, and a run that produced 100 blocks and 100 rows is the
+evidence. That is also why this script matches the reader rather than approximating it: it
+enumerates recursively, names files relative to the staging root and forward-slashed, orders them
+**ordinally** — `IntakeProcedure.OverStaging` orders the tree it walks the same way, and ordinal is
+what keeps one staging tree to one verdict on Windows and on Linux alike — and matches `.xlsx` and
+`.xlsm` case-insensitively, as `IsWorkbook` matches them. Anything else in the directory gets no
+block, because the sweep sets those aside unscreened and a block naming a `PROVENANCE.md` would be a
+note about a file that is not a candidate.
+
+It refuses rather than guesses, five times, and each refusal is a decision it declines to make:
+
+| Refusal | Why it is not a default |
+|---|---|
+| `-Staging` names no directory | There is nothing to enumerate, and a skeleton over a guessed root is worse than none. |
+| A `NOTES.md` is already there | Its `visual` lines are hand-written and exist in one copy. An overwrite destroys the only part of the file a tool cannot reproduce. |
+| `-PermissionRef` names no file | `docs/CORPUS-INTAKE.md` §1 — no evidence, no intake, no override. Hearing it now costs nothing; hearing it from the sweep costs a hundred hand-written `visual` lines. |
+| No `.xlsx`/`.xlsm` under `-Staging` | A `NOTES.md` with no block is a file the sweep reports as holding nothing triaged, so a staging mistake would be turned into a triage finding. |
+| `-Origin`, `-PermissionRef` or `-Locale` carries a line break | The grammar is one fact per line, and a wrapped value writes a file that cannot parse. |
+
+**Where `-PermissionRef` is resolved is the sweep's own rule, mirrored.** A `publishable: no` batch
+resolves inside the confidential legal store (`<store>/legal/`) on the machine
+`spec/harness-config.yaml` registers, and everything else resolves inside this repository — which is
+what `IntakeProcedure` does with the same two cases. Off the registered machine there is no store to
+look in and the repo root is the answer on both sides, there too. The store root is read out of that
+committed pin rather than written down here: **no path of the operator's machine is in this script**,
+and the staging root is always an argument.
+
+No network, no clock, no randomness, and **no native command is invoked at all** — the extension
+filter is a comparison rather than a pattern, so there is no argument for a shell to glob
+(`docs/DEVELOPMENT.md` §6 checklist row 8). The gate for that row parses only the scripts a
+workflow runs, and no workflow runs this one, so the rule is kept here as a convention rather than
+enforced. Nothing under `src/` calls it and no gate depends on it.

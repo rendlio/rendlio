@@ -205,3 +205,150 @@ anyway. `tools/corpus-mirror/README.md` has the rest. The rebuild derives no sid
 value is a constant of the batch or a field the record states, `addedDate` included, and a record
 missing one is an error rather than a guess — raised before the first directory is created, so a
 short record leaves you with no mirror rather than part of one.
+
+## 8. Acquiring templates from Excel's New pane
+
+FS-13 §1.7 puts the corpus at ≥ 300 files for M4 (`H-HARN-corpus-300`), and the cheapest hundred
+real workbooks anyone can obtain are Microsoft's own: the template gallery behind Excel's **New**
+pane is several hundred genuine Excel-written packages spanning budgets, calendars, invoices,
+trackers and charts. They are acquired by **an operator driving Excel by hand**, one template at a
+time. There is no scraping step and no download script in this procedure and there is not going to
+be one: the terms permit *use*, and a crawler is not use.
+
+Everything acquired this way is `publishable: no`. Microsoft's template terms permit use and not
+redistribution, so none of these files is public-tier eligible (§4) and every one of them is a
+confidential hold (§5). Nothing from the staging directory is ever copied into this repository.
+
+### 8.1 Reserve the rig, before Excel opens
+
+**Do this first.** The rig is a single-user instrument — `docs/ops/oracle-rig.md` §2 rule 3 is
+"Nothing steals focus during a run. Hands off the machine while a run executes" — and this session
+occupies it by hand for hours. An oracle export that overlaps it is destroyed, whole, and it is a
+multi-hour export. So the rig is **reserved before Excel opens and released the moment Excel
+closes**, and the reservation is not a note to yourself: it is a real exclusion that stops any rig
+run from starting while you hold it.
+
+The reservation is tracker key **RE-1287**. The two commands, the three moves that look like a
+release and are not, and the check that the release actually happened are `docs/ops/oracle-rig.md`
+§8 — the record you are already reading when you are standing at the rig.
+
+Four things about it belong here, because they are requirements of *this* procedure:
+
+- **Open Excel only once the reservation reports held.** The reservation is taken before anything
+  runs against it, so a progress event on RE-1287 is proof the rig is yours; the absence of one is
+  not proof of anything.
+- **Close the reservation the moment Excel is closed**, before the notes and the sweep and before
+  you get up. An unreleased reservation blocks every later rig run — the oracle export of this
+  batch and its onboarding included — and nothing is running at that point to notice, so it is
+  found later by somebody wondering why nothing dispatches.
+- **One session takes one reservation.** RE-1287 is spent when this session ends. A later batch
+  files a fresh reservation rather than re-opening a closed key, so this procedure does not rot onto
+  a key that stopped meaning anything.
+- **Check the run dashboard before you reserve.** It is how you see an export already in progress —
+  the reservation protects the rig from the next run, not from the one already going.
+
+### 8.2 Before you start
+
+- **The rig machine, with Excel's UI in en-US.** The gallery is localised; a different UI language
+  gives different templates under the same category names, and the batch's `locale` would then
+  describe some of its files and not others.
+- **A fresh staging directory**, `%USERPROFILE%\datasets\staging\templates-<yyyy-MM-dd>\`. That is
+  the repo convention for third-party workbook sets (`tools/zoo-sweep/README.md` §2): outside every
+  git checkout, because a worktree is removed under automation and would take the batch with it, and
+  outside every cloud-sync root, because FS-13 §2.1 rule 6 keeps sync agents off these paths. One
+  directory per batch, named by the date it was acquired, never added to.
+- **The permission record.** A confidential file's `permissionRef` resolves in `<store>/legal/` on
+  the registered machine (§5), and the sweep refuses a file whose reference names nothing there.
+  Write the record first: a dated statement, in the shape `legal/permissions/README.md` asks for, of
+  who granted what, over which files, on what terms — for a gallery batch that is the terms position
+  itself, stated by the operator and dated. `harness intake` never authors it and neither does any
+  script here.
+
+### 8.3 The gallery walk
+
+`File > New`. Browse the category tiles or search by category name, and cover at least:
+
+> Budgets · Calendars · Invoices · Lists · Planners and trackers · Schedules · Business · Personal ·
+> Financial management · Logs · Inventories · Charts
+
+**Keep the charts.** Chart *rendering* is M1S, but chart *detection* is committed M1 scope, so a
+chart workbook exercises a feature this release is scored on rather than one it is not.
+
+Per template, and in this order:
+
+1. **`Create`.** The template opens as a new unsaved workbook.
+2. **`File > Save As` immediately**, as `.xlsx`, into the staging directory, under **the template's
+   own name**. Excel appends a `1` — `Simple invoice1.xlsx` — and that is kept: renaming is an edit
+   to the record of what was downloaded.
+3. **No edits. No cell touched.** Not a click into a cell, not a scroll that moves the selection
+   Excel would save. The file's value here is that it is exactly what Excel wrote.
+4. **Close it.**
+
+Two things to write down as you go, because nobody can reconstruct them afterwards:
+
+- **A template that fails to download** — note the name and move on. A gap in the gallery is worth
+  recording once; chasing it is not.
+- **A template branded by a third party** (Vertex42 and the like — batch 3's `Simple Gantt chart1`
+  is one). Their terms are not Microsoft's, so the batch's one terms position does not cover them,
+  and a note now is the only way anyone knows which files that applies to.
+
+**The target is ≥ 100 distinct templates.** *Distinct* means one save per gallery item: two sizes,
+two colourways or two paper formats of one template are one template, not two, and the second adds
+a near-duplicate package to a corpus that is measured by what it covers. **Skip the 35 already in
+`templates-2026-11-27`** — that batch is staged and its names are in its `PROVENANCE.md`.
+
+### 8.4 `PROVENANCE.md`
+
+One per batch, written into the staging directory, in the shape `templates-2026-11-27/PROVENANCE.md`
+already has: the source, the date, the machine, the Excel build (`Application.Build` over COM, or
+`File > Account > About Excel`), the terms position, and the list of names with their categories. It
+is not the `NOTES.md` the sweep reads and it is not replaced by one — it is the human record of
+where a directory full of somebody else's files came from, and it is the thing that stops being
+recoverable first.
+
+### 8.5 `NOTES.md`, then the sweep
+
+`NOTES.md` is §4's grammar, one block per workbook. Four of its five keys are the same for every
+file of a batch acquired in one sitting, so there is a typing aid for those four:
+
+```powershell
+pwsh -File tools/corpus-mirror/new-staging-notes.ps1 `
+    -Staging "$env:USERPROFILE\datasets\staging\templates-<yyyy-MM-dd>" `
+    -Origin "Microsoft Excel template gallery, saved through the New pane by the operator" `
+    -PermissionRef '<the record you wrote in §8.2>' `
+    -Locale en-US -Publishable no
+```
+
+It writes one block per staged workbook with `visual` **empty**, and it decides nothing: **review
+every block and write every `visual` line by hand** before sweeping. `visual` is what a person saw
+in the workbook and no tool can supply it. `tools/corpus-mirror/README.md` §6 has the refusals.
+
+Then the sweep, on the registered machine:
+
+```powershell
+dotnet run --project tests/Rendlio.Harness.Cli -- intake `
+    --staging "$env:USERPROFILE\datasets\staging\templates-<yyyy-MM-dd>" `
+    --report <store>/runs/intake/templates-<yyyy-MM-dd>.staging.json
+```
+
+What a good run looks like, and it is **not** exit 0:
+
+- Every workbook is screened and every one lands at tier `confidential-hold`, `verdict: refuse`,
+  `step: 1.6` — which is §4's table working, not a fault. A hold is parked by definition: a sweep
+  allocates no id and moves no bytes, so `refuse` is the only thing it can say about a file whose
+  destination is the store. **The run therefore exits 1**, because exit 0 means every candidate was
+  admitted (§2), and a batch of holds admits none. Read the rows, not the exit code.
+- **Zero un-triaged files and zero headings naming nothing.** Those two are the real failures here,
+  and they are each other's mirror: both come from a rename between writing the notes and running
+  the sweep.
+- **Any `reject` is an FS-12 §5 limit tripped**, carries its warning code, and is triaged per §3 —
+  refused or kept as a limits fixture. It is never admitted and never quietly left in the batch.
+- `PROVENANCE.md` appears under `setAside`. That is correct: it is not a workbook.
+
+Record the sweep's counts — files, holds, rejects by code, set-aside — in
+`docs/internal/corpus-intake/templates-batch-4-staging.md`. **Titles and counts only**: no path, no
+hash, nothing that would put a confidential file's contents or location into a committed file.
+
+Onboarding the batch — allocating `CNF-` ids, writing sidecars, the oracle export and the scoring —
+is not part of this procedure. It happens on the registered machine, by hand, per §5 and
+`docs/ops/confidential-store.md`.
