@@ -123,6 +123,34 @@ public sealed class NativeShimPackagingTests
                 $"the temporary directory '{root}' carries a character MSBuild reads inside an item "
                     + "spec, so it cannot serve as a glob root. Point TEMP somewhere plainer.");
 
+            // RE-1346 itself, pinned from inside the test that caused it. Every row below asserts
+            // the item group's shape through an OVERRIDDEN root, and an override that names the
+            // repository's own artifacts/native/ satisfies all of them just as well — which is
+            // precisely what this class used to do. MEASURED 2026-12-02: put the staging back in
+            // the tree and all four rows stay green, and the `finally` then wipes the evidence, so
+            // the only surviving symptom is fifteen red `ToolPackageContentTests` in an assembly
+            // this file never names. The staging's LOCATION therefore gets an assertion of its
+            // own, here, where a revert reds in the test that performed it.
+            //
+            // Both sides carry a trailing separator before the prefix comparison, so a sibling of
+            // the repository whose name merely begins with its own is not read as being under it.
+            // Case-insensitive on both platforms rather than branching per OS: the worst a
+            // case-folding comparison can do here is call a directory nested when a case-sensitive
+            // filesystem would not — a red. It cannot produce the failure that matters, which is a
+            // genuinely nested root going unnoticed.
+            string repository = WithTrailingSeparator(RepoPaths.Root);
+
+            WithTrailingSeparator(root)
+                .StartsWith(repository, StringComparison.OrdinalIgnoreCase)
+                .ShouldBeFalse(
+                    $"the staging root '{root}' is inside the repository at '{repository}'. "
+                        + "`dotnet test rendlio.sln` runs assemblies in parallel and "
+                        + "src/Rendlio.Cli/Rendlio.Cli.csproj transitively evaluates the glob that "
+                        + "directory feeds, so a library staged there is one another assembly's "
+                        + "pack can copy from after this test's `finally` has removed it — MSB3030, "
+                        + "against a project the change under test never went near (RE-1346). Stage "
+                        + "outside the tree and hand the root in.");
+
             string staged = Path.Combine(root, SentinelRid);
             Directory.CreateDirectory(staged);
 
@@ -385,6 +413,16 @@ public sealed class NativeShimPackagingTests
     /// <param name="path">A path or link as MSBuild printed it.</param>
     /// <returns>The path with forward slashes.</returns>
     private static string Normalise(string path) => path.Replace('\\', '/');
+
+    /// <summary>
+    /// Renders a directory as an absolute path ending in a separator — the form in which two of
+    /// them can be compared as prefixes without a sibling whose name merely begins with the
+    /// other's reading as a child of it.
+    /// </summary>
+    /// <param name="directory">The directory to normalise.</param>
+    /// <returns>The absolute path, ending in <see cref="Path.DirectorySeparatorChar"/>.</returns>
+    private static string WithTrailingSeparator(string directory) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)) + Path.DirectorySeparatorChar;
 
     /// <summary>
     /// Removes a staged directory and everything under it, if it is there. A delete that fails is
