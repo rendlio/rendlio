@@ -398,7 +398,11 @@ is a position, not an id.** §1.3 rule 1's grammar is unchanged and refuses it; 
 `spec/` file, no `data/benchmarks/` file, no baseline, no waiver and no index; and it is meaningless
 outside the ledger that minted it — two runs' `BAT-0001` are two different files.
 `OracleRecord.TryRead` takes the id grammar as an argument so that a battery `.oracle.json` can be
-read without widening what an id is anywhere else.
+read without widening what an id is anywhere else. **Four digits bound the sample**: `--sample` is at
+least 1 and at most **9999**, refused at parse time in both directions and before anything is walked,
+because the walk and the screen run before the first handle is minted and a bound checked at minting
+time would arrive after the expensive half of the verb. A population larger than that is several
+runs, each with its own seed; a handle does not carry across two of them in any case.
 
 **5. The run id, and the layout.** The first 12 hexadecimal characters of SHA-256 over the ledger's
 `(relativePath, sha256)` rows — a population digest like `tools/zoo-sweep`'s, and no clock. Twelve
@@ -455,8 +459,6 @@ third-party files is read by any test.
 
 ---
 
----
-
 ## 2. Excel oracle rig
 
 ### 2.1 Machine and licensing
@@ -501,7 +503,8 @@ nothing in this repository can. A malicious file that is macro-free, that this e
 reader accepts, and that then exploits Excel would be executing on the machine that holds the
 confidential corpus, the oracle baselines and the operator's own data. That is the trade the ruling
 takes, stated so that a later reader can re-take it rather than rediscover it. `docs/ops/oracle-rig.md`
-§2 rule 10 and `docs/ops/confidential-store.md` §3 carry this paragraph in the same words.
+§2 rule 10 and `docs/ops/confidential-store.md` §3 carry the same statement, each worded for its own
+section; if the three ever differ in substance rather than in wording, this one governs.
 
 **What is NOT admitted, and stays exactly as written.** Fuzz corpora, mutation outputs, hostile-file
 fixtures under `spec/fixtures/SEC/`, and any file this engine's guarded parse refused. The bullet is

@@ -308,15 +308,41 @@ internal static class BatteryDocuments
 
     /// <summary>Reads a plan back.</summary>
     /// <param name="json">The document's text.</param>
-    /// <returns>The plan, or null when the document will not parse.</returns>
+    /// <returns>The plan, or null when the document is not one.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
+    /// <remarks>
+    /// <para><strong>"Will not parse" is not the whole of "is not a plan", and the difference is a
+    /// <see cref="NullReferenceException"/> two callers away.</strong> <c>{}</c> is well-formed
+    /// JSON, so the deserialiser returns a record whose non-nullable members are all null; the
+    /// caller's own "is not a plan document" diagnostic never fires, and
+    /// <c>BatteryLeakGuard</c> dereferences <c>DirectoryRoot</c> and throws — a stack trace exactly
+    /// where a reason belonged. So the declared members are checked here, which is what every other
+    /// reader in this section already does: <c>BatteryLedger.TryRead</c> refuses a short row, a bad
+    /// handle and an undeclared class, and <c>ScoreSummary.TryRead</c> catches
+    /// <see cref="KeyNotFoundException"/> for the same reason.</para>
+    /// <para>The counts are not checked. A missing number deserialises to <c>0</c>, which is a
+    /// value a real plan can carry, so there is nothing here to tell the two apart — and a plan
+    /// whose strings are present is a document this tool wrote.</para>
+    /// </remarks>
     internal static BatteryPlanDocument? ReadPlan(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
 
         try
         {
-            return JsonSerializer.Deserialize(json, BatteryDocumentJson.Context.BatteryPlanDocument);
+            BatteryPlanDocument? plan = JsonSerializer.Deserialize(
+                json,
+                BatteryDocumentJson.Context.BatteryPlanDocument);
+
+            return plan is null
+                || plan.Dataset is null
+                || plan.Dir is null
+                || plan.RunId is null
+                || plan.Seed is null
+                || plan.Classes is null
+                || plan.ScreenedOut is null
+                    ? null
+                    : plan;
         }
         catch (JsonException)
         {
@@ -326,15 +352,25 @@ internal static class BatteryDocuments
 
     /// <summary>Reads an export document back.</summary>
     /// <param name="json">The document's text.</param>
-    /// <returns>The document, or null when it will not parse.</returns>
+    /// <returns>The document, or null when it is not one.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
+    /// <remarks>Strict for the reason <see cref="ReadPlan"/> gives, and in the same shape.</remarks>
     internal static BatteryExportDocument? ReadExport(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
 
         try
         {
-            return JsonSerializer.Deserialize(json, BatteryDocumentJson.Context.BatteryExportDocument);
+            BatteryExportDocument? export = JsonSerializer.Deserialize(
+                json,
+                BatteryDocumentJson.Context.BatteryExportDocument);
+
+            return export is null
+                || export.RunId is null
+                || export.Baseline is null
+                || export.Handles is null
+                    ? null
+                    : export;
         }
         catch (JsonException)
         {

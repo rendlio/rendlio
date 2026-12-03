@@ -158,7 +158,8 @@ container inspection, `ParseOk` under FS-12 §5's default limits, and §2.2's pi
 do not make it safe. A malicious file that is macro-free, that this engine's guarded reader accepts,
 and that then exploits Excel would be executing on the machine that holds the confidential corpus,
 the oracle baselines and the operator's own data. That is the trade the ruling takes. FS-13 §2.1 and
-`docs/ops/oracle-rig.md` §2 rule 10 carry this paragraph in the same words.
+`docs/ops/oracle-rig.md` §2 rule 10 carry the same statement, each worded for its own section, and
+FS-13 §2.1 governs where they differ — this is a record and that is the requirement.
 
 **What the battery does NOT change about the rows above.** It uploads nothing, so item 2 is
 untouched; it adds no identity to any committed file, so item 6 is untouched; and its own artefacts

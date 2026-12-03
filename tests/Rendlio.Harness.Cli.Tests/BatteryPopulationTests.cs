@@ -270,6 +270,47 @@ public sealed class BatteryPopulationTests
         refused.ShouldNotBeNull().ShouldContain("^(PUB|CNF)");
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"schemaVersion\":1}")]
+    [InlineData("{\"schemaVersion\":1,\"dataset\":\"t\",\"dir\":\"d\",\"runId\":\"abc\"}")]
+    public void A_document_that_parses_but_declares_nothing_is_not_a_plan(string json)
+    {
+        // "Will not parse" is not the whole of "is not a plan". Each of these is well-formed JSON,
+        // so the deserialiser returns a record whose non-nullable members are null — and a null
+        // that reached `BatteryLeakGuard` would be dereferenced there, turning the caller's own
+        // "is not a plan document" diagnostic into a NullReferenceException and exit 2 on a stack
+        // trace. The third row is the one a laxer check would let through: four members present and
+        // the seed and the two lists absent.
+        BatteryDocuments.ReadPlan(json).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"schemaVersion\":1,\"runId\":\"abc\"}")]
+    public void A_document_that_parses_but_declares_nothing_is_not_an_export(string json) =>
+        BatteryDocuments.ReadExport(json).ShouldBeNull();
+
+    [Fact]
+    public void The_documents_this_tool_writes_still_read_back()
+    {
+        // The other half, and the half that keeps the two rows above from passing by refusing
+        // everything: a plan and an export this tool rendered are read back as themselves.
+        //
+        // Compared as rendered bytes rather than by record equality, which on these two would be a
+        // reference comparison of the list members — `Render` -> `Read` -> `Render` is the property
+        // a reader of a stored document actually depends on, and it sees every member.
+        string plan = BatteryDocuments.Render(
+            new BatteryPlanDocument(1, "synthetic", "d:/population", "abcdef012345", 9, [], 4, 1, 2, "7", []));
+
+        BatteryDocuments.Render(BatteryDocuments.ReadPlan(plan).ShouldNotBeNull()).ShouldBe(plan);
+
+        string export = BatteryDocuments.Render(
+            new BatteryExportDocument(1, "abcdef012345", "16.0.19029.20144-MEC", 1, 0, 0, []));
+
+        BatteryDocuments.Render(BatteryDocuments.ReadExport(export).ShouldNotBeNull()).ShouldBe(export);
+    }
+
     /// <summary>FS-13 §1.8 rule 2's key, composed here from the FS's own definition.</summary>
     private static byte[] Key(string seed, string relativePath) =>
         SHA256.HashData(Encoding.UTF8.GetBytes(seed + "\n" + relativePath));

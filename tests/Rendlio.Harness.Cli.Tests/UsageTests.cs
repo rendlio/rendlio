@@ -101,11 +101,11 @@ public sealed class UsageTests
     [Fact]
     public void Eleven_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which ten is the fact a reader wants, and a count would stay
+        // Named rather than counted: which eleven is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
         // that flipping `Implemented` is a diff a reviewer sees.
         //
-        // `competitors` is implemented in the sense the other eight are — it parses, routes, and
+        // `competitors` is implemented in the sense the other ten are — it parses, routes, and
         // carries FS-13 §6 out to the end. What it will not do while tools/competitors.lock.json
         // pins nothing is run a competitor, and that refusal is the verb working (FS-13 OPEN-6);
         // CompetitorVerbTests holds both halves. `run` is the same shape against RUBRIC §12's blank

@@ -402,6 +402,17 @@ internal static class Program
                 + plan.Baseline.Directory + ", "
                 + Count(plan.ScreenedOut) + " screened out and never opened.");
 
+        // Only when it happens, and it cannot happen from a ledger `--plan` wrote. A silent drop
+        // would leave the line above not adding up to the ledger's length; a line printed every run
+        // would be a zero nobody needs.
+        if (plan.MacroExcluded > 0)
+        {
+            stdout.WriteLine(
+                "  " + Count(plan.MacroExcluded) + " withheld as not macro-free — FS-13 §2.1 admits"
+                    + " only a ledger row whose class is InScope, and this ledger was not written by"
+                    + " `harness battery --plan`.");
+        }
+
         foreach (ExportItem item in plan.Queue)
         {
             // The handle and the destination, never the workbook: FS-13 §1.8 keeps a battery file's

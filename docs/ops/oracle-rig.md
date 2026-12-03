@@ -232,7 +232,8 @@ nothing in this repository can. A malicious file that is macro-free, that this e
 reader accepts, and that then exploits Excel would be executing on the machine that holds the
 confidential corpus, the oracle baselines and the operator's own data. That is the trade the ruling
 takes, written here so that a later reader can re-take it rather than rediscover it. FS-13 §2.1 and
-`docs/ops/confidential-store.md` §3 carry this paragraph in the same words.
+`docs/ops/confidential-store.md` §3 carry the same statement, each worded for its own section, and
+FS-13 §2.1 governs where they differ — this is a runbook and that is the requirement.
 
 **What stays refused:** fuzz corpora, mutation outputs, hostile-file fixtures under
 `spec/fixtures/SEC/`, and any file this engine's guarded parse refused. A file the battery screened
