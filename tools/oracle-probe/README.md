@@ -98,7 +98,7 @@ PdfPig rather than out of a bounding box — which is the pattern to borrow when
 *where* something was drawn and not only *what*, because an axis-aligned box is the same rectangle
 for a rotated raster and a pre-rotated one. It resolved FS-03 **OPEN-50** and FS-07 **OPEN-22**,
 half of FS-03 **OPEN-52**, and FS-07 **OPEN-3**'s marked-file half; it opened FS-03
-**OPEN-54/55/56**, FS-01 **OPEN-41** and FS-07
+**OPEN-54/55/56**, FS-01 **OPEN-42** and FS-07
 **OPEN-23**, each with the driver change its discovery task needs already named. `fs03-pictures.ps1`
 also carries the only raster builders in this directory — hand-written PNG, GIF and CMYK JPEG bytes,
 no encoder — and `tests/Rendlio.Layout.Tests/Fs03PictureProbeTests.cs` holds the record to their

@@ -135,7 +135,7 @@ were asked of the oracle rather than answered by reading a specification. The re
   `a:ext` at the unrotated native size — the same markup it writes for a quarter turn applied by
   hand. The orientation is therefore FS-03 §14.1's rotation and not a codec question, and this
   module needs no EXIF reader for such a file. What a picture written by **another producer** does —
-  raw EXIF, no `@rot` beside it — is **OPEN-41**, and until it is measured this module does not read
+  raw EXIF, no `@rot` beside it — is **OPEN-42**, and until it is measured this module does not read
   EXIF at all, so such a picture draws unrotated.
 - **An animated GIF prints its first frame.** A two-frame GIF, red then blue, exported entirely
   red. The transcode rule above therefore decodes frame 1 and re-encodes it as a PNG; the remaining
