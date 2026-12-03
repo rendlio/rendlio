@@ -126,13 +126,16 @@ for a re-take at 100 % scaling and it is still owed.
 
 Three things the run did establish, which is what a re-take starts from rather than repeats:
 
-1. **A hard LF does not trigger auto-height on its own.** Sixty-four cells — the grid above's
-   (family, size, 1–4 lines) run twice, once with `wrapText` set and once cleared — grew in the first
-   arm and **not one grew in the second**. The control is exact: two rows of the saved package
-   reference the same shared string, so the LFs are identical bytes and only the wrap flag differs.
-   This contradicts §3.2 step 1's "unconditional" **and this fixture's own `Cases` row 3**, which
-   asserts a row grows for LF-divided text with `wrapText` cleared. Filed as a defect against §3.2
-   step 1; not fixed in the run that found it, because the fix moves this fixture's stated
+1. **A hard LF does not trigger auto-height on its own.** Sixty-four cells — and **not the `Probe`
+   grid above**, which is four (family, size) pairs and would give thirty-two: the run used the
+   driver's own wider workbook under git-ignored `oracle-output/` (record §6), eight pairs —
+   Calibri 8/11/14, Arial 10/11, Times New Roman 11/12, Cambria 11 — at one to four lines each, run
+   twice, once with `wrapText` set and once cleared. They grew in the first arm and **not one grew
+   in the second**. The control is exact: two rows of the saved package thirty-two apart, one per
+   arm, reference the same shared string, so the LFs are identical bytes and only the wrap flag
+   differs. This contradicts §3.2 step 1's "unconditional" **and this fixture's own `Cases` row 3**,
+   which asserts a row grows for LF-divided text with `wrapText` cleared. Filed as a defect against
+   §3.2 step 1; not fixed in the run that found it, because the fix moves this fixture's stated
    expectation and belongs with the refit.
 2. **The row is *n* whole line heights, with no additive padding.** `ht(n) = n × lineHeight` exactly,
    with a zero intercept at every size ≥ 11 pt (1–2 px at 8–10 pt). So whatever padding Excel applies

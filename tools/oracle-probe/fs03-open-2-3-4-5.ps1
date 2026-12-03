@@ -373,7 +373,8 @@ function New-IndentBook([object] $excel) {
 # for LF-divided text with `wrapText` CLEARED. The first take of this probe wrote the grid with
 # `WrapText = $false` and Excel grew nothing — every multi-line row came back at the sheet default.
 # So whether the LF alone is enough is a question this grid must ANSWER rather than assume, and it
-# answers it by running the same sixteen cells both ways in one workbook.
+# answers it by running the same thirty-two cells both ways in one workbook — `$RowAutoCells`' eight
+# (family, size) pairs at one to four lines each, so the two arms are sixty-four rows, 2 to 65.
 #
 # Row 1 is the control: a `customHeight` row at a stated 33 pt that AutoFit is not asked to touch.
 function New-RowAutoBook([object] $excel) {

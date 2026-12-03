@@ -117,12 +117,15 @@ edit here.
 
 Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
 record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
-reading taken on this machine: the twelve commissioning rows on 2026-11-27, and the twelve
-`Regional —` rows on 2026-11-28 — ten of them on the day the `rig-state` output that prints them
-was taken (§3 item 7a), the other two read from the registry the same day. The five §3 items that
-could not be completed are unticked and say why rather than being left to look done. A row added
-after commissioning is registered on the same terms as the rest — read off the machine in front of
-you, dated, and re-takeable — or it is not added.
+reading taken on this machine: the twelve commissioning rows on 2026-11-27; the twelve
+`Regional —` rows on 2026-11-28, ten of them on the day the `rig-state` output that prints them
+was taken (§3 item 7a) and the other two read from the registry the same day; and the
+`Display resolution + scaling` row on 2026-11-28, read from a DPI-aware context — the call is in
+the row, and a DPI-unaware reading answers a virtualised 96 on any scaled display. Every row of §1
+is accounted for here, so a row added without a clause in this sentence is a row the record has
+stopped vouching for. The five §3 items that could not be completed are unticked and say why rather
+than being left to look done. A row added after commissioning is registered on the same terms as the
+rest — read off the machine in front of you, dated, and re-takeable — or it is not added.
 
 **Where each value came from.** Machine name, font directory and the two digests: `oracle-runner
 rig-state`. The twelve regional values: ten from the same `rig-state`, reading
