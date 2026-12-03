@@ -329,10 +329,18 @@ internal sealed class CellContentLayout
     /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
     /// floor, beside the <b>W3011</b> that names the cell.
     /// </summary>
+    /// <remarks>
+    /// It names the floor and nothing else, because after OPEN-4's rig run of 2026-11-28 the floor
+    /// is the whole of that row: step 3's quantum was measured (1 % of the cell's own size) and the
+    /// 0.25 pt this sentence used to call provisional is refuted. This string is shipped — it is the
+    /// text a reader of the compat report is given for the one deviation §8.7 owns — so it states
+    /// what is still open and does not inherit the row's old scope. <c>ShrinkFitTests</c> pins both
+    /// halves, so the next constant to move here cannot leave the sentence behind.
+    /// </remarks>
     internal const string ShrinkFloorApproximatedDetail =
         "Shrink-to-fit reached its floor and the text is still wider than the cell, so it is drawn at "
-        + "the floor and clipped (FS-03 §8.7 step 4). The floor and the 0.25 pt quantization step are "
-        + "provisional under FS-03 OPEN-4.";
+        + "the floor and clipped (FS-03 §8.7 step 4). The floor is provisional under FS-03 OPEN-4; "
+        + "the quantization step is measured.";
 
     /// <summary>
     /// The detail every <c>F-LAY-wrap</c> <c>approximated</c> occurrence carries — the one line §8.5
@@ -554,7 +562,8 @@ internal sealed class CellContentLayout
     /// "unrotated lines (hard LF only; soft wrap is <b>not</b> applied to rotated text)", which is
     /// the narrower rule and wins over §8.5's trigger for the cells both describe. That is a
     /// provisional under OPEN-11 and is implemented rather than approximated, on the disposition
-    /// this front already takes for OPEN-7's provisional and OPEN-2's provisional indent unit: what
+    /// this front already takes for OPEN-7's provisional — and took for OPEN-2's indent unit until
+    /// the rig measured that row on 2026-11-28, which moved the number and not the status: what
     /// the row leaves open is which of two behaviours Excel has, not whether this one is faithfully
     /// drawn. It is visible in the report as an absence — a rotated cell whose line overflows earns
     /// no <c>F-LAY-wrap</c> entry <em>at all</em>, because no soft break was owed it, while the same
@@ -1616,7 +1625,8 @@ internal sealed class CellContentLayout
     /// its step 1 is the hard break — so a cell divided at an LF records it even with
     /// <c>wrapText=0</c>. That division is provisional under OPEN-7 and is <c>rendered</c> all the
     /// same, on the disposition this front already takes for a provisional-but-documented rule:
-    /// <c>F-LAY-indent</c> is <c>rendered</c> under OPEN-2's provisional unit. What OPEN-7 leaves
+    /// <c>F-LAY-indent</c> was <c>rendered</c> for as long as OPEN-2's unit was provisional, and the
+    /// reading of 2026-11-28 moved the number without moving that status. What OPEN-7 leaves
     /// open is which of two behaviours Excel has, not whether this one is faithfully implemented.
     /// </para>
     /// <para>
@@ -1677,7 +1687,8 @@ internal sealed class CellContentLayout
 
         // §8.7 step 4: the floor reached with the text still too wide is the one deviation the
         // section owns. Everything else it does — including choosing a size — is a faithful
-        // rendering of the rule, on the terms OPEN-4's provisional constants are held under.
+        // rendering of the rule, on the terms OPEN-4's provisional floor is held under — the only
+        // term left in that row since the 2026-11-28 run measured step 3's quantum.
         if (shrink.FloorReached && !shrink.Fits)
         {
             _report.Add(Features.F_LAY_Shrink, FeatureStatus.Approximated, location, ShrinkFloorApproximatedDetail);

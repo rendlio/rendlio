@@ -46,10 +46,13 @@ public sealed class ContentGeometryTests
     }
 
     [Fact]
-    public void One_indent_unit_is_the_provisional_multiple_of_the_space_advance()
+    public void One_indent_unit_is_the_measured_multiple_of_the_space_advance()
     {
-        // §8.4, provisional under OPEN-2: "1 indent unit = 2 × the advance of U+0020 in the cell's
-        // font at its size". Linear in the count, and zero for a count of zero.
+        // §8.4, measured under OPEN-2 on 2026-11-28: "1 indent unit = 3 × the advance of U+0020 in
+        // the workbook's Normal font at the Normal font's size". This function is HANDED an advance,
+        // so what it owns is the arithmetic — linear in the count, and zero for a count of zero.
+        // Which advance it is handed is CellContentLayout's choice, and IndentUnitsFixtureTests is
+        // what holds that to the Normal face.
         ContentGeometry.IndentPt(0, 2.5).ShouldBe(0.0);
         ContentGeometry.IndentPt(1, 2.5).ShouldBe(LayoutConstants.IndentSpaceAdvances * 2.5, tolerance: Eps);
         ContentGeometry.IndentPt(4, 2.5).ShouldBe(4.0 * LayoutConstants.IndentSpaceAdvances * 2.5, tolerance: Eps);

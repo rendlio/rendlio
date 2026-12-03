@@ -7,9 +7,14 @@
 
 ## Intent
 
-§8.4: "**Provisional:** 1 indent unit = 2 × the advance of U+0020 in the cell's font at its size. The
-exact Excel constant is **OPEN-2** (do not silently trust the provisional value: the fixture task
-encodes it)."
+§8.4: "**Measured (OPEN-2, resolved 2026-11-28):** 1 indent unit = 3 × the advance of U+0020 in the
+**workbook's Normal font at the Normal font's size**."
+
+That is not the sentence this fixture was built against. §8.4 shipped a *provisional* "2 × the
+advance of U+0020 in the cell's font at its size" and named OPEN-2 as the row that would settle it;
+this fixture was the row's own discovery task, and both halves of the provisional rule turned out
+wrong — the multiplier and the font it is measured on. The Open-decision section below is the
+reading; what follows immediately is the grid that took it.
 
 One A4 portrait sheet of five 20-character columns (108.75 pt each). Five columns are 543.75 pt
 against 494.48 pt of body, so the sheet is two strips: A–D, then E alone. Indent 1..5 sit in columns
@@ -24,7 +29,8 @@ A..E, so the same offset rule is read against five different inner edges; three 
 
 **Three distinct space advances**, which is the property the grid needs: two faces and two sizes, so
 a per-font rule and a per-size rule and a per-workbook constant would each predict a different
-pattern. Arial and Times New Roman are deliberately absent — FS-06 §3 maps them onto those same two
+pattern — **and the reading picked the third**, which is why the rows below all step by one offset
+rather than by three. Arial and Times New Roman are deliberately absent — FS-06 §3 maps them onto those same two
 bundled faces, so a fourth row would repeat an advance rather than add one, and the `W5003` it would
 raise says "fallback" where this fixture's rows say "metric match".
 

@@ -27,7 +27,7 @@ margins is `(50.4, 54)` sized `494.4756 × 733.8898`.
 | §12 layer | what the workbook declares for it | what the golden holds |
 |---|---|---|
 | 1 — page background | nothing; it is unconditional | one `fillRect`, `#ffffffff`, `0 0 595.2756 841.8898` |
-| 2 — printed gridlines | `printOptions gridLines="1"` | 34 `line` ops in `#808080ff` |
+| 2 — printed gridlines | `printOptions gridLines="1"` | 34 `line` ops in `#000000ff` — §7's colour as **measured** on the rig (FS-03 OPEN-5, 2026-11-28), not the provisional grey this row named until then |
 | 3 — cell fills | three kinds of effective fill (below) | 7 `fillRect` ops in `#fff2ccff` |
 | 4 — CF geometry | nothing — no `conditionalFormatting` element | empty |
 | 5 — borders | four `thin` sides on the merged anchor | 4 `line` ops in `#1f1f1fff` |

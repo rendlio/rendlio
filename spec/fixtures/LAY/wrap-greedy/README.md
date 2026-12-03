@@ -46,10 +46,16 @@ fixture pins the FS's own words until the rig answers.
 `B1`'s first line is `first half of the text` with **no** trailing space. That break is step 1's: the
 LF is dropped rather than shaped, and the fill adds nothing to a line step 1 had already closed.
 
-`A2` is the same prose as `A1` under a four-unit indent, and it still takes three lines — the
-difference is where each one ends (`wrap this line of `, not `wrap this line of text `). The line
-*count* is deliberately not the evidence: a count can move for a reason that has nothing to do with
-the indent, and where the breaks fall cannot.
+`A2` is the same prose as `A1` under a four-unit indent, and it takes **four** lines —
+`wrap this line of `, `text over as `, `many lines as it `, `takes` — where `A1` takes three, and
+the difference that matters is still where each one ends (`wrap this line of `, not
+`wrap this line of text `). The line *count* is deliberately not the evidence: a count can move for
+a reason that has nothing to do with the indent, and where the breaks fall cannot. Here it moved for
+one that does — FS-03 **OPEN-2** was measured on the rig on **2026-11-28** and one indent unit went
+from 2 × to 3 × a space advance
+([`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md) §2),
+which takes four further spaces off this cell's filled width (9.9473 pt on Carlito 11) and pushes
+`many lines as it ` onto a line of its own.
 
 ## Open decision
 
@@ -137,14 +143,19 @@ text; nothing in it is out of contract.
 4. `D1` and `D2` are divided identically to `A1`, every line of both starts on their column's left
    inner edge, and `F-LAY-halign-justify` is `approximated` with `W3010`.
 5. `A2` is divided in different places than `A1`, every line fits the narrowed width, and the offset
-   between them is §8.4's own provisional unit — `indent × 2 × adv(U+0020)`, with the space advance
-   read off `A1`'s own first line rather than restated.
+   between them is §8.4's own **measured** unit — `indent × 3 × adv(U+0020)` in the workbook's
+   `Normal` font (OPEN-2, resolved 2026-11-28), with the space advance read off `A1`'s own first
+   line rather than restated. Reading it at the cell is still sound because this workbook states
+   Normal = Calibri 11 and both cells are in it, so the advance measured there *is* the Normal one;
+   on a workbook whose cells departed from Normal the two would part, and the assertion would have
+   to say which it meant.
 
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page
-holding §12's layer 1, its body clip frame, layer 6 — sixteen `text` ops, being `3 + 3 + 1 + 3 + 3 +
-3` — and one `save`/`clipRect`/`restore` around `C1`. Layers 2 (§7's gridlines) and 5 (§9's borders)
+holding §12's layer 1, its body clip frame, layer 6 — **seventeen** `text` ops, being `3 + 3 + 1 +
+3 + 4 + 3` (`A1`, `B1`, `C1`, `D1`, `A2`, `D2`, in emission order, and the four are `A2`'s under
+OPEN-2's wider indent) — and one `save`/`clipRect`/`restore` around `C1`. Layers 2 (§7's gridlines) and 5 (§9's borders)
 are implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
 filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still its own

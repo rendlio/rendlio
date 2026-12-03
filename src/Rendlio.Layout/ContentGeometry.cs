@@ -40,7 +40,8 @@ internal enum ContentEdge
 /// </para>
 /// <para>
 /// <b>Every constant is <see cref="LayoutConstants"/>'.</b> The insets and the indent clamp are
-/// FS-stated; the indent multiplier is provisional under OPEN-2 and nothing here re-spells it.
+/// FS-stated; the indent multiplier is the one OPEN-2's rig run measured, and nothing here
+/// re-spells it.
 /// <see cref="LayoutConstants.Eps"/> sits where §8.2 puts it — inside the <c>fill</c> floor and on
 /// the tolerant side of every fit comparison — so a block whose right edge lands one representation
 /// step past the inner box is not clipped for it.
