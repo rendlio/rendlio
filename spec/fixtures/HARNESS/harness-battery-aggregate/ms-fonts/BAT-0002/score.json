@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "corpusId": "BAT-0002",
+  "engine": {
+    "name": "Rendlio Sheets",
+    "version": "0.0.0-fixture"
+  },
+  "oracle": {
+    "excelBuild": "16.0.20326.20132",
+    "channel": "CC"
+  },
+  "fontProfile": "ms-fonts",
+  "rubricVersion": "1.0.0",
+  "pages": {
+    "oracle": 2,
+    "candidate": 2
+  },
+  "ssimPerPage": [
+    0.9612,
+    0.9903
+  ],
+  "textDiffs": [],
+  "findings": [
+    {
+      "severity": "Major",
+      "code": "M-SSIM-FLOOR",
+      "page": 1,
+      "detail": "page SSIM 0.9612 is below RUBRIC §4's 0.9700 floor",
+      "region": null
+    }
+  ],
+  "verdict": {
+    "band": "B",
+    "criticals": 0,
+    "majors": 1,
+    "minors": 0,
+    "acceptable": true
+  },
+  "worstFindings": [
+    {
+      "severity": "Major",
+      "code": "M-SSIM-FLOOR",
+      "page": 1,
+      "detail": "page SSIM 0.9612 is below RUBRIC §4's 0.9700 floor",
+      "region": null
+    }
+  ]
+}

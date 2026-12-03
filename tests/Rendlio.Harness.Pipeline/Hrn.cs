@@ -88,11 +88,12 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// and nothing else.
 /// </summary>
 /// <remarks>
-/// <para><strong>Why all twenty are here before all twenty are reachable.</strong> The table is the
-/// contract, not a by-product of the code that happens to emit each row. FS-13 fixes the codes, the
-/// severities and the wording; a feature that lands later finds its row already written and cannot
-/// quietly invent a twenty-first spelling of a failure the FS already named. Adding a genuinely new
-/// code is an edit to FS-13's table in the same change, never a string appearing here first.</para>
+/// <para><strong>Why all twenty-two are here before all twenty-two are reachable.</strong> The table
+/// is the contract, not a by-product of the code that happens to emit each row. FS-13 fixes the
+/// codes, the severities and the wording; a feature that lands later finds its row already written
+/// and cannot quietly invent a twenty-third spelling of a failure the FS already named. Adding a
+/// genuinely new code is an edit to FS-13's table in the same change, never a string appearing here
+/// first.</para>
 /// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
 /// outside the engine's <c>W1xxx</c>–<c>W9xxx</c> ranges (FS-00 §8). These are diagnostics about the
 /// measuring apparatus, not about a user's workbook, and they must never reach a compat
@@ -106,11 +107,13 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <see cref="RendlioSheetsCli"/> locates the built CLI rather than referencing it — so a
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
-/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach seventeen of the
-/// twenty rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
+/// it.</strong> There are three emitters and one contract. The FS-13 §7 verbs reach nineteen of the
+/// twenty-two rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
 /// rows no verb emits for itself: <c>HRN013</c>, because a region source is consulted inside the
 /// pipeline and a verb only ever sees the diagnostic it hands back, and <c>HRN014</c>,
-/// <c>HRN015</c> and <c>HRN016</c>, which are step 5's reading of a text layer. The verbs are in
+/// <c>HRN015</c> and <c>HRN016</c>, which are step 5's reading of a text layer. The third is the
+/// export runner, which is the only thing in the tree that drives Excel and so the only thing that
+/// can record <c>HRN001</c> and, since FS-13 §1.8, <c>HRN021</c>. The verbs are in
 /// <c>tests/Rendlio.Harness.Cli</c>, which
 /// references this project, and the pipeline is here, which cannot reference back — so the one
 /// point in the graph both can read is this one. It was two readers of one table until the lift
@@ -260,6 +263,39 @@ internal static class Hrn
             HrnSeverity.Error,
             "Candidate render produced no compat report for {id}: exit {exit}");
 
+    /// <summary>
+    /// A local fidelity battery file desktop Excel did not open (FS-13 §1.8).
+    /// </summary>
+    /// <remarks>
+    /// <para>Warn severity, and the reason is what the battery is: §1.8's population is arbitrary
+    /// third-party input with no licence and no provenance, so a file Excel declines is a
+    /// <em>count</em> — one row of the denominator the aggregate reports — and not a defect in
+    /// anything this repository owns. An error here would fail a run over a web crawl for the crawl
+    /// being a crawl.</para>
+    /// <para>Distinct from <see cref="OracleExportFailed"/>, which the runner records for the same
+    /// attempt: <c>HRN001</c> is the rig's record of <em>why</em> an export did not happen, at error
+    /// severity because a corpus baseline is owed; this is the battery's record that a handle is not
+    /// in the scored population. Both are emitted, and §1.8's aggregate carries both counts.</para>
+    /// </remarks>
+    internal static readonly HrnCode BatteryFileNotOpened =
+        new("HRN021", HrnSeverity.Warn, "Battery file {handle} not opened by Excel: {reason}");
+
+    /// <summary>
+    /// A battery artefact about to carry a file identity out of the store (FS-13 §1.8).
+    /// </summary>
+    /// <remarks>
+    /// <para>Error severity, and it is the strongest guard in this table. §1.8's whole licence to
+    /// exist is that nothing about an individual third-party file leaves the registered store: the
+    /// aggregate is counts, the identities live in a ledger under the store, and the two are never
+    /// the same document. A warn-severity row would let a run that leaked a path exit 0.</para>
+    /// <para>Stronger than <see cref="ConfidentialIsolationBreach"/> rather than a second spelling
+    /// of it. §1.6's guard admits a confidential id at a destination inside the store; this one
+    /// admits no file identity in an aggregate at any destination, because an aggregate that carried
+    /// one would be the per-file record §1.8 forbids even where it is written.</para>
+    /// </remarks>
+    internal static readonly HrnCode BatteryIdentityLeak =
+        new("HRN022", HrnSeverity.Error, "Battery artefact {path} would carry a file identity: {what}");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -283,6 +319,8 @@ internal static class Hrn
         SmokeBudgetExceeded,
         WaiverHasExpired,
         CandidateReportMissing,
+        BatteryFileNotOpened,
+        BatteryIdentityLeak,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>
@@ -615,5 +653,36 @@ internal static class Hrn
         return new HarnessDiagnostic(
             CandidateReportMissing,
             CandidateReportMissing.Format(id, exitCode.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>HRN021 — a battery handle desktop Excel did not open (FS-13 §1.8).</summary>
+    /// <param name="handle">The <c>BAT-nnnn</c> position, which is all a battery file has.</param>
+    /// <param name="reason">What the rig said, on one line.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// The handle and never a path: FS-13 §1.8 gives a battery file no id and keeps its identity in
+    /// the ledger, so a diagnostic naming the file would be the leak <see cref="BatteryIdentityLeak"/>
+    /// exists to refuse — written by the code that refuses it.
+    /// </remarks>
+    internal static HarnessDiagnostic BatteryNotOpened(string handle, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(handle);
+        ArgumentNullException.ThrowIfNull(reason);
+
+        return new HarnessDiagnostic(BatteryFileNotOpened, BatteryFileNotOpened.Format(handle, reason));
+    }
+
+    /// <summary>HRN022 — a battery artefact that would carry a file identity (FS-13 §1.8).</summary>
+    /// <param name="path">Where it was about to go, named the way a diagnostic names it.</param>
+    /// <param name="what">The identity found, and which arm of §1.8's set it is.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    internal static HarnessDiagnostic BatteryLeak(string path, string what)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(what);
+
+        return new HarnessDiagnostic(BatteryIdentityLeak, BatteryIdentityLeak.Format(path, what));
     }
 }

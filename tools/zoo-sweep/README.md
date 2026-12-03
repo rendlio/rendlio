@@ -38,7 +38,7 @@ us.
 | Dataset | Where | What it is | Licence position |
 | --- | --- | --- | --- |
 | **Apache POI** `test-data/spreadsheet` | `$env:USERPROFILE\source\repos\poi\test-data\spreadsheet`, consumed in place | 829 files, of which **351 `.xlsx` + 14 `.xlsm`** are in FS-13 scope. Hand-built Excel edge cases, regression inputs, and OSS-Fuzz minimised crashers. | Apache-2.0, on the approved list. Corpus-eligible — but that is **RE-12**'s FS-13 §1.5 intake path, not this tool's. This WI consumes it only as a parser-stress population and authors no corpus row. |
-| **FUSE** `cc-binaries` | `$env:USERPROFILE\datasets\fuse-dec2014\`, extracted from `fuse-binaries-dec2014.tar.gz` (6.8 GiB → **21.3 GiB, 249 376 files**) | The FUSE research corpus (Barik et al., 2015): spreadsheets web-crawled via Common Crawl, named by GUID with **no extension**. | Web-crawled third-party files with **no per-file licence**. `corpus-public` requires an approved SPDX identifier per file (FS-13 §1.3 rule 5) and `corpus-confidential` means permissioned private files with a `permissionRef`. FUSE is neither, so it is **local-only**: never committed, never uploaded, never fidelity-scored, no oracle export, no `meta.yaml`. |
+| **FUSE** `cc-binaries` | `$env:USERPROFILE\datasets\fuse-dec2014\`, extracted from `fuse-binaries-dec2014.tar.gz` (6.8 GiB → **21.3 GiB, 249 376 files**) | The FUSE research corpus (Barik et al., 2015): spreadsheets web-crawled via Common Crawl, named by GUID with **no extension**. | Web-crawled third-party files with **no per-file licence**. `corpus-public` requires an approved SPDX identifier per file (FS-13 §1.3 rule 5) and `corpus-confidential` means permissioned private files with a `permissionRef`. FUSE is neither, so it is **local-only**: never committed, never uploaded, no `meta.yaml` — and, until 2026-12-02, never fidelity-scored and no oracle export. See the amendment below. |
 
 Extracting FUSE:
 
@@ -49,6 +49,19 @@ tar -xzf "$env:USERPROFILE\Downloads\fuse-binaries-dec2014.tar.gz" -C "$env:USER
 
 Budget ~22 GiB of free disk and a few minutes; xlsx is already deflated, so the tarball's
 compression ratio is dominated by the `.xls` half.
+
+**Amended 2026-12-02 (RE-1277): two of the five clauses above no longer hold, and the other three
+hold harder.** FS-13 §1.8 admits a **screened slice** of this population to fidelity scoring and to an
+oracle export, both on the operator's own registered confidential machine and both into the store
+that machine registers — so "never fidelity-scored" and "no oracle export" are superseded, in that
+section and nowhere else. What is unchanged, and is what RE-158's ruling was actually protecting:
+nothing from FUSE becomes a corpus row, an index entry, a sidecar or a committed file of any kind;
+nothing is uploaded, there being no container to upload to; and no file of it carries a `meta.yaml`.
+§1.8 additionally puts three conditions on what may reach Excel at all — macro-free by container
+inspection, `ParseOk` under FS-12 §5's default limits, and §2.2's pinned `AutomationSecurity` — and
+names the residual risk in `docs/ops/oracle-rig.md` §2 rule 10. **This tool is unchanged by that**:
+it authors no corpus row, drives no Excel and writes no oracle, and it is still the right instrument
+for the robustness question the fidelity battery does not ask.
 
 ## 3. Running it
 
@@ -269,8 +282,15 @@ shape it should take is:
 - The aggregate gains a page-count distribution and a per-stage timing split, and §7's warning
   about reproducibility applies to both.
 
-Two things must not change when that lands: FUSE files still never enter a corpus tier or an
-oracle export, and the committed aggregate still names no file except by hash.
+Two things must not change when that lands: FUSE files still never enter a corpus tier, and the
+committed aggregate still names no file except by hash.
+
+**Amended 2026-12-02 (RE-1277).** "or an oracle export" is struck: FS-13 §1.8's local fidelity
+battery exports a screened slice of this population on the operator's registered confidential
+machine, under that section's three conditions, into a store outside every checkout. The corpus-tier
+half of the rule is untouched and is the half that mattered; §2's amendment states the whole of what
+moved. Nothing about **this tool** changes — it exports nothing — and a `--stage convert` built
+later still writes no oracle.
 
 ## 10. Coordinating work items
 
@@ -282,3 +302,9 @@ oracle export, and the committed aggregate still names no file except by hash.
   mutates seeds, this sweeps a fixed population of real files.
 - **RE-140 / RE-155** maintain the Excel-verdict ledger over **committed** workbooks. Dataset
   files never enter it.
+- **RE-1277** built FS-13 §1.8's local fidelity battery over the same populations, in
+  `tests/Rendlio.Harness.Cli`. It is complementary and non-overlapping: this tool asks whether the
+  engine's reader survives arbitrary input, and the battery asks how close the engine's *render* is
+  to desktop Excel's over a sampled slice of it. It re-implements §5.1's sniff rather than
+  referencing this project, for the reason §5.1 gives about its own pre-filter, and it cites this
+  file where it does.

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "corpusId": "BAT-0001",
+  "engine": {
+    "name": "Rendlio Sheets",
+    "version": "0.0.0-fixture"
+  },
+  "oracle": {
+    "excelBuild": "16.0.20326.20132",
+    "channel": "CC"
+  },
+  "fontProfile": "ms-fonts",
+  "rubricVersion": "1.0.0",
+  "pages": {
+    "oracle": 3,
+    "candidate": 3
+  },
+  "ssimPerPage": [
+    0.9981,
+    0.9974,
+    0.9992
+  ],
+  "textDiffs": [],
+  "findings": [],
+  "verdict": {
+    "band": "A",
+    "criticals": 0,
+    "majors": 0,
+    "minors": 0,
+    "acceptable": true
+  },
+  "worstFindings": []
+}

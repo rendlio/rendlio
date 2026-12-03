@@ -90,6 +90,34 @@ internal sealed record OracleRegionalSettings(
 }
 
 /// <summary>
+/// Which strings may stand in a sidecar's <c>corpusId</c>, and how to say so when one may not.
+/// </summary>
+/// <param name="Admits">Whether a candidate is a well-formed id under this grammar.</param>
+/// <param name="Description">The grammar as a refusal names it, e.g. <c>^(PUB|CNF)-\d{4}$</c>.</param>
+/// <remarks>
+/// <para><strong>A parameter and not a widened id grammar.</strong> FS-13 §1.8 mints
+/// <c>BAT-nnnn</c> handles for its own oracle exports, and the sidecar the runner writes beside one
+/// carries the handle in <c>corpusId</c> — there is no other field for it, and §2.2 rule 3's shape is
+/// closed. Teaching <see cref="CorpusValidator.IsWellFormedId"/> about <c>BAT-</c> instead would make
+/// a handle an id everywhere: <c>validate</c> would accept a corpus entry called <c>BAT-0001</c>, the
+/// confidential guard's id scan would change shape, and a battery handle could be written into
+/// <c>spec/corpus-baseline.json</c>. §1.8 says a handle is a position and not an id, and one reader
+/// taking the grammar as an argument is how that survives contact with a shared sidecar format.</para>
+/// <para>The description travels with the predicate so a refusal names the grammar it was held to.
+/// A reader told only "not admitted" sends whoever reads the diagnostic looking for a rule.</para>
+/// </remarks>
+internal sealed record OracleIdGrammar(Func<string, bool> Admits, string Description)
+{
+    /// <summary>FS-13 §1.3 rule 1's grammar — every corpus sidecar in both tiers.</summary>
+    internal static OracleIdGrammar Corpus { get; } =
+        new(CorpusValidator.IsWellFormedId, @"^(PUB|CNF)-\d{4}$");
+
+    /// <summary>FS-13 §1.8's handle grammar — battery exports, and nothing else in the tree.</summary>
+    internal static OracleIdGrammar BatteryHandle { get; } =
+        new(BatteryPopulation.IsHandle, @"^BAT-\d{4}$");
+}
+
+/// <summary>
 /// One <c>&lt;id&gt;.oracle.json</c> sidecar — FS-13 §2.2 rule 3, plus the two hash fields §2.5 and
 /// §2.1 require of the runner and the §2.2 sketch predates.
 /// </summary>
@@ -207,9 +235,34 @@ internal sealed record OracleRecord(
     /// <param name="reason">Why it was rejected, in one clause, or null.</param>
     /// <returns><see langword="true"/> when the text is a sidecar.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
-    internal static bool TryRead(string json, out OracleRecord? record, out string? reason)
+    internal static bool TryRead(string json, out OracleRecord? record, out string? reason) =>
+        TryRead(json, OracleIdGrammar.Corpus, out record, out reason);
+
+    /// <summary>
+    /// Reads a sidecar whose <c>corpusId</c> is held to a stated grammar.
+    /// </summary>
+    /// <param name="json">The file's text.</param>
+    /// <param name="grammar">
+    /// What counts as an id here. The default overload passes <see cref="OracleIdGrammar.Corpus"/>;
+    /// FS-13 §1.8's battery reader passes <see cref="OracleIdGrammar.BatteryHandle"/>, and nothing
+    /// else in the tree passes anything.
+    /// </param>
+    /// <param name="record">The parsed sidecar, or null.</param>
+    /// <param name="reason">Why it was rejected, in one clause, or null.</param>
+    /// <returns><see langword="true"/> when the text is a sidecar.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="json"/> or the grammar is null.</exception>
+    /// <remarks>
+    /// Everything but the one field is unchanged: the same closed key set, the same hash, build,
+    /// channel, timestamp and machine rules, and the same two optional v2 members.
+    /// </remarks>
+    internal static bool TryRead(
+        string json,
+        OracleIdGrammar grammar,
+        out OracleRecord? record,
+        out string? reason)
     {
         ArgumentNullException.ThrowIfNull(json);
+        ArgumentNullException.ThrowIfNull(grammar);
 
         record = null;
         reason = null;
@@ -284,7 +337,7 @@ internal sealed record OracleRecord(
                 }
             }
 
-            return Build(values, sheets, regional, out record, out reason);
+            return Build(values, sheets, regional, grammar, out record, out reason);
         }
     }
 
@@ -489,6 +542,7 @@ internal sealed record OracleRecord(
         Dictionary<string, string> values,
         IReadOnlyList<OracleSheetPages>? sheets,
         OracleRegionalSettings? regional,
+        OracleIdGrammar grammar,
         out OracleRecord? record,
         out string? reason)
     {
@@ -497,11 +551,12 @@ internal sealed record OracleRecord(
 
         // The corpus id's grammar is FS-13 §1.3 rule 1's, and `validate` already owns it — read from
         // there rather than restated here, so a sidecar and an oracle record can never disagree
-        // about what an id is.
-        if (!CorpusValidator.IsWellFormedId(values["corpusId"]))
+        // about what an id is. The caller chooses which grammar: FS-13 §1.8's battery sidecars
+        // carry a handle, which is deliberately not an id.
+        if (!grammar.Admits(values["corpusId"]))
         {
             reason = "has a 'corpusId' of '" + values["corpusId"]
-                + "', which is not ^(PUB|CNF)-\\d{4}$";
+                + "', which is not " + grammar.Description;
             return false;
         }
 

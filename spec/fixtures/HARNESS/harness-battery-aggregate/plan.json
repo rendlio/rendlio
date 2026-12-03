@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "dataset": "fixture",
+  "dir": "/battery/fixture-population",
+  "runId": "ebd4015b27e9",
+  "enumerated": 120,
+  "classes": [
+    {
+      "class": "InScope",
+      "files": 41
+    },
+    {
+      "class": "MacroEnabled",
+      "files": 7
+    },
+    {
+      "class": "Ole2",
+      "files": 33
+    },
+    {
+      "class": "ZipNonSpreadsheet",
+      "files": 18
+    },
+    {
+      "class": "UnknownBinary",
+      "files": 15
+    },
+    {
+      "class": "TooShort",
+      "files": 4
+    },
+    {
+      "class": "Oversize",
+      "files": 1
+    },
+    {
+      "class": "Unreadable",
+      "files": 1
+    }
+  ],
+  "inScope": 41,
+  "macroExcluded": 7,
+  "sample": 5,
+  "seed": "1",
+  "screenedOut": [
+    {
+      "code": "W8003",
+      "files": 1
+    }
+  ]
+}

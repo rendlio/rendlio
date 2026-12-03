@@ -63,9 +63,15 @@ internal sealed record ConfidentialStore(string Root)
     internal const string RunsDirectory = "runs";
 
     /// <summary>
-    /// Reserved for the fidelity battery of the sibling child. Named here so the layout is stated
-    /// once and in one place; nothing in this build reads or writes it.
+    /// FS-13 §1.8's local fidelity battery — one directory per run id, holding that run's ledger,
+    /// plan, oracle exports, per-profile scores and aggregate.
     /// </summary>
+    /// <remarks>
+    /// Under the store and nowhere else, which is the whole of §1.8's licence position: the
+    /// population is third-party workbooks with no redistribution licence, or the operator's own
+    /// business data, and the only artefact of a run that may leave is the aggregate — counts, with
+    /// <c>BatteryLeakGuard</c> between them and the disk.
+    /// </remarks>
     internal const string BatteryDirectory = "battery";
 
     /// <summary>The directory holding the corpus tiers — what <see cref="CorpusScanner"/> is given.</summary>
@@ -79,6 +85,9 @@ internal sealed record ConfidentialStore(string Root)
 
     /// <summary>The run root, keyed by engine version under it.</summary>
     internal string Runs => Path.Combine(Root, RunsDirectory);
+
+    /// <summary>The battery root, keyed by FS-13 §1.8 run id under it.</summary>
+    internal string Battery => Path.Combine(Root, BatteryDirectory);
 
     /// <summary>Whether a path lies inside the store.</summary>
     /// <param name="path">The path, as a command line or a composition gave it.</param>

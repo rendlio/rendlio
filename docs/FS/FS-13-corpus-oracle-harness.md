@@ -15,6 +15,7 @@ This module specifies the test corpus (taxonomy, metadata, intake, target counts
 | Dual candidate font profiles (ms-fonts, ofl-only) captured and published (URS ENG-22) | Yes | M1 |
 | Differential pipeline (rasterise, SSIM, region analysis, text-layer diff, `score.json`) | Yes | M1 |
 | Nightly corpus CI run gating merges; PR-time fixture + smoke gate | Yes | M1 |
+| Local fidelity battery (§1.8): a fourth population of local third-party or private workbook directories — no `meta.yaml`, no id in any artefact, aggregate-only output, never a corpus tier | Yes | M1 |
 | Scoreboard data flow `score.json` → `data/benchmarks/` → site build (URS WEB-05) | Yes | M2 |
 | Competitor benchmark adapters, version pinning, legal pre-clearance (URS COR-30 / GOV-03) | Yes | M2 |
 | Corpus growth ≥300 files; confidential corpus onboarding at volume; chart certification runs | Yes | M4 |
@@ -36,6 +37,13 @@ This module specifies the test corpus (taxonomy, metadata, intake, target counts
 | Confidential corpus | Azure Blob container `corpus-confidential` (never in git) | Permissioned private user/partner files. | No | Separate container, separate access (§1.6) |
 
 Fixtures are the unit-level oracle (golden IR JSON comparison). The corpus is the system-level oracle (Excel visual diff). A file may exist in only one tier; no duplication.
+
+**There is a fourth population, and it is not a tier — §1.8.** The heading above and the
+one-artefact-one-tier rule beside it are unchanged and stay true: the local fidelity battery reads
+directories of third-party or private workbooks that are never corpus files, carry no `meta.yaml` and
+have no id anywhere, so nothing in it is in a tier to be duplicated out of. It is named here because
+a reader who learns this section's taxonomy and stops has no way to find out that the battery exists
+at all.
 
 **Amended 2026-11-28 (RE-1274, on the operator ruling recorded against RE-1156): the Confidential
 row's Location and Storage are the registered store, and the container is future.** `OPEN-5` asked
@@ -151,7 +159,15 @@ layout under the store is:
       CNF-0001.oracle.json
   runs/
     <engineVersion>/<profile>/CNF-0001/    # §1.2's own shape, rooted here instead of at the repo
-  battery/                    # reserved for the fidelity battery; nothing reads or writes it yet
+  battery/                    # §1.8's LOCAL FIDELITY BATTERY, one directory per run id:
+    <runId>/                  #   ledger.tsv   the sampled files, their BAT-nnnn handles and their
+                              #                screen verdicts — the ONLY record of which third-party
+                              #                files a run measured, and it never leaves this store
+                              #   plan.json    the population census and the sample's parameters
+                              #   oracle/      BAT-nnnn.pdf + BAT-nnnn.oracle.json, §2.2's shape
+                              #   <profile>/BAT-nnnn/{candidate.pdf, report.json, score.json}
+                              #   export.json  which handles desktop Excel opened
+                              #   aggregate.json  counts, and the one artefact that may be published
 ```
 
 **The run path is a deviation from the ruling this amendment implements, and it is flagged rather
@@ -321,6 +337,124 @@ disabled behind the `NIGHTLY_ENABLED` variable, the self-hosted `corpus` runner 
 
 **The 41 are now all held by a fixture.** `OPEN-18`'s second shape points them at §1.1's tier, and 0 of the 41 have no fixture to be pointed at: the list is empty — 0 of them from the 14-strong output-side class, which is the class least able to be corpus-covered in the first place and was the first to have no gap left in it. Measured on this tree by `gen-features validate --gate G1`, whose REG002 rows are §1.1's requirement mechanised. The count is a function of the registry on the day and it moves: `F-PDF-17` left this list when RE-676 landed `spec/fixtures/PDF/clip-nesting`, `F-PDF-outputintent` left it when RE-686 landed `spec/fixtures/PDF/a2b-verapdf`, `F-PARSE-cli-stdin-stdout` when RE-677 landed `spec/fixtures/PARSE/cli-stdin-stdout`, `F-PNG-naming` when RE-674 landed `spec/fixtures/PNG/pattern-naming`, `F-PDF-size-budget` when RE-687 landed `spec/fixtures/PDF/size-budget`, `F-PDF-alpha` when RE-685 landed `spec/fixtures/PDF/alpha-extgstate`, `F-PDF-embed-subset` and `F-PDF-tounicode` together when RE-688 landed `spec/fixtures/PDF/min-text`, `F-PDF-metadata` when RE-943 landed `spec/fixtures/PDF/metadata-xml-escape`, `F-PDF-a2b` when RE-690 listed `spec/fixtures/PDF/a2b-verapdf` on it — the fixture RE-686 had already created, which is why that move needed no new directory — `F-LAY-spill` when RE-644 landed `spec/fixtures/LAY/spill`, and a third id, since withdrawn, when RE-810 landed two fixtures on it, which is what took this list to empty — so re-measure before ruling rather than reading the number here. The shortfall is reported but not blocking — `spec/gate.current` reads `none`, so the blocking `gen-features validate` step skips REG002, while `build.yml`'s informational `validate --gate G1` step prints these rows on every CI run. So those 0 M1 ids are held by no oracle at either tier today: every one of the 41 now has a fixture, so `OPEN-18`'s second shape has a destination for all of them and carries no fixture-authoring rider. What that shape still needs is the stated basis its first half wants; the emptiness of this list removes a cost from it, not the question.
 
+### 1.8 Local fidelity battery
+
+**Added 2026-12-02 (RE-1277, on the operator ruling recorded against RE-1156, item 4).** A **fourth
+population** exists beside §1.1's three tiers. It is a local directory of third-party workbooks with
+no redistribution licence — FUSE, the Common Crawl spreadsheet corpus of Barik et al. (2015),
+249,376 GUID-named files under the operator's own `datasets/fuse-dec2014/cc-binaries/` — or of the
+operator's own private business data. It exists so that this engine can be measured against desktop
+Excel over workbooks nobody authored for it, which is the one thing a corpus of a hundred curated
+files cannot do.
+
+**What it is not, and every clause is load-bearing.** It is **never a corpus tier**: no file of it is
+admitted under §1.5, and §1.1's one-artefact-one-tier rule is untouched because nothing here is in a
+tier. It is **never a fixture**: nothing is committed. It is **never uploaded**: there is no
+container and nothing to upload to. It carries **no `meta.yaml`**, so §1.3's five rules are not asked
+of it and cannot be. It has **no id in any artefact**: §1.3 rule 1's grammar is unchanged, and
+`CorpusValidator.IsWellFormedId` refuses a battery handle. Its output is **aggregate-only**: counts,
+histograms over counts, and nothing that names a file. File identity lives in one place — a local
+ledger under the registered store of §1.6 — and in no other.
+
+**RE-158's ruling is honoured in its narrower form, and `tools/zoo-sweep/README.md` §2 says so.**
+That ruling recorded FUSE as "never committed, never uploaded, never fidelity-scored, no oracle
+export, no `meta.yaml`". What this section changes is exactly two of those five clauses and nothing
+else: a screened slice of the population **is** fidelity-scored and **does** get an oracle export,
+both on the operator's own registered machine and both into the store. Nothing from FUSE becomes a
+corpus row, an index entry or a sidecar anywhere in this repository, and nothing leaves the store
+except counts. A reader of the zoo-sweep record is told the same thing there, dated, rather than
+finding a sentence that has quietly gone false.
+
+**1. The population.** Files under `--dir`, walked recursively, enumerated ordinally by relative
+path. A file is **in scope** when its bytes open with the ZIP magic, the container carries an entry
+named literally `xl/workbook.xml`, and it carries **no** `xl/vbaProject.bin` entry. That is
+`tools/zoo-sweep` §5.1's sniff — two container magics and one literal byte search, no ZIP walk —
+re-implemented in the harness rather than referenced, for the reason that tool states about its own
+pre-filter: a filter sharing the guarded reader's code could not fail independently of it. Everything
+else is **counted by class and never opened**: an OLE2 container, a ZIP with no workbook part,
+neither magic, a file too short to hold one, a file past FS-12 §3.1 step 1's size cap, and one the
+host would not read. A macro-enabled package is **excluded**, not labelled: §2.1's amendment admits
+this population on the rig only for files that are macro-free by container inspection.
+
+**2. The sample.** `--sample <n> --seed <s>` selects the `n` in-scope files with the smallest
+SHA-256 of the seed, a newline and the relative path, over UTF-8 bytes, with the relative path
+forward-slashed and compared ordinally; ties break by ordinal path. It is a **pure function** — no
+`Random`, no clock — so any reader holding the directory, the seed and the count can recompute which
+files a run measured, and two plans over one unchanged directory write identical ledgers. There is no
+other record to check a battery run against, which is why reproducibility is a definition here rather
+than a property.
+
+**3. The screen, and where it runs.** FS-12 §5's guarded screen under default limits — the same
+`HostileFileScreen` `harness intake` step 2 runs — is applied to the **sampled** files and not to the
+whole population. A sampled file that is not `ParseOk` is recorded `screened-out` with the engine
+warning code that refused it, counted in the aggregate, and **never handed to the rig**. Screening the
+sample rather than the population is a cost decision and is stated rather than left to be discovered:
+a guarded parse of seventeen thousand arbitrary files is an unwatched hour, `tools/zoo-sweep`'s
+per-file watchdog is not in the harness, and what the battery owes instead is that the denominator is
+reported. So the rig sees only `ParseOk` files, and the aggregate says how many it did not see.
+
+**4. Handles.** `BAT-nnnn`, 1-based, ordinal by relative path within **one** run's sample. **A handle
+is a position, not an id.** §1.3 rule 1's grammar is unchanged and refuses it; a handle appears in no
+`spec/` file, no `data/benchmarks/` file, no baseline, no waiver and no index; and it is meaningless
+outside the ledger that minted it — two runs' `BAT-0001` are two different files.
+`OracleRecord.TryRead` takes the id grammar as an argument so that a battery `.oracle.json` can be
+read without widening what an id is anywhere else.
+
+**5. The run id, and the layout.** The first 12 hexadecimal characters of SHA-256 over the ledger's
+`(relativePath, sha256)` rows — a population digest like `tools/zoo-sweep`'s, and no clock. Twelve
+and not sixteen so that it sits below rule 7's digest floor and can appear in an aggregate.
+Everything of one run lives at `<store>/battery/<runId>/`, whose contents §1.2 lists.
+
+**6. The verbs.** §7's `harness battery (--plan | --score | --aggregate)`, and
+`oracle-runner battery-export --run <id>`. `--plan` writes the ledger and the plan, prints the counts,
+and prints the `oracle-runner battery-export` line — the same split `oracle-export` has, because
+`harness` starts no process and drives no Excel. `battery-export` reads the ledger, builds one export
+item per `ParseOk` handle into `<store>/battery/<runId>/oracle/`, and runs §2.2 rule 1's loop
+unchanged: 300 s per file, kill and retry once on a timeout, `HRN001` on a second failure, and the run
+continues. A failed attempt is Excel refusing the file: it takes **`HRN021`** (warn), the handle is
+counted "not opened", and it is never scored. `--score --run <id> --profile <p>` runs §3 steps 1–6
+over every opened handle **through the differential pipeline directly** — not through the `score`
+verb, whose every step reads a corpus entry this population does not have — under the same three
+gates in the same order: §3.1's rubric-signature gate, §2.3's oracle pin, §2.5's font-profile lock.
+`--aggregate --run <id> [--report <path>]` composes counts only, and `--report` writes the JSON and a
+markdown rendering beside it. The committed home of a published pair is
+`docs/internal/fidelity-battery/<dataset>-<runId>.{json,md}` — **never `data/benchmarks/`**, and a
+battery aggregate never reaches §5's scoreboard denominator.
+
+**7. What the aggregate carries, and what the guard refuses.** Dataset, run id, enumerated, per-class
+counts, in-scope, macro-excluded, the sample size, the seed, screened-out by warning code, opened,
+refused (`HRN021`) and export failures (`HRN001`); then per profile: scored, bands A/B/C/D,
+`acceptablePct` — **null over an empty population and never 100** — a finding-code histogram (files
+per §3.1 code), `C-RENDER-FAIL` split by engine exit code, a warning-code histogram (files per W-code,
+counted once per file), and "top failing construct classes": compat-report feature ids whose status is
+`unsupported`, `approximated` or `skipped`, by file count, top 25. Before any aggregate byte reaches
+disk or stdout, **`HRN022`** (error) refuses it if it carries a `BAT-` handle, a ledger relative path
+or file name, a run of sixteen or more hexadecimal characters, the `--dir` root, the store root, the
+machine name or the account name. Two values are allowed through and both are named: the run id,
+which is a digest of the population, and the seed, which is what the operator typed.
+
+**8. What the score is biased by, stated rather than discovered.** §3 step 1 takes `--culture` from
+the entry's sidecar `locale`; a battery file has no sidecar and its locale is unknown, so every file
+is rendered under **`en-US`** and the whole population is compared against oracles Excel exported
+under the rig's own regional settings. A file whose numbers Excel formatted under another locale
+therefore compares two regional shapes and lands at band D through `C-TEXT-NUM` — the same shape step
+1 already states for built-in ids 15–17 and for the same reason, and it is a known bias of the score
+rather than a fault it found. **OPEN-35** carries the measurement that would size it. Whatever step 1
+does about `--regional-profile`, the battery does identically: it builds the same render options the
+`score` verb builds and passes no second reading of the flags.
+
+**9. RUBRIC §8's honest-flagging test is not evaluated, and the aggregate carries no row for it.**
+§8 measures a compat report against a corpus file's own `features` tags, and a battery file has no
+tags. A run that evaluated it over an empty obligation set would report a hundred per cent honest
+flagging over a population it asked nothing of, which is worse than reporting nothing.
+
+**10. The first real run is not this change.** What lands here is the population rule, the two verbs,
+the handles, the two warning codes, the guard and the `harness-battery-aggregate` fixture, all
+exercised against prepared artefacts and a fake rig. No Excel is driven by it, and no directory of
+third-party files is read by any test.
+
+---
+
 ---
 
 ## 2. Excel oracle rig
@@ -344,6 +478,35 @@ disabled behind the `NIGHTLY_ENABLED` variable, the self-hosted `corpus` runner 
 **What replaces the dedicated profile is exclusion in time.** Everything that drives Excel on the rig takes the exclusive lock `excel-oracle-rig` before it runs, so at most one such run holds the machine at a time. That serves the *purpose* of the isolation bullet above — nothing else drives Excel while a run executes — and it does not meet its letter, because the profile is shared with the operator's own use. The bullet is therefore **not** relaxed: it stands as written, `docs/ops/oracle-rig.md` §3 items 1 and 2 stay unticked against it, and a rig that later gets a dedicated profile ticks them without this section moving. A future amendment may decide the lock is sufficient; this one does not.
 
 **A registered rig is not a qualified rig, and the record says which it is.** Four requirements above are not yet met on the registered machine and are recorded as outstanding rather than waived: the in-app update suppression of the bullet directly above (the machine is on Current Channel with updates live), the stock-font audit of §2.5 (`font-profiles record` refused with `FNT007` — the machine has no `Aptos`), the locale packs `docs/ops/oracle-rig.md` §3 item 5 requires (no ja-JP, so **OPEN-37**'s exports are not runnable on this rig), and OPEN-8's 72-hour soak. What stands in for the first of those meanwhile is that drift is loud rather than silent: §2.2 rule 3's build cross-check runs before any export and refuses a build that is not the pinned one (HRN003), so an Excel update stops exports instead of quietly re-baselining them. Each item names its own state in `docs/ops/oracle-rig.md` §3; none of them is a reason to treat a baseline produced under the pinned build as anything other than what it is.
+
+**Amended 2026-12-02 (RE-1277, on the operator ruling recorded against RE-1156, item 4): the
+isolation bullet's "curated corpus files only" admits EXACTLY §1.8's battery population, under three
+conditions and with the residual risk named.** The bullet above reads "Corpus files are the only user
+data the rig handles, and the rig never opens fuzz/zoo/hostile files — curated corpus files only",
+and §1.8 opens a screened slice of a web-crawled corpus on this machine. That is a real change to
+this section and it is written here rather than absorbed into a runbook.
+
+**The three conditions, all checked before Excel is started.** A file reaches the rig from a battery
+run only if it is **macro-free by container inspection** — no `xl/vbaProject.bin` entry, decided by
+§1.8 rule 1's sniff and recorded in the run's ledger; only if it is **`ParseOk` under FS-12 §5's
+default limits**, decided by the same guarded screen `harness intake` step 2 runs and recorded in the
+same ledger; and only under **§2.2's pinned `AutomationSecurity = ForceDisable`**, which every export
+on this runner already carries. `oracle-runner battery-export` queues a handle whose ledger row says
+anything else for no machine and no operator.
+
+**The residual risk, in plain words.** Desktop Excel's own file parser is exposed to web-crawled
+input on the operator's workstation, and that workstation is also the registered confidential store.
+The three conditions above reduce what reaches the parser; they do not make Excel's parser safe, and
+nothing in this repository can. A malicious file that is macro-free, that this engine's guarded
+reader accepts, and that then exploits Excel would be executing on the machine that holds the
+confidential corpus, the oracle baselines and the operator's own data. That is the trade the ruling
+takes, stated so that a later reader can re-take it rather than rediscover it. `docs/ops/oracle-rig.md`
+§2 rule 10 and `docs/ops/confidential-store.md` §3 carry this paragraph in the same words.
+
+**What is NOT admitted, and stays exactly as written.** Fuzz corpora, mutation outputs, hostile-file
+fixtures under `spec/fixtures/SEC/`, and any file this engine's guarded parse refused. The bullet is
+narrowed by one population and not relaxed: a file the battery screened out is a file the rig never
+sees, which is a stricter rule than "curated only" ever was for anything that did reach it.
 
 ### 2.2 Export runner
 
@@ -1114,6 +1277,7 @@ where it does not — and rule 5's re-run triggers are documented as the operato
 | `harness run (--nightly \| --smoke)` | Full corpus (§4.2) or the `smoke: true` set (§4.1 rule 2), both profiles, gate evaluation |
 | `harness competitors [--name <n>]` | Competitor runs (§6) |
 | `harness export-benchmarks` | Aggregate to `data/benchmarks/` (§5) |
+| `harness battery (--plan \| --score \| --aggregate) [--dir <d>] [--dataset <n>] [--sample <n>] [--seed <s>] [--run <id>] [--profile <p>] [--report <path>]` | Local fidelity battery over a directory of third-party or private workbooks (§1.8) |
 
 Two options are global rather than verb-specific, so they are not rows of the table above; every verb
 accepts both. `--corpus <dir>` overrides the corpus root, which otherwise comes from `paths.corpus`
@@ -1271,6 +1435,22 @@ other verb in this table does is read a clock: §5.1 names the file by date and 
 `generatedAtUtc`, and neither is carried by any input. It is taken at the entry point and nowhere
 else, and §5's amendment of the same date states the rest of the canonical form.
 
+**Amended 2026-12-02 (RE-1277): `battery` is the eleventh verb, and the only one whose population is
+not a corpus.** §1.8 adds a fourth population beside §1.1's three tiers — a local directory of
+third-party or private workbooks with no ids, no sidecars and no committed artefact of any kind — and
+until this amendment there was no verb able to name one. It is a verb rather than a mode of `score`
+because `score` cannot carry it: every step of that verb reads a corpus entry, and this population has
+none by construction. Its own `--score` mode runs §3 steps 1–6 through the differential pipeline
+directly, under §3.1's rubric-signature gate, §2.3's oracle pin and §2.5's font-profile lock in that
+order, so the two verbs share everything below step 1 and nothing above it. Its three modes are one
+verb for `run`'s reason: a plan, a score and an aggregate over one run id are one run, and three verbs
+would be three places to spell that id. `--dir`, `--dataset`, `--sample`, `--seed`, `--run`,
+`--profile` and `--report` are optional on the row and required per mode — `--plan` needs the first
+four, `--score` needs `--run` and `--profile`, `--aggregate` needs `--run` — because the table's
+option list is per verb and these requirements are per mode. The export half is
+`oracle-runner battery-export`, for the reason `oracle-export` names: `harness` starts no process and
+drives no Excel.
+
 ---
 
 ## Feature registry entries
@@ -1286,6 +1466,7 @@ FS-13 is test infrastructure: it contributes **no** `F-*` entries to `spec/featu
 | H-HARN-font-profiles | Dual candidate profiles (ms-fonts, ofl-only), locked font sets | M1 |
 | H-HARN-diff-pipeline | Rasterise/SSIM/region/text-diff pipeline emitting `score.json` | M1 |
 | H-HARN-ci-gates | PR fixture+smoke gate, nightly band-regression gate, waivers | M1 |
+| H-HARN-local-battery | §1.8's fourth population: local sampling, handles, aggregate-only output, leak guard | M1 |
 | H-HARN-scoreboard-export | `data/benchmarks/` aggregation feeding site build | M2 |
 | H-HARN-competitor-adapters | Pinned competitor adapters + legal pre-clearance flow | M2 |
 | H-HARN-corpus-300 | ≥300 files, M1S/M4 tag coverage, chart-family counts | M4 |
@@ -1318,10 +1499,12 @@ Harness diagnostics use the `HRN` namespace, deliberately outside the engine `W1
 | HRN018 | error | "Smoke budget exceeded: {elapsed} against the {budget} budget" | §4.1 rule 2: `run --smoke` reached the ten-minute budget. Measured in the verb rather than as a job timeout, so the failure names the budget instead of arriving as a cancelled job |
 | HRN019 | warn | "Waiver for {id} under {profile} expired on {date}" | §4.2 rule 3: a recorded waiver is past its expiry. Warn because what fails the run is the regression the waiver has stopped covering — an HRN017 beside it; a lapsed waiver covering nothing fails nothing and is dead config to re-read |
 | HRN020 | error | "Candidate render produced no compat report for {id}: exit {exit}" | §7's `pagecount`: the candidate render returned and wrote no FS-09 compat report, so the file has no `sheets[]` to compare and is not counted. A code of its own because the scoring path's word for this is step 1's `C-RENDER-FAIL` finding, which a verb emitting no `score.json` has nowhere to put; error, because the file was selected to be counted and was not |
+| HRN021 | warn | "Battery file {handle} not opened by Excel: {reason}" | §1.8: desktop Excel declined a screened battery file. Warn because it is a count rather than a defect — §1.8's population is arbitrary third-party input, so a file Excel will not open is one row of the denominator the aggregate reports. The runner records an `HRN001` beside it for *why*; this one says the handle is not in the scored population |
+| HRN022 | error | "Battery artefact {path} would carry a file identity: {what}" | §1.8: an aggregate was about to carry a `BAT-` handle, a ledger path or file name, a run of sixteen or more hexadecimal characters, the `--dir` root, the store root, the machine name or the account name. Error, and stronger than `HRN008`: §1.6 admits a confidential id at a destination inside the store, and this admits a file identity in an aggregate at no destination at all, because an aggregate carrying one would be the per-file record §1.8 forbids |
 
 ## Fixtures
 
-Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Nine rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair, `harness-baseline-gate` is a prepared baseline, waiver list and score set for §4.2's comparison, the four `harness-honesty-*` rows are the amendment below's, `harness-worked-example` is the second amendment's, and `harness-sheet-pagecount` is the third's.
+Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Ten rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair, `harness-baseline-gate` is a prepared baseline, waiver list and score set for §4.2's comparison, the four `harness-honesty-*` rows are the amendment below's, `harness-worked-example` is the second amendment's, `harness-sheet-pagecount` is the third's, and `harness-battery-aggregate` is §1.8's — a prepared ledger, plan, export document and per-profile score set, which is the shape `harness-baseline-gate` already has one document further on.
 
 **Amended 2026-11-22 (RE-640): the inputs are prepared *documents*, and four rows read documents that are not PDFs.** The sentence above is written against §3's diff pipeline, whose two inputs are two PDFs. RUBRIC §8's honest-flagging test — which `score` runs beside step 6, per §3.1's amendment of the same date — reads a corpus file's `meta.yaml` and the compat report its run produced, and neither is a PDF; so the four `harness-honesty-*` rows hold a prepared `meta.yaml`, a prepared `report.json` and an `expected.honesty.json` fragment, with no pair and no `score.json` fragment. `harness-meta-invalid` and `harness-rebaseline-drift` were already rows of that kind, holding a corpus tree and two oracle trees. What is unchanged is the rule the parenthesis exists for and which every row obeys: **the inputs are prepared artefacts and never workbooks** — a workbook here would have to be rendered to become an input, which is the engine, not the harness.
 
@@ -1356,6 +1539,7 @@ no `score.json` fragment — the fragment is named after what the row expects, w
 | harness-baseline-gate | §4.2's gate arithmetic over a prepared baseline, waiver list and score set | Six measured rows: a multi-letter worsening and a new CRITICAL at band D are regressions, one of them waived and one released by an expired waiver (HRN019); a rubric bump reads as no baseline; the improvement is written through and the regressions are not |
 | harness-worked-example | RUBRIC §10's worked example end to end | Three prepared `score.json` documents for one sidecar — §10's verdict row → band B and acceptable at the ≤ 2 MAJOR limit, counterfactual 1's numeric token → band D, counterfactual 2's third MAJOR → band C — each aggregated by §5's export; and §10's own G1 cardinals (120 files, denominator 97, 89 acceptable, 91.8 %, the other 23 all passing §8) |
 | harness-sheet-pagecount | Step 3's per-sheet compare | A prepared v2 sidecar and compat report whose totals AGREE at 6 pages and whose sheets do not (2/3 and 4/3) → exactly two `C-SHEET-PAGE-COUNT`, each naming its sheet and both counts; the hidden third sheet (oracle 9, candidate 0) is excluded rather than a third finding |
+| harness-battery-aggregate | §1.8's aggregate over a prepared battery run | A prepared ledger, plan and export document plus three prepared `score.json` + `report.json` pairs under one profile — bands A, B and D, the last of them a `C-RENDER-FAIL` stating exit 4 — aggregate to `expected.battery.json` exactly, twice, and the aggregate carries no handle, no path and no digest |
 
 ## Traceability
 
@@ -1405,3 +1589,4 @@ no `score.json` fragment — the fragment is named after what the row expects, w
 | OPEN-32 | **Which engine version's runs §5 aggregates, when the run tree holds more than one.** §1.2 keys `runs/` on `<engineVersion>/<profile>/<id>/`, so two runs of two builds coexist in one tree by design — a developer re-scoring after a change has exactly that tree — while §5.2 gives the aggregate one `engine{version}` and §5.1 says only "all `score.json` files". Nothing in §5 chooses, and every candidate choice is wrong in a way somebody would not notice: taking the newest publishes a partial run whenever the newer build scored fewer files than the older, taking the union attributes one build's bands to another under a single version string, and taking the one with the most files makes the published figure depend on which run happened to finish. **Documented fallback, implemented (RE-655):** a tree holding two versions of the engine under test is refused with §4.2's exit 2, naming both, and the operator aggregates a tree holding one run — the fail-closed direction, since the failure the other three share is a published benchmark figure that cannot be reproduced from any single run, which is the one property RUBRIC §1.3 asks of a cited result. A tree holding **no** score for the engine under test is refused the same way: §5.2's `engine.version` would have nothing to name. Competitor rows are exempt from the count by construction — §6 rule 3 makes a competitor's version its *pin*, so every row of one benchmark carries one value and a drift from the build that answered is `HRN009`. | Decide with the nightly front, when `run --nightly` lands: that job produces exactly one tree per run, so the shape of the answer is probably a workflow rule ("aggregate the tree this run wrote") rather than a selection rule inside the verb — in which case this row closes by stating that in §5.1 and the refusal becomes the guard for a tree assembled by hand. If instead the verb is expected to choose, the choice needs a `--version` on §7's row for `export-benchmarks`, which is an edit to that table, and §5.2 needs a sentence about what a partial run publishes. Evidence: `ExportBenchmarksRun.Pins` and `ExportBenchmarksVerbTests.A_run_tree_holding_two_engine_versions_is_refused`. |
 | OPEN-33 | **What Excel's `PageSetup.Pages.Count` answers for a worksheet it did not export.** §2.2 rule 3's `sheetPages` reads that property for every worksheet in `Worksheets` order, hidden ones included, and §3 step 3 excludes the hidden rows from the comparison. The exclusion is decided by the `visible` flag the same reading carries, so no comparison depends on the number — but the number is written into every sidecar, and the first reader of one will ask what it is. Nothing here measures it: no rig is commissioned (`docs/ops/oracle-rig.md`, "Status: not commissioned") and no export exists, so any sentence stating what Excel answers there would be an inference about Excel, which CONTRIBUTING.md's first hard rule sends to this table instead. **Documented fallback, implemented (RE-1145):** the hidden row is carried on the sidecar verbatim and never compared, and `spec/fixtures/HARNESS/harness-sheet-pagecount/` gives its hidden sheet a count far from the candidate's `0`, so a rule that compared the row anyway could not pass by coincidence. | One line of the first rig session, alongside §7.2 step 4's read of the sidecar: export a workbook holding one visible sheet and one hidden sheet whose print area would paginate to a different number, and record what `Worksheets(i).PageSetup.Pages.Count` answered for the hidden one — and whether it answers at all — in the unpublished oracle-probe records. The exclusion stands either way and closes with a sentence in §3 step 3 naming the measured behaviour. What the answer decides is the failure shape: if the property **throws** on a hidden sheet, today's `sheetPages` read degrades the *whole* sidecar to a v1 (rule 3's amendment), which is a large price to pay for one hidden sheet and would want a per-sheet fallback in rule 3 rather than an all-or-nothing one. |
 | OPEN-34 | **Where a confidential band baseline lives, and whether `run --nightly` and `rebaseline` may read the registered store to find one.** §4.2's gate compares each measured `(file, profile)` against a row of `spec/corpus-baseline.json`, which is committed and reviewable — so a row naming a `CNF-` file is the per-file record §1.6 forbids, `BandBaseline` refuses one, and a refused row fails the whole read. Since RE-1274 a confidential file **can** be scored, on the registered machine and into the store, so for the first time there is a band with nowhere to be recorded; before that the question could not arise, because the oracle backlog refused the entry before any candidate was rendered. **Documented fallback, implemented:** `run --nightly`, `rebaseline` and `competitors` read the public tier only, on every machine including the registered one, so a confidential entry is refused exactly as it was before a store existed and `spec/merge-freeze.json`'s confidential count stays 0 by construction. The shapes to weigh when it is decided: a baseline file inside the store keyed the way the committed one is (which makes the gate's inputs depend on the machine, and needs §4.2 to say what a run that could read only one of them reports), or leaving the confidential tier permanently outside the gate and saying so in §4.2 rather than leaving it to follow from a reader's refusal. | Decide when the first confidential regression question is asked — which is the first time two scored runs over one store entry exist, and not before: until then every candidate answer is a guess about a comparison nobody has needed. Evidence to bring: how many store entries have been scored twice, and whether any band moved. |
+| OPEN-35 | **How large the locale bias of a §1.8 battery score is, and whether a battery file's own locale can be read off the workbook at all.** §3 step 1 takes `--culture` from the entry's sidecar `locale`; §1.8's population has no sidecar, so every file is rendered under `en-US` against an oracle desktop Excel exported under the rig's own regional settings. A file Excel formatted under another locale therefore compares two regional shapes, the difference carries digits, and §3 step 5c scores it `C-TEXT-NUM` — a CRITICAL, taking the file to band D under RUBRIC C2. That is the same shape §3 step 1 already states for built-in ids 15–17, and it is stated there as a known bias rather than a fault. What is unknown here is its SIZE: with no ids and no tags there is no way to say how much of a battery's band-D count is the engine and how much is the culture. **Documented fallback, implemented (RE-1277):** `en-US` for the whole population, named in §1.8 rule 8 and in the verb's own summary, and a band D reached solely through it is to be read against that sentence. | Score one battery run twice under one seed — once under `en-US` and once under a culture read off each workbook's own `xl/workbook.xml`/`docProps` where it states one — and report the band movement and the `C-TEXT-NUM` delta as counts. If the movement is small the bias is small and the row closes with `en-US` recorded as sufficient; if it is large, §1.8 needs a per-file culture and the question of where one comes from. **Owner: the operator** — it needs the rig and a battery population, neither of which is in this repository. |

@@ -128,6 +128,18 @@ internal static class HarnessPairs
     /// </remarks>
     internal const string SheetPageCount = "harness-sheet-pagecount";
 
+    /// <summary>FS-13 §Fixtures row 20 — §1.8's aggregate over a prepared battery run.</summary>
+    /// <remarks>
+    /// The tenth row that is not a pair, and the first whose prepared inputs are a whole run rather
+    /// than a document or two: FS-13 §1.8's aggregate measures nothing, so what stands in for a
+    /// population here is the ledger, the plan, the export document and the per-profile scores an
+    /// earlier step already wrote. Asserted in
+    /// <c>tests/Rendlio.Harness.Cli.Tests/BatteryAggregateFixtureTests.cs</c>, which is the assembly
+    /// that can drive the verb; named here for <see cref="MetaInvalid"/>'s reason, so the table's
+    /// rows are pinned from one list.
+    /// </remarks>
+    internal const string BatteryAggregate = "harness-battery-aggregate";
+
     /// <summary>The fixture area these all live under.</summary>
     internal const string Area = "HARNESS";
 
@@ -279,11 +291,44 @@ internal static class HarnessPairs
     ];
 
     /// <summary>
-    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the nine rows
+    /// Every row of FS-13 §Fixtures, in the FS's order — the ten pairs above, then the ten rows
     /// that are not pairs.
     /// </summary>
     internal static IReadOnlyList<string> AllRows { get; } =
-        [.. All, MetaInvalid, RebaselineDrift, .. Honesty, BaselineGate, WorkedExample, SheetPageCount];
+    [
+        .. All,
+        MetaInvalid,
+        RebaselineDrift,
+        .. Honesty,
+        BaselineGate,
+        WorkedExample,
+        SheetPageCount,
+        BatteryAggregate,
+    ];
+
+    /// <summary>The ledger FS-13 §Fixtures row 20 prepares — §1.8's own file name.</summary>
+    internal const string BatteryLedgerFileName = "ledger.tsv";
+
+    /// <summary>The plan document beside it.</summary>
+    internal const string BatteryPlanFileName = "plan.json";
+
+    /// <summary>The export document beside it.</summary>
+    internal const string BatteryExportFileName = "export.json";
+
+    /// <summary>
+    /// The expected fragment beside FS-13 §Fixtures row 20's prepared run. Not
+    /// <see cref="FragmentFileName"/>: what that row expects is an <em>aggregate</em>, and a
+    /// fragment named after the wrong document would be read by the wrong suite — the rule
+    /// <see cref="RebaselineFragmentFileName"/> already states.
+    /// </summary>
+    internal const string BatteryFragmentFileName = "expected.battery.json";
+
+    /// <summary>The profile directory row 20's prepared scores live under.</summary>
+    internal const string BatteryProfile = "ms-fonts";
+
+    /// <summary>The three handles row 20 prepares a score and a report for, in handle order.</summary>
+    internal static IReadOnlyList<string> BatteryScoredHandles { get; } =
+        ["BAT-0001", "BAT-0002", "BAT-0003"];
 
     /// <summary>The mean of the stripe field: 50 % coverage of black on white.</summary>
     internal static MinimalPdfColour StripeFieldMean { get; } = new(128, 128, 128);

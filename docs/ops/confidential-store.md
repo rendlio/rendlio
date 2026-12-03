@@ -143,6 +143,29 @@ is concerned) that the registration above does not satisfy.
       now be *scored* on this machine; it still cannot be *gated*, because `run --nightly` and
       `rebaseline` read no store. **FS-13 `OPEN-34`** carries where such a baseline would live.
 
+### 3a. What the fidelity battery adds to this list, and what it does not
+
+**Added 2026-12-02 (RE-1277, on the operator ruling recorded against RE-1156, item 4).** FS-13 §1.8
+puts a fourth population under this store — `<store>/battery/<runId>/` — and it is neither met nor
+unmet here, because it is not a requirement of §1.6: it is a new use of the store, admitted by the
+same ruling that registered it. What it does to this record is add one risk, and the risk is stated
+rather than listed as an outstanding item, because nothing in this repository can close it.
+
+**Desktop Excel's own file parser is exposed to web-crawled input on this workstation, and this
+workstation is also the confidential store.** §1.8 screens what reaches the rig — macro-free by
+container inspection, `ParseOk` under FS-12 §5's default limits, and §2.2's pinned
+`AutomationSecurity = ForceDisable` — and those three conditions reduce what the parser sees. They
+do not make it safe. A malicious file that is macro-free, that this engine's guarded reader accepts,
+and that then exploits Excel would be executing on the machine that holds the confidential corpus,
+the oracle baselines and the operator's own data. That is the trade the ruling takes. FS-13 §2.1 and
+`docs/ops/oracle-rig.md` §2 rule 10 carry this paragraph in the same words.
+
+**What the battery does NOT change about the rows above.** It uploads nothing, so item 2 is
+untouched; it adds no identity to any committed file, so item 6 is untouched; and its own artefacts
+are inside the store by construction, so the KILL clause of §2 reaches them with no new location to
+remember. Its aggregate is the one thing that leaves, and `HRN022` refuses one that names a file, a
+path, a digest, this machine or this account.
+
 ## 4. Re-taking this record
 
 A row here is re-taken the way §1 of the rig record is re-taken: read off the machine in front of

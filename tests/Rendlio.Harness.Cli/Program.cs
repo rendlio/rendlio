@@ -52,18 +52,20 @@ internal static class Program
             // none of FS-13 §4.2's three, from a console setting that changed no verdict.
         }
 
-        // THE ONE MACHINE FACT THIS TOOL READS, and it is read here rather than anywhere a verdict
-        // is computed. FS-13 §1.6 now turns on which machine a run is on (ConfidentialRunnerMode
-        // says why a name is a machine fact and not a clock), so the value enters at the process
-        // entry point and is passed down from there. A suite that names no machine gets a public
-        // run on every box, which is what keeps the public-mode assertions the same assertions on
-        // the registered workstation and on Linux CI.
+        // THE TWO MACHINE FACTS THIS TOOL READS, and they are read here rather than anywhere a
+        // verdict is computed. FS-13 §1.6 turns on which machine a run is on (ConfidentialRunnerMode
+        // says why a name is a machine fact and not a clock), and §1.8's leak guard refuses an
+        // aggregate that names either the machine or the account it ran under — so both values enter
+        // at the process entry point and are passed down from there. A suite that names neither gets
+        // a public run on every box, which is what keeps the public-mode assertions the same
+        // assertions on the registered workstation and on Linux CI.
         return Run(
             args,
             Console.Out,
             Console.Error,
             Directory.GetCurrentDirectory(),
-            Environment.MachineName);
+            Environment.MachineName,
+            Environment.UserName);
     }
 
     /// <summary>
@@ -81,14 +83,21 @@ internal static class Program
     /// passes the name of the mode it means to drive, so both modes are drivable on either
     /// operating system.
     /// </param>
+    /// <param name="userName">
+    /// This account's name, or null when the caller names none. Read for one reason only: FS-13
+    /// §1.8's leak guard refuses a battery aggregate that carries it, and an aggregate is a
+    /// committed artefact over a third-party population. Nothing else in this tool looks at it, and
+    /// no verdict turns on it.
+    /// </param>
     /// <returns>The process exit code: 0, 1 or 2.</returns>
-    /// <exception cref="ArgumentNullException">Any argument other than the machine name is null.</exception>
+    /// <exception cref="ArgumentNullException">Any argument other than the two names is null.</exception>
     internal static int Run(
         string[] args,
         TextWriter stdout,
         TextWriter stderr,
         string currentDirectory,
-        string? machineName = null)
+        string? machineName = null,
+        string? userName = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
@@ -97,7 +106,7 @@ internal static class Program
 
         try
         {
-            return Dispatch(args, stdout, stderr, currentDirectory, machineName);
+            return Dispatch(args, stdout, stderr, currentDirectory, machineName, userName);
         }
         catch (ConfidentialIsolationException ex)
         {
@@ -125,7 +134,8 @@ internal static class Program
         TextWriter stdout,
         TextWriter stderr,
         string currentDirectory,
-        string? machineName)
+        string? machineName,
+        string? userName)
     {
         // Anywhere on the line, not only as the whole of it. `harness validate --help` is the first
         // thing typed after one of the three routing verbs exits 2 pointing at the grammar, and
@@ -225,6 +235,14 @@ internal static class Program
             Verbs.CompetitorsVerb => Competitors(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.ExportBenchmarksVerb =>
                 ExportBenchmarks(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
+            Verbs.BatteryVerb => Battery(
+                invocation,
+                repoRoot,
+                config.Config,
+                policy,
+                new BatteryRun.Host(machineName, userName),
+                stdout,
+                stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
             // rather than defaulted to one of the three, because a verb that quietly ran a different
@@ -595,6 +613,74 @@ internal static class Program
             .GetAwaiter()
             .GetResult()
             .ExitCode;
+    }
+
+    /// <summary>
+    /// FS-13 §7's <c>battery (--plan | --score | --aggregate)</c>: §1.8's local fidelity battery.
+    /// </summary>
+    /// <remarks>
+    /// <para>Joined for <see cref="Score"/>'s reason and by the same route — the work is
+    /// <see cref="BatteryRun"/>'s, and it is asynchronous because a candidate render is a process
+    /// its scoring mode waits for.</para>
+    /// <para><strong>It takes no corpus root, and that is not an omission.</strong> §1.8's
+    /// population is a fourth one beside §1.1's three tiers: it is never a corpus file, so
+    /// <c>--corpus</c> and the tier scan have nothing to say about it. What it takes instead is
+    /// <c>--dir</c>, once, at plan time — recorded in the run's own plan so that every later mode
+    /// reads one location.</para>
+    /// <para><strong>The mode is read here rather than decided here.</strong> The parser has already
+    /// refused a line giving none of the three or more than one
+    /// (<see cref="Verb.ExactlyOneOf"/>), so this is a lookup; what each mode then requires of the
+    /// rest of the line is per-mode and is checked in the verb.</para>
+    /// </remarks>
+    private static int Battery(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        IsolationPolicy policy,
+        BatteryRun.Host host,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        BatteryMode mode = invocation.Given(Verbs.PlanOption)
+            ? BatteryMode.Plan
+            : invocation.Given(Verbs.ScoreOption) ? BatteryMode.Score : BatteryMode.Aggregate;
+
+        // Parsed here rather than by the grammar table, which carries arities and not types. A
+        // --sample that is not a number is a usage error and never a plan over a count somebody
+        // guessed: a default would silently measure a different population from the one asked for.
+        int? sample = null;
+        if (invocation.Value(Verbs.SampleOption) is { } stated)
+        {
+            if (!int.TryParse(stated, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed))
+            {
+                stderr.WriteLine(
+                    "usage: " + Verbs.SampleOption + " '" + stated + "' is not a whole number of"
+                        + " files.");
+                return ExitInfrastructure;
+            }
+
+            sample = parsed;
+        }
+
+        return BatteryRun
+            .ExecuteAsync(
+                repoRoot,
+                config,
+                policy,
+                new BatteryRun.Options(
+                    mode,
+                    invocation.Value(Verbs.DirOption),
+                    invocation.Value(Verbs.DatasetOption),
+                    sample,
+                    invocation.Value(Verbs.SeedOption),
+                    invocation.Value(Verbs.RunOption),
+                    invocation.Value(Verbs.ProfileOption),
+                    invocation.Value(Verbs.ReportOption)),
+                host,
+                stdout,
+                stderr)
+            .GetAwaiter()
+            .GetResult();
     }
 
     /// <summary>FS-13 §7's default for <c>pagecount --profile</c>.</summary>

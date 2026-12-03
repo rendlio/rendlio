@@ -397,15 +397,32 @@ public sealed class Fs13OracleRigContractTests
 
         string[] history = [.. lines.Where(static line => line.StartsWith("**Amended ", StringComparison.Ordinal))];
 
-        // Self-check: the dated note and the bullet list are the two halves this test partitions
+        // Self-check: the dated notes and the bullet list are the two halves this test partitions
         // §2.1 into. An edit that reshapes the section has to re-read this test rather than pass
         // it by emptying one half — an absent note would make the Azure loop vacuous.
-        history.ShouldHaveSingleItem();
+        //
+        // The count of notes is deliberately NOT pinned. §2.1 amends under FS-13's dated-note
+        // convention and does so more than once: RE-493 superseded the provisioning, and RE-1277
+        // (2026-12-02) admitted FS-13 §1.8's battery population to the isolation bullet. What this
+        // test owns is the boundary between live requirement and dated history, which is a property
+        // of the partition rather than of how many times the section has been amended. What has to
+        // stay single is the note the loop below resolves every Azure mention to.
+        history.ShouldNotBeEmpty();
+
+        string[] provisioning =
+        [
+            .. history.Where(static line => line.Contains("Azure", StringComparison.Ordinal)),
+        ];
+
+        string superseded = provisioning.ShouldHaveSingleItem(
+            $"{Fs13} §2.1 should carry exactly one dated note naming the Azure provisioning it "
+                + "superseded. With none, the loop below asserts over nothing; with two, which of "
+                + "them a live mention of Azure is allowed to be is ambiguous.");
 
         foreach (string line in lines.Where(static line => line.Contains("Azure", StringComparison.Ordinal)))
         {
             line.ShouldBe(
-                history[0],
+                superseded,
                 $"{Fs13} §2.1 names Azure outside its dated amendment note. The rig runs on a "
                     + "local Windows machine (operator decision, 2026-10-07); Azure provisioning "
                     + "is history, and history belongs in the attributed note.");

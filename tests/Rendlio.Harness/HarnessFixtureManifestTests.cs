@@ -102,9 +102,9 @@ public sealed class HarnessFixtureManifestTests
     /// <summary>
     /// How many rows FS-13 §Fixtures declares — ten pairs, one corpus tree, one pair of oracle
     /// trees, four honesty rows, one gate-arithmetic row, one worked example, one per-sheet
-    /// page-count row.
+    /// page-count row, one prepared battery run.
     /// </summary>
-    private const int FsRowCount = 19;
+    private const int FsRowCount = 20;
 
     [Fact]
     public void The_fs_table_is_the_rows_this_tree_has()
@@ -271,6 +271,103 @@ public sealed class HarnessFixtureManifestTests
             HarnessPairs.BaselineGate + " states its expectations in expected.gate.json; an "
                 + HarnessPairs.FragmentFileName + " beside it would be a second expectation nothing "
                 + "reads.");
+    }
+
+    [Fact]
+    public void The_battery_row_holds_a_prepared_run_and_no_pair()
+    {
+        // Row 20, and the fourth shape of non-pair row in this tree: FS-13 §1.8's aggregate measures
+        // nothing at all — its inputs are a ledger, a plan, an export document and the scores an
+        // earlier step already wrote — so there is nothing here to render and nothing to score.
+        // Stated here for rows 11, 12 and 17's reason, so nobody "completes" it with a pair.
+        string directory = HarnessFixturePaths.Fixture(HarnessPairs.BatteryAggregate);
+
+        foreach (string fileName in (string[])
+            [
+                "README.md",
+                HarnessPairs.BatteryLedgerFileName,
+                HarnessPairs.BatteryPlanFileName,
+                HarnessPairs.BatteryExportFileName,
+                HarnessPairs.BatteryFragmentFileName,
+            ])
+        {
+            File.Exists(Path.Combine(directory, fileName)).ShouldBeTrue(
+                HarnessPairs.BatteryAggregate + "/" + fileName);
+        }
+
+        foreach (string handle in HarnessPairs.BatteryScoredHandles)
+        {
+            foreach (string fileName in (string[])["score.json", "report.json"])
+            {
+                File.Exists(Path.Combine(directory, HarnessPairs.BatteryProfile, handle, fileName))
+                    .ShouldBeTrue(
+                        HarnessPairs.BatteryAggregate + "/" + HarnessPairs.BatteryProfile + "/"
+                            + handle + "/" + fileName);
+            }
+        }
+
+        Directory.EnumerateFiles(directory, "*.pdf", SearchOption.AllDirectories).ShouldBeEmpty(
+            HarnessPairs.BatteryAggregate + " aggregates documents; it renders and rasterises"
+                + " nothing.");
+        Directory.EnumerateFiles(directory, "*.xlsx", SearchOption.AllDirectories).ShouldBeEmpty(
+            HarnessPairs.BatteryAggregate + " must hold no workbook: FS-13 §1.8's population is"
+                + " third-party files with no redistribution licence, and a committed one would be"
+                + " the licensing incident the section exists to avoid.");
+        File.Exists(Path.Combine(directory, HarnessPairs.FragmentFileName)).ShouldBeFalse(
+            HarnessPairs.BatteryAggregate + " states its expectations in "
+                + HarnessPairs.BatteryFragmentFileName + "; an " + HarnessPairs.FragmentFileName
+                + " beside it would be a second expectation nothing reads.");
+    }
+
+    [Fact]
+    public void The_battery_run_id_is_the_population_digest_of_its_own_ledger()
+    {
+        // FS-13 §1.8 rule 5 in the fixture's own bytes, re-derived rather than read: the plan and the
+        // aggregate both state a run id, and a fixture whose stated id did not follow from its ledger
+        // would let an aggregate suite pass over a run that could not exist. Computed here in this
+        // assembly, which holds no battery code — so the fixture is checked against the FS's
+        // definition and not against the implementation that consumes it.
+        string directory = HarnessFixturePaths.Fixture(HarnessPairs.BatteryAggregate);
+        string[] lines = File
+            .ReadAllText(Path.Combine(directory, HarnessPairs.BatteryLedgerFileName))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
+
+        lines.Length.ShouldBeGreaterThan(1, "the ledger carries no rows");
+
+        var canonical = new System.Text.StringBuilder();
+        foreach (string line in lines.Skip(1).Where(line => line.Length > 0))
+        {
+            string[] cells = line.Split('\t');
+            cells.Length.ShouldBe(6, line);
+
+            // Rule 5's digest is over (relativePath, sha256) and over nothing else — not the handle,
+            // which is a position in this run's sample, and not the screen verdict, which is a
+            // property of the screen.
+            canonical.Append(cells[1]).Append('\t').Append(cells[2]).Append('\n');
+
+            // And each row's own digest is the SHA-256 of its relative path, which is what the
+            // README says and the one value here a reader can check without the FS.
+            Convert.ToHexStringLower(
+                    System.Security.Cryptography.SHA256.HashData(
+                        System.Text.Encoding.UTF8.GetBytes(cells[1])))
+                .ShouldBe(cells[2], cells[0] + "'s digest is not the SHA-256 of its own path");
+        }
+
+        string runId = Convert.ToHexStringLower(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(canonical.ToString())))[..12];
+
+        foreach (string fileName in (string[])
+            [HarnessPairs.BatteryPlanFileName, HarnessPairs.BatteryFragmentFileName])
+        {
+            using var json = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(directory, fileName)));
+
+            json.RootElement.GetProperty("runId").GetString().ShouldBe(
+                runId,
+                fileName + " states a run id that is not FS-13 §1.8 rule 5's digest of its ledger");
+        }
     }
 
     [Fact]

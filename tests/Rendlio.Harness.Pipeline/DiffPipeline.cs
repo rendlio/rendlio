@@ -319,7 +319,7 @@ internal static class DiffPipeline
                     new PipelineFinding(
                         FindingCodes.RenderFail,
                         null,
-                        "the candidate engine exited "
+                        FindingCodes.RenderFailExitPrefix
                             + candidate.ExitCode.ToString(CultureInfo.InvariantCulture)
                             + " and wrote no document (FS-10 §4: exit <= 2 is the contract that one "
                             + "exists)"),

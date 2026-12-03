@@ -8,12 +8,13 @@ this file is the build contract and the record of the choices it delegates.
 dotnet run --project tests/Rendlio.Harness.OracleRunner -- plan       # any OS, no Excel
 dotnet run --project tests/Rendlio.Harness.OracleRunner -- export     # the rig only
 dotnet run --project tests/Rendlio.Harness.OracleRunner -- rig-state  # the rig, no Excel
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- battery-export --run <id>
 dotnet run --project tests/Rendlio.Harness.OracleRunner -- --help
 ```
 
 Assembly name is `oracle-runner`.
 
-## 1. Three verbs with very different reach
+## 1. Four verbs with very different reach
 
 The split `tools/fixture-verdicts` established between its `check` and `probe` verbs, and the one
 [ADR-013](../../docs/adr/013-excel-com-interop.md) requires of any project carrying the COM path — only
@@ -24,18 +25,35 @@ The split `tools/fixture-verdicts` established between its `check` and `probe` v
 | `plan` | nothing | Which corpus files lack an oracle under the pinned build, and where each would be written. Never starts Excel. |
 | `export` | Windows, a licensed Excel, an interactive desktop session (§2.1) | Exports them, writes `<id>.pdf` and `<id>.oracle.json` into `oracle/<build>-<channelCode>/`. |
 | `rig-state` | Windows | Prints this machine's name, font directory and the two hashes every `oracle.json` carries — the values `docs/ops/oracle-rig.md` §1 registers. No Excel, no repo, no pinned build. |
+| `battery-export` | Windows, a licensed Excel, an interactive desktop session, **and the registered confidential machine** | Exports the `ParseOk` handles of one FS-13 §1.8 battery run into `<store>/battery/<runId>/oracle/`, and writes `export.json` beside them. Prints the queue anywhere. |
 
 `plan` and `export` take `--build <b>` (the `<build>-<channelCode>` of §2.3, defaulting to the
 config pin), `--corpus <dir>` and `--repo-root <dir>`. `rig-state` takes none and says so if given
 one: it reads this machine, not a corpus, and accepting an option it then ignored would answer an
-operator who thinks they scoped the reading. `--help` anywhere on the line prints the grammar and exits
+operator who thinks they scoped the reading. `battery-export` takes `--run <id>` and `--repo-root`,
+and refuses `--build` and `--corpus` for the same reason: FS-13 §1.8's population is neither a corpus
+nor a tier, and its run id is not a build. `--help` anywhere on the line prints the grammar and exits
 0.
+
+**`battery-export` is the second verb that drives Excel, and it is fenced twice.** It is the export
+half of FS-13 §1.8, which opens a screened slice of a web-crawled population on the rig — a change
+to §2.1's isolation bullet, amended there and dated. Two of §2.1's three conditions are enforced
+here, before Excel is started: a handle is queued only if its ledger row says the file is macro-free
+by container inspection and `ParseOk` under FS-12 §5's default limits. The third is §2.2's pinned
+`AutomationSecurity = ForceDisable`, which every export on this runner already carries. The loop is
+`ExportRun.Execute` unchanged (§4), so §2.2 rule 1's budget, retry and HRN001 are the same rules
+over a different queue; what the verb adds is `export.json` and an **HRN021** per handle Excel
+declined. Off the rig it prints the queue it would export and exits `2` — `plan`'s dry print exists
+because planning is a pure function of committed inputs, and exporting is not, so a dry run that
+exited `0` would be indistinguishable from one that exported.
 
 Exit codes are the harness's (FS-13 §4.2) and **not** the engine's of FS-10 §4: `0` pass, `1` gate
 failure, `2` infrastructure error. An HRN001, a refused confidential entry (HRN008, §6) and an entry
 with no one workbook (HRN005, §6b) are each a `1`. A missing corpus, an unloadable config, an
 unpinned build and an Excel that will not start are all `2` — nothing was exported and nothing was
-judged.
+judged. For `battery-export`: a handle Excel declined is a `1` (HRN021 beside its HRN001), and a
+machine that is not the registered confidential store, a run id with no ledger under it and a
+non-Windows host are each a `2`.
 
 ## 2. Where the line between this project and the harness runs
 

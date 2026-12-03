@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.1",
+  "engine": {
+    "name": "Rendlio Sheets",
+    "version": "0.0.0-fixture",
+    "releaseDate": "2026-10-02"
+  },
+  "input": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sizeBytes": 0,
+    "fileName": "workbook.xlsx"
+  },
+  "options": {},
+  "mode": "convert",
+  "result": {
+    "status": "unsupported-content",
+    "exitCode": 2
+  },
+  "pages": {
+    "count": 2
+  },
+  "sheets": [],
+  "features": [
+    {
+      "id": "F-STY-fills-gradient",
+      "status": "unsupported",
+      "count": 1,
+      "locations": [],
+      "locationsTruncated": false,
+      "detail": "Prepared for FS-13 §1.8's aggregate; no workbook stands behind it."
+    }
+  ],
+  "fonts": {
+    "substitutions": [],
+    "missing": []
+  },
+  "formulas": {
+    "cellsTotal": 0,
+    "cachedMissing": 0,
+    "recalcMode": "off",
+    "closureSize": null
+  },
+  "warnings": [
+    {
+      "code": "W1029",
+      "severity": "warn",
+      "message": "An mc:AlternateContent wrapper resolved to nothing."
+    },
+    {
+      "code": "W1029",
+      "severity": "warn",
+      "message": "An mc:AlternateContent wrapper resolved to nothing."
+    }
+  ],
+  "timings": {
+    "parseMs": 0,
+    "layoutMs": 0,
+    "renderMs": 0,
+    "totalMs": 0
+  }
+}
