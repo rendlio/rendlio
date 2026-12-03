@@ -289,6 +289,12 @@ public sealed class FormattingEvaluation : IDisposable
     /// <paramref name="dateSystem"/> is not the model's — two date systems for one workbook shift
     /// every serial the engine compares against by 1,462 days.
     /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The run was cancelled while the engine was being created or the workbook loaded. It is the
+    /// one failure that is <b>not</b> turned into one of (g)'s shapes: those return an evaluation
+    /// that refuses rules and lets the conversion finish, which is the opposite of what a stopped
+    /// run must do. Any engine already produced is released before this leaves the method.
+    /// </exception>
     /// <remarks>
     /// <b>A <c>LoadWorkbook</c> fault is (g) case 2, not case 1</b>, and the difference is
     /// deliberate: <c>load_workbook</c> is handed an engine handle the factory already returned, so
@@ -338,9 +344,44 @@ public sealed class FormattingEvaluation : IDisposable
 
         var options = EvalOptions.For(referenceDate, dateSystem, governor.Limits);
 
+        // From here the engine is this method's to release until an instance takes it. Both
+        // remaining steps can leave by an exception — LoadWorkbook on a cancellation, the
+        // constructor on one raised reading the engine's identity — and on either the caller
+        // receives no FormattingEvaluation, so no Dispose it could call reaches the engine. Hence
+        // one exit point for the ownership transfer and a disposing arm on each step: what would
+        // otherwise be lost is not managed memory but phase 2a's native engine handle, one per
+        // cancelled conversion in a host that embeds Rendlio Sheets.
+        IWorkbookHandle? handle = null;
+        ExpressionRefusal? loadFailure = null;
+
         try
         {
-            IWorkbookHandle handle = engine.LoadWorkbook(workbook, governor.Token);
+            handle = engine.LoadWorkbook(workbook, governor.Token);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            // (g) case 2, the load_workbook half: no workbook handle to prepare against, so every
+            // rule that needs the engine is refused — with the identity reported, because the
+            // engine handle exists.
+            loadFailure = new ExpressionRefusal(
+                ExpressionRefusalKind.EngineFault,
+                string.Empty,
+                Describe(failure));
+        }
+        catch
+        {
+            // Deliberately NOT (g) case 2: a cancelled run must not be handed back an evaluation
+            // that refuses rules and lets the conversion finish. The engine goes with the
+            // exception because nothing else can still reach it.
+            engine.Dispose();
+            throw;
+        }
+
+        try
+        {
+            // The one construction, for both of (g)'s shapes: handle is null exactly when
+            // loadFailure is not. Keeping it single is what makes the arm below the whole of the
+            // failed-transfer path rather than one of two copies of it.
             return new FormattingEvaluation(
                 engine,
                 handle,
@@ -348,26 +389,16 @@ public sealed class FormattingEvaluation : IDisposable
                 options,
                 governor,
                 spend,
-                engineFailure: null,
+                loadFailure,
                 workbook.Sheets.Count);
         }
-        catch (Exception failure) when (failure is not OperationCanceledException)
+        catch
         {
-            // (g) case 2, the load_workbook half: no workbook handle to prepare against, so every
-            // rule that needs the engine is refused — with the identity reported, because the
-            // engine handle exists.
-            return new FormattingEvaluation(
-                engine,
-                workbook: null,
-                profile,
-                options,
-                governor,
-                spend,
-                new ExpressionRefusal(
-                    ExpressionRefusalKind.EngineFault,
-                    string.Empty,
-                    Describe(failure)),
-                workbook.Sheets.Count);
+            // The constructor reads the identity once, and SafeInfo lets a cancellation out. The
+            // handle LoadWorkbook produced has not reached an owner either, so both close here.
+            handle?.Dispose();
+            engine.Dispose();
+            throw;
         }
     }
 

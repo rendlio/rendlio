@@ -303,6 +303,54 @@ public sealed class FormattingEvaluationLifetimeTests
     }
 
     /// <summary>
+    /// The second point at which ownership can fail to transfer. The constructor reads the engine's
+    /// identity once, and <c>SafeInfo</c> deliberately lets an
+    /// <see cref="OperationCanceledException"/> out; by then
+    /// <see cref="IRecalcEngine.LoadWorkbook"/> has already returned a handle, so what nothing can
+    /// reach afterwards is the handle <b>and</b> the engine under it.
+    /// </summary>
+    /// <remarks>
+    /// An engine whose <c>Info</c> raises a cancellation is a shape FS-11 §4 does not describe, and
+    /// no other test reaches it. It is asserted because it is the far side of the same
+    /// ownership-transfer arm as the row above: the two exits are one step apart in
+    /// <see cref="FormattingEvaluation.Create"/>, and leaving one of them to a comment is how the
+    /// first one came to be written without its release.
+    /// </remarks>
+    [Fact]
+    public void A_cancellation_reading_the_engines_identity_releases_the_handle_and_the_engine()
+    {
+        var engine = new FakeRecalcEngine
+        {
+            InfoFailure = static () => new OperationCanceledException(),
+        };
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        try
+        {
+            Should.Throw<OperationCanceledException>(() => FormattingEvaluation.Create(
+                () => engine,
+                RecalcFixtures.Workbook(),
+                RecalcFixtures.ReferenceDate,
+                DateSystem.Date1900,
+                RecalcProfile.Published,
+                governor,
+                RecalcFixtures.Unlimited()));
+
+            engine.Handle.ShouldNotBeNull();
+            engine.Handle.Disposed.ShouldBeTrue(
+                "the workbook loaded before the identity was read, so a handle exists — and no "
+                + "evaluation was returned to carry it.");
+            engine.Disposed.ShouldBeTrue(
+                "and the engine holding that handle is in the same position.");
+        }
+        finally
+        {
+            engine.Dispose();
+        }
+    }
+
+    /// <summary>
     /// FS-11 §2.7 (h) rule 2 makes null identity fields mean "no handle was ever produced". An
     /// engine that has a handle but cannot answer for itself is the nearest thing to that, and
     /// FS-09 §2 rule 4 forbids a placeholder in null's place — so the run continues, the rules are
