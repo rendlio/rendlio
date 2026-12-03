@@ -95,6 +95,45 @@ public sealed class ShrinkFitTests
     }
 
     [Fact]
+    public void The_step_is_a_fraction_of_the_cell_size_and_not_a_length_in_points()
+    {
+        // OPEN-4's rig run replaced the FORM of step 3's quantum and not only its value: an
+        // absolute 0.25 pt became 1 % of the cell's own size. Every other case in this file starts
+        // from an 11 pt cell, where 1 % is 0.11 pt — so an implementation that had hard-coded that
+        // LENGTH would satisfy all of them, and the half of the reading that is the form would be
+        // pinned by nothing. A second base size is what separates the two, which is why the record
+        // took one: §4.2's 11 pt sweep could not see a 0.11 pt step inside the export's own 0.12 pt
+        // quantum, so the sweep was re-run at 72 pt. This is that discriminator as an assertion.
+        const double BigPt = 72.0;
+
+        // One cliff, stated as the same FRACTION of each cell: at or above 5/12 of the natural size
+        // the text is far too wide, below it fits easily. Two cells that differ only in scale, so a
+        // quantum that is itself a scale answers them alike and a length cannot.
+        static Func<double, double> Cliff(double sizePt) =>
+            size => size >= 5.0 * sizePt / 12.0 ? 100.0 : 1.0;
+
+        ShrinkFitResult big = ShrinkFit.Search(BigPt, 10.0, Cliff(BigPt));
+        ShrinkFitResult small = ShrinkFit.Search(NaturalPt, 10.0, Cliff(NaturalPt));
+
+        // 1 % of 72 pt is 0.72; the cliff is at 30 pt and 30 / 0.72 is 41.66, so the step below it
+        // is 41 × 0.72 = 29.52. The 0.11 pt step an 11 pt cell uses, read as a length, would have
+        // landed on 29.92 instead — and 29.52 is not a multiple of it.
+        big.SizePt.ShouldBe(29.52, tolerance: LayoutConstants.Eps);
+        big.Fits.ShouldBeTrue();
+        big.FloorReached.ShouldBeFalse();
+
+        double asLength = big.SizePt / (LayoutConstants.ShrinkToFitQuantumFraction * NaturalPt);
+        Math.Abs(asLength - Math.Round(asLength)).ShouldBeGreaterThan(1e-3);
+
+        // And the property the number stands for: the same relative problem gets the same relative
+        // answer. Both cells land on 41 steps of their own 1 %, so both draw at 0.41 of natural —
+        // which is what "a fraction of the cell's own size" means and what a length in points is
+        // not.
+        (big.SizePt / BigPt).ShouldBe(small.SizePt / NaturalPt, tolerance: 1e-9);
+        (big.SizePt / BigPt).ShouldBe(0.41, tolerance: 1e-9);
+    }
+
+    [Fact]
     public void Text_no_size_carries_lands_on_the_floor_and_says_it_does_not_fit()
     {
         // §8.7 step 4's condition, both halves: the floor reached AND the text still too wide. That
