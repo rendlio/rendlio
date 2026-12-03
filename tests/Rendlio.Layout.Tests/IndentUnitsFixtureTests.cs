@@ -10,14 +10,20 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The constant under test is provisional and this fixture does not settle it.</b> §8.4: "1 indent
-/// unit = 2 × the advance of U+0020 in the cell's font at its size … The exact Excel constant is
-/// OPEN-2 (do not silently trust the provisional value: the fixture task encodes it)." So what is
+/// <b>The constant under test is measured, and this fixture is where the rig read it.</b> §8.4 now
+/// states "1 indent unit = 3 × the advance of U+0020 in the workbook's Normal font at the Normal
+/// font's size", and OPEN-2's run of 2026-11-28 settled both halves of that sentence against these
+/// committed bytes (record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §2). So what is
 /// asserted here is that the implementation applies <em>that</em> rule — the multiplier from
-/// <see cref="LayoutConstants.IndentSpaceAdvances"/>, the space advance from the cell's own shaped
-/// font — and that the three rows come out with three different unit widths, which is what makes the
-/// grid able to discriminate the candidate hypotheses at all. The measurement that closes the row is
-/// the oracle rig's; the README records the task.
+/// <see cref="LayoutConstants.IndentSpaceAdvances"/>, the space advance from the <b>Normal</b> font.
+/// </para>
+/// <para>
+/// <b>The grid discriminates by coming out the SAME, which is the opposite of what it used to do.</b>
+/// Its three rows hold three distinct space advances — two faces at two sizes — so under the old
+/// per-cell-font reading they predicted three different unit widths, and that was the property the
+/// fixture existed for. The rig measured one unit across all three, and across nine wider cells
+/// besides; so the assertion that carries the finding is now that the three rows agree, and the three
+/// advances being distinct is what stops that agreement being trivially true.
 /// </para>
 /// <para>
 /// The space advance is measured through the same shaper the layout uses rather than transcribed, so
@@ -38,12 +44,10 @@ public sealed class IndentUnitsFixtureTests
         // §8.4 over §8.2's `left` row: "left edge of inner box + indent". Indent 1..5 sit in columns
         // A..E, so the same offset rule is read five times against five different inner edges.
         var run = AlignmentRun.Of(Fixture);
-        IReadOnlyList<double> spaces = SpaceAdvances();
+        double unit = LayoutConstants.IndentSpaceAdvances * NormalSpaceAdvance();
 
         for (int font = 0; font < AlignmentFixtures.IndentFonts.Count; font++)
         {
-            double unit = LayoutConstants.IndentSpaceAdvances * spaces[font];
-
             for (int indent = 1; indent <= AlignmentFixtures.IndentSteps; indent++)
             {
                 // Columns A–D are the first strip and E is the second, so E's inner edge is the
@@ -71,7 +75,7 @@ public sealed class IndentUnitsFixtureTests
         // as differences between adjacent steps in one row, so it holds whatever one unit turns out
         // to be — which is the shape OPEN-2 can close without this test changing.
         var run = AlignmentRun.Of(Fixture);
-        IReadOnlyList<double> spaces = SpaceAdvances();
+        double unit = LayoutConstants.IndentSpaceAdvances * NormalSpaceAdvance();
 
         for (int font = 0; font < AlignmentFixtures.IndentFonts.Count; font++)
         {
@@ -82,30 +86,40 @@ public sealed class IndentUnitsFixtureTests
             {
                 double offset = row[step].XPt - AlignmentRun.InnerLeft(step, Width);
                 double previous = row[step - 1].XPt - AlignmentRun.InnerLeft(step - 1, Width);
-                (offset - previous).ShouldBe(
-                    LayoutConstants.IndentSpaceAdvances * spaces[font],
-                    tolerance: Eps,
-                    $"font {font} step {step}");
+                (offset - previous).ShouldBe(unit, tolerance: Eps, $"font {font} step {step}");
             }
         }
     }
 
     [Fact]
-    public void The_three_rows_measure_three_different_units_so_the_grid_can_discriminate()
+    public void The_three_rows_measure_ONE_unit_although_their_three_advances_differ()
     {
-        // OPEN-2's row lists three competing hypotheses — 2× space advance, 3× space advance, and an
-        // MDW-based unit — and a grid whose rows all had the same unit could not tell a per-font rule
-        // from a per-workbook one. Two faces and two sizes give three distinct advances; that they
-        // are distinct is the property the discovery task needs and is asserted rather than assumed.
+        // What OPEN-2's rig run found, asserted here as the shape of the implementation: the unit is
+        // a property of the WORKBOOK (its Normal font), not of the cell, so a grid built to produce
+        // three different units produces one. Both halves are needed. That the three cell advances
+        // are distinct is what stops the agreement being trivial — a grid whose rows shared an
+        // advance could not tell a per-cell rule from a per-workbook one — and that the rendered
+        // offsets nonetheless agree is the reading.
         IReadOnlyList<double> spaces = SpaceAdvances();
 
         spaces.Count.ShouldBe(3);
         spaces.Select(static space => Math.Round(space, 4)).Distinct().Count().ShouldBe(3);
 
         // Two of the three are the same face at two sizes, so their advances are in the ratio of the
-        // sizes — which is what makes the third, a different face at the first size, the one that
-        // could distinguish a font-shaped rule from a size-shaped one.
+        // sizes; the third is a different face at the first size. Under the old per-cell reading
+        // those three advances were three different units.
         (spaces[1] / spaces[0]).ShouldBe(18.0 / 11.0, tolerance: 1e-6);
+
+        var run = AlignmentRun.Of(Fixture);
+        double unit = LayoutConstants.IndentSpaceAdvances * NormalSpaceAdvance();
+
+        double[] measured =
+        [
+            .. Enumerable.Range(0, AlignmentFixtures.IndentFonts.Count)
+                .Select(font => InFont(run, font, page: 0)[0].XPt - AlignmentRun.InnerLeft(0, Width)),
+        ];
+
+        measured.ShouldAllBe(offset => Math.Abs(offset - unit) < Eps);
     }
 
     [Fact]
@@ -135,6 +149,17 @@ public sealed class IndentUnitsFixtureTests
         run.Run.Result.Ir.Fonts.Select(static font => font.Family).ShouldBe(["Carlito", "Caladea"]);
         run.Texts.Select(static text => text.FontId).Distinct().Order().ShouldBe([0, 1]);
     }
+
+    /// <summary>
+    /// The shaped advance of U+0020 in the workbook's <c>Normal</c> font — the one §8.4's unit is
+    /// measured on since OPEN-2 reported.
+    /// </summary>
+    /// <remarks>
+    /// This fixture states <c>Normal</c> = Calibri 11, which is also its first (face, size) pair, so
+    /// the Normal advance is <see cref="SpaceAdvances"/>'s first entry. Taken by index rather than
+    /// re-measured, so that the two can never disagree about which face this is.
+    /// </remarks>
+    private static double NormalSpaceAdvance() => SpaceAdvances()[0];
 
     /// <summary>The shaped advance of U+0020 in each of the fixture's three (face, size) pairs.</summary>
     /// <remarks>

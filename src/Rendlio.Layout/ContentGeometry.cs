@@ -62,11 +62,15 @@ internal static class ContentGeometry
     internal static double InnerHeight(double heightPt) => heightPt - (2.0 * LayoutConstants.VerticalTextInsetPt);
 
     /// <summary>
-    /// §8.4's indent in points: the stored count clamped to <c>0–250</c>, times the provisional unit
-    /// (<see cref="LayoutConstants.IndentSpaceAdvances"/> space advances — OPEN-2).
+    /// §8.4's indent in points: the stored count clamped to <c>0–250</c>, times the measured unit
+    /// (<see cref="LayoutConstants.IndentSpaceAdvances"/> space advances — OPEN-2, resolved).
     /// </summary>
     /// <param name="indentUnits">The <c>alignment/@indent</c> the cell states.</param>
-    /// <param name="spaceAdvancePt">The advance of U+0020 in the cell's font at its size, in points.</param>
+    /// <param name="spaceAdvancePt">
+    /// The advance of U+0020 in the workbook's <b>Normal</b> font at the Normal font's size, in
+    /// points — <em>not</em> the cell's. Which font this is measured on is what OPEN-2's rig run
+    /// changed; the caller resolves it, because this seam has no style table.
+    /// </param>
     /// <returns>The indent, in points; zero for a zero count.</returns>
     /// <remarks>
     /// Whether the indent applies at all is the caller's: §8.4 admits it for <c>left</c>,

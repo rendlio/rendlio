@@ -31,6 +31,14 @@ a real change to the machine. All twelve values were read off the machine on 202
 with that reader (§3 item 7a), and `sTimeFormat` and the locale name from the registry directly,
 because `rig-state` does not print those two. Nothing about the rows already here moves.
 
+**§1 gained a thirteenth row on 2026-11-28 (RE-1159): the display's resolution and scaling.** It
+belongs with the twelve above for the same reason they do — it is an input Excel composes stored
+numbers out of, not a property of the hardware that happens to be true. Excel measures text against
+the display in whole *device* pixels and writes the result into the file, so this machine's 168 dpi
+is why a Calibri 11 Normal stores `defaultRowHeight="14.6"` here and 15 on a 100 %-scaled box, and
+why FS-03 OPEN-3 and FS-06 OPEN-2 (a) are the two rows this rig cannot close. Read from a DPI-aware
+context; the row says why. Nothing about the rows already here moves.
+
 ## 0. Precedence
 
 Three documents describe this rig and they are not peers:
@@ -86,6 +94,7 @@ edit here.
 | Desktop theme | Windows 11 light, AppsUseLightTheme = 1, high contrast off | Must read `Windows 11 light, AppsUseLightTheme = 1, high contrast off`. See §2, rule 8 — this is the other half of the `sysClr` pin and it is as load-bearing as the Windows version. |
 | Excel build + channel | 16.0.20326.20132-CC | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. |
 | Update channel, in full | Current Channel, code `CC`. NEITHER update-suppression mechanism is in force yet — see §3 item 2 and §5.1. | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. Note beside it which mechanism holds updates off (§2, rule 7) — in-app Update Options, or an ODT install pinned by `Version=` — because the two fail differently and the next operator has to know which one to re-check. |
+| Display resolution + scaling | **168 × 168 dpi** (175 % scaling), 3840 × 2160 px, single display | **Excel measures text against the display, in whole device pixels, and stores the result in the file.** So the dpi a workbook was authored at is an input to its row heights and to its column widths, and two rigs agreeing on every other row above still write different numbers for the same cell. Measured on RE-479 (FS-06 OPEN-2's record) and again on FS-03 OPEN-1's: a 168-dpi box stores `defaultRowHeight="14.6"` for a Calibri 11 Normal where a 96-dpi one stores 15, and reads that font's MDW as 13 px where FS-03 §2.1 defines it as 7. It is registered as a field rather than left as a property of the hardware because **it is why FS-03 OPEN-3 and FS-06 OPEN-2 (a) cannot be closed on this rig**, and a later reader has to be able to see that from the record instead of re-deriving it. Read from a **DPI-aware** context — `GetDeviceCaps(LOGPIXELSY)` after `SetProcessDPIAware`; PowerShell is DPI-unaware and its own reading answers a virtualised 96 on any scaled display, which is the reading that would make a probe here look like it ran at 100 %. Changing the scaling is a re-baseline of every stored-geometry reading taken on this machine, on the same terms as §2 rule 8's theme. |
 | Font directory | `C:\WINDOWS\Fonts` | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
 | Font-list hash | `5051324049869647df51fd888d8f80f645ebce2d67635180fab29da81a12e1ad` | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
 | Resolved system palette hash | `ef9ade79d0d1f2acac62f2c176c6817f847f64c2d248bcdb18b7f981fd6fff28` | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |

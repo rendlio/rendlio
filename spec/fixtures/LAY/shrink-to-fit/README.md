@@ -1,6 +1,6 @@
 # LAY/shrink-to-fit
 
-**Exercises:** FS-03 §8.7 — the shrink-to-fit search, its 0.25 pt quantization, its provisional 1 pt
+**Exercises:** FS-03 §8.7 — the shrink-to-fit search, its 1 % quantization, its provisional 1 pt
 floor and the `W3011` that floor raises — and the half of §8.1's hash trigger that only §8.7 can
 answer, "no shrink-that-fits". This is also the discovery fixture for **FS-03 OPEN-4**.
 
@@ -17,8 +17,8 @@ One twenty-character string (`shrink to fit please`) in three columns, every cel
 
 | cell | stated width | px | pt | inner width `wIn` | size §8.7 chose | outcome |
 |---|---|---|---|---|---|---|
-| `A1` | `4.25` | 30 | 22.5 | 19.5 pt | **2.5 pt** | shrank and fits |
-| `B1` | `2.875` | 20 | 15 | 12 pt | **1.5 pt** | shrank and fits |
+| `A1` | `4.25` | 30 | 22.5 | 19.5 pt | **2.53 pt** (23 %) | shrank and fits |
+| `B1` | `2.875` | 20 | 15 | 12 pt | **1.54 pt** (14 %) | shrank and fits |
 | `C1` | `1.375` | 10 | 7.5 | 4.5 pt | **1 pt** (the floor) | floor reached, still too wide → clipped, `W3011` |
 
 The stored widths are not round character counts, and could not be: §2.2's forward formula is
@@ -27,10 +27,13 @@ The stored widths are not round character counts, and could not be: §2.2's forw
 pixel value instead, and `The_shrink_columns_are_the_pixel_widths_OPEN_4s_task_names` checks each one
 back through the real `GridMath` rather than trusting that sentence.
 
-**The three sizes are outcomes, not inputs.** Nothing in the generator states 2.5, 1.5 or 1 — the
+**The three sizes are outcomes, not inputs.** Nothing in the generator states 2.53, 1.54 or 1 — the
 workbook states three widths and one string, and §8.7's twenty-iteration search chooses. They are
-therefore a joint statement about this release's Carlito advances *and* this release's provisional
-OPEN-4 constants, and they move when either does.
+therefore a joint statement about this release's Carlito advances *and* this release's OPEN-4
+constants, and they move when either does — as they did on **2026-11-28**, when OPEN-4's rig run
+replaced step 3's 0.25 pt quantum with 1 % of the cell's own size and the first two sizes moved from
+2.5 and 1.5 pt onto the percent grid. The two that shrank are whole percents of 11 pt (23 % and 14 %);
+the third is the floor, which is a different kind of number and is still provisional.
 
 ### Sheet `Cases` — the rules around the search
 
@@ -54,25 +57,32 @@ over a hand-built model in `CellContentLayoutTests` instead.
 *"Fixture LAY/shrink-to-fit: very long strings in 30/20/10 px cells; measure rendered glyph sizes in
 Excel PDF output"*. This workbook is that fixture, at those three widths.
 
-**The rig task, for whoever runs it.** Open these bytes in desktop Excel, print sheet `Widths` to
-PDF, and measure the rendered glyph size of the string in each of `A1`, `B1` and `C1` — the `Tf`
-operand in the content stream, or the cap height off a rendered raster. Three questions the
-measurement settles:
+**The rig ran on 2026-11-28** — driver `tools/oracle-probe/fs03-open-2-3-4-5.ps1`, readings in
+[`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md)
+§4 — and settled one of this row's two halves. The three questions it was run against, and what came
+back:
 
-1. **What is Excel's floor?** This release's is a provisional **1 pt**
-   (`LayoutConstants.ShrinkToFitFloorPt`). `C1` is the cell that reaches it, so whatever size Excel
-   draws `C1` at *is* Excel's floor, or is above it.
-2. **What is Excel's quantum?** This release quantizes **down to 0.25 pt**
-   (`LayoutConstants.ShrinkToFitQuantumPt`). If Excel's `A1` and `B1` sizes are not multiples of
-   0.25, the step is wrong; if they are, the step is consistent with 0.25 but also with 0.125 and
-   with none, so read all three cells before concluding.
-3. **Does Excel clip or overflow at the floor?** §8.7 step 4 says "render at floor, clip"; `C1` is
-   where that is visible.
+1. **What is Excel's floor?** **Not 1 pt, and not yet known.** At a 72 pt base Excel rendered 1.2 and
+   0.24 pt, an order of magnitude below `LayoutConstants.ShrinkToFitFloorPt` — so it does not stop
+   where this release does. But those cells are the only non-monotonic ones in either sweep (a
+   *wider* column produced a *smaller* size) and the only ones that are not whole percents of their
+   base, so they refute 1 pt without measuring a replacement. The constant **stays at 1 pt** and
+   **OPEN-4 is narrowed to this question alone**. A number fitted to those three cells would be
+   invented, not read.
+2. **What is Excel's quantum?** **1 % of the cell's own font size** — `LayoutConstants` now holds
+   `ShrinkToFitQuantumFraction = 0.01` where it held `ShrinkToFitQuantumPt = 0.25`. Thirteen distinct
+   sizes off an 11 pt sweep are each a whole percent of 11; two of them sit 0.09 and 0.10 pt from the
+   nearest quarter-point, which is outside the export's own ±0.06, so **0.25 pt is refuted rather
+   than merely unconfirmed**. The confirmation is a second sweep at a **72 pt** base, where 1 % is
+   0.72 pt — six times the export's quantum — and nine monotonic cells come out at exactly 2, 4, 5,
+   7, 8, 10, 13, 16 and 19 %.
+3. **Does Excel clip or overflow at the floor?** Not separable from (1) while the floor is unknown;
+   §8.7 step 4's "render at floor, clip" stands and `C1` is still where it is visible.
 
-Until that row reports, neither constant may be tuned for any other reason — moving one to make a
-golden or a rendered page look better would replace a documented provisional number with an
-undocumented invented one, and this golden would then encode the guess. When it reports, both
-constants move in one change, and this fixture is regenerated in the same commit.
+The floor may not be tuned for any reason other than a further reading — moving it to make a golden
+or a rendered page look better would replace a documented provisional number with an undocumented
+invented one, and this golden would then encode the guess. The quantum moved in the change that
+measured it, and this fixture's golden and the size table above were regenerated in that same commit.
 
 ## Provenance
 
@@ -102,8 +112,8 @@ attribute, the `col/@width`s are ordinary doubles, and nothing in the package is
 `tests/Rendlio.Layout.Tests/WrapShrinkFixtureTests.cs`:
 
 1. The three columns are the pixel widths OPEN-4's task names, checked through `GridMath`.
-2. One string in three columns takes three sizes, each a multiple of 0.25 pt, none below the floor,
-   all below the stated 11 pt.
+2. One string in three columns takes three sizes, each a whole percent of the cell's own 11 pt
+   except the floor cell, none below the floor, all below the stated 11 pt.
 3. `A1` and `B1`'s advances are inside their inner boxes; `C1`'s is not, and `C1` is the only cell on
    the page carrying §8.10's clip wrapper.
 4. Exactly one `W3011`, `info`, naming `C1` — not one per shrunk cell — with `F-LAY-shrink` carrying
@@ -123,5 +133,5 @@ they contribute nothing here. Layer 3 (§12's cell fills) is implemented as well
 declares no filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still
 its own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing frames —
 is wired, and draws nothing here: no painter is composed at this milestone, and this workbook
-anchors no frame. It will also be regenerated when OPEN-4 reports, which is the point of the
-fixture.
+anchors no frame. It was regenerated on 2026-11-28 when OPEN-4's quantization reported, which is the
+point of the fixture, and it will be regenerated again if the floor half of that row ever does.

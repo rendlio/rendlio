@@ -30,10 +30,17 @@ public sealed class LayoutConstantsTests
     private const string ConstantsSource = "src/Rendlio.Layout/LayoutConstants.cs";
 
     /// <summary>How many members of the class are provisional under an OPEN row.</summary>
-    private const int ProvisionalMembers = 7;
+    private const int ProvisionalMembers = 3;
 
     /// <summary>How many are FS-stated with no row questioning them.</summary>
     private const int SettledMembers = 9;
+
+    /// <summary>
+    /// How many were provisional and have since been read off the oracle rig. A third category and
+    /// not a merge into <see cref="SettledMembers"/>, because what a later change owes them differs:
+    /// an FS-stated number moves by amending FS-03, a measured one only by taking another reading.
+    /// </summary>
+    private const int MeasuredMembers = 4;
 
     /// <summary>
     /// The marker each provisional member's remarks carry, with the OPEN number it cites. Both halves
@@ -42,6 +49,15 @@ public sealed class LayoutConstantsTests
     /// </summary>
     private static readonly Regex ProvisionalMarker = new(
         @"Provisional under FS-03 OPEN-(?<number>[0-9]+), and may not be tuned",
+        RegexOptions.None);
+
+    /// <summary>
+    /// The marker a member carries once its row has reported, with the row it was measured under.
+    /// Deliberately not a substring of <see cref="ProvisionalMarker"/>'s phrase — that one requires
+    /// the leading "Provisional under", so a measured member cannot be counted twice.
+    /// </summary>
+    private static readonly Regex MeasuredMarker = new(
+        @"Measured under FS-03 OPEN-(?<number>[0-9]+), and may not be tuned without a further reading",
         RegexOptions.None);
 
     /// <summary>The marker the FS-stated members carry instead.</summary>
@@ -200,12 +216,16 @@ public sealed class LayoutConstantsTests
         floor.Success.ShouldBeTrue();
         LayoutConstants.ShrinkToFitFloorPt.ShouldBe(Number(floor.Groups["value"].Value));
 
+        // The quantum is read as a PERCENT because that is the form OPEN-4's rig run gave it: a
+        // step of the cell's own size rather than a length in points, so the same rule holds at
+        // 11 pt and at 72 pt. The floor is still a size, and still provisional -- the two halves of
+        // this step are no longer in the same state and the regexes say so.
         Match quantum = Regex.Match(
             shrink,
-            @"Quantize the final size \*\*down\*\* to (?<value>[0-9.]+) pt steps",
+            @"Quantize the final size \*\*down\*\* to (?<value>[0-9.]+) % steps",
             RegexOptions.None);
         quantum.Success.ShouldBeTrue();
-        LayoutConstants.ShrinkToFitQuantumPt.ShouldBe(Number(quantum.Groups["value"].Value));
+        (LayoutConstants.ShrinkToFitQuantumFraction * 100.0).ShouldBe(Number(quantum.Groups["value"].Value));
     }
 
     [Fact]
@@ -268,7 +288,7 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
-    public void The_class_holds_sixteen_members_and_says_which_seven_are_provisional()
+    public void The_class_holds_sixteen_members_and_says_which_three_are_still_provisional()
     {
         // The class documents its own arithmetic ("Seven of these sixteen values are provisional…"),
         // and prose that counts is prose that goes stale the moment a member is added. So the counts
@@ -284,13 +304,15 @@ public sealed class LayoutConstantsTests
             .GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 
         int members = literals.Length + properties.Length;
-        members.ShouldBe(ProvisionalMembers + SettledMembers);
+        members.ShouldBe(ProvisionalMembers + MeasuredMembers + SettledMembers);
 
         string source = RepoPaths.Text(ConstantsSource);
         ProvisionalMarker.Count(source).ShouldBe(ProvisionalMembers);
+        MeasuredMarker.Count(source).ShouldBe(MeasuredMembers);
         SettledMarker.Count(source).ShouldBe(SettledMembers);
 
-        source.ShouldContain("Seven of these sixteen values are provisional");
+        source.ShouldContain("Three of these sixteen values are still provisional");
+        source.ShouldContain("Four more were provisional and are now measured");
         source.ShouldContain("The other nine");
     }
 
@@ -324,8 +346,22 @@ public sealed class LayoutConstantsTests
                 .Order(),
         ];
 
-        cited.ShouldBe([2, 3, 4, 5]);
+        // OPEN-3 (both auto-height members) and OPEN-4 (the floor) are what is still open here.
+        cited.ShouldBe([3, 4]);
         cited.Except(numbers).ShouldBeEmpty();
+
+        // A measured member's citation has to resolve too, and against the same register — a row
+        // that reported is still a row, and FS-03 keeps it in place rather than deleting it.
+        int[] measured =
+        [
+            .. MeasuredMarker.Matches(RepoPaths.Text(ConstantsSource))
+                .Select(static match => int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture))
+                .Distinct()
+                .Order(),
+        ];
+
+        measured.ShouldBe([2, 4, 5]);
+        measured.Except(numbers).ShouldBeEmpty();
     }
 
     private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);

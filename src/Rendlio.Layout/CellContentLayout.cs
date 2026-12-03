@@ -658,10 +658,16 @@ internal sealed class CellContentLayout
         var horizontal = HorizontalRule.Of(alignment.Horizontal, display.Class);
         var advances = new CellAdvances(_shaper, font, display.ColorOverride, location);
 
-        // §8.4: applies to left, right and distributed only; one unit is the provisional multiple
-        // of the space advance (OPEN-2), and the count is clamped before it is multiplied.
+        // §8.4: applies to left, right and distributed only; the count is clamped before it is
+        // multiplied. One unit is three space advances of the WORKBOOK'S NORMAL font — measured on
+        // the rig for OPEN-2, and the font is the half of that reading worth being careful about.
+        // The cell's own advance is deliberately NOT used: nine cells across three families and
+        // three sizes gave one indent step in one workbook, and holding the cell font fixed while
+        // varying only the Normal style moved it (probe record §2).
         double indentPt = horizontal.TakesIndent && alignment.Indent > 0
-            ? ContentGeometry.IndentPt(alignment.Indent, advances.Of(' '))
+            ? ContentGeometry.IndentPt(
+                alignment.Indent,
+                new CellAdvances(_shaper, _fonts.Normal, display.ColorOverride, location).Of(' '))
             : 0.0;
 
         // FS-02 §17, in its numbered order: rule 2's W is the fixed segments' width, fills at 0;
