@@ -5,24 +5,37 @@
     constructs FS-05 states in one clause and leaves to the FS-13 rig.
 
 .DESCRIPTION
-    The single FS-05 chart driver. Verbs are added to THIS script rather than to a new one — the
-    standing operator ruling on question `3365ebdd`, restated in `README.md` §3 — so the six M4
-    features and FS-05's thirteen Open rows share one Excel apartment, one set of pinned settings
-    and one content-stream instrument.
+    An FS-05 chart driver. Verbs are added to a driver rather than to a new script, so the six M4
+    features share one Excel apartment, one set of pinned settings and one content-stream
+    instrument. (`README.md` §1 quotes the operator's ruling on question `3365ebdd`; that ruling
+    is about committing keep-worthy tooling in the turn it is built, not about how many drivers a
+    module may have. §3 is "Rules a driver here must follow" and says nothing on the subject.)
+
+    COLLISION — read before resolving a merge at this path. RE-1240 carries a SECOND, independently
+    written `fs05-charts.ps1` here, with verbs `markup`, `geometry`, `model`, `chartex` and its own
+    `measure`. The two scripts share a path and a name and almost no content, so a rebase that
+    brings them together is an add/add over some three thousand lines with no common ancestor and
+    nothing to resolve mechanically: the two verb sets are to be UNIONED, not chosen between, and a
+    verb dropped in the merge leaves a committed record with no way to re-derive it. This driver's
+    read-out verb is named `measure-m4` for exactly that reason — RE-1240's `measure` means
+    something else (it re-derives geometry tables from primitive dumps; this one walks a PDF
+    content stream), and the two records' re-derivation instructions have to stay distinguishable
+    whichever side of the merge survives.
 
     Verbs:
 
-      m4        — authors six probe workbooks through Excel's own object model, one chart per
-                  WORKSHEET so that one PDF page is one chart, exports each workbook under the
-                  FS-13 §2.2 pinned settings, dumps every `xl/charts/chartN.xml` part Excel wrote,
-                  and prints the object model's read-back beside it. Needs Excel.
-      measure   — walks the exported PDFs' content streams and prints paths, text origins and
-                  placed forms in POINTS with y running downward from the page top (FS-00 §6's
-                  origin). Needs no Excel: run it on any box against an `m4` run's output.
-      selftest  — runs the content-stream instrument over hand-written streams whose answers are
-                  known by construction, and fails loudly on a mismatch. Needs neither Excel nor a
-                  PDF, so the half of this driver that is arithmetic can be gated on any box —
-                  including one where `m4` cannot run at all.
+      m4         — authors six probe workbooks through Excel's own object model, one chart per
+                   WORKSHEET so that one PDF page is one chart, exports each workbook under the
+                   FS-13 §2.2 pinned settings, dumps every `xl/charts/chartN.xml` part Excel wrote,
+                   and prints the object model's read-back beside it. Needs Excel.
+      measure-m4 — walks the exported PDFs' content streams and prints paths, text origins and
+                   placed forms in POINTS with y running downward from the page top (FS-00 §6's
+                   origin). Needs no Excel: run it on any box against an `m4` run's output. The
+                   name carries the `m4` suffix deliberately — see the collision note below.
+      selftest   — runs the content-stream instrument over hand-written streams whose answers are
+                   known by construction, and fails loudly on a mismatch. Needs neither Excel nor a
+                   PDF, so the half of this driver that is arithmetic can be gated on any box —
+                   including one where `m4` cannot run at all.
 
     The inputs are AUTHORED, never read from `spec/`. The question every cell here asks is what
     Excel's own writer emits and what its own exporter draws; a hand-authored `c:dLbls` could only
@@ -53,11 +66,11 @@
 
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs05-charts.ps1 -Verb m4
-    pwsh -File tools/oracle-probe/fs05-charts.ps1 -Verb measure
+    pwsh -File tools/oracle-probe/fs05-charts.ps1 -Verb measure-m4
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('m4', 'measure', 'selftest', 'all')]
+    [ValidateSet('m4', 'measure-m4', 'selftest', 'all')]
     [string] $Verb = 'all',
 
     # Excel writes the SAVING directory into `xl/workbook.xml`, so a workbook destined for
@@ -1093,7 +1106,7 @@ function Invoke-M4 {
     $transcript = Join-Path $OutDir 'm4-authoring.txt'
     [IO.File]::WriteAllLines($transcript, $log)
     Write-Host "m4: $transcript"
-    Write-Host 'm4: now run -Verb measure, then fill the observed tables in'
+    Write-Host 'm4: now run -Verb measure-m4, then fill the observed tables in'
     Write-Host '    docs/internal/oracle-probes/FS-05-m4-features.md.'
 }
 
@@ -1250,4 +1263,4 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 if ($Verb -eq 'selftest') { Invoke-Selftest; return }
 if ($Verb -in @('m4', 'all')) { Invoke-Selftest; Invoke-M4 }
-if ($Verb -in @('measure', 'all')) { Invoke-Measure }
+if ($Verb -in @('measure-m4', 'all')) { Invoke-Measure }

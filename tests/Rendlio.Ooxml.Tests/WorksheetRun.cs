@@ -105,9 +105,10 @@ internal static class CellText
 /// sheet's <c>r:id</c> (<see cref="WorkbookIntakeReader"/>) — and it is sound only while a workbook
 /// states its worksheets in the order its workbook part states their relationships, which is a
 /// property of the bytes in this tree rather than of the format. <c>CF/defined-name-today</c> is the
-/// committed fixture that does not have it and nothing in this assembly reads that one;
-/// <c>Rendlio.Layout.Tests</c>' <c>FixtureWorksheetOrderTests</c> holds that exception set to a
-/// single entry, so a workbook that joins it reds there rather than mis-pairing silently here.</para>
+/// committed fixture that does not have it and nothing in this assembly reads that one — nor any of
+/// RE-1163's six Excel-authored chart probes under <c>CHT/</c>, which do not have it either;
+/// <c>Rendlio.Layout.Tests</c>' <c>FixtureWorksheetOrderTests</c> holds that exception set entire,
+/// so a workbook that joins it reds there rather than mis-pairing silently here.</para>
 /// <para><b>Why §4.9's stage is opt-in.</b> <see cref="UnrenderedSheets.Report"/> reports against a
 /// <em>resolved</em> print selection, and nothing in this front resolves one: FS-10's
 /// <c>--sheets</c> default is FS-03 §4.3's answer. So the selection is a parameter, and a run that

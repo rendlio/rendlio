@@ -90,9 +90,16 @@ reading right.
 `LayoutFixtureRun`, the one of the three that does walk this workbook, names it in its own remarks
 as the exception, and
 `FixtureWorksheetOrderTests.Only_the_declared_workbook_states_its_worksheets_out_of_relationship_order`
-holds that it is still the only committed fixture whose two orders differ — so a re-authoring
-that happened to write the relationships in sheet order reds a test rather than quietly making this
-paragraph false.
+holds the whole set of committed fixtures whose two orders differ — so a re-authoring that happened
+to write the relationships in sheet order reds a test rather than quietly making this paragraph
+false.
+
+That set is **no longer this workbook alone**: RE-1163's six Excel-authored chart probes under
+`spec/fixtures/CHT/` are saved with their worksheet relationships out of sheet order too, which is
+the same producer behaviour this paragraph opens with, observed again on a different day and a
+different workbook shape. What stays true of *this* fixture is the part that matters here — it is
+the only one of the seven that a positional reader actually walks, which is why `CfRun` follows the
+`r:id` and why the swap costs something here and nothing there.
 
 ## Excel verdict: opens
 
