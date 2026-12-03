@@ -27,7 +27,7 @@
 # THE MATRIX INVARIANT. The matrix below is exactly the Harness-target column of FS-12
 # §14.1's rows whose State is not `M1S` — the twelve M1 targets, no more and no fewer. It is
 # NOT "whatever the harness currently exposes": a row the FS marks `pending` belongs here so
-# its absence is visible every night, and the M1S chart row does not belong here at all.
+# its absence is visible every night, and an `M1S` row does not belong here at all.
 # tests/Rendlio.Fuzz.Tests asserts the matrix against that table on every PR.
 #
 # A pending target has no entry point, so its job resolves `live=false` and skips with a

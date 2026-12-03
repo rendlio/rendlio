@@ -5,7 +5,12 @@ namespace Rendlio.Charts;
 /// </summary>
 /// <param name="Idx">
 /// <c>c:pt/@idx</c> — the point's position in the cache. Sparse: §2 makes a missing index a blank
-/// point, so the list of points is not an array with holes filled in.
+/// point, so the list of points is not an array with holes filled in. <see langword="null"/> when
+/// the element carries no readable index of its own: the attribute is schema-required, so that is
+/// hostile input rather than a shape a producer writes, and <c>0</c> would be the wrong reading of
+/// it — zero is a real position, and two such points would both claim the first category and be
+/// indistinguishable from one the file put there. The same reading, and the same nullable, as
+/// <see cref="DataPoint.Idx"/> for a <c>c:dPt</c> (FS-05 Open 16 (e)).
 /// </param>
 /// <param name="Number">
 /// The point's value when the cache is numeric and <c>c:v</c> parsed as an invariant double, or
@@ -21,7 +26,7 @@ namespace Rendlio.Charts;
 /// <c>c:pt/@formatCode</c>, or <see langword="null"/> when the point declares none — in which case
 /// §2's cache-level <see cref="DataRef.FormatCode"/> is what FS-02 formats it with.
 /// </param>
-public sealed record CachePoint(int Idx, double? Number, string? Text, string? FormatCode);
+public sealed record CachePoint(int? Idx, double? Number, string? Text, string? FormatCode);
 
 /// <summary>
 /// One <c>c:cat</c>, <c>c:val</c>, <c>c:xVal</c> or <c>c:yVal</c> — a reference whose cached

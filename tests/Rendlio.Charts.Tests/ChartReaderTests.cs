@@ -423,6 +423,30 @@ public sealed class ChartReaderTests
     }
 
     [Fact]
+    public void A_cached_point_naming_no_position_states_none_rather_than_the_first()
+    {
+        // @idx is schema-required, so a point without one is hostile input and §2 has no rule for
+        // it (FS-05 Open 16 (e)). Reading it as 0 would be the one answer that cannot be right:
+        // zero is a real position, and this point would then be indistinguishable from the one the
+        // file did place there — two values on one category, with nothing saying which is which.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:lineChart><c:ser><c:val><c:numRef><c:numCache>
+            <c:ptCount val="2"/>
+            <c:pt idx="0"><c:v>1</c:v></c:pt>
+            <c:pt><c:v>2</c:v></c:pt>
+            <c:pt idx="notANumber"><c:v>3</c:v></c:pt>
+            </c:numCache></c:numRef></c:val></c:ser></c:lineChart></c:plotArea>
+            """));
+
+        DataRef values = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Values.ShouldNotBeNull();
+
+        values.Points.Select(static point => point.Idx).ShouldBe([0, null, null]);
+
+        // The values are kept: what the file failed to state is where they go, not what they are.
+        values.Points.Select(static point => point.Number).ShouldBe([1.0, 2.0, 3.0]);
+    }
+
+    [Fact]
     public void A_series_with_no_cache_states_so_rather_than_stating_an_empty_one()
     {
         // §2's no-data series — W4001, a legend entry and a colour slot and nothing plotted. The
@@ -559,6 +583,34 @@ public sealed class ChartReaderTests
         // @w is EMU in the file and points everywhere past the reader: 19050 / 12700 = 1.5 pt.
         series.Line.WidthPt.ShouldBe(1.5);
         series.Line.NoLine.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_substituted_system_colour_travels_out_of_the_chart_model_too()
+    {
+        // The other half of the flag above, for the base colour rather than for a transform.
+        // FS-01 §6.7.2 substitutes 000000 for an a:sysClr name it does not carry and requires the
+        // substitution be reported; its W2002 is raised where a theme slot is read, so out here
+        // the renderer owes the entry and needs to be told (FS-01 OPEN-40 (d)). Without the flag
+        // this fill is indistinguishable from one that asked for windowText.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:spPr>
+            <a:solidFill><a:sysClr val="menuBar"/></a:solidFill>
+            <a:ln><a:solidFill><a:sysClr val="windowText"/></a:solidFill></a:ln>
+            </c:spPr></c:ser></c:barChart></c:plotArea>
+            """));
+
+        ChartSeries series = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0];
+
+        series.Fill.ShouldNotBeNull();
+        series.Fill.Solid.ShouldBe(ThemeColors.UnknownSystemColorFallback);
+        series.Fill.SubstitutedSystemColor.ShouldBeTrue();
+
+        // A name §6.7.2 does carry is the colour the file stated, flag clear — which is what makes
+        // the assertion above a measurement rather than a constant.
+        series.Line.ShouldNotBeNull();
+        series.Line.Color.ShouldBe(Rgba.FromRgb(0x00_0000u));
+        series.Line.SubstitutedSystemColor.ShouldBeFalse();
     }
 
     [Fact]
