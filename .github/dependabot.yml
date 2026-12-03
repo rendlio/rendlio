@@ -20,20 +20,41 @@
 # note per FS-00 §5 — the gate can prove a licence string is allowed, not that taking the
 # dependency is a good idea.
 #
-# CI HOLDS THE LOCK FILES, NOT THIS FILE'S UPDATER. `packages.lock.json` is committed for every
-# project and a drifted one is a red — but the locked restore that finds it is keyed on
-# RENDLIO_LOCKED_RESTORE, which every workflow in this directory sets and which the updater's
-# container does not. It has to be that way round: a bump the updater computes invalidates the very
-# lock files a locked restore would then check it against, so under the old GITHUB_ACTIONS-keyed
-# switch — true inside the updater too, because "Dependabot Updates" is itself an Actions run — the
-# restore behind every discovery pass failed NU1004 and four weekly `nuget` runs opened zero pull
-# requests (RE-1288). The updater now restores unlocked, and because `RestorePackagesWithLockFile`
-# stays on, the restore it runs writes lock files, so its PR is EXPECTED to carry the regenerated
-# ones for build.yml's locked restore to verify. Expected, and not observed — no updater run has
-# ever reached that point, and the first `nuget` run after RE-1288 is what settles it. Which way it
-# goes changes nothing about the safety: a PR arriving without regenerated lock files still
-# describes the old graph, and build.yml reds it on NU1004 one step later and just as loudly.
+# CI HOLDS THE LOCK FILES, AND SO DOES ONE WORKFLOW OF OURS — NEITHER IS THIS FILE'S UPDATER.
+# `packages.lock.json` is committed for every project and a drifted one is a red, but the locked
+# restore that finds it is keyed on RENDLIO_LOCKED_RESTORE, which the workflows under
+# .github/workflows/ set and which the updater's container does not. It has to be that way round: a
+# bump the updater computes invalidates the very lock files a locked restore would then check it
+# against, so under the old GITHUB_ACTIONS-keyed switch — true inside the updater too, because
+# "Dependabot Updates" is itself an Actions run — the restore behind every discovery pass failed
+# NU1004 and four weekly `nuget` runs opened zero pull requests (RE-1288).
+#
+# Unlocking the updater's restore was necessary and it was not sufficient. Run 34895955757, the
+# first ever to reach a pull request, settled that: `RestorePackagesWithLockFile` stays on, so the
+# updater's restore does write lock files and its pull request does carry them — and they are wrong,
+# in two ways CI's locked restore rejects. The updater evaluates a project one target framework at a
+# time, so the lock file it commits for a multi-targeted project carries ONE of net8.0/net10.0 and
+# NU1004 reads the framework-set mismatch; and it rewrites lock files only for projects that
+# reference a bumped package DIRECTLY, so a project reaching that package through a ProjectReference
+# keeps a `CentralTransitive` entry pinning the old version and fails NU1004 in a file the pull
+# request never touched. Five of that run's six pull requests were red at `Restore`, on `build` and
+# on `apps-ci` alike; the green one bumps packages reached only by src/Rendlio.Analyzers, which is
+# single-TFM.
+#
+# Neither cause is fixable from this file — the updater has no multi-framework and no whole-solution
+# knob — so the regeneration is ours. `.github/workflows/dependabot-lockfiles.yml` restores the
+# three solutions unlocked, whole and force-evaluated, proves the result passes the locked restore,
+# and pushes the lock files back to the branch before build.yml reads them (RE-1320). The safety
+# argument is unchanged and never depended on any of this: a pull request whose lock files describe
+# the old graph reds at build.yml's locked restore, loudly, one step later.
 # Directory.Build.props carries the whole argument beside the condition.
+#
+# NO `labels:` BLOCK ANYWHERE BELOW, DELIBERATELY. Dependabot creates its own default labels when it
+# needs them, but a label NAMED here it will only apply, never create — so every pull request of run
+# 34895955757 arrived with the comment "The following labels could not be found: `dependencies`.
+# Please create it before Dependabot can add it". This repository carries GitHub's default label set
+# and no `dependencies` in it. Naming labels here again means creating them on the repository first;
+# `gh label list` is the check.
 
 version: 2
 updates:
@@ -45,8 +66,6 @@ updates:
       time: "06:00"
       timezone: "Europe/Zurich"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
     groups:
       # Minor + patch bumps arrive as one weekly PR; majors arrive individually so
       # breaking changes get their own review.
@@ -90,8 +109,6 @@ updates:
       time: "06:00"
       timezone: "Europe/Zurich"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
     groups:
       # Same shape as the NuGet group: minor + patch as one weekly PR, majors individually. A crate
       # tree of ~100 transitive dependencies would otherwise arrive as a PR stream nobody reads.
@@ -111,8 +128,6 @@ updates:
       time: "06:00"
       timezone: "Europe/Zurich"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
     groups:
       # One weekly PR for every action. Dependabot rewrites `uses:` lines and nothing else,
       # so a version named anywhere ELSE — a header comment, a README, a test's expected
