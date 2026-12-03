@@ -550,10 +550,17 @@ internal sealed class SyntheticRepo : IDisposable
     /// <summary>Runs <c>harness battery</c> over this repository with the pair adapter.</summary>
     /// <param name="options">The verb's options.</param>
     /// <param name="host">The machine facts the leak guard refuses, or null for neither.</param>
+    /// <param name="ct">
+    /// Cancellation, handed to the verb verbatim. Defaulted, so every row that is not about
+    /// cancellation reads as it did before this parameter existed; a row that IS about it passes an
+    /// already-cancelled token, which is the only way to ask what the verb does with one without a
+    /// race.
+    /// </param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
     internal async Task<(int Exit, string Stdout, string Stderr)> Battery(
         BatteryRun.Options options,
-        BatteryRun.Host? host = null)
+        BatteryRun.Host? host = null,
+        CancellationToken ct = default)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -566,7 +573,8 @@ internal sealed class SyntheticRepo : IDisposable
             host ?? new BatteryRun.Host(null, null),
             stdout,
             stderr,
-            Adapter);
+            Adapter,
+            ct);
 
         return (exit, Normalise(stdout), Normalise(stderr));
     }
@@ -878,7 +886,23 @@ internal sealed class SyntheticRepo : IDisposable
         }
     }
 
-    private ICandidateAdapter Adapter(CandidateRenderOptions options) => new PairAdapter(this, options);
+    /// <summary>
+    /// The render options the last adapter this repository built was given, or null.
+    /// </summary>
+    /// <remarks>
+    /// The single funnel below is where every verb's step 1 is constructed, so this is the one place
+    /// that can answer what a verb asked the engine for. It exists because FS-13 §1.8 fixes the
+    /// culture a battery render runs under — a stated property of the score rather than a detail —
+    /// and <c>ICandidateAdapter.CacheIdentity</c>, which also carries it, is never read by a run
+    /// that passes no raster cache. Recorded and never asserted on by the suites that predate it.
+    /// </remarks>
+    internal CandidateRenderOptions? LastRender { get; private set; }
+
+    private ICandidateAdapter Adapter(CandidateRenderOptions options)
+    {
+        LastRender = options;
+        return new PairAdapter(this, options);
+    }
 
     /// <summary>
     /// The instant an export is told it ran at.

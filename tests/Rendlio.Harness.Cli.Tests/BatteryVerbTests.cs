@@ -361,6 +361,236 @@ public sealed class BatteryVerbTests
         File.ReadAllBytes(path).ShouldBe(bytes);
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public async Task The_whole_run_is_the_same_under_any_culture(string culture)
+    {
+        // The eleventh verb surface, answering for itself the way `DeterminismTests` makes each of
+        // the first six and `ScoreVerbTests` makes `score`: a verb does not inherit the answer,
+        // because each formats numbers of its own. This one formats three kinds — counts in every
+        // verdict, a FRACTIONAL percentage in the aggregate and in the markdown beside it, and the
+        // four band numbers — and FS-13 §1.8's whole claim about a second reader is a claim about
+        // bytes. A percentage written through the current culture reads "100,0 %" on a German box,
+        // and `docs/internal/fidelity-battery/` is a committed pair nobody could then diff.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
+        using var population = new TempDirectory();
+        using var reports = new TempDirectory();
+
+        Populate(population);
+
+        string runId = repo.WriteBatteryRun([("BAT-0001", true, true), ("BAT-0002", true, false)]);
+        string report = Path.Combine(reports.Path, "synthetic.json");
+
+        (int exit, string stdout, string stderr) =
+            await WithCulture(CultureInfo.InvariantCulture, () => Run(repo, population, runId, report));
+
+        byte[] json = File.ReadAllBytes(report);
+        byte[] markdown = File.ReadAllBytes(report + BatteryRun.MarkdownSuffix);
+        byte[] ledger = File.ReadAllBytes(Path.Combine(
+            BatteryRunPaths.Root(repo.Store!, runId),
+            BatteryLedger.FileName));
+
+        (int localisedExit, string localisedStdout, string localisedStderr) = await WithCulture(
+            CultureInfo.GetCultureInfo(culture),
+            () => Run(repo, population, runId, report));
+
+        localisedExit.ShouldBe(exit);
+        localisedStdout.ShouldBe(stdout);
+        localisedStderr.ShouldBe(stderr);
+        File.ReadAllBytes(report).ShouldBe(json);
+        File.ReadAllBytes(report + BatteryRun.MarkdownSuffix).ShouldBe(markdown);
+        File.ReadAllBytes(Path.Combine(
+                BatteryRunPaths.Root(repo.Store!, runId),
+                BatteryLedger.FileName))
+            .ShouldBe(ledger);
+
+        // And the fractional number itself, so that two runs which agreed because neither carried a
+        // percentage could not satisfy this row. The markdown is where §1.8 renders one for a reader.
+        string text = Encoding.UTF8.GetString(markdown);
+        text.ShouldContain(".0 %");
+        text.ShouldNotContain(",0 %");
+    }
+
+    [Fact]
+    public async Task A_score_given_a_cancelled_token_measures_nothing_and_writes_nothing()
+    {
+        // The token is threaded into every handle, and the loop asks before the first one — so an
+        // already-cancelled token is a run that renders nothing rather than one that renders the
+        // first file and then stops. The three gates ahead of the loop have already passed here,
+        // which is what makes this a statement about the loop and not about a refusal.
+        //
+        // `Program` passes no token today (its own dispatch is synchronous), so this is the
+        // library contract rather than a command line anybody can type: a caller that supplies one
+        // gets .NET's answer to it, and a handle that was half-scored would leave a `score.json`
+        // under the store for `--aggregate` to count.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
+
+        string runId = repo.WriteBatteryRun([("BAT-0001", true, true)]);
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(async () => await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Score, null, null, null, null, runId, repo.Profile, null),
+            host: null,
+            cancelled.Token));
+
+        repo.Renders.ShouldBe(0);
+        Directory.Exists(Path.Combine(BatteryRunPaths.Root(repo.Store!, runId), repo.Profile))
+            .ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Every_battery_render_is_invoked_under_en_us()
+    {
+        // FS-13 §1.8 fixes one culture for the whole population because a battery file has no
+        // sidecar to read its own from, and names the bias that buys: a file whose numbers Excel
+        // formatted under another locale compares two regional shapes and lands at band D. That is
+        // a STATED property of the score, so it is asserted against the render the verb actually
+        // asked for rather than against the constant that is supposed to reach it.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
+
+        string runId = repo.WriteBatteryRun([("BAT-0001", true, true)]);
+
+        (int exit, _, string stderr) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Score, null, null, null, null, runId, repo.Profile, null));
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        repo.Renders.ShouldBe(1);
+
+        CandidateRenderOptions render = repo.LastRender.ShouldNotBeNull();
+        render.Culture.ShouldBe("en-US");
+        render.Culture.ShouldBe(BatteryRun.BatteryCulture);
+        render.FontProfileName.ShouldBe(repo.Profile);
+    }
+
+    [Fact]
+    public async Task An_aggregate_that_would_name_the_machine_is_hrn022_and_is_not_written()
+    {
+        // The guard's arms are unit-tested against `BatteryLeakGuard` directly; this is the one row
+        // that asks whether the verb consults it before the bytes reach the disk. The machine name
+        // is the arm that can be driven end to end without inventing a document: `Program` reads
+        // `Environment.MachineName` at the entry point and hands it down, and a box named after the
+        // dataset it is measuring is a leak this aggregate must refuse rather than publish.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
+
+        string runId = repo.WriteBatteryRun([("BAT-0001", true, true)]);
+        (int scored, _, string scoreError) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Score, null, null, null, null, runId, repo.Profile, null));
+        scored.ShouldBe(Program.ExitPass, scoreError);
+
+        string aggregate = Path.Combine(
+            BatteryRunPaths.Root(repo.Store!, runId),
+            BatteryDocuments.AggregateFileName);
+
+        (int exit, string stdout, string stderr) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Aggregate, null, null, null, null, runId, null, null),
+            new BatteryRun.Host(Dataset, null));
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("HRN022");
+        stderr.ShouldContain("the machine name");
+
+        // The refusal is worth nothing if the document it refused is on the disk anyway.
+        File.Exists(aggregate).ShouldBeFalse();
+
+        // And the clause never quotes what it found: a diagnostic that printed the leaked value
+        // would move the leak from the artefact into the log.
+        stderr.ShouldNotContain(Dataset);
+    }
+
+    [Fact]
+    public async Task A_plan_verdict_that_would_name_the_account_is_hrn022_and_prints_nothing()
+    {
+        // The verdict goes through the same guard as the aggregate, because a verdict is a thing an
+        // operator pastes. The account name is the sixth arm, and the one `Program` reads for this
+        // and for nothing else.
+        //
+        // The ledger and the plan are written before the verdict is composed, and they stay: both
+        // live under the registered store, which is where FS-13 §1.8 puts every per-file record it
+        // keeps. What the guard stops is the line that would have left it.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
+        using var population = new TempDirectory();
+
+        Populate(population);
+
+        (int exit, string stdout, string stderr) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Plan, population.Path, Dataset, 3, "1", null, null, null),
+            new BatteryRun.Host(null, Dataset));
+
+        exit.ShouldBe(Program.ExitGateFailure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("HRN022");
+        stderr.ShouldContain("the account name");
+        stderr.ShouldNotContain(Dataset);
+    }
+
+    /// <summary>The dataset name every row here reports a synthetic population under.</summary>
+    private const string Dataset = "synthetic";
+
+    /// <summary>
+    /// One whole battery run over this repository: a plan, a score and an aggregate with a report.
+    /// </summary>
+    /// <remarks>
+    /// The plan walks its own temporary population and mints its own run id; the score and the
+    /// aggregate act on the run <c>WriteBatteryRun</c> laid down, which is the one that has an
+    /// export document. Two run ids in one repository is what the store's layout is for, and it is
+    /// what lets one call exercise all three modes' number formatting.
+    /// </remarks>
+    private static async Task<(int Exit, string Stdout, string Stderr)> Run(
+        SyntheticRepo repo,
+        TempDirectory population,
+        string runId,
+        string report)
+    {
+        (int planned, string planOut, string planError) = await Plan(repo, population, 3, "1");
+        planned.ShouldBe(Program.ExitPass, planError);
+
+        (int scored, string scoreOut, string scoreError) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Score, null, null, null, null, runId, repo.Profile, null));
+        scored.ShouldBe(Program.ExitPass, scoreError);
+
+        (int exit, string stdout, string stderr) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Aggregate, null, null, null, null, runId, null, report));
+
+        return (exit, planOut + scoreOut + stdout, planError + scoreError + stderr);
+    }
+
+    /// <summary>Runs <paramref name="body"/> under <paramref name="culture"/>.</summary>
+    /// <remarks>
+    /// <see cref="CultureInfo.CurrentCulture"/> flows with the execution context, so it survives the
+    /// awaits inside the run and leaves a concurrently running collection alone. The self-check is
+    /// <c>ScoreVerbTests</c>' and is what keeps this row from going quietly vacuous if this project
+    /// ever moves back to globalization-invariant mode: a culture that formats numbers exactly as
+    /// the invariant one does can prove nothing about a percentage.
+    /// </remarks>
+    private static async Task<(int Exit, string Stdout, string Stderr)> WithCulture(
+        CultureInfo culture,
+        Func<Task<(int Exit, string Stdout, string Stderr)>> body)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+
+            if (!ReferenceEquals(culture, CultureInfo.InvariantCulture))
+            {
+                1.5.ToString(CultureInfo.CurrentCulture).ShouldNotBe(
+                    "1.5",
+                    "the culture this row runs under formats numbers exactly as the invariant one "
+                        + "does, so it can prove nothing about a percentage.");
+            }
+
+            return await body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
     private static async Task<(int Exit, string Stdout, string Stderr)> Aggregate(
         SyntheticRepo repo,
         string runId) =>
