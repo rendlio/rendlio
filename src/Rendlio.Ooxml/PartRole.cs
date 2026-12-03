@@ -41,8 +41,9 @@ public enum PartRole
     Drawing,
 
     /// <summary>
-    /// A ChartML part. Streamed at M1 for FS-05 §12's detection — element names only, no cached
-    /// series values — and fully parsed by the charts module at M1S.
+    /// A ChartML part. Read twice by the charts module: once for FS-05 §12's detection, which
+    /// takes element names only, and once into FS-05 §1–§2's <c>ChartSpace</c> model, which takes
+    /// the structure §1 lists and the cached series values of §2.
     /// </summary>
     Chart,
 
@@ -128,7 +129,10 @@ public enum PartReadMode
     /// <summary>Read forward-only, one element at a time, never materialised as a tree (§3).</summary>
     Streamed,
 
-    /// <summary>Small enough to hold whole: styles and theme.</summary>
+    /// <summary>
+    /// Small enough to hold whole: styles, theme, and — since FS-05 §1–§2's model read — a chart
+    /// part, whose <c>ChartSpace</c> the charts module materialises rather than streams.
+    /// </summary>
     FullyParsed,
 
     /// <summary>Only the part's identity or target is taken — no content is parsed.</summary>
@@ -138,9 +142,10 @@ public enum PartReadMode
     /// Present in the graph by id with its bytes untouched. Media are recorded at M1 and decoded
     /// at M1S — recording them now is what lets the later milestone attach without re-walking the
     /// container. Two roles have left this mode as their readers landed: charts with FS-05 §12,
-    /// which opens the part to attribute its constructs, and <see cref="PartRole.Drawing"/> with
-    /// FS-03 §14, which reads its anchors. The walk treats every mode here identically, because it
-    /// skips only <see cref="Detected"/>.
+    /// which opened the part to attribute its constructs and which §1–§2's model read then took to
+    /// <see cref="FullyParsed"/>, and <see cref="PartRole.Drawing"/> with FS-03 §14, which reads
+    /// its anchors. The walk treats every mode here identically, because it skips only
+    /// <see cref="Detected"/>.
     /// </summary>
     Recorded,
 }

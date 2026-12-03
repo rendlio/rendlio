@@ -1,0 +1,72 @@
+namespace Rendlio.Charts;
+
+/// <summary>
+/// One cached point of a <c>c:numCache</c> or <c>c:strCache</c> (FS-05 §2).
+/// </summary>
+/// <param name="Idx">
+/// <c>c:pt/@idx</c> — the point's position in the cache. Sparse: §2 makes a missing index a blank
+/// point, so the list of points is not an array with holes filled in.
+/// </param>
+/// <param name="Number">
+/// The point's value when the cache is numeric and <c>c:v</c> parsed as an invariant double, or
+/// <see langword="null"/> otherwise. <b>A <c>c:v</c> that does not parse is a blank point</b>
+/// (§6's "error cached values are treated as blank points"): Excel writes <c>#DIV/0!</c> and
+/// <c>#N/A</c> into a numeric cache, and neither is a number.
+/// </param>
+/// <param name="Text">
+/// The point's <c>c:v</c> verbatim when the cache is a string cache, or <see langword="null"/>
+/// for a numeric one. §2's category labels come from here.
+/// </param>
+/// <param name="FormatCode">
+/// <c>c:pt/@formatCode</c>, or <see langword="null"/> when the point declares none — in which case
+/// §2's cache-level <see cref="DataRef.FormatCode"/> is what FS-02 formats it with.
+/// </param>
+public sealed record CachePoint(int Idx, double? Number, string? Text, string? FormatCode);
+
+/// <summary>
+/// One <c>c:cat</c>, <c>c:val</c>, <c>c:xVal</c> or <c>c:yVal</c> — a reference whose cached
+/// values are the only thing FS-05 §2 ever reads.
+/// </summary>
+/// <remarks>
+/// <para><b><c>c:f</c> is not here, and that is normative.</b> §2's heading is "Series data
+/// extraction (cached values only)" and the Traceability table pins "M1 committed: cached-value
+/// rendering only — §2 (<c>c:f</c> is never evaluated)". A model that carried the formula would
+/// invite a consumer to evaluate it, and the reference is to a range in a workbook this module is
+/// not handed.</para>
+/// <para><b>A multi-level reference keeps its leaf level only</b> (§2's <c>c:multiLvlStrRef</c>
+/// rule, W4009), which is what <see cref="MultiLevel"/> records having happened.</para>
+/// </remarks>
+/// <param name="HasCache">
+/// Whether the reference carried a <c>c:numCache</c> or <c>c:strCache</c> at all. <b>False is
+/// §2's no-data series</b> — W4001, a legend entry and a colour slot and nothing plotted — and it
+/// is a different claim from a cache that is present and empty.
+/// </param>
+/// <param name="IsNumeric">
+/// Whether the cache is a <c>c:numCache</c>. A string cache's points carry
+/// <see cref="CachePoint.Text"/>; a numeric cache's carry <see cref="CachePoint.Number"/>.
+/// </param>
+/// <param name="MultiLevel">
+/// Whether the reference was a <c>c:multiLvlStrRef</c>, whose leaf level alone is kept (§2,
+/// W4009). The flag is what lets the renderer raise that warning without re-reading the part.
+/// </param>
+/// <param name="PtCount">
+/// <c>c:ptCount/@val</c> — how many points the cache declares, which §2 makes the category count
+/// rather than the number of <c>c:pt</c> elements present. <see langword="null"/> when the element
+/// is absent.
+/// </param>
+/// <param name="FormatCode">
+/// <c>c:formatCode</c>, the cache-level format code §2 feeds to FS-02, or <see langword="null"/>
+/// when the cache declares none.
+/// </param>
+/// <param name="Points">
+/// The <c>c:pt</c> children in document order. Sparse and not re-indexed: §2's "missing idx =
+/// blank point" is a rule about what is absent, and materialising the blanks here would make a
+/// cache of two points in a thousand-point range a thousand records.
+/// </param>
+public sealed record DataRef(
+    bool HasCache,
+    bool IsNumeric,
+    bool MultiLevel,
+    int? PtCount,
+    string? FormatCode,
+    IReadOnlyList<CachePoint> Points);

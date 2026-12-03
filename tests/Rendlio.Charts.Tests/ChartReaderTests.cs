@@ -1,0 +1,770 @@
+using Rendlio.Model;
+using Rendlio.Ooxml;
+
+namespace Rendlio.Charts.Tests;
+
+/// <summary>
+/// <see cref="ChartReader"/> — FS-05 §1's "structure consumed" list and §2's series extraction,
+/// over the committed <c>CHT/detect-families</c> package and over the markup a package cannot
+/// carry.
+/// </summary>
+/// <remarks>
+/// <para><b>The eight parts of <c>input.xlsx</c> are the model's fixture.</b> They were authored
+/// for §12's detection table, and every construct §1–§2 reads is in them because §12's table
+/// covers the same elements: a rich-run title, a legend, an explosion, a manual layout, a marker,
+/// two axis kinds with their ids and crossings, a combo of two plots, deleted labels, a smooth
+/// flag, and a picture fill on the chart area. What they cannot carry is a themed colour — the
+/// package deliberately holds no <c>xl/theme/theme1.xml</c> — so the <c>a:schemeClr</c> rows are
+/// driven over markup with a theme supplied, and the resolution itself is
+/// <c>Rendlio.Ooxml.Tests.DrawingMlColorsTests</c>'.</para>
+/// <para><b>Absence is asserted as often as presence.</b> §1's rule is that the model carries what
+/// the file states and applies none of FS-05's defaults, which is only measurable by asserting
+/// that an absent <c>c:gapWidth</c> comes back null rather than 150 — the difference FS-05 Open 1
+/// turns on.</para>
+/// </remarks>
+public sealed class ChartReaderTests
+{
+    private const string Fixture = "CHT/detect-families";
+    private const string Main = "input.xlsx";
+    private const string Malformed = "malformed.xlsx";
+    private const string Dialect = "dialect.xlsx";
+
+    private const string Chart1 = "xl/charts/chart1.xml";
+    private const string Chart2 = "xl/charts/chart2.xml";
+    private const string Chart4 = "xl/charts/chart4.xml";
+    private const string Chart6 = "xl/charts/chart6.xml";
+    private const string Chart7 = "xl/charts/chart7.xml";
+    private const string Chart8 = "xl/charts/chart8.xml";
+
+    /// <summary>A theme whose accent1 is the Office 2013+ one, for the <c>a:schemeClr</c> rows.</summary>
+    private static readonly ResolvedTheme Theme = new(
+        [
+            Rgba.FromRgb(0x00_0000u),
+            Rgba.FromRgb(0xFF_FFFFu),
+            Rgba.FromRgb(0x44_546Au),
+            Rgba.FromRgb(0xE7_E6E6u),
+            Rgba.FromRgb(0x44_72C4u),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+        ],
+        null,
+        null);
+
+    [Fact]
+    public void Every_well_formed_chart_part_yields_one_model_keyed_by_its_part_name()
+    {
+        ChartModelRun run = ChartRun.Models(Fixture, Main);
+
+        run.Charts.Keys.Order(StringComparer.Ordinal)
+            .ShouldBe(Enumerable.Range(1, 8).Select(static n => $"xl/charts/chart{n}.xml"));
+
+        // The key is the part name, and the model says so itself — which is what lets a layout
+        // frame and its chart meet through DrawingFrame.ChartPartName without either side knowing
+        // where the other's part sits.
+        foreach ((string part, ChartSpace space) in run.Charts)
+        {
+            space.PartName.ShouldBe(part);
+        }
+    }
+
+    [Fact]
+    public void Chart1_is_a_pie_with_its_title_runs_legend_explosion_and_cached_values()
+    {
+        ChartSpace chart = ChartRun.Models(Fixture, Main).Chart(Chart1);
+
+        // §4.2: the title's text is its c:rich runs. One run, no rPr of its own, so §7's defaults
+        // reach it in full.
+        chart.Title.ShouldNotBeNull();
+        chart.Title.Runs.ShouldNotBeNull();
+        chart.Title.Runs.Count.ShouldBe(1);
+        chart.Title.Runs[0].Text.ShouldBe("Revenue share");
+        chart.Title.Runs[0].Props.ShouldBeNull();
+        chart.Title.Overlay.ShouldBeFalse();
+
+        // The title's OWN manual layout — a different element from §4.5's plot-area one, which
+        // this part does not carry.
+        chart.Title.Layout.ShouldNotBeNull();
+        chart.Title.Layout.X.ShouldBe(0.25);
+        chart.Title.Layout.Y.ShouldBe(0.05);
+        chart.PlotArea.Layout.ShouldBeNull();
+
+        chart.AutoTitleDeleted.ShouldBeFalse();
+        chart.Legend.ShouldNotBeNull();
+        chart.Legend.Position.ShouldBe(LegendPosition.Right);
+        chart.Legend.Overlay.ShouldBeFalse();
+        chart.DispBlanksAs.ShouldBe(DisplayBlanks.Gap);
+
+        ChartPlot plot = chart.PlotArea.Plots.ShouldHaveSingleItem();
+        plot.Element.ShouldBe("pieChart");
+        plot.VaryColors.ShouldBe(true);
+        plot.FirstSliceAng.ShouldBe(0);
+
+        ChartSeries series = plot.Series.ShouldHaveSingleItem();
+        series.Idx.ShouldBe(0);
+        series.Order.ShouldBe(0);
+        series.Name.ShouldBe("revenue");
+        series.Explosion.ShouldBe(25);
+
+        // §2's categories: a string cache, its declared count, and its points in document order.
+        series.Categories.ShouldNotBeNull();
+        series.Categories.HasCache.ShouldBeTrue();
+        series.Categories.IsNumeric.ShouldBeFalse();
+        series.Categories.PtCount.ShouldBe(3);
+        series.Categories.Points.Select(static point => point.Text).ShouldBe(["North", "South", "East"]);
+        series.Categories.Points.Select(static point => point.Idx).ShouldBe([0, 1, 2]);
+
+        // §2's values: a numeric cache with the cache-level format code FS-02 will format by.
+        series.Values.ShouldNotBeNull();
+        series.Values.IsNumeric.ShouldBeTrue();
+        series.Values.FormatCode.ShouldBe("General");
+        series.Values.Points.Select(static point => point.Number).ShouldBe([1200.0, 980.0, 1540.0]);
+        series.Values.Points.ShouldAllBe(point => point.Text == null);
+
+        // §4.8's flags, kept verbatim: this c:dLbls is a live request with a number format of its
+        // own, which is a different element from the axis number format §5 reads.
+        series.Labels.ShouldNotBeNull();
+        series.Labels.Deleted.ShouldBeFalse();
+        series.Labels.ShowValue.ShouldBe(true);
+        series.Labels.NumberFormat.ShouldBe(new NumberFormat("0.0%", SourceLinked: false));
+
+        // §7's picture fill on the chart area — W4015's input, and the fill FS-01 §2.1 hands to
+        // this module rather than to F-IMG-*. There is no colour to take from a blip.
+        chart.AreaFill.ShouldNotBeNull();
+        chart.AreaFill.Kind.ShouldBe(FillKind.Picture);
+        chart.AreaFill.Solid.ShouldBeNull();
+        chart.AreaFill.FirstStopOrForeground.ShouldBeNull();
+
+        // A pie has no axes, and §5's list is the plot area's own.
+        chart.PlotArea.Axes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Chart2_is_a_clustered_column_whose_axes_carry_their_ids_and_crossings()
+    {
+        ChartSpace chart = ChartRun.Models(Fixture, Main).Chart(Chart2);
+
+        chart.AutoTitleDeleted.ShouldBeTrue();
+        chart.Title.ShouldBeNull();
+        chart.Legend.ShouldBeNull();
+
+        ChartPlot plot = chart.PlotArea.Plots.ShouldHaveSingleItem();
+        plot.Element.ShouldBe("barChart");
+        plot.BarDir.ShouldBe(BarDirection.Column);
+        plot.Grouping.ShouldBe(Grouping.Clustered);
+        plot.VaryColors.ShouldBe(false);
+        plot.GapWidth.ShouldBe(150);
+
+        // §3.1's overlap is absent from this part, and the model says absent rather than 0: FS-05
+        // Open 1 asks whether the rendering default is 0 or −27, and a model that had substituted
+        // either could not tell the question apart from an answer.
+        plot.Overlap.ShouldBeNull();
+        plot.AxisIds.ShouldBe([111111111u, 222222222u]);
+
+        chart.PlotArea.Axes.Count.ShouldBe(2);
+
+        ChartAxis category = chart.PlotArea.Axes[0];
+        category.Kind.ShouldBe(AxisKind.Category);
+        category.Id.ShouldBe(111111111u);
+        category.CrossAxisId.ShouldBe(222222222u);
+        category.Position.ShouldBe(AxisPosition.Bottom);
+        category.Deleted.ShouldBeFalse();
+        category.Scaling.ShouldBe(new AxisScaling(null, null, null, MaxMin: false));
+        category.MajorGridlines.ShouldBeFalse();
+        category.NumberFormat.ShouldBeNull();
+
+        ChartAxis value = chart.PlotArea.Axes[1];
+        value.Kind.ShouldBe(AxisKind.Value);
+        value.Id.ShouldBe(222222222u);
+        value.CrossAxisId.ShouldBe(111111111u);
+        value.Position.ShouldBe(AxisPosition.Left);
+        value.MajorGridlines.ShouldBeTrue();
+        value.MinorGridlines.ShouldBeFalse();
+        value.NumberFormat.ShouldBe(new NumberFormat("#,##0", SourceLinked: false));
+    }
+
+    [Fact]
+    public void Chart4_carries_the_plot_area_layout_the_marker_the_smooth_flag_and_deleted_labels()
+    {
+        ChartSpace chart = ChartRun.Models(Fixture, Main).Chart(Chart4);
+
+        // §4.5's manual layout — the plot area's, with all four fractions and their modes.
+        // The three modes the part does not state stay absent, which is §4.5's own shape: a mode
+        // says how a fraction is measured, and a file that states one and not the others has said
+        // exactly that.
+        chart.PlotArea.Layout.ShouldBe(
+            new ManualLayout(
+                LayoutTarget.Inner,
+                0.1,
+                0.1,
+                0.8,
+                0.8,
+                LayoutMode.Edge,
+                null,
+                null,
+                null));
+
+        ChartPlot plot = chart.PlotArea.Plots.ShouldHaveSingleItem();
+        plot.Element.ShouldBe("lineChart");
+        plot.Grouping.ShouldBe(Grouping.Standard);
+
+        // c:marker at PLOT level is the show-markers flag; at series level it is a marker spec.
+        // Two content models under one name, which is what FS-05 Open 10 turns on.
+        plot.ShowMarker.ShouldBe(true);
+        plot.Labels.ShouldNotBeNull();
+        plot.Labels.Deleted.ShouldBeTrue();
+        plot.Labels.ShowValue.ShouldBeNull();
+
+        ChartSeries series = plot.Series.ShouldHaveSingleItem();
+        series.Marker.ShouldBe(new Marker("circle", 5, null, null));
+        series.Smooth.ShouldBe(true);
+        series.Labels.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Chart6_is_a_scatter_whose_x_and_y_caches_are_separate_and_whose_labels_live()
+    {
+        ChartSpace chart = ChartRun.Models(Fixture, Main).Chart(Chart6);
+
+        ChartPlot plot = chart.PlotArea.Plots.ShouldHaveSingleItem();
+        plot.Element.ShouldBe("scatterChart");
+        plot.ScatterStyle.ShouldBe(ScatterStyle.SmoothMarker);
+
+        ChartSeries series = plot.Series.ShouldHaveSingleItem();
+
+        // §3.5: x from c:xVal, y from c:yVal — two caches, and the model keeps them apart. The two
+        // hold different values in this part, so a reader that had read one into both would fail.
+        series.XValues.ShouldNotBeNull();
+        series.YValues.ShouldNotBeNull();
+        series.XValues.Points.Select(static point => point.Number).ShouldBe([1200.0, 980.0, 1540.0]);
+        series.YValues.Points.Select(static point => point.Number).ShouldBe([1540.0, 980.0, 1200.0]);
+        series.Values.ShouldBeNull();
+        series.Categories.ShouldBeNull();
+
+        // c:symbol val="none" is a stated symbol, not an absent marker: §8 draws nothing for it,
+        // and that is a rendering rule rather than a reason to drop the element here.
+        series.Marker.ShouldBe(new Marker("none", null, null, null));
+
+        // A per-point c:delete inside a c:dLbl switches off one label and leaves the enclosing
+        // element a live request (§4.8) — so Deleted is false and the flag it did state stands.
+        series.Labels.ShouldNotBeNull();
+        series.Labels.Deleted.ShouldBeFalse();
+        series.Labels.ShowValue.ShouldBe(true);
+
+        // A scatter's two value axes are its primary pair.
+        chart.PlotArea.Axes.Select(static axis => axis.Kind).ShouldBe([AxisKind.Value, AxisKind.Value]);
+    }
+
+    [Fact]
+    public void Chart7_is_a_combo_whose_two_plots_keep_document_order_over_four_axes()
+    {
+        ChartSpace chart = ChartRun.Models(Fixture, Main).Chart(Chart7);
+
+        // §1: every supported chart-type child renders in DOCUMENT ORDER, so the list's order is
+        // part of what the model states.
+        chart.PlotArea.Plots.Select(static plot => plot.Element).ShouldBe(["areaChart", "lineChart"]);
+        chart.PlotArea.Plots[0].AxisIds.ShouldBe([444444444u, 222222222u]);
+        chart.PlotArea.Plots[1].AxisIds.ShouldBe([666666666u, 555555555u]);
+
+        chart.PlotArea.Axes.Select(static axis => axis.Kind)
+            .ShouldBe([AxisKind.Date, AxisKind.Value, AxisKind.Category, AxisKind.Value]);
+
+        // §4.4: a deleted axis keeps its scale, so the flag is carried and the rest of the record
+        // is read anyway.
+        ChartAxis date = chart.PlotArea.Axes[0];
+        date.Deleted.ShouldBeTrue();
+        date.Id.ShouldBe(444444444u);
+        date.CrossAxisId.ShouldBe(222222222u);
+        date.Position.ShouldBe(AxisPosition.Bottom);
+
+        chart.PlotArea.Plots[1].Series.ShouldHaveSingleItem().Idx.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Chart8_keeps_the_element_name_of_a_family_no_section_3_row_renders()
+    {
+        ChartSpace chart = ChartRun.Models(Fixture, Main).Chart(Chart8);
+
+        // W4002's template quotes the element ("Chart type {element} not supported"), which is why
+        // the member is the file's own token rather than an enumeration of §3's six.
+        ChartPlot plot = chart.PlotArea.Plots.ShouldHaveSingleItem();
+        plot.Element.ShouldBe("doughnutChart");
+        plot.FirstSliceAng.ShouldBe(0);
+
+        // c:explosion val="0" is stated and is zero — §3.3's W4007 fires above zero, and telling
+        // the two apart is the renderer's job with the value this carries.
+        plot.Series.ShouldHaveSingleItem().Explosion.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Two_reads_of_one_part_yield_equal_models()
+    {
+        // FS-00 §3 R4. Record equality is structural all the way down, so this compares the whole
+        // model rather than a summary of it — a list built in a different order would fail.
+        ChartModelRun first = ChartRun.Models(Fixture, Main);
+        ChartModelRun second = ChartRun.Models(Fixture, Main);
+
+        first.Charts.Count.ShouldBe(second.Charts.Count);
+        foreach ((string part, ChartSpace space) in first.Charts)
+        {
+            // Serialised rather than compared with ShouldBe: the model's list members make the
+            // record's generated equality compare LIST REFERENCES, so two structurally identical
+            // reads would fail it and two reads that shared a list would pass it whatever they
+            // held. The JSON is a deep, order-sensitive projection of the whole model, which is
+            // the property FS-00 §3 R4 is about.
+            Canonical(space).ShouldBe(Canonical(second.Charts[part]), part);
+        }
+    }
+
+    [Fact]
+    public void A_malformed_part_yields_no_model_and_still_only_the_codes_section_12_publishes()
+    {
+        ChartModelRun run = ChartRun.Models(Fixture, Malformed);
+
+        run.Charts.ShouldBeEmpty();
+
+        // §12's sentence is unchanged, and FS-01 §1.4's W1005 is NOT raised: routing the failure
+        // through PartReader's optional arm would put a second, differently-worded warning in the
+        // report for one broken part.
+        run.All(ChartWarnings.ChartXmlMalformed).ShouldHaveSingleItem();
+        run.All(ChartWarnings.ChartNotRendered).ShouldHaveSingleItem();
+        run.All(ParseWarnings.MalformedOptionalPart).ShouldBeEmpty();
+        run.All(ParseWarnings.MalformedRequiredPart).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_root_outside_ChartML_yields_no_model()
+    {
+        // The chartEx and later-dialect case. §12 reports it as F-CHT-other from the root alone;
+        // the model is absent rather than half-invented, and the c:pieChart the dialect part
+        // carries inside it is not read into one either.
+        ChartModelRun run = ChartRun.Models(Fixture, Dialect);
+
+        run.Charts.ShouldBeEmpty();
+        run.All(ChartWarnings.ChartNotRendered).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void A_ChartML_root_that_is_not_a_chart_space_yields_no_model()
+    {
+        ChartRun.Model($"""<c:chart xmlns:c="{ChartParts.ChartNamespace}"><c:plotArea/></c:chart>""")
+            .ShouldBeNull();
+    }
+
+    [Fact]
+    public void Every_element_the_model_calls_a_plot_is_one_section_12_names()
+    {
+        // The two lists are one list, and this is what holds them together: ChartReader dispatches
+        // on ChartParts.ChartTypeElements, and §12's own pass has to recognise every name in it as
+        // a chart-type child — which is what W4021's {types} is built from.
+        foreach (string element in ChartParts.ChartTypeElements)
+        {
+            ChartDetection detection = ChartRun.Detect(Wrap($"<c:plotArea><c:{element}/></c:plotArea>"));
+
+            detection.Types.ShouldBe([element], element);
+
+            ChartSpace? model = ChartRun.Model(Wrap($"<c:plotArea><c:{element}/></c:plotArea>"));
+            model.ShouldNotBeNull(element);
+            model.PlotArea.Plots.ShouldHaveSingleItem().Element.ShouldBe(element);
+        }
+
+        // Non-vacuity: an element that is not on the list is not a plot to either of them.
+        ChartRun.Model(Wrap("<c:plotArea><c:treemapChart/></c:plotArea>"))
+            .ShouldNotBeNull()
+            .PlotArea.Plots.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_cached_value_that_is_not_a_finite_number_is_a_blank_point()
+    {
+        // §6: "error cached values are treated as blank points". Excel writes #N/A and #DIV/0!
+        // into a numeric cache, and neither is a number; nor is an overflowing literal.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:lineChart><c:ser><c:val><c:numRef><c:numCache>
+            <c:ptCount val="4"/>
+            <c:pt idx="0"><c:v>1</c:v></c:pt>
+            <c:pt idx="1"><c:v>#N/A</c:v></c:pt>
+            <c:pt idx="2"><c:v>1e999</c:v></c:pt>
+            <c:pt idx="3"><c:v>NaN</c:v></c:pt>
+            </c:numCache></c:numRef></c:val></c:ser></c:lineChart></c:plotArea>
+            """));
+
+        DataRef values = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Values.ShouldNotBeNull();
+
+        values.PtCount.ShouldBe(4);
+        values.Points.Select(static point => point.Number).ShouldBe([1.0, null, null, null]);
+
+        // The points are still there with their indices: a blank point is a point whose value the
+        // cache could not state, and §2's "missing idx = blank" is a different absence.
+        values.Points.Select(static point => point.Idx).ShouldBe([0, 1, 2, 3]);
+    }
+
+    [Fact]
+    public void A_sparse_cache_is_kept_sparse()
+    {
+        // §2: the cache is sparse and a missing index is a blank point. Materialising the gaps
+        // would make a cache of two points in a thousand-point range a thousand records.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:lineChart><c:ser><c:val><c:numRef><c:numCache>
+            <c:ptCount val="1000"/>
+            <c:pt idx="0"><c:v>1</c:v></c:pt>
+            <c:pt idx="999"><c:v>2</c:v></c:pt>
+            </c:numCache></c:numRef></c:val></c:ser></c:lineChart></c:plotArea>
+            """));
+
+        DataRef values = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Values.ShouldNotBeNull();
+
+        values.PtCount.ShouldBe(1000);
+        values.Points.Select(static point => point.Idx).ShouldBe([0, 999]);
+    }
+
+    [Fact]
+    public void A_series_with_no_cache_states_so_rather_than_stating_an_empty_one()
+    {
+        // §2's no-data series — W4001, a legend entry and a colour slot and nothing plotted. The
+        // reference is present and carries only its c:f, which this module never reads.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:lineChart><c:ser>
+            <c:val><c:numRef><c:f>Sales!$B$2:$B$4</c:f></c:numRef></c:val>
+            </c:ser></c:lineChart></c:plotArea>
+            """));
+
+        DataRef values = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Values.ShouldNotBeNull();
+
+        values.HasCache.ShouldBeFalse();
+        values.Points.ShouldBeEmpty();
+        values.PtCount.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_multi_level_category_keeps_its_leaf_level()
+    {
+        // §2: "c:multiLvlStrRef → leaf level only, W4009". Which c:lvl carries the leaf is not
+        // stated (FS-05 Open 16) and this module reads the first.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:cat><c:multiLvlStrRef><c:multiLvlStrCache>
+            <c:ptCount val="2"/>
+            <c:lvl><c:pt idx="0"><c:v>Jan</c:v></c:pt><c:pt idx="1"><c:v>Feb</c:v></c:pt></c:lvl>
+            <c:lvl><c:pt idx="0"><c:v>2026</c:v></c:pt></c:lvl>
+            </c:multiLvlStrCache></c:multiLvlStrRef></c:cat></c:ser></c:barChart></c:plotArea>
+            """));
+
+        DataRef categories =
+            model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Categories.ShouldNotBeNull();
+
+        categories.MultiLevel.ShouldBeTrue();
+        categories.HasCache.ShouldBeTrue();
+        categories.PtCount.ShouldBe(2);
+        categories.Points.Select(static point => point.Text).ShouldBe(["Jan", "Feb"]);
+    }
+
+    [Fact]
+    public void A_themed_series_fill_resolves_through_the_theme_and_its_transforms()
+    {
+        // The Office 2013+ theme's "Blue, Accent 1, Lighter 40%". The resolution is
+        // DrawingMlColors' and is measured there; what this asserts is that a chart's c:spPr
+        // reaches it with the workbook's theme in hand — which is why FS-01 §3.1's read runs
+        // before this stage in the engine.
+        ChartSpace? model = ChartRun.Model(
+            Wrap("""
+                <c:plotArea><c:barChart><c:ser><c:spPr><a:solidFill>
+                <a:schemeClr val="accent1"><a:lumMod val="60000"/><a:lumOff val="40000"/></a:schemeClr>
+                </a:solidFill></c:spPr></c:ser></c:barChart></c:plotArea>
+                """),
+            Theme);
+
+        FillStyle fill = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Fill.ShouldNotBeNull();
+
+        fill.Kind.ShouldBe(FillKind.Solid);
+        fill.Solid.ShouldBe(Rgba.FromRgb(0x8F_AADCu));
+        fill.UnappliedTransforms.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_themed_colour_in_a_package_with_no_theme_resolves_to_nothing_rather_than_to_black()
+    {
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:spPr><a:solidFill>
+            <a:schemeClr val="accent1"/>
+            </a:solidFill></c:spPr></c:ser></c:barChart></c:plotArea>
+            """));
+
+        FillStyle fill = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Fill.ShouldNotBeNull();
+
+        // The element IS a solid fill — that much the file stated — and §7's accent cycle is what
+        // the renderer reaches for when the colour is not there.
+        fill.Kind.ShouldBe(FillKind.Solid);
+        fill.Solid.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_gradient_fill_carries_its_first_stop_and_a_pattern_its_foreground()
+    {
+        // §7: "gradient/pattern/picture fills → solid of first stop/foreground, W4015,
+        // approximated". The colour the renderer will paint is read here so the warning can be
+        // raised over a value rather than over a second read.
+        ChartSpace? gradient = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:spPr><a:gradFill><a:gsLst>
+            <a:gs pos="0"><a:srgbClr val="112233"/></a:gs>
+            <a:gs pos="100000"><a:srgbClr val="445566"/></a:gs>
+            </a:gsLst></a:gradFill></c:spPr></c:ser></c:barChart></c:plotArea>
+            """));
+
+        FillStyle first = gradient.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Fill.ShouldNotBeNull();
+        first.Kind.ShouldBe(FillKind.Gradient);
+        first.FirstStopOrForeground.ShouldBe(Rgba.FromRgb(0x11_2233u));
+        first.Solid.ShouldBeNull();
+
+        ChartSpace? pattern = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:spPr><a:pattFill prst="pct25">
+            <a:fgClr><a:srgbClr val="AABBCC"/></a:fgClr>
+            <a:bgClr><a:srgbClr val="DDEEFF"/></a:bgClr>
+            </a:pattFill></c:spPr></c:ser></c:barChart></c:plotArea>
+            """));
+
+        FillStyle foreground = pattern.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Fill.ShouldNotBeNull();
+        foreground.Kind.ShouldBe(FillKind.Pattern);
+
+        // By NAME rather than by position: a:bgClr is a sibling of the same shape, and "the first
+        // colour" would be the wrong one on a file that writes them out of schema order.
+        foreground.FirstStopOrForeground.ShouldBe(Rgba.FromRgb(0xAA_BBCCu));
+    }
+
+    [Fact]
+    public void An_unapplied_transform_travels_out_of_the_chart_model()
+    {
+        // §6.7 names a:satMod without a formula. The flag is how the renderer learns it has a
+        // deviation to report rather than a faithful colour to paint (FS-00 §3 R2).
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:spPr>
+            <a:solidFill><a:srgbClr val="FF0000"><a:satMod val="150000"/></a:srgbClr></a:solidFill>
+            <a:ln w="19050"><a:solidFill><a:srgbClr val="00FF00"><a:alpha val="50000"/></a:srgbClr></a:solidFill></a:ln>
+            </c:spPr></c:ser></c:barChart></c:plotArea>
+            """));
+
+        ChartSeries series = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0];
+
+        series.Fill.ShouldNotBeNull();
+        series.Fill.Solid.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+        series.Fill.UnappliedTransforms.ShouldBeTrue();
+
+        series.Line.ShouldNotBeNull();
+        series.Line.Color.ShouldBe(Rgba.FromRgb(0x00_FF00u));
+        series.Line.UnappliedTransforms.ShouldBeTrue();
+
+        // @w is EMU in the file and points everywhere past the reader: 19050 / 12700 = 1.5 pt.
+        series.Line.WidthPt.ShouldBe(1.5);
+        series.Line.NoLine.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_no_fill_outline_states_that_nothing_is_stroked()
+    {
+        // Different from an absent a:ln, where §7's default width and colour apply instead.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:spPr><a:ln><a:noFill/></a:ln></c:spPr></c:ser></c:barChart></c:plotArea>
+            """));
+
+        LineStyle line = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Line.ShouldNotBeNull();
+
+        line.NoLine.ShouldBeTrue();
+        line.Color.ShouldBeNull();
+        line.WidthPt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Text_properties_arrive_in_points_and_degrees()
+    {
+        // DrawingML measures text in hundredths of a point and rotation in 60 000ths of a degree;
+        // FS-00 §6's units are points and degrees, and the conversion happens once, here.
+        // §1 puts c:txPr on the chart SPACE, beside c:spPr, rather than inside c:chart.
+        ChartSpace? model = ChartRun.Model($"""
+            <c:chartSpace xmlns:c="{ChartParts.ChartNamespace}" xmlns:a="{OoxmlNamespaces.DrawingMl}">
+            <c:chart><c:plotArea/></c:chart>
+            <c:txPr>
+            <a:bodyPr rot="-5400000"/>
+            <a:p><a:pPr><a:defRPr sz="1400" b="1" i="0">
+            <a:solidFill><a:srgbClr val="595959"/></a:solidFill>
+            <a:latin typeface="Calibri Light"/>
+            </a:defRPr></a:pPr></a:p>
+            </c:txPr></c:chartSpace>
+            """);
+
+        TextProps text = model.ShouldNotBeNull().TxPr.ShouldNotBeNull();
+
+        text.SizePt.ShouldBe(14.0);
+        text.Bold.ShouldBe(true);
+        text.Italic.ShouldBe(false);
+        text.Family.ShouldBe("Calibri Light");
+        text.Color.ShouldBe(Rgba.FromRgb(0x59_5959u));
+        text.RotationDeg.ShouldBe(-90.0);
+    }
+
+    [Fact]
+    public void No_FS_05_default_is_applied_by_the_model()
+    {
+        // §1's rule in one assertion: the renderer owns every default FS-05 states, so a chart
+        // that says almost nothing comes back saying almost nothing.
+        ChartSpace? model = ChartRun.Model(Wrap("<c:plotArea><c:barChart><c:ser/></c:barChart></c:plotArea>"));
+
+        ChartSpace chart = model.ShouldNotBeNull();
+
+        chart.DispBlanksAs.ShouldBeNull("§6's default gap is the renderer's");
+        chart.Legend.ShouldBeNull("§4.3's default position r is the renderer's");
+        chart.Title.ShouldBeNull("§4.2's automatic title is the renderer's");
+        chart.AreaFill.ShouldBeNull("§7's theme bg1 is the renderer's");
+        chart.AreaLine.ShouldBeNull("§7's 0.75 pt border is the renderer's");
+        chart.RoundedCorners.ShouldBeFalse();
+        chart.HasStylePart.ShouldBeFalse();
+
+        ChartPlot plot = chart.PlotArea.Plots.ShouldHaveSingleItem();
+        plot.GapWidth.ShouldBeNull("§3.1's default 150 is the renderer's");
+        plot.Overlap.ShouldBeNull("§3.1's default 0 — or −27 — is FS-05 Open 1's");
+        plot.BarDir.ShouldBeNull();
+        plot.Grouping.ShouldBeNull();
+        plot.VaryColors.ShouldBeNull("§7's pie default is the renderer's");
+
+        ChartSeries series = plot.Series.ShouldHaveSingleItem();
+        series.Name.ShouldBeNull("§2's fallback \"Series N\" is the renderer's");
+        series.Marker.ShouldBeNull("§8's default symbol is the renderer's");
+        series.Smooth.ShouldBeNull();
+        series.Categories.ShouldBeNull("§2's 1..n substitution is the renderer's");
+
+        // The two that are not null, because the schema's own default is what the FS is written
+        // against rather than a rendering decision.
+        series.Idx.ShouldBe(ChartSeries.Unstated);
+        series.Order.ShouldBe(ChartSeries.Unstated);
+    }
+
+    [Theory]
+    [InlineData("""<c:dispBlanksAs val="notAToken"/>""", "the file said something")]
+    public void A_token_outside_the_FS_vocabulary_is_carried_as_unknown(string markup, string because)
+    {
+        // "The file stated something this module does not read" is a different fact from "the file
+        // stated nothing", and every FS-05 rule over these tokens branches on a named value
+        // against everything else (FS-05 Open 16).
+        ChartSpace? model = ChartRun.Model(Wrap($"<c:chart>{markup}</c:chart>"));
+
+        model.ShouldNotBeNull().DispBlanksAs.ShouldBe(DisplayBlanks.Unknown, because);
+    }
+
+    [Fact]
+    public void An_empty_layout_element_states_no_manual_layout()
+    {
+        // What Excel writes for an automatically placed plot, and what §4.5's W4005 must not fire
+        // on.
+        ChartRun.Model(Wrap("<c:plotArea><c:layout/></c:plotArea>"))
+            .ShouldNotBeNull()
+            .PlotArea.Layout.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_series_name_comes_from_the_first_cached_point_of_its_reference()
+    {
+        ChartSpace? cached = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:tx><c:strRef><c:f>Sales!$B$1</c:f><c:strCache>
+            <c:ptCount val="1"/><c:pt idx="0"><c:v>revenue</c:v></c:pt>
+            </c:strCache></c:strRef></c:tx></c:ser></c:barChart></c:plotArea>
+            """));
+
+        cached.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Name.ShouldBe("revenue");
+
+        // The literal spelling of the same thing.
+        ChartSpace? literal = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:tx><c:v>revenue</c:v></c:tx></c:ser></c:barChart></c:plotArea>
+            """));
+
+        literal.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Name.ShouldBe("revenue");
+
+        // A reference with no cache names nothing, and §2's "Series N" fallback is the renderer's.
+        ChartSpace? uncached = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:tx><c:strRef><c:f>Sales!$B$1</c:f></c:strRef></c:tx></c:ser></c:barChart></c:plotArea>
+            """));
+
+        uncached.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Name.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_data_point_carries_its_own_fill_and_explosion()
+    {
+        // §3.3's per-point colours and §7's "c:dPt/c:spPr solidFill overrides".
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:pieChart><c:ser>
+            <c:dPt><c:idx val="1"/><c:explosion val="15"/>
+            <c:spPr><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></c:spPr></c:dPt>
+            </c:ser></c:pieChart></c:plotArea>
+            """));
+
+        DataPoint point = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Points.ShouldHaveSingleItem();
+
+        point.Idx.ShouldBe(1);
+        point.Explosion.ShouldBe(15);
+        point.Fill.ShouldNotBeNull().Solid.ShouldBe(Rgba.FromRgb(0xC0_0000u));
+    }
+
+    [Fact]
+    public void An_axis_number_format_is_source_linked_unless_the_file_says_otherwise()
+    {
+        // §5: "c:numFmt @sourceLinked=1 (or element absent) → formatCode of the first cached point
+        // … explicit @formatCode → used directly". An absent ATTRIBUTE on a present element takes
+        // the same reading as an absent element.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea>
+            <c:valAx><c:axId val="1"/><c:numFmt formatCode="0.00"/></c:valAx>
+            <c:catAx><c:axId val="2"/><c:numFmt formatCode="General" sourceLinked="0"/></c:catAx>
+            </c:plotArea>
+            """));
+
+        IReadOnlyList<ChartAxis> axes = model.ShouldNotBeNull().PlotArea.Axes;
+
+        axes[0].NumberFormat.ShouldBe(new NumberFormat("0.00", SourceLinked: true));
+        axes[1].NumberFormat.ShouldBe(new NumberFormat("General", SourceLinked: false));
+    }
+
+    [Fact]
+    public void An_explicit_axis_scale_is_carried_with_its_orientation_and_log_base()
+    {
+        // §5 step 8's overrides, including the c:logBase whose W4016 names what was asked for.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:valAx><c:axId val="1"/><c:scaling>
+            <c:logBase val="10"/><c:orientation val="maxMin"/><c:max val="500"/><c:min val="-10.5"/>
+            </c:scaling><c:majorUnit val="100"/><c:majorTickMark val="cross"/>
+            <c:tickLblPos val="low"/><c:crossBetween val="midCat"/><c:tickLblSkip val="3"/>
+            </c:valAx></c:plotArea>
+            """));
+
+        ChartAxis axis = model.ShouldNotBeNull().PlotArea.Axes.ShouldHaveSingleItem();
+
+        axis.Scaling.ShouldBe(new AxisScaling(-10.5, 500.0, 10.0, MaxMin: true));
+        axis.MajorUnit.ShouldBe(100.0);
+        axis.MajorTickMark.ShouldBe(TickMark.Cross);
+        axis.TickLabelPosition.ShouldBe(TickLabelPosition.Low);
+        axis.CrossBetween.ShouldBe(CrossBetween.MidCat);
+        axis.TickLabelSkip.ShouldBe(3);
+        axis.TickMarkSkip.ShouldBeNull();
+    }
+
+    /// <summary>One model as a deep, order-sensitive string, for the determinism row.</summary>
+    private static string Canonical(ChartSpace chart) =>
+        System.Text.Json.JsonSerializer.Serialize(chart);
+
+    /// <summary>A whole chart part around <paramref name="body"/>, with both namespaces declared.</summary>
+    /// <remarks>
+    /// The body may be a <c>c:chart</c> or the <c>c:plotArea</c> alone; the latter is wrapped in a
+    /// chart so the rows read as the markup they are about rather than as three nested elements.
+    /// </remarks>
+    private static string Wrap(string body)
+    {
+        string content = body.Contains("<c:chart>", StringComparison.Ordinal)
+            ? body
+            : $"<c:chart>{body}</c:chart>";
+
+        return $"""
+            <c:chartSpace xmlns:c="{ChartParts.ChartNamespace}" xmlns:a="{OoxmlNamespaces.DrawingMl}">{content}</c:chartSpace>
+            """;
+    }
+}

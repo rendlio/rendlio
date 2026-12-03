@@ -1,0 +1,415 @@
+using System.Xml;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+
+namespace Rendlio.Charts;
+
+/// <summary>
+/// The DrawingML a chart part embeds: <c>c:spPr</c>'s fill and outline, <c>c:txPr</c>'s text
+/// defaults, and the runs of a <c>c:rich</c> title (FS-05 §7, §10).
+/// </summary>
+/// <remarks>
+/// <para><b>Colours go through <see cref="DrawingMlColors"/> and nowhere else.</b> That type is
+/// FS-01 §6.7's ladder, kind-agnostic on purpose, and it is what carries the
+/// <c>UnappliedTransforms</c> flag out of a colour whose <c>a:satMod</c> or <c>a:alpha</c> §6.7
+/// names without a formula. A second resolution here would be free to disagree with it on exactly
+/// the themed fills FS-05 §7's accent cycle is about.</para>
+/// <para><b>Units are FS-00 §6's the moment they leave the file.</b> DrawingML measures line
+/// widths in EMU, text in hundredths of a point and rotation in 60 000ths of a degree; each is
+/// converted here, so nothing downstream of this reader carries a DrawingML unit and no consumer
+/// has to know which one an attribute was in.</para>
+/// </remarks>
+internal static class ChartStyleReader
+{
+    /// <summary>FS-00 §6's <c>pt = emu / 12700</c>, for <c>a:ln/@w</c>.</summary>
+    private const double EmuPerPoint = 12700.0;
+
+    /// <summary>DrawingML's <c>@sz</c> is hundredths of a point (<c>ST_TextFontSize</c>).</summary>
+    private const double HundredthsPerPoint = 100.0;
+
+    /// <summary>DrawingML's <c>@rot</c> is 60 000ths of a degree (<c>ST_Angle</c>).</summary>
+    private const double UnitsPerDegree = 60000.0;
+
+    /// <summary>Reads one <c>c:spPr</c>, leaving the reader on its end tag.</summary>
+    /// <param name="reader">A reader positioned on the shape-properties element.</param>
+    /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <returns>
+    /// The fill and the outline the element states, each <see langword="null"/> when it states
+    /// none.
+    /// </returns>
+    internal static (FillStyle? Fill, LineStyle? Line) ReadShapeProperties(
+        XmlReader reader,
+        ResolvedTheme? theme)
+    {
+        FillStyle? fill = null;
+        LineStyle? line = null;
+
+        ChartXml.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            if (string.Equals(reader.LocalName, "ln", StringComparison.Ordinal))
+            {
+                line ??= ReadLine(reader, theme);
+                return true;
+            }
+
+            // The first fill wins. A CT_ShapeProperties declares exactly one, so "first" and
+            // "only" coincide on valid markup; taking the first makes the reading a decision
+            // rather than an accident of which child the loop saw last, the same rule
+            // DrawingMlColors.ReadFirst states for a colour.
+            if (fill is null && Kind(reader.LocalName) is { } kind)
+            {
+                fill = ReadFill(reader, kind, theme);
+                return true;
+            }
+
+            return false;
+        });
+
+        return (fill, line);
+    }
+
+    /// <summary>Reads one <c>a:ln</c>, leaving the reader on its end tag.</summary>
+    /// <param name="reader">A reader positioned on the outline element.</param>
+    /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <returns>The outline.</returns>
+    internal static LineStyle ReadLine(XmlReader reader, ResolvedTheme? theme)
+    {
+        // @w is EMU in the schema and points everywhere past this reader (FS-00 §6).
+        double? width = ChartXml.Integer(reader.GetAttribute("w")) is { } emu
+            ? emu / EmuPerPoint
+            : null;
+
+        DrawingMlColor color = DrawingMlColor.None;
+        bool noLine = false;
+        bool colorTaken = false;
+
+        ChartXml.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case "noFill":
+                    noLine = true;
+                    return false;
+
+                case "solidFill":
+                    if (!colorTaken)
+                    {
+                        colorTaken = true;
+                        color = DrawingMlColors.ReadFirst(reader, theme);
+                        return true;
+                    }
+
+                    return false;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new LineStyle(color.Color, width, noLine, color.UnappliedTransforms);
+    }
+
+    /// <summary>Reads one fill element, leaving the reader on its end tag.</summary>
+    /// <param name="reader">A reader positioned on the fill element.</param>
+    /// <param name="kind">Which fill it is, from <see cref="Kind"/>.</param>
+    /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <returns>The fill.</returns>
+    /// <remarks>
+    /// FS-05 §7 renders a gradient as its <b>first stop</b> and a pattern as its <b>foreground</b>,
+    /// each with W4015. Both are read here as the colour the renderer will need — the first
+    /// <c>a:gs</c> in document order for a gradient, the <c>a:fgClr</c> by name for a pattern. The
+    /// pattern's is taken by name rather than by position because <c>a:bgClr</c> is a sibling of
+    /// the same shape, and "the first colour" would be the wrong one on a file that writes them
+    /// out of schema order.
+    /// </remarks>
+    internal static FillStyle ReadFill(XmlReader reader, FillKind kind, ResolvedTheme? theme)
+    {
+        switch (kind)
+        {
+            case FillKind.Solid:
+                DrawingMlColor solid = DrawingMlColors.ReadFirst(reader, theme);
+                return new FillStyle(kind, solid.Color, null, solid.UnappliedTransforms);
+
+            case FillKind.Gradient:
+                DrawingMlColor stop = FirstDescendant(reader, "gs", theme);
+                return new FillStyle(kind, null, stop.Color, stop.UnappliedTransforms);
+
+            case FillKind.Pattern:
+                DrawingMlColor foreground = FirstDescendant(reader, "fgClr", theme);
+                return new FillStyle(kind, null, foreground.Color, foreground.UnappliedTransforms);
+
+            default:
+                // a:noFill, a:blipFill, a:grpFill — none of them states a colour. The element is
+                // still consumed, because the caller's walk owns the end-tag contract.
+                ChartXml.Skip(reader);
+                return new FillStyle(kind, null, null, false);
+        }
+    }
+
+    /// <summary>
+    /// Reads one <c>c:txPr</c> — <c>a:bodyPr/@rot</c> and the first <c>a:defRPr</c> under it.
+    /// </summary>
+    /// <param name="reader">A reader positioned on the text-properties element.</param>
+    /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <returns>The properties, or <see langword="null"/> when the element states none of them.</returns>
+    /// <remarks>
+    /// The <em>first</em> <c>a:defRPr</c>: a <c>c:txPr</c>'s paragraphs are one text body and
+    /// FS-05 §7 treats it as one set of defaults, so a body whose second paragraph disagrees with
+    /// its first states nothing §7 has a rule for and the first is what it asked for first.
+    /// </remarks>
+    internal static TextProps? ReadTextProperties(XmlReader reader, ResolvedTheme? theme)
+    {
+        double? rotation = null;
+        TextProps? run = null;
+
+        ChartXml.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            if (string.Equals(reader.LocalName, "bodyPr", StringComparison.Ordinal))
+            {
+                rotation = ChartXml.Integer(reader.GetAttribute("rot")) is { } units
+                    ? units / UnitsPerDegree
+                    : null;
+                return false;
+            }
+
+            if (run is null && string.Equals(reader.LocalName, "p", StringComparison.Ordinal))
+            {
+                run = ReadParagraphDefaults(reader, theme);
+                return true;
+            }
+
+            return false;
+        });
+
+        return run is null
+            ? rotation is null ? null : new TextProps(null, null, null, null, null, rotation, false)
+            : run with { RotationDeg = rotation };
+    }
+
+    /// <summary>
+    /// Reads the runs of a <c>c:rich</c>, flattened across its paragraphs in document order.
+    /// </summary>
+    /// <param name="reader">A reader positioned on the rich-text element.</param>
+    /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <returns>The runs; empty when the element carries none.</returns>
+    /// <remarks>
+    /// <c>a:r</c> children only. An <c>a:fld</c> carries an <c>a:t</c> too, but it is a field whose
+    /// text a producer cached rather than text the file states, and FS-05 §4.2 says "text from
+    /// <c>c:title/c:tx/c:rich</c> runs" — so reading one would put a stale cached value on the
+    /// page under a rule that does not name it (FS-05 <b>Open 16</b>).
+    /// </remarks>
+    internal static IReadOnlyList<ChartTextRun> ReadRichText(XmlReader reader, ResolvedTheme? theme)
+    {
+        List<ChartTextRun> runs = [];
+
+        ChartXml.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "p", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "r", StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                runs.Add(ReadRun(reader, theme));
+                return true;
+            });
+
+            return true;
+        });
+
+        return runs;
+    }
+
+    /// <summary>Which fill element a local name is, or <see langword="null"/> when it is not one.</summary>
+    /// <param name="localName">A DrawingML element's local name.</param>
+    /// <returns>The kind, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// <c>a:grpFill</c> — "inherit the group's fill" — is <see cref="FillKind.Unknown"/> rather
+    /// than absent: the element states that a fill exists and this module cannot say which, which
+    /// is a different claim from a <c>c:spPr</c> that states no fill at all.
+    /// </remarks>
+    internal static FillKind? Kind(string localName) => localName switch
+    {
+        "noFill" => FillKind.None,
+        "solidFill" => FillKind.Solid,
+        "gradFill" => FillKind.Gradient,
+        "pattFill" => FillKind.Pattern,
+        "blipFill" => FillKind.Picture,
+        "grpFill" => FillKind.Unknown,
+        _ => null,
+    };
+
+    private static bool IsDrawingMl(XmlReader reader) =>
+        string.Equals(reader.NamespaceURI, OoxmlNamespaces.DrawingMl, StringComparison.Ordinal);
+
+    /// <summary>The colour of the first descendant element with a given local name.</summary>
+    private static DrawingMlColor FirstDescendant(XmlReader reader, string localName, ResolvedTheme? theme)
+    {
+        if (reader.IsEmptyElement)
+        {
+            return DrawingMlColor.None;
+        }
+
+        DrawingMlColor found = DrawingMlColor.None;
+        bool taken = false;
+        int depth = reader.Depth;
+
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            {
+                break;
+            }
+
+            if (taken
+                || reader.NodeType != XmlNodeType.Element
+                || !IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, localName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            taken = true;
+            found = DrawingMlColors.ReadFirst(reader, theme);
+        }
+
+        return found;
+    }
+
+    /// <summary>Reads one <c>a:p</c>, taking its <c>a:pPr/a:defRPr</c>.</summary>
+    private static TextProps? ReadParagraphDefaults(XmlReader reader, ResolvedTheme? theme)
+    {
+        TextProps? props = null;
+
+        ChartXml.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "pPr", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            ChartXml.Children(reader, () =>
+            {
+                if (props is not null
+                    || !IsDrawingMl(reader)
+                    || !string.Equals(reader.LocalName, "defRPr", StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                props = ReadRunProperties(reader, theme);
+                return true;
+            });
+
+            return true;
+        });
+
+        return props;
+    }
+
+    /// <summary>Reads one <c>a:r</c> — its <c>a:rPr</c> and the text of its <c>a:t</c>.</summary>
+    private static ChartTextRun ReadRun(XmlReader reader, ResolvedTheme? theme)
+    {
+        TextProps? props = null;
+        string text = string.Empty;
+
+        ChartXml.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case "rPr":
+                    props ??= ReadRunProperties(reader, theme);
+                    return true;
+
+                case "t":
+                    // Concatenated rather than replaced: a run's text is one string however many
+                    // text nodes an entity reference or a CDATA section splits it into.
+                    text += ChartXml.Text(reader);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new ChartTextRun(text, props);
+    }
+
+    /// <summary>Reads one <c>a:rPr</c> or <c>a:defRPr</c>, leaving the reader on its end tag.</summary>
+    private static TextProps ReadRunProperties(XmlReader reader, ResolvedTheme? theme)
+    {
+        double? size = ChartXml.Integer(reader.GetAttribute("sz")) is { } hundredths
+            ? hundredths / HundredthsPerPoint
+            : null;
+        bool? bold = Boolean(reader.GetAttribute("b"));
+        bool? italic = Boolean(reader.GetAttribute("i"));
+
+        string? family = null;
+        DrawingMlColor color = DrawingMlColor.None;
+        bool colorTaken = false;
+
+        ChartXml.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case "latin":
+                    family ??= reader.GetAttribute("typeface");
+                    return false;
+
+                case "solidFill":
+                    if (!colorTaken)
+                    {
+                        colorTaken = true;
+                        color = DrawingMlColors.ReadFirst(reader, theme);
+                        return true;
+                    }
+
+                    return false;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new TextProps(family, size, bold, italic, color.Color, null, color.UnappliedTransforms);
+    }
+
+    /// <summary>An <c>xsd:boolean</c> attribute, case-sensitive (XML Schema Part 2 §3.2.2).</summary>
+    private static bool? Boolean(string? value) => value switch
+    {
+        "1" or "true" => true,
+        "0" or "false" => false,
+        _ => null,
+    };
+}

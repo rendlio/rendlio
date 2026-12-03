@@ -89,6 +89,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Engine\Rendlio.Engine.csproj" />
+
+    <!-- Declared rather than inherited through Rendlio.Engine: LoadedWorkbook.Charts is a map of
+         FS-05 §1-§2's ChartSpace, and WorkbookLoadingTests names that type and the records under it
+         directly. -->
+    <ProjectReference Include="..\..\src\Rendlio.Charts\Rendlio.Charts.csproj" />
   </ItemGroup>
 
 </Project>

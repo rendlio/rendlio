@@ -43,7 +43,7 @@ public sealed class ChartFixtureTests
             .Order(StringComparer.Ordinal)];
 
     [Fact]
-    public void The_eight_chart_parts_are_reached_by_relationship_and_streamed()
+    public void The_eight_chart_parts_are_reached_by_relationship_and_fully_parsed()
     {
         ChartRunResult run = ChartRun.Fixture(Fixture, Main);
 
@@ -53,12 +53,13 @@ public sealed class ChartFixtureTests
         charts.Select(static part => part.Part?.Name)
             .ShouldBe(Enumerable.Range(1, 8).Select(static n => $"xl/charts/chart{n}.xml"));
 
-        // FS-01 §2.1's row, as the registry states it after §12: the part is opened, so it is
-        // streamed rather than recorded. Every one of them is reached from the drawing, never by
+        // FS-01 §2.1's row as the registry states it after FS-05 §1–§2: the part is not merely
+        // opened for §12's element names, it is read whole into a ChartSpace, so it is fully
+        // parsed rather than streamed. Every one of them is reached from the drawing, never by
         // name — §2 says the conventional names are illustrative.
         foreach (GraphPart part in charts)
         {
-            part.ReadMode.ShouldBe(PartReadMode.Streamed, part.Target);
+            part.ReadMode.ShouldBe(PartReadMode.FullyParsed, part.Target);
             part.Source.ShouldBe("xl/drawings/drawing1.xml", part.Target);
         }
     }

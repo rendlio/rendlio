@@ -6,24 +6,28 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- FS-05 §12's detection stage names a type from each of these two, and both edges point
-         downward in FS-00 §4's pipeline order: OOXML is stage 1, this project is stage 5, and
-         Rendlio.Report is a leaf library with no project references at all.
+    <!-- Three edges, all of them downward in FS-00 §4's pipeline order: OOXML is stage 1, Model is
+         stage 2, this project is stage 5, and Rendlio.Report is a leaf library with no project
+         references at all.
 
-         Rendlio.Ooxml  — §12 opens the chart part, so it takes the container (GuardedPackage), the
-                          part graph (OpcPartGraph), the run's governor and PartReader, which is the
-                          single owner of FS-01 §1.4's required-versus-optional rule. Nothing here
-                          opens a ZIP entry itself: the FS-12 §4 hardened reader is what a chart
-                          part is read through, which is why the edge is to the front rather than to
-                          System.IO.Compression.
+         Rendlio.Ooxml  — FS-05 §1–§2 and §12 both open the chart part, so this project takes the
+                          container (GuardedPackage), the part graph (OpcPartGraph), the run's
+                          governor and PartReader, which is the single owner of FS-01 §1.4's
+                          required-versus-optional rule. Nothing here opens a ZIP entry itself: the
+                          FS-12 §4 hardened reader is what a chart part is read through, which is
+                          why the edge is to the front rather than to System.IO.Compression. It is
+                          also where FS-01 §6.7's DrawingML colour ladder lives
+                          (DrawingMlColors) — one reader for every module that meets an
+                          a:solidFill, rather than a copy per front.
+         Rendlio.Model  — the ChartSpace model of §1–§2 resolves colours to Rgba and resolves an
+                          a:schemeClr through ResolvedTheme's slots (FS-01 §6.7.2), so the model
+                          front's colour types are named here directly. A Charts → Model edge
+                          points downward: stage 5 to stage 2.
          Rendlio.Report — FS-00 §3 R2 and FS-05 §1: every deviation is written to the ReportBuilder
                           at the moment of decision, so the accumulator is threaded in rather than
-                          returned. ChartWarnings publishes FS-05's own table into it.
-
-         Rendlio.Model is NOT referenced. §12 reads element names out of a part and records feature
-         occurrences; it builds no model and resolves no colour, and the M1S renderer's edges are
-         the change that first needs one. -->
+                          returned. ChartWarnings publishes FS-05's own table into it. -->
     <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
   </ItemGroup>
 

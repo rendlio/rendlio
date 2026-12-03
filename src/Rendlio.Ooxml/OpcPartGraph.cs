@@ -11,6 +11,15 @@ namespace Rendlio.Ooxml;
 /// this id (<c>r:id</c>), so this is what lets a later reader tie <c>&lt;sheet r:id="rId1"/&gt;</c>
 /// to a part without knowing any part's name.
 /// </param>
+/// <param name="Type">
+/// The relationship type URI, verbatim. FS-01 §2 classifies <em>by type</em> — "never by
+/// hard-coded part names" — so the type is what decided every other member of this record, and a
+/// consumer that has to tell two roles apart inside one role has nothing else to ask. It is kept
+/// rather than discarded for the two §2.4 rows a <see cref="PartRole.Chart"/> part declares:
+/// FS-05 §1 ignores a chart <em>style</em> part and reports W4018 for it, and a
+/// <c>themeOverride</c> beside it is neither a style part nor an error, which
+/// <see cref="PartRole.DeferredToModule"/> alone cannot distinguish.
+/// </param>
 /// <param name="Source">The part that declared the relationship; the empty string for the package.</param>
 /// <param name="Role">What FS-01 §2 says the target is.</param>
 /// <param name="ReadMode">How much of it §2.1 reads.</param>
@@ -28,6 +37,7 @@ namespace Rendlio.Ooxml;
 /// </param>
 public sealed record GraphPart(
     string RelationshipId,
+    string Type,
     string Source,
     PartRole Role,
     PartReadMode ReadMode,
@@ -250,6 +260,7 @@ public sealed class OpcPartGraph
                 // somewhere for a reason FS-01 does not cover.
                 parts.Add(new GraphPart(
                     relationship.Id,
+                    relationship.Type,
                     source,
                     definition?.Role ?? PartRole.Unknown,
                     definition?.ReadMode ?? PartReadMode.Detected,
@@ -282,6 +293,7 @@ public sealed class OpcPartGraph
                     [target ?? relationship.Target]);
                 parts.Add(new GraphPart(
                     relationship.Id,
+                    relationship.Type,
                     source,
                     PartRole.Unknown,
                     PartReadMode.Detected,
@@ -304,6 +316,7 @@ public sealed class OpcPartGraph
 
             parts.Add(new GraphPart(
                 relationship.Id,
+                relationship.Type,
                 source,
                 definition.Role,
                 definition.ReadMode,

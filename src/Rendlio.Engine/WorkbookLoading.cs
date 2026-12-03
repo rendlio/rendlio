@@ -31,6 +31,14 @@ namespace Rendlio.Engine;
 /// front lands. This is the same value <paramref name="Styles"/> was read against, so a consumer
 /// resolving a <c>@theme</c> slot itself resolves it the way the styles did.
 /// </param>
+/// <param name="Charts">
+/// One <see cref="ChartSpace"/> per well-formed ChartML part the package reaches by a
+/// <c>chart</c> relationship (FS-05 §1–§2), keyed by OPC part name — the key
+/// <c>DrawingFrame.ChartPartName</c> carries, so a layout frame and its chart meet without either
+/// side knowing where the other's part sits. Empty for a workbook with no charts, and a chart part
+/// that is malformed or whose root is not <c>c:chartSpace</c> has no entry: FS-05 §12's W4020 is
+/// the sentence that one gets.
+/// </param>
 /// <param name="Formulas">
 /// FS-11 §2.1–§2.2's counts for the FS-09 §2 envelope: how many cells carry a formula, how many of
 /// those carry no cached result, and the recalculation mode the run took.
@@ -44,6 +52,7 @@ public sealed record LoadedWorkbook(
     WorkbookModel Workbook,
     StyleTable Styles,
     ResolvedTheme? Theme,
+    IReadOnlyDictionary<string, ChartSpace> Charts,
     FormulaReport Formulas,
     string WorkbookPart);
 
@@ -54,11 +63,12 @@ public sealed record LoadedWorkbook(
 /// <remarks>
 /// <para>
 /// <b>Why it is one call and not a sequence each pipeline writes.</b> The order below is the
-/// requirement, not an implementation detail: the detect-only, media and chart rows are facts about
-/// the package and are recorded before a part is read out of it; FS-01 §3.1's read then turns the
-/// parts into the model; and FS-11's two passes run over that model with the package still open.
-/// Each of those carries its own comment below. A second copy of the sequence would drift from this
-/// one — the chart-detection row and the <c>xl/media/*</c> row were each added to a single site
+/// requirement, not an implementation detail: the detect-only and media rows are facts about the
+/// package and are recorded before a part is read out of it; FS-01 §3.1's read then turns the parts
+/// into the model; FS-05's chart read follows it, because a chart's theme colours resolve against
+/// the theme that read produces; and FS-11's two passes run over that model with the package still
+/// open. Each of those carries its own comment below. A second copy of the sequence would drift
+/// from this one — the chart row and the <c>xl/media/*</c> row were each added to a single site
 /// once — and FS-00 §4 puts the composition here, in the only project that references everything.
 /// </para>
 /// <para>
@@ -140,12 +150,6 @@ public static class WorkbookLoading
         // parse.
         MediaParts.Report(graph, report);
 
-        // FS-05 §12, beside the two above and for the same reason. Unlike them it opens a part,
-        // which is why it takes the package and the governor: per-family attribution needs the
-        // chart's element names, and RUBRIC §8 builds O(f) from tag ids, so one "a chart is
-        // present" entry would leave every per-family tag failing.
-        ChartParts.Report(package, graph, governor, report);
-
         // FS-01 §3.1's read: the workbook part, the theme, the styles, the shared strings, the
         // MODEL checkpoint and the per-sheet pass, in the order that section makes normative. It
         // lives in Rendlio.Ooxml rather than here because that section also publishes a
@@ -161,11 +165,31 @@ public static class WorkbookLoading
         // the seven ids and emitted none of them, and this call is the emission.
         DrawingFrames.Report(workbook, report);
 
+        // FS-05 §1–§2's model read, and FS-05 §12's detection with it — one call, because the two
+        // walk the same parts and a caller free to run one without the other could report a chart
+        // it did not read or read one it did not report.
+        //
+        // AFTER the intake, and that order is the requirement rather than a convenience: the theme
+        // is read inside §3.1's sequence, and a chart's a:schemeClr resolves against it (FS-01
+        // §6.7.2). Run before, this stage would have no theme to resolve against and every themed
+        // series colour would come back unset — silently, because an absent slot and an absent
+        // theme look alike to the colour ladder. What the move costs is nothing the report can
+        // see: FS-09 §6 orders warnings by (severity, code, location) and feature entries by id,
+        // so §12's entries land exactly where they landed when this ran first.
+        IReadOnlyDictionary<string, ChartSpace> charts =
+            ChartReader.Read(package, graph, governor, report, intake.Theme);
+
         // FS-11 §2.1–§2.2 then §2.3, over the finished model — the order CachedValues and
         // Staleness each document, and the second needs the package still open.
         FormulaReport formulas = CachedValues.ReportOffMode(workbook, report);
         Staleness.Detect(package, graph, governor, report, workbook);
 
-        return new LoadedWorkbook(workbook, intake.Styles, intake.Theme, formulas, intake.WorkbookPart);
+        return new LoadedWorkbook(
+            workbook,
+            intake.Styles,
+            intake.Theme,
+            charts,
+            formulas,
+            intake.WorkbookPart);
     }
 }

@@ -164,6 +164,10 @@ public class FuzzSeedProvenanceTests
             "xl/worksheets/sheet1.xml"),
         new("SheetXml/deep-nesting-sheet1.xml", "spec/fixtures/SEC/deep-xml/input.xlsx", "xl/worksheets/sheet1.xml"),
         new("SheetXml/doctype-sheet1.xml", "spec/fixtures/SEC/xxe/input.xlsx", "xl/worksheets/sheet1.xml"),
+        new(
+            "ChartXml/minimal-chart2.xml",
+            "spec/fixtures/CHT/detect-families/input.xlsx",
+            "xl/charts/chart2.xml"),
     ];
 
     /// <summary>The part seeds the README declares hand-authored, and therefore un-derivable.</summary>

@@ -27,6 +27,10 @@
     <ProjectReference Include="..\..\src\Rendlio.Model\Rendlio.Model.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <!-- FS-12 §14.1's fuzz-xml-chart row went live with FS-05 §1-§2's model read: the ChartXml
+         target drives ChartParts.Detect and ChartReader.Parse over one part's bytes, which is a
+         parser rather than the guard in front of one. -->
+    <ProjectReference Include="..\..\src\Rendlio.Charts\Rendlio.Charts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

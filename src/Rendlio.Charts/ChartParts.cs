@@ -88,6 +88,27 @@ public static class ChartParts
         new[] { "valAx", "catAx", "dateAx" }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
+    /// Every chart-type element FS-05 names: the five the pass below decides a family from, and
+    /// the eleven of <c>OtherFamilies</c>.
+    /// </summary>
+    /// <remarks>
+    /// Published to this assembly so <see cref="ChartReader"/> reads the same closed list rather
+    /// than deciding what a chart type is by the shape of its name — a <c>c:fooChart</c> a later
+    /// dialect invents is a plot to neither of them until §12's table gains a row for it. The two
+    /// halves are held together by
+    /// <c>ChartReaderTests.Every_element_the_model_calls_a_plot_is_one_section_12_names</c>, which
+    /// drives each name through <see cref="Detect"/> and asserts it arrives as a chart-type child.
+    /// </remarks>
+    internal static readonly FrozenSet<string> ChartTypeElements = new[]
+    {
+        "barChart",
+        "lineChart",
+        "areaChart",
+        "pieChart",
+        "scatterChart",
+    }.Concat(OtherFamilies).ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>
     /// Reports every chart part the graph found.
     /// </summary>
     /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
