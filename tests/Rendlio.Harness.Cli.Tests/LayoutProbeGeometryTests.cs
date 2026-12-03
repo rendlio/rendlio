@@ -805,8 +805,9 @@ public sealed class LayoutProbeGeometryTests
     /// workbooks this helper is called with — <see cref="CfWorkbook"/> and
     /// <see cref="MultiAreaWorkbook"/> — state one worksheet each, so the pairing is the identity.
     /// <c>Rendlio.Layout.Tests</c>' <c>FixtureWorksheetOrderTests</c> holds the set of committed
-    /// fixtures whose two orders disagree to one entry, so a further workbook read through here is
-    /// checked against that list rather than assumed safe. <see cref="Hosted(string)"/> is immune
+    /// fixtures whose two orders disagree entire — this workbook and RE-1163's six chart probes, none
+    /// of which is read through here — so a further workbook read through here is checked against
+    /// that list rather than assumed safe. <see cref="Hosted(string)"/> is immune
     /// either way: it reads through <c>WorkbookIntakeReader</c>, which binds each part by its own
     /// sheet's <c>r:id</c>, and <see cref="RowAutoWorkbook"/>'s three sheets are read only that
     /// way.</para>

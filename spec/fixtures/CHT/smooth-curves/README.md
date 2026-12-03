@@ -35,8 +35,24 @@ C2 = P_i+1 − (P_i+2 − P_i)   / 6
 ```
 
 Fitted on the second segment by solving for the divisor in each coordinate separately: 1/6.00 and
-1/5.93 for `C1`, 1/5.99 and 1/6.03 for `C2`. Predicted forward onto the third segment, `C1` comes out
-(206.41, 262.55) against (206.41, 262.55) measured — exact to the printed digit.
+1/5.93 for `C1`, 1/5.99 and 1/6.03 for `C2`. Predicted forward onto the third segment of
+`line-smooth`, `C1` comes out (250.84, 262.60) against (250.84, 262.55) measured.
+
+`line-smooth`'s five `C1` control points, which are what the phase-2 assertions pin, predicted from
+`line-straight`'s vertices — worst residual **0.06 pt**:
+
+| segment | predicted `C1` | measured `C1` |
+|---|---|---|
+| 1 | (156.96, 280.97) | (156.95, 280.95) |
+| 2 | (203.93, 239.61) | (203.90, 239.55) |
+| 3 | (250.84, 262.60) | (250.84, 262.55) |
+| 4 | (297.76, 179.80) | (297.79, 179.75) |
+| 5 | (344.69, 210.46) | (344.74, 210.42) |
+
+That residual is the ≤0.05 pt by which `line-straight`'s vertices differ from `line-smooth`'s own
+segment endpoints, not slack in the rule: taking the knots off the smoothed path itself, all five
+`C1` and all five `C2` come out exact to the printed digit. An assertion may pin either, provided it
+says which knots it used — the two differ by more than a tolerance of 0.01 pt would forgive.
 
 **The endpoints are closed by reflection.** Measured, the first segment's `C1` is `P_0 + (P_1 −
 P_0)/3` (0.3331 in x, 0.3336 in y) and the last segment's `C2` is `P_n − (P_n − P_n−1)/3` — which is
@@ -44,8 +60,11 @@ what the interior rule gives with `P_−1 = 2·P_0 − P_1` and `P_n+1 = 2·P_n 
 the whole curve.
 
 **The parameter is the point index, not the chord length.** On `scatter-uneven` the divisor is still
-6.000 in both coordinates despite x steps of 0.5, 2.5, 0.4, 4.6 and 3.0, and the forward prediction
-again lands exactly. A chord-length spline would have put those control points tens of points away.
+6.000 in both coordinates despite x steps of 0.5, 2.5, 0.4, 4.6 and 3.0 (19.76 pt per x unit on the
+page), and the forward prediction again lands exactly: that chart's own segment-3 `C1` is
+(206.41, 262.55) predicted and (206.41, 262.55) measured. **That pair is `scatter-uneven`'s, not
+`line-smooth`'s** — the two charts share their y values, so a shared `262.55` is expected and a
+shared x would not be. A chord-length spline would have put those control points tens of points away.
 **This is the sheet that makes §3.6's parameterisation sentence a measurement rather than a guess.**
 
 **The curve interpolates every knot**, so markers sit on it: each smoothed segment's endpoints equal

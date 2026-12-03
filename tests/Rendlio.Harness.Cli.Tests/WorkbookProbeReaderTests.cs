@@ -1082,7 +1082,12 @@ public sealed class WorkbookProbeReaderTests
         // since RE-1228's five FS-19 fixtures, which carry one each; and twenty-four since
         // RE-1163's six chart probes under CHT/, which carry between three and eighteen parts each
         // and still count once apiece — the largest single move this cardinal has taken, and the
-        // first to put a drawing part desktop Excel itself wrote into the census.
+        // one that changes what the claim below is worth. The first eighteen were
+        // generator-authored, so "no drawing part a producer wrote carries the wrapper" was a
+        // statement about our own writers. RE-1163's six are desktop-Excel saves, the tree's first
+        // drawing parts a real producer wrote, and not one carries an mc:AlternateContent — so the
+        // sentence OPEN-26 rests on is stronger than it was, not weaker: it survives a producer,
+        // not just a generator.
         census.DrawingParts.ShouldBe(24, RefreshTheProse);
 
         // **The tree holds exactly one wrapped drawing part, and it is deliberate.**
@@ -1096,12 +1101,10 @@ public sealed class WorkbookProbeReaderTests
         //
         // **OPEN-26's sentence is untouched by it**, and the allow-list is what keeps that visible:
         // the row rests on "no drawing part a REAL PRODUCER wrote carries an mc:AlternateContent",
-        // and this one is generator-authored. Six of the twenty-four now ARE a producer's —
-        // RE-1163's chart probes, the first drawing parts here desktop Excel itself wrote — and
-        // not one of them carries the wrapper, so the row's sentence is measured against the
-        // producer it was always about rather than inferred from generators. A file arriving here
-        // that is NOT on this list is either a second deliberate one — add it with its reason — or
-        // the counter-example OPEN-26 has been waiting for, and the row wants it.
+        // and this one is generator-authored — the one deliberate wrapper among the eighteen our
+        // own writers produced, not among the six Excel saved. A file arriving here that is NOT on
+        // this list is either a second deliberate one — add it with its reason — or the
+        // counter-example OPEN-26 has been waiting for, and the row wants it.
         census.WrappedDrawingParts.ShouldBe(
             ["spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml"],
             RefreshTheProse);
