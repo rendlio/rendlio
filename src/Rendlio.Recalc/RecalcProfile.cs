@@ -225,6 +225,8 @@ public sealed class RecalcProfile
         Dictionary<string, IReadOnlyList<ProfileFunction>> scopes = new(StringComparer.Ordinal);
         Dictionary<string, IReadOnlyList<string>> excluded = new(StringComparer.Ordinal);
         List<string>? structural = null;
+        bool scopesStated = false;
+        bool excludedStated = false;
 
         int index = 0;
         while (index < lines.Count)
@@ -244,6 +246,12 @@ public sealed class RecalcProfile
             }
             else if (key == "scopes")
             {
+                if (scopesStated)
+                {
+                    throw Malformed(origin, line, "'scopes' is stated twice");
+                }
+
+                scopesStated = true;
                 RequireBlock(origin, line, value);
                 int indent = OpenBlock(lines, index, line, origin);
                 while (index < lines.Count && lines[index].Indent == indent)
@@ -256,6 +264,12 @@ public sealed class RecalcProfile
             }
             else if (key == "excludedByDesign")
             {
+                if (excludedStated)
+                {
+                    throw Malformed(origin, line, "'excludedByDesign' is stated twice");
+                }
+
+                excludedStated = true;
                 RequireBlock(origin, line, value);
                 int indent = OpenBlock(lines, index, line, origin);
                 while (index < lines.Count && lines[index].Indent == indent)

@@ -218,6 +218,10 @@ public sealed class RecalcProfileTests
     [InlineData("scopes: [SUM]", "opens a block, so nothing follows the colon")]
     [InlineData("scopes:\n  formatting: [SUM]", "only the empty flow sequence")]
     [InlineData("profileVersion: \"1.0", "does not close it")]
+    [InlineData("scopes:\n  formatting: []\nscopes:\n  strictV1: []", "'scopes' is stated twice")]
+    [InlineData(
+        "excludedByDesign:\n  volatile: [NOW]\nexcludedByDesign:\n  pivotCube: [CUBEVALUE]",
+        "'excludedByDesign' is stated twice")]
     public void A_document_outside_section_6s_shape_is_refused(string fragment, string because)
     {
         InvalidOperationException refused = Should.Throw<InvalidOperationException>(

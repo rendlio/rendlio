@@ -58,6 +58,20 @@ public sealed record EngineValue(
     /// <summary>No value — FS-11 §2.7 (a)'s contribution for a cell with no cached result.</summary>
     public static EngineValue Empty { get; } = new(EngineValueKind.Empty, 0, null, false, CellError.Null);
 
+    /// <summary>
+    /// Which member carries the value. Declared here, rather than left as the positional
+    /// parameter's own property, so that it carries no <c>init</c> accessor.
+    /// </summary>
+    /// <remarks>
+    /// A record's copy constructor copies backing fields and re-runs neither check below, so an
+    /// <c>init</c> accessor on the tag would let a <c>with</c> expression retag a value past both
+    /// of them: <c>Empty with { Kind = EngineValueKind.Text }</c> is a text result whose
+    /// characters are null, which <see cref="ToCellValue"/> then hands to
+    /// <see cref="RichText.Plain"/>. With the tag read-only the only way to build one is the
+    /// constructor that checks it, which is what the remarks above promise.
+    /// </remarks>
+    public EngineValueKind Kind { get; } = Kind;
+
     /// <summary>The text, checked against the kind.</summary>
     public string? Text { get; } = Kind == EngineValueKind.Text && Text is null
         ? throw new ArgumentException(MissingText, nameof(Text))
