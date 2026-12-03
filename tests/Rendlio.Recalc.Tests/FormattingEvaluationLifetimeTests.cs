@@ -14,9 +14,10 @@ namespace Rendlio.Recalc.Tests;
 /// <see cref="OperationCanceledException"/> laundered into an
 /// <see cref="ExpressionRefusalKind.EngineFault"/> would turn "the operator stopped this" into "the
 /// engine could not do this" — the run would carry on, paint the page with the rule's formatting
-/// missing, and report it under FS-04's W2502 as a faithful refusal. The four
-/// <c>when (failure is not OperationCanceledException)</c> filters that prevent it are invisible to
-/// every other test in this assembly, which reaches them only with faults that are not
+/// missing, and report it under FS-04's W2502 as a faithful refusal. Five sites prevent it —
+/// <b>three</b> <c>when (failure is not OperationCanceledException)</c> filters and <b>two</b>
+/// <c>catch (OperationCanceledException) { throw; }</c> arms — and every one of them is invisible
+/// to the rest of this assembly, which reaches them only with faults that are not
 /// cancellations.</para>
 /// <para><b>No culture theory sits here, and that is a measurement rather than an omission.</b>
 /// Every comparison this module makes is <see cref="StringComparer.Ordinal"/> or
@@ -343,6 +344,53 @@ public sealed class FormattingEvaluationLifetimeTests
                 + "evaluation was returned to carry it.");
             engine.Disposed.ShouldBeTrue(
                 "and the engine holding that handle is in the same position.");
+        }
+        finally
+        {
+            engine.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The third shape <see cref="FormattingEvaluation.Dispose"/> has to answer for, and the only
+    /// one nothing else in this assembly reaches: FS-11 §2.7 (g) <b>case 2</b>'s instance, which
+    /// holds an engine and <b>no</b> workbook handle. Case 1 holds neither and the ordinary
+    /// instance holds both, so a <c>Dispose</c> that released the engine only where a handle
+    /// existed — or a <c>Create</c> that released it while still returning the instance — would be
+    /// green everywhere else on this branch.
+    /// </summary>
+    /// <remarks>
+    /// This is the path a conversion takes when <c>load_workbook</c> faults, so the engine it leaks
+    /// is one per workbook the shim could not load: a run that already went wrong once, in a host
+    /// that embeds the package rather than shelling out to the CLI. The instance is the one that
+    /// still reports the engine's identity ((h) rule 2), which is exactly why it has to be holding
+    /// a live engine when it is handed back and a released one after it is disposed.
+    /// </remarks>
+    [Fact]
+    public void The_evaluation_whose_workbook_never_loaded_still_releases_its_engine()
+    {
+        var engine = new FakeRecalcEngine
+        {
+            LoadFailure = static () => new InvalidOperationException("values plane truncated"),
+        };
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        try
+        {
+            FormattingEvaluation evaluation = Create(governor, engine);
+
+            engine.Handle.ShouldBeNull("load_workbook faulted, so no handle was ever produced.");
+            engine.Disposed.ShouldBeFalse(
+                "(g) case 2 hands back an instance, and that instance owns the engine: releasing "
+                + "it inside Create would leave the caller holding an evaluation that names an "
+                + "engine already gone.");
+
+            evaluation.Dispose();
+
+            engine.Disposed.ShouldBeTrue(
+                "Dispose releases the handle and then the engine; on this path there is no handle, "
+                + "so the engine is the whole of what it holds.");
         }
         finally
         {

@@ -58,6 +58,24 @@ public sealed partial class FormattingPreflightTests
     }
 
     /// <summary>
+    /// The eleven are an enum and <see cref="ExpressionRefusal"/> does not range-check it, so the
+    /// phase 2a adapter decoding FS-11 §5.2's refusal byte can build a twelfth under an ABI version
+    /// skew — the same decode fault <see cref="EngineValue"/>'s kind tag has, and the same answer.
+    /// <see cref="ExpressionRefusal.Reason"/> refuses it by name rather than defaulting to a
+    /// sentence, because that string is what FS-04's W2502 publishes as <c>{reason}</c>: a cause
+    /// the engine cannot name, published as though it could, is a compat report that misreports a
+    /// rule's fate — which FS-09 §1's whole contract is written against.
+    /// </summary>
+    [Fact]
+    public void A_cause_outside_the_eleven_has_no_reason_to_state()
+    {
+        var beyond = new ExpressionRefusal((ExpressionRefusalKind)99, "SUBJECT", "DETAIL");
+
+        Should.Throw<ArgumentOutOfRangeException>(() => beyond.Reason)
+            .ParamName.ShouldBe(nameof(ExpressionRefusal.Kind));
+    }
+
+    /// <summary>
     /// FS-04 §5.11's split for composing the hole: a cause that belongs to the rule as a whole is
     /// stated alone, "because naming a construct would suggest the others were fine". That is
     /// (g)'s two cases and nothing else — the other nine are decided from one formula's own text.
