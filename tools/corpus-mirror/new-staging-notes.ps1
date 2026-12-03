@@ -75,7 +75,7 @@
     pwsh -File tools/corpus-mirror/new-staging-notes.ps1 `
         -Staging "$env:USERPROFILE\datasets\staging\templates-2026-12-02" `
         -Origin "Microsoft Excel template gallery, saved through the New pane by the operator" `
-        -PermissionRef 'legal/2026-11-microsoft-template-terms.md' `
+        -PermissionRef '2026-11-microsoft-template-terms.md' `
         -Locale en-US -Publishable no
 
     Writes one block per staged template, each a confidential hold, with every `visual` line empty.
