@@ -89,7 +89,7 @@ reading right.
 `tests/Rendlio.Layout.Tests/CfRun.cs` follows the `r:id` instead, and this fixture is why.
 `LayoutFixtureRun`, the one of the three that does walk this workbook, names it in its own remarks
 as the exception, and
-`FixtureWorksheetOrderTests.Only_the_declared_workbook_states_its_worksheets_out_of_relationship_order`
+`FixtureWorksheetOrderTests.Only_the_declared_workbooks_state_their_worksheets_out_of_relationship_order`
 holds the whole set of committed fixtures whose two orders differ — so a re-authoring that happened
 to write the relationships in sheet order reds a test rather than quietly making this paragraph
 false.

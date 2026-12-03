@@ -47,8 +47,11 @@ every fraction reproduces the drawn axis box exactly:
 **`layoutTarget="inner"` means the rectangle IS the axis box**; absent, it is the outer plot area
 *including* the axis-label bands. On `outer` the fractions predict (98.02, 133.52)–(316.76, 284.14)
 while the drawn axis box is (118.89, 139.62)–(316.75, 264.18) — contained, with the right edges
-coinciding (no right-hand band) and the other three insets being the value-label band, the top
-half-label overhang and the category-label band.
+coinciding (no right-hand band), the left (20.87) and bottom (19.96) insets being the value-label
+and category-label bands, and the top inset — 6.10 pt — unaccounted for. One sheet cannot say
+whether that 6.10 is half a label's height, a fixed pad or a fraction of the band, so FS-05 §4.5
+states no rule for it and keeps the `outer` arm `approximated` with W4005; FS-05 **Open 22** carries
+the measurement that would close it.
 
 **A limitation, recorded rather than hidden.** `PlotArea.Left` and `PlotArea.InsideLeft` **cannot be
 set** through COM in this Excel build — both raise `Unexpected HRESULT`, and the driver records the

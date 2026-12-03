@@ -95,7 +95,7 @@ public sealed class FixtureWorksheetOrderTests
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     [Fact]
-    public void Only_the_declared_workbook_states_its_worksheets_out_of_relationship_order()
+    public void Only_the_declared_workbooks_state_their_worksheets_out_of_relationship_order()
     {
         List<string> swapped = [];
         int multiSheet = 0;
