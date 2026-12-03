@@ -40,6 +40,18 @@ public sealed class Fs03PictureProbeTests
     /// <summary>Where the driver writes its rasters, relative to the repository root.</summary>
     private const string OutputDirectory = "oracle-output/FS-03-pictures/src";
 
+    /// <summary>
+    /// The three modules that publish this record's measurements as normative text. Each states a
+    /// rule the record derived, and none of the three is re-derivable from the others.
+    /// </summary>
+    private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
+
+    /// <inheritdoc cref="Fs01"/>
+    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+
+    /// <inheritdoc cref="Fs01"/>
+    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
+
     /// <summary>One row of §2.1's input table: the file name, its byte length and its digest.</summary>
     private static readonly Regex InputRow = new(
         @"^\| `(?<name>[a-z0-9.-]+)` \| (?<bytes>[0-9]+) \| `(?<sha>[0-9a-f]{64})` \|$",
@@ -357,6 +369,253 @@ public sealed class Fs03PictureProbeTests
             "16.0 build 20326",
             customMessage: "the probe record no longer names the Excel build its readings came from.");
     }
+
+    /// <summary>
+    /// FS-03 §14.1's grayscale rule as the FS itself spells it — read out of the normative text
+    /// rather than restated here, because a coefficient this class declared would be a second copy
+    /// for the FS to drift from, and that drift is exactly what nothing else can see.
+    /// </summary>
+    private static readonly Regex FsGrayscaleRule = new(
+        @"`grey = \((?<r>[0-9]+)\D+R \+ (?<g>[0-9]+)\D+G \+ (?<b>[0-9]+)\D+B \+ (?<bias>[0-9]+)\) >> (?<shift>[0-9]+)`",
+        RegexOptions.None);
+
+    /// <summary>
+    /// FS-03 §14.1's two Washout constants, in the <c>a:lum</c> row's own words. The fractional part
+    /// is matched explicitly rather than as a character class: <c>K</c> ends the sentence, and a
+    /// class holding the dot swallows the full stop after it.
+    /// </summary>
+    private static readonly Regex FsWashoutRule = new(
+        @"the slope is (?<slope>[0-9]+(?:\.[0-9]+)?) and `K` is (?<k>[0-9]+(?:\.[0-9]+)?)",
+        RegexOptions.None);
+
+    /// <summary>FS-07 §6 row 3's reduction rule, with the candidate it rejects.</summary>
+    private static readonly Regex FsReductionRule = new(
+        @"`out = v16 >> (?<shift>[0-9]+)`, not `round\(v16 / (?<divisor>[0-9]+)\)`",
+        RegexOptions.None);
+
+    /// <summary>One row of §9.4's inventory: <c>| FS-03 **OPEN-54** (new) | … |</c>.</summary>
+    private static readonly Regex StaysOpenRow = new(
+        @"^\| FS-(?<module>[0-9]{2}) \*\*OPEN-(?<id>[0-9]+)\*\*(?<isNew> \(new\))? \|",
+        RegexOptions.Multiline);
+
+    /// <summary>
+    /// §9.3's disposition parentheticals — <c>(OPEN-50, struck)</c>, and the arm-qualified
+    /// <c>(OPEN-52 (i), struck)</c>.
+    /// </summary>
+    private static readonly Regex StruckClaim = new(
+        @"OPEN-(?<id>[0-9]+)(?: \((?<arm>[iv]+)\))?, struck",
+        RegexOptions.None);
+
+    [Fact]
+    public void The_grayscale_rule_FS_03_publishes_reproduces_the_records_measurements()
+    {
+        Match rule = FsGrayscaleRule.Match(RepoPaths.Text(Fs03));
+        rule.Success.ShouldBeTrue(
+            "FS-03 §14.1's recolour table no longer spells its grayscale rule as an expression this "
+                + "can evaluate. That row is §5.1 of the record published as normative text, and the "
+                + "assertion below is the only thing holding the two together.");
+
+        int red = Number(rule, "r");
+        int green = Number(rule, "g");
+        int blue = Number(rule, "b");
+        int bias = Number(rule, "bias");
+        int shift = Number(rule, "shift");
+
+        Match[] rows = [.. GrayscaleRow.Matches(Section("### 5.1 ", "### 5.2 ")).Cast<Match>()];
+        rows.Length.ShouldBe(5, "§5.1 states five exact grayscale readings; the table parsed differently.");
+
+        foreach (Match row in rows)
+        {
+            int weighted = (red * Number(row, "r")) + (green * Number(row, "g")) + (blue * Number(row, "b"));
+
+            ((weighted + bias) >> shift).ToString(CultureInfo.InvariantCulture).ShouldBe(
+                row.Groups["measured"].Value,
+                "FS-03 §14.1's published rule does not reproduce the record's measurement for "
+                    + $"{row.Groups["hex"].Value}. The FS states the coefficients the oracle was read "
+                    + "from; when one side moves alone the FS cites evidence for a rule it no longer "
+                    + "states.");
+        }
+    }
+
+    [Fact]
+    public void The_washout_affine_FS_03_publishes_reproduces_the_records_scan()
+    {
+        Match rule = FsWashoutRule.Match(RepoPaths.Text(Fs03));
+        rule.Success.ShouldBeTrue(
+            "FS-03 §14.1's `a:lum` row no longer states the slope and the intercept it publishes for "
+                + "Washout, which is what §5.3 of the record measured.");
+
+        double slope = double.Parse(rule.Groups["slope"].Value, CultureInfo.InvariantCulture);
+        double intercept = double.Parse(rule.Groups["k"].Value, CultureInfo.InvariantCulture);
+
+        string section = Section("### 5.3 ", "## 6. ");
+        int[] inputs = ParseRow(section, "| in |");
+        int[] measured = ParseRow(section, "| decimal |");
+        measured.Length.ShouldBe(inputs.Length, "§5.3's two rows are different lengths.");
+
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            int predicted = Math.Min(
+                255,
+                (int)Math.Round((slope * inputs[i]) + intercept, MidpointRounding.AwayFromZero));
+
+            predicted.ShouldBe(
+                measured[i],
+                "FS-03 §14.1's published affine misses the record's own measurement at input "
+                    + $"{inputs[i]}. The slope and the intercept the FS prints are the ones §5.3 was "
+                    + "read from, and nothing else compares the two.");
+        }
+    }
+
+    [Fact]
+    public void The_reduction_rule_FS_07_publishes_is_the_one_the_record_measured()
+    {
+        Match rule = FsReductionRule.Match(RepoPaths.Text(Fs07));
+        rule.Success.ShouldBeTrue(
+            "FS-07 §6 row 3 no longer states its reduction as the shift with the rejected division "
+                + "beside it. Naming the loser is half of what that row is for — §6.1 of the record "
+                + "exists because the two candidates disagree, and a row stating only the winner "
+                + "reads as an implementation detail rather than as a measured rule.");
+
+        int shift = Number(rule, "shift");
+        Number(rule, "divisor").ShouldBe(
+            257,
+            "§6.1 separates the shift from `round(v16 / 257)`; a row rejecting a different divisor is "
+                + "not the comparison the record made.");
+
+        Match[] rows = [.. ReductionRow.Matches(Section("## 6.1 ", "### 6.2 ")).Cast<Match>()];
+        rows.Length.ShouldBe(8, "§6.1 states eight 16-bit samples; the table parsed differently.");
+
+        foreach (Match row in rows)
+        {
+            int sample = int.Parse(
+                row.Groups["sample"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+            (sample >> shift).ToString("x2", CultureInfo.InvariantCulture).ShouldBe(
+                row.Groups["measured"].Value,
+                "FS-07 §6 row 3's published rule does not reproduce the record's measurement for "
+                    + $"0x{row.Groups["sample"].Value}.");
+        }
+    }
+
+    [Fact]
+    public void Every_row_9_4_lists_as_open_is_still_open_in_the_module_it_names()
+    {
+        foreach (Match claim in StaysOpenRow.Matches(Section("### 9.4 ", "## 10. ")).Cast<Match>())
+        {
+            string module = claim.Groups["module"].Value;
+            int id = Number(claim, "id");
+
+            IsClosed(OpenRow(module, id), id).ShouldBeFalse(
+                $"§9.4 lists FS-{module} OPEN-{id} under the rows that STAY OPEN, but that module now "
+                    + "records it as resolved. A sibling branch can strike a row hours after this "
+                    + "record is written, so the inventory has to be re-read at every replay — left "
+                    + "alone it sends the implementation children after a discovery task that no "
+                    + "longer exists.");
+        }
+    }
+
+    [Fact]
+    public void Every_row_9_4_says_this_probe_opened_carries_its_provenance()
+    {
+        Match[] claims = [.. StaysOpenRow.Matches(Section("### 9.4 ", "## 10. ")).Cast<Match>()];
+        claims.Length.ShouldBe(7, "§9.4 inventories seven rows; the table parsed differently.");
+
+        foreach (Match claim in claims)
+        {
+            if (!claim.Groups["isNew"].Success)
+            {
+                continue;   // a row this probe inherited rather than opened owes it no provenance
+            }
+
+            string module = claim.Groups["module"].Value;
+            int id = Number(claim, "id");
+            string row = OpenRow(module, id);
+
+            (row.Contains("RE-1241", StringComparison.Ordinal)
+                || row.Contains("2026-09-13", StringComparison.Ordinal)).ShouldBeTrue(
+                $"§9.4 says this probe OPENED FS-{module} OPEN-{id}, but that row names neither the "
+                    + "tracker key nor the run date. Open ids collide across in-flight branches and "
+                    + "get renumbered at every replay, so a row carrying no provenance is the one "
+                    + "symptom of a renumber that landed on somebody else's row.");
+        }
+    }
+
+    [Fact]
+    public void Every_row_9_3_reports_as_struck_is_struck_in_FS_03()
+    {
+        Match[] claims = [.. StruckClaim.Matches(Section("### 9.3 ", "### 9.4 ")).Cast<Match>()];
+        claims.Length.ShouldBeGreaterThan(
+            0,
+            "§9.3 now reports no row as struck. It is the table that tells a reader which questions "
+                + "this run closed outright, and an empty one is either a lost edit or a claim "
+                + "quietly dropped.");
+
+        foreach (Match claim in claims)
+        {
+            int id = Number(claim, "id");
+
+            IsClosed(OpenRow("03", id), id).ShouldBeTrue(
+                $"§9.3 reports FS-03 OPEN-{id} as struck, but the row is neither struck nor marked "
+                    + "resolved. A row this run only half-answered is still an open row: recording it "
+                    + "as struck retires a discovery task that is still owed, and the FS row itself "
+                    + "is the thing that says so.");
+        }
+    }
+
+    /// <summary>The Open-decisions row of an FS module, by id — struck or not.</summary>
+    /// <param name="module">The module's two-digit number, as §9's tables spell it.</param>
+    /// <param name="id">The row's <c>OPEN-n</c> number.</param>
+    /// <returns>The row's whole line.</returns>
+    private static string OpenRow(string module, int id)
+    {
+        string[] lines = RepoPaths.Lines(ModulePath(module));
+        int index = Array.FindIndex(
+            lines,
+            line => line.StartsWith($"| OPEN-{id} ", StringComparison.Ordinal)
+                || line.StartsWith($"| ~~OPEN-{id}~~", StringComparison.Ordinal));
+
+        index.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"FS-{module} has no Open-decisions row for OPEN-{id}, which §9 of the probe record names. "
+                + "Either the id is a renumber that was not carried through, or the row was removed "
+                + "rather than struck.");
+
+        return lines[index];
+    }
+
+    /// <summary>
+    /// Whether a row has stopped being an open question. Both spellings are in use and neither is
+    /// the house style: RE-1163 struck the <em>id</em> of FS-03 OPEN-51, while this run struck the
+    /// question <em>text</em> of OPEN-50 and left its id plain.
+    /// </summary>
+    /// <param name="row">The row's whole line.</param>
+    /// <param name="id">The row's <c>OPEN-n</c> number.</param>
+    /// <returns><see langword="true"/> when the row is struck or marked resolved.</returns>
+    private static bool IsClosed(string row, int id) =>
+        row.StartsWith($"| ~~OPEN-{id}~~", StringComparison.Ordinal)
+        || row.Contains("**RESOLVED**", StringComparison.Ordinal)
+        || row.Contains("**Resolved ", StringComparison.Ordinal);
+
+    /// <summary>The file that carries an FS module's Open-decisions table.</summary>
+    /// <param name="module">The module's two-digit number.</param>
+    /// <returns>The repo-relative path.</returns>
+    private static string ModulePath(string module) => module switch
+    {
+        "01" => Fs01,
+        "03" => Fs03,
+        "07" => Fs07,
+        _ => throw new InvalidOperationException(
+            $"§9 of the probe record names FS-{module}, which this class has no path for. Add it "
+                + "beside the other three."),
+    };
+
+    /// <summary>One named capture as an integer.</summary>
+    /// <param name="match">The match to read.</param>
+    /// <param name="group">The capture's name.</param>
+    /// <returns>The captured number.</returns>
+    private static int Number(Match match, string group) =>
+        int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
 
     private static int[] ParseRow(string section, string prefix)
     {
