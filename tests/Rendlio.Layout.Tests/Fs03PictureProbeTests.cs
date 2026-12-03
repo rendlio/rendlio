@@ -17,7 +17,9 @@ namespace Rendlio.Layout.Tests;
 /// hash for, and — when the outputs happen to be on the machine running the suite — those rasters
 /// have to hash to what the record says. Without it a regenerated input would silently stop being
 /// the file the record describes, which is the failure the FS-01 front actually had when its probe
-/// drivers were lost (<c>docs/internal/oracle-probes/FS-01-open-1-6-7-9.md</c> §7).
+/// drivers were lost (<c>docs/internal/oracle-probes/FS-01-open-1-6-7-9.md</c> §7). The same double
+/// entry runs over the driver's construct list, because the record's sheet total, its page total and
+/// its per-construct table are all counted off it and none of them is derivable from anything else.
 /// </para>
 /// <para>
 /// The second half is the part that earns its place every run. The record does not only list what
@@ -49,6 +51,15 @@ public sealed class Fs03PictureProbeTests
     /// </summary>
     private static readonly Regex DriverRaster = new(
         @"-Path \(Join-Path \$SrcDir '(?<name>[a-z0-9.-]+)'\)",
+        RegexOptions.None);
+
+    /// <summary>
+    /// Every entry of the driver's <c>transforms</c> construct list — one worksheet each, and so one
+    /// PDF page each. <c>New-RecolourWorkbook</c>'s entries carry <c>ColorType</c> and the workbook
+    /// list carries <c>Build</c>, so <c>Label</c> selects this one list and no other.
+    /// </summary>
+    private static readonly Regex DriverConstruct = new(
+        @"@\{ Id = '(?<id>[A-Za-z0-9-]+)'; Label = ",
         RegexOptions.None);
 
     /// <summary>One row of §6.1's 16-bit reduction table.</summary>
@@ -90,6 +101,47 @@ public sealed class Fs03PictureProbeTests
             "§2.1 of the probe record and fs03-pictures.ps1 disagree about which rasters the probe "
                 + "writes. Every input the driver produces needs a row with its bytes and digest, "
                 + "and a row with no builder behind it describes a file nobody can reproduce.");
+    }
+
+    [Fact]
+    public void The_records_sheet_counts_are_the_drivers_own_construct_list()
+    {
+        string[] constructs = [.. DriverConstruct.Matches(RepoPaths.Text(Driver))
+            .Cast<Match>()
+            .Select(static match => match.Groups["id"].Value)];
+
+        // One worksheet per entry, `control` included: New-TransformsWorkbook walks this list and
+        // names a sheet after each id, so the list IS the workbook's sheet count. The number is
+        // stated here for the same reason the raster count above is — a driver that grew a construct
+        // while the record kept its old total is a record describing a probe nobody ran, and §1's
+        // XObject ratio, §2's sheet and page totals and §3's table are all counted off this one list.
+        constructs.Length.ShouldBe(
+            17,
+            "fs03-pictures.ps1 no longer builds seventeen transform sheets. §1's ratio, §2's totals "
+                + "and §3's per-construct table are all counted off this list, so they move with it "
+                + "or they describe a probe that was not run.");
+
+        Section("## 2. ", "### 2.1 ").ShouldContain(
+            $"| `transforms.xlsx` | {constructs.Length} |",
+            customMessage: "§2's workbook table gives transforms.xlsx a sheet count the driver does not build. "
+                + "That row is the term §2's own sheet and page totals are summed from.");
+
+        string markup = Section("## 3. ", "## 4. ");
+        foreach (string id in constructs)
+        {
+            markup.ShouldContain(
+                $"| `{id}` |",
+                customMessage: $"§3 has no row for the driver's '{id}' sheet, so the markup Excel's writer "
+                    + "emitted for that construct is recorded nowhere.");
+        }
+
+        markup
+            .Split('\n')
+            .Count(static line => line.StartsWith("| `", StringComparison.Ordinal))
+            .ShouldBe(
+                constructs.Length,
+                "§3's per-construct table and the driver's construct list are different lengths, so "
+                    + "the record states markup for a sheet nobody builds.");
     }
 
     [Fact]

@@ -92,7 +92,7 @@ re-ran the sweep at a six-times-larger base rather than reporting consistent-wit
 FS-03 **§14**'s picture constructs, FS-01 **§2.1**'s raster metadata and FS-07 **§6** row 3's
 reduction rule (measured 2026-11-28, RE-1241) — record:
 [`docs/internal/oracle-probes/FS-03-pictures.md`](../../docs/internal/oracle-probes/FS-03-pictures.md).
-The largest run here so far: twenty-nine sheets over four workbooks, every construct authored
+The largest run here so far: thirty-seven sheets over four workbooks, every construct authored
 through Excel's own object model and read back out of the exported PDF's **content stream** with
 PdfPig rather than out of a bounding box — which is the pattern to borrow when the question is
 *where* something was drawn and not only *what*, because an axis-aligned box is the same rectangle
