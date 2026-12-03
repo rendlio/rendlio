@@ -71,9 +71,8 @@
 
          SkiaSharp's Linux satellite is deliberately NOT here: FS-06 §5's metrics are read from the
          face's own tables, and this suite reaches no SkiaSharp entry point — a probe runs pass 1
-         only, and the one layout site that outlines with SkiaSharp is FS-03 §12's layer 9 watermark,
-         which is pass 2. Measured on the Linux leg rather than argued: see this WI's
-         docs/internal/test-results record. -->
+         only. Measured on the Linux leg rather than argued, and recorded with the change that added
+         it. -->
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
 
