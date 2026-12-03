@@ -134,8 +134,15 @@
          (RE-1320). The regeneration is therefore OURS:
          .github/workflows/dependabot-lockfiles.yml restores the three solutions
          unlocked, whole and force-evaluated on the dependency branch, verifies
-         the locked restore against what it wrote, and pushes the lock files back
-         before CI reads them.
+         the locked restore against what it wrote, pushes the lock files back,
+         and then starts build.yml and apps-ci.yml on the branch itself. It has
+         to start them. GitHub raises no workflow run from an event generated
+         with the built-in GITHUB_TOKEN, so that push produces no synchronize
+         event and the two runs which already read the updater's lock files are
+         never asked again; without the dispatch the corrected head carries no
+         check runs at all, which to a branch protection rule is permanently
+         pending rather than red. workflow_dispatch is the documented exception
+         to that rule, and both of those workflows declare one for this caller.
 
          The safety argument never depended on any of that, which is why
          unlocking here was sound before the outcome was known and is sound now:

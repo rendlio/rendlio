@@ -44,9 +44,15 @@
 # Neither cause is fixable from this file — the updater has no multi-framework and no whole-solution
 # knob — so the regeneration is ours. `.github/workflows/dependabot-lockfiles.yml` restores the
 # three solutions unlocked, whole and force-evaluated, proves the result passes the locked restore,
-# and pushes the lock files back to the branch before build.yml reads them (RE-1320). The safety
-# argument is unchanged and never depended on any of this: a pull request whose lock files describe
-# the old graph reds at build.yml's locked restore, loudly, one step later.
+# pushes the lock files back to the branch, and then STARTS build.yml and apps-ci.yml on it. That
+# last clause is load-bearing rather than tidy: GitHub raises no workflow run from an event
+# generated with the built-in GITHUB_TOKEN, so the push produces no `synchronize` and the two runs
+# that already read the updater's own lock files are never asked again — without the dispatch the
+# corrected head carries no check runs AT ALL, which to a branch-protection rule is permanently
+# pending rather than red. `workflow_dispatch` is the documented exception to that rule, and both
+# of those workflows declare one for this caller (RE-1320). The safety argument is unchanged and
+# never depended on any of this: a pull request whose lock files describe the old graph reds at
+# build.yml's locked restore, loudly, one step later.
 # Directory.Build.props carries the whole argument beside the condition.
 #
 # NO `labels:` BLOCK ANYWHERE BELOW, DELIBERATELY. Dependabot creates its own default labels when it

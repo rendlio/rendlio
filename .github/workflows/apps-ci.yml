@@ -200,6 +200,18 @@ on:
       # playground — ConformanceDocumentTests reads the RFC CONFORMANCE.md's OPEN-B cites.
       - 'docs/rfc/0001-vba-status-fs16-vs-fs09.md'
 
+  # THE DISPATCH TRIGGER IS NOT A CONVENIENCE, AND IT CARRIES NO paths: LIST BY DESIGN — a
+  # workflow_dispatch is not filtered by what a diff touched, and the caller below already knows
+  # what it is asking for. A push made with the built-in GITHUB_TOKEN raises no workflow run, so
+  # dependabot-lockfiles.yml — which regenerates a Dependabot branch's lock files, apps/ lock files
+  # included, and pushes them — cannot produce the pull_request: synchronize event the list above
+  # would answer, and this lane has already read the updater's broken files on the head that push
+  # replaced. It dispatches this file instead, on the branch; the run happens at the branch tip,
+  # which IS the pull request's head commit, so these check runs land on the SHA branch protection
+  # reads (RE-1320, FS-12 §15.2). Five of the six pull requests of run 34895955757 were red here at
+  # Restore for want of it.
+  workflow_dispatch: {}
+
 # Least privilege, same as build.yml: this workflow only reads the repository.
 permissions:
   contents: read
