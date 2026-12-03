@@ -18,12 +18,14 @@ namespace Rendlio.Fuzz;
 internal static class FuzzTargets
 {
     /// <summary>
-    /// Every target this harness exposes — all eleven FS-12 §14.1 M1 rows. Eight take part or
-    /// container bytes and two take encoded image bytes; <c>fuzz-numfmt</c> is the one whose input
-    /// is format code strings, and it went live with FS-02's compiler. <c>fuzz-xml-chart</c> was
-    /// the table's one M1S row until FS-05 §1–§2 gave a chart part a parser: a fully parsed part
-    /// is a parser, and parsers are fuzzed here. No row is <c>pending</c> today — the nightly job's
-    /// skip path stays wired for the next row that is (FS-12 §14.1).
+    /// Every target this harness exposes — every FS-12 §14.1 M1 row, which is the invariant
+    /// <c>FuzzNightlyMatrixTests</c> asserts and the reason no count is written here. Most take
+    /// part or container bytes and two take encoded image bytes; <c>fuzz-numfmt</c> is the one
+    /// whose input is format code strings, and it went live with FS-02's compiler.
+    /// <c>fuzz-xml-chart</c> was the table's one M1S row until FS-05 §1–§2 gave a chart part a
+    /// parser: a fully parsed part is a parser, and parsers are fuzzed here. No row is
+    /// <c>pending</c> today — the nightly job's skip path stays wired for the next row that is
+    /// (FS-12 §14.1).
     /// </summary>
     internal static IReadOnlyList<FuzzTarget> All { get; } =
     [

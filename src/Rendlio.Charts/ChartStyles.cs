@@ -46,11 +46,19 @@ public enum FillKind
 /// entry at the moment it paints; carrying the flag is what makes the deviation reportable
 /// instead of silent (FS-00 §3 R2). See <see cref="Rendlio.Ooxml.DrawingMlColor"/>.
 /// </param>
+/// <param name="SubstitutedSystemColor">
+/// Whether the colour is FS-01 §6.7.2's substitution for an <c>a:sysClr/@val</c> it does not name
+/// — black standing in for a system colour, which §6.7.2 requires be reported and never
+/// substituted silently. The W2002 that reports it is scoped to a theme slot, so out here the
+/// renderer owes the entry, for the same reason and at the same moment as
+/// <paramref name="UnappliedTransforms"/> (FS-01 <b>OPEN-40</b> (d)).
+/// </param>
 public sealed record FillStyle(
     FillKind Kind,
     Rgba? Solid,
     Rgba? FirstStopOrForeground,
-    bool UnappliedTransforms);
+    bool UnappliedTransforms,
+    bool SubstitutedSystemColor);
 
 /// <summary>
 /// One <c>a:ln</c> as the file states it — the outline of a chart area, a plot area, a series or
@@ -70,7 +78,15 @@ public sealed record FillStyle(
 /// different claim from an absent <c>a:ln</c>, where §7's default applies instead.
 /// </param>
 /// <param name="UnappliedTransforms">As <see cref="FillStyle.UnappliedTransforms"/>, for this colour.</param>
-public sealed record LineStyle(Rgba? Color, double? WidthPt, bool NoLine, bool UnappliedTransforms);
+/// <param name="SubstitutedSystemColor">
+/// As <see cref="FillStyle.SubstitutedSystemColor"/>, for this colour.
+/// </param>
+public sealed record LineStyle(
+    Rgba? Color,
+    double? WidthPt,
+    bool NoLine,
+    bool UnappliedTransforms,
+    bool SubstitutedSystemColor);
 
 /// <summary>
 /// One <c>c:marker</c> — the per-point symbol FS-05 §8 constructs (line and scatter families).

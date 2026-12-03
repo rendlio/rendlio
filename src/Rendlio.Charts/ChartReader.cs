@@ -924,7 +924,11 @@ public static class ChartReader
         {
             _checkpoints.Advance();
 
-            int idx = ChartXml.Integer(reader.GetAttribute("idx")) ?? 0;
+            // A @idx that is absent or unreadable states no position, and 0 is a position — two
+            // such points would both claim the first category and be indistinguishable from one
+            // the file really put there. Carried as null, the reading a c:dPt's own index already
+            // takes (FS-05 Open 16 (e)).
+            int? idx = ChartXml.Integer(reader.GetAttribute("idx"));
             string? formatCode = reader.GetAttribute("formatCode");
             string? text = null;
 

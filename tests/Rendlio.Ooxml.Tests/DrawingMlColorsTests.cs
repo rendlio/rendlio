@@ -115,9 +115,40 @@ public sealed class DrawingMlColorsTests
         Read("""<a:sysClr val="windowText" lastClr="FF0000"/>""").Color.ShouldBe(Rgba.FromRgb(0x00_0000u));
         Read("""<a:sysClr val="window"/>""").Color.ShouldBe(Rgba.FromRgb(0xFF_FFFFu));
 
-        // A name outside the table takes the table's own fallback and no warning of this type's:
-        // §6.7.2's W2002 belongs to the ladder that resolves a cell colour.
-        Read("""<a:sysClr val="notAName"/>""").Color.ShouldBe(ThemeColors.UnknownSystemColorFallback);
+        // A name the table does carry is the colour §6.7.2 states, not a substitution — the
+        // negative half of the theory below, and what keeps its flag from being trivially true.
+        Read("""<a:sysClr val="window"/>""").SubstitutedSystemColor.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("menuBar")]
+    [InlineData("notAName")]
+    public void A_system_colour_name_section_6_7_2_does_not_carry_is_substituted_and_says_so(string name)
+    {
+        // §6.7.2 pins 000000 for an unknown @val and calls the pair "a reported deviation, never a
+        // silent one" — but the W2002 that reports it is raised where a THEME SLOT is read, and
+        // nothing out here can raise it. So the substitution rides a flag to whoever paints the
+        // colour, instead of passing for the colour the file stated (FS-01 OPEN-40 (d), FS-00 §3
+        // R2). Black on its own is exactly what a painter cannot tell from windowText.
+        //
+        // menuBar is a real ST_SystemColorVal token outside §6.7.2's fourteen and notAName is no
+        // token at all; §6.7.2 gives the two the same reading and so does this.
+        DrawingMlColor color = Read($"""<a:sysClr val="{name}"/>""");
+
+        color.Color.ShouldBe(ThemeColors.UnknownSystemColorFallback);
+        color.SubstitutedSystemColor.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_substituted_system_colour_keeps_the_flag_through_its_transforms()
+    {
+        // The flag is a claim about where the base colour came from, so transforming it does not
+        // make the result any more the colour the file asked for. 000000 under tint 50000 is the
+        // BABABA the arithmetic above pins.
+        DrawingMlColor color = Read("""<a:sysClr val="menuBar"><a:tint val="50000"/></a:sysClr>""");
+
+        color.Color.ShouldBe(Rgba.FromRgb(0xBA_BABAu));
+        color.SubstitutedSystemColor.ShouldBeTrue();
     }
 
     [Theory]
@@ -215,13 +246,24 @@ public sealed class DrawingMlColorsTests
         // decision rather than an accident of which child the loop saw last.
         ReadFirst("""<a:solidFill><a:srgbClr val="00FF00"/><a:srgbClr val="0000FF"/></a:solidFill>""")
             .Color.ShouldBe(Rgba.FromRgb(0x00_FF00u));
+
+        // The first colour ELEMENT, not the first that resolves: an a:prstClr IS this wrapper's
+        // colour choice and it is the one §6.7.2 gives no reading for (OPEN-40 (c)). Reading past
+        // it would make which colour a wrapper states depend on which of them this module can
+        // resolve — and would contradict the "first in document order" contract above.
+        ReadFirst("""<a:solidFill><a:prstClr val="red"/><a:srgbClr val="FF0000"/></a:solidFill>""")
+            .ShouldBe(DrawingMlColor.None);
     }
 
     [Fact]
     public void ReadFirst_on_a_colour_element_reads_that_colour()
     {
         ReadFirst("""<a:srgbClr val="00FF00"><a:alpha val="50000"/></a:srgbClr>""")
-            .ShouldBe(new DrawingMlColor(Rgba.FromRgb(0x00_FF00u), UnappliedTransforms: true));
+            .ShouldBe(
+                new DrawingMlColor(
+                    Rgba.FromRgb(0x00_FF00u),
+                    UnappliedTransforms: true,
+                    SubstitutedSystemColor: false));
     }
 
     [Fact]

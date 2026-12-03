@@ -35,6 +35,9 @@ namespace Rendlio.Charts;
 /// <param name="UnappliedTransforms">
 /// As <see cref="FillStyle.UnappliedTransforms"/>, for <paramref name="Color"/>.
 /// </param>
+/// <param name="SubstitutedSystemColor">
+/// As <see cref="FillStyle.SubstitutedSystemColor"/>, for <paramref name="Color"/>.
+/// </param>
 public sealed record TextProps(
     string? Family,
     double? SizePt,
@@ -42,7 +45,8 @@ public sealed record TextProps(
     bool? Italic,
     Rgba? Color,
     double? RotationDeg,
-    bool UnappliedTransforms);
+    bool UnappliedTransforms,
+    bool SubstitutedSystemColor);
 
 /// <summary>
 /// One <c>a:r</c> of a chart's rich text — the text, and what the run's own <c>a:rPr</c> states.

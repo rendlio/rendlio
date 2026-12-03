@@ -12,8 +12,11 @@ namespace Rendlio.Charts;
 /// <para><b>Colours go through <see cref="DrawingMlColors"/> and nowhere else.</b> That type is
 /// FS-01 §6.7's ladder, kind-agnostic on purpose, and it is what carries the
 /// <c>UnappliedTransforms</c> flag out of a colour whose <c>a:satMod</c> or <c>a:alpha</c> §6.7
-/// names without a formula. A second resolution here would be free to disagree with it on exactly
-/// the themed fills FS-05 §7's accent cycle is about.</para>
+/// names without a formula, and the <c>SubstitutedSystemColor</c> flag out of an <c>a:sysClr</c>
+/// name §6.7.2 does not carry. Both travel onto the records this reader builds, because the module
+/// that paints a colour is the one that owes the report entry for it (FS-00 §3 R2). A second
+/// resolution here would be free to disagree with it on exactly the themed fills FS-05 §7's accent
+/// cycle is about.</para>
 /// <para><b>Units are FS-00 §6's the moment they leave the file.</b> DrawingML measures line
 /// widths in EMU, text in hundredths of a point and rotation in 60 000ths of a degree; each is
 /// converted here, so nothing downstream of this reader carries a DrawingML unit and no consumer
@@ -116,7 +119,7 @@ internal static class ChartStyleReader
             }
         });
 
-        return new LineStyle(color.Color, width, noLine, color.UnappliedTransforms);
+        return new LineStyle(color.Color, width, noLine, color.UnappliedTransforms, color.SubstitutedSystemColor);
     }
 
     /// <summary>Reads one fill element, leaving the reader on its end tag.</summary>
@@ -138,21 +141,36 @@ internal static class ChartStyleReader
         {
             case FillKind.Solid:
                 DrawingMlColor solid = DrawingMlColors.ReadFirst(reader, theme);
-                return new FillStyle(kind, solid.Color, null, solid.UnappliedTransforms);
+                return new FillStyle(
+                    kind,
+                    solid.Color,
+                    null,
+                    solid.UnappliedTransforms,
+                    solid.SubstitutedSystemColor);
 
             case FillKind.Gradient:
                 DrawingMlColor stop = FirstDescendant(reader, "gs", theme);
-                return new FillStyle(kind, null, stop.Color, stop.UnappliedTransforms);
+                return new FillStyle(
+                    kind,
+                    null,
+                    stop.Color,
+                    stop.UnappliedTransforms,
+                    stop.SubstitutedSystemColor);
 
             case FillKind.Pattern:
                 DrawingMlColor foreground = FirstDescendant(reader, "fgClr", theme);
-                return new FillStyle(kind, null, foreground.Color, foreground.UnappliedTransforms);
+                return new FillStyle(
+                    kind,
+                    null,
+                    foreground.Color,
+                    foreground.UnappliedTransforms,
+                    foreground.SubstitutedSystemColor);
 
             default:
                 // a:noFill, a:blipFill, a:grpFill — none of them states a colour. The element is
                 // still consumed, because the caller's walk owns the end-tag contract.
                 ChartXml.Skip(reader);
-                return new FillStyle(kind, null, null, false);
+                return new FillStyle(kind, null, null, false, false);
         }
     }
 
@@ -197,7 +215,7 @@ internal static class ChartStyleReader
         });
 
         return run is null
-            ? rotation is null ? null : new TextProps(null, null, null, null, null, rotation, false)
+            ? rotation is null ? null : new TextProps(null, null, null, null, null, rotation, false, false)
             : run with { RotationDeg = rotation };
     }
 
@@ -402,7 +420,15 @@ internal static class ChartStyleReader
             }
         });
 
-        return new TextProps(family, size, bold, italic, color.Color, null, color.UnappliedTransforms);
+        return new TextProps(
+            family,
+            size,
+            bold,
+            italic,
+            color.Color,
+            null,
+            color.UnappliedTransforms,
+            color.SubstitutedSystemColor);
     }
 
     /// <summary>An <c>xsd:boolean</c> attribute, case-sensitive (XML Schema Part 2 §3.2.2).</summary>

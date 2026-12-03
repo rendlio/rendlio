@@ -21,7 +21,20 @@ namespace Rendlio.Ooxml;
 /// <see langword="false"/> whenever <see cref="Color"/> is <see langword="null"/>: there is no
 /// colour for a transform to have been unapplied to.
 /// </param>
-public readonly record struct DrawingMlColor(Rgba? Color, bool UnappliedTransforms)
+/// <param name="SubstitutedSystemColor">
+/// Whether <see cref="Color"/> is a <em>substitution</em> rather than the colour the file states:
+/// an <c>a:sysClr/@val</c> outside FS-01 §6.7.2's fourteen names, which that section resolves to
+/// <c>000000</c> — "a reported deviation, never a silent one". Inside a theme slot
+/// <c>ThemeReader</c> raises the <b>W2002</b> that reports it; out here §6.7.2 states nothing and
+/// this module reaches no report, so the substitution travels on the flag and the module that
+/// paints the colour owns the entry (FS-01 <b>OPEN-40</b> (d), FS-00 §3 R2). Never
+/// <see langword="true"/> with a <see langword="null"/> <see cref="Color"/>: a substitution is a
+/// colour, which is exactly what distinguishes it from the choices §6.7.2 does not name at all.
+/// </param>
+public readonly record struct DrawingMlColor(
+    Rgba? Color,
+    bool UnappliedTransforms,
+    bool SubstitutedSystemColor)
 {
     /// <summary>No colour: the element stated none this module has a reading for.</summary>
     public static DrawingMlColor None => default;
@@ -55,6 +68,14 @@ public readonly record struct DrawingMlColor(Rgba? Color, bool UnappliedTransfor
 /// <see cref="DrawingMlColor.UnappliedTransforms"/> set, and the module that paints it owns the
 /// report entry. The same flag covers a transform element §6.7 does not name at all
 /// (<c>a:hueMod</c>, <c>a:gray</c>, <c>a:inv</c>, …) — FS-01 <b>OPEN-40</b>.</para>
+/// <para><b>An <c>a:sysClr</c> name §6.7.2 does not carry is substituted, and the substitution is
+/// flagged too.</b> §6.7.2 pins <c>000000</c> for it and calls that "a reported deviation, never a
+/// silent one" — the report being the <b>W2002</b> <c>ThemeReader</c> raises for a theme slot. A
+/// chart's or a shape's DrawingML is not a theme slot, so nothing here can raise it; the colour
+/// comes back with <see cref="DrawingMlColor.SubstitutedSystemColor"/> set instead, and the
+/// painter owns the entry. That is why this one case keeps a colour where <c>a:prstClr</c> and its
+/// two neighbours resolve to nothing: §6.7.2 <em>names</em> a substitution for an unknown
+/// <c>a:sysClr</c> and names nothing at all for those three (FS-01 <b>OPEN-40</b> (c), (d)).</para>
 /// <para><b>Theme slots resolve through §6.7.2's own swap.</b> DrawingML spells the first four
 /// slots <c>bg1</c>/<c>tx1</c>/<c>bg2</c>/<c>tx2</c> where the theme spells them
 /// <c>lt1</c>/<c>dk1</c>/<c>lt2</c>/<c>dk2</c>; that is the same dk/lt swap §6.7.2 tabulates for
@@ -171,7 +192,10 @@ public static class DrawingMlColors
     /// which case an <c>a:schemeClr</c> resolves to nothing and the caller applies its own context
     /// default (FS-01 §6.7 rule 5).
     /// </param>
-    /// <returns>The colour, and whether a transform was carried rather than applied.</returns>
+    /// <returns>
+    /// The colour, whether a transform was carried rather than applied, and whether the colour is
+    /// §6.7.2's substitution for an <c>a:sysClr</c> name it does not carry.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
     /// <exception cref="XmlException">The part is not well-formed.</exception>
     /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
@@ -179,8 +203,8 @@ public static class DrawingMlColors
     {
         ArgumentNullException.ThrowIfNull(reader);
 
-        Rgba? based = Base(reader, theme);
-        return Transform(reader, based);
+        (Rgba? based, bool substituted) = Base(reader, theme);
+        return Transform(reader, based, substituted);
     }
 
     /// <summary>
@@ -202,7 +226,9 @@ public static class DrawingMlColors
     /// (<c>CT_SolidColorFillProperties</c>, <c>CT_GradientStop</c>), so "the first" and "the only"
     /// coincide on valid markup; on markup that declares two, taking the first is the same rule
     /// <c>ThemeReader</c> applies to a <c>CT_Color</c> and for the same reason — it makes the
-    /// reading a decision rather than an accident of which child the loop saw last.
+    /// reading a decision rather than an accident of which child the loop saw last. <b>The first
+    /// colour <em>element</em></b>, at that: one that resolves to nothing is still the colour the
+    /// wrapper states, and the search stops there rather than running on to a later sibling.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
     /// <exception cref="XmlException">The part is not well-formed.</exception>
@@ -222,6 +248,12 @@ public static class DrawingMlColors
         }
 
         DrawingMlColor found = DrawingMlColor.None;
+
+        // "A colour element was seen" rather than "a colour resolved": an a:prstClr IS the
+        // element's colour choice, and it is the one §6.7.2 gives no reading for (OPEN-40 (c)).
+        // Reading past it to a later sibling would make which colour a wrapper states depend on
+        // which of them this module happens to resolve.
+        bool taken = false;
         int depth = reader.Depth;
 
         while (reader.Read())
@@ -231,12 +263,13 @@ public static class DrawingMlColors
                 break;
             }
 
-            if (reader.NodeType != XmlNodeType.Element || found.HasColor || !IsDrawingMlColor(reader))
+            if (reader.NodeType != XmlNodeType.Element || taken || !IsDrawingMlColor(reader))
             {
                 continue;
             }
 
             found = Read(reader, theme);
+            taken = true;
         }
 
         return found;
@@ -248,38 +281,40 @@ public static class DrawingMlColors
 
     /// <summary>
     /// The colour before its transforms: §6.7.2's three readable choices, and nothing for the
-    /// three it does not name.
+    /// three it does not name — with whether the colour returned is the section's substitution
+    /// for a name it does not carry rather than the colour the file states.
     /// </summary>
-    private static Rgba? Base(XmlReader reader, ResolvedTheme? theme)
+    private static (Rgba? Color, bool Substituted) Base(XmlReader reader, ResolvedTheme? theme)
     {
         string value = reader.GetAttribute(ValueAttribute) ?? string.Empty;
 
-        switch (reader.LocalName)
+        return reader.LocalName switch
         {
-            case SrgbColorElement:
-                // Six hex digits. Anything else states no colour — the reading §6.7.2 takes for a
-                // theme slot's own a:srgbClr, and OPEN-21's "the colour named nothing".
-                return Rgba.TryParseRgb(value, out Rgba literal) ? literal : null;
+            // Six hex digits. Anything else states no colour — the reading §6.7.2 takes for a
+            // theme slot's own a:srgbClr, and OPEN-21's "the colour named nothing".
+            SrgbColorElement => (Rgba.TryParseRgb(value, out Rgba literal) ? literal : null, false),
 
-            case SchemeColorElement:
-                // A slot the theme leaves unset resolves to nothing, which is §6.7 rule 5's
-                // context default at the caller rather than a guess here.
-                return SlotFor(value) is { } slot ? theme?.Color(slot) : null;
+            // A slot the theme leaves unset resolves to nothing, which is §6.7 rule 5's context
+            // default at the caller rather than a guess here.
+            SchemeColorElement => (SlotFor(value) is { } slot ? theme?.Color(slot) : null, false),
 
-            case SystemColorElement:
-                // @val decides and @lastClr is ignored, even when present and disagreeing (FS-01
-                // OPEN-6, resolved). An unknown name resolves to the table's own fallback; this
-                // type raises no warning of its own, because §6.7.2's W2002 belongs to the ladder
-                // that resolves a *cell* colour and a chart is not one.
-                ThemeColors.TryGetSystemColor(value, out Rgba system);
-                return system;
+            // @val decides and @lastClr is ignored, even when present and disagreeing (FS-01
+            // OPEN-6, resolved). A name outside §6.7.2's fourteen takes that section's own
+            // substitution — 000000, which it calls "a reported deviation, never a silent one" —
+            // and the *reported* half is what this arm carries: §6.7.2 pins the W2002 for a theme
+            // slot, where ThemeReader raises it, and states nothing for one out here, where no
+            // code of this module's reaches the file. So the substitution rides the flag to
+            // whoever paints it rather than passing for the colour the file stated (OPEN-40 (d)).
+            SystemColorElement => ThemeColors.TryGetSystemColor(value, out Rgba system)
+                ? (system, false)
+                : (system, true),
 
-            default:
-                // a:prstClr, a:scrgbClr, a:hslClr — none of them named by §6.7.2. Left unset
-                // rather than guessed at, which is the disposition OPEN-21 (f) already records for
-                // the same three forms inside a theme slot. FS-01 OPEN-40 (c).
-                return null;
-        }
+            // a:prstClr, a:scrgbClr, a:hslClr — none of them named by §6.7.2, and no substitution
+            // named for them either, which is the difference between this arm and the one above.
+            // Left unset rather than guessed at, the disposition OPEN-21 (f) already records for
+            // the same three forms inside a theme slot. FS-01 OPEN-40 (c).
+            _ => (null, false),
+        };
     }
 
     /// <summary>
@@ -293,11 +328,11 @@ public static class DrawingMlColors
     /// §6.7.2 writes them as the single <c>L' = L·mod + off</c> — so they are applied together, at
     /// the position of whichever of the two comes first.
     /// </remarks>
-    private static DrawingMlColor Transform(XmlReader reader, Rgba? based)
+    private static DrawingMlColor Transform(XmlReader reader, Rgba? based, bool substituted)
     {
         if (reader.IsEmptyElement)
         {
-            return new DrawingMlColor(based, false);
+            return new DrawingMlColor(based, false, substituted);
         }
 
         Rgba? color = based;
@@ -388,9 +423,9 @@ public static class DrawingMlColors
         color = Luminance(color, luminanceModulation, luminanceOffset, luminancePending);
 
         // A colour that resolved to nothing has nothing for a transform to have been unapplied to,
-        // and a caller reaching for the flag on an absent colour would be reading a claim about a
-        // colour that is not there.
-        return color is null ? DrawingMlColor.None : new DrawingMlColor(color, unapplied);
+        // and a caller reaching for either flag on an absent colour would be reading a claim about
+        // a colour that is not there.
+        return color is null ? DrawingMlColor.None : new DrawingMlColor(color, unapplied, substituted);
     }
 
     private static Rgba? Luminance(Rgba? color, int? modulation, int? offset, bool pending) =>
