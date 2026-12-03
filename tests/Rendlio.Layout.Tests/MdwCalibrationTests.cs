@@ -423,7 +423,7 @@ public sealed class MdwCalibrationTests
         // RE-1158's acceptance, held as arithmetic instead of as a report. The workbook it names is
         // a third-party template and is not committed (licence; RE-1156 is the filed item for a
         // protected home), so what is pinned is the sheet's own column spec, read out of its parts
-        // and recorded beside the rig's reading in the internal test notes §2:
+        // and recorded beside the rig's reading in RE-1158's test record, §2:
         //
         //   About   xl/worksheets/sheet2.xml  <col min="1" max="1" width="87" customWidth="1"/>
         //   Normal  xl/styles.xml fonts[0]    Arial, sz 11, non-italic (cellStyleXfs[0] → fontId 0)
