@@ -1,0 +1,350 @@
+using Rendlio.Model;
+using Rendlio.Ooxml;
+
+namespace Rendlio.Recalc.Tests;
+
+/// <summary>
+/// The contracts <see cref="FormattingEvaluation"/> states rather than computes — argument
+/// validation, disposal, and the one exception the class deliberately does <b>not</b> convert into
+/// a refusal.
+/// </summary>
+/// <remarks>
+/// <para>Every assertion here is a documented promise with no other test behind it. The
+/// cancellation rows matter most: FS-12 §9's cancellation ends the run, so an
+/// <see cref="OperationCanceledException"/> laundered into an
+/// <see cref="ExpressionRefusalKind.EngineFault"/> would turn "the operator stopped this" into "the
+/// engine could not do this" — the run would carry on, paint the page with the rule's formatting
+/// missing, and report it under FS-04's W2502 as a faithful refusal. The four
+/// <c>when (failure is not OperationCanceledException)</c> filters that prevent it are invisible to
+/// every other test in this assembly, which reaches them only with faults that are not
+/// cancellations.</para>
+/// <para><b>No culture theory sits here, and that is a measurement rather than an omission.</b>
+/// Every comparison this module makes is <see cref="StringComparer.Ordinal"/> or
+/// <see cref="StringComparer.OrdinalIgnoreCase"/>, every message is composed through
+/// <see cref="System.Globalization.CultureInfo.InvariantCulture"/>, and the only numbers any of
+/// them carries are non-negative integers, which format identically under every culture. The
+/// repo-wide <c>InvariantGlobalization</c> (<c>Directory.Build.props</c>) means the hostile culture
+/// available without a csproj opt-out is a clone of the invariant one carrying foreign number
+/// symbols, and there is nothing in this module for it to move — the shape
+/// <c>docs/DEVELOPMENT.md</c> §6 row 3 is about is not reached.</para>
+/// </remarks>
+public sealed class FormattingEvaluationLifetimeTests
+{
+    private const string Expression = "=WEEKDAY(D$1,2)>5";
+
+    /// <summary>
+    /// Every reference argument <see cref="FormattingEvaluation.Create"/> documents as checked is
+    /// checked, and before the date-system comparison that would otherwise dereference the model.
+    /// </summary>
+    /// <param name="missing">Which argument is passed null.</param>
+    [Theory]
+    [InlineData("engineFactory")]
+    [InlineData("workbook")]
+    [InlineData("profile")]
+    [InlineData("governor")]
+    [InlineData("spend")]
+    public void Every_reference_argument_of_Create_is_checked(string missing)
+    {
+        using var engine = new FakeRecalcEngine();
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        ArgumentNullException thrown = Should.Throw<ArgumentNullException>(() => FormattingEvaluation.Create(
+            missing == "engineFactory" ? null! : () => engine,
+            missing == "workbook" ? null! : RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            missing == "profile" ? null! : RecalcProfile.Published,
+            missing == "governor" ? null! : governor,
+            missing == "spend" ? null! : RecalcFixtures.Unlimited()));
+
+        thrown.ParamName.ShouldBe(missing);
+    }
+
+    /// <summary>
+    /// <see cref="FormattingEvaluation.Prepare"/> and <see cref="FormattingEvaluation.Evaluate"/>
+    /// check the arguments their documentation says they check. <c>formulaText</c> is the one that
+    /// matters in practice: a rule whose <c>formula</c> element is absent is a shape FS-04 has to
+    /// decide about, and a null reaching the length check would fail as a
+    /// <see cref="NullReferenceException"/> from inside the preflight instead.
+    /// </summary>
+    [Fact]
+    public void Both_entry_points_check_their_reference_arguments()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        Should.Throw<ArgumentNullException>(() => evaluation.Prepare(0, new CellRef(1, 4), null!, out _))
+            .ParamName.ShouldBe("formulaText");
+
+        Should.Throw<ArgumentNullException>(
+            () => evaluation.Evaluate(null!, RecalcFixtures.Column(1), CancellationToken.None))
+            .ParamName.ShouldBe("expression");
+
+        Should.Throw<ArgumentNullException>(
+            () => evaluation.Evaluate(Prepare(evaluation), null!, CancellationToken.None))
+            .ParamName.ShouldBe("cells");
+
+        Should.Throw<ArgumentNullException>(() => FormattingEvaluation.Unavailable(null!))
+            .ParamName.ShouldBe("detail");
+    }
+
+    /// <summary>
+    /// Both entry points refuse a disposed evaluation. The engine and its handle are released by
+    /// <see cref="FormattingEvaluation.Dispose"/>, so a call afterwards would hand a freed native
+    /// handle to the shim — which is why the class states
+    /// <see cref="ObjectDisposedException"/> on both members rather than leaving the second call
+    /// to fail wherever the handle happens to be read.
+    /// </summary>
+    [Fact]
+    public void Neither_entry_point_runs_after_disposal()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        FormattingEvaluation evaluation = Create(governor, engine);
+        PreparedRuleExpression prepared = Prepare(evaluation);
+        evaluation.Dispose();
+
+        Should.Throw<ObjectDisposedException>(
+            () => evaluation.Prepare(0, new CellRef(1, 4), Expression, out _));
+        Should.Throw<ObjectDisposedException>(
+            () => evaluation.Evaluate(prepared, RecalcFixtures.Column(1), CancellationToken.None));
+
+        // And the second Dispose is a no-op rather than a second release of the same handle: the
+        // (g) case 1 instance holds neither, which is the other half of the same guard.
+        evaluation.Dispose();
+        engine.Handle!.Disposed.ShouldBeTrue();
+
+        using var unavailable = FormattingEvaluation.Unavailable("librendlio_recalc not found");
+        unavailable.Dispose();
+        unavailable.Dispose();
+        Should.Throw<ObjectDisposedException>(
+            () => unavailable.Prepare(0, new CellRef(1, 4), Expression, out _));
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (f) puts a cancellation checkpoint between batches, and a token already cancelled
+    /// when the rule starts is the boundary before the first one: nothing crosses the ABI and no
+    /// budget unit is spent. Charging FS-04 §8's meter for a batch that was never issued would
+    /// leave the sheet's cap short by a rule's worth of cells on a run that produced no page.
+    /// </summary>
+    [Fact]
+    public void A_run_cancelled_before_the_first_batch_asks_the_engine_for_nothing()
+    {
+        List<int> asks = [];
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, RecalcFixtures.Budget(10_000, asks));
+
+        PreparedRuleExpression prepared = Prepare(evaluation);
+        cancellation.Cancel();
+
+        Should.Throw<OperationCanceledException>(
+            () => evaluation.Evaluate(prepared, RecalcFixtures.Column(40), cancellation.Token));
+
+        engine.BatchSizes.ShouldBeEmpty("The checkpoint is taken before the batch, not after it.");
+        asks.ShouldBeEmpty("A batch that is never issued spends none of FS-04 §8's budget.");
+        evaluation.ExpressionEvaluator!.Evaluated.ShouldBe(0);
+        evaluation.ExpressionEvaluator.Partial.ShouldBe(0);
+        evaluation.ExpressionEvaluator.Skipped.ShouldBe(0);
+        evaluation.ExpressionEvaluator.Refused.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// The second checkpoint between batches is the run's FS-12 §6 governor, which enforces host
+    /// cancellation, the wall-clock deadline and the memory cap — a set the caller's own token
+    /// says nothing about. Here the token handed to <see cref="FormattingEvaluation.Evaluate"/> is
+    /// never cancelled, so only the governor can stop the rule, and it does.
+    /// </summary>
+    [Fact]
+    public void The_runs_governor_stops_a_rule_between_batches_on_its_own()
+    {
+        using var host = new CancellationTokenSource();
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"))
+        {
+            AfterBatch = batch =>
+            {
+                if (batch == 1)
+                {
+                    host.Cancel();
+                }
+            },
+        };
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, host.Token);
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        PreparedRuleExpression prepared = Prepare(evaluation);
+
+        Should.Throw<OperationCanceledException>(() => evaluation.Evaluate(
+            prepared,
+            RecalcFixtures.Column(FormattingEvaluation.BatchSize * 4),
+            CancellationToken.None));
+
+        engine.BatchSizes.Count.ShouldBe(
+            1,
+            "FS-12 §6's governor is checkpointed between batches in its own right — a run whose "
+            + "deadline or memory cap has been passed must stop even where the caller's token has "
+            + "not been signalled.");
+    }
+
+    /// <summary>
+    /// A cancellation raised by the engine is not one of FS-11 §2.7 (g)'s two cases. (g) is about
+    /// an engine that <em>could not</em> answer, and the run continues past it with the rule
+    /// refused; a cancelled run is not continuing at all. Converting one into the other would
+    /// publish a W2502 refusal for a rule nobody declined to evaluate, on a page the operator asked
+    /// not to have.
+    /// </summary>
+    /// <param name="where">Which adapter call raises it.</param>
+    [Theory]
+    [InlineData("prepare")]
+    [InlineData("evaluate")]
+    public void A_cancellation_from_the_engine_is_never_laundered_into_a_refusal(string where)
+    {
+        using var engine = new FakeRecalcEngine(
+            _ => where == "prepare"
+                ? throw new OperationCanceledException()
+                : FakeRecalcEngine.Accepted("WEEKDAY"),
+            _ => throw new OperationCanceledException());
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        if (where == "prepare")
+        {
+            Should.Throw<OperationCanceledException>(
+                () => evaluation.Prepare(0, new CellRef(1, 4), Expression, out _));
+            evaluation.ExpressionEvaluator!.Refused.ShouldBe(0);
+            return;
+        }
+
+        PreparedRuleExpression prepared = Prepare(evaluation);
+
+        Should.Throw<OperationCanceledException>(
+            () => evaluation.Evaluate(prepared, RecalcFixtures.Column(4), CancellationToken.None));
+
+        evaluation.ExpressionEvaluator!.Refused.ShouldBe(
+            0,
+            "(h) rule 3's buckets describe the rules of a run that finished. A cancelled run has "
+            + "no report to put this rule in.");
+    }
+
+    /// <summary>
+    /// The same rule at the two points <see cref="FormattingEvaluation.Create"/> can meet a
+    /// cancellation. Neither is FS-11 §2.7 (g) case 1's "no engine was ever produced" nor case 2's
+    /// "the workbook never loaded": both of those return an evaluation that refuses rules and lets
+    /// the conversion finish, which is precisely what a cancelled run must not do.
+    /// </summary>
+    /// <param name="where">Which step raises it.</param>
+    [Theory]
+    [InlineData("factory")]
+    [InlineData("load")]
+    public void A_cancellation_while_the_engine_is_being_created_is_not_an_unavailable_engine(string where)
+    {
+        using var engine = new FakeRecalcEngine
+        {
+            LoadFailure = static () => new OperationCanceledException(),
+        };
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        Should.Throw<OperationCanceledException>(() => FormattingEvaluation.Create(
+            where == "factory" ? () => throw new OperationCanceledException() : () => engine,
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            RecalcProfile.Published,
+            governor,
+            RecalcFixtures.Unlimited()));
+    }
+
+    /// <summary>
+    /// <see cref="FormattingEvaluation.Create"/> is the point ownership of the engine transfers: on
+    /// every other path the instance it returns holds the engine and releases it in
+    /// <see cref="FormattingEvaluation.Dispose"/>. A cancellation inside
+    /// <see cref="IRecalcEngine.LoadWorkbook"/> is the one path where no instance is returned, so
+    /// nothing else can ever release the engine the factory just produced — and in a build carrying
+    /// the phase 2a adapter that engine is <c>rendlio_recalc_v1_create</c>'s native handle.
+    /// </summary>
+    [Fact]
+    public void A_cancellation_while_loading_the_workbook_still_releases_the_engine()
+    {
+        var engine = new FakeRecalcEngine
+        {
+            LoadFailure = static () => new OperationCanceledException(),
+        };
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        try
+        {
+            Should.Throw<OperationCanceledException>(() => FormattingEvaluation.Create(
+                () => engine,
+                RecalcFixtures.Workbook(),
+                RecalcFixtures.ReferenceDate,
+                DateSystem.Date1900,
+                RecalcProfile.Published,
+                governor,
+                RecalcFixtures.Unlimited()));
+
+            engine.Disposed.ShouldBeTrue(
+                "Create owns the engine the factory produced from the moment it has it. The "
+                + "caller never receives an evaluation on this path, so an engine left undisposed "
+                + "here is a native handle nothing in the process can still reach — one per "
+                + "cancelled conversion in a host that embeds Rendlio Sheets rather than shelling "
+                + "out to the CLI.");
+        }
+        finally
+        {
+            engine.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (h) rule 2 makes null identity fields mean "no handle was ever produced". An
+    /// engine that has a handle but cannot answer for itself is the nearest thing to that, and
+    /// FS-09 §2 rule 4 forbids a placeholder in null's place — so the run continues, the rules are
+    /// prepared and evaluated as usual, and only the two name fields are null.
+    /// </summary>
+    [Fact]
+    public void An_engine_that_cannot_name_itself_reports_no_identity_and_keeps_running()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"))
+        {
+            InfoFailure = static () => new InvalidOperationException("ABI version query faulted"),
+        };
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        evaluation.EngineIdentity.ShouldBeNull();
+
+        ExpressionEvaluation answered = evaluation.Evaluate(
+            Prepare(evaluation),
+            RecalcFixtures.Column(3),
+            CancellationToken.None);
+
+        answered.Disposition.ShouldBe(ExpressionDisposition.Evaluated);
+        evaluation.ExpressionEvaluator.ShouldBe(
+            new Rendlio.Report.ExpressionEvaluatorReport(null, null, 1, 1, 0, 0, 0));
+    }
+
+    private static FormattingEvaluation Create(
+        ResourceGovernor governor,
+        FakeRecalcEngine engine,
+        Func<int, bool>? spend = null) =>
+        FormattingEvaluation.Create(
+            () => engine,
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            FormattingPreflightTests.CertifyingProfile("WEEKDAY"),
+            governor,
+            spend ?? RecalcFixtures.Unlimited());
+
+    private static PreparedRuleExpression Prepare(FormattingEvaluation evaluation) =>
+        evaluation.Prepare(0, new CellRef(1, 4), Expression, out _)
+        ?? throw new InvalidOperationException("the preflight refused a certified function");
+}

@@ -214,6 +214,33 @@ public sealed partial class FormattingPreflightTests
     }
 
     /// <summary>
+    /// Row 1 reads the profile case-insensitively, and this is the half of that decision with a
+    /// consequence: the profile is written in ECMA-376's canonical upper case while the name the
+    /// preflight is given is the shim's spelling, so an ordinal comparison here would refuse a rule
+    /// "because the formatting scope does not name it" while the scope names it in another case.
+    /// That is the false refusal (c)'s "names the function or the cause" exists to avoid, and it is
+    /// the one difference between a certified profile and a conforming shim that nothing else in
+    /// this suite would show — every other row spells the function exactly as the profile does.
+    /// </summary>
+    /// <param name="spelling">How the engine reported the function.</param>
+    [Theory]
+    [InlineData("weekday")]
+    [InlineData("Weekday")]
+    [InlineData("WEEKDAY")]
+    public void A_certified_function_passes_whatever_the_engine_spells_it(string spelling)
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted(spelling));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, CertifyingProfile("WEEKDAY"));
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal)
+            .ShouldNotBeNull();
+
+        refusal.ShouldBeNull();
+        evaluation.ExpressionEvaluator!.Refused.ShouldBe(0);
+    }
+
+    /// <summary>
     /// Row 8's length third, measured here by a linear count and not by a grammar (FS-11 §1
     /// constraint 1). The maximum is FS-11 §3.2's 8,192 characters.
     /// </summary>

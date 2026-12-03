@@ -135,6 +135,25 @@ public sealed class RecalcProfileTests
     public void Excluded_by_design_is_matched_whatever_the_engine_spells_it(string spelling) =>
         RecalcProfile.Published.IsExcludedByDesign(spelling).ShouldBeTrue();
 
+    /// <summary>
+    /// The row above is the excluded half of that decision; this is the scope half, which is the
+    /// half with a consequence. A scope lookup that missed on casing would refuse a rule "because
+    /// the formatting scope does not name it" while the scope names it in another case — the false
+    /// refusal FS-11 §2.7 (c)'s "names the function or the cause" exists to avoid, and the one
+    /// spelling difference between a certified profile and a shim nobody would think to look for.
+    /// <c>RecalcProfile.Published</c> cannot show it while §6 rule 4 keeps both scopes empty, so the
+    /// certifying shape RE-1185 produces is what is asked.
+    /// </summary>
+    /// <param name="spelling">How the engine reported the function.</param>
+    [Theory]
+    [InlineData("weekday")]
+    [InlineData("Weekday")]
+    [InlineData("WEEKDAY")]
+    public void A_certified_function_is_matched_whatever_the_engine_spells_it(string spelling) =>
+        FormattingPreflightTests.CertifyingProfile("WEEKDAY")
+            .FunctionsInScope(RecalcProfile.FormattingScope)
+            .ShouldContain(spelling);
+
     /// <summary>A scope the document does not carry promises nothing, rather than throwing.</summary>
     [Fact]
     public void An_unpublished_scope_promises_nothing() =>
