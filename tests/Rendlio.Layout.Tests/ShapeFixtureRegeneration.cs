@@ -9,10 +9,10 @@ namespace Rendlio.Layout.Tests;
 /// never rewrite a fixture underneath the assertions that read it — a self-updating oracle proves
 /// nothing. Same switch, and the same reason, as <see cref="LayoutFixtureRegeneration"/>; one
 /// variable rebuilds every generated fixture in the tree.
-/// <code>RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Layout.Tests --no-build -f net10.0 --filter FullyQualifiedName~ShapeFixtureRegeneration</code>
-/// then review the diff, re-probe <c>spec/excel-verdicts.json</c> and commit the bytes.
-/// <b><c>-f net10.0</c> is not optional</b>: this project multi-targets, and without it two test
-/// hosts write one file concurrently.
+/// <code>RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Layout.Tests --filter FullyQualifiedName~ShapeFixtureRegeneration</code>
+/// then review the diff, re-probe <c>spec/excel-verdicts.json</c> and commit the bytes. Build it:
+/// the bytes come out of <see cref="ShapeFixtures"/>, so a <c>--no-build</c> run rewrites them from
+/// whatever generator was last compiled.
 /// </remarks>
 public sealed class ShapeFixtureRegeneration
 {

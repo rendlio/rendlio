@@ -27,7 +27,7 @@ internal sealed record ShapeWarning(string Code, WarningSeverity Severity, strin
 /// renders nothing. The table lands with the text rather than with the first emitter because
 /// <see cref="WarningMessageTable.Create"/> throws on a duplicate code and
 /// <see cref="WarningMessageTable.Combine"/> throws rather than picking a winner — so "these
-/// fourteen codes collide with neither FS-05's nor FS-01's half of the W4xxx range" is a claim only
+/// sixteen codes collide with neither FS-05's nor FS-01's half of the W4xxx range" is a claim only
 /// a registered table can be held to, and holding it now is what stops a later child discovering the
 /// collision at composition time in whichever run happens to compose both tables first. The
 /// rendering children of this front therefore <em>emit</em> these codes; they do not re-register
@@ -67,7 +67,7 @@ public static class ShapeWarnings
     /// <summary>§7.5: shape text emitted as glyph outlines, once per sheet with a count.</summary>
     public const string ShapeRunsOutlined = "W4208";
 
-    /// <summary>§5, §7.2–§7.5: a text approximation the section names in the detail.</summary>
+    /// <summary>§7.2–§7.5: a text approximation the section names in the detail.</summary>
     public const string TextApproximated = "W4209";
 
     /// <summary>§2.3 rule 7: a guide that cannot be evaluated; the shape refuses.</summary>
@@ -84,6 +84,21 @@ public static class ShapeWarnings
 
     /// <summary>§10.1: a frame past the print area, drawn per the provisional rule (OPEN-18).</summary>
     public const string FramePastPrintArea = "W4214";
+
+    /// <summary>
+    /// §5: a stroke approximation — a compound or inset-aligned line drawn as one centred stroke.
+    /// </summary>
+    /// <remarks>
+    /// Separate from <see cref="TextApproximated"/> because a line deviation is not a text one: the
+    /// shape it is about need carry no text body at all, and the census counts 280 <c>@cmpd</c>
+    /// attributes, so a shared "Text in …" wording would be a false sentence on a hot path — in the
+    /// one place FS-00 §3 R2 requires the deviation be stated truthfully.
+    /// </remarks>
+    public const string LineApproximated = "W4215";
+
+    /// <summary>§3: a transform approximation — a flip and a rotation composed in a stated order.</summary>
+    /// <remarks>Split from <see cref="TextApproximated"/> for <see cref="LineApproximated"/>'s reason.</remarks>
+    public const string TransformApproximated = "W4216";
 
     /// <summary>Every row of FS-19's Warning-codes table, in the order that table lists them.</summary>
     internal static IReadOnlyList<ShapeWarning> Rows { get; } =
@@ -132,6 +147,8 @@ public static class ShapeWarnings
             FramePastPrintArea,
             WarningSeverity.Info,
             "Drawing frame '{0}' past the print area drawn per the provisional rule"),
+        new(LineApproximated, WarningSeverity.Info, "Line of '{0}' approximated: {1}"),
+        new(TransformApproximated, WarningSeverity.Info, "Transform of '{0}' approximated: {1}"),
     ];
 
     /// <summary>The FS-19 warning-code table (W42xx), built from the rows FS-19 publishes.</summary>

@@ -23,15 +23,16 @@ namespace Rendlio.Engine;
 /// </para>
 /// <para>
 /// The set is the tables that exist, and it is one per FS module rather than one per project:
-/// <c>Rendlio.Layout</c> publishes two, FS-03's <see cref="LayoutWarnings"/> and FS-04's
-/// <see cref="CfWarnings"/>, while FS-07's <see cref="PdfWarnings"/> covers both emitters — FS-00 §8
-/// gives <c>W7xxx</c> to one module, not one per back-end, so <c>Rendlio.Render.Png</c> will emit
-/// from this table rather than publish a second. FS-05's <see cref="ChartWarnings"/> joined the
-/// expression with the §12 detection stage, and nineteen of its twenty-one rows are still unraised
-/// for the reason the next sentence gives. <b>None of FS-07's three rows is raised yet</b>, and they
-/// are composed in anyway: the
-/// alternative is a table that first appears in the change that first warns, which is the one
-/// ordering that cannot be tested before it matters.
+/// <c>Rendlio.Layout</c> publishes three, FS-03's <see cref="LayoutWarnings"/>, FS-04's
+/// <see cref="CfWarnings"/> and FS-19's <see cref="ShapeWarnings"/>, while FS-07's
+/// <see cref="PdfWarnings"/> covers both emitters — FS-00 §8 gives <c>W7xxx</c> to one module, not
+/// one per back-end, so <c>Rendlio.Render.Png</c> will emit from this table rather than publish a
+/// second. FS-05's <see cref="ChartWarnings"/> joined the expression with the §12 detection stage,
+/// and nineteen of its twenty-one rows are still unraised for the reason the next sentence gives.
+/// <b>None of FS-07's three rows is raised yet, and none of FS-19's sixteen</b> — RE-1228 wrote that
+/// module and its fixtures and renders nothing — and they are composed in anyway: the alternative is
+/// a table that first appears in the change that first warns, which is the one ordering that cannot
+/// be tested before it matters.
 /// <b>A module that gains a table joins this expression in the same change</b> —
 /// <see cref="WarningMessageTable.Combine"/> throws on a duplicate code, so two modules claiming
 /// one code fails the build's own tests rather than resolving silently, and a module left out of it

@@ -170,10 +170,12 @@ public sealed class ShapeFixtureTests
     /// A group is one frame, whatever it holds — including the group that holds another group.
     /// </summary>
     /// <remarks>
-    /// <c>LAY/group-shapes</c> declares five top-level groups holding thirteen members between them,
-    /// one of which is itself a group. A reader that entered a group's subtree would publish
-    /// eighteen frames; one that entered only the outer one would publish seven. Both numbers are
-    /// derived here rather than written down, so the claim survives a fixture edit.
+    /// <c>LAY/group-shapes</c> declares five top-level groups holding fourteen members between
+    /// them — thirteen leaves and one group, nested inside <c>Nested Outer</c>. So a reader that
+    /// descended every subtree would publish nineteen frames and one that descended a single level
+    /// and stopped would publish seventeen, against the five this fixture is. The numbers here are
+    /// prose; each of the three readings is derived from the declarations below and compared, so a
+    /// fixture edit moves the assertions with it and only this sentence goes stale.
     /// </remarks>
     [Fact]
     public void A_group_is_one_frame_however_deeply_it_nests()
@@ -186,8 +188,11 @@ public sealed class ShapeFixtureTests
         parsed.ShouldAllBe(frame => frame.Kind == DrawingFrameKind.GroupShape);
 
         int members = declared.Sum(Members);
+        int direct = declared.Sum(static frame => frame.Members?.Count ?? 0);
         members.ShouldBeGreaterThan(declared.Count, "the fixture would not separate the two readings");
+        members.ShouldBeGreaterThan(direct, "the nested group would not separate a full descent from a shallow one");
         parsed.Count.ShouldNotBe(declared.Count + members);
+        parsed.Count.ShouldNotBe(declared.Count + direct);
 
         // The nested group is the member that makes the recursion observable rather than incidental.
         declared.SelectMany(static frame => frame.Members ?? [])

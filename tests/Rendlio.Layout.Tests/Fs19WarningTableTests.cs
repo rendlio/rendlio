@@ -22,7 +22,10 @@ namespace Rendlio.Layout.Tests;
 /// no code below has an emit site to drive. <see cref="Fs03WarningTableTests"/>'s
 /// <c>EmittedCodes</c> covers exactly that gap for its own module and says so ("the child that
 /// raises one brings its drive here"); the same applies to every row of this table, and RE-1162's
-/// rendering phases bring the drives.
+/// rendering phases bring the drives. What stands in for it meanwhile is
+/// <c>ShapeWarnings.Severity</c> — the accessor those drives will read — asserted against the FS
+/// column directly, because a severity round-tripped through <see cref="ReportBuilder"/> is the
+/// caller's own argument coming back.
 /// </para>
 /// <para>
 /// <b>The collision check is the load-bearing one.</b> FS-00 §8 splits <c>W4xxx</c> three ways —
@@ -153,12 +156,34 @@ public sealed partial class Fs19WarningTableTests
     }
 
     [Fact]
-    public void The_severity_column_uses_only_the_names_FS_09_defines_and_the_registration_agrees()
+    public void The_severity_column_uses_only_the_names_FS_09_defines()
     {
         foreach ((string code, string severity, string _) in WarningTable())
         {
             severity.ShouldBeOneOf(["error", "warn", "info"], code);
-            SeverityOf(code).ShouldBe(Severity(severity), code);
+        }
+    }
+
+    /// <summary>
+    /// The severity half of the transcription: FS-19's column against the severity
+    /// <see cref="ShapeWarnings"/> registered for the same code.
+    /// </summary>
+    /// <remarks>
+    /// <b>Read off the registration, not off a warning this suite formatted itself.</b>
+    /// <see cref="ReportBuilder.Warn"/> takes the severity from its <em>caller</em> and copies it
+    /// onto the sealed row, so a round trip through a builder returns whatever was passed in and
+    /// would hold for any value of <c>ShapeWarnings.Rows</c> — including one that flipped W4201 to
+    /// <c>info</c>. <c>ShapeWarnings.Severity</c> is the accessor the emitting children of this
+    /// front will pass to <c>Warn</c>, so it is the one thing FS-19's column has to agree with, and
+    /// the agreement decides an exit code: FS-19's "Warning codes" section gives its <c>warn</c>
+    /// rows over an <c>unsupported</c> occurrence to FS-10 §4's exit 2.
+    /// </remarks>
+    [Fact]
+    public void Every_row_the_FS_writes_is_registered_with_the_FS_severity()
+    {
+        foreach ((string code, string severity, string _) in WarningTable())
+        {
+            ShapeWarnings.Severity(code).ShouldBe(Severity(severity), code);
         }
     }
 
@@ -200,27 +225,7 @@ public sealed partial class Fs19WarningTableTests
             .Select(static field => (string)field.GetRawConstantValue()!),
     ];
 
-    /// <summary>
-    /// The severity <see cref="ShapeWarnings"/> registered, reached through a formatted warning
-    /// rather than through the internal row list — which is what a call site would get.
-    /// </summary>
-    private static WarningSeverity SeverityOf(string code)
-    {
-        var builder = new ReportBuilder(ShapeWarnings.Messages);
-        builder.Warn(code, ExpectedSeverity(code), ["a", "b"]);
-        return LayoutReport.Seal(builder).Warnings
-            .Single(warning => string.Equals(warning.Code, code, StringComparison.Ordinal))
-            .Severity;
-    }
-
-    /// <summary>
-    /// The severity FS-19's own table states for a code — read from the document, so the round trip
-    /// through <see cref="ReportBuilder"/> above is checked against the FS rather than against a
-    /// literal.
-    /// </summary>
-    private static WarningSeverity ExpectedSeverity(string code) => Severity(
-        WarningTable().Single(row => string.Equals(row.Code, code, StringComparison.Ordinal)).Severity);
-
+    /// <summary>FS-19's spelling of a severity, as <see cref="WarningSeverity"/>.</summary>
     private static WarningSeverity Severity(string spelling) => spelling switch
     {
         "error" => WarningSeverity.Error,

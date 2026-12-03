@@ -247,7 +247,7 @@ internal static class ShapeCatalogue
                 "Cube Tier Two",
                 At(10),
 
-                // Outside FS-19 §3's tier-1 table on purpose: this is the one frame in the tree that
+                // Outside FS-19 §2.2's tier-1 table on purpose: this is the one frame in the tree that
                 // gives `F-LAY-shape-geometry-other` an occurrence, and its text body is what that
                 // row's "the frame's text still draws" is a claim about.
                 Preset: "cube",
