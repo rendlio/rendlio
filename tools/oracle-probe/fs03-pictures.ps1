@@ -1528,7 +1528,7 @@ function Get-EncodedQuadrants {
 function Get-RampSamples {
     <#
     .SYNOPSIS
-        A 256-wide ramp's decoded samples at sixteen stated columns, one line per row.
+        A 256-wide ramp's decoded samples at eighteen stated columns, one line per row.
     .DESCRIPTION
         Eighteen columns rather than all 256: enough to fit a line and to catch a clamp, few enough
         that the record can hold the table verbatim. They cluster at 0, at the midpoint, at 255 --
