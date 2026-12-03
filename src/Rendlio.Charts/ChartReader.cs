@@ -1,0 +1,1540 @@
+using System.Xml;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Charts;
+
+/// <summary>
+/// FS-05 <b>§1–§2</b> — one ChartML part read into the <see cref="ChartSpace"/> model the families
+/// of §3 will render from.
+/// </summary>
+/// <remarks>
+/// <para><b>What it reads.</b> §1's "structure consumed" list in full —
+/// <c>c:chartSpace/c:chart</c> → <c>c:title</c>, <c>c:autoTitleDeleted</c>, <c>c:plotArea</c> with
+/// its chart-type children and its <c>c:catAx</c>/<c>c:valAx</c>/<c>c:dateAx</c>, <c>c:legend</c>,
+/// <c>c:dispBlanksAs</c>, <c>c:spPr</c>, <c>c:txPr</c> — plus §2's series extraction: the name,
+/// the categories, the values, the sparse cached points and their format codes. <c>c:f</c> is
+/// read by nothing: §2's heading is "cached values only" and the Traceability table pins it.</para>
+/// <para><b>What it does not do: apply a default, or write a report entry.</b> Every FS-05 default
+/// — §3.1's <c>gapWidth</c> 150, §4.3's legend position <c>r</c>, §6's <c>dispBlanksAs</c>
+/// <c>gap</c>, §7's fonts and colours — belongs to the renderer, because that is the section that
+/// states it and because a model that applied them could not tell a file that said 150 from one
+/// that said nothing (FS-05 Open 1 turns on exactly that difference). And nothing here reports:
+/// the constructs a chart part carries are §12's sentence, raised by
+/// <see cref="ChartParts.Report"/>, and a second entry from this read would say the same thing
+/// twice.</para>
+/// <para><b>Why the part is read twice, and why that is not a factoring mistake.</b> §12's pass
+/// dispatches on every ChartML element <em>wherever it sits</em> and reads element names only;
+/// this read consumes the subtrees it does not model and descends into the DrawingML §12 ignores.
+/// Folding them into one traversal would change what §12 reports on markup that nests a ChartML
+/// element inside a DrawingML one, and §12's output is pinned end to end by
+/// <c>ChartFixtureTests</c>. The cost is real and is stated rather than hidden: a chart part is
+/// decompressed twice, so its own bytes are charged twice against FS-12 §5's total-uncompressed
+/// counter. Chart parts are small — the eight in <c>CHT/detect-families</c> are 1.2–2.7 KB — and
+/// the per-entry and ratio guards are unaffected, because each open is one entry read once.</para>
+/// <para><b>A part that is not well-formed yields no model.</b> The parse catches
+/// <see cref="XmlException"/> itself and returns <see langword="null"/>, which keeps two things
+/// true: FS-05's <b>W4020</b> stays the sentence a malformed chart part gets (raised by §12's
+/// pass, which reads the same bytes), and FS-01 §1.4's <b>W1005</b> is <em>not</em> raised for it
+/// — routing the failure through <see cref="PartReader"/>'s optional arm would put a second,
+/// differently-worded warning in the report for one broken part. Everything else travels
+/// unchanged: a <see cref="ContainerGuardException"/> from the guards beneath carries its own code
+/// and exit code (a DOCTYPE is FS-12's W8009), and an unhonoured encoding is fatal at
+/// <see cref="PartReader"/> whatever this module wants.</para>
+/// <para><b>Determinism.</b> Two reads of one part produce equal models (FS-00 §3 R4): every list
+/// is built in document order, no set or dictionary decides an order, and nothing here reads a
+/// clock, the network or a random source (RENDLIO001/002).</para>
+/// </remarks>
+public static class ChartReader
+{
+    /// <summary>
+    /// The relationship types FS-01 §2.4 lists as declared by a <b>chart</b> part and hands to
+    /// this module — the chart style part and the chart colour-style part. FS-05 §1 ignores both
+    /// at M1S and reports W4018; <c>themeOverride</c>, the third type a chart declares, is
+    /// deliberately not here, because it is not a style part and W4018 does not describe it.
+    /// </summary>
+    private static readonly string[] StyleRelationshipTypes =
+    [
+        RelationshipRegistry.MicrosoftOfficePrefix + "2011/relationships/chartStyle",
+        RelationshipRegistry.MicrosoftOfficePrefix + "2011/relationships/chartColorStyle",
+    ];
+
+    /// <summary>
+    /// Reads every chart part the graph found, and reports FS-05 §12 over the same parts.
+    /// </summary>
+    /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
+    /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <param name="report">The run accumulator; §12's W4020 and W4021 land here.</param>
+    /// <param name="theme">
+    /// The workbook's resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package
+    /// holds none. Required rather than optional: an <c>a:schemeClr</c> that cannot reach it
+    /// resolves to nothing, so a caller that read the theme and did not pass it would silently
+    /// lose every themed chart colour. It is why FS-01 §3.1's read runs <em>before</em> this
+    /// stage in <c>Rendlio.Engine.WorkbookLoading</c>.
+    /// </param>
+    /// <returns>
+    /// One model per well-formed ChartML part, keyed by OPC part name — the key
+    /// <see cref="DrawingFrame.ChartPartName"/> carries. A part that is malformed, or whose root is
+    /// not <c>c:chartSpace</c>, has no entry.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Any argument other than <paramref name="theme"/> is null.</exception>
+    /// <exception cref="InvalidContainerException">
+    /// A chart part declares an encoding FS-01 §1.4 does not honour: W1004, <c>invalid-input</c>,
+    /// exit 3. §1.4 states that arm unconditionally, so it is fatal for an optional part too.
+    /// </exception>
+    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
+    /// <exception cref="OperationCanceledException">The host cancelled the run (FS-12 §9).</exception>
+    public static IReadOnlyDictionary<string, ChartSpace> Read(
+        GuardedPackage package,
+        OpcPartGraph graph,
+        ResourceGovernor governor,
+        ReportBuilder report,
+        ResolvedTheme? theme)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(governor);
+        ArgumentNullException.ThrowIfNull(report);
+
+        // §12, first and unchanged. It is called from here rather than beside this stage so that
+        // "a chart part is reported" and "a chart part is modelled" walk the same parts in the
+        // same order from one loop's worth of decisions about which parts those are.
+        ChartParts.Report(package, graph, governor, report);
+
+        var models = new Dictionary<string, ChartSpace>(OpcPartName.Comparer);
+        var seen = new HashSet<string>(OpcPartName.Comparer);
+
+        foreach (GraphPart part in graph.OfRole(PartRole.Chart))
+        {
+            // A missing or external target has no bytes to read, and a part two graphic frames
+            // embed is one chart — the same two guards §12's own pass applies, for the same
+            // reasons.
+            if (part.Part is not { } entry || !seen.Add(entry.Name))
+            {
+                continue;
+            }
+
+            bool styled = HasStylePart(graph, entry.Name);
+
+            // Wrapped, because PartReader's type parameter is constrained to a reference type and
+            // its own null means "the optional arm fired" — a different outcome from "the part
+            // parsed to no model", which is what a malformed or non-ChartML root gives. Collapsing
+            // the two would make W1005's absence unprovable from this call site.
+            ChartSpace? space = PartReader.Read(
+                package,
+                governor,
+                report,
+                entry,
+                PartRequirement.Optional,
+                reader => new ChartPartRead(Parse(reader, entry.Name, theme, governor, styled)))
+                ?.Space;
+
+            if (space is not null)
+            {
+                models[entry.Name] = space;
+            }
+        }
+
+        return models;
+    }
+
+    /// <summary>
+    /// Reads one chart part.
+    /// </summary>
+    /// <param name="reader">
+    /// A reader positioned before the part's content, already hardened (FS-12 §4) and already
+    /// resolving <c>mc:AlternateContent</c> (FS-01 §2.3).
+    /// </param>
+    /// <param name="partName">The OPC part name, which the model carries.</param>
+    /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <param name="governor">
+    /// The run's governor. A checkpoint is taken on the cached-point cadence, so a part whose
+    /// caches are millions of points cannot run to the deadline without observing cancellation —
+    /// FS-12 §5 states no cap on chart cache points (FS-05 <b>Open 15</b>), which makes the
+    /// checkpoint the only thing between a hostile cache and the timeout.
+    /// </param>
+    /// <param name="hasStylePart">
+    /// Whether the part's own relationships reach a chart style part — a fact about the graph
+    /// rather than about the markup, so the caller supplies it.
+    /// </param>
+    /// <returns>
+    /// The model, or <see langword="null"/> when the part is not well-formed or its root is not
+    /// <c>c:chartSpace</c>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="reader"/>, <paramref name="partName"/> or <paramref name="governor"/> is null.
+    /// </exception>
+    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
+    /// <exception cref="OperationCanceledException">The host cancelled the run (FS-12 §9).</exception>
+    public static ChartSpace? Parse(
+        XmlReader reader,
+        string partName,
+        ResolvedTheme? theme,
+        ResourceGovernor governor,
+        bool hasStylePart = false)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(partName);
+        ArgumentNullException.ThrowIfNull(governor);
+
+        try
+        {
+            return new Pass(partName, theme, governor, hasStylePart).Run(reader);
+        }
+        catch (XmlException)
+        {
+            // The position is W4020's detail and §12's pass is what publishes it; a second report
+            // entry from here would say the same thing in different words. What this arm owes is
+            // the absence of a half-built model, because a model built from a truncated part would
+            // be a chart the file does not contain.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// What one part's read produced, so that <see cref="PartReader"/>'s own null can still be
+    /// told from a part that parsed to no model.
+    /// </summary>
+    /// <param name="Space">The model, or <see langword="null"/> when the part states no chart.</param>
+    private sealed record ChartPartRead(ChartSpace? Space);
+
+    /// <summary>
+    /// Whether the chart part declares a relationship to one of FS-01 §2.4's chart style parts.
+    /// </summary>
+    private static bool HasStylePart(OpcPartGraph graph, string chartPart)
+    {
+        foreach (GraphPart part in graph.Parts)
+        {
+            if (OpcPartName.Comparer.Equals(part.Source, chartPart)
+                && Array.Exists(
+                    StyleRelationshipTypes,
+                    type => string.Equals(part.Type, type, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// One forward pass over a chart part. A class rather than a pile of parameters because the
+    /// theme, the checkpoint counter and the part name are threaded through every level of the
+    /// walk and none of them changes within one part.
+    /// </summary>
+    private sealed class Pass(string partName, ResolvedTheme? theme, ResourceGovernor governor, bool hasStylePart)
+    {
+        /// <summary>
+        /// FS-12 §6 names no cadence for a chart part, so the entry cadence is used for the reason
+        /// <c>MergedCellsReader</c> and <c>DrawingReader</c> both give: a cached point is an entry
+        /// of exactly that kind, and §5 caps neither their count nor their total.
+        /// </summary>
+        private readonly CheckpointCounter _checkpoints =
+            CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
+
+        internal ChartSpace? Run(XmlReader reader)
+        {
+            while (reader.Read())
+            {
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    continue;
+                }
+
+                // §1 names c:chartSpace as the part's root. A root outside ChartML is the chartEx
+                // or later-dialect case §12 reports as F-CHT-other, and a ChartML root that is not
+                // a chart space states no chart either — both leave the model absent rather than
+                // half-invented, and §12's pass is what says so in the report.
+                return IsChart(reader) && Is(reader, "chartSpace") ? ReadChartSpace(reader) : null;
+            }
+
+            return null;
+        }
+
+        private static bool IsChart(XmlReader reader) =>
+            string.Equals(reader.NamespaceURI, ChartParts.ChartNamespace, StringComparison.Ordinal);
+
+        private static bool Is(XmlReader reader, string localName) =>
+            string.Equals(reader.LocalName, localName, StringComparison.Ordinal);
+
+        private ChartSpace ReadChartSpace(XmlReader reader)
+        {
+            FillStyle? fill = null;
+            LineStyle? line = null;
+            TextProps? txPr = null;
+            ChartTitle? title = null;
+            bool autoTitleDeleted = false;
+            PlotArea plotArea = new(null, [], [], null, null);
+            ChartLegend? legend = null;
+            DisplayBlanks? blanks = null;
+            bool rounded = false;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "chart":
+                        (title, autoTitleDeleted, plotArea, legend, blanks) = ReadChart(reader);
+                        return true;
+
+                    case "spPr":
+                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        return true;
+
+                    case "txPr":
+                        txPr = ChartStyleReader.ReadTextProperties(reader, theme);
+                        return true;
+
+                    case "roundedCorners":
+                        rounded = ChartXml.Flag(reader) ?? false;
+                        return false;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new ChartSpace(
+                partName,
+                fill,
+                line,
+                txPr,
+                title,
+                autoTitleDeleted,
+                plotArea,
+                legend,
+                blanks,
+                hasStylePart,
+                rounded);
+        }
+
+        private (ChartTitle? Title, bool AutoTitleDeleted, PlotArea Plot, ChartLegend? Legend, DisplayBlanks? Blanks)
+            ReadChart(XmlReader reader)
+        {
+            ChartTitle? title = null;
+            bool autoTitleDeleted = false;
+            PlotArea plot = new(null, [], [], null, null);
+            ChartLegend? legend = null;
+            DisplayBlanks? blanks = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "title":
+                        title ??= ReadTitle(reader);
+                        return true;
+
+                    case "autoTitleDeleted":
+                        autoTitleDeleted = ChartXml.Flag(reader) ?? false;
+                        return false;
+
+                    case "plotArea":
+                        plot = ReadPlotArea(reader);
+                        return true;
+
+                    case "legend":
+                        legend ??= ReadLegend(reader);
+                        return true;
+
+                    case "dispBlanksAs":
+                        blanks = Blanks(reader.GetAttribute("val"));
+                        return false;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return (title, autoTitleDeleted, plot, legend, blanks);
+        }
+
+        private PlotArea ReadPlotArea(XmlReader reader)
+        {
+            ManualLayout? layout = null;
+            List<ChartPlot> plots = [];
+            List<ChartAxis> axes = [];
+            FillStyle? fill = null;
+            LineStyle? line = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                string name = reader.LocalName;
+
+                if (ChartParts.ChartTypeElements.Contains(name))
+                {
+                    plots.Add(ReadPlot(reader, name));
+                    return true;
+                }
+
+                switch (name)
+                {
+                    case "layout":
+                        layout ??= ReadLayout(reader);
+                        return true;
+
+                    case "catAx":
+                        axes.Add(ReadAxis(reader, AxisKind.Category));
+                        return true;
+
+                    case "valAx":
+                        axes.Add(ReadAxis(reader, AxisKind.Value));
+                        return true;
+
+                    case "dateAx":
+                        axes.Add(ReadAxis(reader, AxisKind.Date));
+                        return true;
+
+                    case "spPr":
+                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new PlotArea(layout, plots, axes, fill, line);
+        }
+
+        private ChartPlot ReadPlot(XmlReader reader, string element)
+        {
+            BarDirection? barDirection = null;
+            Grouping? grouping = null;
+            bool? varyColors = null;
+            int? gapWidth = null;
+            int? overlap = null;
+            ScatterStyle? scatter = null;
+            int? firstSliceAngle = null;
+            bool? showMarker = null;
+            DataLabels? labels = null;
+            List<ChartSeries> series = [];
+            List<uint> axisIds = [];
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "barDir":
+                        barDirection = Direction(reader.GetAttribute("val"));
+                        return false;
+
+                    case "grouping":
+                        grouping = Group(reader.GetAttribute("val"));
+                        return false;
+
+                    case "varyColors":
+                        varyColors = ChartXml.Flag(reader);
+                        return false;
+
+                    case "gapWidth":
+                        gapWidth = ChartXml.Integer(reader);
+                        return false;
+
+                    case "overlap":
+                        overlap = ChartXml.Integer(reader);
+                        return false;
+
+                    case "scatterStyle":
+                        scatter = Scatter(reader.GetAttribute("val"));
+                        return false;
+
+                    case "firstSliceAng":
+                        firstSliceAngle = ChartXml.Integer(reader);
+                        return false;
+
+                    case "marker":
+                        // At plot level c:marker is a show-markers FLAG, and at series level it is
+                        // a marker spec — two different content models under one name, which is
+                        // the distinction FS-05 Open 10 turns on. The parent decides, and here the
+                        // parent is the plot.
+                        showMarker = ChartXml.Flag(reader);
+                        return false;
+
+                    case "dLbls":
+                        labels ??= ReadDataLabels(reader);
+                        return true;
+
+                    case "ser":
+                        _checkpoints.Advance();
+                        series.Add(ReadSeries(reader));
+                        return true;
+
+                    case "axId":
+                        if (ChartXml.Unsigned(reader) is { } id)
+                        {
+                            axisIds.Add(id);
+                        }
+
+                        return false;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new ChartPlot(
+                element,
+                barDirection,
+                grouping,
+                varyColors,
+                gapWidth,
+                overlap,
+                scatter,
+                firstSliceAngle,
+                showMarker,
+                labels,
+                series,
+                axisIds);
+        }
+
+        private ChartSeries ReadSeries(XmlReader reader)
+        {
+            int idx = ChartSeries.Unstated;
+            int order = ChartSeries.Unstated;
+            string? name = null;
+            FillStyle? fill = null;
+            LineStyle? line = null;
+            Marker? marker = null;
+            List<DataPoint> points = [];
+            DataLabels? labels = null;
+            DataRef? categories = null;
+            DataRef? values = null;
+            DataRef? xValues = null;
+            DataRef? yValues = null;
+            bool? smooth = null;
+            int? explosion = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "idx":
+                        idx = ChartXml.Integer(reader) ?? ChartSeries.Unstated;
+                        return false;
+
+                    case "order":
+                        order = ChartXml.Integer(reader) ?? ChartSeries.Unstated;
+                        return false;
+
+                    case "tx":
+                        name ??= ReadSeriesName(reader);
+                        return true;
+
+                    case "spPr":
+                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        return true;
+
+                    case "marker":
+                        marker ??= ReadMarker(reader);
+                        return true;
+
+                    case "dPt":
+                        points.Add(ReadDataPoint(reader));
+                        return true;
+
+                    case "dLbls":
+                        labels ??= ReadDataLabels(reader);
+                        return true;
+
+                    case "cat":
+                        categories ??= ReadDataRef(reader);
+                        return true;
+
+                    case "val":
+                        values ??= ReadDataRef(reader);
+                        return true;
+
+                    case "xVal":
+                        xValues ??= ReadDataRef(reader);
+                        return true;
+
+                    case "yVal":
+                        yValues ??= ReadDataRef(reader);
+                        return true;
+
+                    case "smooth":
+                        smooth = ChartXml.Flag(reader);
+                        return false;
+
+                    case "explosion":
+                        explosion = ChartXml.Integer(reader);
+                        return false;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new ChartSeries(
+                idx,
+                order,
+                name,
+                fill,
+                line,
+                marker,
+                points,
+                labels,
+                categories,
+                values,
+                xValues,
+                yValues,
+                smooth,
+                explosion);
+        }
+
+        /// <summary>
+        /// §2's series name: <c>c:tx/c:strRef/c:strCache/c:pt[0]</c>, or a literal <c>c:tx/c:v</c>.
+        /// </summary>
+        /// <remarks>
+        /// "The first <c>c:pt</c>" in document order rather than "the one whose <c>@idx</c> is 0":
+        /// §2 writes <c>c:pt[0]</c>, the cache is sparse, and a name cache Excel writes holds
+        /// exactly one point — so the two readings differ only on markup that states more than one
+        /// name for one series, where the first is what the file said first.
+        /// </remarks>
+        private string? ReadSeriesName(XmlReader reader)
+        {
+            string? name = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "v":
+                        name ??= ChartXml.Text(reader);
+                        return true;
+
+                    case "strRef":
+                        if (name is null)
+                        {
+                            // The reader is already ON the reference, so the reference itself is
+                            // what is read — ReadDataRef looks for one among an element's children
+                            // and would find none here.
+                            DataRef cache = ReadReference(reader, numeric: false, multiLevel: false);
+                            name = cache.Points.Count > 0 ? cache.Points[0].Text : null;
+                            return true;
+                        }
+
+                        return false;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return name;
+        }
+
+        private DataPoint ReadDataPoint(XmlReader reader)
+        {
+            int? idx = null;
+            FillStyle? fill = null;
+            LineStyle? line = null;
+            Marker? marker = null;
+            int? explosion = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "idx":
+                        idx ??= ChartXml.Integer(reader);
+                        return false;
+
+                    case "spPr":
+                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        return true;
+
+                    case "marker":
+                        marker ??= ReadMarker(reader);
+                        return true;
+
+                    case "explosion":
+                        explosion = ChartXml.Integer(reader);
+                        return false;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new DataPoint(idx, fill, line, marker, explosion);
+        }
+
+        private Marker ReadMarker(XmlReader reader)
+        {
+            string? symbol = null;
+            int? size = null;
+            FillStyle? fill = null;
+            LineStyle? line = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "symbol":
+                        symbol ??= reader.GetAttribute("val");
+                        return false;
+
+                    case "size":
+                        size = ChartXml.Integer(reader);
+                        return false;
+
+                    case "spPr":
+                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new Marker(symbol, size, fill, line);
+        }
+
+        /// <summary>
+        /// Reads a <c>c:cat</c>, <c>c:val</c>, <c>c:xVal</c> or <c>c:yVal</c> — or the
+        /// <c>c:strRef</c> of a series name, which has the same shape one level down.
+        /// </summary>
+        /// <remarks>
+        /// <para>§2 names four carriers: <c>c:strRef/c:strCache</c>, <c>c:numRef/c:numCache</c>,
+        /// <c>c:multiLvlStrRef</c> and — by omission — nothing else. ECMA-376 admits two more that
+        /// hold the same content inline rather than behind a reference, <c>c:numLit</c> and
+        /// <c>c:strLit</c>, and both are read here as the caches they are: §2's rule is "cached
+        /// values only", and a literal is a cached value with no formula in front of it. Reading
+        /// them is the difference between plotting such a series and reporting it as no-data
+        /// (FS-05 <b>Open 16</b>).</para>
+        /// <para>A <c>c:multiLvlStrRef</c> keeps its <b>first</b> <c>c:lvl</c>, which is §2's leaf
+        /// level as this module reads it — the section says "leaf level only" and does not say
+        /// which element carries it (FS-05 <b>Open 16</b>).</para>
+        /// </remarks>
+        private DataRef ReadDataRef(XmlReader reader)
+        {
+            DataRef? found = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (found is not null || !IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "strRef":
+                        found = ReadReference(reader, numeric: false, multiLevel: false);
+                        return true;
+
+                    case "numRef":
+                        found = ReadReference(reader, numeric: true, multiLevel: false);
+                        return true;
+
+                    case "multiLvlStrRef":
+                        found = ReadReference(reader, numeric: false, multiLevel: true);
+                        return true;
+
+                    case "strLit":
+                        found = ReadCache(reader, numeric: false, multiLevel: false);
+                        return true;
+
+                    case "numLit":
+                        found = ReadCache(reader, numeric: true, multiLevel: false);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            // No carrier at all: the element is present and states no cached values, which is §2's
+            // no-data series (W4001) rather than an absent reference.
+            return found ?? new DataRef(false, false, false, null, null, []);
+        }
+
+        /// <summary>Reads a <c>c:strRef</c>, <c>c:numRef</c> or <c>c:multiLvlStrRef</c>.</summary>
+        private DataRef ReadReference(XmlReader reader, bool numeric, bool multiLevel)
+        {
+            DataRef? cache = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                // c:f is deliberately not read: §2 is "cached values only" and the reference is to
+                // a range in a workbook this module is not handed.
+                if (cache is not null || !IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "strCache":
+                    case "numCache":
+                        cache = ReadCache(reader, numeric, multiLevel);
+                        return true;
+
+                    case "multiLvlStrCache":
+                        cache = ReadMultiLevelCache(reader);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return cache ?? new DataRef(false, numeric, multiLevel, null, null, []);
+        }
+
+        /// <summary>Reads a <c>c:multiLvlStrCache</c>, keeping its first <c>c:lvl</c>.</summary>
+        private DataRef ReadMultiLevelCache(XmlReader reader)
+        {
+            int? count = null;
+            List<CachePoint> points = [];
+            bool levelTaken = false;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "ptCount":
+                        count ??= ChartXml.Integer(reader);
+                        return false;
+
+                    case "lvl":
+                        if (levelTaken)
+                        {
+                            return false;
+                        }
+
+                        levelTaken = true;
+                        ReadPoints(reader, numeric: false, points);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new DataRef(true, false, true, count, null, points);
+        }
+
+        /// <summary>Reads a <c>c:strCache</c>, <c>c:numCache</c>, <c>c:strLit</c> or <c>c:numLit</c>.</summary>
+        private DataRef ReadCache(XmlReader reader, bool numeric, bool multiLevel)
+        {
+            int? count = null;
+            string? formatCode = null;
+            List<CachePoint> points = [];
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "ptCount":
+                        count ??= ChartXml.Integer(reader);
+                        return false;
+
+                    case "formatCode":
+                        formatCode ??= ChartXml.Text(reader);
+                        return true;
+
+                    case "pt":
+                        points.Add(ReadPoint(reader, numeric));
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new DataRef(true, numeric, multiLevel, count, formatCode, points);
+        }
+
+        /// <summary>Reads the <c>c:pt</c> children of a <c>c:lvl</c> into an existing list.</summary>
+        private void ReadPoints(XmlReader reader, bool numeric, List<CachePoint> points)
+        {
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader) || !Is(reader, "pt"))
+                {
+                    return false;
+                }
+
+                points.Add(ReadPoint(reader, numeric));
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// Reads one <c>c:pt</c>. §6: a <c>c:v</c> that is not a finite invariant double in a
+        /// numeric cache is a <b>blank point</b> — which is what Excel's <c>#N/A</c> and
+        /// <c>#DIV/0!</c> cached error values are.
+        /// </summary>
+        private CachePoint ReadPoint(XmlReader reader, bool numeric)
+        {
+            _checkpoints.Advance();
+
+            int idx = ChartXml.Integer(reader.GetAttribute("idx")) ?? 0;
+            string? formatCode = reader.GetAttribute("formatCode");
+            string? text = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (text is not null || !IsChart(reader) || !Is(reader, "v"))
+                {
+                    return false;
+                }
+
+                text = ChartXml.Text(reader);
+                return true;
+            });
+
+            return numeric
+                ? new CachePoint(idx, ChartXml.Number(text), null, formatCode)
+                : new CachePoint(idx, null, text, formatCode);
+        }
+
+        private ChartAxis ReadAxis(XmlReader reader, AxisKind kind)
+        {
+            uint id = 0;
+            uint crossAxis = 0;
+            AxisPosition? position = null;
+            bool deleted = false;
+            AxisScaling scaling = new(null, null, null, false);
+            bool majorGridlines = false;
+            bool minorGridlines = false;
+            ChartTitle? title = null;
+            NumberFormat? numberFormat = null;
+            TickMark? majorTick = null;
+            TickMark? minorTick = null;
+            TickLabelPosition? labelPosition = null;
+            CrossBetween? crossBetween = null;
+            double? majorUnit = null;
+            double? minorUnit = null;
+            int? labelSkip = null;
+            int? markSkip = null;
+            LineStyle? line = null;
+            TextProps? txPr = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "axId":
+                        id = ChartXml.Unsigned(reader) ?? id;
+                        return false;
+
+                    case "crossAx":
+                        crossAxis = ChartXml.Unsigned(reader) ?? crossAxis;
+                        return false;
+
+                    case "axPos":
+                        position = Position(reader.GetAttribute("val"));
+                        return false;
+
+                    case "delete":
+                        deleted = ChartXml.Flag(reader) ?? false;
+                        return false;
+
+                    case "scaling":
+                        scaling = ReadScaling(reader);
+                        return true;
+
+                    case "majorGridlines":
+                        majorGridlines = true;
+                        return false;
+
+                    case "minorGridlines":
+                        minorGridlines = true;
+                        return false;
+
+                    case "title":
+                        title ??= ReadTitle(reader);
+                        return true;
+
+                    case "numFmt":
+                        numberFormat ??= ReadNumberFormat(reader);
+                        return false;
+
+                    case "majorTickMark":
+                        majorTick = Tick(reader.GetAttribute("val"));
+                        return false;
+
+                    case "minorTickMark":
+                        minorTick = Tick(reader.GetAttribute("val"));
+                        return false;
+
+                    case "tickLblPos":
+                        labelPosition = LabelPosition(reader.GetAttribute("val"));
+                        return false;
+
+                    case "crossBetween":
+                        crossBetween = Between(reader.GetAttribute("val"));
+                        return false;
+
+                    case "majorUnit":
+                        majorUnit = ChartXml.Number(reader);
+                        return false;
+
+                    case "minorUnit":
+                        minorUnit = ChartXml.Number(reader);
+                        return false;
+
+                    case "tickLblSkip":
+                        labelSkip = ChartXml.Integer(reader);
+                        return false;
+
+                    case "tickMarkSkip":
+                        markSkip = ChartXml.Integer(reader);
+                        return false;
+
+                    case "spPr":
+                        (_, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        return true;
+
+                    case "txPr":
+                        txPr = ChartStyleReader.ReadTextProperties(reader, theme);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new ChartAxis(
+                kind,
+                id,
+                crossAxis,
+                position,
+                deleted,
+                scaling,
+                majorGridlines,
+                minorGridlines,
+                title,
+                numberFormat,
+                majorTick,
+                minorTick,
+                labelPosition,
+                crossBetween,
+                majorUnit,
+                minorUnit,
+                labelSkip,
+                markSkip,
+                line,
+                txPr);
+        }
+
+        private static AxisScaling ReadScaling(XmlReader reader)
+        {
+            double? min = null;
+            double? max = null;
+            double? logBase = null;
+            bool maxMin = false;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "min":
+                        min = ChartXml.Number(reader);
+                        return false;
+
+                    case "max":
+                        max = ChartXml.Number(reader);
+                        return false;
+
+                    case "logBase":
+                        logBase = ChartXml.Number(reader);
+                        return false;
+
+                    case "orientation":
+                        maxMin = string.Equals(reader.GetAttribute("val"), "maxMin", StringComparison.Ordinal);
+                        return false;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new AxisScaling(min, max, logBase, maxMin);
+        }
+
+        private static NumberFormat ReadNumberFormat(XmlReader reader) => new(
+            reader.GetAttribute("formatCode") ?? string.Empty,
+
+            // §5: an absent element is sourceLinked, so an absent ATTRIBUTE on a present element
+            // takes the same reading — the format follows the data unless the file says otherwise.
+            reader.GetAttribute("sourceLinked") is not ("0" or "false"));
+
+        private ChartTitle ReadTitle(XmlReader reader)
+        {
+            IReadOnlyList<ChartTextRun>? runs = null;
+            bool overlay = false;
+            ManualLayout? layout = null;
+            TextProps? txPr = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "tx":
+                        runs ??= ReadTitleText(reader);
+                        return true;
+
+                    case "overlay":
+                        overlay = ChartXml.Flag(reader) ?? false;
+                        return false;
+
+                    case "layout":
+                        layout ??= ReadLayout(reader);
+                        return true;
+
+                    case "txPr":
+                        txPr = ChartStyleReader.ReadTextProperties(reader, theme);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new ChartTitle(runs, overlay, layout, txPr);
+        }
+
+        /// <summary>
+        /// Reads a title's <c>c:tx</c>: the runs of its <c>c:rich</c>, or the cached first point of
+        /// a <c>c:strRef</c> as a single run.
+        /// </summary>
+        private IReadOnlyList<ChartTextRun>? ReadTitleText(XmlReader reader)
+        {
+            IReadOnlyList<ChartTextRun>? runs = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (runs is not null || !IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "rich":
+                        runs = ChartStyleReader.ReadRichText(reader, theme);
+                        return true;
+
+                    case "strRef":
+                        // A title bound to a cell. §2's rule for a series name applies for the
+                        // same reason — the cache is the only value this module ever has — and the
+                        // result is one run with no properties of its own, which §7's defaults
+                        // then reach in full.
+                        DataRef cache = ReadReference(reader, numeric: false, multiLevel: false);
+                        runs = cache.Points.Count > 0 && cache.Points[0].Text is { } text
+                            ? [new ChartTextRun(text, null)]
+                            : null;
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return runs;
+        }
+
+        private ChartLegend ReadLegend(XmlReader reader)
+        {
+            LegendPosition? position = null;
+            bool overlay = false;
+            ManualLayout? layout = null;
+            FillStyle? fill = null;
+            LineStyle? line = null;
+            TextProps? txPr = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "legendPos":
+                        position = Legend(reader.GetAttribute("val"));
+                        return false;
+
+                    case "overlay":
+                        overlay = ChartXml.Flag(reader) ?? false;
+                        return false;
+
+                    case "layout":
+                        layout ??= ReadLayout(reader);
+                        return true;
+
+                    case "spPr":
+                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        return true;
+
+                    case "txPr":
+                        txPr = ChartStyleReader.ReadTextProperties(reader, theme);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new ChartLegend(position, overlay, layout, fill, line, txPr);
+        }
+
+        private DataLabels ReadDataLabels(XmlReader reader)
+        {
+            bool deleted = false;
+            bool? legendKey = null;
+            bool? value = null;
+            bool? categoryName = null;
+            bool? seriesName = null;
+            bool? percent = null;
+            bool? bubbleSize = null;
+            string? position = null;
+            string? separator = null;
+            NumberFormat? numberFormat = null;
+            TextProps? txPr = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "delete":
+                        // A DIRECT child only, which this walk already guarantees: a c:delete
+                        // inside a c:dLbl switches off one point's label while the rest still
+                        // show, and that leaves the enclosing element a live request (§4.8).
+                        deleted = ChartXml.Flag(reader) ?? false;
+                        return false;
+
+                    case "showLegendKey":
+                        legendKey = ChartXml.Flag(reader);
+                        return false;
+
+                    case "showVal":
+                        value = ChartXml.Flag(reader);
+                        return false;
+
+                    case "showCatName":
+                        categoryName = ChartXml.Flag(reader);
+                        return false;
+
+                    case "showSerName":
+                        seriesName = ChartXml.Flag(reader);
+                        return false;
+
+                    case "showPercent":
+                        percent = ChartXml.Flag(reader);
+                        return false;
+
+                    case "showBubbleSize":
+                        bubbleSize = ChartXml.Flag(reader);
+                        return false;
+
+                    case "dLblPos":
+                        position = reader.GetAttribute("val");
+                        return false;
+
+                    case "separator":
+                        separator ??= ChartXml.Text(reader);
+                        return true;
+
+                    case "numFmt":
+                        numberFormat ??= ReadNumberFormat(reader);
+                        return false;
+
+                    case "txPr":
+                        txPr = ChartStyleReader.ReadTextProperties(reader, theme);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new DataLabels(
+                deleted,
+                legendKey,
+                value,
+                categoryName,
+                seriesName,
+                percent,
+                bubbleSize,
+                position,
+                separator,
+                numberFormat,
+                txPr);
+        }
+
+        /// <summary>
+        /// Reads a <c>c:layout</c>. An empty <c>&lt;c:layout/&gt;</c> — what Excel writes for an
+        /// automatically placed plot — states no manual layout, and neither does an absent one.
+        /// </summary>
+        private static ManualLayout? ReadLayout(XmlReader reader)
+        {
+            ManualLayout? layout = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (layout is not null || !IsChart(reader) || !Is(reader, "manualLayout"))
+                {
+                    return false;
+                }
+
+                layout = ReadManualLayout(reader);
+                return true;
+            });
+
+            return layout;
+        }
+
+        private static ManualLayout ReadManualLayout(XmlReader reader)
+        {
+            LayoutTarget? target = null;
+            double? x = null;
+            double? y = null;
+            double? w = null;
+            double? h = null;
+            LayoutMode? xMode = null;
+            LayoutMode? yMode = null;
+            LayoutMode? wMode = null;
+            LayoutMode? hMode = null;
+
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "layoutTarget":
+                        target = Target(reader.GetAttribute("val"));
+                        return false;
+
+                    case "x":
+                        x = ChartXml.Number(reader);
+                        return false;
+
+                    case "y":
+                        y = ChartXml.Number(reader);
+                        return false;
+
+                    case "w":
+                        w = ChartXml.Number(reader);
+                        return false;
+
+                    case "h":
+                        h = ChartXml.Number(reader);
+                        return false;
+
+                    case "xMode":
+                        xMode = Mode(reader.GetAttribute("val"));
+                        return false;
+
+                    case "yMode":
+                        yMode = Mode(reader.GetAttribute("val"));
+                        return false;
+
+                    case "wMode":
+                        wMode = Mode(reader.GetAttribute("val"));
+                        return false;
+
+                    case "hMode":
+                        hMode = Mode(reader.GetAttribute("val"));
+                        return false;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return new ManualLayout(target, x, y, w, h, xMode, yMode, wMode, hMode);
+        }
+
+        // ---- token → enumeration. A token outside the FS's vocabulary is the Unknown arm rather
+        // ---- than an absent member: "the file stated something this module does not read" is a
+        // ---- different fact from "the file stated nothing", and every FS-05 rule over these
+        // ---- tokens branches on a named value against everything else (FS-05 Open 16).
+
+        private static BarDirection? Direction(string? value) => value switch
+        {
+            null => null,
+            "col" => BarDirection.Column,
+            "bar" => BarDirection.Bar,
+            _ => BarDirection.Unknown,
+        };
+
+        private static Grouping? Group(string? value) => value switch
+        {
+            null => null,
+            "clustered" => Grouping.Clustered,
+            "standard" => Grouping.Standard,
+            "stacked" => Grouping.Stacked,
+            "percentStacked" => Grouping.PercentStacked,
+            _ => Grouping.Unknown,
+        };
+
+        private static ScatterStyle? Scatter(string? value) => value switch
+        {
+            null => null,
+            "none" => ScatterStyle.None,
+            "marker" => ScatterStyle.Marker,
+            "line" => ScatterStyle.Line,
+            "lineMarker" => ScatterStyle.LineMarker,
+            "smooth" => ScatterStyle.Smooth,
+            "smoothMarker" => ScatterStyle.SmoothMarker,
+            _ => ScatterStyle.Unknown,
+        };
+
+        private static DisplayBlanks? Blanks(string? value) => value switch
+        {
+            null => null,
+            "gap" => DisplayBlanks.Gap,
+            "zero" => DisplayBlanks.Zero,
+            "span" => DisplayBlanks.Span,
+            _ => DisplayBlanks.Unknown,
+        };
+
+        private static AxisPosition? Position(string? value) => value switch
+        {
+            null => null,
+            "l" => AxisPosition.Left,
+            "r" => AxisPosition.Right,
+            "t" => AxisPosition.Top,
+            "b" => AxisPosition.Bottom,
+            _ => AxisPosition.Unknown,
+        };
+
+        private static TickMark? Tick(string? value) => value switch
+        {
+            null => null,
+            "none" => TickMark.None,
+            "in" => TickMark.Inside,
+            "out" => TickMark.Outside,
+            "cross" => TickMark.Cross,
+            _ => TickMark.Unknown,
+        };
+
+        private static TickLabelPosition? LabelPosition(string? value) => value switch
+        {
+            null => null,
+            "none" => TickLabelPosition.None,
+            "low" => TickLabelPosition.Low,
+            "high" => TickLabelPosition.High,
+            "nextTo" => TickLabelPosition.NextTo,
+            _ => TickLabelPosition.Unknown,
+        };
+
+        private static CrossBetween? Between(string? value) => value switch
+        {
+            null => null,
+            "between" => CrossBetween.Between,
+            "midCat" => CrossBetween.MidCat,
+            _ => CrossBetween.Unknown,
+        };
+
+        private static LegendPosition? Legend(string? value) => value switch
+        {
+            null => null,
+            "r" => LegendPosition.Right,
+            "l" => LegendPosition.Left,
+            "t" => LegendPosition.Top,
+            "b" => LegendPosition.Bottom,
+            "tr" => LegendPosition.TopRight,
+            _ => LegendPosition.Unknown,
+        };
+
+        private static LayoutTarget? Target(string? value) => value switch
+        {
+            null => null,
+            "inner" => LayoutTarget.Inner,
+            "outer" => LayoutTarget.Outer,
+            _ => LayoutTarget.Unknown,
+        };
+
+        private static LayoutMode? Mode(string? value) => value switch
+        {
+            null => null,
+            "factor" => LayoutMode.Factor,
+            "edge" => LayoutMode.Edge,
+            _ => LayoutMode.Unknown,
+        };
+    }
+}

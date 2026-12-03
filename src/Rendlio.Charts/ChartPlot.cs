@@ -1,0 +1,123 @@
+namespace Rendlio.Charts;
+
+/// <summary><c>c:barDir/@val</c> — which way a <c>c:barChart</c>'s bars run (FS-05 §3.1).</summary>
+public enum BarDirection
+{
+    /// <summary>A token outside the two below. See <see cref="ChartSpace"/>'s remarks.</summary>
+    Unknown,
+
+    /// <summary><c>col</c> — vertical bars, slots left to right.</summary>
+    Column,
+
+    /// <summary><c>bar</c> — horizontal bars, §3.1's transposed half.</summary>
+    Bar,
+}
+
+/// <summary>
+/// <c>c:grouping/@val</c> — how a bar, line or area plot stacks its series (FS-05 §3, §12).
+/// </summary>
+public enum Grouping
+{
+    /// <summary>A token outside the four below. See <see cref="ChartSpace"/>'s remarks.</summary>
+    Unknown,
+
+    /// <summary><c>clustered</c> — §3.1's M1S bar grouping.</summary>
+    Clustered,
+
+    /// <summary><c>standard</c> — §3.2's and §3.4's M1S line and area grouping.</summary>
+    Standard,
+
+    /// <summary><c>stacked</c> — W4003, F-CHT-stacked, M6.</summary>
+    Stacked,
+
+    /// <summary><c>percentStacked</c> — W4003, F-CHT-stacked, M6.</summary>
+    PercentStacked,
+}
+
+/// <summary><c>c:scatterStyle/@val</c> — what an XY scatter draws (FS-05 §3.5).</summary>
+public enum ScatterStyle
+{
+    /// <summary>A token outside the five below. See <see cref="ChartSpace"/>'s remarks.</summary>
+    Unknown,
+
+    /// <summary><c>none</c> — markers only.</summary>
+    None,
+
+    /// <summary><c>marker</c> — markers only.</summary>
+    Marker,
+
+    /// <summary><c>line</c> — line only.</summary>
+    Line,
+
+    /// <summary><c>lineMarker</c> — line and markers.</summary>
+    LineMarker,
+
+    /// <summary><c>smooth</c> — straight-line rendering + W4004 at M1S.</summary>
+    Smooth,
+
+    /// <summary><c>smoothMarker</c> — straight-line rendering with markers + W4004 at M1S.</summary>
+    SmoothMarker,
+}
+
+/// <summary>
+/// One chart-type child of a <c>c:plotArea</c> — a family, its family-level settings and its
+/// series (FS-05 §1, §3).
+/// </summary>
+/// <remarks>
+/// <b>One record for every family.</b> The settings below are the union of what §3's six families
+/// read, and a member is null on a plot whose element does not declare it: a
+/// <c>c:pieChart</c> has no <see cref="GapWidth"/>, a <c>c:barChart</c> no
+/// <see cref="FirstSliceAng"/>. A record per family would put six near-identical shapes in front
+/// of a renderer that dispatches on <see cref="Element"/> anyway, and would still need this one
+/// for the families §12 reports and §3 does not render.
+/// </remarks>
+/// <param name="Element">
+/// The chart-type element's local name, verbatim — <c>barChart</c>, <c>lineChart</c>,
+/// <c>pieChart</c>, <c>areaChart</c>, <c>scatterChart</c>, or the name of a family §3 does not
+/// render (<c>doughnutChart</c>, <c>bar3DChart</c>, a later dialect's). A raw token rather than an
+/// enumeration because <b>W4002</b>'s template quotes it ("Chart type {element} not supported"),
+/// and because the set of names a file may write is open in a way §3's six families are not.
+/// </param>
+/// <param name="BarDir"><c>c:barDir/@val</c>, or <see langword="null"/> when the element is absent.</param>
+/// <param name="Grouping"><c>c:grouping/@val</c>, or <see langword="null"/> when absent.</param>
+/// <param name="VaryColors">
+/// <c>c:varyColors/@val</c>, or <see langword="null"/> when absent — §7's "pie always, others when
+/// val=1 and m == 1" is the renderer's rule and its pie default is not applied here.
+/// </param>
+/// <param name="GapWidth">
+/// <c>c:gapWidth/@val</c> as a percentage, or <see langword="null"/> when absent. §3.1's default
+/// of 150 belongs to the renderer — and FS-05 Open 1 turns on being able to tell the two apart.
+/// </param>
+/// <param name="Overlap">
+/// <c>c:overlap/@val</c> as a percentage, or <see langword="null"/> when absent. §3.1's default
+/// of 0 is the renderer's, and Open 1 asks whether it should be −27.
+/// </param>
+/// <param name="ScatterStyle"><c>c:scatterStyle/@val</c>, or <see langword="null"/> when absent.</param>
+/// <param name="FirstSliceAng">
+/// <c>c:firstSliceAng/@val</c> in degrees, or <see langword="null"/> when absent (§3.3's default 0
+/// is the renderer's).
+/// </param>
+/// <param name="ShowMarker">
+/// <c>c:marker/@val</c> — a <c>c:lineChart</c>'s show-markers flag, which is a different element
+/// from the <c>c:marker</c> a series carries (FS-05 Open 10 turns on exactly that distinction).
+/// <see langword="null"/> when absent.
+/// </param>
+/// <param name="Labels">The plot-level <c>c:dLbls</c>, or <see langword="null"/> when absent.</param>
+/// <param name="Series">The <c>c:ser</c> children in document order, which §7 makes the colour order.</param>
+/// <param name="AxisIds">
+/// The <c>c:axId/@val</c> children in document order — the pair §1 binds the plot's series to,
+/// resolved against <see cref="PlotArea.Axes"/> by the renderer.
+/// </param>
+public sealed record ChartPlot(
+    string Element,
+    BarDirection? BarDir,
+    Grouping? Grouping,
+    bool? VaryColors,
+    int? GapWidth,
+    int? Overlap,
+    ScatterStyle? ScatterStyle,
+    int? FirstSliceAng,
+    bool? ShowMarker,
+    DataLabels? Labels,
+    IReadOnlyList<ChartSeries> Series,
+    IReadOnlyList<uint> AxisIds);

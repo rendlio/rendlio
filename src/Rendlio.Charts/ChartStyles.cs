@@ -1,0 +1,91 @@
+using Rendlio.Model;
+
+namespace Rendlio.Charts;
+
+/// <summary>
+/// Which DrawingML fill element a <c>c:spPr</c> carried — FS-05 §7's "gradient/pattern/picture
+/// fills → solid of first stop/foreground, W4015, approximated".
+/// </summary>
+public enum FillKind
+{
+    /// <summary>A fill element outside the five below. See <see cref="ChartSpace"/>'s remarks.</summary>
+    Unknown,
+
+    /// <summary><c>a:noFill</c> — the element states that nothing is painted.</summary>
+    None,
+
+    /// <summary><c>a:solidFill</c>.</summary>
+    Solid,
+
+    /// <summary><c>a:gradFill</c> — §7 renders it as the first stop's colour.</summary>
+    Gradient,
+
+    /// <summary><c>a:pattFill</c> — §7 renders it as the foreground colour.</summary>
+    Pattern,
+
+    /// <summary><c>a:blipFill</c> — §7 renders it as a solid, and there is no colour to take.</summary>
+    Picture,
+}
+
+/// <summary>
+/// One <c>c:spPr</c> fill as the file states it (FS-05 §7).
+/// </summary>
+/// <param name="Kind">Which fill element the shape properties carried.</param>
+/// <param name="Solid">
+/// The colour of an <c>a:solidFill</c>, or <see langword="null"/> for every other kind and for a
+/// solid fill whose colour FS-01 §6.7.2 gives no reading for.
+/// </param>
+/// <param name="FirstStopOrForeground">
+/// The first gradient stop's colour, or a pattern's <c>a:fgClr</c> — §7's W4015 input, which is
+/// the colour the renderer paints in place of the gradient or pattern. <see langword="null"/> for
+/// every other kind, and for a picture fill, which has no colour at all.
+/// </param>
+/// <param name="UnappliedTransforms">
+/// Whether the colour carried a DrawingML transform FS-01 §6.7 names without a formula
+/// (<c>a:satMod</c>, <c>a:alpha</c>) or does not name at all. The renderer owes that a report
+/// entry at the moment it paints; carrying the flag is what makes the deviation reportable
+/// instead of silent (FS-00 §3 R2). See <see cref="Rendlio.Ooxml.DrawingMlColor"/>.
+/// </param>
+public sealed record FillStyle(
+    FillKind Kind,
+    Rgba? Solid,
+    Rgba? FirstStopOrForeground,
+    bool UnappliedTransforms);
+
+/// <summary>
+/// One <c>a:ln</c> as the file states it — the outline of a chart area, a plot area, a series or
+/// an axis (FS-05 §7's widths and colours).
+/// </summary>
+/// <param name="Color">
+/// The line's <c>a:solidFill</c> colour, or <see langword="null"/> when the element states none
+/// this module has a reading for.
+/// </param>
+/// <param name="WidthPt">
+/// <c>a:ln/@w</c> in <b>points</b> (FS-00 §6's unit everywhere), converted from the attribute's
+/// EMU, or <see langword="null"/> when absent. §7's own widths — 0.75 pt for axis lines, 2.25 pt
+/// for series — are defaults the renderer applies, not values this member ever holds by default.
+/// </param>
+/// <param name="NoLine">
+/// Whether the outline carries <c>a:noFill</c>, which states that nothing is stroked — a
+/// different claim from an absent <c>a:ln</c>, where §7's default applies instead.
+/// </param>
+/// <param name="UnappliedTransforms">As <see cref="FillStyle.UnappliedTransforms"/>, for this colour.</param>
+public sealed record LineStyle(Rgba? Color, double? WidthPt, bool NoLine, bool UnappliedTransforms);
+
+/// <summary>
+/// One <c>c:marker</c> — the per-point symbol FS-05 §8 constructs (line and scatter families).
+/// </summary>
+/// <param name="Symbol">
+/// <c>c:symbol/@val</c> verbatim, or <see langword="null"/> when the element is absent. A raw
+/// token rather than an enumeration because <b>W4014</b>'s template quotes it ("Unknown marker
+/// symbol '{name}'; circle used"), so the name a file wrote has to survive as far as the report;
+/// and because §8's <c>auto</c> arm is FS-05 Open 10, which a fixed vocabulary here would
+/// prejudge.
+/// </param>
+/// <param name="SizePt">
+/// <c>c:size/@val</c>, or <see langword="null"/> when absent — §8's default 5 is the renderer's.
+/// The attribute is a point size in the schema, which is FS-00 §6's unit already.
+/// </param>
+/// <param name="Fill">The marker's own <c>c:spPr</c> fill, or <see langword="null"/>.</param>
+/// <param name="Line">The marker's own <c>c:spPr</c> outline, or <see langword="null"/>.</param>
+public sealed record Marker(string? Symbol, int? SizePt, FillStyle? Fill, LineStyle? Line);

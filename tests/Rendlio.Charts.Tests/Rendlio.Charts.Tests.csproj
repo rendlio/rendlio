@@ -26,6 +26,10 @@
          open the committed fixture with GuardedPackage, build the FS-01 §2 part graph and hand both
          to ChartParts.Report, so types from the front are named directly here. -->
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+
+    <!-- And declared for the same reason: §1-§2's model read resolves an a:schemeClr against a
+         ResolvedTheme and its colours are Rgba, both of which these tests name. -->
+    <ProjectReference Include="..\..\src\Rendlio.Model\Rendlio.Model.csproj" />
   </ItemGroup>
 
 </Project>

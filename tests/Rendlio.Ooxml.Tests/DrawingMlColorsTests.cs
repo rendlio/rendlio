@@ -1,0 +1,334 @@
+using System.Text;
+using System.Xml;
+using Rendlio.Model;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// <see cref="DrawingMlColors"/> — FS-01 §6.7's DrawingML ladder: the three colour choices §6.7.2
+/// gives a reading, the three it does not, the four transforms it gives formulas for, and the two
+/// it names without one.
+/// </summary>
+/// <remarks>
+/// <para><b>The expected colours are external values, not this code's own output.</b>
+/// <c>accent1 = 4472C4</c> under <c>lumMod 60000</c> + <c>lumOff 40000</c> is the Office 2013+
+/// theme's "Blue, Accent 1, Lighter 40%", <c>8FAADC</c> — a colour a reader can check against a
+/// palette rather than against the helper that produced it. The tint and shade rows are computed
+/// from §6.7.2's own formula by hand (<c>255·0.5^(1/2.2) = 186</c>), for the same reason: an
+/// assertion that re-ran <see cref="DrawingMlColorTransforms"/> would pass however wrong the
+/// transform was.</para>
+/// <para><b>The unapplied-transform flag is the point of half of these rows.</b> §6.7 names
+/// <c>a:satMod</c> and <c>a:alpha</c> and gives neither a formula, so the colour comes back
+/// untransformed <em>and</em> flagged; a reader that dropped either silently would be the
+/// deviation FS-00 §3 R2 forbids, and it would look identical to a faithful read from every other
+/// assertion here.</para>
+/// </remarks>
+public sealed class DrawingMlColorsTests
+{
+    /// <summary>The Office 2013+ theme's accent1, which the "Lighter 40%" expectation is built on.</summary>
+    private const uint Accent1 = 0x44_72C4u;
+
+    private static readonly ResolvedTheme Theme = new(
+        [
+            Rgba.FromRgb(0x00_0000u),
+            Rgba.FromRgb(0xFF_FFFFu),
+            Rgba.FromRgb(0x44_546Au),
+            Rgba.FromRgb(0xE7_E6E6u),
+            Rgba.FromRgb(Accent1),
+            Rgba.FromRgb(0xED_7D31u),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+        ],
+        null,
+        null);
+
+    [Fact]
+    public void An_srgb_colour_is_its_six_hex_digits()
+    {
+        DrawingMlColor color = Read("""<a:srgbClr val="FF0000"/>""");
+
+        color.Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+        color.UnappliedTransforms.ShouldBeFalse();
+        color.HasColor.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("FF00")]
+    [InlineData("FF000000")]
+    [InlineData("gggggg")]
+    public void An_srgb_colour_that_is_not_six_hex_digits_states_no_colour(string value)
+    {
+        // The reading FS-01 OPEN-21 records for the same attribute inside a theme slot: the colour
+        // named nothing, so nothing is substituted here and the caller applies §6.7 rule 5's
+        // context default — which is the caller's, not this type's.
+        Read($"""<a:srgbClr val="{value}"/>""").ShouldBe(DrawingMlColor.None);
+    }
+
+    [Fact]
+    public void A_scheme_colour_resolves_through_the_theme_slot_it_names()
+    {
+        Read("""<a:schemeClr val="accent1"/>""", Theme).Color.ShouldBe(Rgba.FromRgb(Accent1));
+        Read("""<a:schemeClr val="accent2"/>""", Theme).Color.ShouldBe(Rgba.FromRgb(0xED_7D31u));
+    }
+
+    [Fact]
+    public void The_drawingml_background_and_text_names_are_the_theme_light_and_dark_slots()
+    {
+        // §6.7.2's dk/lt swap in DrawingML's own vocabulary: bg1 is lt1 and tx1 is dk1, which is
+        // the same table the SpreadsheetML @theme index maps through (0 = lt1, 1 = dk1).
+        Read("""<a:schemeClr val="bg1"/>""", Theme).Color.ShouldBe(Rgba.FromRgb(0xFF_FFFFu));
+        Read("""<a:schemeClr val="lt1"/>""", Theme).Color.ShouldBe(Rgba.FromRgb(0xFF_FFFFu));
+        Read("""<a:schemeClr val="tx1"/>""", Theme).Color.ShouldBe(Rgba.FromRgb(0x00_0000u));
+        Read("""<a:schemeClr val="dk1"/>""", Theme).Color.ShouldBe(Rgba.FromRgb(0x00_0000u));
+        Read("""<a:schemeClr val="bg2"/>""", Theme).Color.ShouldBe(Rgba.FromRgb(0xE7_E6E6u));
+        Read("""<a:schemeClr val="tx2"/>""", Theme).Color.ShouldBe(Rgba.FromRgb(0x44_546Au));
+    }
+
+    [Theory]
+    [InlineData("accent3")]
+    [InlineData("phClr")]
+    [InlineData("notAName")]
+    public void A_scheme_colour_the_theme_cannot_answer_states_no_colour(string value)
+    {
+        // accent3 is a slot the theme declares nothing for; phClr is a placeholder resolved from a
+        // style matrix this module never reads; the third is outside ST_SchemeColorVal. All three
+        // fall to §6.7 rule 5 at the caller rather than to a substitution here.
+        Read($"""<a:schemeClr val="{value}"/>""", Theme).ShouldBe(DrawingMlColor.None);
+    }
+
+    [Fact]
+    public void A_scheme_colour_in_a_package_with_no_theme_states_no_colour()
+    {
+        Read("""<a:schemeClr val="accent1"/>""").ShouldBe(DrawingMlColor.None);
+    }
+
+    [Fact]
+    public void A_system_colour_resolves_through_the_pinned_table_and_ignores_lastClr()
+    {
+        // FS-01 OPEN-6, resolved: @val decides and @lastClr is ignored even when present and
+        // disagreeing. The decoy is red; windowText is black.
+        Read("""<a:sysClr val="windowText" lastClr="FF0000"/>""").Color.ShouldBe(Rgba.FromRgb(0x00_0000u));
+        Read("""<a:sysClr val="window"/>""").Color.ShouldBe(Rgba.FromRgb(0xFF_FFFFu));
+
+        // A name outside the table takes the table's own fallback and no warning of this type's:
+        // §6.7.2's W2002 belongs to the ladder that resolves a cell colour.
+        Read("""<a:sysClr val="notAName"/>""").Color.ShouldBe(ThemeColors.UnknownSystemColorFallback);
+    }
+
+    [Theory]
+    [InlineData("""<a:prstClr val="red"/>""")]
+    [InlineData("""<a:scrgbClr r="100000" g="0" b="0"/>""")]
+    [InlineData("""<a:hslClr hue="0" sat="100000" lum="50000"/>""")]
+    public void The_three_choices_section_6_7_2_does_not_name_state_no_colour(string markup)
+    {
+        // FS-01 OPEN-21 (f) records exactly this disposition for the same three forms inside a
+        // theme slot — left unset rather than guessed at — and OPEN-40 (c) carries it outside one.
+        Read(markup).ShouldBe(DrawingMlColor.None);
+    }
+
+    [Fact]
+    public void A_luminance_pair_is_the_single_formula_section_6_7_2_writes()
+    {
+        // The Office 2013+ theme's "Blue, Accent 1, Lighter 40%" — 8FAADC — which is what
+        // accent1 under lumMod 60000 + lumOff 40000 is called in Excel's own colour picker.
+        DrawingMlColor color = Read(
+            """<a:schemeClr val="accent1"><a:lumMod val="60000"/><a:lumOff val="40000"/></a:schemeClr>""",
+            Theme);
+
+        color.Color.ShouldBe(Rgba.FromRgb(0x8F_AADCu));
+        color.UnappliedTransforms.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Tint_and_shade_meet_in_the_middle_of_linearised_light()
+    {
+        // §6.7.2: lin = (c/255)^2.2, tint lin' = lin·t + (1 − t), shade lin' = lin·s, re-encode
+        // c' = 255·lin'^(1/2.2). At t = s = 0.5 both land on 255·0.5^(1/2.2) = 186.08 → 186 = BA.
+        Read("""<a:srgbClr val="000000"><a:tint val="50000"/></a:srgbClr>""")
+            .Color.ShouldBe(Rgba.FromRgb(0xBA_BABAu));
+
+        Read("""<a:srgbClr val="FFFFFF"><a:shade val="50000"/></a:srgbClr>""")
+            .Color.ShouldBe(Rgba.FromRgb(0xBA_BABAu));
+    }
+
+    [Theory]
+    [InlineData("""<a:satMod val="150000"/>""")]
+    [InlineData("""<a:alpha val="50000"/>""")]
+    [InlineData("""<a:hueMod val="120000"/>""")]
+    [InlineData("""<a:gray/>""")]
+    public void A_transform_with_no_formula_is_carried_on_the_flag_and_never_applied(string transform)
+    {
+        // §6.7 names satMod and alpha and gives neither a formula; it does not name the other two
+        // at all. All four leave the colour where it was AND say so, which is what lets the module
+        // that paints it report the deviation (FS-00 §3 R2, FS-01 OPEN-40 (a)).
+        DrawingMlColor color = Read($"""<a:srgbClr val="FF0000">{transform}</a:srgbClr>""");
+
+        color.Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+        color.UnappliedTransforms.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_transform_whose_value_is_outside_its_type_is_carried_rather_than_clamped()
+    {
+        // ST_PositiveFixedPercentage runs 0–100000. A value outside it names no factor, and
+        // clamping would paint a colour the file did not ask for and say nothing about it.
+        DrawingMlColor color = Read("""<a:srgbClr val="FF0000"><a:tint val="150000"/></a:srgbClr>""");
+
+        color.Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+        color.UnappliedTransforms.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Transforms_apply_in_document_order()
+    {
+        // Document order is the only order the file itself offers, and §6.7 states none (FS-01
+        // OPEN-40 (b)). The two extremes make the claim exact rather than approximate: tint 0 takes
+        // every channel to white (lin' = 1) and shade 0 takes every channel to black (lin' = 0), so
+        // the pair composes to whichever came last — with no rounding anywhere in the arithmetic.
+        Read("""<a:srgbClr val="FF0000"><a:tint val="0"/><a:shade val="0"/></a:srgbClr>""")
+            .Color.ShouldBe(Rgba.FromRgb(0x00_0000u));
+
+        Read("""<a:srgbClr val="FF0000"><a:shade val="0"/><a:tint val="0"/></a:srgbClr>""")
+            .Color.ShouldBe(Rgba.FromRgb(0xFF_FFFFu));
+    }
+
+    [Fact]
+    public void The_flag_is_never_set_on_a_colour_that_resolved_to_nothing()
+    {
+        // A caller reading the flag on an absent colour would be reading a claim about a colour
+        // that is not there.
+        Read("""<a:prstClr val="red"><a:alpha val="50000"/></a:prstClr>""").ShouldBe(DrawingMlColor.None);
+    }
+
+    [Fact]
+    public void ReadFirst_takes_the_first_colour_inside_a_wrapper()
+    {
+        ReadFirst("""<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>""")
+            .Color.ShouldBe(Rgba.FromRgb(0x00_FF00u));
+
+        // Two colours where the schema admits one: the first wins, which makes the reading a
+        // decision rather than an accident of which child the loop saw last.
+        ReadFirst("""<a:solidFill><a:srgbClr val="00FF00"/><a:srgbClr val="0000FF"/></a:solidFill>""")
+            .Color.ShouldBe(Rgba.FromRgb(0x00_FF00u));
+    }
+
+    [Fact]
+    public void ReadFirst_on_a_colour_element_reads_that_colour()
+    {
+        ReadFirst("""<a:srgbClr val="00FF00"><a:alpha val="50000"/></a:srgbClr>""")
+            .ShouldBe(new DrawingMlColor(Rgba.FromRgb(0x00_FF00u), UnappliedTransforms: true));
+    }
+
+    [Fact]
+    public void ReadFirst_on_an_element_with_no_colour_states_none()
+    {
+        ReadFirst("<a:noFill/>").ShouldBe(DrawingMlColor.None);
+        ReadFirst("<a:effectLst><a:outerShdw/></a:effectLst>").ShouldBe(DrawingMlColor.None);
+    }
+
+    [Fact]
+    public void A_colour_outside_the_DrawingML_namespace_is_not_a_colour()
+    {
+        // The type dispatches on namespace as well as name: a c:srgbClr would be markup in the
+        // chart's own namespace, which states nothing about a fill.
+        ReadFirst("""<a:solidFill><c:srgbClr val="00FF00"/></a:solidFill>""").ShouldBe(DrawingMlColor.None);
+    }
+
+    [Fact]
+    public void Every_scheme_token_the_format_declares_maps_to_a_slot_or_to_none()
+    {
+        // ST_SchemeColorVal's sixteen tokens, of which phClr is the one that addresses no slot.
+        string[] tokens =
+        [
+            "bg1", "tx1", "bg2", "tx2",
+            "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
+            "hlink", "folHlink",
+            "dk1", "lt1", "dk2", "lt2",
+        ];
+
+        foreach (string token in tokens)
+        {
+            DrawingMlColors.SlotFor(token).ShouldNotBeNull(token);
+        }
+
+        DrawingMlColors.SlotFor("phClr").ShouldBeNull();
+        DrawingMlColors.SlotFor("bG1").ShouldBeNull("the token is case-sensitive");
+    }
+
+    [Fact]
+    public void The_six_colour_choices_are_the_ones_the_format_declares()
+    {
+        foreach (string element in new[] { "srgbClr", "schemeClr", "sysClr", "prstClr", "scrgbClr", "hslClr" })
+        {
+            DrawingMlColors.IsColorElement(element).ShouldBeTrue(element);
+        }
+
+        DrawingMlColors.IsColorElement("solidFill").ShouldBeFalse();
+        DrawingMlColors.IsColorElement("tint").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_reader_is_left_on_the_element_it_was_given()
+    {
+        // The end-tag contract every reader in this repo keeps: a caller's own walk continues with
+        // the next sibling, so a helper that over-read would swallow one.
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(Wrap(
+            """<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill><a:ln w="12700"/>""")));
+        using XmlReader reader = GuardedXml.CreateReader(bytes, governor, "part.xml");
+
+        Position(reader);
+        DrawingMlColors.ReadFirst(reader, null).Color.ShouldBe(Rgba.FromRgb(0x00_FF00u));
+
+        // The next element node is the sibling, not something inside the fill.
+        while (reader.Read() && reader.NodeType != XmlNodeType.Element)
+        {
+        }
+
+        reader.LocalName.ShouldBe("ln");
+    }
+
+    /// <summary>Wraps a colour element in a root that declares both namespaces the tests use.</summary>
+    private static string Wrap(string markup) =>
+        $"""<root xmlns:a="{OoxmlNamespaces.DrawingMl}" xmlns:c="{OoxmlNamespaces.Chart}">{markup}</root>""";
+
+    /// <summary>Advances a reader to the first element inside the wrapper root.</summary>
+    private static void Position(XmlReader reader)
+    {
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1)
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException("The markup has no element inside its root.");
+    }
+
+    private static DrawingMlColor Read(string markup, ResolvedTheme? theme = null) =>
+        Over(markup, reader => DrawingMlColors.Read(reader, theme));
+
+    private static DrawingMlColor ReadFirst(string markup, ResolvedTheme? theme = null) =>
+        Over(markup, reader => DrawingMlColors.ReadFirst(reader, theme));
+
+    /// <summary>
+    /// Runs a read over markup through the hardened reader rather than a bare
+    /// <see cref="XmlReader"/>, so the rows are measured through the FS-12 §4 settings the engine
+    /// really applies.
+    /// </summary>
+    private static DrawingMlColor Over(string markup, Func<XmlReader, DrawingMlColor> read)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(Wrap(markup)));
+        using XmlReader reader = GuardedXml.CreateReader(bytes, governor, "part.xml");
+
+        Position(reader);
+        return read(reader);
+    }
+}

@@ -1,8 +1,10 @@
 # CHT/detect-families
 
-**Exercises:** FS-05 **§12** — chart detection at M1, before any family renders. "For every part
+**Exercises:** FS-05 **§12** — chart detection at M1, before any family renders ("For every part
 reached by a `chart` relationship, one forward-only pass over the part's element names… **W4021**
-(warn)… Every occurrence is `unsupported`."
+(warn)… Every occurrence is `unsupported`") — and, since the model read landed, FS-05 **§1–§2**:
+the same eight parts read into the `ChartSpace` model the families of §3 will render from. One
+package, two readers, and the second one owes the first nothing: §12's sentence is unchanged.
 
 **Registered under:** all **22** `F-CHT-*` rows (FS-05). Milestones M1S, M4 and M6 — every one of
 them is beyond the release under test, which makes detection and honest flagging mandatory rather
@@ -115,6 +117,14 @@ Deliberately **no `xl/styles.xml` and no `xl/theme/theme1.xml`**: neither is nee
 and four of the tree's five hand-written themes turned out to be packages desktop Excel refuses
 (`spec/fixtures/README.md` §3). The parts that are not the subject are the ones to leave out.
 
+That absence is what a themed chart colour cannot be measured through, and it is not worked around by
+adding a theme here: `tests/Rendlio.Engine.Tests/WorkbookLoadingTests.cs` assembles a copy of this
+package **in a scratch directory** with a theme part and one themed series fill, to hold the one
+claim only an end-to-end run can make — that FS-01 §3.1's read runs before FS-05's chart read, so an
+`a:schemeClr` has a theme to resolve against. The assembled package is not a fixture: nothing but
+that test reads it, so it needs no `spec/excel-verdicts.json` row and these bytes stay the bytes
+desktop Excel was asked about.
+
 **Every chart part is written the way Excel writes one**, as far as `CT_*Ser` and `CT_*Ax` sequence
 order goes: `c:tx` immediately after `c:order`, `c:cat`/`c:val` at the very end, `c:explosion`,
 `c:marker` and `c:dLbls` in between, and every axis carrying its `c:axId`, `c:scaling`, `c:delete`,
@@ -144,7 +154,8 @@ for why Excel-openability is a declaration and not a requirement.
 `tests/Rendlio.Charts.Tests/ChartFixtureTests.cs` — eight groups over the three packages:
 
 1. The eight chart parts are reached from `xl/drawings/drawing1.xml` by **relationship**, never by
-   name, and each arrives `PartReadMode.Streamed` — FS-01 §2.1's row as it reads after §12.
+   name, and each arrives `PartReadMode.FullyParsed` — FS-01 §2.1's row as it reads after §1–§2's
+   model read, which took it off `streamed` the way §12 had taken it off `recorded`.
 2. **One W4021 per part**, each naming its own part and its own chart-type children, spelled out end
    to end. A stage that reported the union of every part's plots against every part would pass a
    count assertion and fail this one.
@@ -160,6 +171,15 @@ for why Excel-openability is a declaration and not a requirement.
 `tests/Rendlio.Charts.Tests/ChartPartsTests.cs` carries the row-by-row matrix over markup rather than
 over packages — thirty positive rows and sixteen negative arms — and holds itself to FS-05 §12's
 table by parsing it out of the document, in both directions.
+
+`tests/Rendlio.Charts.Tests/ChartReaderTests.cs` reads the same three packages into FS-05 §1–§2's
+model, part by part: chart1's title runs, legend position, explosion and cached values; chart2's
+axis ids and crossings; chart4's plot-area manual layout, marker, smooth flag and deleted labels;
+chart6's separate x and y caches; chart7's two plots in document order over four axes; chart8's
+`doughnutChart` element name kept verbatim for W4002. `malformed.xlsx` yields **no model** and still
+no W1005, and `dialect.xlsx` yields none either. What the package cannot carry is a themed colour —
+see below — so the `a:schemeClr` rows are driven over markup with a theme supplied, and the
+resolution itself is `tests/Rendlio.Ooxml.Tests/DrawingMlColorsTests.cs`'.
 
 ## Expectation at this milestone
 
@@ -177,3 +197,7 @@ family-specific codes FS-05 already publishes — W4002, W4003, W4007, W4013 —
 Landing the first family therefore has to red this package **on purpose**, which is the device the
 IMG fixtures used for four milestones. Assertion 3's "the whole registry at `unsupported`" is the
 line that will move first.
+
+The model read does **not** move it, and that is the point of landing it separately: §1–§2 build the
+`ChartSpace` and render nothing from it, so every warning, every `features[]` entry and every exit
+code this package produces is what it produced before. The fifteen render fixtures are still owed.

@@ -61,6 +61,7 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `SharedStrings` | `minimal-sharedStrings.xml` | Hand-authored (see below) | A clean read to EOF, including `<r>`/`rPr` rich runs and `xml:space` |
 | `CalcChainXml` | `minimal-calcChain.xml` | Hand-authored (see below) | A clean read to EOF over a `<c>` chain using every attribute the part defines (`r`, `i`, `s`, `l`, `t`, `a`) |
 | `DrawingXml` | `minimal-drawing1.xml` | Hand-authored (see below) | A clean read to EOF over all three anchor kinds (`twoCellAnchor`, `oneCellAnchor`, `absoluteAnchor`) across two namespaces |
+| `ChartXml` | `minimal-chart2.xml` | `spec/fixtures/CHT/detect-families/input.xlsx`, its `xl/charts/chart2.xml` byte-for-byte | FS-05 §12's detection table and §1–§2's model read over a clustered column: a series with both caches, a category axis and a value axis with their ids and crossings, gridlines and an axis number format |
 | `NumberFormatParser` | `literal-c0.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | A clean compile and a completed `Format`: literal-only section, no diagnostic |
 | `NumberFormatParser` | `literal-c5000.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | As above; the fixture's three codes differ only in their literal |
 | `NumberFormatParser` | `literal-c10000.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | As above |

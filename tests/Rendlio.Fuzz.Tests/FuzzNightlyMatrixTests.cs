@@ -36,9 +36,16 @@ public class FuzzNightlyMatrixTests
                     + $"'{Fs12TargetTable.Live}', '{Fs12TargetTable.Pending}' or '{Fs12TargetTable.Stretch}'.");
         }
 
-        Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Stretch).ShouldNotBeEmpty(
-            "No row is marked M1S any more. If the chart target entered M1, say so here — the "
-                + "matrix invariant below would then legitimately grow by one.");
+        // No row is M1S today: fuzz-xml-chart was the one, and it went live when FS-05 §1–§2 gave
+        // a chart part a parser. The state stays DEFINED rather than retired, and the rules written
+        // against it are asserted in both directions whether or not a row is currently in it — the
+        // same treatment `pending` gets, and for the same reason: a rule that only exists while
+        // some row exercises it is a rule that disappears the moment it is needed.
+        Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Stretch).ShouldBeEmpty(
+            "A row is marked M1S again. That is legitimate — the matrix invariant below then "
+                + "shrinks by one, and The_stretch_row_stays_out_of_the_matrix starts biting — but "
+                + "it is a deliberate withdrawal rather than a drive-by edit, so it is stated here "
+                + "first.");
     }
 
     [Fact]
@@ -63,9 +70,10 @@ public class FuzzNightlyMatrixTests
     public void The_stretch_row_stays_out_of_the_matrix()
     {
         // Stated separately from the equality above because it is the half a reader is most
-        // likely to "fix" by adding the missing-looking entry. Raster images and charts are
-        // M1S (FS-12 §11, and the parent's scope boundaries); fuzzing one now would burn a
-        // 120-minute slot on a target with no parser and no seeds.
+        // likely to "fix" by adding the missing-looking entry. Vacuous today — no row is M1S since
+        // fuzz-xml-chart went live — and wired anyway, because the reason it existed still holds
+        // for the next withdrawal: fuzzing a target with no parser and no seeds would burn a
+        // 120-minute slot on the §4 guard six other targets already cover.
         string[] matrix = MatrixTargets();
 
         foreach (string stretch in Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Stretch))

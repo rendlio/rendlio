@@ -18,11 +18,12 @@ namespace Rendlio.Fuzz;
 internal static class FuzzTargets
 {
     /// <summary>
-    /// Every target this harness exposes — all ten FS-12 §14.1 M1 rows. Seven take part or
+    /// Every target this harness exposes — all eleven FS-12 §14.1 M1 rows. Eight take part or
     /// container bytes and two take encoded image bytes; <c>fuzz-numfmt</c> is the one whose input
-    /// is format code strings, and it went live with FS-02's compiler. The M1S
-    /// <c>fuzz-xml-chart</c> row is out of the programme entirely, so no row is <c>pending</c>
-    /// today — the nightly job's skip path stays wired for the next row that is (FS-12 §14.1).
+    /// is format code strings, and it went live with FS-02's compiler. <c>fuzz-xml-chart</c> was
+    /// the table's one M1S row until FS-05 §1–§2 gave a chart part a parser: a fully parsed part
+    /// is a parser, and parsers are fuzzed here. No row is <c>pending</c> today — the nightly job's
+    /// skip path stays wired for the next row that is (FS-12 §14.1).
     /// </summary>
     internal static IReadOnlyList<FuzzTarget> All { get; } =
     [
@@ -39,6 +40,19 @@ internal static class FuzzTargets
         XmlPart("SharedStrings", "fuzz-xml-sst", "xl/sharedStrings.xml"),
         XmlPart("CalcChainXml", "fuzz-xml-calcchain", "xl/calcChain.xml"),
         XmlPart("DrawingXml", "fuzz-xml-drawing", "xl/drawings/drawing1.xml"),
+
+        new FuzzTarget(
+            name: "ChartXml",
+            specName: "fuzz-xml-chart",
+            summary: "FS-05 §12's detection pass and §1-§2's model read over one ChartML part's bytes.",
+            exercise: ChartPartParse.Exercise,
+
+            // Narrower than the six XmlPart targets above, and deliberately: both chart passes
+            // catch XmlException themselves and answer with FS-05's W4020, so one escaping this
+            // target is a parse failure reaching a caller §12 promises will never see one. What
+            // stays declared is the guards beneath — a DOCTYPE is W8009, a depth breach W8010, and
+            // both are the specified refusal (FS-12 §1.4).
+            isDeclaredRefusal: IsContainerRefusal),
 
         new FuzzTarget(
             name: "NumberFormatParser",

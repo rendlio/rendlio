@@ -32,9 +32,11 @@ and what puts the managed stack trace in the triage log.
 | `SharedStrings` | `fuzz-xml-sst` | …over `xl/sharedStrings.xml` bytes |
 | `CalcChainXml` | `fuzz-xml-calcchain` | …over `xl/calcChain.xml` bytes |
 | `DrawingXml` | `fuzz-xml-drawing` | …over `xl/drawings/drawing1.xml` bytes |
+| `ChartXml` | `fuzz-xml-chart` | `ChartParts.Detect` and `ChartReader.Parse` over `xl/charts/chart1.xml` bytes, both behind the same guard |
 | `NumberFormatParser` | `fuzz-numfmt` | `NumberFormatEngine.Compile` and `.Format` over a format code decoded from the input as UTF-16 code units |
 
-No M1 row is `pending`; the M1S `fuzz-xml-chart` row is outside the programme. The nightly job
+No M1 row is `pending`, and no row is `M1S` either — `fuzz-xml-chart` was the one, and it went
+`live` with FS-05 §1–§2's model read. The nightly job
 still resolves each matrix entry against `--list` and skips a target it cannot find, because that is
 what makes it safe to name a row in the matrix before it exists — see the matrix invariant in
 `.github/workflows/fuzz-nightly.yml`.

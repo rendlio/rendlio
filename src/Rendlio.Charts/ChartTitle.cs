@@ -1,0 +1,99 @@
+using Rendlio.Model;
+
+namespace Rendlio.Charts;
+
+/// <summary>
+/// What a DrawingML text body states about its text, for FS-05 §7's "overridable by
+/// <c>c:txPr</c>/<c>c:title/c:tx/c:rich</c> run properties".
+/// </summary>
+/// <remarks>
+/// Every member is nullable and null means <b>the file said nothing</b> — §7's defaults (title
+/// 14 pt, labels 10 pt, theme minor latin, sRGB(89,89,89)) are the renderer's to apply, and a
+/// model that applied them here could not tell a file that asked for 10 pt from one that asked
+/// for nothing.
+/// </remarks>
+/// <param name="Family">
+/// <c>a:latin/@typeface</c>, verbatim. The theme's major/minor substitution of FS-01 §6.4 is not
+/// applied: a typeface of <c>+mn-lt</c> is what the file wrote, and resolving it needs the theme
+/// at the point where §7's default would also apply.
+/// </param>
+/// <param name="SizePt">
+/// <c>@sz</c> in <b>points</b> (FS-00 §6), converted from the attribute's hundredths of a point.
+/// </param>
+/// <param name="Bold"><c>@b</c>, or <see langword="null"/> when the attribute is absent.</param>
+/// <param name="Italic"><c>@i</c>, or <see langword="null"/> when the attribute is absent.</param>
+/// <param name="Color">
+/// The text fill's colour, resolved through FS-01 §6.7.2, or <see langword="null"/> when the body
+/// states none this module has a reading for.
+/// </param>
+/// <param name="RotationDeg">
+/// <c>a:bodyPr/@rot</c> in <b>degrees</b>, converted from the attribute's 60 000ths of a degree,
+/// or <see langword="null"/> when absent. A <see cref="double"/> rather than an integer because
+/// <c>ST_Angle</c> admits a fraction of a degree and rounding one here would be a silent
+/// approximation of exactly the value §10's W4010 exists to report.
+/// </param>
+/// <param name="UnappliedTransforms">
+/// As <see cref="FillStyle.UnappliedTransforms"/>, for <paramref name="Color"/>.
+/// </param>
+public sealed record TextProps(
+    string? Family,
+    double? SizePt,
+    bool? Bold,
+    bool? Italic,
+    Rgba? Color,
+    double? RotationDeg,
+    bool UnappliedTransforms);
+
+/// <summary>
+/// One <c>a:r</c> of a chart's rich text — the text, and what the run's own <c>a:rPr</c> states.
+/// </summary>
+/// <remarks>
+/// <b>Not <c>Rendlio.Model.RichRun</c>, deliberately.</b> That record's properties are FS-01 §5's
+/// SpreadsheetML <c>rPr</c> vocabulary — <c>UnderlineKind</c>, <c>VertAlignKind</c>,
+/// <c>FontScheme</c> — and DrawingML spells the same concepts differently (<c>u="sng"</c> against
+/// <c>val="single"</c>, <c>baseline</c> against <c>vertAlign</c>). Carrying an <c>a:rPr</c> in it
+/// would mean inventing a mapping between two vocabularies no FS section states, which is the one
+/// thing CONTRIBUTING.md's hard rule forbids outright. So a chart's runs carry
+/// <see cref="TextProps"/> — the properties FS-05 §7 actually names — and the two record types
+/// stay apart because the two formats are.
+/// </remarks>
+/// <param name="Text">
+/// The run's characters, as <c>a:t</c> states them. Concatenated across the <c>a:t</c> children of
+/// one <c>a:r</c>, which is one run however the file splits its text nodes.
+/// </param>
+/// <param name="Props">
+/// The run's <c>a:rPr</c>, or <see langword="null"/> when it carries none — a run that overrides
+/// nothing, which §7's defaults then reach in full.
+/// </param>
+public sealed record ChartTextRun(string Text, TextProps? Props);
+
+/// <summary>
+/// A <c>c:title</c>, at chart level or on an axis (FS-05 §4.2, §5).
+/// </summary>
+/// <param name="Runs">
+/// The runs of <c>c:tx/c:rich</c> in document order, flattened across paragraphs, or
+/// <see langword="null"/> when the title states no rich text at all. <b>Null is not the same as
+/// empty</b>: null is §4.2's automatic title, whose text the renderer composes from the single
+/// series' name, and an empty list is a <c>c:rich</c> that the file wrote with no runs in it.
+/// Paragraph boundaries are not modelled: §4.2 wraps the title to the inner width and states no
+/// rule that a hard paragraph break would feed, so recording one would be model shape ahead of
+/// the section that states it (FS-00 §15 rule 2).
+/// </param>
+/// <param name="Overlay">
+/// <c>c:overlay/@val</c>, defaulting to <see langword="false"/> when the element is absent, which
+/// is the schema's own default and the value §4.2's band reserve is written against.
+/// </param>
+/// <param name="Layout">
+/// <c>c:layout/c:manualLayout</c> on the title itself, or <see langword="null"/>. §4.5's W4005 is
+/// about the <em>plot area's</em> layout; a title's is a different element in a different place,
+/// and it is carried here so the renderer can tell them apart rather than conflate them.
+/// </param>
+/// <param name="TxPr">
+/// <c>c:txPr</c> on the title — the body-level text properties, distinct from the per-run ones in
+/// <paramref name="Runs"/> — or <see langword="null"/> when absent.
+/// </param>
+public sealed record ChartTitle(
+    IReadOnlyList<ChartTextRun>? Runs,
+    bool Overlay,
+    ManualLayout? Layout,
+    TextProps? TxPr);

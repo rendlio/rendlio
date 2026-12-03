@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Xml;
+using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -37,6 +38,23 @@ internal sealed record ChartRunResult(CompatibilityReport Report, OpcPartGraph G
         [.. Features.Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
             .Select(static entry => entry.Id)
             .Order(StringComparer.Ordinal)];
+}
+
+/// <summary>What one FS-05 §1–§2 model read produced over a container.</summary>
+/// <param name="Charts">The models, keyed by OPC part name.</param>
+/// <param name="Report">The compat report the same read wrote, sealed as the engine seals it.</param>
+internal sealed record ChartModelRun(IReadOnlyDictionary<string, ChartSpace> Charts, CompatibilityReport Report)
+{
+    /// <summary>Every warning carrying a code, in report order.</summary>
+    internal IReadOnlyList<ReportWarning> All(string code) =>
+        [.. Report.Warnings.Where(warning => string.Equals(warning.Code, code, StringComparison.Ordinal))];
+
+    /// <summary>The model of one part, failing the test when the read produced none.</summary>
+    internal ChartSpace Chart(string partName)
+    {
+        Charts.ContainsKey(partName).ShouldBeTrue($"no model for {partName}");
+        return Charts[partName];
+    }
 }
 
 /// <summary>
@@ -168,6 +186,56 @@ internal static class ChartRun
         using XmlReader reader = GuardedXml.CreateReader(bytes, governor, "xl/charts/chart1.xml");
 
         return ChartParts.Detect(reader);
+    }
+
+    /// <summary>The part name a markup-level model read is given, and the one its model carries.</summary>
+    internal const string ModelPart = "xl/charts/chart1.xml";
+
+    /// <summary>
+    /// Runs FS-05 §1–§2's model read over a committed fixture workbook, the way
+    /// <c>Rendlio.Engine.WorkbookLoading.Load</c> runs it: open the container under a governor,
+    /// build the part graph, hand both plus the theme to <see cref="ChartReader.Read"/>.
+    /// </summary>
+    /// <param name="fixture">The fixture id, forward-slashed.</param>
+    /// <param name="fileName">The workbook's file name inside it.</param>
+    /// <param name="theme">
+    /// The resolved theme an <c>a:schemeClr</c> resolves against, or null — which is what the CHT
+    /// fixtures have, since none of them carries a theme part.
+    /// </param>
+    /// <returns>The models and the report the same read wrote.</returns>
+    internal static ChartModelRun Models(string fixture, string fileName, ResolvedTheme? theme = null)
+    {
+        var builder = new ReportBuilder(Messages);
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        string path = RepoPaths.FixtureFile(fixture, fileName);
+        using var package = GuardedPackage.Open(path, governor);
+
+        var graph = OpcPartGraph.Build(package, governor, builder);
+        IReadOnlyDictionary<string, ChartSpace> charts =
+            ChartReader.Read(package, graph, governor, builder, theme);
+
+        return new ChartModelRun(charts, builder.Build(Envelope(System.IO.File.ReadAllBytes(path))));
+    }
+
+    /// <summary>
+    /// Reads one chart part's markup into a model, for the rows a committed fixture cannot state —
+    /// a theme to resolve against, above all, since no CHT fixture carries a theme part.
+    /// </summary>
+    /// <param name="body">The part's XML, prologue excluded.</param>
+    /// <param name="theme">The resolved theme, or null.</param>
+    /// <returns>The model, or null when the part states no chart.</returns>
+    /// <remarks>
+    /// The reader is the guarded one for the reason <see cref="Detect"/> gives: the rows are
+    /// measured through the same FS-12 §4 settings the stage will really see.
+    /// </remarks>
+    internal static ChartSpace? Model(string body, ResolvedTheme? theme = null)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var bytes = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
+        using XmlReader reader = GuardedXml.CreateReader(bytes, governor, ModelPart);
+
+        return ChartReader.Parse(reader, ModelPart, theme, governor);
     }
 
     private static ReportEnvelope Envelope(byte[] container) => new(

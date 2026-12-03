@@ -246,8 +246,8 @@ public sealed class MediaPartsTests
     public void A_chart_sourced_image_is_left_to_FS_05()
     {
         // The second arm of the source filter, and the one a reader would assume is theoretical: a
-        // chart's picture fill. It is not theoretical. PartRole.Chart is PartReadMode.Streamed and
-        // OpcPartGraph.Walk skips only Detected and Unknown, so a chart part's own .rels ARE read
+        // chart's picture fill. It is not theoretical. PartRole.Chart is PartReadMode.FullyParsed
+        // and OpcPartGraph.Walk skips only Detected and Unknown, so a chart part's own .rels ARE read
         // and its media does arrive as a PartRole.Image node whose Source is the chart.
         //
         // FS-05 owns everything reached from a chart part, so reporting it here would put two
@@ -286,11 +286,12 @@ public sealed class MediaPartsTests
         image.Source.ShouldBe("xl/charts/chart1.xml");
         image.ReadMode.ShouldBe(PartReadMode.Recorded);
 
-        // The chart part it came through, whose mode moved with FS-05 §12. Asserted here because
-        // this test's whole premise is that the walk follows a chart part's relationships, and the
-        // mode is the thing a future edit would change without meaning to.
+        // The chart part it came through, whose mode moved with FS-05 §12 and moved again with
+        // §1-§2's model read. Asserted here because this test's whole premise is that the walk
+        // follows a chart part's relationships, and the mode is the thing a future edit would
+        // change without meaning to.
         Graph(container).OfRole(PartRole.Chart).ShouldHaveSingleItem().ReadMode
-            .ShouldBe(PartReadMode.Streamed);
+            .ShouldBe(PartReadMode.FullyParsed);
     }
 
     [Fact]

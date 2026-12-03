@@ -322,12 +322,12 @@ public sealed class OpcPartGraphTests
         Mode(full, PartRole.Drawing).ShouldBe(PartReadMode.Streamed);
         Mode(full, PartRole.Image).ShouldBe(PartReadMode.Recorded);
 
-        // A chart part is not: §2.1's row moved to `streamed` with FS-05 §12, which opens it to
-        // attribute its constructs per family (element names only, no cached values). The walk
-        // treats the two modes identically — it skips only `Detected` — so a chart's own .rels are
-        // followed either way, which is what keeps a chart-sourced picture fill arriving as a
-        // PartRole.Image whose Source is the chart part.
-        Mode(full, PartRole.Chart).ShouldBe(PartReadMode.Streamed);
+        // A chart part is not: §2.1's row moved off `recorded` with FS-05 §12's detection and on
+        // to `fully parsed` with §1-§2's model read, which materialises the ChartSpace the families
+        // of §3 render from. The walk treats every mode identically — it skips only `Detected` — so
+        // a chart's own .rels are followed either way, which is what keeps a chart-sourced picture
+        // fill arriving as a PartRole.Image whose Source is the chart part.
+        Mode(full, PartRole.Chart).ShouldBe(PartReadMode.FullyParsed);
     }
 
     [Fact]
