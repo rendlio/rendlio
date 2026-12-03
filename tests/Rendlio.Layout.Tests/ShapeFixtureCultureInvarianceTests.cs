@@ -1,0 +1,286 @@
+using System.Globalization;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-19's five fixtures under a hostile ambient culture — the generator that writes them, the parse
+/// that reads them back, the layout that turns them into canonical IR, and the report that flags them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why these five need their own row in this project's culture family.</b> Eight
+/// <c>*CultureInvarianceTests</c> already cover FS-03's sections, and each of them is scoped to the
+/// fixtures of the section it was written for — so none of them reaches a
+/// <see cref="ShapeFixtures"/> workbook, and until this class nothing ran a drawing part under a
+/// named culture at all. That matters more here than the frame count suggests, because these five
+/// packages are the <em>input</em> every later RE-1162 phase asserts against: a fixture whose bytes
+/// depend on the box that generated them is a fixture whose meaning does.
+/// </para>
+/// <para>
+/// <b>The generator is the half a golden cannot cover.</b>
+/// <c>ShapeFixtureRegeneration.The_committed_bytes_are_what_the_generator_produces</c> compares
+/// <see cref="ShapeFixtures.Workbook"/> against the committed <c>input.xlsx</c> on every run — but
+/// only ever in whatever culture the run happens to be in, which on this box and on the Linux leg
+/// alike is the invariant one. The generator writes two <see cref="double"/> holes into the
+/// worksheet part, <see cref="ShapeFixtures.ColumnWidthChars"/> at <c>10.7109375</c> and
+/// <see cref="ShapeFixtures.RowHeightPt"/>, and the first of them is the one with a fractional part
+/// a comma culture moves. Written through <c>string.Create(CultureInfo.InvariantCulture, …)</c>
+/// today; nothing held it there, and the failure mode is not a red test on the box that introduces
+/// it — it is a <c>width="10,7109375"</c> in a package a contributor in a comma locale regenerates,
+/// which desktop Excel repairs and <c>spec/excel-verdicts.json</c>'s hash pin then disowns.
+/// </para>
+/// <para>
+/// <b>Real cultures rather than a hand-built <see cref="NumberFormatInfo"/></b>, for the reason
+/// <c>PageSetupCultureInvarianceTests</c> gives: the ICU build on the Linux runner is not this box's
+/// (row 3 of the platform checklist). This project opts out of the repo-wide
+/// <c>InvariantGlobalization</c> so that setting a culture does something, and
+/// <see cref="InCulture{T}"/> asserts on every call that it did.
+/// </para>
+/// <para>
+/// <c>tr-TR</c> earns its row twice over, as it does in the eight suites beside this one: it is the
+/// culture whose case mapping sends <c>I</c> to a dotless <c>ı</c>, so a preset token, a sheet name
+/// or a <c>cNvPr/@name</c> cased or compared under the ambient culture diverges there and nowhere
+/// else in this list. Every frame name these fixtures declare is ASCII with a capital <c>I</c>
+/// reachable in <c>Filled Group</c>, <c>Nested Inner</c> and <c>Inline Rect</c>.
+/// </para>
+/// </remarks>
+public sealed class ShapeFixtureCultureInvarianceTests
+{
+    /// <summary>
+    /// The invariant spelling of the one fractional number these packages state — the byte a comma
+    /// culture moves, and the reason the generator half of this class is not a formality.
+    /// </summary>
+    private const string ColumnWidthMarkup = "width=\"10.7109375\"";
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    [InlineData("el-GR")]
+    public void Every_shape_fixture_generates_its_committed_bytes_under_a_real_foreign_culture(string culture)
+    {
+        foreach (string fixture in ShapeFixtures.All)
+        {
+            byte[] committed = File.ReadAllBytes(LayoutFixtureRun.InputPath(fixture));
+            byte[] foreign = InCulture(culture, () => ShapeFixtures.Workbook(fixture));
+
+            foreign.ShouldBe(committed, $"{fixture} under {culture}");
+        }
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    [InlineData("el-GR")]
+    public void The_fractional_column_width_is_the_hole_this_class_is_about(string culture)
+    {
+        // Not vacuous, in the only direction that matters: the committed packages really do state a
+        // number whose invariant spelling a comma culture would rewrite. If a later edit drops the
+        // stated grid to integers, this row fails and says so, rather than the generator theory
+        // above quietly becoming a comparison of two culture-free strings.
+        string foreignSpelling =
+            InCulture(culture, () => ShapeFixtures.ColumnWidthChars.ToString(CultureInfo.CurrentCulture));
+
+        foreignSpelling.ShouldNotBe(
+            ShapeFixtures.ColumnWidthChars.ToString(CultureInfo.InvariantCulture),
+            customMessage: culture);
+
+        foreach (string fixture in ShapeFixtures.All)
+        {
+            LayoutFixtureRun.Part(fixture, "xl/worksheets/sheet1.xml")
+                .ShouldContain(ColumnWidthMarkup, customMessage: fixture);
+        }
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    [InlineData("el-GR")]
+    public void Every_shape_fixture_parses_to_the_same_frames_under_a_real_foreign_culture(string culture)
+    {
+        // FS-03 §14's reading of a drawing part is product code, and it is the whole of what any
+        // phase-1 expectation rests on: the kinds, the names, the @hidden flags and the anchors.
+        foreach (string fixture in ShapeFixtures.All)
+        {
+            IReadOnlyList<string> invariant = Frames(fixture);
+            IReadOnlyList<string> foreign = InCulture(culture, () => Frames(fixture));
+
+            foreign.ShouldBe(invariant, $"{fixture} under {culture}");
+        }
+    }
+
+    [Fact]
+    public void The_parsed_frames_cover_every_kind_a_culture_could_move()
+    {
+        // Not vacuous: the comparison above is over a non-empty projection that reaches all four
+        // frame kinds and both @hidden values, so it cannot pass by finding nothing on either side.
+        IReadOnlyList<string> all = [.. ShapeFixtures.All.SelectMany(Frames)];
+
+        // Derived from the declarations rather than written out, for the reason ShapeFixtureTests
+        // gives: a fixture that gains a frame moves both sides, and only a cardinal in prose rots.
+        all.Count.ShouldBe(ShapeFixtures.All
+            .SelectMany(ShapeFixtures.Sheets)
+            .Sum(static sheet => sheet.Frames.Count));
+        all.ShouldNotBeEmpty();
+
+        foreach (DrawingFrameKind kind in new[]
+        {
+            DrawingFrameKind.Shape,
+            DrawingFrameKind.TextBox,
+            DrawingFrameKind.Connector,
+            DrawingFrameKind.GroupShape,
+        })
+        {
+            all.ShouldContain(
+                line => line.StartsWith($"{kind}|", StringComparison.Ordinal),
+                customMessage: kind.ToString());
+        }
+
+        all.ShouldContain(line => line.Contains("|True|", StringComparison.Ordinal), "a hidden frame");
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    [InlineData("el-GR")]
+    public void Every_shape_fixture_lays_out_to_its_committed_golden_under_a_real_foreign_culture(string culture)
+    {
+        // The whole path — FS-01's parse of the committed bytes, FS-03 §5's resolution, §12's layers
+        // and FS-08 §6's canonical serializer — under the foreign culture, against the bytes
+        // committed from the invariant one. Layer 7 is empty at this milestone, so what these five
+        // goldens carry is the grid and the extent; that is still every number FS-03 §2 computes.
+        foreach (string fixture in ShapeFixtures.All)
+        {
+            byte[] golden = File.ReadAllBytes(LayoutEngineRun.GoldenPath(fixture));
+            byte[] foreign = InCulture(culture, () => LayoutEngineRun.Layout(fixture).Canonical);
+
+            golden.ShouldNotBeEmpty(fixture);
+            foreign.ShouldBe(golden, $"{fixture} under {culture}");
+        }
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    [InlineData("el-GR")]
+    public void The_shape_fixtures_honest_flag_reads_the_same_under_a_real_foreign_culture(string culture)
+    {
+        // What these five workbooks are worth at M1S is the report, not the ink — so the report is
+        // the half of the claim a golden of an empty layer 7 cannot make. Every fixture, because no
+        // single one reaches all four ids the pass emits: shapes-basic carries no connector and
+        // connectors carries no group.
+        foreach (string fixture in ShapeFixtures.All)
+        {
+            IReadOnlyList<string> invariant = DrawingReport(fixture);
+            IReadOnlyList<string> foreign = InCulture(culture, () => DrawingReport(fixture));
+
+            foreign.ShouldBe(invariant, $"{fixture} under {culture}");
+        }
+    }
+
+    /// <summary>
+    /// The projection the theory above compares really does carry FS-19's ids, a per-frame count and
+    /// a sheet-qualified location list — the three places an ordinal-vs-culture difference could
+    /// show.
+    /// </summary>
+    /// <remarks>
+    /// <b><see cref="Features.F_LAY_ShapeGeometryOther"/> is deliberately not among them.</b> That
+    /// row is minted by RE-1228 and its fixture is <c>LAY/shapes-basic</c>, whose <c>cube</c> frame
+    /// is the tier-2 preset the bucket exists for — but the pass that runs today reads a frame's
+    /// <em>element</em>, not its geometry, so the <c>cube</c> is reported as an ordinary
+    /// <see cref="Features.F_LAY_Shape"/> and the bucket has no occurrence anywhere in the tree.
+    /// Measured here rather than assumed, so that the phase which implements FS-19 §2's preset table
+    /// has a stated baseline to move rather than a silence to interpret.
+    /// </remarks>
+    [Fact]
+    public void The_reported_ids_are_the_four_this_milestones_pass_emits()
+    {
+        IReadOnlyList<string> all = [.. ShapeFixtures.All.SelectMany(DrawingReport)];
+
+        foreach (string id in new[]
+        {
+            Features.F_LAY_Shape,
+            Features.F_LAY_Textbox,
+            Features.F_LAY_Connector,
+            Features.F_LAY_GroupShape,
+        })
+        {
+            all.ShouldContain(
+                line => line.StartsWith($"F {id} ", StringComparison.Ordinal),
+                customMessage: id);
+        }
+
+        all.ShouldNotContain(
+            line => line.StartsWith($"F {Features.F_LAY_ShapeGeometryOther} ", StringComparison.Ordinal),
+            customMessage: "nothing evaluates a preset at this milestone");
+
+        // A count above one and a non-empty location list, which is what the comparison is over.
+        all.ShouldContain(line => line.Contains(" x1 [", StringComparison.Ordinal));
+        all.ShouldContain(line => line.Contains($"{FeatureStatus.Skipped} x", StringComparison.Ordinal));
+        all.ShouldAllBe(line => !line.Contains("[]", StringComparison.Ordinal)
+            || line.StartsWith("exit ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// One fixture's frames, flattened to the fields <c>DrawingReader</c> publishes today, in
+    /// document order.
+    /// </summary>
+    /// <param name="fixture">The <c>LAY/name</c> id.</param>
+    /// <returns>One line per frame, sheet-qualified.</returns>
+    private static IReadOnlyList<string> Frames(string fixture)
+    {
+        LayoutFixtureRunResult run = LayoutFixtureRun.Read(fixture);
+
+        return
+        [
+            .. run.Workbook.Sheets.SelectMany(sheet => sheet.Drawings.Select(frame => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{frame.Kind}|{frame.Name}|{frame.Hidden}|{frame.Anchor.Kind}|"
+                    + $"{frame.Anchor.From?.Col1},{frame.Anchor.From?.Row1}|"
+                    + $"{frame.Anchor.To?.Col1},{frame.Anchor.To?.Row1}|"
+                    + $"{frame.Anchor.Position}|{frame.Anchor.Extent}|{sheet.Name}"))),
+        ];
+    }
+
+    /// <summary>
+    /// The report FS-03 §14's drawing pass records for one fixture, as
+    /// <see cref="ReportShape"/>'s comparable projection.
+    /// </summary>
+    /// <param name="fixture">The <c>LAY/name</c> id.</param>
+    /// <returns>The projection.</returns>
+    private static IReadOnlyList<string> DrawingReport(string fixture)
+    {
+        LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
+        var builder = new ReportBuilder(LayoutFixtureRun.ParseMessages);
+        DrawingFrames.Report(parse.Workbook, builder);
+
+        return ReportShape.Of(LayoutReport.Seal(builder));
+    }
+
+    /// <summary>Runs <paramref name="body"/> under a real named culture, then restores the previous one.</summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="culture">The culture name.</param>
+    /// <param name="body">The work to do under it.</param>
+    /// <returns>What the body produced.</returns>
+    private static T InCulture<T>(string culture, Func<T> body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // Under InvariantGlobalization setting the culture does nothing at all, and a test that
+            // then compares two identical runs passes forever. All three locales separate fractions
+            // with a comma.
+            1.5.ToString(CultureInfo.CurrentCulture).ShouldBe("1,5", customMessage: culture);
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+}
