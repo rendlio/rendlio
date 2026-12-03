@@ -149,16 +149,19 @@ public static class PngDecoder
     /// hold. Every message names the chunk, or the signature, the violation is in.
     /// </exception>
     /// <remarks>
-    /// <b>16-bit samples are reduced to 8-bit by taking the high byte, and that choice is this
-    /// file's rather than the FS's.</b> FS-07 §6 row 3 says "16-bit reduced to 8-bit" and names no
-    /// rounding rule, so FS-07 OPEN-22 carries the question with a fixture-discovery task against
-    /// Excel's own export. The high byte is truncation — <c>0xFFFF</c> and <c>0xFF7F</c> both
-    /// become <c>0xFF</c> — where rounding to nearest (<c>(v * 255 + 32895) / 65535</c>, PNG 1.2
-    /// §13.12's rescaling formula) would differ on roughly half of all sample values by one count.
-    /// Truncation is what this decoder does until that row closes; if the measurement lands the
-    /// other way, the row moves and so does this line, and nothing else about this file's contract
-    /// changes. Sample depths <em>below</em> 8 are not in that question: §13.12's formula is exact
-    /// for 1, 2 and 4 bits — <c>×255</c>, <c>×85</c>, <c>×17</c> — so there is no choice to make.
+    /// <b>16-bit samples are reduced to 8-bit by taking the high byte, and that is the FS's
+    /// rule rather than this file's choice.</b> FS-07 §6 row 3 states the reduction as
+    /// <c>out = v16 >> 8</c> and names the candidate it is not, <c>round(v16 / 257)</c>;
+    /// FS-07 OPEN-22, which carried the question while the row named no rounding rule at all,
+    /// is resolved on the measurement behind that sentence — desktop Excel's own PDF export
+    /// was asked for a 16-bit PNG whose samples straddle the two rules and returned every one
+    /// of them truncated. The high byte is truncation — <c>0xFFFF</c> and <c>0xFF7F</c> both
+    /// become <c>0xFF</c> — where rounding to nearest (<c>round(v * 255 / 65535)</c>, which is
+    /// <c>round(v / 257)</c> and is PNG 1.2 §13.12's rescaling formula) would differ by one count
+    /// on 16 256 of the 65 536 values: those whose low byte differs from their high byte by 129
+    /// or more, in either direction. Sample depths <em>below</em> 8 are not in that question:
+    /// §13.12's formula is exact for 1, 2 and 4 bits — <c>×255</c>, <c>×85</c>, <c>×17</c> — so
+    /// there is no choice to make.
     /// </remarks>
     public static DecodedImage Decode(ReadOnlySpan<byte> png, long maxPixels)
     {
