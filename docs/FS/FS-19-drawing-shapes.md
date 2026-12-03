@@ -506,11 +506,13 @@ A `a:grpFill` with no enclosing group is no fill.
 **Every frame of a drawing part paints in document order, regardless of kind** — pictures, charts,
 shapes, connectors and groups alike — and a group's members paint in document order inside it.
 
-This **replaces** FS-03 §12 item 7's "Images then charts" and FS-08 §5 item 7's mirror of it. Both are
-edited in the same change as this section (FS-00 §15 rule 3), and the reason is that the old order is
-not a rule the file supports: a drawing part interleaves its anchors, a shape behind a picture is
-written before it, and a producer that wanted the picture behind would have written it first. Sorting
-by kind reorders what the author arranged.
+FS-03 §12 item 7 and FS-08 §5 item 7 **already carry this order**: RE-1163 replaced their "Images
+then charts" rule with document order when it wired layer 7. Both are still edited in the same change
+as this section (FS-00 §15 rule 3), to name §9.2 and to add the group-member half neither line
+carried, and the reason the old order had to go is unchanged: it is not a rule the file supports — a
+drawing part interleaves its anchors, a shape behind a picture is written before it, and a producer
+that wanted the picture behind would have written it first. Sorting by kind reorders what the author
+arranged.
 
 **This is not an FS-08 §2 rule 4 change.** That freeze covers the **type set**, the **§3.1 op table**
 and the **§6 canonical form**. §5 is a z-order contract that says outright that it mirrors FS-03's
@@ -556,9 +558,15 @@ Three of this section's rules are provisional, and each is an open row rather th
 
 ### 10.3 What this section changes in FS-03
 
-- **FS-03 §14's "What of this section is implemented" paragraph.** Its fourth bullet — "the fourth is
-  not, because nothing paints a drawing at this milestone" — becomes this module's, and §14 points
-  here.
+- **FS-03 §12 item 7 and FS-08 §5 item 7** name §9.2 and gain the group-member half; the document
+  order itself is already theirs (RE-1163).
+- **FS-03 §14's registry paragraphs.** Four of RE-784's six rows move to this module's table
+  (`F-LAY-shape`, `F-LAY-textbox`, `F-LAY-connector`, `F-LAY-group-shape`); `F-LAY-smartart` and
+  `F-LAY-form-control` stay with §14, and so does the frame-level flagging pass until §11 replaces
+  it.
+- **FS-03 §14's fourth bullet does NOT move.** RE-1163 implemented it as
+  `Rendlio.Layout.DrawingLayer` and §14 states its arithmetic; §10.1 above reaches the same seam from
+  the shape side and the two have not been reconciled — **OPEN-23**.
 - **FS-01 §2.1's drawing row.** "parsed, handed to charts/images module (M1S)" names FS-19 too, since
   the shape half of that hand-off now has an owning module.
 
@@ -758,3 +766,4 @@ runs them.**
 | OPEN-20 | §5: does the line width scale with the sheet's page-scale factor? | **Yes, with the page scale and nothing else.** No fixture yet | Print one shape at `@scale` 100 and 50 and measure the stroke width in each. |
 | OPEN-21 | The ECMA-376 section numbers in this document are **inherited from citations already in force in this repository** and were not verified against a copy of the standard — RE-1228 had none. | **Cited as pointers rather than as page numbers.** No fixture; this is a documentation row | RE-1162 phase 3, which must open the standard to transcribe `presetShapeDefinitions`: re-verify every citation here against the edition it reads, record the edition by name and date at the head of this document, and correct any that has moved. |
 | OPEN-22 | §2.1/§7.1: a preset definition that states no `a:rect` — does the standard put the text rectangle at the shape's own bounding box, or somewhere else? | **The frame box**, and `rendered`: the same rectangle a shape with no preset text rectangle already gets, so the fallback deviates from nothing a file states. `LAY/textbox-rich`'s boxes are all `rect`, whose definition does state one, so no committed fixture separates the arms yet | RE-1162 phase 3, at the same reading as OPEN-6 and OPEN-21: transcribe `a:rect` where `presetShapeDefinitions` states one, record which tier-1 presets state none, and quote the element's own prose for the absent case. If the standard leaves it open, phase 7 probes it — author one text body in a preset that states no `a:rect` and one in `rect`, same box and same string, and compare the first baseline. |
+| OPEN-23 | §10.1 and FS-03 §14's fourth bullet state the same page mapping in two modules, which FS-00 §15 rule 3 allows one home for. RE-1163 landed §14's while this module was being written, so neither is a reading of the other, and they differ where it matters: §14 clips to `pageRect ∩ the page's slice ∩ §5.4's printable body` and settles the title band under FS-03 **OPEN-30**, while §10.1 clips to the content block (**OPEN-19**) and holds the title band open (**OPEN-17**). | **FS-03 §14's is the implemented one** — `Rendlio.Layout.DrawingLayer` is what fills layer 7 — and §10.1 is left unchanged pending the ruling, so OPEN-17/18/19 stay open and nothing is built on either reading yet. No fixture: layer 7 paints nothing at this phase, so no golden can separate the two. | Not a rig task. The front steward rules which module is this mapping's normative home (`docs/DEVELOPMENT.md` §7); if it is FS-03 §14, §10.1 becomes a pointer and OPEN-17/19 fold into FS-03 OPEN-30 and §5.4. |
