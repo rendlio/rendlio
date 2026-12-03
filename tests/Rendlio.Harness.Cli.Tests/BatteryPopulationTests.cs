@@ -311,6 +311,155 @@ public sealed class BatteryPopulationTests
         BatteryDocuments.Render(BatteryDocuments.ReadExport(export).ShouldNotBeNull()).ShouldBe(export);
     }
 
+    /// <summary>
+    /// The chunk the sniff streams a container in, as <c>BatteryPopulation</c> spells it.
+    /// </summary>
+    /// <remarks>
+    /// Restated here because the production constant is private, and restated rather than widened:
+    /// this is a test's knowledge of an implementation detail, not a second definition of one. If
+    /// that constant moves, this row stops straddling a boundary — so the offsets below are chosen
+    /// so the theory cannot then pass silently: <see cref="Straddle"/> asserts both a macro-enabled
+    /// and a macro-free container at every one of them, and the pair can only agree if the search
+    /// ran over the bytes at all.
+    /// </remarks>
+    private const int SniffChunkBytes = 64 * 1024;
+
+    /// <summary>The longer of the two entry-name markers — <c>xl/vbaProject.bin</c>.</summary>
+    private const int LongestMarker = 17;
+
+    [Theory]
+
+    // Every straddle: one byte of the marker in the first chunk, then two, and so on to sixteen.
+    [InlineData(SniffChunkBytes - 1)]
+    [InlineData(SniffChunkBytes - 2)]
+    [InlineData(SniffChunkBytes - 8)]
+    [InlineData(SniffChunkBytes - LongestMarker + 2)]
+    [InlineData(SniffChunkBytes - LongestMarker + 1)]
+
+    // The two neighbours that do not straddle, so a pass here is not a pass for want of a boundary.
+    [InlineData(SniffChunkBytes - LongestMarker)]
+    [InlineData(SniffChunkBytes)]
+    public void A_macro_marker_lying_across_the_sniffs_chunk_boundary_is_still_found(int offset)
+    {
+        // The overlap carried between chunks is one byte short of the longest marker, and an
+        // off-by-one there makes the CLASS OF A FILE depend on the offset the marker landed at. The
+        // consequence is not a miscount: a macro-enabled package read as macro-free is a file handed
+        // to the rig that FS-13 §2.1's amendment does not admit, which is the one condition of that
+        // amendment this census is solely responsible for.
+        //
+        // Hand-rolled bytes and not a ZipArchive, which is the opposite of what the rows above do
+        // and for a reason they do not have: what is measured here is the STREAMING, so the marker
+        // has to sit at a byte offset this test chose, and no compressor lets a caller choose one.
+        // Those rows are what keep the literal search honest against a container a real writer
+        // produced; this one is what keeps it honest across a buffer boundary.
+        using var directory = new TempDirectory();
+
+        Straddle(directory, "macro", offset, macros: true);
+        Straddle(directory, "clean", offset, macros: false);
+
+        Classify(directory, "macro").ShouldBe(
+            BatteryFileClass.MacroEnabled,
+            "the macro marker begins at byte " + offset.ToString(CultureInfo.InvariantCulture));
+
+        // The control, and it is what makes the row above mean something: the two files differ only
+        // in the seventeen bytes at that offset, so a sniff that answered MacroEnabled for anything
+        // would fail here instead.
+        Classify(directory, "clean").ShouldBe(BatteryFileClass.InScope);
+    }
+
+    [Theory]
+    [InlineData("", "does not open with the header")]
+    [InlineData("handle\trelativePath\tsha256\tclass\tscreen\tcode", null)]
+    [InlineData("BAT-0001\ta\tb\tInScope\tParseOk\t-", "does not open with the header")]
+    [InlineData("\tBAT-0001\ta\tb\tInScope\tParseOk\t-", null)]
+    [InlineData("\tBAT-0001\ta\tb\tInScope\tParseOk", "has 5 columns, not 6")]
+    [InlineData("\tBAT-0001\ta\tb\tInScope\tParseOk\t-\textra", "has 7 columns, not 6")]
+    [InlineData("\tPUB-0001\ta\tb\tInScope\tParseOk\t-", "where a BAT-nnnn handle belongs")]
+    [InlineData("\tBAT-001\ta\tb\tInScope\tParseOk\t-", "where a BAT-nnnn handle belongs")]
+    [InlineData("\tBAT-0001\ta\tb\tSpreadsheet\tParseOk\t-", "census does not declare")]
+    [InlineData("\tBAT-0001\ta\tb\tinscope\tParseOk\t-", "census does not declare")]
+    public void The_ledger_reader_refuses_a_file_a_consumer_would_read_short(
+        string body,
+        string? expected)
+    {
+        // Every consumer of a ledger keys on a column POSITION — the export runner reads the class
+        // and the screen verdict to decide what desktop Excel may be handed, and the scorer reads
+        // the handle and the relative path — so a file with a column missing has to be refused
+        // rather than read short. A leading tab in a row above is the header line: the case is
+        // written as "<header><row>" and the header is prepended below.
+        string text = body.StartsWith('\t')
+            ? string.Join('\t', BatteryLedger.Columns) + "\n" + body[1..] + "\n"
+            : body;
+
+        bool read = BatteryLedger.TryRead(
+            text,
+            out IReadOnlyList<BatteryLedgerRow>? rows,
+            out string? reason);
+
+        if (expected is null)
+        {
+            // The two rows that keep this theory from passing by refusing everything handed to it:
+            // the header alone is a ledger of no rows, and the header with one well-formed row is a
+            // ledger of one — read back to the last cell, where the dash is an absent code.
+            read.ShouldBeTrue(reason);
+            reason.ShouldBeNull();
+
+            if (!body.StartsWith('\t'))
+            {
+                rows.ShouldNotBeNull().ShouldBeEmpty();
+                return;
+            }
+
+            BatteryLedgerRow row = rows.ShouldNotBeNull().ShouldHaveSingleItem();
+            row.Handle.ShouldBe("BAT-0001");
+            row.Class.ShouldBe(BatteryFileClass.InScope);
+            row.ParsedCleanly.ShouldBeTrue();
+            row.Code.ShouldBeNull();
+            BatteryLedger.Render(rows).ShouldBe(text);
+            return;
+        }
+
+        read.ShouldBeFalse();
+        rows.ShouldBeNull();
+        reason.ShouldNotBeNull().ShouldContain(expected);
+    }
+
+    /// <summary>
+    /// A ZIP-magic container whose <c>xl/vbaProject.bin</c> marker begins at a chosen byte offset.
+    /// </summary>
+    /// <param name="directory">Where it goes.</param>
+    /// <param name="name">Its file name.</param>
+    /// <param name="offset">Where the macro marker begins, or where the filler stands instead.</param>
+    /// <param name="macros">Whether to write the marker at all.</param>
+    /// <remarks>
+    /// The filler is a fixed arithmetic sequence in <c>0x80..0xBF</c> — no ASCII letters, so it can
+    /// carry neither marker by accident — and it is arithmetic rather than random because this
+    /// project's rule is that two runs write identical bytes.
+    /// </remarks>
+    private static void Straddle(TempDirectory directory, string name, int offset, bool macros)
+    {
+        byte[] bytes = new byte[offset + LongestMarker + 64];
+        for (int index = 0; index < bytes.Length; index++)
+        {
+            bytes[index] = (byte)(0x80 + (index % 0x40));
+        }
+
+        // The two magics the sniff reads first: "PK" makes it a ZIP, and the workbook part name
+        // makes it a spreadsheet package. Both sit in the first chunk whatever the offset is.
+        bytes[0] = (byte)'P';
+        bytes[1] = (byte)'K';
+        Encoding.UTF8.GetBytes("xl/workbook.xml").CopyTo(bytes, 8);
+
+        if (macros)
+        {
+            byte[] marker = Encoding.UTF8.GetBytes("xl/vbaProject.bin");
+            marker.Length.ShouldBe(LongestMarker);
+            marker.CopyTo(bytes, offset);
+        }
+
+        Write(directory, name, bytes);
+    }
+
     /// <summary>FS-13 §1.8 rule 2's key, composed here from the FS's own definition.</summary>
     private static byte[] Key(string seed, string relativePath) =>
         SHA256.HashData(Encoding.UTF8.GetBytes(seed + "\n" + relativePath));
