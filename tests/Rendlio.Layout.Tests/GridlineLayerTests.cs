@@ -42,12 +42,13 @@ public sealed class GridlineLayerTests
     }
 
     [Fact]
-    public void Every_stroke_is_the_provisional_constant_and_nothing_else()
+    public void Every_stroke_is_the_measured_constant_and_nothing_else()
     {
-        // §7: "provisional sRGB (128,128,128), width 0.75 pt (1 px), solid", and "the constant lives
-        // in one place". Read off LayoutConstants rather than typed, so the pair moves in one edit
-        // when FS-03 OPEN-5's rig reports and this stays true; the literals are asserted against the
-        // section's own numbers once, below, so the indirection cannot hide a change to both.
+        // §7: "sRGB (0,0,0), width 0.75 pt (1 px), solid", and "the constant lives in one place".
+        // Read off LayoutConstants rather than typed, so the pair stays in one edit; the literals
+        // are asserted against the section's own numbers once, below, so the indirection cannot
+        // hide a change to both. OPEN-5's rig run (2026-11-28) moved the colour to black and left
+        // the width where it was — see LayoutConstants for which half the reading settled how.
         List<IrLineOp> ops = Draw(Of([PlainRow(1, Blank("A1", 0))]), Plain(), Slice(1, 1, 1, 1));
 
         ops.ShouldNotBeEmpty();
@@ -55,7 +56,7 @@ public sealed class GridlineLayerTests
         ops.ShouldAllBe(op => op.WidthPt == LayoutConstants.GridlineWidthPt);
         ops.ShouldAllBe(op => op.Dash == null);
 
-        LayoutConstants.GridlineRgba.ShouldBe(Rgba.FromRgb(128, 128, 128));
+        LayoutConstants.GridlineRgba.ShouldBe(Rgba.FromRgb(0, 0, 0));
         LayoutConstants.GridlineWidthPt.ShouldBe(0.75);
     }
 

@@ -72,6 +72,23 @@ It is the first record here whose subject is not an `OPEN-n` at all: it measured
 "Excel's PDF export keeps SVG icons as vectors" — and the normative text it produced is a whole FS
 subsection plus `docs/adr/020-first-party-svg-subset-translator.md`.
 
+FS-03 **OPEN-2, OPEN-4 and OPEN-5** (the indent unit; shrink-to-fit's floor and quantization; the
+printed gridline's colour and width), plus an attempt at **OPEN-3** (auto row height) — measured
+2026-11-28. Record:
+[`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md).
+Two of the four resolved outright, one resolved in half, and one did not move at all — and the mixed
+outcome is the reason to read that record before queueing anything else behind this rig. **OPEN-5's
+colour and OPEN-2 both moved** (the printed gridline is black, not the provisional grey; one indent
+unit is 3 × the space advance of the workbook's *Normal* font, not 2 × the cell's). **OPEN-4's
+quantization moved and its floor did not** — Excel steps by 1 % of the font size, and it shrinks well
+below the provisional 1 pt floor without the sweep naming the floor it does stop at. **OPEN-3 moved
+nothing**: Excel's row heights are whole device pixels at the *display's* dpi, this rig runs at 168,
+and §3.2 is stated at 96 — the same blocker FS-06 OPEN-2 (a) already names, now registered as a field
+in `docs/ops/oracle-rig.md` §1. Three things this driver is worth borrowing for: it turns
+`Application.MapPaperSize` **off** (see §2's table note), every sheet it authors carries a control
+whose answer is known before the run, and where the export's own 0.12 pt quantum hid the answer it
+re-ran the sweep at a six-times-larger base rather than reporting consistent-with as measured.
+
 ## 1. Why PowerShell scripts and not a `rendlio.sln` project
 
 `tools/fs12-probe` is a console project because it drives Rendlio's own code. These drivers drive
@@ -103,6 +120,7 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | `fs03-open-1-mdw.ps1` | FS-03 OPEN-1 — Excel's Maximum Digit Width for the Normal font, over nine families at 8–14 pt in two slopes. `author` needs Excel; `calibrate` checks GDI against what `author` recorded, cell by cell; `measure` reads the qualified instrument at 96 dpi and prints the table as the `MdwCalibration.BuildRows` `Add(...)` lines it becomes, one per family, or names the cells that keep a family out of them; `read` re-derives the committed evidence with no Excel; `absent` settles what Excel does with a Normal family it cannot resolve, on save and on open. `-OutputDirectory` exists because Excel writes the saving directory into `xl/workbook.xml` — author anything destined for `spec/fixtures/` somewhere neutral | `author`, `calibrate`, `measure`, `read`, `absent`, `all` |
 | `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
 | `fs01-svg-pictures.ps1` | FS-01 §2.1.1 and OPEN-38 (a) — what Excel's own PDF exporter draws for sixteen SVG constructs, and what an SVG picture looks like in 35 Microsoft templates | `census`, `author`, `export`, `read`, `all` |
+| `fs03-open-2-3-4-5.ps1` | FS-03 OPEN-2, 3, 4, 5 — the indent unit, auto row height, shrink-to-fit's floor and quantum, the printed gridline's colour and width. `rig` prints the provenance every reading is labelled with and says **HRN003** out loud when the box's Excel has drifted off the pin; `author` writes the wider grids the rows' discovery tasks ask for (the committed fixtures are *also* exported, but a fixture is a regression pin and a grid is the measurement); `export` sends all of them through `ExportAsFixedFormat`; `measure` reads the PDFs; `heights` takes OPEN-3's primary reading out of the saved package rather than off a page, because `row/@ht` is Excel's own answer in points and a page extent is that answer after the print pipeline has quantized it; `read` re-derives the lot with no Excel. **It forces `Application.MapPaperSize` off and restores it** — left on (the default here) Excel silently rescales an A4 sheet onto the printer's Letter, *anisotropically*, and every constant would have been read through a ~4 % scale | `rig`, `author`, `export`, `measure`, `heights`, `read`, `all` |
 | `corpus-batch-open.ps1` | not an open decision — the FS-13 §1.5 step-5 pre-flight: does Excel open the synthetic corpus batch's workbooks at all | (none; `-First`, `-Report`) |
 | `fs04-expression-fixtures.ps1` | not an open decision — the two FS-04 §5.11 expression fixtures (`spec/fixtures/CF/expression-gantt/`, `spec/fixtures/CF/defined-name-today/`). It **authors** them in desktop Excel and saves them straight into the tree: each carries a helper block stating the same formula texts as its CF rules, so the saved package holds Excel's own computed `TRUE`/`FALSE` per (rule, cell) pair and the fixture's expectation is Excel's rather than ours. `verify` re-derives both READMEs' tables from the committed bytes and cross-checks every helper against the rule formula it stands for, re-anchored by FS-04 §5.1's Δ — needs no Excel, so the check runs anywhere. It settles no `OPEN-n`: Excel's *rendering* of those highlights is queued to the RE-1143 rig, and FS-04 Open 42's two readings are why the two-area rule is in the Gantt at all | `author`, `read`, `verify` |
 | `fs02-probe-inputs.ps1` | not an open decision — the seven FS-02 probe-tier inputs (OPEN-1, 2, 3, 5, 6, 8, 9): regenerate them into `corpus/probe/FS-02/` through the test project's opt-in switch and ask Excel whether it loads them, one fresh instance per file. The one driver here whose *inputs* land outside `oracle-output/`: they go to `corpus/probe/`, the git-ignored probe tier FS-13 §1.2 declares for an input that must assert nothing, and the record's SHA-256 table is what identifies the bytes measured. `bisect` re-derives §13.1 of the load record instead: twenty one-cell workbooks that attribute `text-sections`' refusal to a shape, the first nine read out of that input's own bytes | `write`, `open`, `all`, `bisect` |

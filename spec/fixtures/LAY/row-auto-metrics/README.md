@@ -113,6 +113,42 @@ this repository**: both need desktop Excel, and no automated run can drive one (
 own remarks say so). What is committed here is the probe and the documented fallback; the
 measurement is the oracle front's.
 
+### The rig ran on 2026-11-28, and the row is still open
+
+Driver `tools/oracle-probe/fs03-open-2-3-4-5.ps1`, readings in
+[`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md)
+§5. **No constant moved, in either module**, and that is the outcome rather than a shortfall: the
+first bullet of (a) below turned out to be the blocker, not merely a caution. The FS-13 §2.1 rig's
+display runs at **168 dpi** — a registered field since that run (`docs/ops/oracle-rig.md` §1) — every
+height Excel produced there is a whole number of device pixels at that dpi, and §3.2 step 4 is stated
+on a 96-dpi grid. A padding fitted on those readings would encode that display. FS-06 OPEN-2 (a) asks
+for a re-take at 100 % scaling and it is still owed.
+
+Three things the run did establish, which is what a re-take starts from rather than repeats:
+
+1. **A hard LF does not trigger auto-height on its own.** Sixty-four cells — the grid above's
+   (family, size, 1–4 lines) run twice, once with `wrapText` set and once cleared — grew in the first
+   arm and **not one grew in the second**. The control is exact: two rows of the saved package
+   reference the same shared string, so the LFs are identical bytes and only the wrap flag differs.
+   This contradicts §3.2 step 1's "unconditional" **and this fixture's own `Cases` row 3**, which
+   asserts a row grows for LF-divided text with `wrapText` cleared. Filed as a defect against §3.2
+   step 1; not fixed in the run that found it, because the fix moves this fixture's stated
+   expectation and belongs with the refit.
+2. **The row is *n* whole line heights, with no additive padding.** `ht(n) = n × lineHeight` exactly,
+   with a zero intercept at every size ≥ 11 pt (1–2 px at 8–10 pt). So whatever padding Excel applies
+   is *inside* its line height rather than added to it, and step 4's additive `contentH + 1.5` is not
+   the shape — which is a finding about the formula's form, independent of the dpi that blocks its
+   value.
+3. **No metric table reproduces the line heights.** A forty-cell sweep (four families × ten sizes)
+   defeats `ceil(lineSpacing/upem × pt × dpi/72)` with a per-family constant, GDI's
+   `tmHeight + tmExternalLeading`, and `tmAscent + tmDescent`. The second bullet of (a) below is
+   confirmed and sharpened: Arial and Times New Roman differ at **eight of ten** sizes though both sum
+   to 2355 over a 2048 em, while **Arial and Cambria agree at nine of ten** though their tables differ
+   in every field. The eventual form is a measured per-family table, not a formula.
+
+The `defaultRowHeight` Excel wrote on that rig is **14.6 pt** (34 device px). FS-06 §5's 15.0 pt is
+the same model at 96 dpi and stays, as that section already says, predicted rather than observed.
+
 **(a) The row-extent diff.** Print `Probe` to PDF from desktop Excel and measure each of the sixteen
 rows' printed extents. Compare against §3.2's `need` for the same (family, size, lines) — computed
 with the *real* families' hhea metrics, not this engine's substitutes. The three things to record

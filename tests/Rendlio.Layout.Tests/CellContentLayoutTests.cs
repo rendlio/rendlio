@@ -42,6 +42,20 @@ public sealed class CellContentLayoutTests
     /// <summary>The indent every row of the §8.4 theory states — two units, which fit the box at every edge.</summary>
     private const int IndentUnits = 2;
 
+    /// <summary>
+    /// The indent the shrink-plus-indent theory states — <b>one</b> unit, where the §8.4 theory above
+    /// states two.
+    /// </summary>
+    /// <remarks>
+    /// Not an inconsistency: that theory runs in a normal column and this one in
+    /// <see cref="NarrowWidthPt"/>'s 19.5 pt. Since OPEN-2 reported, one unit is 3 × the Normal
+    /// font's space advance rather than 2 × the cell's, which is about 7.5 pt for a Calibri 11
+    /// Normal — so two units leave under 2 pt of a 16.5 pt inner box, no size fits, and §8.1's hash
+    /// replaces the digits before §8.7 is reached. The pair below needs a cell that is searched and
+    /// drawn, not one that is hashed, so the knob moves with the measurement it depends on.
+    /// </remarks>
+    private const int ShrinkIndentUnits = 1;
+
     /// <summary>The §8.4 theory's cell text: one narrow character, so a <c>fill</c> row draws copies.</summary>
     private const string IndentProbe = "n";
 
@@ -1379,13 +1393,13 @@ public sealed class CellContentLayoutTests
         // at the inner edge (§8.2 `general` over text), and the indent is the distance a stated one
         // moves that same start — which is how the §8.4 theory above reads it too.
         double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
-        double indentPt = FirstPen(HorizontalAlignment.Left, IndentUnits) - FirstPen(HorizontalAlignment.Left, indent: 0);
+        double indentPt = FirstPen(HorizontalAlignment.Left, ShrinkIndentUnits) - FirstPen(HorizontalAlignment.Left, indent: 0);
 
         // Not vacuous: an indent of no width leaves the two boxes equal and the pair says nothing.
         indentPt.ShouldBeGreaterThan(0.0);
 
         (IrTextOp indented, IReadOnlyList<IrOp> ops) =
-            OneOp(Number("A1", ShrinkIndentProbe), ShrinkIndented(horizontal, IndentUnits));
+            OneOp(Number("A1", ShrinkIndentProbe), ShrinkIndented(horizontal, ShrinkIndentUnits));
         IrTextOp flush = OneOp(Number("A1", ShrinkIndentProbe), ShrinkIndented(horizontal, indent: 0)).Op;
 
         // Both arms carry the same digits and both were searched — the cell is too narrow for the

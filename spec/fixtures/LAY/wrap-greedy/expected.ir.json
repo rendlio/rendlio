@@ -1317,7 +1317,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 71.7945,
+          "xPt": 81.7418,
           "yBaselinePt": 155.2236,
           "dir": "ltr",
           "unicode": "wrap this line of ",
@@ -1437,10 +1437,10 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 71.7945,
+          "xPt": 81.7418,
           "yBaselinePt": 168.6514,
           "dir": "ltr",
-          "unicode": "text over as many ",
+          "unicode": "text over as ",
           "glyphs": [
             {
               "gid": 124,
@@ -1519,7 +1519,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 81.7418,
+          "yBaselinePt": 182.0791,
+          "dir": "ltr",
+          "unicode": "many lines as it ",
+          "glyphs": [
             {
               "gid": 108,
               "advPt": 8.7871,
@@ -1549,19 +1561,7 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 11,
-          "rgba": "#000000ff",
-          "xPt": 71.7945,
-          "yBaselinePt": 182.0791,
-          "dir": "ltr",
-          "unicode": "lines as it takes",
-          "glyphs": [
+            },
             {
               "gid": 1140,
               "advPt": 2.5244,
@@ -1633,7 +1633,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 81.7418,
+          "yBaselinePt": 195.5068,
+          "dir": "ltr",
+          "unicode": "takes",
+          "glyphs": [
             {
               "gid": 124,
               "advPt": 3.5503,

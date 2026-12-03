@@ -95,7 +95,7 @@ public sealed class GridColorFixtureTests
         readme.ShouldContain("OPEN-5");
         readme.ShouldContain("print to PDF");
         readme.ShouldContain("LayoutConstants.GridlineRgba");
-        readme.ShouldContain("128, 128, 128");
+        readme.ShouldContain("0, 0, 0");
         readme.ShouldContain(
             LayoutConstants.GridlineWidthPt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
             + " pt");

@@ -113,11 +113,15 @@ public sealed class CellContentLinesTests
     public void A_shrink_to_fit_cell_draws_at_a_size_its_widest_line_fits_at()
     {
         // §8.7 steps 1–3 at the cell. The text is far too wide for a 60 pt box at 11 pt, so the
-        // search runs and the ops carry the size it chose — quantized to the 0.25 pt step.
+        // search runs and the ops carry the size it chose — quantized to a whole percent of the
+        // cell's own size, which is the step OPEN-4's rig run measured.
         Laid laid = Lay(TestSheets.Text("A1", "a string much too wide for sixty points"), Shrink());
 
         laid.Ops[0].SizePt.ShouldBeLessThan(LayoutEngineRun.NormalSizePt);
-        (laid.Ops[0].SizePt % LayoutConstants.ShrinkToFitQuantumPt).ShouldBe(0.0);
+        // A ratio to a whole number and not `%`, for the reason ShrinkFitTests gives: the
+        // remainder of an exact multiple is not reliably zero in binary.
+        double steps = laid.Ops[0].SizePt / (LayoutConstants.ShrinkToFitQuantumFraction * LayoutEngineRun.NormalSizePt);
+        Math.Abs(steps - Math.Round(steps)).ShouldBeLessThan(1e-6);
         laid.Widths[0].ShouldBeLessThanOrEqualTo(
             ContentGeometry.InnerWidth(WidthPt) + LayoutConstants.Eps);
     }

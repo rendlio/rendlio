@@ -61,28 +61,35 @@ public sealed class ShrinkFitTests
         ShrinkFitResult result = ShrinkFit.Search(NaturalPt, availableWidthPt: 10.0, probe.Measure);
 
         // Twenty halvings put the largest fitting scale a hair under 5/11, so the size is a hair
-        // under 5 pt and step 3's quantization takes it down to the 0.25 pt step below.
-        result.SizePt.ShouldBe(4.75);
+        // under 5 pt and step 3's quantization takes it down to the whole percent below: one percent
+        // of 11 pt is 0.11, and 5/0.11 is 45.45, so 45 × 0.11 = 4.95.
+        result.SizePt.ShouldBe(4.95, tolerance: LayoutConstants.Eps);
         result.Shrunk.ShouldBeTrue();
         result.Fits.ShouldBeTrue();
         result.FloorReached.ShouldBeFalse();
 
         // And the control that gives the number its meaning: the same cell under advances that DO
-        // scale linearly lands three and a half points lower, at the floor. A search that scaled one
-        // measurement would have returned this for the cliff too.
-        ShrinkFit.Search(NaturalPt, 10.0, static size => 100.0 * size / NaturalPt).SizePt.ShouldBe(1.0);
+        // scale linearly lands nearly four points lower, at 11 × 10/100 = 1.1 pt — which the percent
+        // step represents exactly, so it is the linear answer itself rather than a quantization of
+        // it. A search that scaled one measurement would have returned this for the cliff too.
+        ShrinkFit.Search(NaturalPt, 10.0, static size => 100.0 * size / NaturalPt)
+            .SizePt.ShouldBe(1.1, tolerance: LayoutConstants.Eps);
     }
 
     [Fact]
     public void The_final_size_is_quantized_down_to_the_step_LayoutConstants_states()
     {
-        // §8.7 step 3: "Quantize the final size down to 0.25 pt steps." Down, never to nearest —
-        // rounding up could undo the fit the search just found. The cliff at 6 pt makes the exact
-        // answer a hair under 6, which is 5.75 after the step and would be 6.0 if it rounded.
+        // §8.7 step 3: "Quantize the final size down to 1 % steps of the cell's own font size."
+        // Down, never to nearest — rounding up could undo the fit the search just found. The cliff
+        // at 6 pt makes the exact answer a hair under 6; one percent of 11 pt is 0.11, and 6/0.11 is
+        // 54.54, so the step lands on 54 × 0.11 = 5.94 and would be 6.05 if it rounded up.
         ShrinkFitResult result = ShrinkFit.Search(NaturalPt, 10.0, static size => size >= 6.0 ? 100.0 : 1.0);
 
-        result.SizePt.ShouldBe(5.75);
-        (result.SizePt % LayoutConstants.ShrinkToFitQuantumPt).ShouldBe(0.0);
+        // A ratio to a whole number and not `%`: the remainder of an exact multiple is not
+        // reliably zero in binary, and would make this a test of the representation.
+        double steps = result.SizePt / (LayoutConstants.ShrinkToFitQuantumFraction * NaturalPt);
+        result.SizePt.ShouldBe(5.94, tolerance: LayoutConstants.Eps);
+        Math.Abs(steps - Math.Round(steps)).ShouldBeLessThan(1e-6);
         result.Fits.ShouldBeTrue();
     }
 

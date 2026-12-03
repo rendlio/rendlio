@@ -35,16 +35,19 @@ internal sealed record ShrinkFitResult(double SizePt, bool FloorReached, bool Fi
 /// <see cref="Iterations"/> iterations, <em>reshaping</em> at <c>sizePt × f</c> on every probe
 /// rather than scaling one measurement — which is why the measurement arrives as a delegate and not
 /// as a number, and why <see cref="Search"/> cannot be given a width to divide. Step 3 quantizes the
-/// result <em>down</em> to <see cref="LayoutConstants.ShrinkToFitQuantumPt"/> and floors it at
-/// <see cref="LayoutConstants.ShrinkToFitFloorPt"/>. Step 4 is the one report this section owes: the
-/// floor reached with the text still too wide.
+/// result <em>down</em> to <see cref="LayoutConstants.ShrinkToFitQuantumFraction"/> of the cell's
+/// own size and floors it at <see cref="LayoutConstants.ShrinkToFitFloorPt"/>. Step 4 is the one
+/// report this section owes: the floor reached with the text still too wide.
 /// </para>
 /// <para>
-/// <b>Both constants are provisional under OPEN-4 and neither is spelled here</b> —
-/// <see cref="LayoutConstants"/> holds them, with the row's discovery task (fixture
-/// <c>LAY/shrink-to-fit</c>) on each. The floor is a <em>size</em> and not a scale, so <c>fMin</c>
-/// is derived per cell as <c>floor / sizePt</c>: 1 pt is the same 1 pt for an 8 pt cell and a 72 pt
-/// one, which is what §8.7 step 3's "final size ≥ 1 pt" says.
+/// <b>Neither constant is spelled here, and they are no longer in the same state</b> —
+/// <see cref="LayoutConstants"/> holds both. OPEN-4's rig run of 2026-11-28 settled the
+/// quantization as a whole percent of the cell's size and refuted the 0.25 pt it replaced; the
+/// floor it refuted without measuring a replacement, so that half stays provisional with the row
+/// narrowed to it (fixture <c>LAY/shrink-to-fit</c> remains its discovery vehicle). The floor is a
+/// <em>size</em> and not a scale, so <c>fMin</c> is derived per cell as <c>floor / sizePt</c>: 1 pt
+/// is the same 1 pt for an 8 pt cell and a 72 pt one, which is what §8.7 step 3's "final size ≥
+/// 1 pt" says. The quantum is the other way round — a fraction, so it is the same 1 % for both.
 /// </para>
 /// <para>
 /// <b>Every loop is bounded and the bound is a constant</b> (the hostile-input duty). One cell costs
@@ -75,7 +78,7 @@ internal static class ShrinkFit
     /// <remarks>
     /// FS-stated, not provisional: step 2 prints it. It fixes the precision of the search rather
     /// than its outcome — twenty halvings of [fMin, 1] leave an interval under a millionth of the
-    /// natural size, far below step 3's 0.25 pt quantum, so the quantized answer is the same as an
+    /// natural size, far below step 3's 1 % quantum, so the quantized answer is the same as an
     /// exact search's for any size a workbook can state.
     /// </remarks>
     internal const int Iterations = 20;
@@ -140,9 +143,12 @@ internal static class ShrinkFit
             }
         }
 
-        // Step 3: "Quantize the final size down to 0.25 pt steps", never below the floor. Down and
-        // not to-nearest because rounding up could undo the fit the search just found.
-        double quantum = LayoutConstants.ShrinkToFitQuantumPt;
+        // Step 3: "Quantize the final size down to whole percents of the cell's own size", never
+        // below the floor. Down and not to-nearest because rounding up could undo the fit the search
+        // just found. A fraction OF THE SIZE and not a length in points: measured on the rig for
+        // OPEN-4, where a 72 pt base came out on exact whole percents and an absolute quarter-point
+        // was refuted by two cells of an 11 pt sweep.
+        double quantum = LayoutConstants.ShrinkToFitQuantumFraction * sizePt;
         double quantized = Math.Floor(sizePt * low / quantum) * quantum;
         bool floorReached = quantized <= floorPt;
         double finalPt = floorReached ? floorPt : quantized;

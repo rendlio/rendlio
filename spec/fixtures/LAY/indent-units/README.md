@@ -28,23 +28,39 @@ pattern. Arial and Times New Roman are deliberately absent — FS-06 §3 maps th
 bundled faces, so a fourth row would repeat an advance rather than add one, and the `W5003` it would
 raise says "fallback" where this fixture's rows say "metric match".
 
-## Open decision
+## Open decision — **resolved 2026-11-28**
 
-**FS-03 OPEN-2** — "Exact width of one indent unit". The row's own discovery task is this fixture:
+**FS-03 OPEN-2** — "Exact width of one indent unit". The row's own discovery task was this fixture:
 "Excel-print to PDF, measure text x-offsets for indent 1..5 across fonts/sizes; encode the constant
 (candidate hypotheses: 2× space advance; 3× space advance; MDW-based)."
 
-**The rig measurement is the oracle front's and has not been taken.** What ships here is the probe and
-the documented fallback: `LayoutConstants.IndentSpaceAdvances` holds the provisional multiplier, this
-workbook is the grid the rig prints, and the assertions below pin that the implementation applies
-*that rule* — not that the rule is Excel's. Closing the row means printing these committed bytes from
-desktop Excel to PDF, reading the fifteen x-offsets, and amending §8.4 and the OPEN-2 row in a
-dedicated PR; the multiplier may not be moved for any other reason (`LayoutConstants`'s own remarks
-say so, and `LayoutConstantsTests` enforces the marker).
+**The rig measurement has been taken** — these committed bytes were exported on the FS-13 §2.1 rig by
+`tools/oracle-probe/fs03-open-2-3-4-5.ps1`, and the readings are in
+[`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md)
+§2. The answer:
 
-The three hypotheses are distinguishable from this grid: a 3× rule scales every offset by 1.5, and an
-MDW-based unit is a per-workbook constant that would make rows 1, 3 and 5 agree — which the assertion
-that the three units differ is exactly the shape of.
+> **1 indent unit = 3 × the advance of U+0020 in the workbook's `Normal` font**, at the Normal font's
+> own size — not the cell's font, and not the cell's size.
+
+**This fixture predicted the shape of its own answer, and the prediction is worth reading back.** The
+paragraph that used to sit here said: "an MDW-based unit is a per-workbook constant that would make
+rows 1, 3 and 5 agree — which the assertion that the three units differ is exactly the shape of." The
+rig made rows 1, 3 and 5 **agree**. The winning rule is not MDW-based, but it is the other thing that
+sentence identified — *per-workbook* — and it is measured on the same Normal font §2.1 takes MDW
+from. So the discriminating observation this grid was built for fired exactly as designed; what it
+discriminated was the independent variable, before any multiplier was in question.
+
+**What this page shows, in the numbers.** Its `Normal` is Calibri 11, and solving the two ends of the
+print — column A at indent 1 and column E at indent 5, E being the first column of the second strip
+— gives a unit of **7.56 pt** and an inset of **1.944 pt** (§8.1's 1.5 pt, quantized up one printer
+pixel and carrying the block's half-gridline). 7.56 is 3 × Calibri 11's space advance as the same run
+measured it. The probe's wider grid then held the cell font fixed and varied only the `Normal` style,
+moving the unit to 7.56 / 8.28 / 7.20 pt under a Calibri / Times New Roman / Cambria Normal — three
+times that workbook's own advance every time.
+
+`LayoutConstants.IndentSpaceAdvances` is **3.0** and `CellContentLayout` measures the advance on
+`CellFonts.Normal`. Neither may be moved for any reason other than a further reading
+(`LayoutConstants`'s own remarks say so, and `LayoutConstantsTests` enforces the marker).
 
 ## Provenance
 

@@ -8,16 +8,26 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Seven of these sixteen values are provisional under an FS-03 OPEN row, and none of those seven
-/// may be tuned.</b> Each names its row below. The discovery tasks are measurements — an Excel
+/// <b>Three of these sixteen values are still provisional under an FS-03 OPEN row, and none of those
+/// three may be tuned.</b> Each names its row below. The discovery tasks are measurements — an Excel
 /// print-to-PDF sampled on the oracle rig, glyph extents read off a rendered page — and no coding
 /// run can drive one. Until a row has reported, moving its value for any other reason is a guess
 /// about Excel's behaviour, which CONTRIBUTING.md's first hard rule forbids outright: nudging one to make a
 /// golden IR or a rendered page look better replaces a documented provisional number with an
-/// undocumented invented one, and the golden then encodes the guess. When a rig has reported, the
-/// value moves here, in one change, with FS-03's own prose and that row's fixture beside it. This is
-/// the arrangement <c>Rendlio.Text</c>'s <c>VertAlignGeometry</c> and <c>FontMeasurement</c>
-/// <c>RowPaddingPx</c> already hold FS-06's provisional factors under.
+/// undocumented invented one, and the golden then encodes the guess. This is the arrangement
+/// <c>Rendlio.Text</c>'s <c>VertAlignGeometry</c> and <c>FontMeasurement</c> <c>RowPaddingPx</c>
+/// already hold FS-06's provisional factors under.
+/// </para>
+/// <para>
+/// <b>Four more were provisional and are now measured</b> — OPEN-2, OPEN-4's quantization and both
+/// halves of OPEN-5 were run on the FS-13 §2.1 rig on 2026-11-28, and the readings are tabled in
+/// <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c>. They are a category of their own rather
+/// than being folded in with the FS-stated nine, because what a later change owes them is different:
+/// an FS-stated number is moved by amending FS-03, and a measured one is moved by taking another
+/// reading. Two of the four moved when the rig reported (<see cref="GridlineRgba"/>,
+/// <see cref="IndentSpaceAdvances"/>), one changed form rather than value
+/// (<see cref="ShrinkToFitQuantumFraction"/>, which used to be a length in points), and one did not
+/// move at all (<see cref="GridlineWidthPt"/>, whose stated decomposition turned out to be the rule).
 /// </para>
 /// <para>
 /// The other nine — <see cref="Eps"/>, the two §8.1 insets, §8.4's indent clamp, and the five §2/§3
@@ -127,10 +137,20 @@ internal static class LayoutConstants
     /// FS-03 §7's printed-gridline stroke width, <b>0.75 pt</b> (1 px).
     /// </summary>
     /// <remarks>
-    /// <b>Provisional under FS-03 OPEN-5, and may not be tuned.</b> The row's discovery task is
-    /// fixture <c>LAY/grid-color</c>: print to PDF from Excel and sample the stroke colour and width
-    /// objects. Until that has been done this width and <see cref="GridlineRgba"/> move together, in
-    /// one change, because one measurement settles both.
+    /// <para>
+    /// <b>Measured under FS-03 OPEN-5, and may not be tuned without a further reading.</b>
+    /// The value does not move — the discovery task has been run
+    /// (2026-11-28, record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §3.2). Excel's
+    /// printed gridline is <em>one device pixel</em>: the filled sliver under every stroke is
+    /// 0.12 pt thick in both axes, which is exactly 1/600 inch on the 600-dpi printer the export
+    /// went through. §7's "0.75 pt (1 px)" is that same rule on FS-00 §6's 96-dpi reference grid, so
+    /// the <b>parenthesis is the normative half of the sentence and the points are derived from it</b>.
+    /// </para>
+    /// <para>
+    /// The measurement did <em>not</em> leave <see cref="GridlineRgba"/> where it was: that half of
+    /// OPEN-5 moved, from grey to black. The two no longer "move together" — one reading settled
+    /// both, and it settled them differently.
+    /// </para>
     /// </remarks>
     internal const double GridlineWidthPt = 0.75;
 
@@ -154,25 +174,36 @@ internal static class LayoutConstants
 
     /// <summary>
     /// FS-03 §8.4's indent unit expressed as a multiple of the space advance: one unit is
-    /// <b>2 ×</b> the advance of U+0020 in the cell's own font at its own size.
+    /// <b>3 ×</b> the advance of U+0020 in the workbook's <b>Normal</b> font at the Normal font's
+    /// own size — <em>not</em> in the cell's font, and not at the cell's size.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Provisional under FS-03 OPEN-2, and may not be tuned.</b> §8.4 says so in its own words —
-    /// "do not silently trust the provisional value: the fixture task encodes it". The row's discovery
-    /// task is fixture <c>LAY/indent-units</c>: print from Excel to PDF and measure the text
-    /// x-offsets for indent 1..5 across fonts and sizes; the row records the competing hypotheses
-    /// (2× space advance, 3× space advance, MDW-based), so the measurement may well replace the
-    /// <em>form</em> of this constant and not only its value.
+    /// <b>Measured under FS-03 OPEN-2, and may not be tuned without a further reading.</b>
+    /// Both halves moved — the discovery task has been run on the FS-13
+    /// §2.1 rig (2026-11-28, record
+    /// <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §2). The row listed three candidates
+    /// — 2× the space advance, 3× the space advance, MDW-based — and warned that the measurement
+    /// might replace the <em>form</em> of this constant rather than only its value. It did both.
     /// </para>
     /// <para>
-    /// A multiplier rather than a width in points, because the unit is font-relative: §8.4's rule is
-    /// stated over "the advance of U+0020 in the cell's font at its size", which is FS-06's to
-    /// measure. That is also why nothing in this seam references <c>Rendlio.Text</c> — the
-    /// multiplication happens in the child that has a shaped advance to multiply.
+    /// <b>The multiplicand was wrong before the multiplier was.</b> Nine cells — Calibri, Arial and
+    /// Times New Roman at 8, 11 and 14 pt — all produced an indent step of <c>6.12</c> pt in one
+    /// workbook, while the same page's rulers measured their space advances as 1.80 to 3.96 pt. A
+    /// unit proportional to the cell's own advance would have varied across all nine. Holding the
+    /// cell font fixed at Calibri 11 and varying only the <c>Normal</c> style then moved the step to
+    /// 7.56 / 8.28 / 7.20 pt for a Calibri / Times New Roman / Cambria Normal — each exactly three
+    /// times that workbook's own Normal space advance, and 7.56 is what the committed
+    /// <c>LAY/indent-units</c> fixture (Normal = Calibri 11) prints.
+    /// </para>
+    /// <para>
+    /// Still a multiplier and not a width in points, for the reason it always was: the unit is
+    /// font-relative and the advance is FS-06's to measure. What changed is <em>which</em> font the
+    /// caller must measure it on — see <c>CellContentLayout</c>, which now resolves the Normal
+    /// font's advance rather than the cell's.
     /// </para>
     /// </remarks>
-    internal const double IndentSpaceAdvances = 2.0;
+    internal const double IndentSpaceAdvances = 3.0;
 
     /// <summary>
     /// FS-03 §8.4's upper clamp on <c>alignment/@indent</c>: <b>250</b> units.
@@ -224,36 +255,78 @@ internal static class LayoutConstants
     /// FS-03 §8.7 step 3's shrink-to-fit floor: the shrunk font size never goes below <b>1.0 pt</b>.
     /// </summary>
     /// <remarks>
-    /// <b>Provisional under FS-03 OPEN-4, and may not be tuned</b> — §8.7 step 3 says "Provisional
-    /// floor <c>fMin</c>: final size ≥ 1 pt. Excel's true floor and quantization are OPEN-4". The
-    /// row's discovery task is fixture <c>LAY/shrink-to-fit</c>: very long strings in 30/20/10 px
-    /// cells, with the rendered glyph sizes measured in Excel's PDF output. A size, not a ratio: the
-    /// binary search in §8.7 step 2 searches a scale factor, and this bounds the <em>result</em> of
-    /// applying it, so the floor is the same for an 8 pt cell and a 72 pt one.
+    /// <para>
+    /// <b>Provisional under FS-03 OPEN-4, and may not be tuned</b> — narrowed by the rig run of
+    /// 2026-11-28 to the floor alone, since that run settled the quantization (see
+    /// <see cref="ShrinkToFitQuantumFraction"/>). Record
+    /// <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §4.3.
+    /// </para>
+    /// <para>
+    /// <b>The reading refutes 1 pt without naming a replacement, which is why this stays where it
+    /// is.</b> Excel rendered <c>1.2</c>, <c>0.24</c> and <c>0.24</c> pt in the three narrowest
+    /// columns of a 72 pt sweep — an order of magnitude below this floor, so Excel does not stop
+    /// here. Those same three cells are also the only <em>non-monotonic</em> ones in either sweep (a
+    /// wider column produced a smaller size) and the only ones that are not a whole percent of the
+    /// base, so whatever Excel does at extreme shrink obeys neither this floor nor the quantization
+    /// rule beside it. Three cells that break two rules at once do not measure a floor; moving this
+    /// number to one of them would replace a documented provisional value with an undocumented
+    /// invented one, which CONTRIBUTING.md's first hard rule forbids outright. §8.7 step 4's
+    /// <c>W3011</c> continues to report every cell this floor refuses.
+    /// </para>
+    /// <para>
+    /// A size, not a ratio: the binary search in §8.7 step 2 searches a scale factor, and this
+    /// bounds the <em>result</em> of applying it, so the floor is the same for an 8 pt cell and a
+    /// 72 pt one.
+    /// </para>
     /// </remarks>
     internal const double ShrinkToFitFloorPt = 1.0;
 
     /// <summary>
-    /// FS-03 §8.7 step 3's shrink-to-fit quantization step, <b>0.25 pt</b> — the final size is
-    /// quantized <em>down</em> to a multiple of it.
-    /// </summary>
-    /// <remarks>
-    /// <b>Provisional under FS-03 OPEN-4, and may not be tuned.</b> See
-    /// <see cref="ShrinkToFitFloorPt"/> for the row's discovery task; one measurement settles both.
-    /// Down rather than to-nearest, because rounding up could undo the fit the search just found.
-    /// </remarks>
-    internal const double ShrinkToFitQuantumPt = 0.25;
-
-    /// <summary>
-    /// FS-03 §7's printed-gridline colour: sRGB <b>(128, 128, 128)</b>, opaque.
+    /// FS-03 §8.7 step 3's shrink-to-fit quantization step, <b>1 %</b> of the cell's own font size —
+    /// the final size is quantized <em>down</em> to a whole percent of it.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Provisional under FS-03 OPEN-5, and may not be tuned.</b> §7 names this very member as the
-    /// one place it lives — "the constant lives in one place (<c>LayoutConstants.GridlineRgba</c>)" —
-    /// and the row's discovery task is fixture <c>LAY/grid-color</c>: print to PDF from Excel and
-    /// sample the stroke colour and width objects. It moves together with
-    /// <see cref="GridlineWidthPt"/>.
+    /// <b>Measured under FS-03 OPEN-4, and may not be tuned without a further reading.</b>
+    /// The form moved — the discovery task has been run on the FS-13 §2.1
+    /// rig (2026-11-28, record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §4.2). The
+    /// step is a fraction of the size and not a length in points, so an absolute
+    /// <c>0.25 pt</c> could not have been right at two sizes at once.
+    /// </para>
+    /// <para>
+    /// <b>0.25 pt is refuted rather than merely unconfirmed.</b> A sixteen-column sweep of one
+    /// string at 11 pt rendered thirteen distinct sizes, of which <c>0.6</c> and <c>2.16</c> are
+    /// 0.10 and 0.09 pt from the nearest quarter-point — outside the ±0.06 the export's own 0.12 pt
+    /// quantum allows. Every one of the thirteen is <c>11 × n/100</c> for an integer <c>n</c>. At
+    /// 11 pt a 1 % step is 0.11 pt and hides inside that quantum, so the same sweep was re-run at a
+    /// <b>72 pt</b> base where 1 % is 0.72 pt: nine monotonic cells came out at exactly 2, 4, 5, 7,
+    /// 8, 10, 13, 16 and 19 % with no rounding left to hide in.
+    /// </para>
+    /// <para>
+    /// Down rather than to-nearest, unchanged and for the unchanged reason: rounding up could undo
+    /// the fit the search just found.
+    /// </para>
+    /// </remarks>
+    internal const double ShrinkToFitQuantumFraction = 0.01;
+
+    /// <summary>
+    /// FS-03 §7's printed-gridline colour: sRGB <b>(0, 0, 0)</b>, opaque.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Measured under FS-03 OPEN-5, and may not be tuned without a further reading.</b>
+    /// It moved — the discovery task has been run on the FS-13 §2.1 rig
+    /// (2026-11-28, record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §3.1). Every one
+    /// of the twenty-four paints `LAY/grid-color` produces in Excel's own PDF — twelve strokes and
+    /// twelve fills — carries <c>0 G</c> / <c>0 g</c>. The provisional grey (128, 128, 128) was not
+    /// a dimmer black that the reading rounded off: the same run's control sheet fills cells with
+    /// that exact grey and reads it back as <c>0.502 g</c>, and with Excel's on-screen gridline grey
+    /// (217, 217, 217) as <c>0.851 g</c>. The instrument resolves greys; the gridlines have none.
+    /// </para>
+    /// <para>
+    /// The grey it replaced is the colour Excel draws gridlines on <em>screen</em>, which is the
+    /// likeliest origin of the provisional value and is not what §7 is about — §7 is the printed
+    /// page. <see cref="GridlineWidthPt"/> did <em>not</em> move with it; see its remarks.
     /// </para>
     /// <para>
     /// A <see cref="Rgba"/> rather than a bare <c>uint</c>, because FS-00 §6's storage is RGBA while
@@ -267,5 +340,5 @@ internal static class LayoutConstants
     /// <see cref="Rgba.White"/>: <see cref="Rgba"/> is a struct, so <c>const</c> is not available.
     /// </para>
     /// </remarks>
-    internal static Rgba GridlineRgba { get; } = Rgba.FromRgb(128, 128, 128);
+    internal static Rgba GridlineRgba { get; } = Rgba.FromRgb(0, 0, 0);
 }

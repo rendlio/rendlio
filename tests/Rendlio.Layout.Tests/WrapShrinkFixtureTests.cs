@@ -47,19 +47,34 @@ public sealed partial class WrapShrinkFixtureTests
     }
 
     [Fact]
-    public void One_string_in_three_columns_takes_three_sizes_each_on_the_quarter_point()
+    public void One_string_in_three_columns_takes_three_sizes_each_on_a_whole_percent()
     {
         // §8.7 steps 2 and 3 over the rig's own geometry. The narrower the box the smaller the size,
-        // every size is a multiple of the 0.25 pt quantum, and none is below the floor.
+        // every size is a whole percent of the cell's own 11 pt — the step OPEN-4's rig run measured
+        // — and none is below the floor.
         IReadOnlyList<IrTextOp> ops = Texts(WrapShrinkFixtures.ShrinkToFit, page: 0);
 
         ops.Count.ShouldBe(3);
         ops.ShouldAllBe(op => op.Unicode == WrapShrinkFixtures.ShrinkProbe);
-        ops.Select(static op => op.SizePt).ShouldBe([2.5, 1.5, 1.0]);
+        ops.Select(static op => op.SizePt).ShouldBe([2.53, 1.54, 1.0]);
 
+        // Each size is either a whole percent of the cell's own 11 pt or exactly the floor, and the
+        // two are different things: C1 is the floor cell (§8.7 step 4's W3011, asserted below), so a
+        // rule that demanded a whole percent of every op would fail on the one cell the fixture
+        // exists to produce.
+        //
+        // Read as a ratio to a whole number rather than with `%`. The remainder of an exact multiple
+        // is not reliably zero in binary — 2.53 % 0.11 comes back as 0.10999999999999979, one ulp
+        // short of the divisor rather than at zero — so a `%` test is a test of the representation.
+        double step = LayoutConstants.ShrinkToFitQuantumFraction * 11.0;
         foreach (IrTextOp op in ops)
         {
-            (op.SizePt % LayoutConstants.ShrinkToFitQuantumPt).ShouldBe(0.0);
+            if (Math.Abs(op.SizePt - LayoutConstants.ShrinkToFitFloorPt) > LayoutConstants.Eps)
+            {
+                double steps = op.SizePt / step;
+                Math.Abs(steps - Math.Round(steps)).ShouldBeLessThan(1e-6, $"{op.SizePt} pt");
+            }
+
             op.SizePt.ShouldBeGreaterThanOrEqualTo(LayoutConstants.ShrinkToFitFloorPt);
         }
 
@@ -331,10 +346,13 @@ public sealed partial class WrapShrinkFixtureTests
         indented.ShouldBeGreaterThan(0.0);
         Cell("A", row: 2).ShouldAllBe(op => Advance(op) <= Greedy.Inner - indented + LayoutConstants.Eps);
 
-        // And the arithmetic is §8.4's own provisional unit, not a number this fixture invented:
-        // one unit is 2 × the advance of U+0020 in the cell font at its size (OPEN-2).
+        // And the arithmetic is §8.4's own measured unit, not a number this fixture invented: one
+        // unit is 3 × the advance of U+0020 in the WORKBOOK'S NORMAL font (OPEN-2, resolved). This
+        // fixture states Normal = Calibri 11 and its cells are in it, so the advance the helper
+        // measures on the cell is the Normal one — which is why the expectation reads the same here
+        // and would not on a workbook whose cells departed from Normal.
         indented.ShouldBe(
-            WrapShrinkFixtures.GreedyIndent * 2.0 * SpaceAdvance(),
+            WrapShrinkFixtures.GreedyIndent * LayoutConstants.IndentSpaceAdvances * SpaceAdvance(),
             tolerance: LayoutConstants.Eps);
     }
 

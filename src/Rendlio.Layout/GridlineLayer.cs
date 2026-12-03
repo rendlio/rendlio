@@ -85,11 +85,11 @@ namespace Rendlio.Layout;
 /// not exist. The row's discovery task is in FS-03's Open-decisions table.
 /// </para>
 /// <para>
-/// <b>Colour and width are <see cref="LayoutConstants"/>'s, and provisional.</b>
+/// <b>Colour and width are <see cref="LayoutConstants"/>'s, and measured.</b>
 /// <see cref="LayoutConstants.GridlineRgba"/> and <see cref="LayoutConstants.GridlineWidthPt"/> are
-/// §7's sRGB (128,128,128) at 0.75 pt, solid — one place, named by §7 itself, and both under FS-03
-/// <b>OPEN-5</b>, whose discovery task is fixture <c>LAY/grid-color</c>. Nothing here may tune
-/// either.
+/// §7's sRGB (0,0,0) at 0.75 pt, solid — one place, named by §7 itself. FS-03 <b>OPEN-5</b>'s
+/// discovery task ran on the rig on 2026-11-28 against fixture <c>LAY/grid-color</c>: the colour
+/// moved to black and the width's one-device-pixel rule was confirmed. Nothing here may tune either.
 /// </para>
 /// <para>
 /// <b>Clipping is the page skeleton's.</b> §12 wraps layers 2–7 in
