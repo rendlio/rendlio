@@ -163,7 +163,7 @@ Warning code ranges (each FS module defines its codes in a table; the union is g
 | W2xxx | styles / number formats | FS-01 (W2001–W2099), FS-02 (W2100–W2199) |
 | W25xx | conditional formatting | FS-04 |
 | W3xxx | layout / print | FS-03 |
-| W4xxx | charts / drawings / images | FS-05, FS-01 |
+| W4xxx | charts / drawings / images | FS-05 (W4001–W4099), FS-01 (W4101–W4199), FS-19 (W4201–W4299) |
 | W5xxx | fonts / text | FS-06 |
 | W6xxx | formulas / recalculation | FS-11 |
 | W7xxx | PDF / PNG output | FS-07 |

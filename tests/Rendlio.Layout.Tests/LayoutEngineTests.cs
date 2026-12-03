@@ -216,6 +216,10 @@ public sealed class LayoutEngineTests
             layers.IndexOf("4. CF fills / data bars / color scales", StringComparison.Ordinal),
             layers.IndexOf("5. Borders", StringComparison.Ordinal),
             layers.IndexOf("6. Cell content", StringComparison.Ordinal),
+            // "Drawings (§14)" since RE-1163 and RE-1228 between them: §12 item 7's "images then
+            // charts" became document order, and FS-08 §5 item 7 mirrors it. What this list asserts is
+            // the ORDER of the nine layers, which did not change — only the wording of one row, which
+            // is why the literal moved and nothing below it did.
             layers.IndexOf("7. Drawings (§14)", StringComparison.Ordinal),
             layers.IndexOf("8. Header & footer text runs", StringComparison.Ordinal),
             layers.IndexOf("9. Watermark (FS-15), if unlicensed", StringComparison.Ordinal),

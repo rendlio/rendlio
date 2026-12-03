@@ -1,0 +1,150 @@
+# LAY/shape-rotation
+
+**Exercises:** FS-19 §3 — `@rot`, `@flipH`, `@flipV` and the one case their composition order is
+observable in — and FS-19 §7.5, a text body's own rotation, `@upright` and the outline route. Plus
+FS-19 §10.1's page-break case: a frame cut by the column-strip break FS-03 §6.3 puts between two
+pages.
+
+**Registered under:** `F-LAY-shape` and `F-LAY-textbox` (FS-19). This directory mints neither: RE-784
+minted both against FS-03 §14 and RE-1228 moved them to FS-19 and appended this fixture.
+
+## Intent
+
+One sheet, `Rotation`, holding **nine frames and one stated cell** on a grid of **thirteen** stated
+columns. Five are `xdr:sp` with `cNvSpPr/@txBox` unset, four are text boxes — the same element with
+it set, which is the only thing FS-03 §14's table splits them on — and the ninth of the nine spans the
+whole grid so that FS-03 §6.3's column-strip break runs through it.
+
+**Why thirteen columns.** 13 × 56.25 pt = **731.25 pt**, wider than a US Letter portrait body, so the
+sheet paginates into two column strips — the same arithmetic
+[`LAY/drawing-extent`](../drawing-extent/README.md) relies on for *its* second page. `Across The
+Break` is anchored across all thirteen, so it is the fixture's own instance of FS-19 §10.1's "a frame
+cut by a page break is drawn clipped on each page it reaches", and of **W4212**, the per-sheet info
+code that counts them.
+
+**Rotation and flip are template constructs.** The census behind FS-19 §2.2 found 233 `@rot`
+attributes, 57 `@flipH` and 20 `@flipV` across 363 workbooks — and **232 of the 233 rotations and
+every one of the flips are in the template corpus**; the bug-report half contributes a single
+`@rot` and no flip at all. So this fixture's subject is real markup, and the one
+case FS-19 has to guess about (the composition order) is real too.
+
+**Nothing in it is drawn at this milestone.** FS-03 §12's layer 7 is empty and FS-19 is the module
+that fills it; layers 4 and 7 are the two the engine emits nothing into.
+
+## The grid is stated, not measured
+
+`cols` covers columns 1–**13** at `width="10.7109375"` → **56.25 pt** exactly (FS-03 §2.2), and
+`sheetFormatPr/@defaultRowHeight="20"` → 20 pt rows (FS-03 §3.1). Thirteen rather than the forty the
+other four shape fixtures state, because the column count is this fixture's subject.
+
+## The frames
+
+Nine, in document order. Each rectangle names the cells the frame **covers** (FS-03 OPEN-49's
+half-open reading).
+
+| # | name | anchor | preset | `a:xfrm` | body | FS-19 |
+|---|---|---|---|---|---|---|
+| 1 | `Rect 45` | `A2:C5` | `rect` | `rot="2700000"` — 45° clockwise | — | §3 |
+| 2 | `Ellipse FlipV` | `D2:F5` | `ellipse` | `flipV="1"` | — | §3 |
+| 3 | `Arrow FlipH` | `G2:I5` | `rightArrow` | `flipH="1"` | — | §3 |
+| 4 | `Arrow FlipH Rot90` | `J2:L5` | `rightArrow` | **`rot="5400000" flipH="1"`** | — | §3, **OPEN-2** |
+| 5 | `Text Rot90` | `A7:C10` | `rect`, `txBox="1"` | `rot="5400000"` | `Ninety` | §7.5 |
+| 6 | `Text Rot270` | `D7:F10` | `rect`, `txBox="1"` | `rot="16200000"` | `Two seventy` | §7.5 |
+| 7 | `Body Rot90` | `G7:I10` | `rect`, `txBox="1"` | **none** | `Body`, with `a:bodyPr/@rot="5400000"` | §7.5's "adds to the shape's rotation" |
+| 8 | `Upright Rotated` | `J7:L10` | `rect`, `txBox="1"` | `rot="5400000"` | `Upright`, with `a:bodyPr/@upright="1"` | §7.5's "cancels it" |
+| 9 | `Across The Break` | `A13:M16` | `rect` | `rot="1200000"` — 20° clockwise | `Across the break` | §10.1 |
+
+## Four pairs, each of which separates two readings
+
+**`Arrow FlipH Rot90` against `Arrow FlipH` and `Rect 45`.** A flip alone composes with nothing and a
+rotation alone composes with nothing, so neither is a deviation. Frame 4 states **both**, and FS-19
+§3's documented order — flip, then rotate — is a fallback the standard does not state: the two orders
+put a `rightArrow`'s head in different places. It is the **only** occurrence of FS-19 **OPEN-2** in
+this tree, and the only frame that records `approximated` for it once anything draws.
+
+**`Body Rot90` against `Text Rot90`.** Frame 5 rotates the *shape*; frame 7 rotates the *body* and
+leaves the shape level. FS-19 §7.5 says `a:bodyPr/@rot` **adds** to the shape's rotation rather than
+replacing it, so these two are the pair that says what "adds" means when one of the two is zero.
+
+**`Upright Rotated` against `Text Rot90`.** Identical shape rotation; frame 8 adds
+`a:bodyPr/@upright="1"`, which cancels it for the body alone. A reader that ignored `@upright` would
+draw the two the same way.
+
+**`Text Rot90` and `Text Rot270`.** ±90° through FS-19 §7.5's outline route — the route the frozen IR
+forces, because FS-08 §3.2 carries no transform and FS-03 §8.6 step 5 already takes it for a rotated
+*cell*. This module counts those runs with **W4208**, its own per-sheet code, which mirrors FS-03's
+**W3017** rather than sharing it: a reader has to be able to tell a turned cell from a turned shape.
+
+## The cell
+
+| ref | what it is | why |
+|---|---|---|
+| `A1` | inline string `Rotation` | the sheet's only content outside the drawing part, so row 1 of the printed rectangle is a cell's and every other edge is a frame's |
+
+## Provenance
+
+Hand-authored OPC package, **not produced by Excel**. Generated by `ShapeFixtures.Workbook` in
+`tests/Rendlio.Layout.Tests/ShapeFixtures.cs` from the declaration in
+`tests/Rendlio.Layout.Tests/ShapeCatalogue.cs`; nine parts, the list is in
+[`LAY/shapes-basic`](../shapes-basic/README.md#provenance).
+
+**The theme is `STY/theme-sysclr-no-lastclr`'s, byte for byte** — the one hand-written theme in this
+tree desktop Excel opens (`spec/fixtures/README.md` §3).
+
+Zip entries are written stored (`ZipBuilder.BuildStored`) with every entry timestamped 1980-01-01;
+`ShapeFixtureRegeneration.The_committed_bytes_are_what_the_generator_produces` compares the committed
+bytes against the generator on every run.
+
+## Open decisions this fixture turns on
+
+| row | what it is the probe for |
+|---|---|
+| FS-19 **OPEN-2** | `Arrow FlipH Rot90` is the composition-order case, and the two controls beside it are what make it one. |
+| FS-19 **OPEN-3** | `Text Rot90`'s body is drawn unmirrored under a rotation; the flip-with-text arm has no frame of its own here, and the row says so. |
+| FS-19 **OPEN-19** | `Across The Break` is the frame the page-edge clip is asked of, on the column-strip half of the question. |
+| FS-19 **OPEN-17** / **OPEN-18** | not reachable: this sheet states no print titles and no `_xlnm.Print_Area`. Both rows say they have no fixture yet. |
+
+## Excel verdict
+
+**`opens`** — observed 2026-11-29 by a `tools/fixture-verdicts -- probe` run against desktop Excel
+**16.0.20326**, recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) at
+`c42a1f95fa5637c2240520f45196a6e2a57fc2fb14f12b478e04295fb37bd5ea`. The package loaded with no repair
+prompt.
+
+Worth having for this package in particular: an `a:xfrm` carrying `@rot` and `@flipH` together is the
+markup a repair is likeliest to normalise, and a normalised package would take **OPEN-2**'s whole
+subject with it — this is the one fixture in the tree where a silent rewrite of one attribute pair
+would leave the FS row unpinned and every test still green.
+
+**That verdict is a load observation and nothing more — no Excel page count or rendering is stated
+anywhere in this directory.** The "two pages" below is *this engine's*, derived from `A1:M16` and US
+Letter portrait, and is an assertion about FS-03 §6.3 rather than about Excel.
+
+## Assertions
+
+`tests/Rendlio.Layout.Tests/ShapeFixtureTests.cs`: nine frames out of one part, five
+`DrawingFrameKind.Shape` and four `DrawingFrameKind.TextBox` — the `cNvSpPr/@txBox` split asserted
+rather than assumed — each with its declared name and anchor; none hidden; five `F-LAY-shape` and
+four `F-LAY-textbox` `unsupported` occurrences and no other feature id; and two independent parses
+agreeing.
+
+`tests/Rendlio.Layout.Tests/LayGoldenTests.cs` carries the golden: that it is the canonical IR
+(FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
+and that two runs serialize alike.
+
+## Expectation at this milestone
+
+**`expected.ir.json` is here**, and it is the current engine's output: **two pages**, US Letter
+portrait, holding FS-03 §12's layer 1 (the page fill), the body clip frame and layer 6's one stated
+cell.
+
+**Nothing in it is a drawing.** The printed rectangle is **`A1:M16`** — thirteen columns of 56.25 pt
+is 731.25 pt, wider than a US Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and
+the second page exists because of `Across The Break`'s anchor. When layer 7 paints, that frame is the
+one the strip boundary runs through, and this golden is what its clip is measured against.
+
+**RE-1162 phases 4a and 5 are the children that draw these frames and phase 6 (RE-1251) regenerates
+this golden.**
+
+No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
+re-baseline it.

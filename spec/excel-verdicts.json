@@ -458,6 +458,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/connectors/input.xlsx",
+      "sha256": "23b5adad710c70777782e28a8208d34911d062d5fdfb4d6c0eb7b881c56192aa",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/connectors/README.md §Excel verdict — forty-two hand-authored frames, twenty-two of them xdr:cxnSp with CT_Connector's own child sequence and a:ln children in CT_LineProperties' sequence, plus STY/theme-sysclr-no-lastclr's complete theme (spec/fixtures/README.md §3). Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/drawing-extent/input.xlsx",
       "sha256": "cd68ee91cc4e52d7cb79b44f5c819655c2164ea788258696ee49f8369ff9cbfa",
       "verdict": "opens",
@@ -503,6 +511,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/gridlines-print/README.md §Excel verdict — six ordinary A4 worksheets differing only in printOptions and styling; printOptions, cols, CT_Border and CT_PatternFill children are all in schema sequence.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/group-shapes/input.xlsx",
+      "sha256": "150c4bb03224f079bcb2e9c25667512a4aa3deda0e7b9bda308a404f130310b4",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/group-shapes/README.md §Excel verdict — five hand-authored xdr:grpSp elements including one nested group, with CT_GroupShape's child sequence, a grpSpPr/a:xfrm carrying a:chOff and a:chExt, an a:grpFill member and STY/theme-sysclr-no-lastclr's complete theme (spec/fixtures/README.md §3). Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -738,6 +754,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/shape-rotation/input.xlsx",
+      "sha256": "c42a1f95fa5637c2240520f45196a6e2a57fc2fb14f12b478e04295fb37bd5ea",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shape-rotation/README.md §Excel verdict — nine hand-authored frames on a thirteen-column grid, one a:xfrm carrying @rot and @flipH together, two a:bodyPr rotations and STY/theme-sysclr-no-lastclr's complete theme (spec/fixtures/README.md §3). Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/shapes-basic/input.xlsx",
+      "sha256": "223114878ba5c9b70db235c0473dd9342eeee90815690e2cec0dd0e2ff8657e4",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shapes-basic/README.md §Excel verdict — an ordinary hand-authored nine-part package: fifteen anchored frames in one drawing part, every xdr: and a: child in CT_Shape's / CT_ShapeProperties' schema sequence, and STY/theme-sysclr-no-lastclr's complete theme, which spec/fixtures/README.md §3 records as the one hand-written theme in this tree Excel opens. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/shapes-flagged/input.xlsx",
       "sha256": "753aad3aabb33d31a30b0b26e61343e78ebb5d57aad3e1fac6023a7dd999b47c",
       "verdict": "opens",
@@ -767,6 +799,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/spill/README.md §\"Excel verdict\" — the FS-03 §8.8 workbook: three worksheets of inline-string cells over four alignment xfs, one `mergeCells` element of a single range, and one `cols` span carrying `hidden=\"1\"`. `mergeCells` sits in CT_Worksheet's sequence after `sheetData` and before `pageMargins`, and every `col` states `customWidth` beside its `width`, which is what Excel itself writes. Nothing in it is meant to be refused. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 with no repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/textbox-rich/input.xlsx",
+      "sha256": "745df303c3d527f6dd3545e7078d9b4ae3caa05014ea71a8522534c40b59d0c1",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/textbox-rich/README.md §Excel verdict — eighteen hand-authored xdr:txBody elements in one drawing part, a:bodyPr attributes and a:pPr children in CT_TextBodyProperties' and CT_TextParagraphProperties' own sequences, plus STY/theme-sysclr-no-lastclr's complete theme (spec/fixtures/README.md §3). Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

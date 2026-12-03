@@ -1,0 +1,162 @@
+using Rendlio.Report;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// One row of FS-19's Warning-codes table, as plain data.
+/// </summary>
+/// <remarks>
+/// The shape <see cref="LayoutWarning"/> takes, and for the same reasons: severity rides in the row
+/// because <see cref="ReportBuilder.Warn"/> takes it and FS-19's table is where it is decided, and
+/// the type is internal because every emitter of a W42xx code is a sibling FS-19 child inside this
+/// assembly. What leaves the assembly is <see cref="ShapeWarnings.Messages"/>.
+/// </remarks>
+/// <param name="Code">The W42xx code.</param>
+/// <param name="Severity">The severity FS-19's table assigns the row.</param>
+/// <param name="Template">The message template, as a composite format string.</param>
+internal sealed record ShapeWarning(string Code, WarningSeverity Severity, string Template);
+
+/// <summary>
+/// The FS-19 warning table: every code the drawing-shapes module owns, with the wording FS-19
+/// publishes for it. FS-19 owns <b>W4201–W4299</b>, the third partition of FS-00 §8's
+/// <c>W4xxx</c> row (FS-05 has W4001–W4099 and FS-01 W4101–W4199).
+/// </summary>
+/// <remarks>
+/// <para><b>Registered before anything raises one, and that is deliberate.</b> RE-1228 is FS-19's
+/// spec-and-fixtures phase: it writes the module, the registry rows and the five fixtures, and
+/// renders nothing. The table lands with the text rather than with the first emitter because
+/// <see cref="WarningMessageTable.Create"/> throws on a duplicate code and
+/// <see cref="WarningMessageTable.Combine"/> throws rather than picking a winner — so "these
+/// fourteen codes collide with neither FS-05's nor FS-01's half of the W4xxx range" is a claim only
+/// a registered table can be held to, and holding it now is what stops a later child discovering the
+/// collision at composition time in whichever run happens to compose both tables first. The
+/// rendering children of this front therefore <em>emit</em> these codes; they do not re-register
+/// them.</para>
+/// <para><b>In-module rather than a leaf's row list</b>, the shape <see cref="LayoutWarnings"/>
+/// already takes: this project references <c>Rendlio.Report</c>, so the table is built here.</para>
+/// <para><b>Templates are the FS text verbatim.</b> The only mechanical change is the placeholder
+/// spelling: FS-19 writes named holes (<c>{preset}</c>, <c>{count}</c>) and
+/// <see cref="WarningMessageTable.Format"/> is
+/// <see cref="string.Format(IFormatProvider, string, object?[])"/>, so they become positional in FS
+/// order. Nothing else is reworded — <c>Fs19WarningTableTests</c> compares every row against FS-19's
+/// own table, in FS order, in both directions.</para>
+/// </remarks>
+public static class ShapeWarnings
+{
+    /// <summary>§2.1: a preset outside the tier-1 table; nothing drawn in its outline.</summary>
+    public const string PresetNotImplemented = "W4201";
+
+    /// <summary>§4: a gradient fill banded into strips.</summary>
+    public const string GradientBanded = "W4202";
+
+    /// <summary>§4: a pattern fill drawn at a provisional coverage (OPEN-8).</summary>
+    public const string PatternCoverageProvisional = "W4203";
+
+    /// <summary>§4: an <c>a:blipFill</c>; nothing painted at M1.</summary>
+    public const string PictureFillNotRendered = "W4204";
+
+    /// <summary>§6: <c>a:effectLst</c>, <c>a:scene3d</c>, <c>a:sp3d</c>; not drawn.</summary>
+    public const string EffectsNotRendered = "W4205";
+
+    /// <summary>§5: an <c>a:prstDash</c> drawn with a provisional array (OPEN-10).</summary>
+    public const string DashPresetProvisional = "W4206";
+
+    /// <summary>§5: an arrowhead drawn at a provisional size (OPEN-11).</summary>
+    public const string ArrowheadSizeProvisional = "W4207";
+
+    /// <summary>§7.5: shape text emitted as glyph outlines, once per sheet with a count.</summary>
+    public const string ShapeRunsOutlined = "W4208";
+
+    /// <summary>§5, §7.2–§7.5: a text approximation the section names in the detail.</summary>
+    public const string TextApproximated = "W4209";
+
+    /// <summary>§2.3 rule 7: a guide that cannot be evaluated; the shape refuses.</summary>
+    public const string GeometryNotEvaluable = "W4210";
+
+    /// <summary>§9.1: a frame this module cannot place; skipped.</summary>
+    public const string FrameSkipped = "W4211";
+
+    /// <summary>§10.1: frames cut by a page break, once per sheet with a count.</summary>
+    public const string FrameCutByPageBreak = "W4212";
+
+    /// <summary>§10.1: a frame over a repeated title band, drawn per the provisional rule (OPEN-17).</summary>
+    public const string FrameOverTitleBand = "W4213";
+
+    /// <summary>§10.1: a frame past the print area, drawn per the provisional rule (OPEN-18).</summary>
+    public const string FramePastPrintArea = "W4214";
+
+    /// <summary>Every row of FS-19's Warning-codes table, in the order that table lists them.</summary>
+    internal static IReadOnlyList<ShapeWarning> Rows { get; } =
+    [
+        new(
+            PresetNotImplemented,
+            WarningSeverity.Warn,
+            "Shape preset '{0}' not implemented; outline not drawn"),
+        new(GradientBanded, WarningSeverity.Info, "Gradient fill banded into {0} strips"),
+        new(
+            PatternCoverageProvisional,
+            WarningSeverity.Info,
+            "Pattern '{0}' drawn at a provisional coverage of {1}"),
+        new(
+            PictureFillNotRendered,
+            WarningSeverity.Warn,
+            "Picture fill not rendered; shape drawn without it"),
+        new(EffectsNotRendered, WarningSeverity.Info, "Shape effects and 3-D not rendered"),
+        new(
+            DashPresetProvisional,
+            WarningSeverity.Info,
+            "Dash preset '{0}' drawn with a provisional array"),
+        new(
+            ArrowheadSizeProvisional,
+            WarningSeverity.Info,
+            "Arrowhead '{0}' drawn at a provisional size"),
+        new(
+            ShapeRunsOutlined,
+            WarningSeverity.Info,
+            "{0} shape text runs emitted as outlines; not text-extractable"),
+        new(TextApproximated, WarningSeverity.Info, "Text in '{0}' approximated: {1}"),
+        new(
+            GeometryNotEvaluable,
+            WarningSeverity.Warn,
+            "Custom geometry in '{0}' could not be evaluated: {1}"),
+        new(FrameSkipped, WarningSeverity.Warn, "Drawing frame '{0}' skipped: {1}"),
+        new(
+            FrameCutByPageBreak,
+            WarningSeverity.Info,
+            "{0} drawing frames cut by a page break; drawn clipped per page"),
+        new(
+            FrameOverTitleBand,
+            WarningSeverity.Info,
+            "Drawing frame '{0}' over a repeated title band drawn per the provisional rule"),
+        new(
+            FramePastPrintArea,
+            WarningSeverity.Info,
+            "Drawing frame '{0}' past the print area drawn per the provisional rule"),
+    ];
+
+    /// <summary>The FS-19 warning-code table (W42xx), built from the rows FS-19 publishes.</summary>
+    public static WarningMessageTable Messages { get; } = WarningMessageTable.Create(
+        Rows.Select(static row => new WarningMessageDefinition(row.Code, row.Template)));
+
+    /// <summary>
+    /// The severity FS-19's table assigns a code, as <see cref="ReportBuilder.Warn"/> wants it.
+    /// </summary>
+    /// <param name="code">A W42xx code.</param>
+    /// <returns>The severity from FS-19's own row.</returns>
+    /// <exception cref="ArgumentException">The code is not one FS-19 publishes.</exception>
+    internal static WarningSeverity Severity(string code)
+    {
+        foreach (ShapeWarning row in Rows)
+        {
+            if (string.Equals(row.Code, code, StringComparison.Ordinal))
+            {
+                return row.Severity;
+            }
+        }
+
+        throw new ArgumentException(
+            $"Warning code '{code}' is not in FS-19's table. FS-00 §8 gives W4201-W4299 to FS-19; "
+                + "add the row to FS-19's own Warning-codes table first, then here.",
+            nameof(code));
+    }
+}
