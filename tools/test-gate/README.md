@@ -366,6 +366,44 @@ the volume that has just reported it has no room for the first, which is the wro
 only a wasted one. It is the single code that cancels a retry while saying nothing about the
 repository at all.
 
+### A `TRN008` that names a project your change never went near
+
+`TRN008` blocks the retry and is right to: a failing test is a fact about the tree. But *whose*
+change made it fail is a separate question from whether the run is red, and it has been answered
+wrongly once, expensively.
+
+Measured 2026-12-02 (RE-1346): a whole-solution run reported
+`TRN008: Rendlio.Cli.Tests (net10.0) reported 15 failing tests.` — every row of
+`ToolPackageContentTests`, which share one fixture whose constructor packs the CLI — on
+
+```
+error MSB3030: Could not copy the file
+"<worktree>\artifacts\native\zz-packaging-test\librendlio_recalc_shim.dylib"
+because it was not found. [src\Rendlio.Cli\Rendlio.Cli.csproj]
+```
+
+Nothing aborted and nothing was short, so it read as a clean, attributable red against a branch that
+had touched neither project. It was a cross-assembly race: a test in `Rendlio.Recalc.Tests` staged a
+library into a directory `src/Rendlio.Recalc/Rendlio.Recalc.csproj` globs, `dotnet test rendlio.sln`
+runs assemblies in **parallel**, and a pack that evaluated the glob while the file was there and
+reached its copy step after the staging test's `finally` removed it failed on a file that had ceased
+to exist.
+
+It is closed at the cause rather than papered over: that staging now happens in a temporary
+directory outside the repository, with the glob's root handed to the one evaluation that needs it
+(`RendlioNativeArtifactsRoot`), so there is no longer a directory in the tree that one assembly
+writes while another reads.
+
+The durable part is the shape, not the instance. **A test that stages a file where another project's
+item group can see it is a test that can redden an assembly it never names**, and no gate in this
+repo will attribute that red correctly — the message names the victim's project, and the directory is
+empty again by the time anyone looks. If a new glob over a working directory appears, the staging
+belongs in TEMP with the root passed in, for the same reason.
+
+None of this widens the retry table above. What moved that one run was a cause **reproduced and
+named** before anything was re-run; a `TRN008` you merely doubt is still a `TRN008`, and the run is
+still red.
+
 ### The one host in `build.yml` this does not cover
 
 `CLI spec snapshot check` is a second `dotnet test` in the same job, and the fault is in the

@@ -26,6 +26,16 @@ namespace Rendlio.Recalc.Tests;
 /// copy step consumes, so pinning the evaluated item pins the file's destination without paying for
 /// a build of the whole graph.
 /// </para>
+/// <para>
+/// The staged library goes into a TEMPORARY directory outside the repository, and the evaluation is
+/// pointed at it by overriding the glob's root property. Staging inside the worktree is what RE-1346
+/// was: <c>dotnet test rendlio.sln</c> runs assemblies in parallel, <c>Rendlio.Cli.Tests</c> packs a
+/// project that references <c>Rendlio.Recalc</c> and so evaluates the same glob, and a pack that saw
+/// the staged file and reached its copy step after this class's <c>finally</c> removed it failed
+/// with MSB3030 — fifteen red rows in an assembly nothing here names. Redirecting the root is what
+/// removes the shared directory; <c>The_glob_root_defaults_to_the_artifacts_directory</c> is what
+/// stops the redirection from lying about where a real build reads.
+/// </para>
 /// </remarks>
 public sealed class NativeShimPackagingTests
 {
@@ -33,11 +43,24 @@ public sealed class NativeShimPackagingTests
     private const string ProjectRelativePath = "src/Rendlio.Recalc/Rendlio.Recalc.csproj";
 
     /// <summary>
-    /// The RID directory this class stages into. Deliberately not a real RID: it is created and
-    /// removed inside one test, and a name no runtime graph knows means a copy that outlived a
-    /// crashed host is recognisable on sight rather than mistaken for a build artefact.
+    /// The RID directory this class stages into, under a temporary root of its own. Deliberately
+    /// not a real RID: the assertions below quote it inside a <c>runtimes/&lt;rid&gt;/native/</c>
+    /// link, and a name no runtime graph knows is one no reader can mistake for a claim about a
+    /// platform this product ships for.
     /// </summary>
     private const string SentinelRid = "zz-packaging-test";
+
+    /// <summary>
+    /// The property holding the directory the payload glob reads. Overriding it for the length of
+    /// one evaluation is what lets the staging happen outside the repository; see the remarks.
+    /// </summary>
+    private const string GlobRootProperty = "RendlioNativeArtifactsRoot";
+
+    /// <summary>
+    /// Characters MSBuild reads inside an item spec: <c>;</c> separates specs, and <c>*</c> and
+    /// <c>?</c> are wildcards. A root carrying one is not a path this class can glob from.
+    /// </summary>
+    private static readonly char[] HostileToAnItemSpec = [';', '*', '?'];
 
     /// <summary>
     /// The extensions the glob ships, and a library name for each. The three are the shipping
@@ -60,7 +83,7 @@ public sealed class NativeShimPackagingTests
     /// </summary>
     private static readonly string[] NonShippingFiles = ["abi.txt"];
 
-    /// <summary>The repo-root-relative directory the csproj globs.</summary>
+    /// <summary>The directory the csproj globs when nothing overrides its root.</summary>
     private static string NativeRoot => Path.Combine(RepoPaths.Root, "artifacts", "native");
 
     /// <summary>
@@ -88,15 +111,21 @@ public sealed class NativeShimPackagingTests
     [Fact]
     public void Every_shipping_library_extension_is_linked_under_runtimes_rid_native()
     {
-        string staged = Path.Combine(NativeRoot, SentinelRid);
-
-        // Self-healing: a host killed mid-test leaves the directory behind, and a stale sentinel
-        // would then be indistinguishable from the one this run is about to assert on.
-        Clean(staged);
-        Directory.CreateDirectory(staged);
+        string root = Directory.CreateTempSubdirectory("rendlio-native-packaging").FullName;
 
         try
         {
+            // The three specs the payload glob is built from are `;`-separated and end in `**`, so
+            // a root carrying one of MSBuild's own metacharacters would be split or re-globbed, and
+            // the failure would arrive dressed as a missing item rather than as a fact about TEMP.
+            root.IndexOfAny(HostileToAnItemSpec).ShouldBe(
+                -1,
+                $"the temporary directory '{root}' carries a character MSBuild reads inside an item "
+                    + "spec, so it cannot serve as a glob root. Point TEMP somewhere plainer.");
+
+            string staged = Path.Combine(root, SentinelRid);
+            Directory.CreateDirectory(staged);
+
             foreach (string library in ShippingLibraries)
             {
                 File.WriteAllBytes(Path.Combine(staged, library), [0x00]);
@@ -107,7 +136,7 @@ public sealed class NativeShimPackagingTests
                 File.WriteAllBytes(Path.Combine(staged, diagnostic), [0x00]);
             }
 
-            IReadOnlyList<NoneItem> items = EvaluateNoneItems();
+            IReadOnlyList<NoneItem> items = EvaluateNoneItems(root + Path.DirectorySeparatorChar);
 
             // Non-vacuity: the notice item is unconditional, so a parse that returned nothing —
             // or an evaluation that silently failed — would make every row below pass by absence.
@@ -119,7 +148,7 @@ public sealed class NativeShimPackagingTests
                     candidate.FullPath.EndsWith($"/{SentinelRid}/{library}", StringComparison.Ordinal));
 
                 item.ShouldNotBeNull(
-                    $"'{library}' staged under artifacts/native/{SentinelRid}/ produced no None item. "
+                    $"'{library}' staged under the glob root's {SentinelRid}/ produced no None item. "
                         + "The glob in src/Rendlio.Recalc/Rendlio.Recalc.csproj names three extensions "
                         + "and this one is not being matched, so that RID's archive would ship with no "
                         + "native library in it.");
@@ -147,7 +176,7 @@ public sealed class NativeShimPackagingTests
         }
         finally
         {
-            Clean(staged);
+            Clean(root);
         }
     }
 
@@ -207,6 +236,31 @@ public sealed class NativeShimPackagingTests
             "the notice item points at a file that is not there, so the build would fail to copy it.");
     }
 
+    [Fact]
+    public void The_glob_root_defaults_to_the_artifacts_directory()
+    {
+        // `Every_shipping_library_extension_is_linked_under_runtimes_rid_native` asserts the item
+        // group's SHAPE through an OVERRIDDEN root, so on its own it would pass just as happily if
+        // the default named a directory no build has ever written to — the parameterisation that
+        // ended the cross-assembly race is also a place a typo could hide. This is the other half
+        // of it: with nothing overridden, the property resolves to the directory
+        // `tools/recalc-shim/build.ps1` writes and `.github/workflows/build.yml` downloads into.
+        //
+        // The trailing separator is asserted rather than trimmed off. The item specs append `**`
+        // to this value directly, so a root that lost it would glob a SIBLING of `native/` whose
+        // name merely starts with it — `artifacts/native-scratch/`, say — and ship what it held.
+        //
+        // Ordinal comparison, and it may be: the evaluation is handed an absolute project path
+        // built from `RepoPaths.Root`, so `$(MSBuildThisFileDirectory)` descends from the same
+        // string the expectation does and the two cannot disagree about case.
+        Path.GetFullPath(EvaluateGlobRoot()).ShouldBe(
+            NativeRoot + Path.DirectorySeparatorChar,
+            $"'{GlobRootProperty}' does not resolve to artifacts/native/ in the repository. The "
+                + "payload glob reads that property, so a build would ship whatever sits under the "
+                + "directory it does name instead, and the row that overrides it would keep passing "
+                + "while it did.");
+    }
+
     /// <summary>The extensions the glob names, derived from the library list so the two cannot drift.</summary>
     private static readonly string[] ShippingExtensions =
         [.. ShippingLibraries.Select(library => Path.GetExtension(library)).Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -220,8 +274,24 @@ public sealed class NativeShimPackagingTests
     /// <summary>
     /// Runs <c>dotnet msbuild &lt;project&gt; -getItem:None</c> and returns the items it prints.
     /// </summary>
+    /// <param name="globRoot">
+    /// The directory to read the native payload from, ending in a directory separator, or
+    /// <see langword="null"/> to leave the project's own default in place.
+    /// </param>
     /// <returns>Every <c>None</c> item the project evaluates, in declaration order.</returns>
-    private static IReadOnlyList<NoneItem> EvaluateNoneItems()
+    private static IReadOnlyList<NoneItem> EvaluateNoneItems(string? globRoot = null) =>
+        Parse(Evaluate("-getItem:None", globRoot));
+
+    /// <summary>Reads the payload glob's root back out of the project, nothing overridden.</summary>
+    /// <returns>The property's value, exactly as MSBuild evaluated it.</returns>
+    private static string EvaluateGlobRoot() =>
+        Evaluate($"-getProperty:{GlobRootProperty}", globRoot: null).Trim();
+
+    /// <summary>Runs one evaluation of the project under test and returns what it printed.</summary>
+    /// <param name="request">The <c>-getItem</c> or <c>-getProperty</c> switch to answer.</param>
+    /// <param name="globRoot">An override for the payload glob's root, or <see langword="null"/>.</param>
+    /// <returns>Standard output, in full.</returns>
+    private static string Evaluate(string request, string? globRoot)
     {
         string project = Path.Combine(
             RepoPaths.Root,
@@ -240,7 +310,16 @@ public sealed class NativeShimPackagingTests
         startInfo.ArgumentList.Add("msbuild");
         startInfo.ArgumentList.Add(project);
         startInfo.ArgumentList.Add("-p:Configuration=Release");
-        startInfo.ArgumentList.Add("-getItem:None");
+
+        if (globRoot is not null)
+        {
+            // A GLOBAL property, which is what makes this work at all: MSBuild lets one override a
+            // project-level assignment, and the csproj leaves its own unconditional precisely so
+            // that a stray environment variable of the same name cannot do the same thing.
+            startInfo.ArgumentList.Add($"-p:{GlobRootProperty}={globRoot}");
+        }
+
+        startInfo.ArgumentList.Add(request);
 
         foreach (string leaked in LeakedMsbuildVariables)
         {
@@ -263,7 +342,7 @@ public sealed class NativeShimPackagingTests
             0,
             $"Evaluating {ProjectRelativePath} failed.\nstdout: {stdout}\nstderr: {stderr}");
 
-        return Parse(stdout);
+        return stdout;
     }
 
     /// <summary>Reads the <c>-getItem:None</c> JSON document.</summary>
@@ -307,13 +386,32 @@ public sealed class NativeShimPackagingTests
     /// <returns>The path with forward slashes.</returns>
     private static string Normalise(string path) => path.Replace('\\', '/');
 
-    /// <summary>Removes a staged directory and everything under it, if it is there.</summary>
+    /// <summary>
+    /// Removes a staged directory and everything under it, if it is there. A delete that fails is
+    /// swallowed: the reason is with the <c>catch</c> blocks.
+    /// </summary>
     /// <param name="directory">The directory to remove.</param>
     private static void Clean(string directory)
     {
-        if (Directory.Exists(directory))
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        // Swallowed, the way `Rendlio.Cli.Tests.PackedTool` swallows its own: a scanner still
+        // holding a file this test has just written is the realistic way the delete throws, and
+        // letting that out would replace the assertion result — the actual news — with a message
+        // about TEMP. It costs nothing now that the root is outside the repository: what leaks is
+        // four bytes in TEMP rather than a directory the next build in the tree reads as a RID.
+        try
         {
             Directory.Delete(directory, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 }
