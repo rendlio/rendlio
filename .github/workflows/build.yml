@@ -40,6 +40,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # THE DISPATCH TRIGGER IS NOT A CONVENIENCE. A push made with the built-in GITHUB_TOKEN raises no
+  # workflow run, so dependabot-lockfiles.yml — which regenerates a Dependabot branch's lock files
+  # and pushes them — cannot produce the pull_request: synchronize event this workflow would answer,
+  # and the pull_request run above has already read the updater's broken lock files on the head that
+  # push replaced. It dispatches this file instead, on the branch; the run then happens at the
+  # branch tip, which IS the pull request's head commit, so these check runs land on the SHA branch
+  # protection reads (RE-1320, FS-12 §15.2). Take this trigger away and every NuGet bump's pull
+  # request ends on a head carrying no check runs at all.
+  workflow_dispatch: {}
 
 # Least privilege: this workflow only reads the repository. Never widen this here —
 # add a separate workflow with its own narrow permissions block instead.

@@ -39,9 +39,14 @@ namespace Rendlio.Cli.Tests;
 /// were red at <c>Restore</c> (RE-1320). The safety half of the old argument held exactly as
 /// written — nothing wrong can merge — and the delivery half did not, so the regeneration became
 /// this repository's: <see cref="Regenerator"/> restores the three solutions unlocked, whole and
-/// force-evaluated on the dependency branch, verifies the locked restore against what it wrote, and
-/// pushes the lock files back before CI reads them. That workflow is the reason the switch census
-/// below has an exception, and the facts here pin the exception as tightly as the rule.
+/// force-evaluated on the dependency branch, verifies the locked restore against what it wrote,
+/// pushes the lock files back, and then dispatches the checks that read them. It has to dispatch
+/// them, and that is the second thing RE-1320 measured rather than assumed: GitHub raises no
+/// workflow run from an event generated with the built-in <c>GITHUB_TOKEN</c>, so the push produces
+/// no <c>synchronize</c> event, the runs that already read the updater's files are never asked
+/// again, and the corrected head would otherwise carry no check runs at all. That workflow is the
+/// reason the switch census below has an exception, and the facts here pin the exception as tightly
+/// as the rule.
 /// </para>
 /// </summary>
 public sealed class LockedRestoreSwitchTests
@@ -78,6 +83,14 @@ public sealed class LockedRestoreSwitchTests
     /// it can verify. RE-1320.
     /// </summary>
     private const string Regenerator = "dependabot-lockfiles.yml";
+
+    /// <summary>
+    /// The step of <see cref="Regenerator"/> that raises the only event the built-in
+    /// <c>GITHUB_TOKEN</c> may raise, and so the only thing that puts a check run on the head it
+    /// pushed. Named here because three facts read it: the set it dispatches, the order it runs in,
+    /// and the guard wiring it to the push.
+    /// </summary>
+    private const string Restart = "Restart the checks";
 
     [Fact]
     public void The_locked_restore_condition_names_the_repositorys_own_switch()
@@ -208,17 +221,7 @@ public sealed class LockedRestoreSwitchTests
     [Fact]
     public void Every_workflow_that_runs_dotnet_declares_the_switch()
     {
-        string directory = Path.Combine(RepoRoot(), Workflows.Replace('/', Path.DirectorySeparatorChar));
-
-        // Both spellings. GitHub reads `.yaml` as readily as `.yml`, so enumerating only the one
-        // every file in the directory happens to use today would let the next arrive unlocked
-        // without anything here going red — a silent gap in the rule, which is the shape of failure
-        // this whole class exists to close.
-        string[] workflows =
-        [
-            .. Directory.GetFiles(directory, "*.yml"),
-            .. Directory.GetFiles(directory, "*.yaml"),
-        ];
+        string[] workflows = WorkflowFiles();
 
         // Self-check: a renamed directory or a changed extension would leave the loop below with
         // nothing to be false about, which is the one way this fact could pass while the switch was
@@ -357,7 +360,7 @@ public sealed class LockedRestoreSwitchTests
             + "is that an UNLOCKED restore wrote them — which is true of the updater's wrong ones "
             + "too, and is the whole reason this workflow exists.");
 
-        int pushed = Array.FindIndex(lines, line => line.Contains("git push", StringComparison.Ordinal));
+        int pushed = Array.FindIndex(lines, RunsGitPush);
 
         Assert.True(
             pushed >= 0,
@@ -371,10 +374,7 @@ public sealed class LockedRestoreSwitchTests
             + "files must leave the branch showing its original failure, not a commit from this "
             + "repository over a graph nothing verified.");
 
-        int cleared = Array.FindIndex(
-            lines,
-            line => line.Contains("rm -rf", StringComparison.Ordinal)
-                && line.Contains("obj", StringComparison.Ordinal));
+        int cleared = Array.FindIndex(lines, ClearsObjectDirectories);
 
         Assert.True(
             cleared > armed && cleared < pushed,
@@ -386,7 +386,7 @@ public sealed class LockedRestoreSwitchTests
     }
 
     [Fact]
-    public void The_lock_file_regenerator_is_gated_and_holds_one_write_scope()
+    public void The_lock_file_regenerator_is_gated_and_holds_two_write_scopes()
     {
         string[] lines = WorkflowLines(Regenerator);
 
@@ -402,25 +402,174 @@ public sealed class LockedRestoreSwitchTests
             $"{Regenerator} does not ask for contents: write, so its push is refused and every "
             + "dependency branch keeps the updater's own lock files.");
 
+        Assert.True(
+            lines.Any(line => line.Trim().Equals("actions: write", StringComparison.Ordinal)),
+            $"{Regenerator} does not ask for actions: write, so the `gh workflow run` that restarts "
+            + "the checks is refused — and that is the quietest failure available anywhere in this "
+            + "design. The lock files still land, correct and verified; what does not happen is the "
+            + "only thing that can put a check run on the head they landed on, because GitHub "
+            + "raises no workflow run from a push made with the built-in token. The pull request is "
+            + "then not red, which someone would see: it is pending forever.");
+
+        // Comments are dropped here and not above, and the asymmetry is deliberate: the two probes
+        // above compare a WHOLE trimmed line, which no comment can equal, while this one is a
+        // suffix match over every line in the file. This workflow's header argues about both
+        // scopes in prose, so a sentence that happened to end in "contents: write" would be read
+        // as a third privilege and redden a file that asks for nothing new.
+        string[] allowed = ["contents: write", "actions: write"];
+
         List<string> extra =
         [
             .. lines
                 .Select(line => line.Trim())
-                .Where(line => line.EndsWith(": write", StringComparison.Ordinal)
-                    && !line.Equals("contents: write", StringComparison.Ordinal)),
+                .Where(line => !line.StartsWith('#')
+                    && line.EndsWith(": write", StringComparison.Ordinal)
+                    && !allowed.Contains(line, StringComparer.Ordinal)),
         ];
 
         extra.ShouldBeEmpty(
-            $"{Regenerator} asks for {string.Join(", ", extra)} on top of contents: write. It "
-            + "checks out a branch this repository did not write and restores it; the one "
-            + "privilege that buys is pushing the lock files back, and anything else is a scope a "
-            + "dependency update's own build could reach.");
+            $"{Regenerator} asks for {string.Join(", ", extra)} on top of "
+            + $"{string.Join(" and ", allowed)}. It checks out a branch this repository did not "
+            + "write and restores it; the two privileges that buys are pushing the lock files back "
+            + "and starting the checks that read them, and anything else is a scope a dependency "
+            + "update's own build could reach.");
+    }
+
+    /// <summary>
+    /// The half a push does not reach on its own, and the reason the three facts from here down
+    /// exist at all. GitHub raises no workflow run from an event generated with the built-in
+    /// <c>GITHUB_TOKEN</c> — the rule <see cref="Regenerator"/>'s own loop-prevention argument
+    /// banks on — so the commit it pushes produces no <c>pull_request: synchronize</c>, and the
+    /// checks that already read the updater's lock files on the head it replaced are never asked
+    /// again. A branch left there is worse off than red: its pull request sits on a SHA with no
+    /// check runs at all, which a branch-protection rule reads as pending rather than as failed,
+    /// and re-running the red runs does not reach it either because a re-run replays the event
+    /// payload it was raised with. <c>workflow_dispatch</c> is the documented exception to the
+    /// rule, and the restart step is where this repository spends it.
+    /// </summary>
+    [Fact]
+    public void The_lock_file_regenerator_restarts_every_check_that_restores_on_a_pull_request()
+    {
+        string[] checks = ChecksThatRestoreOnAPullRequest();
+
+        // Self-check, and the strongest one available: the set is derived, so an empty or wrong one
+        // would make the comparison below vacuously true. build.yml is named because it IS the
+        // locked restore this whole workflow feeds — a derivation that has stopped seeing it is
+        // reading something other than the gate, whatever else it found.
+        checks.ShouldContain(
+            Engine,
+            $"the set this fact derives from {Workflows} is "
+            + $"[{string.Join(", ", checks)}], and {Engine} is not in it — so the reader behind it "
+            + "has stopped recognising either the `pull_request:` trigger or the `dotnet restore` "
+            + "line, and the comparison below is being made against the wrong set entirely.");
+
+        string[] restarted =
+        [
+            .. StepLines(Regenerator, Restart)
+                .SelectMany(line => line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
+                .Select(token => token.Trim('\'', '"', ';', ',', '(', ')'))
+                .Where(token => token.EndsWith(".yml", StringComparison.Ordinal)
+                    || token.EndsWith(".yaml", StringComparison.Ordinal))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        restarted.ShouldBe(
+            checks,
+            $"{Regenerator}'s `- name: {Restart}` step names "
+            + $"[{string.Join(", ", restarted)}] and the workflows that restore on a pull request "
+            + $"are [{string.Join(", ", checks)}]. One missing is a check that never looks at the "
+            + "regenerated lock files, so the pull request keeps that gate's verdict on a tree it "
+            + "no longer has — or, if that gate had not reported yet, keeps nothing at all. One "
+            + "extra is a workflow being started on a dependency branch for no reason anyone wrote "
+            + "down. The names in that step are read as the whole list, so a workflow file "
+            + "mentioned in its prose counts as one: put the explanation in a comment, which this "
+            + "reader drops.");
+    }
+
+    [Fact]
+    public void The_checks_it_restarts_accept_a_dispatch()
+    {
+        string[] checks = ChecksThatRestoreOnAPullRequest();
+
+        List<string> deaf =
+        [
+            .. checks.Where(name =>
+                !Triggers(WorkflowLines(name)).Contains("workflow_dispatch", StringComparer.Ordinal)),
+        ];
+
+        deaf.ShouldBeEmpty(
+            $"{string.Join(", ", deaf)} restore on a pull request and declare no "
+            + $"`workflow_dispatch:` trigger, so the `gh workflow run` {Regenerator} issues for "
+            + "them is refused and the regenerated branch ends exactly where it would have without "
+            + "any of this: a head carrying no check runs. That trigger is the whole reason the one "
+            + "event the built-in token may raise can reach these files at all.");
+    }
+
+    [Fact]
+    public void The_lock_file_regenerator_restarts_the_checks_after_the_push_and_only_if_it_pushed()
+    {
+        string[] lines = WorkflowLines(Regenerator);
+
+        int pushed = Array.FindIndex(lines, RunsGitPush);
+        int restart = Array.FindIndex(
+            lines,
+            line => line.Trim().Equals($"- name: {Restart}", StringComparison.Ordinal));
+
+        Assert.True(
+            restart >= 0,
+            $"{Regenerator} has no `- name: {Restart}` step, so nothing raises the one event that "
+            + "puts a check run on the head it just pushed.");
+
+        Assert.True(
+            pushed >= 0 && restart > pushed,
+            $"{Regenerator} restarts the checks at line {restart + 1} and pushes at line "
+            + $"{pushed + 1}. A dispatch resolves the branch to its tip at the moment it is made, "
+            + "so one raised before the push runs against the updater's own lock files and reports "
+            + "the same red a second time.");
+
+        // THE GUARD IS A WIRE, and a wire comes loose without anything nearby looking different:
+        // rename the step that carries the `id:`, or drop the line that writes the output, and this
+        // `if:` evaluates to false on every run from then on. The branch would still get its
+        // corrected lock files; nothing would ever start a check over them, and the log would carry
+        // no tell beyond a skipped step. So both ends are asserted, by the names the guard itself
+        // uses rather than by names transcribed here.
+        string guard = StepLines(Regenerator, Restart)
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.StartsWith("if:", StringComparison.Ordinal))
+            ?? string.Empty;
+
+        Assert.True(
+            guard.Contains("steps.", StringComparison.Ordinal)
+                && guard.Contains(".outputs.", StringComparison.Ordinal),
+            $"{Regenerator}'s `- name: {Restart}` step has no `if:` reading a step output (it reads "
+            + $"'{guard}'). Without one it dispatches on every run, including the ones that found "
+            + "the updater's lock files already correct and pushed nothing — starting a second set "
+            + "of runs on a head whose first set is live and valid.");
+
+        string id = guard.Split("steps.", 2)[1].Split('.', 2)[0];
+        string output = guard.Split(".outputs.", 2)[1].Split([' ', '=', '\''], 2)[0];
+
+        Assert.True(
+            lines.Any(line => line.Trim().Equals($"id: {id}", StringComparison.Ordinal)),
+            $"{Regenerator}'s restart step is guarded on steps.{id}.outputs.{output}, and no step "
+            + $"in the file declares `id: {id}`. An `if:` naming a step that does not exist is not "
+            + "an error on GitHub — it is silently false, so the restart never runs again.");
+
+        Assert.True(
+            lines.Any(line => !line.TrimStart().StartsWith('#')
+                && line.Contains($"{output}=", StringComparison.Ordinal)
+                && line.Contains("GITHUB_OUTPUT", StringComparison.Ordinal)),
+            $"{Regenerator}'s restart step is guarded on steps.{id}.outputs.{output}, and nothing "
+            + $"in the file writes `{output}` to $GITHUB_OUTPUT. The guard is then false on every "
+            + "run and the checks are never restarted — the failure this step exists to prevent, "
+            + "reintroduced with no red anywhere to show it.");
     }
 
     /// <summary>
     /// Whether a workflow runs <c>dotnet</c> on the runner or anywhere else, ignoring comments —
     /// every one of these files EXPLAINS a `dotnet` command it does not run, so a raw text search
-    /// would call all nine positive whatever the steps did.
+    /// would call every file in the directory positive whatever the steps did.
     /// </summary>
     private static bool RunsDotnet(IEnumerable<string> lines) =>
         lines.Any(line =>
@@ -499,22 +648,10 @@ public sealed class LockedRestoreSwitchTests
         const string Invocation = "dotnet restore ";
 
         List<string> solutions = [];
-        bool inside = false;
 
-        foreach (string line in WorkflowLines(workflow))
+        foreach (string line in StepLines(workflow, "Restore"))
         {
             string trimmed = line.Trim();
-
-            if (trimmed.StartsWith("- name:", StringComparison.Ordinal))
-            {
-                inside = trimmed.Equals("- name: Restore", StringComparison.Ordinal);
-                continue;
-            }
-
-            if (!inside || trimmed.StartsWith('#'))
-            {
-                continue;
-            }
 
             int at = trimmed.IndexOf(Invocation, StringComparison.Ordinal);
             if (at >= 0)
@@ -524,6 +661,174 @@ public sealed class LockedRestoreSwitchTests
         }
 
         return [.. solutions];
+    }
+
+    /// <summary>
+    /// The body of one <c>- name: &lt;step&gt;</c> step, comments dropped, ending at the next step.
+    /// The comment filter is the point of reading a step through this rather than scanning the file:
+    /// every probe here is looking for something a step DOES, and these files explain far more than
+    /// they run — the regenerator's own header names both workflows its restart step dispatches and
+    /// quotes every command it issues, so a raw scan would find all of it in prose.
+    /// </summary>
+    private static string[] StepLines(string workflow, string step)
+    {
+        List<string> body = [];
+        bool inside = false;
+
+        foreach (string line in WorkflowLines(workflow))
+        {
+            string trimmed = line.Trim();
+
+            if (trimmed.StartsWith("- name:", StringComparison.Ordinal))
+            {
+                inside = trimmed.Equals($"- name: {step}", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (inside && !trimmed.StartsWith('#'))
+            {
+                body.Add(line);
+            }
+        }
+
+        return [.. body];
+    }
+
+    /// <summary>
+    /// The event names a workflow's top-level <c>on:</c> block declares — the keys directly under
+    /// it, so a <c>branches:</c> or a <c>paths:</c> list one level deeper is not mistaken for an
+    /// event. Comments are dropped, and the block is bounded at the next top-level key for the
+    /// reason <see cref="SwitchValue"/> is: unbounded, the scan walks out of <c>on:</c> and reports
+    /// whatever it meets next as something this workflow answers to.
+    /// </summary>
+    private static string[] Triggers(IEnumerable<string> lines)
+    {
+        List<string> events = [];
+        bool inside = false;
+
+        foreach (string line in lines)
+        {
+            if (line.StartsWith("on:", StringComparison.Ordinal))
+            {
+                inside = true;
+                continue;
+            }
+
+            if (!inside)
+            {
+                continue;
+            }
+
+            // The block ends at the next top-level key. Blank lines and comments sit inside it.
+            if (line.Length > 0 && !char.IsWhiteSpace(line[0]) && !line.StartsWith('#'))
+            {
+                inside = false;
+                continue;
+            }
+
+            string trimmed = line.Trim();
+            if (Indent(line) == 2
+                && !trimmed.StartsWith('#')
+                && trimmed.Contains(':', StringComparison.Ordinal))
+            {
+                events.Add(trimmed.Split(':', 2)[0]);
+            }
+        }
+
+        return [.. events];
+    }
+
+    private static int Indent(string line) => line.Length - line.TrimStart(' ').Length;
+
+    /// <summary>
+    /// Whether a workflow runs an explicit <c>dotnet restore</c> outside a comment. That is what
+    /// makes it a READER of the committed lock files on a pull request, and so something a
+    /// regenerated branch has to be measured by a second time. Explicit and not implied: a
+    /// workflow that builds without restoring first is one whose restore, if it has one at all,
+    /// belongs to a job this reader would have to model rather than read.
+    /// </summary>
+    private static bool RestoresPackages(IEnumerable<string> lines) =>
+        lines.Any(line =>
+        {
+            string trimmed = line.TrimStart();
+            return !trimmed.StartsWith('#')
+                && trimmed.Contains("dotnet restore ", StringComparison.Ordinal);
+        });
+
+    /// <summary>
+    /// Every workflow file in <see cref="Workflows"/>, both spellings. GitHub reads <c>.yaml</c> as
+    /// readily as <c>.yml</c>, so enumerating only the one every file in the directory happens to
+    /// use today would let the next arrive unlocked — or unrestarted — without anything here going
+    /// red, which is the shape of failure this whole class exists to close.
+    /// </summary>
+    private static string[] WorkflowFiles()
+    {
+        string directory = Path.Combine(RepoRoot(), Workflows.Replace('/', Path.DirectorySeparatorChar));
+
+        return
+        [
+            .. Directory.GetFiles(directory, "*.yml"),
+            .. Directory.GetFiles(directory, "*.yaml"),
+        ];
+    }
+
+    /// <summary>
+    /// The workflows whose own <c>dotnet restore</c> reads the committed lock files on a pull
+    /// request — the set a regenerated branch has to be measured by a second time, derived out of
+    /// the directory rather than named here so that the next one to arrive cannot be forgotten.
+    /// <para>
+    /// Two files are outside it and neither is an accident of the predicate.
+    /// <see cref="Regenerator"/> is excluded by name, and that is not an exception to the rule but
+    /// an instance of it: a workflow that dispatched itself would be the loop its actor gate exists
+    /// to prevent. <c>corpus-smoke.yml</c> is excluded by the predicate, and it is the one file
+    /// where the two could come apart — it is <c>on: pull_request</c> and declares the switch true,
+    /// so an implicit restore of its own would be locked. It has none: its only building job is
+    /// <c>[self-hosted, corpus]</c> behind a <c>SMOKE_ENABLED</c> nobody has set and a runner that
+    /// does not exist (FS-13 §4.1 rule 2), so nothing of it reads a lock file today. Dispatching it
+    /// anyway would cost something rather than nothing: its arming step reads
+    /// <c>github.event.pull_request.head.repo.full_name</c>, which a <c>workflow_dispatch</c>
+    /// payload does not carry, so once armed a dispatched run would declare itself a fork and report
+    /// the smoke set unmeasured. If it ever gains a restore this reader pulls it in, and that is the
+    /// point at which the rest of that decision has to be made rather than now.
+    /// </para>
+    /// </summary>
+    private static string[] ChecksThatRestoreOnAPullRequest() =>
+    [
+        .. WorkflowFiles()
+            .Select(Path.GetFileName)
+            .OfType<string>()
+            .Where(name => !string.Equals(name, Regenerator, StringComparison.Ordinal))
+            .Where(name => Triggers(WorkflowLines(name)).Contains("pull_request", StringComparer.Ordinal))
+            .Where(name => RestoresPackages(WorkflowLines(name)))
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// Whether one line pushes, outside a comment. The filter is not decoration: this workflow
+    /// documents its own recovery in prose, and the push step's failure message quotes a
+    /// <c>gh workflow run</c> for a human to copy, so a comment-blind probe over this file finds
+    /// pushing in several places that do not push.
+    /// </summary>
+    private static bool RunsGitPush(string line)
+    {
+        string trimmed = line.TrimStart();
+
+        return !trimmed.StartsWith('#')
+            && trimmed.Contains("git push", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether one line clears the <c>obj/</c> trees, outside a comment — the step that makes the
+    /// verifying restore a real one rather than a no-op on an unchanged dgspec hash. The comment
+    /// filter is what stops the paragraph explaining that from satisfying the probe instead.
+    /// </summary>
+    private static bool ClearsObjectDirectories(string line)
+    {
+        string trimmed = line.TrimStart();
+
+        return !trimmed.StartsWith('#')
+            && trimmed.Contains("rm -rf", StringComparison.Ordinal)
+            && trimmed.Contains("obj", StringComparison.Ordinal);
     }
 
     private static string WorkflowPath(string workflow) =>

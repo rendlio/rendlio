@@ -33,27 +33,54 @@
 # WHAT IT DOES. Checks the branch out, restores the same three solutions build.yml restores —
 # UNLOCKED, whole-solution and with RestoreForceEvaluate, which is what regenerates every target
 # framework of every project and not just the ones a bump names — proves the result passes the
-# locked restore, then commits the lock files back. build.yml's locked restore then verifies a pull
-# request that describes its own graph, which is what FS-12 §15.1's "locked mode belongs to the pull
-# request, not to the tool that writes one" was always meant to reach.
+# locked restore, commits the lock files back, and then starts the checks that read them. build.yml's
+# locked restore then verifies a pull request that describes its own graph, which is what FS-12
+# §15.1's "locked mode belongs to the pull request, not to the tool that writes one" was always
+# meant to reach.
+#
+# THE PUSH IS NOT THE END OF IT, and the rule that makes the loop-prevention argument below work is
+# the same rule that makes the push invisible: GitHub raises NO workflow run from an event generated
+# with the built-in GITHUB_TOKEN, `workflow_dispatch` and `repository_dispatch` excepted. So the
+# commit produces no `pull_request: synchronize`, and build.yml and apps-ci.yml — both
+# `on: pull_request`, both with a `push:` trigger restricted to main, and both long since finished
+# against the updater's broken lock files on the head this job replaced — are never asked again.
+# Nor is this a race a faster job could win: all three start on the same `opened` event at the same
+# SHA, build.yml reds at `Restore` about 50 s in, and this one runs six restores across three
+# solutions before it has anything to push. Left there, the pull request ends on a commit carrying
+# no check runs AT ALL, which to a branch-protection rule is not red-but-overridable but permanently
+# pending — and re-running the red runs does not reach it either, because a re-run replays its
+# original event payload, i.e. the merge commit of the pre-regeneration tree.
+#
+# So the last step raises the one event this token may: it dispatches build.yml and apps-ci.yml on
+# the branch. A dispatch runs at the branch tip, which IS the pull request's head commit, so the
+# check runs land on the SHA branch protection reads. That is the whole reason those two files carry
+# a `workflow_dispatch:` trigger, and it is why this workflow is not finished when the push succeeds.
 #
 # WHAT IT DOES NOT DO. It does not make a bump reviewable. The licence gate still reds a PR whose
 # package moves into an unrecorded or disallowed licence, and writing that record is still a human's
 # job (dependabot.yml carries that half). Regenerating a lock file is a mechanical step; deciding to
-# take the dependency is not, and nothing here decides it.
+# take the dependency is not, and nothing here decides it. Nor does it pretend the write scopes are
+# free: this job restores package versions nobody has reviewed yet while holding `contents: write`,
+# which is a scope build.yml deliberately declines by taking `contents: read`. What keeps it narrow
+# is the actor gate — the branches are the updater's own — together with the intruder check before
+# the push, which lets exactly one class of file be committed. FS-12 §15.1 records the trade.
 #
-# THE TOKEN. GitHub hands a workflow triggered by Dependabot a read-only GITHUB_TOKEN by default;
-# the `permissions:` block below asks for the write scope the push needs. If GitHub declines it the
-# push fails with a 403 and the step says so by name — it does not fail quietly, and it does not
-# leave a half-regenerated branch, because nothing is committed until the locked restore has passed.
-# The recovery needs no local checkout: `workflow_dispatch` runs the same job on any branch, and a
-# run started by a human is not a Dependabot-triggered run, so its token is the ordinary one.
+# THE TWO SCOPES. GitHub hands a workflow triggered by Dependabot a read-only GITHUB_TOKEN by
+# default; the `permissions:` block below asks for the two writes this job needs — `contents` for
+# the push, `actions` for the dispatch that follows it. If GitHub declines either, the step that
+# needs it fails and says which one by name. Neither failure is quiet and neither leaves a
+# half-regenerated branch: nothing is committed before the locked restore has passed, and a branch
+# whose lock files landed but whose checks did not start says exactly that. The recovery needs no
+# local checkout — `workflow_dispatch` runs any of the three on any branch, and a run started by a
+# human is not a Dependabot-triggered run, so its token is the ordinary one:
 #
 #     gh workflow run dependabot-lockfiles.yml --ref dependabot/nuget/<the-branch>
+#     gh workflow run build.yml               --ref dependabot/nuget/<the-branch>
+#     gh workflow run apps-ci.yml             --ref dependabot/nuget/<the-branch>
 #
-# This workflow needs NO secrets and NO cloud access, exactly like build.yml. The one privilege it
-# holds is `contents: write`, and it is spent on one thing: pushing regenerated lock files to the
-# branch it was started for. It refuses to run against the default branch.
+# This workflow needs NO secrets and NO cloud access, exactly like build.yml. The privileges it
+# holds are spent on two things: pushing regenerated lock files to the branch it was started for,
+# and starting the checks that read them. It refuses to run against the default branch.
 
 name: dependabot-lockfiles
 
@@ -63,9 +90,14 @@ on:
   # cancelled. Takes no inputs: the branch it is dispatched on IS the input.
   workflow_dispatch: {}
 
-# The one write scope, and the reason for it. Everything else stays at the default read.
+# The two write scopes, and the reason for each. Everything else stays at the default read.
 permissions:
+  # The push: regenerated lock files onto the branch this run was started for, and nothing else.
   contents: write
+  # The dispatch after it. A push made with this token raises no workflow run, so the checks that
+  # read those lock files have to be started from here, and `workflow_dispatch` is the one event
+  # this token may raise. Without this scope the branch comes out correct and the pull request blank.
+  actions: write
 
 # One regeneration per branch. A superseded run would push lock files computed against a manifest
 # the branch has since moved past, so cancelling the in-flight one is the correct behaviour rather
@@ -91,7 +123,9 @@ jobs:
     # there is no `paths:` filter to keep in step with what a bump touches. Three separate things
     # stop this workflow from feeding itself: GitHub starts no workflow run from a push made with
     # the built-in token, this gate names an actor that push is not, and the regeneration is
-    # idempotent, so a second run over the same branch finds nothing to commit and exits.
+    # idempotent, so a second run over the same branch finds nothing to commit and exits. The
+    # dispatch in the last step is the one event this job DOES raise, and it names the two workflows
+    # that read the lock files — never this file, which is what would turn the exception into a loop.
     if: github.event_name == 'workflow_dispatch' || github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -165,10 +199,15 @@ jobs:
           dotnet restore rendlio.sln
           dotnet restore apps/apps.sln
 
+      # `pushed` is what the next step keys on, and the false case is not a failure: if the
+      # updater's own lock files already described the graph, this branch's head has not moved and
+      # the runs raised by the `opened` event are the live ones for it.
       - name: Commit and push the regenerated lock files
+        id: push
         run: |
           if git diff --quiet -- '*packages.lock.json'; then
             echo "the lock files already describe this branch's graph; nothing to commit."
+            echo 'pushed=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name  'github-actions[bot]'
@@ -176,6 +215,39 @@ jobs:
           git add -- '*packages.lock.json'
           git commit -m 'regenerate packages.lock.json for this dependency update (FS-12 §15.1)'
           if ! git push origin "HEAD:$TARGET_BRANCH"; then
-            echo "::error::could not push the regenerated lock files to '$TARGET_BRANCH'. A 403 here means GitHub handed this Dependabot-triggered run a read-only token despite the contents: write block. The lock files are correct and verified — re-run the same job with a human's token: gh workflow run dependabot-lockfiles.yml --ref $TARGET_BRANCH"
+            echo "::error::could not push the regenerated lock files to '$TARGET_BRANCH'. Two causes reach here and the recovery is the same for both: GitHub handed this Dependabot-triggered run a read-only token despite the contents: write block, which is a 403; or the branch moved under this job, because the updater force-pushes its own branches on @dependabot rebase and on its next scheduled run and nothing here holds a lock against that. The lock files are correct and verified — start this job again on the branch as it now stands: gh workflow run dependabot-lockfiles.yml --ref $TARGET_BRANCH"
+            exit 1
+          fi
+          echo 'pushed=true' >> "$GITHUB_OUTPUT"
+
+      # THE PUSH ABOVE RAISED NO EVENT — see the header. GitHub starts no workflow run from one
+      # generated with the built-in token, so nothing has asked the checks that read these lock
+      # files to look at the corrected head, and they finished against the replaced one long before
+      # this job had anything to push. The pull request sits on a commit with no check runs at all
+      # until this step runs. `workflow_dispatch` is the exception that rule names, and a dispatch
+      # on the branch runs at its tip — the pull request's head commit — so the check runs land on
+      # the SHA branch protection reads.
+      #
+      # The names below are the contract: LockedRestoreSwitchTests derives the set of workflows that
+      # restore on a pull request out of this directory and holds this step to naming exactly them.
+      # corpus-smoke.yml is the third `on: pull_request` file here and is deliberately not among
+      # them: it runs no restore of its own, its one building job is [self-hosted, corpus] behind a
+      # SMOKE_ENABLED nobody has set, and its arming step reads a pull_request payload a dispatch
+      # does not carry — so starting it would buy nothing today and misreport once armed.
+      - name: Restart the checks
+        if: steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          failed=''
+          for workflow in build.yml apps-ci.yml; do
+            if gh workflow run "$workflow" --ref "$TARGET_BRANCH"; then
+              echo "started $workflow on '$TARGET_BRANCH'."
+            else
+              failed="$failed $workflow"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::the regenerated lock files are on '$TARGET_BRANCH' and the locked restore passed against them, but these checks could not be started:$failed. A 403 here means GitHub declined the actions: write scope to a Dependabot-triggered run. Nothing starts them on its own — a push made with the built-in token raises no workflow run — so this pull request stays on a head with no check runs until someone runs, for each one named above: gh workflow run <that file> --ref $TARGET_BRANCH"
             exit 1
           fi
