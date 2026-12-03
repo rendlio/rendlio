@@ -128,6 +128,22 @@ public sealed class EngineValueTests
             + "ToCellValue reads it.");
 
     /// <summary>
+    /// The tag is read-only but it is not range-checked, so a shim decoding FS-11 §5.2's kind byte
+    /// can still build a value outside the five — a wire byte the managed half has never heard of
+    /// is exactly the decode fault an ABI version skew produces. <c>ToCellValue</c> refuses it by
+    /// name rather than falling through to a default rendering, because FS-01 §4.3 has five value
+    /// kinds and a sixth has nothing to draw.
+    /// </summary>
+    [Fact]
+    public void A_value_kind_outside_the_five_has_nothing_to_render()
+    {
+        var beyond = new EngineValue((EngineValueKind)99, 0, null, false, CellError.Null);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => beyond.ToCellValue())
+            .ParamName.ShouldBe(nameof(EngineValue.Kind));
+    }
+
+    /// <summary>
     /// FS-11 §4 rule 3: <c>FrozenNow</c> is derived from <c>ReferenceDate</c> — that date at
     /// <c>00:00:00Z</c> — "and the adapter constructs the record so the two can never disagree".
     /// Two members standing for one date is how a third date reaches the page (§3.5).

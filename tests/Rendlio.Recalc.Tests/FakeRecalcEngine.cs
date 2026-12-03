@@ -30,7 +30,16 @@ internal sealed class FakeRecalcEngine : IRecalcEngine
     }
 
     /// <summary>The identity FS-11 §2.7 (h) rule 2 reports when a handle exists.</summary>
-    public EngineInfo Info { get; init; } = new("fakecalc", "1.2.3", 1);
+    public EngineInfo Info => InfoFailure is null ? Identity : throw InfoFailure();
+
+    /// <summary>What <see cref="Info"/> answers on the runs where it answers at all.</summary>
+    internal EngineInfo Identity { get; init; } = new("fakecalc", "1.2.3", 1);
+
+    /// <summary>
+    /// Thrown from <see cref="Info"/> when set — an engine holding a handle that cannot name
+    /// itself, which FS-11 §2.7 (h) rule 2 has an answer for.
+    /// </summary>
+    internal Func<Exception>? InfoFailure { get; init; }
 
     /// <summary>What <see cref="SupportedFunctions"/> answers.</summary>
     internal RecalcProfile Capabilities { get; init; } = RecalcProfile.Published;
