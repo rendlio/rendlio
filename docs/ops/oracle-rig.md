@@ -756,3 +756,43 @@ git-ignored directory should never have on a suite, and did have before they wer
 that writes a corpus entry `PUB-0001` and asks whether it needs an oracle got "no", because one was
 lying there. Nothing was lost — the retired pair is the evidence behind every reading in this
 section, and the rows above are the record of it.
+
+## 8. Reserving the rig for a hand session
+
+§2's rules are about a **run** — the desktop session it needs, the lock and sleep timers, the focus
+it must not lose, the profile it owns. This section is about the other case: a session in which the
+**operator** is at the keyboard and the rig is occupied for hours with no run to see it. The gallery
+acquisition of `docs/CORPUS-INTAKE.md` §8 is the one that exists today — a hundred-odd templates
+saved out of Excel's New pane, two or three hours, hands on the machine throughout.
+
+Nothing about a run can protect that window, because during it nothing is running. What protects it
+is a **reservation** over the shared resource `excel-oracle-rig`: while it is held, no rig run can
+be started. The reservation for the gallery session is tracker key **RE-1287**, and the whole of it
+is two moves and one check — reserve before Excel opens, release the moment it closes, then confirm
+that the release actually happened.
+
+- **Reserve, before Excel opens.** Take the reservation item out of its waiting state with a note
+  naming the session and its date. The note is load-bearing rather than decoration: it is the only
+  evidence that the reservation was deliberate and not an automatic reset. The reservation is taken
+  before anything runs against it, so a progress event on RE-1287 is proof the rig is yours. Wait
+  for it, then open Excel.
+- **Release, the moment Excel closes.** Close the reservation item — cancelled, with the reason when
+  it is worth keeping. Cancelling is the ordinary end of a hand session rather than an abandonment:
+  it is the step that runs the release. Do it before the notes and the sweep rather than after,
+  because neither of those needs the rig, and an unreleased reservation blocks every later run with
+  nothing alive to say why.
+- **Check that the release actually happened.** The reservation's hold on `excel-oracle-rig` is what
+  gates rig dispatch, not the item's state, and the two can disagree: a state written by hand
+  without the closing step leaves the hold in place while every indicator says the rig is free.
+  After releasing, confirm that nothing holds `excel-oracle-rig` any more; a hold that survives the
+  release is cleared by hand, exactly as the release itself would have done, because nothing sweeps
+  a stale hold on its own.
+
+The exact operating steps — the commands, the states they pass through, the moves that look like a
+release and are not — are recorded on the reservation item itself and in the operator's runbook,
+which is where they belong: they describe the tracker rather than the rig, and one session takes
+one reservation, so a command quoted here would be spent by the next session.
+
+**One session, one reservation.** RE-1287 is spent once this session ends. A later acquisition
+session files a fresh reservation rather than re-opening a closed key, so neither this section nor
+`docs/CORPUS-INTAKE.md` §8 rots onto a key that has stopped meaning anything.
