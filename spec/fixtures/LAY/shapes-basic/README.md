@@ -1,0 +1,190 @@
+# LAY/shapes-basic
+
+**Exercises:** FS-19 §2 (the tier-1 preset table and the one preset outside it), §4 (all five fill
+elements and the style-matrix ladder) and §10.2 (the two frame-level flags that keep a frame off the
+page) — over FS-03 §14, the anchor → rectangle maths every frame here is placed by.
+
+**Registered under:** `F-LAY-shape` and `F-LAY-shape-geometry-other` (FS-19). The second row is
+**minted by RE-1228** and this directory is the only one in the tree that carries the construct it
+names: `Cube Tier Two` states a preset outside FS-19 §2.2's tier-1 table, which is exactly what that
+row is for. **It earns no `F-LAY-shape-geometry-other` occurrence yet** — nothing in the tree reads a
+`a:prstGeom/@prst`, so FS-03 §14's frame pass counts that frame as an ordinary `F-LAY-shape`, and
+the occurrence arrives with RE-1162 phase 4a. The row's fixture list names this directory now because
+these are the bytes the occurrence will come out of, which is what `gen-features` REG002 asks for and
+what CONTRIBUTING.md's "fixtures before implementation" means.
+
+## Intent
+
+One sheet, `Shapes`, holding fifteen frames and four stated cells. It is the fixture FS-19's §2 and
+§4 are asserted against, so it carries **one frame per construct** rather than a realistic drawing:
+every fill element the schema admits, the style-matrix route that most real shapes take instead, an
+adjust list, a dashed outline, the tier-2 preset, and the two flags.
+
+**Nothing in it is drawn at this milestone.** FS-03 §12's layer 7 is empty — FS-19 is the module that
+fills it and RE-1162's phases 4a/4b/5 are the children that do — so this directory's
+`expected.ir.json` shows the fifteen frames only as the printed *extent* they earn through FS-03
+§4.2(e). Layers 4 and 7 are the two the engine emits nothing into; layers 1, 2, 3, 5, 6 and 8 are
+this workbook's own business, and this sheet states no gridline option, no cell style and no border,
+so what the golden holds is the page fill, the body clip and four cells of text.
+
+## The sheet
+
+| ref | what the cell is | why it is there |
+|---|---|---|
+| `A1` | inline string `Shapes` | the sheet's only content outside the drawing part, so the printed rectangle's row 1 is a cell's and every other edge is a frame's |
+| `J8` `K8` `L8` | `Alpha`, `over`, `text` | the cells `Alpha Rect` is anchored over. FS-19 §4's `a:alpha` row is about a fill a reader can see *through*, and a fill over an empty cell could not tell a reader that honoured the alpha from one that dropped it |
+
+## The grid is stated, not measured
+
+`cols` covers columns 1–40 at `width="10.7109375"`, the number
+[`LAY/col-width-mdw`](../col-width-mdw/README.md) pins: with the Normal face's MDW at 7 px, FS-03 §2.2
+takes it to 75 px and then to **56.25 pt exactly**. `sheetFormatPr/@defaultRowHeight="20"` makes every
+row 20 pt (FS-03 §3.1). So `colX(n) = (n − 1) × 56.25` and `rowY(n) = (n − 1) × 20`, and every
+rectangle below is arithmetic — the same reason
+[`LAY/drawing-extent`](../drawing-extent/README.md) states its grid.
+
+## The frames
+
+Fifteen, in document order — which is the order FS-19 §9.2 paints them in. Three bands of five, each
+frame three columns wide and four rows tall, except the two that state their anchor another way.
+
+| # | name | anchor | preset | fill | line | text | FS-19 | status today |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `Rect Solid` | two-cell `A2:C5` | `rect` | `a:solidFill` 4472C4 | 12700 EMU, 1F3864 | `Rect` | §2, §4 | `F-LAY-shape` `unsupported` |
+| 2 | `RoundRect Adjusted` | two-cell `D2:F5` | `roundRect`, `adj` 30000 | solid ED7D31 | 9525 EMU | — | §2.3 rule 2 | `F-LAY-shape` `unsupported` |
+| 3 | `Ellipse Dashed` | two-cell `G2:I5` | `ellipse` | `a:noFill` | 19050 EMU, `prstDash="dash"` | — | §4, §5 | `F-LAY-shape` `unsupported` |
+| 4 | `Triangle` | two-cell `J2:L5` | `triangle` | solid 70AD47 | `a:noFill` inside `a:ln` | — | §5 | `F-LAY-shape` `unsupported` |
+| 5 | `RightArrow Adjusted` | two-cell `M2:O5` | `rightArrow`, `adj1` 40000 + `adj2` 60000 | solid FFC000 | — | — | §2.3 rule 2 | `F-LAY-shape` `unsupported` |
+| 6 | `Star5` | **one-cell** at `A7`, `ext` 2143125 × 1016000 — `A7:C10` | `star5` | solid FF0000 | — | — | FS-03 §14 bullet 1 | `F-LAY-shape` `unsupported` |
+| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops, `a:lin/@ang="5400000"` | — | — | §4's banding | `F-LAY-shape` `unsupported` |
+| 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | `F-LAY-shape` `unsupported` |
+| 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | `F-LAY-shape` `unsupported` |
+| 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix | `F-LAY-shape` `unsupported` |
+| 11 | `Cube Tier Two` | two-cell `A12:C15` | **`cube`** — outside §2.2's table | solid A5A5A5 | — | `Tier 2` | §2.1 | `F-LAY-shape` `unsupported` |
+| 12 | `Hidden Rect` | two-cell `D12:F15`, `cNvPr/@hidden="1"` | `rect` | solid 000000 | — | — | §10.2 | `F-LAY-shape` **`skipped`** |
+| 13 | `Unprinted Rect` | two-cell `G12:I15`, `clientData/@fPrintsWithSheet="0"` | `rect` | solid 7030A0 | — | — | §10.2 | `F-LAY-shape` `unsupported` |
+| 14 | `Alternate Rect` | two-cell `J12:L15`, inside an `mc:AlternateContent` | `rect` | solid 00B0F0 | — | — | §1 | `F-LAY-shape` `unsupported` |
+| 15 | `Shadowed Rect` | two-cell `M12:O15`, `a:effectLst/a:outerShdw` | `rect` | solid FFFFFF | 9525 EMU, 808080 | — | §6 | `F-LAY-shape` `unsupported` |
+
+`xdr:col` and `xdr:row` are 0-based in the markup and 1-based above, which is the `+ 1` the reader
+undoes. The two-cell rectangles are named by the cells they **cover**, not by the `xdr:to` the file
+states: FS-03 OPEN-49's half-open reading means an `xdr:to` of `col=3 colOff=0` (column D, 1-based 4) stops at column C.
+
+## Three constructs worth reading in the bytes
+
+### `Styled Only` — the route most real shapes take
+
+It states no fill element and no `a:ln`, and every visual property it has comes from
+`xdr:style`: `a:lnRef idx="2"`, `a:fillRef idx="3"`, `a:effectRef idx="0"`, `a:fontRef idx="minor"`,
+each carrying an `a:schemeClr`. FS-19 §4's table resolves `fillRef` 3 to
+`a:fmtScheme/a:fillStyleLst[2]` with `phClr` substituted by that colour. The census behind FS-19 §2.2
+counts 685 `xdr:style` blocks against 983 shapes and connectors, so this is the *main* path and not a
+fallback — which is why the fixture carries a frame that has nothing else.
+
+### `Alternate Rect` — the wrapper FS-01 §2.3 resolves
+
+Written twice, in an `mc:Choice Requires="a14"` and an `mc:Fallback`. `a14` — Office 2010 DrawingML
+— is outside `OoxmlNamespaces.Understood`, so the Choice is unsatisfiable and the engine reads the
+Fallback. **The two branches carry different `cNvPr/@name` values** (`Alternate Rect (a14)` and
+`Alternate Rect`) and the Choice branch carries an `a14:compatExt`, so which branch was taken is
+visible in the answer rather than only in the frame count: a reader that took the Choice gives the
+first name, and one that read past the wrapper gives both frames. This is the shape FS-03 **OPEN-53**
+records Excel writing a form control in, met here in a fixture that is not a form control.
+
+### `Cube Tier Two` — the tier-2 occurrence
+
+`cube` is a `ST_ShapeType` value and is deliberately **not** in FS-19 §2.2's tier-1 table. Its row,
+`F-LAY-shape-geometry-other`, is the only registry row in this programme whose *specified behaviour*
+is the honest flag, and this frame is the only occurrence of it anywhere in the tree. It carries a
+text body on purpose: FS-19 §2.1 says the outline is not drawn and the body still is, and a tier-2
+frame with no text could not make that claim.
+
+## Provenance
+
+Hand-authored OPC package, **not produced by Excel**. Generated by `ShapeFixtures.Workbook` in
+`tests/Rendlio.Layout.Tests/ShapeFixtures.cs` from the declaration in
+`tests/Rendlio.Layout.Tests/ShapeCatalogue.cs`, nine parts: `[Content_Types].xml`, `_rels/.rels`,
+`xl/workbook.xml`, `xl/_rels/workbook.xml.rels`, `xl/worksheets/sheet1.xml`,
+`xl/worksheets/_rels/sheet1.xml.rels`, `xl/drawings/drawing1.xml`, `xl/theme/theme1.xml` and
+`xl/styles.xml`.
+
+**The theme is `STY/theme-sysclr-no-lastclr`'s, byte for byte**, and it is here because FS-19 §4's
+style-matrix references read it — `a:fillStyleLst` is what `Styled Only`'s `fillRef idx="3"` resolves
+into. It is the one hand-written theme in this tree desktop Excel opens; `spec/fixtures/README.md` §3
+records that the other four were schema-incomplete and that Excel refused every package carrying one.
+
+Zip entries are written stored (`ZipBuilder.BuildStored`, `spec/fixtures/README.md` §4) in a fixed
+order with every entry timestamped 1980-01-01, so repacking twice yields identical bytes;
+`ShapeFixtureRegeneration.The_committed_bytes_are_what_the_generator_produces` compares the committed
+bytes against the generator on every run.
+
+**The sheet is declared as a model and the workbook is written from it** — the frames, their anchors,
+their geometry, fill, line, style block and text body included. Nothing is transcribed twice, so the
+package a reader opens and the declaration cannot come apart. The assertions then run over a
+**parsed** model (`LayoutFixtureRun.Read`), not over the declaration, so the reader, the relationship
+resolution and FS-03 §14's arithmetic are one claim rather than three.
+
+## Open decisions this fixture turns on
+
+| row | what it is the probe for |
+|---|---|
+| FS-19 **OPEN-9** | `Styled Only` states `lnRef idx="2"`, so the `idx="0"` arm — "no `a:ln` and no line style" — is stated by FS-19 and pinned by nothing here. The row says so. |
+| FS-19 **OPEN-7** | `Gradient Rect` is the frame §4's ≤ 32-strip banding is asserted over once anything bands. |
+| FS-19 **OPEN-8** | `Pattern Rect` states `pct50`, which §4 treats as **exact** (`N/100`). It pins the exact arm; the provisional-0.5 arm has no occurrence here. |
+| FS-03 **OPEN-49** | every two-cell rectangle above is named half-open, the same reading `LAY/drawing-extent` pins. |
+| FS-03 **OPEN-50** | `Hidden Rect` is read, is the twelfth of fifteen, and extends nothing. |
+| FS-03 **OPEN-52** | not reachable: every column of this sheet has width and every row has height. |
+
+## Excel verdict
+
+**`opens`** — observed 2026-11-29 by a `tools/fixture-verdicts -- probe` run against desktop Excel
+**16.0.20326**, and recorded as this fixture's row in
+[`spec/excel-verdicts.json`](../../../excel-verdicts.json) at
+`223114878ba5c9b70db235c0473dd9342eeee90815690e2cec0dd0e2ff8657e4`. The package loaded with no repair
+prompt.
+
+That is the observation worth having for this package in particular. Desktop Excel checks
+`CT_Shape`'s, `CT_ShapeProperties`' and `CT_TextBody`'s element sequences and repairs a package that
+breaks them (RE-717), and a repaired package would take the fixture's whole subject with it — fifteen
+hand-written `xdr:sp` elements, five fill elements, a style block, an `mc:AlternateContent` and an
+`a:effectLst` are exactly the markup a repair rewrites. It also carries a hand-written theme, which
+`spec/fixtures/README.md` §3 records as the commonest single cause of a refused fixture in this tree.
+
+**That verdict is a load observation and nothing more — no Excel page count or rendering is stated
+anywhere in this directory.** What Excel *draws* for these fifteen frames is the FS-13 §2.2 rig's to
+say, and FS-19's Open-decisions table names the probe for each rule that turns on it.
+
+## Assertions
+
+`tests/Rendlio.Layout.Tests/ShapeFixtureTests.cs`:
+
+1. Fifteen frames out of one part, one per declared frame — so the `mc:AlternateContent`'s two
+   branches are one frame and not two.
+2. Each frame's kind, `cNvPr/@name` and `@hidden` flag, in document order.
+3. Each frame's anchor kind and corners, including the one-cell `ext` and the absolute `pos`.
+4. **One frame of each anchor kind**, so FS-03 §14's three bullets are each reached by a real frame.
+5. The `mc:AlternateContent` frame is the **Fallback**, by name.
+6. `Hidden Rect` is the only frame of this part whose `@hidden` is set.
+7. Fourteen `F-LAY-shape` `unsupported` occurrences and one `skipped`, and no other feature id — the
+   report-side baseline FS-19 §11 replaces when layer 7 paints.
+8. Two independent parses produce the same frames (FS-00 §3 R4).
+
+`tests/Rendlio.Layout.Tests/LayGoldenTests.cs` carries the golden: that it is the canonical IR
+(FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
+and that two runs serialize alike.
+
+## Expectation at this milestone
+
+**`expected.ir.json` is here**, and it is the current engine's output: two pages, US Letter portrait,
+holding FS-03 §12's layer 1 (the page fill), the body clip frame and layer 6's four stated cells.
+
+**Nothing in it is a drawing.** The printed rectangle is **`A1:O15`** — fifteen columns of 56.25 pt
+is 843.75 pt, wider than a US Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and
+every edge of it bar row 1 belongs to a frame. That is the whole of what this fixture's golden claims
+today: the second page exists because of an anchor.
+
+**RE-1162 phase 6 (RE-1251) regenerates it** when the last rendering phase lands, and every op it then
+gains is that programme's.
+
+No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
+re-baseline it.

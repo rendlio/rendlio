@@ -51,6 +51,7 @@ internal static class LayoutStageMessages
 {
     /// <summary>The composed code → template table for one layout stage.</summary>
     internal static WarningMessageTable Messages { get; } = LayoutWarnings.Messages
+        .Combine(ShapeWarnings.Messages)
         .Combine(CfWarnings.Messages)
         .Combine(TextWarnings.Messages)
         .Combine(NumberFormatMessages.Messages)

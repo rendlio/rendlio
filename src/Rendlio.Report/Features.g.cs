@@ -188,7 +188,7 @@ public static class Features
     /// <summary>printed cell comments (cellComments ≠ none) (FS-03, milestone M6).</summary>
     public const string F_LAY_CommentsPrint = "F-LAY-comments-print";
 
-    /// <summary>DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle (FS-03, milestone M1S).</summary>
+    /// <summary>DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle (FS-19, milestone M1S).</summary>
     public const string F_LAY_Connector = "F-LAY-connector";
 
     /// <summary>fit-to-width/height (FS-03, milestone M1).</summary>
@@ -200,7 +200,7 @@ public static class Features
     /// <summary>printed gridlines (FS-03, milestone M1).</summary>
     public const string F_LAY_Gridlines = "F-LAY-gridlines";
 
-    /// <summary>DrawingML group shape (xdr:grpSp) and its child transform (FS-03, milestone M1S).</summary>
+    /// <summary>DrawingML group shape (xdr:grpSp) and its child transform (FS-19, milestone M1S).</summary>
     public const string F_LAY_GroupShape = "F-LAY-group-shape";
 
     /// <summary>general/left/center/right alignment (FS-03, milestone M1).</summary>
@@ -272,8 +272,11 @@ public static class Features
     /// <summary>fixed scale 10–400 (FS-03, milestone M1).</summary>
     public const string F_LAY_Scale = "F-LAY-scale";
 
-    /// <summary>DrawingML autoshape (xdr:sp) drawn in its anchor rectangle (FS-03, milestone M1S).</summary>
+    /// <summary>DrawingML autoshape (xdr:sp) drawn in its anchor rectangle (FS-19, milestone M1S).</summary>
     public const string F_LAY_Shape = "F-LAY-shape";
+
+    /// <summary>DrawingML preset geometry outside the tier-1 table, reported and not drawn (FS-19, milestone M1S).</summary>
+    public const string F_LAY_ShapeGeometryOther = "F-LAY-shape-geometry-other";
 
     /// <summary>shrink-to-fit (FS-03, milestone M1).</summary>
     public const string F_LAY_Shrink = "F-LAY-shrink";
@@ -287,7 +290,7 @@ public static class Features
     /// <summary>vertical stacked text (255) (FS-03, milestone M1).</summary>
     public const string F_LAY_Stacked = "F-LAY-stacked";
 
-    /// <summary>DrawingML text box (xdr:sp with txBox) and its text body (FS-03, milestone M1S).</summary>
+    /// <summary>DrawingML text box (xdr:sp with txBox) and its text body (FS-19, milestone M1S).</summary>
     public const string F_LAY_Textbox = "F-LAY-textbox";
 
     /// <summary>print titles (repeat rows/cols) (FS-03, milestone M1).</summary>
@@ -805,6 +808,7 @@ public static class Features
         F_LAY_RowHidden,
         F_LAY_Scale,
         F_LAY_Shape,
+        F_LAY_ShapeGeometryOther,
         F_LAY_Shrink,
         F_LAY_Smartart,
         F_LAY_Spill,
@@ -1042,6 +1046,7 @@ public static class Features
         new(F_LAY_RowHidden, "M1"),
         new(F_LAY_Scale, "M1"),
         new(F_LAY_Shape, "M1S"),
+        new(F_LAY_ShapeGeometryOther, "M1S"),
         new(F_LAY_Shrink, "M1"),
         new(F_LAY_Smartart, "M1S"),
         new(F_LAY_Spill, "M1"),

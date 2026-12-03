@@ -107,7 +107,8 @@ public sealed partial class LayGoldenTests
             string name = fixture["LAY/".Length..];
             if (!table.TryGetValue(name, out bool assertions))
             {
-                findings.Add($"{fixture}: no row in FS-03's Fixtures table");
+                findings.Add(
+                    $"{fixture}: no row in the Fixtures table of any FS module that owns LAY fixtures");
                 continue;
             }
 
@@ -115,22 +116,22 @@ public sealed partial class LayGoldenTests
             if (!golden && !assertions)
             {
                 findings.Add(
-                    $"{fixture}: no expected.ir.json, and FS-03's Fixtures table does not mark the row *(assertions)*");
+                    $"{fixture}: no expected.ir.json, and its owning FS module's Fixtures table does not mark the row *(assertions)*");
             }
 
             if (golden && assertions)
             {
                 findings.Add(
-                    $"{fixture}: FS-03's Fixtures table marks the row *(assertions)* and the directory has a golden");
+                    $"{fixture}: its owning FS module's Fixtures table marks the row *(assertions)* and the directory has a golden");
             }
         }
 
         findings.ShouldBeEmpty(
-            "FS-03's Fixtures table says every LAY fixture has a golden `expected.ir.json` \"unless "
+            "FS-03 and FS-19 both say every LAY fixture they list has a golden `expected.ir.json` \"unless "
             + "marked *assertions* (targeted asserts instead of full golden)\". Either write the "
             + "golden — RENDLIO_WRITE_FIXTURES=1 against the fixture's regeneration class, or "
-            + "LayGoldenRegeneration for one with no generator — or mark the row in FS-03 and say "
-            + "in the fixture's README why a byte comparison cannot carry its expectation.");
+            + "LayGoldenRegeneration for one with no generator — or mark the row in the owning module "
+            + "and say in the fixture's README why a byte comparison cannot carry its expectation.");
     }
 
     [Theory]
@@ -222,7 +223,7 @@ public sealed partial class LayGoldenTests
     }
 
     /// <summary>
-    /// Whether FS-03's Fixtures table requires this fixture to carry an <c>expected.ir.json</c> —
+    /// Whether the owning module's Fixtures table requires this fixture to carry an <c>expected.ir.json</c> —
     /// the same reading <see cref="Every_LAY_fixture_without_a_golden_is_one_FS_03s_table_marks_assertions"/>
     /// enforces, exposed so that <see cref="LayGoldenRegeneration"/> writes exactly the set that
     /// census asks for and not one file more.
@@ -237,16 +238,55 @@ public sealed partial class LayGoldenTests
     }
 
     /// <summary>
-    /// FS-03's Fixtures table, by fixture id, with whether the row carries the <c>*(assertions)*</c>
-    /// marker.
+    /// The FS modules whose Fixtures tables list a <c>spec/fixtures/LAY/</c> directory.
     /// </summary>
+    /// <remarks>
+    /// A stated list rather than a scan of <c>docs/FS/</c>: a module that mentions a LAY fixture in
+    /// prose does not own one, and a scan would read the mention as a row. When a third module takes
+    /// a LAY directory, it is added here in the same change that moves the directory.
+    /// </remarks>
+    private static readonly string[] ModulesOwningLayFixtures =
+    [
+        "docs/FS/FS-03-layout-print.md",
+        "docs/FS/FS-19-drawing-shapes.md",
+    ];
+
+    /// <summary>
+    /// The Fixtures tables of every FS module that owns a <c>spec/fixtures/LAY/</c> directory, by
+    /// fixture id, with whether the row carries the <c>*(assertions)*</c> marker.
+    /// </summary>
+    /// <remarks>
+    /// <b>Two documents, because two modules own LAY fixtures.</b> FS-03 owned all of them until
+    /// RE-1228 wrote FS-19, which took the five drawing-shape fixtures with it — so a census whose
+    /// scope is the <em>directory listing</em> has to read whichever module's table owns each
+    /// directory, and FS-03's alone would report five findings for five fixtures that are correctly
+    /// listed somewhere else. The union is asserted disjoint: a fixture listed by both modules is an
+    /// ownership question, and a silent last-one-wins would hide it.
+    /// </remarks>
     private static Dictionary<string, bool> FixtureTable()
     {
-        string document = RepoPaths.Text("docs/FS/FS-03-layout-print.md");
+        Dictionary<string, bool> rows = [];
+        foreach (string module in ModulesOwningLayFixtures)
+        {
+            foreach ((string id, bool assertions) in FixtureTableOf(module))
+            {
+                rows.ContainsKey(id).ShouldBeFalse(
+                    $"'{id}' is listed by more than one FS module's Fixtures table; exactly one owns it");
+                rows[id] = assertions;
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>One module's Fixtures table, by fixture id, with its <c>*(assertions)*</c> marker.</summary>
+    private static Dictionary<string, bool> FixtureTableOf(string module)
+    {
+        string document = RepoPaths.Text(module);
         int start = document.IndexOf("\n## Fixtures", StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, "FS-03 no longer has a Fixtures section");
+        start.ShouldBeGreaterThanOrEqualTo(0, $"{module} no longer has a Fixtures section");
         int end = document.IndexOf("\n## Traceability", start, StringComparison.Ordinal);
-        end.ShouldBeGreaterThan(start, "FS-03's Fixtures section no longer ends at Traceability");
+        end.ShouldBeGreaterThan(start, $"{module}'s Fixtures section no longer ends at Traceability");
 
         Dictionary<string, bool> rows = [];
         foreach (string line in document[start..end].Split('\n'))
@@ -260,7 +300,7 @@ public sealed partial class LayGoldenTests
             rows[row.Groups["id"].Value] = row.Groups["marker"].Success;
         }
 
-        rows.ShouldNotBeEmpty("FS-03's Fixtures table parsed to no rows");
+        rows.ShouldNotBeEmpty($"{module}'s Fixtures table parsed to no rows");
         return rows;
     }
 

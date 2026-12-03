@@ -98,7 +98,7 @@ Parsing starts at `[Content_Types].xml` and `_rels/.rels`, follows the `officeDo
 | `xl/styles.xml` | `styles` | fully parsed |
 | `xl/theme/theme1.xml` | `theme` | fully parsed |
 | `xl/worksheets/_rels/…` hyperlink targets | `hyperlink` (TargetMode External) | metadata only |
-| `xl/drawings/drawingN.xml` | `drawing` | parsed, handed to charts/images module (M1S) |
+| `xl/drawings/drawingN.xml` | `drawing` | parsed, handed to the charts, images and **drawing-shapes** modules (M1S) — FS-05 owns a chart frame, RE-1161's picture pipeline an `xdr:pic`, and **FS-19** an `xdr:sp`, an `xdr:cxnSp` and an `xdr:grpSp`; the anchor → rectangle maths all three are stated on top of is FS-03 §14's |
 | `xl/charts/chartN.xml` | `chart` | streamed for detection (element names only, FS-05 §12); fully parsed and handed to the charts module at M1S |
 | `xl/media/*` | `image` | bytes exposed by id, decoded by images module (M1S) |
 | `docProps/core.xml` | package `metadata/core-properties` | `dc:title`, `dc:creator` only, offered to the PDF emitter |

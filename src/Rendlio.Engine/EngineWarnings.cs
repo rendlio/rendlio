@@ -50,6 +50,7 @@ public static class EngineWarnings
         .Combine(TextWarnings.Messages)
         .Combine(RecalcWarnings.Messages)
         .Combine(LayoutWarnings.Messages)
+        .Combine(ShapeWarnings.Messages)
         .Combine(ChartWarnings.Messages)
         .Combine(CfWarnings.Messages)
         .Combine(LicenseWarnings.Messages)

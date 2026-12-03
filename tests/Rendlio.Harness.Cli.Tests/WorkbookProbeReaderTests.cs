@@ -960,7 +960,7 @@ public sealed class WorkbookProbeReaderTests
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-11-29, and the enumeration is now twelve landings deep. Six of them moved
+        // Re-counted 2026-11-29, and the enumeration is now thirteen landings deep. Six of them moved
         // the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
@@ -997,7 +997,12 @@ public sealed class WorkbookProbeReaderTests
         // the first landing to hold TWO drawing parts in a single package, which moves the fourth
         // cardinal by one rather than two: that one counts packages holding a drawing, not drawings.
         //
-        // So the first two totals stand thirty-five above the 2026-11-22 measurement and the third
+        // The thirteenth is RE-1228's five FS-19 shape fixtures under LAY/ — shapes-basic,
+        // textbox-rich, connectors, group-shapes and shape-rotation — which move the first two
+        // by five and leave the third alone for the same reason the seven before RE-1158 did:
+        // ShapeFixtures writes them stored, and none is a save.
+        //
+        // So the first two totals stand forty above the 2026-11-22 measurement and the third
         // stands ten above it.
         //
         // Ten more real Excel saves is ten more chances for OPEN-26's counter-example, and not one
@@ -1006,8 +1011,8 @@ public sealed class WorkbookProbeReaderTests
         // per-file assertions below walk. The OPEN-26 argument survives the doubling rather than
         // assuming it. That is why the three cardinals are asserted separately rather than as one
         // tuple: which of them moved says what kind of change happened.
-        census.Workbooks.ShouldBe(226, RefreshTheProse);
-        census.Packages.ShouldBe(218, RefreshTheProse);
+        census.Workbooks.ShouldBe(231, RefreshTheProse);
+        census.Packages.ShouldBe(223, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(18, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
@@ -1063,12 +1068,28 @@ public sealed class WorkbookProbeReaderTests
 
         // Twelve since RE-1157, whose four packages carry a drawing part each; thirteen since
         // RE-1163's LAY/drawing-frame-pages, which carries two drawing parts and still counts once,
-        // because this cardinal counts packages holding a drawing rather than drawings. Neither
-        // move changes the claim below: every one of them is generator-authored, so the tree still
-        // holds no drawing part a real producer wrote that carries an mc:AlternateContent — which
-        // is the sentence OPEN-26 rests on.
-        census.DrawingParts.ShouldBe(13, RefreshTheProse);
-        census.WrappedDrawingParts.ShouldBeEmpty(RefreshTheProse);
+        // because this cardinal counts packages holding a drawing rather than drawings; eighteen
+        // since RE-1228's five FS-19 fixtures, which carry one each — the largest single move this
+        // cardinal has taken, and the one that also moved the claim below.
+        census.DrawingParts.ShouldBe(18, RefreshTheProse);
+
+        // **The tree now holds exactly one wrapped drawing part, and it is deliberate.**
+        // LAY/shapes-basic writes one anchor twice inside an mc:AlternateContent — an
+        // mc:Choice Requires="a14" carrying an a14:compatExt, and an mc:Fallback — because that is
+        // the shape FS-03 §14's form-control recognition row records Excel writing a form control in,
+        // and FS-19 §1 states that
+        // FS-01 §2.3 resolves it before the drawing pass sees the part. Its own suite
+        // (Rendlio.Layout.Tests.ShapeFixtureTests) asserts the frame arrives once, from the
+        // Fallback, by name.
+        //
+        // **OPEN-26's sentence is untouched by it**, and the allow-list is what keeps that visible:
+        // the row rests on "no drawing part a REAL PRODUCER wrote carries an mc:AlternateContent",
+        // and this one is generator-authored, like the seventeen before it. A file arriving here
+        // that is NOT on this list is either a second deliberate one — add it with its reason — or
+        // the counter-example OPEN-26 has been waiting for, and the row wants it.
+        census.WrappedDrawingParts.ShouldBe(
+            ["spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml"],
+            RefreshTheProse);
     }
 
     [Fact]
