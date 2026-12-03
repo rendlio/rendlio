@@ -52,6 +52,15 @@ public sealed class Fs03PictureProbeTests
     /// <inheritdoc cref="Fs01"/>
     private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
 
+    /// <summary>
+    /// The one file under <c>src/</c> this record reaches. FS-07 §6 row 3's reduction is what
+    /// <c>PngDecoder.Decode</c>'s remarks cite, and those remarks restate the record's arithmetic
+    /// rather than pointing at it — so the restatement is a fourth copy to hold. Read as text, not
+    /// referenced as a type: <c>Rendlio.Ir</c> is not this assembly's to depend on, and what is
+    /// asserted here is the sentence, never the behaviour.
+    /// </summary>
+    private const string Decoder = "src/Rendlio.Ir/PngDecoder.cs";
+
     /// <summary>One row of §2.1's input table: the file name, its byte length and its digest.</summary>
     private static readonly Regex InputRow = new(
         @"^\| `(?<name>[a-z0-9.-]+)` \| (?<bytes>[0-9]+) \| `(?<sha>[0-9a-f]{64})` \|$",
@@ -206,8 +215,8 @@ public sealed class Fs03PictureProbeTests
         foreach (Match row in rows)
         {
             int sample = int.Parse(row.Groups["sample"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            int truncated = sample >> 8;
-            int rounded = (int)Math.Round(sample / 257.0, MidpointRounding.AwayFromZero);
+            int truncated = Truncated(sample);
+            int rounded = Rounded(sample);
 
             truncated.ToString("x2", CultureInfo.InvariantCulture).ShouldBe(
                 row.Groups["truncated"].Value,
@@ -563,6 +572,332 @@ public sealed class Fs03PictureProbeTests
         }
     }
 
+    /// <summary>An <c>OPEN-n</c> reference §9.3 sets in bold — the row a disposition is about.</summary>
+    private static readonly Regex BoldOpenId = new(@"\*\*OPEN-(?<id>[0-9]+)\*\*", RegexOptions.None);
+
+    /// <summary>
+    /// One row of §9.3 reporting a question CLOSED rather than measured. <c>Resolved</c> is the
+    /// Open-decisions tables' own word for a row that has stopped being a question, and §9.3's
+    /// other dispositions — <c>struck</c>, <c>arm (i) measured</c> — are deliberately not this
+    /// pattern: a half-answered row is still open and is asserted as such by §9.4's test.
+    /// </summary>
+    private static readonly Regex ResolvedRow = new(
+        @"^\| FS-(?<module>[0-9]{2})[^\n]*`Resolved`[^\n]*$",
+        RegexOptions.Multiline);
+
+    [Fact]
+    public void Every_row_9_3_reports_as_resolved_is_closed_in_the_module_it_names()
+    {
+        (string Module, int Id)[] claims = ResolvedClaims();
+        claims.Length.ShouldBeGreaterThan(
+            0,
+            "§9.3 now reports no row as `Resolved`. Striking a row outright and resolving one are "
+                + "different dispositions and this table carries both; the struck half is asserted "
+                + "above, and an empty resolved half is either a lost edit or a claim quietly "
+                + "dropped.");
+
+        foreach ((string module, int id) in claims)
+        {
+            IsClosed(OpenRow(module, id), id).ShouldBeTrue(
+                $"§9.3 reports FS-{module} OPEN-{id} as `Resolved`, but that module still carries the "
+                    + "row as an open question. It is §9.4's hazard from the other side: a disposition "
+                    + "is a claim about ANOTHER document, and the modules move underneath this record "
+                    + "between one replay and the next. This row is the one where that matters most — "
+                    + "it is a row opened on a different front and closed here on this run's own "
+                    + "measurement, so nothing but this re-read says it stayed closed.");
+        }
+    }
+
+    /// <summary>
+    /// Runs of whitespace, and the <c>///</c> a wrapped XML-doc remark carries across each break.
+    /// </summary>
+    private static readonly Regex LineBreak = new(@"(?:\s|///)+", RegexOptions.None);
+
+    /// <summary>
+    /// How far apart the two reduction rules are, wherever a document states it — <c>16 256 of the
+    /// 65 536</c>. Four sites carry the number and two of them wrap a line inside the sentence, so
+    /// it is matched against unwrapped text.
+    /// </summary>
+    private static readonly Regex DisagreementCount = new(
+        @"(?<count>[0-9]{1,3}(?: [0-9]{3})*) of the 65 536",
+        RegexOptions.None);
+
+    /// <summary>
+    /// The criterion FS-07 §6 and <c>PngDecoder.Decode</c>'s remarks state in prose for WHICH
+    /// samples the two rules disagree.
+    /// </summary>
+    private static readonly Regex DisagreementBoundInProse = new(
+        @"differs from their high byte by (?<threshold>[0-9]+) or more, in either direction",
+        RegexOptions.None);
+
+    /// <summary>
+    /// The same criterion as §6.1 of the record states it: an expression rather than a sentence.
+    /// The subtraction is matched as <c>\S</c> because the record writes a typographic minus where
+    /// a reader would type a hyphen, and which one it is is not the claim.
+    /// </summary>
+    private static readonly Regex DisagreementBoundInRecord = new(
+        @"abs\(\(v & 0xFF\) \S \(v >> 8\)\) >= (?<threshold>[0-9]+)",
+        RegexOptions.None);
+
+    /// <summary>
+    /// §6.1's two worked examples of the bound running in both directions —
+    /// <c>(`0x00FF` → `01` against `00`)</c>, the rounded value first and the truncated one second.
+    /// </summary>
+    private static readonly Regex DirectionExample = new(
+        @"\(`0x(?<sample>[0-9A-F]{4})` \S `(?<rounded>[0-9a-f]{2})` against `(?<truncated>[0-9a-f]{2})`\)",
+        RegexOptions.None);
+
+    /// <summary>
+    /// The count and the criterion behind FS-07 §6 row 3, re-derived rather than read.
+    /// </summary>
+    /// <remarks>
+    /// Unlike every other assertion in this class, this one needs no oracle: both candidate rules
+    /// are pure functions of a 16-bit sample, so how far apart they are is a fact about arithmetic —
+    /// and it is restated in four places (three sentences of FS-07 and one <c>src/</c> remark), none
+    /// of which is derivable from the others once written down. The number is what makes row 3 a
+    /// rule worth measuring rather than an implementation detail, and the criterion beside it is
+    /// what says §6.1's eight samples were the right eight to author.
+    /// </remarks>
+    [Fact]
+    public void The_two_reduction_rules_disagree_on_the_count_FS_07_and_the_decoder_publish()
+    {
+        int disagreements = 0;
+        for (int sample = 0; sample <= 0xFFFF; sample++)
+        {
+            if (Truncated(sample) != Rounded(sample))
+            {
+                disagreements++;
+            }
+        }
+
+        string section = LineBreak.Replace(Section("### 6.1 ", "### 6.2 "), " ");
+        Match bound = DisagreementBoundInRecord.Match(section);
+        bound.Success.ShouldBeTrue(
+            "§6.1 no longer states the bound its eight samples were chosen against, so nothing in "
+                + "the record says why those eight and not another eight — and the sentence that "
+                + "says the bound runs in both directions has nothing left to be about.");
+
+        int threshold = Number(bound, "threshold");
+        int counterexample = -1;
+        for (int sample = 0; sample <= 0xFFFF && counterexample < 0; sample++)
+        {
+            bool disagrees = Truncated(sample) != Rounded(sample);
+            bool insideBound = Math.Abs((sample & 0xFF) - Truncated(sample)) >= threshold;
+
+            if (disagrees != insideBound)
+            {
+                counterexample = sample;
+            }
+        }
+
+        counterexample.ShouldBeLessThan(
+            0,
+            $"§6.1's bound — a byte distance of {threshold} or more — and the two rules part company "
+                + $"at 0x{counterexample:X4}. The bound is what the probe authored its raster from, so "
+                + "a bound that admits the wrong samples is a raster that measures the wrong thing, "
+                + "and §6.1's whole claim to have separated the rules goes with it.");
+
+        Match[] examples = [.. DirectionExample.Matches(section).Cast<Match>()];
+        examples.Length.ShouldBe(
+            2,
+            "§6.1 works the bound in both directions with one example each — a low byte far enough "
+                + "ABOVE the high one to round up, and one far enough below to round down. Its eight "
+                + "samples only exercise the upward half, so the downward example is the only thing "
+                + "in the record standing for the other side of the bound.");
+
+        foreach (Match example in examples)
+        {
+            int sample = int.Parse(
+                example.Groups["sample"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+            Rounded(sample).ToString("x2", CultureInfo.InvariantCulture).ShouldBe(
+                example.Groups["rounded"].Value,
+                $"§6.1's worked example for 0x{sample:X4} states a rounded value the rounding rule "
+                    + "does not give.");
+            Truncated(sample).ToString("x2", CultureInfo.InvariantCulture).ShouldBe(
+                example.Groups["truncated"].Value,
+                $"§6.1's worked example for 0x{sample:X4} states a truncated value the high byte "
+                    + "is not.");
+        }
+
+        string[] sites = [Fs07, Decoder];
+        foreach (string site in sites)
+        {
+            string text = Unwrapped(site);
+
+            Match[] counts = [.. DisagreementCount.Matches(text).Cast<Match>()];
+            counts.Length.ShouldBeGreaterThan(
+                0,
+                $"{site} no longer says how many of the 65 536 samples the two reduction rules "
+                    + "disagree on. Without it row 3 reads as an implementation detail, and the "
+                    + "reason the rig was asked at all — that the two rules are far enough apart to "
+                    + "see on a page — is gone from the document that states the rule.");
+
+            foreach (Match count in counts)
+            {
+                int.Parse(
+                    count.Groups["count"].Value.Replace(" ", string.Empty, StringComparison.Ordinal),
+                    CultureInfo.InvariantCulture)
+                    .ShouldBe(
+                        disagreements,
+                        $"{site} says the two rules disagree on {count.Groups["count"].Value} of the "
+                            + $"65 536 samples; they disagree on {disagreements}. The number is "
+                            + "hand-derived prose in four places and no two of them are edited "
+                            + "together.");
+            }
+
+            Match prose = DisagreementBoundInProse.Match(text);
+            prose.Success.ShouldBeTrue(
+                $"{site} states how MANY samples the two rules disagree on and no longer states "
+                    + "WHICH. Half of that claim is unfalsifiable on its own: the count says a rule "
+                    + "was needed, the criterion says which raster can measure one.");
+
+            Number(prose, "threshold").ShouldBe(
+                threshold,
+                $"{site}'s byte distance is not the one §6.1 authored its raster against, so one of "
+                    + "the two is wrong about which samples separate the rules.");
+        }
+    }
+
+    /// <summary>§6.1's sentence naming the three samples FS-07's row offered as its task.</summary>
+    private static readonly Regex OfferedSamples = new(
+        @"That row suggested `0x(?<first>[0-9A-F]{4})`, `0x(?<second>[0-9A-F]{4})` and `0x(?<third>[0-9A-F]{4})`",
+        RegexOptions.None);
+
+    /// <summary>The distances §6.1 states between those three samples' two bytes.</summary>
+    private static readonly Regex OfferedDistances = new(
+        @"low and high bytes differ by (?<first>[0-9]+), (?<second>[0-9]+) and (?<third>[0-9]+)",
+        RegexOptions.None);
+
+    /// <summary>The distances §6.1 states for the three it authored instead.</summary>
+    private static readonly Regex UsedDistances = new(
+        @"The three used differ by (?<first>[0-9]+), (?<second>[0-9]+) and (?<third>[0-9]+)",
+        RegexOptions.None);
+
+    /// <summary>
+    /// The row's own arithmetic for each sample its task offered:
+    /// <c>`0xFF7F` is `0xff` under both</c>.
+    /// </summary>
+    private static readonly Regex UnderBothRules = new(
+        @"`0x(?<sample>[0-9A-F]{4})` is `0x(?<value>[0-9a-f]{2})` under both",
+        RegexOptions.None);
+
+    /// <summary>
+    /// The record's reason for not authoring the raster its FS row asked for.
+    /// </summary>
+    /// <remarks>
+    /// A discovery task is a promise about what a probe will do, and this probe did something else:
+    /// the row named three samples, and the record says none of them could have separated the two
+    /// rules. That is the only kind of departure a reader cannot check by reading — it is arithmetic
+    /// on six hex constants spread across two documents — and it is load-bearing twice over, because
+    /// the row is now `Resolved` on the substituted raster and the sentence explaining the swap is
+    /// what stands between that and an unexplained deviation from a published task.
+    /// </remarks>
+    [Fact]
+    public void The_samples_the_reduction_rows_task_offered_could_not_have_separated_the_rules()
+    {
+        string section = LineBreak.Replace(Section("### 6.1 ", "### 6.2 "), " ");
+
+        Match offered = OfferedSamples.Match(section);
+        offered.Success.ShouldBeTrue(
+            "§6.1 no longer names the three samples the reduction row's discovery task offered. That "
+                + "sentence answers the obvious question about this measurement — why the probe did "
+                + "not simply author what the row asked for — and the answer is arithmetic, so "
+                + "dropping it leaves an unexplained departure from a published task.");
+
+        Match offeredDistances = OfferedDistances.Match(section);
+        offeredDistances.Success.ShouldBeTrue(
+            "§6.1 no longer states how far apart the offered samples' bytes are, which is the whole "
+                + "of its reason for rejecting them.");
+
+        string[] positions = ["first", "second", "third"];
+        foreach (string position in positions)
+        {
+            int sample = int.Parse(
+                offered.Groups[position].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+            Math.Abs((sample & 0xFF) - Truncated(sample)).ShouldBe(
+                Number(offeredDistances, position),
+                $"§6.1's stated byte distance for 0x{sample:X4} is not the distance between its two "
+                    + "bytes, so the sentence rejecting it rejects it on a number that is not true "
+                    + "of it.");
+
+            Truncated(sample).ShouldBe(
+                Rounded(sample),
+                $"§6.1 says a raster built from the offered samples 'would have measured nothing', "
+                    + $"but 0x{sample:X4} DOES separate the two rules — so the row's task was "
+                    + "answerable as written and this record's reason for departing from it is "
+                    + "false.");
+        }
+
+        Match usedDistances = UsedDistances.Match(section);
+        usedDistances.Success.ShouldBeTrue(
+            "§6.1 no longer states the byte distances of the three samples it used instead, so the "
+                + "comparison it draws against the offered three has only one side.");
+
+        int[] discriminators =
+        [
+            .. ReductionRow.Matches(Section("### 6.1 ", "### 6.2 "))
+                .Cast<Match>()
+                .Select(static row => int.Parse(
+                    row.Groups["sample"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture))
+                .Where(static sample => Truncated(sample) != Rounded(sample)),
+        ];
+
+        discriminators.Length.ShouldBe(
+            positions.Length,
+            "§6.1 compares 'the three used' against the three offered, and its table no longer holds "
+                + "three samples that separate the rules.");
+
+        for (int i = 0; i < positions.Length; i++)
+        {
+            Math.Abs((discriminators[i] & 0xFF) - Truncated(discriminators[i])).ShouldBe(
+                Number(usedDistances, positions[i]),
+                $"§6.1's 'the three used differ by' does not describe 0x{discriminators[i]:X4}, which "
+                    + "is the sample in that position of its own table.");
+        }
+
+        int[] resolved = [.. ResolvedClaims().Where(static claim => claim.Module == "07").Select(static claim => claim.Id)];
+        resolved.Length.ShouldBe(
+            1,
+            "§9.3 reports exactly one FS-07 row resolved on this run's measurement — the reduction "
+                + "row §6.1 answers. The sentences below are claims about that row and have nowhere "
+                + "to point without it.");
+
+        string row = OpenRow("07", resolved[0]);
+        string phrase = $"`0x{offered.Groups["first"].Value}`, `0x{offered.Groups["second"].Value}` "
+            + $"and `0x{offered.Groups["third"].Value}`";
+
+        row.ShouldContain(
+            phrase,
+            customMessage: $"FS-07 OPEN-{resolved[0]}'s own account of the task it set no longer "
+                + "offers the three samples §6.1 says it offered. The record's reason for authoring "
+                + "different ones is a claim about that row, and a row that moved leaves the reason "
+                + "behind it describing nothing.");
+
+        Match[] both = [.. UnderBothRules.Matches(row).Cast<Match>()];
+        both.Length.ShouldBe(
+            positions.Length,
+            $"FS-07 OPEN-{resolved[0]} publishes what each offered sample comes back as under both "
+                + "rules, and three is how many it offered. That arithmetic is the row's own reason "
+                + "for closing on a raster it did not ask for.");
+
+        foreach (Match claim in both)
+        {
+            int sample = int.Parse(
+                claim.Groups["sample"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+            Truncated(sample).ToString("x2", CultureInfo.InvariantCulture).ShouldBe(
+                claim.Groups["value"].Value,
+                $"FS-07 OPEN-{resolved[0]} says 0x{sample:X4} is that value under both rules; "
+                    + "truncation gives another.");
+            Rounded(sample).ToString("x2", CultureInfo.InvariantCulture).ShouldBe(
+                claim.Groups["value"].Value,
+                $"FS-07 OPEN-{resolved[0]} says 0x{sample:X4} is that value under both rules; "
+                    + "rounding gives another.");
+        }
+    }
+
     /// <summary>The Open-decisions row of an FS module, by id — struck or not.</summary>
     /// <param name="module">The module's two-digit number, as §9's tables spell it.</param>
     /// <param name="id">The row's <c>OPEN-n</c> number.</param>
@@ -616,6 +951,57 @@ public sealed class Fs03PictureProbeTests
     /// <returns>The captured number.</returns>
     private static int Number(Match match, string group) =>
         int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The reduction FS-07 §6 row 3 publishes: the high byte, low byte discarded.
+    /// </summary>
+    /// <param name="sample">A 16-bit sample.</param>
+    /// <returns>The 8-bit value.</returns>
+    private static int Truncated(int sample) => sample >> 8;
+
+    /// <summary>
+    /// The candidate that row names and rejects — PNG 1.2 §13.12's rescaling, <c>round(v / 257)</c>.
+    /// No sample is ever a midpoint (<c>257k + 128.5</c> is not an integer), so the rounding mode
+    /// decides nothing; it is stated because leaving it to the default would be the one choice here
+    /// that is not written down anywhere.
+    /// </summary>
+    /// <param name="sample">A 16-bit sample.</param>
+    /// <returns>The 8-bit value.</returns>
+    private static int Rounded(int sample) =>
+        (int)Math.Round(sample / 257.0, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// A file's text as sentences rather than as lines: every run of whitespace, and the <c>///</c>
+    /// a wrapped XML-doc remark carries across each break, collapsed to one space. A claim restated
+    /// in four documents is wrapped differently in each — two of the four wrap inside the number —
+    /// so matching per line would quietly hold only the copies that happen to fit on one.
+    /// </summary>
+    /// <param name="relative">The repo-relative file.</param>
+    /// <returns>The file's text with its line breaks collapsed.</returns>
+    private static string Unwrapped(string relative) =>
+        LineBreak.Replace(RepoPaths.Text(relative), " ");
+
+    /// <summary>
+    /// Every module-and-id pair §9.3 reports as <c>Resolved</c>. Read off the table rather than
+    /// named here: open ids collide across branches and are renumbered at every replay, so an id
+    /// this class declared would be a copy to renumber rather than a claim to check.
+    /// </summary>
+    /// <returns>The module's two-digit number and the row's id, one pair per bolded row.</returns>
+    private static (string Module, int Id)[] ResolvedClaims()
+    {
+        List<(string Module, int Id)> claims = [];
+
+        foreach (Match row in ResolvedRow.Matches(Section("### 9.3 ", "### 9.4 ")).Cast<Match>())
+        {
+            string module = row.Groups["module"].Value;
+            claims.AddRange(BoldOpenId
+                .Matches(row.Value)
+                .Cast<Match>()
+                .Select(reference => (module, Number(reference, "id"))));
+        }
+
+        return [.. claims];
+    }
 
     private static int[] ParseRow(string section, string prefix)
     {
