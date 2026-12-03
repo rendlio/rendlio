@@ -51,7 +51,7 @@ public enum FillKind
 /// — black standing in for a system colour, which §6.7.2 requires be reported and never
 /// substituted silently. The W2002 that reports it is scoped to a theme slot, so out here the
 /// renderer owes the entry, for the same reason and at the same moment as
-/// <paramref name="UnappliedTransforms"/> (FS-01 <b>OPEN-40</b> (d)).
+/// <paramref name="UnappliedTransforms"/> (FS-01 <b>OPEN-41</b> (d)).
 /// </param>
 public sealed record FillStyle(
     FillKind Kind,
