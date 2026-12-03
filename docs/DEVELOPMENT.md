@@ -148,7 +148,7 @@ pwsh -File tools/linux-gate/linux-gate.ps1 -Probe 'echo Console.WriteLine\(Uri.T
 
 **What a pass does not say.** It is not CI: no `dotnet format` (both workflows already run it on
 Linux), no locked-mode restore (`RestoreLockedMode` is on under `RENDLIO_LOCKED_RESTORE` only,
-which the workflows set and this leg does not), no Azurite,
+which every workflow but `dependabot-lockfiles.yml` sets and this leg does not), no Azurite,
 and the image is the SDK image rather than the runner's. It says one thing, which is the thing the
 Windows gates cannot: this scope builds and its tests pass on Linux.
 `tools/linux-gate/README.md` carries the mechanics and the caveats.

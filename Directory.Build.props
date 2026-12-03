@@ -104,8 +104,10 @@
          CI restores in locked mode so a drifted graph fails loudly.
 
          The switch is RENDLIO_LOCKED_RESTORE, set by this repo's OWN workflows
-         (every file in .github/workflows/ declares it; Rendlio.Cli.Tests's
-         LockedRestoreSwitchTests holds them to it). It is deliberately NOT the
+         (every file in .github/workflows/ declares it, and all of them but
+         dependabot-lockfiles.yml declare it true; Rendlio.Cli.Tests's
+         LockedRestoreSwitchTests holds them to it, that one exception included).
+         It is deliberately NOT the
          ambient GITHUB_ACTIONS that ContinuousIntegrationBuild above still uses:
          Dependabot's updater runs as a GitHub Actions workflow too, so that
          variable was also true inside its container, where every restore it
@@ -117,16 +119,31 @@
 
          A bump's restore has to be free to regenerate the lock. Because
          RestorePackagesWithLockFile stays unconditional, the restore the updater
-         runs still writes those files, so its PR is EXPECTED to carry the
+         runs still writes those files, so its pull request does carry a
          regenerated packages.lock.json for the locked restore in CI to verify.
-         Expected, and not observed: no updater run has ever reached that point,
-         and the first `nuget` run after RE-1288 is what settles it. The safety
-         argument does not depend on which way it goes, which is why unlocking
-         here is sound either way — a PR arriving WITHOUT regenerated lock files
-         still describes the old graph, and CI's locked restore fails it on
-         NU1004 like any other drift. Both branches end in the "drifted graph
-         fails loudly" intent, applied to the pull request rather than to the
-         tool that produces it.
+         That much was the expectation and it held. What arrived with it was a
+         third outcome neither branch of the argument had named: the lock files
+         are regenerated and WRONG. Run 34895955757, the first `nuget` run ever
+         to reach a pull request, measured both causes. The updater evaluates a
+         project one target framework at a time, so a multi-targeted project's
+         lock file comes back carrying one of net8.0/net10.0 and NU1004 reads the
+         framework-set mismatch; and it rewrites lock files only for projects
+         that reference a bumped package directly, so a project reaching one
+         through a ProjectReference keeps a CentralTransitive entry pinning the
+         old version. Five of that run's six pull requests were red at Restore
+         (RE-1320). The regeneration is therefore OURS:
+         .github/workflows/dependabot-lockfiles.yml restores the three solutions
+         unlocked, whole and force-evaluated on the dependency branch, verifies
+         the locked restore against what it wrote, and pushes the lock files back
+         before CI reads them.
+
+         The safety argument never depended on any of that, which is why
+         unlocking here was sound before the outcome was known and is sound now:
+         a pull request whose lock files describe the old graph fails CI's locked
+         restore on NU1004 like any other drift, whether it carries no
+         regenerated files or the updater's own. Every branch ends in the
+         "drifted graph fails loudly" intent, applied to the pull request rather
+         than to the tool that produces it.
 
          Anything that restores outside a workflow — a container build stage, a
          local cold-restore check — passes -p:RestoreLockedMode=true itself (the

@@ -212,8 +212,9 @@ It is not CI, and reading it as CI is the way to be wrong with it:
 
 - **No `dotnet format`.** Both workflows already run it, on Linux, over their own scope.
 - **No locked-mode restore.** `RestoreLockedMode` is on under `RENDLIO_LOCKED_RESTORE` only — the
-  switch every workflow in `.github/workflows/` sets and this leg does not, because it does not
-  pretend to be CI — so a drifted lock file stays CI's finding rather than this one's.
+  switch every workflow in `.github/workflows/` declares and all but `dependabot-lockfiles.yml` set
+  true, and which this leg does not set at all, because it does not pretend to be CI — so a drifted
+  lock file stays CI's finding rather than this one's.
 - **No Azurite, and no docker socket either**, so the storage-backed tests behave here as they do on
   a bare developer machine — skipped or red, depending on the fixture's own guard. **Two scopes have
   fixtures that refuse to skip, so for them this is a red the gate cannot avoid and you should not

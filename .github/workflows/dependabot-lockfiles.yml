@@ -1,0 +1,181 @@
+# dependabot-lockfiles.yml — regenerate packages.lock.json on a Dependabot branch
+#
+# WHY THIS FILE EXISTS. `packages.lock.json` is committed for every project (FS-12 §15.1) and
+# build.yml restores in locked mode, so a pull request whose lock files do not describe its own
+# dependency graph fails at `Restore` before anything else runs. Dependabot cannot write lock files
+# this repository accepts, and RE-1320 measured exactly how it fails — on run 34895955757, the
+# first `nuget in /.` run ever to reach a pull request:
+#
+#   1. SINGLE-FRAMEWORK REGENERATION. The updater evaluates a project one target framework at a
+#      time. On this tree that logs 80 `WARN Error determining dependencies from <csproj>` and 189
+#      `NETSDK1005: Assets file … doesn't have a target for 'net8.0'` (or `'net10.0'`) across the 13
+#      projects that take $(RendlioLibraryTargetFrameworks) — net8.0;net10.0, Directory.Build.props
+#      — and the lock files it then commits carry ONE framework. PR #7 dropped the whole "net8.0"
+#      object from src/Rendlio.Text's lock; PR #12 dropped "net10.0" from
+#      tests/Rendlio.Report.Tests's. CI's locked restore rejects the framework-set mismatch:
+#      `NU1004: The project target frameworks are different than the lock file's target frameworks`.
+#   2. TRANSITIVE CONSUMERS ARE SKIPPED. The updater rewrites lock files only for the projects that
+#      reference the bumped package DIRECTLY. tests/Rendlio.Harness.OracleRunner reaches
+#      HarfBuzzSharp through a ProjectReference on Rendlio.Harness, so PR #9 left its
+#      `CentralTransitive` entry pinning the old version and that project failed NU1004 as well — in
+#      a lock file the pull request does not touch at all.
+#
+# Five of that run's six pull requests were red at `Restore` about 50 s in, on `build` and on
+# `apps-ci` alike. The one that was green, #11, bumps packages reached only by src/Rendlio.Analyzers
+# — the single-TFM project (netstandard2.0), which is the control that isolates cause 1.
+#
+# Neither cause is addressable from dependabot.yml: the updater has no multi-framework and no
+# whole-solution knob. So the regeneration is OURS, and it belongs here rather than in a human's
+# checkout, because FS-12 §15.2 promises weekly NuGet update pull requests and immediate action on
+# security advisories — a promise that is not deliverable if every bump touching a multi-targeted
+# project or a transitive consumer needs someone to regenerate 73 lock files by hand first.
+#
+# WHAT IT DOES. Checks the branch out, restores the same three solutions build.yml restores —
+# UNLOCKED, whole-solution and with RestoreForceEvaluate, which is what regenerates every target
+# framework of every project and not just the ones a bump names — proves the result passes the
+# locked restore, then commits the lock files back. build.yml's locked restore then verifies a pull
+# request that describes its own graph, which is what FS-12 §15.1's "locked mode belongs to the pull
+# request, not to the tool that writes one" was always meant to reach.
+#
+# WHAT IT DOES NOT DO. It does not make a bump reviewable. The licence gate still reds a PR whose
+# package moves into an unrecorded or disallowed licence, and writing that record is still a human's
+# job (dependabot.yml carries that half). Regenerating a lock file is a mechanical step; deciding to
+# take the dependency is not, and nothing here decides it.
+#
+# THE TOKEN. GitHub hands a workflow triggered by Dependabot a read-only GITHUB_TOKEN by default;
+# the `permissions:` block below asks for the write scope the push needs. If GitHub declines it the
+# push fails with a 403 and the step says so by name — it does not fail quietly, and it does not
+# leave a half-regenerated branch, because nothing is committed until the locked restore has passed.
+# The recovery needs no local checkout: `workflow_dispatch` runs the same job on any branch, and a
+# run started by a human is not a Dependabot-triggered run, so its token is the ordinary one.
+#
+#     gh workflow run dependabot-lockfiles.yml --ref dependabot/nuget/<the-branch>
+#
+# This workflow needs NO secrets and NO cloud access, exactly like build.yml. The one privilege it
+# holds is `contents: write`, and it is spent on one thing: pushing regenerated lock files to the
+# branch it was started for. It refuses to run against the default branch.
+
+name: dependabot-lockfiles
+
+on:
+  pull_request:
+  # The recovery path above, and the way to repair a branch whose automatic run was skipped or
+  # cancelled. Takes no inputs: the branch it is dispatched on IS the input.
+  workflow_dispatch: {}
+
+# The one write scope, and the reason for it. Everything else stays at the default read.
+permissions:
+  contents: write
+
+# One regeneration per branch. A superseded run would push lock files computed against a manifest
+# the branch has since moved past, so cancelling the in-flight one is the correct behaviour rather
+# than a frugality.
+concurrency:
+  group: dependabot-lockfiles-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+# THE ONE WORKFLOW IN THIS DIRECTORY THAT DOES NOT ARM LOCKED MODE, and it is declared rather than
+# omitted so the difference reads as a decision instead of an oversight. RestoreLockedMode is on
+# under RENDLIO_LOCKED_RESTORE (Directory.Build.props); the whole job of the Regenerate step below
+# is to resolve a graph the committed lock files do NOT yet describe, which locked mode exists to
+# forbid. The Verify step re-arms it at step level, against the files this run just wrote.
+# Rendlio.Cli.Tests's LockedRestoreSwitchTests holds both halves: every other workflow that runs
+# `dotnet` declares this switch true, and this one — named there — declares it and declares it false.
+env:
+  RENDLIO_LOCKED_RESTORE: 'false'
+
+jobs:
+  regenerate:
+    name: regenerate
+    # Dependabot's own pull requests only — every other pull request skips this job, which is why
+    # there is no `paths:` filter to keep in step with what a bump touches. Three separate things
+    # stop this workflow from feeding itself: GitHub starts no workflow run from a push made with
+    # the built-in token, this gate names an actor that push is not, and the regeneration is
+    # idempotent, so a second run over the same branch finds nothing to commit and exits.
+    if: github.event_name == 'workflow_dispatch' || github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Through the environment, never interpolated into a script body: a branch name is data.
+      TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      # `workflow_dispatch` can be aimed at any branch, including this repository's trunk, and a
+      # `contents: write` job that restores and pushes must not be one misaimed dispatch away from
+      # committing a regenerated lock tree to `main`. Refuse loudly rather than skip quietly.
+      - name: Refuse the default branch
+        run: |
+          if [ "$TARGET_BRANCH" = "$DEFAULT_BRANCH" ]; then
+            echo "::error::dependabot-lockfiles refuses to run against '$DEFAULT_BRANCH'. This job regenerates lock files and pushes them; on the default branch that is a commit to trunk nobody reviewed. Dispatch it on the dependency branch instead."
+            exit 1
+          fi
+          echo "regenerating lock files on '$TARGET_BRANCH'."
+
+      - uses: actions/checkout@v4
+        with:
+          # The branch, not the pull request's merge commit: this job pushes back to it, so the
+          # checked-out HEAD has to be the branch tip. The default credentials persist, which is
+          # what the push below uses.
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      # The SDK version is pinned by global.json at the repo root (FS-00: .NET 10), exactly as in
+      # build.yml. The lock files a different band writes are a different tree.
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # The three solutions build.yml restores, in the same order and for the same reason: the
+      # lane applications under apps/ are not members of rendlio.sln, and their lock files are as
+      # much a part of what CI's locked restore reads as the engine's are.
+      #
+      # RestoreForceEvaluate is the half that cannot be left out. NuGet no-ops a restore whose
+      # dgspec hash is unchanged, and a no-op writes no lock file at all while exiting 0 — so a
+      # bump that moved only a transitive dependency would regenerate NOTHING here and the job
+      # would report success with the NU1004 still in place.
+      - name: Regenerate the lock files (unlocked, whole solution, every target framework)
+        run: |
+          dotnet restore rendlio.sln --force-evaluate
+          dotnet restore apps/apps.sln --force-evaluate
+
+      # A `contents: write` job may commit exactly one class of file. A restore touches lock files
+      # and gitignored obj/ output and nothing else, so anything else appearing here means the step
+      # above did something this file does not describe — fail instead of pushing it.
+      - name: Nothing but lock files may have changed
+        run: |
+          intruders="$(git status --porcelain | grep -v 'packages\.lock\.json$' || true)"
+          if [ -n "$intruders" ]; then
+            echo "::error::the restore changed files that are not lock files, and this job may only commit lock files. Offending entries below."
+            echo "$intruders"
+            exit 1
+          fi
+
+      # Nothing is pushed until the locked restore — the gate this whole workflow exists to feed —
+      # passes against the files just written. If it does not, the bump needs more than regenerated
+      # lock files and a human has to see it on a branch that still shows the original failure.
+      #
+      # obj/ goes first, and that is not tidiness: RestoreLockedMode is an MSBuild property, so
+      # flipping it changes the dgspec and NuGet would ordinarily re-evaluate — but leaning on that
+      # makes the verdict depend on a hash comparison rather than on the lock files, and a no-op
+      # restore exits 0 without ever reading one. Clearing obj/ makes this a real restore.
+      - name: Verify the locked restore passes on what was written
+        env:
+          RENDLIO_LOCKED_RESTORE: 'true'
+        run: |
+          find . -type d -name obj -prune -exec rm -rf {} +
+          dotnet restore rendlio.sln
+          dotnet restore apps/apps.sln
+
+      - name: Commit and push the regenerated lock files
+        run: |
+          if git diff --quiet -- '*packages.lock.json'; then
+            echo "the lock files already describe this branch's graph; nothing to commit."
+            exit 0
+          fi
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- '*packages.lock.json'
+          git commit -m 'regenerate packages.lock.json for this dependency update (FS-12 §15.1)'
+          if ! git push origin "HEAD:$TARGET_BRANCH"; then
+            echo "::error::could not push the regenerated lock files to '$TARGET_BRANCH'. A 403 here means GitHub handed this Dependabot-triggered run a read-only token despite the contents: write block. The lock files are correct and verified — re-run the same job with a human's token: gh workflow run dependabot-lockfiles.yml --ref $TARGET_BRANCH"
+            exit 1
+          fi
