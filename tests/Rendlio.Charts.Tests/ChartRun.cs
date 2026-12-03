@@ -192,9 +192,10 @@ internal static class ChartRun
     internal const string ModelPart = "xl/charts/chart1.xml";
 
     /// <summary>
-    /// Runs FS-05 §1–§2's model read over a committed fixture workbook, the way
-    /// <c>Rendlio.Engine.WorkbookLoading.Load</c> runs it: open the container under a governor,
-    /// build the part graph, hand both plus the theme to <see cref="ChartReader.Read"/>.
+    /// Runs both chart stages over a committed fixture workbook, the way
+    /// <c>Rendlio.Engine.WorkbookLoading.Load</c> runs them: open the container under a governor,
+    /// build the part graph, report FS-05 §12 over it, then hand the same graph plus the theme to
+    /// <see cref="ChartReader.Read"/>.
     /// </summary>
     /// <param name="fixture">The fixture id, forward-slashed.</param>
     /// <param name="fileName">The workbook's file name inside it.</param>
@@ -202,7 +203,17 @@ internal static class ChartRun
     /// The resolved theme an <c>a:schemeClr</c> resolves against, or null — which is what the CHT
     /// fixtures have, since none of them carries a theme part.
     /// </param>
-    /// <returns>The models and the report the same read wrote.</returns>
+    /// <returns>The models, and the report the two stages wrote between them.</returns>
+    /// <remarks>
+    /// §12 is run here even though these rows are about the model, and that is what makes the
+    /// report half of them a claim: a §1–§2 read that recorded an entry of its own would show up
+    /// as a SECOND sentence beside §12's, which is the failure
+    /// <c>ChartReaderTests.A_malformed_part_yields_no_model_and_still_only_the_codes_section_12_publishes</c>
+    /// exists to catch. In the engine the two are on opposite sides of FS-01 §3.1's read (FS-05
+    /// Open 14); here there is no intake between them, so they are adjacent — the ordering itself
+    /// is <c>Rendlio.Engine.Tests.WorkbookLoadingTests</c>' to hold, since only a loader has an
+    /// intake that can throw.
+    /// </remarks>
     internal static ChartModelRun Models(string fixture, string fileName, ResolvedTheme? theme = null)
     {
         var builder = new ReportBuilder(Messages);
@@ -212,6 +223,9 @@ internal static class ChartRun
         using var package = GuardedPackage.Open(path, governor);
 
         var graph = OpcPartGraph.Build(package, governor, builder);
+
+        ChartParts.Report(package, graph, governor, builder);
+
         IReadOnlyDictionary<string, ChartSpace> charts =
             ChartReader.Read(package, graph, governor, builder, theme);
 

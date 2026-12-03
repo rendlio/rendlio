@@ -13,13 +13,16 @@ namespace Rendlio.Cli.Tests;
 /// <para><b>Why here rather than beside the stage.</b> <c>Rendlio.Charts.Tests</c> drives
 /// <c>ChartParts.Report</c> through <c>ChartRun</c>, which is that assembly's own replica of the
 /// pipeline — it opens the container, builds the graph and calls the stage itself. A replica cannot
-/// see whether the shipping pipeline calls the stage at all, so cutting either of the two links
-/// that now reach it — the <c>ChartParts.Report(package, graph, governor, report)</c> line inside
-/// <c>Rendlio.Charts.ChartReader.Read</c>, or the <c>ChartReader.Read(…)</c> line in
-/// <c>Rendlio.Engine.WorkbookLoading</c> that reaches it — leaves every one of those tests green
-/// with the stage present, correct, and reachable by nothing a user runs. This class is the
-/// assertion that it is <em>wired</em>: CLI → <c>ConversionEngine</c> → <c>WorkbookInspection</c> →
-/// <c>WorkbookLoading</c> → <c>ChartReader</c> → <c>ChartParts</c>, end to end. <c>CliImageFlaggingTests</c> is the same assertion for the images half of RE-668,
+/// see whether the shipping pipeline calls the stage at all, so cutting the one link that reaches
+/// it — the <c>ChartParts.Report(package, graph, governor, report)</c> line in
+/// <c>Rendlio.Engine.WorkbookLoading</c> — leaves every one of those tests green with the stage
+/// present, correct, and reachable by nothing a user runs. This class is the assertion that it is
+/// <em>wired</em>: CLI → <c>ConversionEngine</c> → <c>WorkbookInspection</c> →
+/// <c>WorkbookLoading</c> → <c>ChartParts</c>, end to end. FS-05 §1–§2's model read is a second
+/// call in that same loader and is deliberately not on this chain: it reports nothing, so no
+/// report-level assertion anywhere could notice its absence — what holds it is
+/// <c>Rendlio.Engine.Tests.WorkbookLoadingTests</c>, which reads the models off the loader's own
+/// return value. <c>CliImageFlaggingTests</c> is the same assertion for the images half of RE-668,
 /// and is the shape this file follows.</para>
 /// <para><b>And it is the measurement the gap was reported with.</b> RE-668 established the hole by
 /// running <c>rendlio sheets diagnose --report</c> over the corpus and reading the <c>features[]</c>

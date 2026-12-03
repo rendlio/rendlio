@@ -119,11 +119,14 @@ and four of the tree's five hand-written themes turned out to be packages deskto
 
 That absence is what a themed chart colour cannot be measured through, and it is not worked around by
 adding a theme here: `tests/Rendlio.Engine.Tests/WorkbookLoadingTests.cs` assembles a copy of this
-package **in a scratch directory** with a theme part and one themed series fill, to hold the one
-claim only an end-to-end run can make — that FS-01 §3.1's read runs before FS-05's chart read, so an
-`a:schemeClr` has a theme to resolve against. The assembled package is not a fixture: nothing but
-that test reads it, so it needs no `spec/excel-verdicts.json` row and these bytes stay the bytes
-desktop Excel was asked about.
+package **in a scratch directory** with a theme part and one themed series fill, to hold a claim only
+an end-to-end run can make — that FS-01 §3.1's read runs before FS-05's chart read, so an
+`a:schemeClr` has a theme to resolve against. The same class assembles a second copy, this one with
+`xl/worksheets/sheet1.xml` replaced by markup that is not well-formed, for the ordering claim that
+runs the other way: FS-05 **Open 14**'s property that §12's detection stays *ahead* of that read, so
+a workbook whose sheets fail to parse still carries its chart rows. Neither assembled package is a
+fixture: nothing but those tests reads them, so they need no `spec/excel-verdicts.json` row and these
+bytes stay the bytes desktop Excel was asked about.
 
 **Every chart part is written the way Excel writes one**, as far as `CT_*Ser` and `CT_*Ax` sequence
 order goes: `c:tx` immediately after `c:order`, `c:cat`/`c:val` at the very end, `c:explosion`,

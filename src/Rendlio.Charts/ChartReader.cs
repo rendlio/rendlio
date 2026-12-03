@@ -33,6 +33,16 @@ namespace Rendlio.Charts;
 /// decompressed twice, so its own bytes are charged twice against FS-12 §5's total-uncompressed
 /// counter. Chart parts are small — the eight in <c>CHT/detect-families</c> are 1.2–2.7 KB — and
 /// the per-entry and ratio guards are unaffected, because each open is one entry read once.</para>
+/// <para><b>And why the two passes are separately scheduled.</b> They do not run together: §12's
+/// pass runs <em>before</em> FS-01 §3.1's read and this one <em>after</em> it, because this one
+/// needs the theme and that one must not wait for it — the intake throws on a malformed required
+/// part, and a detection that ran behind it would leave a workbook whose sheets do not parse with
+/// no chart sentence in the report FS-12 §10.4 publishes regardless. FS-05 <b>Open 14</b> records
+/// the ordering; <c>Rendlio.Engine.WorkbookLoading</c> is where both calls sit, and
+/// <c>WorkbookLoadingTests</c> holds each half. What keeps the two from drifting into different
+/// ideas of what a chart is, now that neither calls the other, is
+/// <see cref="ChartParts.ChartTypeElements"/>: one closed list, dispatched on by both, pinned by
+/// <c>ChartReaderTests.Every_element_the_model_calls_a_plot_is_one_section_12_names</c>.</para>
 /// <para><b>A part that is not well-formed yields no model.</b> The parse catches
 /// <see cref="XmlException"/> itself and returns <see langword="null"/>, which keeps two things
 /// true: FS-05's <b>W4020</b> stays the sentence a malformed chart part gets (raised by §12's
@@ -61,12 +71,21 @@ public static class ChartReader
     ];
 
     /// <summary>
-    /// Reads every chart part the graph found, and reports FS-05 §12 over the same parts.
+    /// Reads every chart part the graph found into a model, and reports nothing.
     /// </summary>
+    /// <remarks>
+    /// FS-05 §12's sentences for the same parts are <see cref="ChartParts.Report"/>'s, raised
+    /// earlier in the run — see this type's remarks for why the two are scheduled apart. A caller
+    /// that runs this one alone gets the models and a report with no chart entry in it.
+    /// </remarks>
     /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
     /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
     /// <param name="governor">The run's governor.</param>
-    /// <param name="report">The run accumulator; §12's W4020 and W4021 land here.</param>
+    /// <param name="report">
+    /// The run accumulator. No FS-05 entry is recorded into it here; it is carried for the readers
+    /// beneath, which do record — FS-01 §2.3's <c>mc:AlternateContent</c> resolution adds an
+    /// <c>F-PARSE-mc-compat</c> occurrence for content it skipped.
+    /// </param>
     /// <param name="theme">
     /// The workbook's resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package
     /// holds none. Required rather than optional: an <c>a:schemeClr</c> that cannot reach it
@@ -97,11 +116,6 @@ public static class ChartReader
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
-
-        // §12, first and unchanged. It is called from here rather than beside this stage so that
-        // "a chart part is reported" and "a chart part is modelled" walk the same parts in the
-        // same order from one loop's worth of decisions about which parts those are.
-        ChartParts.Report(package, graph, governor, report);
 
         var models = new Dictionary<string, ChartSpace>(OpcPartName.Comparer);
         var seen = new HashSet<string>(OpcPartName.Comparer);

@@ -154,6 +154,58 @@ public sealed class WorkbookLoadingTests
     }
 
     [Fact]
+    public void The_chart_rows_survive_a_workbook_whose_sheets_do_not_parse()
+    {
+        // THE OTHER HALF OF THE ORDER CLAIM, and the property FS-05 Open 14 states as the reason
+        // §12 runs where it does. The two chart stages sit on OPPOSITE sides of FS-01 §3.1's read:
+        // detection BEFORE it, because a chart is a fact about the package that a failed sheet
+        // cannot unmake; the §1–§2 model read AFTER it, because a c:schemeClr resolves against the
+        // theme that read produces. A loader that moved the detection along with the model read
+        // throws W1004 out of the intake before either runs, and publishes a report with no chart
+        // sentence in it at all. Nothing else in the tree can see that: no committed fixture pairs
+        // a chart with a part that fails to parse, so the suite stays green while the report
+        // silently drops every chart row.
+        using var scratch = new ScratchDirectory();
+        string path = ChartPackageWithUnparsableSheet(scratch.Path);
+
+        var broken = new ReportBuilder(EngineWarnings.Messages);
+        InvalidContainerException failure;
+
+        using (var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None))
+        using (var package = GuardedPackage.Open(path, governor))
+        {
+            // The workbook references the sheet, so FS-01 §1.4 makes it fatal for the whole load.
+            // The report is published anyway — FS-12 §10.4 makes it unconditional and
+            // OutputProtocol catches this exception to seal it — so what the builder holds at the
+            // moment of the throw is exactly what the run emits.
+            failure = Should.Throw<InvalidContainerException>(
+                () => WorkbookLoading.Load(package, governor, broken));
+        }
+
+        // Non-vacuity, and it is read off the exception rather than the builder because that is
+        // where a fatal part failure lives: PartReader throws W1004 instead of recording it, and
+        // the boundary that catches this is what puts the sentence in the report.
+        failure.Fault.Code.ShouldBe(ParseWarnings.MalformedRequiredPart);
+        failure.Fault.MessageArgs.ShouldContain("xl/worksheets/sheet1.xml");
+
+        CompatibilityReport failed = broken.Build(OutputFixtures.Envelope());
+
+        // Eight parts, eight §12 sentences — the count that goes to zero the moment the detection
+        // moves behind the intake.
+        failed.Warnings.Count(static warning =>
+            string.Equals(warning.Code, ChartWarnings.ChartNotRendered, StringComparison.Ordinal))
+            .ShouldBe(8);
+
+        // And the same F-CHT rows an intact load of the same package produces — compared against
+        // that load rather than transcribed, so the claim is "the failure costs the report
+        // nothing" rather than a number that has to be maintained beside the fixture's.
+        IReadOnlyList<string> intact = ChartIds(IntactReport(ChartFixture));
+
+        intact.ShouldNotBeEmpty("the fixture is what makes this test discriminating.");
+        ChartIds(failed).ShouldBe(intact);
+    }
+
+    [Fact]
     public void The_package_survives_the_load_because_the_caller_owns_it()
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
@@ -187,6 +239,77 @@ public sealed class WorkbookLoadingTests
 
     private static string Input(string fixture) =>
         Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
+
+    /// <summary>Every <c>F-CHT-*</c> id a report carries, ordered so two reports compare.</summary>
+    /// <param name="report">The sealed report.</param>
+    /// <returns>The ids.</returns>
+    private static IReadOnlyList<string> ChartIds(CompatibilityReport report) =>
+        [.. report.Features
+            .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
+            .Select(static entry => entry.Id)
+            .Order(StringComparer.Ordinal)];
+
+    /// <summary>The report a load that does not fail writes, for the comparison above.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The sealed report.</returns>
+    private static CompatibilityReport IntactReport(string fixture)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(Input(fixture), governor);
+
+        var report = new ReportBuilder(EngineWarnings.Messages);
+        WorkbookLoading.Load(package, governor, report);
+
+        return report.Build(OutputFixtures.Envelope());
+    }
+
+    /// <summary>
+    /// <c>CHT/detect-families</c>'s package with its one worksheet replaced by markup that is not
+    /// well-formed, written into <paramref name="directory"/>.
+    /// </summary>
+    /// <param name="directory">A scratch directory to write into.</param>
+    /// <returns>The path of the assembled workbook.</returns>
+    /// <remarks>
+    /// One edit, and every other byte is the committed fixture's: the eight chart parts, the
+    /// drawing that anchors them and the relationships that reach them are untouched, so a chart
+    /// row the run does not carry was lost by the ORDER and not by the package. Like
+    /// <see cref="ThemedChartPackage"/> it is not a fixture — nothing but this test reads it — so
+    /// it needs no <c>spec/excel-verdicts.json</c> row.
+    /// </remarks>
+    private static string ChartPackageWithUnparsableSheet(string directory)
+    {
+        const string SheetPart = "xl/worksheets/sheet1.xml";
+
+        string path = Path.Combine(directory, "broken-sheet.xlsx");
+        bool replaced = false;
+
+        using (ZipArchive source = ZipFile.OpenRead(Input(ChartFixture)))
+        using (FileStream file = File.Create(path))
+        using (var target = new ZipArchive(file, ZipArchiveMode.Create))
+        {
+            foreach (ZipArchiveEntry entry in source.Entries)
+            {
+                bool sheet = string.Equals(entry.FullName, SheetPart, StringComparison.Ordinal);
+                replaced |= sheet;
+
+                Write(target, entry.FullName, sheet ? UnparsableSheetXml : Read(entry));
+            }
+        }
+
+        replaced.ShouldBeTrue($"the package no longer carries {SheetPart}");
+
+        return path;
+    }
+
+    /// <summary>
+    /// A worksheet whose elements are never closed. Well-formedness rather than schema, because
+    /// that is what <c>PartReader</c> fails a required part on (W1004) — a schema-invalid but
+    /// well-formed sheet parses to a model and warns instead.
+    /// </summary>
+    private const string UnparsableSheetXml =
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"""
+        + """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"""
+        + """<sheetData><row r="1"><c r="A1"><v>1</v></c>""";
 
     /// <summary>
     /// <c>CHT/detect-families</c>'s package with a theme added and one series given a themed fill,
