@@ -146,7 +146,7 @@ for byte, which is the property this fence exists to keep.
 
 ## 2. Verbs
 
-All ten verbs of FS-13 §7 parse, route and are implemented.
+All eleven verbs of FS-13 §7 parse, route and are implemented.
 
 | Verb | Status |
 |---|---|
@@ -160,8 +160,9 @@ All ten verbs of FS-13 §7 parse, route and are implemented.
 | `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§15 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
 | `harness export-benchmarks` | implemented — and refuses a run tree while RUBRIC §12 is unsigned, and today an empty one for a reason of its own (§12 below) |
+| `harness battery (--plan or --score or --aggregate) [--dir <d>] [--dataset <n>] [--sample <n>] [--seed <s>] [--run <id>] [--profile <p>] [--report <path>]` | implemented — and refuses on every machine but the registered confidential one, and refuses a score while RUBRIC §12 is unsigned (§18 below) |
 
-Six of the ten answer a refusal today and that is not the same as being unimplemented: they
+Seven of the eleven answer a refusal today and that is not the same as being unimplemented: they
 parse, route and carry their FS section out to the end, and what stops them is a rule or a missing
 precondition rather than a gap. RUBRIC §12's blank signatures were that rule for five of them until
 2026-11-27. §12 is signed now (RE-1144) and FS-13 §2.3's oracle build is pinned (RE-1143), so what
@@ -169,7 +170,10 @@ stops `score`, `pagecount` and both modes of `run` is the gate behind both — F
 font-profile lock, `ms-fonts` being unregistered and its lock recording no font. `rebaseline` has no
 gate behind the signature at all: it compares two exported oracle trees and renders nothing, so what
 it needs is two of them under `oracle/`. `export-benchmarks` refuses an empty run tree for a reason
-of its own (§12 below), and `competitors` stops on FS-13 `OPEN-6`'s undecided competitor list.
+of its own (§12 below), `competitors` stops on FS-13 `OPEN-6`'s undecided competitor list, and
+`battery` refuses on every machine that is not the registered confidential store — a property of the
+box rather than of this tree, so on the registered machine what stops its `--score` is the same
+font-profile lock (§18 below).
 
 The rows above state the signature rule **conditionally**, which is why they did not go false on
 2026-11-27 and are left as they are. They deliberately carry no "and today at …" suffix: which gate
@@ -1153,3 +1157,79 @@ ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN
 every diagnostic comes from `Hrn`, and `Hrn.All` is asserted against FS-13's own table by
 `tests/Rendlio.Harness.Cli.Tests/HrnTableTests.cs`. Removing or skipping a test lowers a floor:
 refresh `spec/test-assemblies.json` with `test-gate update` from a clean run, in the same commit.
+
+## 18. `harness battery` — FS-13 §1.8, §7
+
+Numbered after §17 rather than before it because the sections here are numbered in the order they
+landed and §17's own number is cited from elsewhere; read it beside §10 and §16, which are the other
+two verbs that measure.
+
+FS-13 §1.8 adds a **fourth population** beside §1.1's three tiers: a local directory of third-party
+workbooks with no redistribution licence — the FUSE Common Crawl corpus is the case the ruling names
+— or of the operator's own private business data. It is never a corpus tier, never a fixture, never
+uploaded, carries no `meta.yaml` and has no id in any artefact, and the only thing a run produces
+that may leave the registered confidential store is an **aggregate of counts**.
+
+```
+harness battery --plan      --dir <d> --dataset <n> --sample <n> --seed <s>
+harness battery --score     --run <id> --profile <p>
+harness battery --aggregate --run <id> [--report <path>]
+```
+
+### It refuses on every machine but one, and that is the first thing it does
+
+There is no public mode. With no registered store there is nothing to read the population into and
+nowhere to write a ledger, so the verb refuses before it validates an option and before it walks
+anything — a refusal that arrived after the walk would have read a quarter of a million third-party
+files to say so. `docs/ops/confidential-store.md` is the registration record.
+
+### The three modes are one run
+
+`--plan` walks `--dir` recursively, classifies every file by FS-13 §1.8 rule 1's sniff, selects the
+sample by rule 2, screens the sample under FS-12 §5's default limits, mints the `BAT-nnnn` handles
+and writes `ledger.tsv` and `plan.json` under `<store>/battery/<runId>/`. It prints counts and the
+`oracle-runner battery-export --run <id>` line, and **starts no process**: the export half needs
+Windows, a licensed Excel and an interactive session, which is the same split `oracle-export` has.
+
+`--score` runs FS-13 §3 steps 1–6 over every handle desktop Excel opened, under §3.1's
+rubric-signature gate, §2.3's oracle pin and §2.5's font-profile lock, in that order. It goes
+**through `DiffPipeline` directly and not through `ScoreRun`**: every step of that verb reads a corpus
+entry — a tier directory, a `meta.yaml` for the locale and the feature tags, an `OracleBacklog` row
+keyed on a path under a corpus root — and a battery handle has none of them. Routing one through it
+would mean inventing a sidecar for a file this project has no licence to keep.
+
+`--aggregate` composes counts. It renders nothing, scores nothing and re-judges nothing: every band
+is read off a `score.json` the same `HRN010` self-check has just accepted, and every histogram is a
+count of **files** per code.
+
+### `BatteryLeakGuard` — HRN022, and why it is stronger than HRN008
+
+FS-13 §1.6's guard admits a confidential id at a destination inside the store; an id is the whole
+point of a corpus entry. §1.8's population has no id at all, and its aggregate is meant to be
+published — `docs/internal/fidelity-battery/<dataset>-<runId>.{json,md}` is a committed path. So the
+rule is not "not outside the store" but **not at all**, at every destination including one inside it.
+Six arms: a `BAT-` handle, a ledger relative path or file name, a run of sixteen or more hexadecimal
+characters, the `--dir` root, the store root, and the machine or account name. Two values are let
+through and both are named in the code: the run id, which is a digest of the population, and the
+seed, which is what the operator typed.
+
+Every text arm has a four-character floor, and that is a real limit rather than a convenience: a
+one-character path segment, a root spelled `/` and a machine called `A` all occur in ordinary prose,
+so an arm that searched for them would refuse every aggregate ever written.
+
+### What the score is biased by
+
+Every file is rendered under `--culture en-US`, because a battery file has no sidecar and its locale
+is unknown. A file whose numbers Excel formatted under another locale therefore compares two regional
+shapes and lands at band D through `C-TEXT-NUM`. FS-13 §1.8 rule 8 states it as a known bias of the
+score and **OPEN-35** carries the measurement that would size it; a band D reached solely through it
+is to be read against that row and not as a regression. RUBRIC §8's honest-flagging test is not
+evaluated at all — §8 measures a report against a file's own `features` tags, and this population has
+none.
+
+### The two machine facts this binary reads
+
+`Environment.MachineName` for FS-13 §1.6's mode, and `Environment.UserName` for the leak guard's last
+arm. Both are read at the process entry point and passed down; neither is a clock, and no verdict
+turns on the second. A suite that names neither gets a public run on every box, which is what keeps
+the public-mode assertions the same assertions on the registered workstation and on Linux CI.

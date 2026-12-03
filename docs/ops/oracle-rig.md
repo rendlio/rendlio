@@ -215,6 +215,30 @@ shipped corrupted under a green assertion once already.
     A rig is a licensed Office install with macros force-disabled and nothing between it and the
     bytes, so the one workload it must never carry is the workload written to break a reader.
 
+**Amended 2026-12-02 (RE-1277, on the operator ruling recorded against RE-1156, item 4): rule 10
+admits EXACTLY FS-13 §1.8's battery population, and the residual risk is named.** FS-13 §2.1's
+isolation bullet and this rule forbid the rig to open zoo files; §1.8's local fidelity battery opens
+a screened slice of one. A file reaches the rig from a battery run only if it is **macro-free by
+container inspection** (no `xl/vbaProject.bin` entry, decided by §1.8's sniff and recorded in the
+run's ledger), only if it is **`ParseOk` under FS-12 §5's default limits** (the same guarded screen
+`harness intake` step 2 runs, recorded in the same ledger), and only under **§2.2's pinned
+`AutomationSecurity = ForceDisable`**. `oracle-runner battery-export` queues a handle whose ledger
+row says anything else for no operator and on no machine.
+
+**The residual risk, in plain words.** Desktop Excel's own file parser is exposed to web-crawled
+input on the operator's workstation, and that workstation is also the registered confidential store.
+The three conditions reduce what reaches the parser; they do not make Excel's parser safe, and
+nothing in this repository can. A malicious file that is macro-free, that this engine's guarded
+reader accepts, and that then exploits Excel would be executing on the machine that holds the
+confidential corpus, the oracle baselines and the operator's own data. That is the trade the ruling
+takes, written here so that a later reader can re-take it rather than rediscover it. FS-13 §2.1 and
+`docs/ops/confidential-store.md` §3 carry this paragraph in the same words.
+
+**What stays refused:** fuzz corpora, mutation outputs, hostile-file fixtures under
+`spec/fixtures/SEC/`, and any file this engine's guarded parse refused. A file the battery screened
+out is a file the rig never sees, which is stricter than "curated only" ever was for anything that
+did reach it.
+
 Rules 1–3 are why the rig cannot be shared with a machine anyone works on, and rule 4 is why it
 cannot be shared with a profile anyone works in. Rules 5 and 6 are why it cannot be a machine that
 also holds personal files. Rules 7 to 9 are the three ways the machine can change under a baseline

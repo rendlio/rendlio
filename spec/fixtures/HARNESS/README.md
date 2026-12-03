@@ -1,14 +1,20 @@
 # `spec/fixtures/HARNESS/` — the differential harness's self-test fixtures
 
-The eighteen rows of the **Fixtures** table in
+The twenty rows of the **Fixtures** table in
 [`docs/FS/FS-13-corpus-oracle-harness.md`](../../../docs/FS/FS-13-corpus-oracle-harness.md), one
 directory each. That table is the set: a directory here that the table does not name, or a row the
-tree does not have, reds `HarnessFixtureManifestTests` in `tests/Rendlio.Harness`.
+tree does not have, reds `HarnessFixtureManifestTests` in `tests/Rendlio.Harness`. The count is the
+FS table's length and nothing else — `FsRowCount` in that suite is where it is enforced, and this
+sentence is the prose beside it.
 
-Four kinds of row live here, and each says which it is in its own README: **ten pairs** (§2), the
-one **corpus tree** `harness-meta-invalid`, **four honesty rows** (§5) whose inputs are a prepared
-`meta.yaml` and a prepared `report.json`, and the one **worked example** (§6) whose inputs are three
-prepared `score.json` documents.
+**Ten pairs** (§2) and **ten rows that are not pairs**, each saying which it is in its own README:
+the one **corpus tree** `harness-meta-invalid`; the one pair of **oracle trees**
+`harness-rebaseline-drift`; **four honesty rows** (§5) whose inputs are a prepared `meta.yaml` and a
+prepared `report.json`; the one **gate-arithmetic row** `harness-baseline-gate`; the one **worked
+example** (§6) whose inputs are three prepared `score.json` documents; the one **per-sheet
+page-count row** `harness-sheet-pagecount`, whose inputs are a prepared oracle sidecar and a prepared
+compat report; and the one **prepared battery run** `harness-battery-aggregate` (§7), whose inputs
+are a ledger, a plan, an export document and a per-profile score set.
 
 ---
 
@@ -56,7 +62,7 @@ harness-<row>/
   regions.json          probe regions, on the one row whose metric needs them
 ```
 
-**Eight rows are not pairs**, and each says why in its own README:
+**Ten rows are not pairs**, and each says why in its own README:
 
 - `harness-meta-invalid` exercises `harness validate`, so it holds a **corpus tree** —
   `public/<id>/meta.yaml` — and no PDF at all.
@@ -70,8 +76,15 @@ harness-<row>/
 - `harness-worked-example` exercises FS-13 §5's export, which measures nothing and aggregates what
   step 6 wrote, so it holds **three prepared `score.json` documents** and a sidecar, with an
   `expected.benchmarks.json` (§6).
+- `harness-baseline-gate` exercises FS-13 §4.2's gate arithmetic, which compares BANDS, so it holds a
+  prepared **baseline, waiver list and score set** and an `expected.gate.json`.
+- `harness-sheet-pagecount` exercises §3 step 3's per-sheet half, which reads neither PDF, so it
+  holds a prepared **oracle sidecar and compat report** and an `expected.sheetpages.json`.
+- `harness-battery-aggregate` exercises §1.8's aggregate, which measures nothing at all, so it holds
+  a prepared **battery run** — ledger, plan, export document and per-profile scores — and an
+  `expected.battery.json` (§7).
 
-All eight are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each
+All ten are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each
 has a shape assertion of its own there stating what it is **not** — so nobody "completes" one with a
 pair that would never be read.
 
@@ -312,3 +325,42 @@ Three rules:
    rubric's and their source is the document. The two things §10 does not state — which page two of
    the findings sit on, and each finding's free-text `detail` — are the fixture's, and its README
    records both.
+
+## 7. The battery row — a prepared run, and the whole aggregate
+
+FS-13 §1.8's local fidelity battery measures a **fourth population**: local directories of
+third-party workbooks with no redistribution licence, or the operator's own private data. Nothing of
+it is ever committed — that is the section's whole licence position — so the prepared input for a row
+about it is the set of documents an earlier step already wrote:
+
+```
+harness-battery-aggregate/
+  ledger.tsv              §1.8's ledger — five handles, four ParseOk and one screened out
+  plan.json               the population census and the sample's parameters
+  export.json             which handles desktop Excel opened
+  ms-fonts/BAT-000n/      score.json + report.json for the three that opened
+  expected.battery.json   the aggregate §1.8 rule 7 defines over all of the above
+  README.md               intent and provenance: why each number is the number it is
+```
+
+**There is no workbook here and there must never be one.** `HarnessFixtureManifestTests` asserts the
+absence of `*.xlsx` as well as of `*.pdf` for this row alone, because this is the one row whose
+subject is a population this repository may not keep: a committed file from it would be a licensing
+incident, not a fixture.
+
+**`expected.battery.json` is the whole document, not a fragment.** It carries no `fixtureId` and no
+`exercises` cell, which every other expectation in this tree does. That is the row's point rather
+than an omission: §1.8 rule 7 defines the aggregate completely from the documents beside it, so there
+is no unconstrained field to leave out, and a `fixtureId` key inside it would make the expectation
+unequal to any aggregate a real run could produce — which is exactly the comparison the row exists to
+make. The row's identity is cross-checked where every row's is, against FS-13 §Fixtures.
+
+Two rules, and they are §3's rules one document over:
+
+1. **Byte for byte, and twice.** The aggregate is a pure function of the prepared documents, so a run
+   over this tree writes these bytes and writes them identically on a second run. LF, no BOM, one
+   trailing newline, invariant numbers, ordinal ties.
+2. **The run id is re-derived, not read.** FS-13 §1.8 rule 5 makes it the first twelve hexadecimal
+   characters of SHA-256 over the ledger's `(relativePath, sha256)` rows, and the manifest suite
+   recomputes it — so a fixture whose plan and aggregate stated an id its own ledger does not produce
+   would redden rather than let an aggregate suite pass over a run that could not exist.

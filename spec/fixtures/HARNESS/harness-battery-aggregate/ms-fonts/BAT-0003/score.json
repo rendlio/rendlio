@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "corpusId": "BAT-0003",
+  "engine": {
+    "name": "Rendlio Sheets",
+    "version": "0.0.0-fixture"
+  },
+  "oracle": {
+    "excelBuild": "16.0.20326.20132",
+    "channel": "CC"
+  },
+  "fontProfile": "ms-fonts",
+  "rubricVersion": "1.0.0",
+  "pages": {
+    "oracle": 0,
+    "candidate": 0
+  },
+  "ssimPerPage": [],
+  "textDiffs": [],
+  "findings": [
+    {
+      "severity": "Critical",
+      "code": "C-RENDER-FAIL",
+      "page": null,
+      "detail": "the candidate engine exited 4 and wrote no document (FS-10 §4: exit <= 2 is the contract that one exists)",
+      "region": null
+    }
+  ],
+  "verdict": {
+    "band": "D",
+    "criticals": 1,
+    "majors": 0,
+    "minors": 0,
+    "acceptable": false
+  },
+  "worstFindings": [
+    {
+      "severity": "Critical",
+      "code": "C-RENDER-FAIL",
+      "page": null,
+      "detail": "the candidate engine exited 4 and wrote no document (FS-10 §4: exit <= 2 is the contract that one exists)",
+      "region": null
+    }
+  ]
+}

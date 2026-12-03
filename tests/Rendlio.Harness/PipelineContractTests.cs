@@ -14,7 +14,7 @@ namespace Rendlio.Harness;
 /// could reference the other, and this suite held its row against FS-13's own text so the two
 /// could not drift. The lift into <c>tests/Rendlio.Harness.Pipeline</c> made them one
 /// <see cref="Hrn"/>, and <c>tests/Rendlio.Harness.Cli.Tests/HrnTableTests</c> is the suite that
-/// holds it whole against FS-13's table — twenty rows, each template and severity word for word.
+/// holds it whole against FS-13's table — twenty-two rows, each template and severity word for word.
 /// So the whole-table rows retired here rather than being run twice over one object.</para>
 /// <para><strong>What stayed is the pipeline's own claim on which rows it emits</strong>, and steps
 /// 4 and 5 made that claim five rows rather than one: <c>HRN004</c>, a page that did not come out;
@@ -139,7 +139,7 @@ public sealed class PipelineContractTests
     /// the pipeline (or back) has to be moved here in the same change.</para>
     /// </remarks>
     [Fact]
-    public void The_pipeline_emits_exactly_five_of_the_twenty_rows_steps_1_to_5_can_reach()
+    public void The_pipeline_emits_exactly_five_of_the_twenty_two_rows_steps_1_to_5_can_reach()
     {
         RegionSet set = RegionSources.Collect(
             HarnessPairs.IdenticalPair,
@@ -162,13 +162,16 @@ public sealed class PipelineContractTests
         emitted.ShouldBe(["HRN004", "HRN013", "HRN014", "HRN015", "HRN016"]);
 
         // The denominator, and it is load-bearing rather than decorative: with a row missing from
-        // the table the complement below would still be fifteen, so the split would read as intact
-        // over a table that had lost one of the rows this row is about. That the twenty are
-        // FS-13's twenty is HrnTableTests' claim, not this one's.
-        Hrn.All.Count.ShouldBe(20, "Hrn.All carries twenty rows");
+        // the table the complement below would still be seventeen, so the split would read as intact
+        // over a table that had lost one of the rows this row is about. That the twenty-two are
+        // FS-13's twenty-two is HrnTableTests' claim, not this one's.
+        Hrn.All.Count.ShouldBe(22, "Hrn.All carries twenty-two rows");
         Hrn.All
             .Count(code => !emitted.Contains(code.Id, StringComparer.Ordinal))
-            .ShouldBe(15, "the other fifteen rows are the FS-13 §7 verbs'");
+            .ShouldBe(
+                17,
+                "the other seventeen rows are emitted outside steps 1-5 — the FS-13 §7 verbs', and "
+                    + "the runner's HRN001 and §1.8's HRN021");
     }
 
     [Fact]

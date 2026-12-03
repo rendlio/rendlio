@@ -8,20 +8,25 @@ namespace Rendlio.Harness.OracleRunner;
 /// <param name="Build">The <c>&lt;build&gt;-&lt;channelCode&gt;</c> override, or null for the pin.</param>
 /// <param name="CorpusOverride">The corpus root, or null for <c>paths.corpus</c>.</param>
 /// <param name="RepoRootOverride">The repo root, or null to walk up for <c>rendlio.sln</c>.</param>
+/// <param name="Run">
+/// The FS-13 §1.8 run id <see cref="Program.BatteryExportVerb"/> exports — required there, refused
+/// everywhere else.
+/// </param>
 internal sealed record RunnerInvocation(
     string Verb,
     string? Build,
     string? CorpusOverride,
-    string? RepoRootOverride);
+    string? RepoRootOverride,
+    string? Run = null);
 
 /// <summary>
 /// Parses <c>oracle-runner &lt;verb&gt; [options]</c>.
 /// </summary>
 /// <remarks>
-/// Two verbs and three options, so this is written out rather than driven from a table the way
-/// <c>harness</c>'s is: that parser exists because FS-13 §7 fixes eight verbs with per-verb options
-/// and the grammar had to be settled once as data. Here the grammar is four lines, and a table would
-/// be indirection with nothing to hold.
+/// Four verbs and four options, so this is written out rather than driven from a table the way
+/// <c>harness</c>'s is: that parser exists because FS-13 §7 fixes eleven verbs with per-verb options
+/// and the grammar had to be settled once as data. Here the grammar is a handful of lines, and a
+/// table would be indirection with nothing to hold.
 /// </remarks>
 internal static class RunnerCommandLine
 {
@@ -33,6 +38,9 @@ internal static class RunnerCommandLine
 
     /// <summary>The repo-root override.</summary>
     internal const string RepoRootOption = "--repo-root";
+
+    /// <summary>The FS-13 §1.8 run id a battery export reads its ledger and its plan from.</summary>
+    internal const string RunOption = "--run";
 
     /// <summary>Parses a command line.</summary>
     /// <param name="args">The arguments, verb first.</param>
@@ -54,10 +62,18 @@ internal static class RunnerCommandLine
         }
 
         string verb = args[0];
-        if (verb != Program.PlanVerb && verb != Program.ExportVerb && verb != Program.RigStateVerb)
+        if (verb != Program.PlanVerb
+            && verb != Program.ExportVerb
+            && verb != Program.RigStateVerb
+            && verb != Program.BatteryExportVerb)
         {
             usageError = "usage: unknown verb '" + verb + "' — oracle-runner takes "
-                + Program.PlanVerb + ", " + Program.ExportVerb + " or " + Program.RigStateVerb;
+                + string.Join(
+                    ", ",
+                    Program.PlanVerb,
+                    Program.ExportVerb,
+                    Program.RigStateVerb,
+                    Program.BatteryExportVerb);
             return false;
         }
 
@@ -76,9 +92,29 @@ internal static class RunnerCommandLine
                 return false;
             }
 
-            if (option != BuildOption && option != CorpusOption && option != RepoRootOption)
+            if (option != BuildOption && option != CorpusOption && option != RepoRootOption
+                && option != RunOption)
             {
                 usageError = "usage: unknown option '" + option + "'";
+                return false;
+            }
+
+            // FS-13 §1.8's population is not a corpus and its run id is not a build, so the two
+            // vocabularies are kept apart here rather than ignored downstream: a line that mixed
+            // them is answered as the usage error it is, instead of planning something else.
+            bool battery = string.Equals(verb, Program.BatteryExportVerb, StringComparison.Ordinal);
+            bool permitted = option == RepoRootOption
+                || (battery
+                    ? option == RunOption
+                    : option == BuildOption || option == CorpusOption);
+
+            if (!permitted)
+            {
+                usageError = "usage: '" + verb + "' takes no option '" + option + "' — "
+                    + (battery
+                        ? RunOption + " and " + RepoRootOption + " only, because FS-13 §1.8's"
+                            + " population is neither a corpus nor a tier"
+                        : RunOption + " belongs to '" + Program.BatteryExportVerb + "'");
                 return false;
             }
 
@@ -117,7 +153,8 @@ internal static class RunnerCommandLine
             verb,
             values.GetValueOrDefault(BuildOption),
             values.GetValueOrDefault(CorpusOption),
-            values.GetValueOrDefault(RepoRootOption));
+            values.GetValueOrDefault(RepoRootOption),
+            values.GetValueOrDefault(RunOption));
         return true;
     }
 }

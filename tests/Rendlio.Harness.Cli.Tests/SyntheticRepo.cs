@@ -417,6 +417,160 @@ internal sealed class SyntheticRepo : IDisposable
                     : null).ToJson());
     }
 
+    /// <summary>
+    /// Writes one FS-13 §1.8 battery run into the store: a population directory, a ledger, a plan,
+    /// an export document and one oracle export per opened handle.
+    /// </summary>
+    /// <param name="handles">
+    /// One entry per ledger row: the handle, whether the FS-12 §5 screen passed it, and whether
+    /// desktop Excel opened it. A screened-out handle is absent from the export document entirely,
+    /// which is §1.8 rule 3 — it never reaches the rig.
+    /// </param>
+    /// <param name="fixtureId">
+    /// The committed pair whose oracle half stands in for every handle's export, and whose candidate
+    /// half the pair adapter copies as the render.
+    /// </param>
+    /// <returns>The run id the ledger produces.</returns>
+    /// <exception cref="InvalidOperationException">This repository registered no store.</exception>
+    /// <remarks>
+    /// The population files are byte strings and not packages, for the reason
+    /// <see cref="WriteEntry"/>'s remarks give about a corpus entry's workbook: the pair adapter
+    /// stands in for step 1, so nothing reads them except step 4's probe, whose refusal arm is a
+    /// measured empty set. A committed workbook from a battery population is the one thing §1.8
+    /// forbids outright, and a synthetic one under <c>%TEMP%</c> is not that.
+    /// </remarks>
+    internal string WriteBatteryRun(
+        IReadOnlyList<(string Handle, bool ParseOk, bool Opened)> handles,
+        string fixtureId = IdenticalPair)
+    {
+        ArgumentNullException.ThrowIfNull(handles);
+
+        if (Store is null)
+        {
+            throw new InvalidOperationException(
+                "this repository declares no confidentialRunner block, so it has no store to write "
+                    + "a battery run into — pass a machine name to the constructor.");
+        }
+
+        Pair = fixtureId;
+        BatteryPopulation = Root + "-population";
+        Directory.CreateDirectory(BatteryPopulation);
+
+        var rows = new List<BatteryLedgerRow>();
+        foreach ((string handle, bool parseOk, bool _) in handles)
+        {
+            string relativePath = "batch/" + handle.ToLowerInvariant() + "-file";
+            byte[] bytes = Encoding.UTF8.GetBytes("synthetic battery file for " + handle);
+            string absolute = Path.Combine(
+                BatteryPopulation,
+                relativePath.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(absolute)!);
+            File.WriteAllBytes(absolute, bytes);
+
+            rows.Add(new BatteryLedgerRow(
+                handle,
+                relativePath,
+                TestCorpus.Hash(bytes),
+                BatteryFileClass.InScope,
+                parseOk ? BatteryLedger.ParseOk : nameof(ScreenOutcome.LimitTrip),
+                parseOk ? null : "W8003"));
+        }
+
+        string runId = BatteryLedger.RunId(rows);
+        string directory = BatteryRunPaths.Root(Store, runId);
+        Directory.CreateDirectory(directory);
+
+        File.WriteAllBytes(
+            Path.Combine(directory, BatteryLedger.FileName),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                .GetBytes(BatteryLedger.Render(rows)));
+
+        Write(
+            Path.Combine(directory, BatteryDocuments.PlanFileName),
+            BatteryDocuments.Render(new BatteryPlanDocument(
+                BatteryDocuments.SchemaVersion,
+                "synthetic",
+                BatteryPopulation.Replace('\\', '/'),
+                runId,
+                handles.Count,
+                [new BatteryClassCount(nameof(BatteryFileClass.InScope), handles.Count)],
+                handles.Count,
+                0,
+                handles.Count,
+                "1",
+                [.. rows.Where(row => !row.ParsedCleanly)
+                    .Select(_ => new BatteryCodeCount("W8003", 1))])));
+
+        (string Handle, bool ParseOk, bool Opened)[] queued =
+            [.. handles.Where(entry => entry.ParseOk)];
+
+        Write(
+            Path.Combine(directory, BatteryDocuments.ExportFileName),
+            BatteryDocuments.Render(new BatteryExportDocument(
+                BatteryDocuments.SchemaVersion,
+                runId,
+                Build + "-" + Channel,
+                queued.Count(entry => entry.Opened),
+                queued.Count(entry => !entry.Opened),
+                queued.Count(entry => !entry.Opened),
+                [
+                    .. queued.Select(entry => new BatteryExportRow(
+                        entry.Handle,
+                        entry.Opened ? BatteryExport.Opened : BatteryExport.Refused,
+                        entry.Opened ? null : "the synthetic rig declined it")),
+                ])));
+
+        byte[] pdf = File.ReadAllBytes(Fixture(fixtureId, OraclePdf));
+        string oracleTree = BatteryRunPaths.Oracle(directory);
+        Directory.CreateDirectory(oracleTree);
+
+        foreach ((string handle, bool _, bool _) in queued.Where(entry => entry.Opened))
+        {
+            File.WriteAllBytes(Path.Combine(oracleTree, handle + OracleRecord.PdfSuffix), pdf);
+            Write(
+                Path.Combine(oracleTree, handle + OracleRecord.FileSuffix),
+                new OracleRecord(
+                    handle,
+                    TestCorpus.Hash(Encoding.UTF8.GetBytes("synthetic battery file for " + handle)),
+                    Build,
+                    Channel,
+                    new DateTimeOffset(2026, 3, 14, 9, 0, 0, TimeSpan.Zero),
+                    "synthetic-rig",
+                    TestCorpus.Hash(pdf),
+                    TestCorpus.Hash([1]),
+                    TestCorpus.Hash([2])).ToJson());
+        }
+
+        return runId;
+    }
+
+    /// <summary>The population directory a battery run over this repository walks, or null.</summary>
+    internal string? BatteryPopulation { get; private set; }
+
+    /// <summary>Runs <c>harness battery</c> over this repository with the pair adapter.</summary>
+    /// <param name="options">The verb's options.</param>
+    /// <param name="host">The machine facts the leak guard refuses, or null for neither.</param>
+    /// <returns>The exit code and both streams, LF-normalised.</returns>
+    internal async Task<(int Exit, string Stdout, string Stderr)> Battery(
+        BatteryRun.Options options,
+        BatteryRun.Host? host = null)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = await BatteryRun.ExecuteAsync(
+            Root,
+            Config(),
+            Policy(),
+            options,
+            host ?? new BatteryRun.Host(null, null),
+            stdout,
+            stderr,
+            Adapter);
+
+        return (exit, Normalise(stdout), Normalise(stderr));
+    }
+
     /// <summary>Runs <c>harness score</c> over this repository with the pair adapter.</summary>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
     internal async Task<(int Exit, string Stdout, string Stderr)> Score()
@@ -694,8 +848,22 @@ internal sealed class SyntheticRepo : IDisposable
     {
         // The store first: it is a sibling of the root rather than a child, so deleting the root
         // would leave it behind, and a store left behind in %TEMP% is the one directory in this
-        // suite that would look like a real confidential tier to somebody reading the disk.
-        foreach (string tree in Store is null ? new[] { Root } : [Store.Root, Root])
+        // suite that would look like a real confidential tier to somebody reading the disk. The
+        // battery population is a sibling too, for the same reason and one of its own: FS-13 §1.8's
+        // population lives outside every checkout, so a synthetic one has to as well or the rows
+        // about `--dir` would be testing a directory shape the verb never sees.
+        List<string> trees = [Root];
+        if (Store is not null)
+        {
+            trees.Insert(0, Store.Root);
+        }
+
+        if (BatteryPopulation is not null)
+        {
+            trees.Insert(0, BatteryPopulation);
+        }
+
+        foreach (string tree in trees)
         {
             try
             {

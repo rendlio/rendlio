@@ -55,6 +55,12 @@ internal static class Program
     /// </summary>
     internal const string RigStateVerb = "rig-state";
 
+    /// <summary>
+    /// Exports one FS-13 §1.8 battery run's <c>ParseOk</c> handles. Windows, licensed Excel,
+    /// operator-run, and only on the registered confidential machine.
+    /// </summary>
+    internal const string BatteryExportVerb = "battery-export";
+
     private static int Main(string[] args)
     {
         try
@@ -164,6 +170,14 @@ internal static class Program
         if (string.Equals(invocation!.Verb, RigStateVerb, StringComparison.Ordinal))
         {
             return WriteRigState(machineState, stdout, stderr);
+        }
+
+        // Before the corpus plan and for a reason of its own: FS-13 §1.8's population is not a
+        // corpus tier, so `ExportPlan.Build` would answer "no corpus at …" to a verb that never
+        // wanted one.
+        if (string.Equals(invocation.Verb, BatteryExportVerb, StringComparison.Ordinal))
+        {
+            return RunBatteryExport(invocation, currentDirectory, rig, clock, machineName, stdout, stderr);
         }
 
         ExportPlan.Result planned = ExportPlan.Build(invocation, currentDirectory, machineName);
@@ -345,6 +359,162 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// FS-13 §1.8's <c>battery-export</c>: hand every <c>ParseOk</c> handle of one run to desktop
+    /// Excel, and write what happened.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>The export loop is <see cref="ExportRun.Execute"/> unchanged.</strong> §2.2
+    /// rule 1's 300 s budget, the kill-and-retry-once on a timeout, the HRN001 on a second failure
+    /// and the run continuing past a bad file are all the same rules over a different queue — and
+    /// they have to be, because the reason a rig session is worth protecting is the same either way.
+    /// What this verb adds is the export document and the HRN021 per handle Excel declined.</para>
+    /// <para><strong>A non-Windows box gets the queue and exit 2.</strong> <c>plan</c>'s dry print
+    /// exists because planning is a pure function of committed inputs; exporting is not, so a run
+    /// that printed the queue and exited 0 would be indistinguishable from one that exported it.
+    /// Printing the queue anyway is what makes the verb readable off the rig — which is where an
+    /// operator checks what a run is about to open before they walk over to the machine.</para>
+    /// </remarks>
+    private static int RunBatteryExport(
+        RunnerInvocation invocation,
+        string currentDirectory,
+        RigFactory? factory,
+        TimeProvider clock,
+        string? machineName,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        BatteryExportPlan.Result planned =
+            BatteryExportPlan.Build(invocation, currentDirectory, machineName);
+
+        foreach (string finding in planned.Findings)
+        {
+            stderr.WriteLine(finding);
+        }
+
+        if (planned.Plan is not { } plan)
+        {
+            return planned.ExitCode;
+        }
+
+        stdout.WriteLine(
+            "battery run " + plan.RunId + ": " + Count(plan.Queue.Count) + " to export under "
+                + plan.Baseline.Directory + ", "
+                + Count(plan.ScreenedOut) + " screened out and never opened.");
+
+        foreach (ExportItem item in plan.Queue)
+        {
+            // The handle and the destination, never the workbook: FS-13 §1.8 keeps a battery file's
+            // path in the ledger, and a runner log is not the ledger.
+            stdout.WriteLine("  " + item.Id + " -> " + Path.GetFileName(item.PdfPath));
+        }
+
+        if (factory is null && !OperatingSystem.IsWindows())
+        {
+            stderr.WriteLine(
+                "oracle-runner " + BatteryExportVerb + ": the rig is a Windows machine with a "
+                    + "licensed desktop Excel and an interactive session (FS-13 §2.1). The queue "
+                    + "above is what this run would export; nothing was exported.");
+            return ExitInfrastructure;
+        }
+
+        if (plan.Queue.Count == 0)
+        {
+            stdout.WriteLine(plan.RunId + ": nothing to export.");
+            return ExitPass;
+        }
+
+        RigFactory start = factory ?? WindowsRig;
+        IOracleRig? rig = start(plan.Baseline, out string? failure);
+        if (rig is null)
+        {
+            stderr.WriteLine(failure ?? "oracle-runner " + BatteryExportVerb + ": the rig could not be started.");
+            return failure?.StartsWith("HRN", StringComparison.Ordinal) == true
+                ? ExitGateFailure
+                : ExitInfrastructure;
+        }
+
+        ExportRunResult result;
+        using (rig)
+        {
+            result = ExportRun.Execute(
+                plan.Queue,
+                rig,
+                plan.Baseline,
+                clock,
+                PinnedExportSettings.Timeout);
+        }
+
+        foreach (HarnessDiagnostic diagnostic in result.Diagnostics)
+        {
+            stderr.WriteLine(diagnostic.Line);
+        }
+
+        var refused = new HashSet<string>(result.Failed, StringComparer.Ordinal);
+        foreach (string handle in plan.Queue.Select(item => item.Id).Where(refused.Contains))
+        {
+            // HRN021 beside the runner's own HRN001, and warn rather than error: §1.8's population
+            // is arbitrary third-party input, so a file Excel declines is one row of the denominator
+            // and not a defect in anything this repository owns. The reason is the runner's, on one
+            // line, and never the workbook's path.
+            stderr.WriteLine(Hrn.BatteryNotOpened(handle, Reason(result, handle)).Line);
+        }
+
+        var document = new BatteryExportDocument(
+            BatteryDocuments.SchemaVersion,
+            plan.RunId,
+            plan.Baseline.Directory,
+            result.Exported.Count,
+            result.Failed.Count,
+            result.Diagnostics.Count(
+                diagnostic => string.Equals(
+                    diagnostic.Code.Id,
+                    Hrn.OracleExportFailed.Id,
+                    StringComparison.Ordinal)),
+            [
+                .. plan.Queue.Select(item => new BatteryExportRow(
+                    item.Id,
+                    refused.Contains(item.Id) ? BatteryExport.Refused : BatteryExport.Opened,
+                    refused.Contains(item.Id) ? Reason(result, item.Id) : null)),
+            ]);
+
+        HarnessReports.Write(
+            IsolationPolicy.Public,
+            Path.Combine(plan.RunDirectory, BatteryDocuments.ExportFileName),
+            BatteryDocuments.Render(document));
+
+        stdout.WriteLine(
+            plan.RunId + ": " + Count(document.Opened) + " exported, " + Count(document.Refused)
+                + " not opened.");
+
+        return document.Refused > 0 ? ExitGateFailure : ExitPass;
+    }
+
+    /// <summary>What the runner recorded about one handle it could not export.</summary>
+    /// <remarks>
+    /// Paired by position rather than by reading the handle out of the message.
+    /// <see cref="ExportRun.Execute"/> appends to <see cref="ExportRunResult.Failed"/> and to
+    /// <see cref="ExportRunResult.Diagnostics"/> together, once per item it could not export, so the
+    /// two lists are parallel by construction — and a reason matched out of message text would be a
+    /// second parser of a template that exists to be read by people.
+    /// </remarks>
+    private static string Reason(ExportRunResult result, string handle)
+    {
+        int index = -1;
+        for (int candidate = 0; candidate < result.Failed.Count; candidate++)
+        {
+            if (string.Equals(result.Failed[candidate], handle, StringComparison.Ordinal))
+            {
+                index = candidate;
+                break;
+            }
+        }
+
+        return index >= 0 && index < result.Diagnostics.Count
+            ? result.Diagnostics[index].Message
+            : "the rig recorded no reason";
+    }
+
     private static IOracleRig? WindowsRig(OracleBaseline pin, out string? failure)
     {
         if (!OperatingSystem.IsWindows())
@@ -378,6 +548,11 @@ internal static class Program
         writer.WriteLine(
             "      carries — the values docs/ops/oracle-rig.md §1 registers. Windows, no Excel, and");
         writer.WriteLine("      no repo: it is run before the config pins a build.");
+        writer.WriteLine("  oracle-runner " + BatteryExportVerb + " " + RunnerCommandLine.RunOption + " <id>");
+        writer.WriteLine(
+            "      Export the ParseOk handles of one FS-13 §1.8 battery run. Windows, a licensed");
+        writer.WriteLine(
+            "      Excel and the registered confidential machine only; prints the queue anywhere.");
         writer.WriteLine();
         writer.WriteLine("Options, " + PlanVerb + " and " + ExportVerb + " only:");
         writer.WriteLine(
@@ -388,7 +563,12 @@ internal static class Program
                 + RepoLocator.ConfigRelativePath);
         writer.WriteLine(
             "  " + RunnerCommandLine.RepoRootOption + " <dir> the repo root; default the nearest ancestor with "
-                + RepoLocator.Marker);
+                + RepoLocator.Marker + " (every verb but " + RigStateVerb + ")");
+        writer.WriteLine();
+        writer.WriteLine("Options, " + BatteryExportVerb + " only:");
+        writer.WriteLine(
+            "  " + RunnerCommandLine.RunOption + " <id>         the FS-13 §1.8 run id"
+                + " `harness battery --plan` minted");
         writer.WriteLine();
         writer.WriteLine("Exit codes (FS-13 §4.2): 0 pass, 1 gate failure, 2 infrastructure error.");
         writer.WriteLine("Contract: tests/Rendlio.Harness.OracleRunner/README.md.");

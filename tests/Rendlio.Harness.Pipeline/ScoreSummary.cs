@@ -3,6 +3,11 @@ using System.Text.Json;
 
 namespace Rendlio.Harness.Pipeline;
 
+/// <summary>One <c>findings[]</c> entry of a written <c>score.json</c>, as far as an aggregate reads it.</summary>
+/// <param name="Code">FS-13 §3.1's finding code, verbatim.</param>
+/// <param name="Detail">The free-text detail the step that recorded it wrote.</param>
+internal sealed record ScoredFinding(string Code, string Detail);
+
 /// <summary>
 /// What FS-13 §5's aggregation reads back out of one written <c>score.json</c>: the run's identity
 /// and its RUBRIC §6 verdict, and nothing else.
@@ -39,6 +44,23 @@ internal sealed record ScoreSummary(
     string RubricVersion,
     RubricVerdict Verdict)
 {
+    /// <summary>
+    /// FS-13 §3.1's <c>findings[]</c>, as code and detail, in the document's own order.
+    /// </summary>
+    /// <value>One entry per finding; empty for a document that recorded none.</value>
+    /// <remarks>
+    /// <para>Read for FS-13 §1.8's aggregate, which reports a histogram of §3.1 codes by file count
+    /// and splits <c>C-RENDER-FAIL</c> by the engine exit code its detail states. §5's export needs
+    /// none of it — a scoreboard aggregates bands — which is why this is init-only rather than a
+    /// seventh positional: the six above are the aggregate's inputs and are constructed together,
+    /// and a reader that is not counting codes has nothing to say about a finding list.</para>
+    /// <para>The detail travels with the code because the exit code has nowhere else to be: §3.1's
+    /// <c>Finding</c> record carries severity, code, page, detail and region, and step 1 writes the
+    /// exit code into the detail. Nothing else is read out of it, and §1.8's leak guard is what
+    /// stops a detail reaching an aggregate whole.</para>
+    /// </remarks>
+    internal IReadOnlyList<ScoredFinding> Findings { get; init; } = [];
+
     /// <summary>
     /// Reads one written <c>score.json</c>.
     /// </summary>
@@ -118,6 +140,31 @@ internal sealed record ScoreSummary(
                 verdict.GetProperty(ScoreSchema.VerdictFields[1]).GetInt32(),
                 verdict.GetProperty(ScoreSchema.VerdictFields[2]).GetInt32(),
                 verdict.GetProperty(ScoreSchema.VerdictFields[3]).GetInt32(),
-                verdict.GetProperty(ScoreSchema.VerdictFields[4]).GetBoolean()));
+                verdict.GetProperty(ScoreSchema.VerdictFields[4]).GetBoolean()))
+        {
+            Findings = ReadFindings(root),
+        };
+    }
+
+    /// <summary>The document's <c>findings[]</c>, as code and detail.</summary>
+    /// <param name="root">The document's root object, already accepted by <see cref="ScoreSchema"/>.</param>
+    /// <returns>One entry per finding, in the document's own order.</returns>
+    /// <remarks>
+    /// Typed and unguarded past the array itself, for the reason the class remarks give: the schema
+    /// check has already proved each entry an object declaring <see cref="ScoreSchema.FindingFields"/>
+    /// with the types §3.1 gives them, and a caller that skipped it gets this reader's reason rather
+    /// than a wrong number.
+    /// </remarks>
+    private static List<ScoredFinding> ReadFindings(JsonElement root)
+    {
+        List<ScoredFinding> findings = [];
+        foreach (JsonElement entry in root.GetProperty("findings").EnumerateArray())
+        {
+            findings.Add(new ScoredFinding(
+                entry.GetProperty(ScoreSchema.FindingFields[1]).GetString()!,
+                entry.GetProperty(ScoreSchema.FindingFields[3]).GetString()!));
+        }
+
+        return findings;
     }
 }

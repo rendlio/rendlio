@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "dataset": "fixture",
+  "runId": "ebd4015b27e9",
+  "enumerated": 120,
+  "classes": [
+    {
+      "class": "InScope",
+      "files": 41
+    },
+    {
+      "class": "MacroEnabled",
+      "files": 7
+    },
+    {
+      "class": "Ole2",
+      "files": 33
+    },
+    {
+      "class": "ZipNonSpreadsheet",
+      "files": 18
+    },
+    {
+      "class": "UnknownBinary",
+      "files": 15
+    },
+    {
+      "class": "TooShort",
+      "files": 4
+    },
+    {
+      "class": "Oversize",
+      "files": 1
+    },
+    {
+      "class": "Unreadable",
+      "files": 1
+    }
+  ],
+  "inScope": 41,
+  "macroExcluded": 7,
+  "sample": 5,
+  "seed": "1",
+  "screenedOut": [
+    {
+      "code": "W8003",
+      "files": 1
+    }
+  ],
+  "opened": 3,
+  "refused": 1,
+  "hrn001": 1,
+  "profiles": [
+    {
+      "profile": "ms-fonts",
+      "scored": 3,
+      "bands": {
+        "a": 1,
+        "b": 1,
+        "c": 0,
+        "d": 1
+      },
+      "acceptablePct": 66.7,
+      "findingCodes": [
+        {
+          "code": "C-RENDER-FAIL",
+          "files": 1
+        },
+        {
+          "code": "M-SSIM-FLOOR",
+          "files": 1
+        }
+      ],
+      "renderFailExitCodes": [
+        {
+          "exit": "4",
+          "files": 1
+        }
+      ],
+      "warningCodes": [
+        {
+          "code": "W1029",
+          "files": 2
+        },
+        {
+          "code": "W2509",
+          "files": 1
+        }
+      ],
+      "topConstructs": [
+        {
+          "code": "F-STY-fills-gradient",
+          "files": 2
+        },
+        {
+          "code": "F-CHT-bar-clustered",
+          "files": 1
+        }
+      ]
+    }
+  ]
+}

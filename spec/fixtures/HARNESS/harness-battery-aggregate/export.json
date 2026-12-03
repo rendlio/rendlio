@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "runId": "ebd4015b27e9",
+  "baseline": "16.0.20326.20132-CC",
+  "opened": 3,
+  "refused": 1,
+  "hrn001": 1,
+  "handles": [
+    {
+      "handle": "BAT-0001",
+      "outcome": "opened",
+      "detail": null
+    },
+    {
+      "handle": "BAT-0002",
+      "outcome": "opened",
+      "detail": null
+    },
+    {
+      "handle": "BAT-0003",
+      "outcome": "opened",
+      "detail": null
+    },
+    {
+      "handle": "BAT-0004",
+      "outcome": "refused",
+      "detail": "Oracle export failed for BAT-0004: timed out twice, 300 s each (FS-13 §2.2 rule 1: timeout, kill EXCEL.EXE, retry once)"
+    }
+  ]
+}

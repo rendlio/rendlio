@@ -1,0 +1,6 @@
+handle	relativePath	sha256	class	screen	code
+BAT-0001	batch-a/0c3f1d2e-4a5b-6c7d-8e9f-a0b1c2d3e4f5	3a7134deddf22e1c95842a580a17c4b8424142c50a6034ff00ef97cb29a3ca77	InScope	ParseOk	-
+BAT-0002	batch-a/1d4e2f3a-5b6c-7d8e-9f0a-b1c2d3e4f5a6	e7be3d38aaef051fc457283984b3af8ae764d11e1562afc0645eea613993a502	InScope	ParseOk	-
+BAT-0003	batch-b/2e5f3a4b-6c7d-8e9f-0a1b-c2d3e4f5a6b7	c18e8192e22012be15317a465a5431e4220ae68588af7e54180d8e6c3d6c5f2e	InScope	ParseOk	-
+BAT-0004	batch-b/3f6a4b5c-7d8e-9f0a-1b2c-d3e4f5a6b7c8	6d2280349cf951448d5709826f754c8997cefe693cc5c6f9014ac09b6b9e3938	InScope	ParseOk	-
+BAT-0005	batch-c/4a7b5c6d-8e9f-0a1b-2c3d-e4f5a6b7c8d9	260cccea23c436ff7b902ffbb91e15b7ab9f71da3891a9b4028f6f19cbf57220	InScope	LimitTrip	W8003

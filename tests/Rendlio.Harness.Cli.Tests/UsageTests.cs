@@ -4,12 +4,12 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse, route and are
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all eleven verbs parse, route and are
 /// implemented, and no invocation that judged nothing exits 0.
 /// </summary>
 public sealed class UsageTests
 {
-    /// <summary>The nine verbs of FS-13 §7, verbatim and in the FS's order.</summary>
+    /// <summary>The eleven verbs of FS-13 §7, verbatim and in the FS's order.</summary>
     private static readonly string[] Fs13VerbOrder =
     [
         "validate",
@@ -22,13 +22,24 @@ public sealed class UsageTests
         "run",
         "competitors",
         "export-benchmarks",
+        "battery",
     ];
 
     /// <summary>Number words as README §2 spells them, over the range a verb count can take.</summary>
+    /// <remarks>
+    /// Extended past <c>ten</c> by RE-1277, which is what a table like this is for: the index is the
+    /// count, so an eleventh verb whose cardinal the table cannot express throws
+    /// <see cref="IndexOutOfRangeException"/> before any assertion can fail — a red nobody can read
+    /// as a drifted document. The range ends where a verb count plausibly ends and is widened, not
+    /// wrapped, when it does not.
+    /// </remarks>
     private static readonly string[] Cardinals =
-        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+    [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+    ];
 
-    /// <summary>The same ten, one per theory case.</summary>
+    /// <summary>The same eleven, one per theory case.</summary>
     public static TheoryData<string> Fs13Verbs
     {
         get
@@ -44,11 +55,12 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void The_verb_table_is_exactly_the_ten_verbs_fs13_names()
+    public void The_verb_table_is_exactly_the_eleven_verbs_fs13_names()
     {
-        // The grammar is settled in FS-13 §7. An eleventh verb, or a renamed one, is an edit to that
+        // The grammar is settled in FS-13 §7. A twelfth verb, or a renamed one, is an edit to that
         // table and has to redden this before it can be typed anywhere else — which is exactly the
-        // route `intake` took to become the ninth and `pagecount` the tenth.
+        // route `intake` took to become the ninth, `pagecount` the tenth and `battery` the
+        // eleventh.
         Verbs.All.Select(verb => verb.Name).ShouldBe(Fs13VerbOrder, ignoreOrder: false);
     }
 
@@ -87,7 +99,7 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Ten_verbs_are_implemented_in_this_build()
+    public void Eleven_verbs_are_implemented_in_this_build()
     {
         // Named rather than counted: which ten is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
@@ -105,9 +117,9 @@ public sealed class UsageTests
         // Every row of the table is `Implemented` as of this change, and this row is what says so.
         // There is no companion list of unimplemented verbs to cross-check it against any more, and
         // none is needed: FS-13 §7 settles the grammar and lets a verb enter its table "only by an
-        // edit to this table in the change that implements it", so a tenth verb arrives already
+        // edit to this table in the change that implements it", so an eleventh verb arrives already
         // implemented and `Implemented: false` cannot recur without that FS edit. The table itself
-        // is pinned by The_verb_table_is_exactly_the_ten_verbs_fs13_names above.
+        // is pinned by The_verb_table_is_exactly_the_eleven_verbs_fs13_names above.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
             .ShouldBe(
                 [
@@ -121,6 +133,7 @@ public sealed class UsageTests
                     "run",
                     "competitors",
                     "export-benchmarks",
+                    "battery",
                 ],
                 ignoreOrder: false);
     }

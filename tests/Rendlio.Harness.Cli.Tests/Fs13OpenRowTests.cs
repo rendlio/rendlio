@@ -55,6 +55,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-31", "is an independent disjunct or an example of a band letter worsening", "NightlyGate.cs"),
         ("OPEN-32", "Which engine version's runs §5 aggregates", "ExportBenchmarksRun.cs"),
         ("OPEN-34", "Where a confidential band baseline lives", "NightlyRun.cs"),
+        ("OPEN-35", "How large the locale bias of a §1.8 battery score is", "BatteryRun.cs"),
     ];
 
     /// <summary>

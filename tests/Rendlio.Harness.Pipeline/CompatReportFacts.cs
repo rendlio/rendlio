@@ -98,6 +98,23 @@ internal sealed record CompatReportFacts(
     /// </remarks>
     internal IReadOnlyList<ReportedSheet> Sheets { get; init; } = [];
 
+    /// <summary>
+    /// FS-09 §2's <c>warnings[].code</c>, in the report's own order — FS-13 §1.8's aggregate counts
+    /// files per code.
+    /// </summary>
+    /// <value>One entry per well-formed row; empty where the report declares none.</value>
+    /// <remarks>
+    /// <para>The code alone, and deliberately not the message or the location. §1.8's warning-code
+    /// histogram is a count of FILES per code over a population whose files have no id, so a message
+    /// — which quotes a sheet name, a cell reference or a font family out of the workbook — is
+    /// exactly the per-file identity that section keeps out of an aggregate. Reading only the code
+    /// is what makes the histogram safe to compute at all.</para>
+    /// <para>An init-only property for <see cref="Sheets"/>' reason: the three positional lists are
+    /// what RUBRIC §8 reads and are constructed together at every call site that stands in for a
+    /// report, and a run that is not aggregating has nothing to say about warning codes.</para>
+    /// </remarks>
+    internal IReadOnlyList<string> WarningCodes { get; init; } = [];
+
     /// <summary>A report that declared nothing in any of the three lists.</summary>
     /// <remarks>
     /// Distinct from <see langword="null"/> at every call site that holds one: a report saying the
@@ -142,6 +159,7 @@ internal sealed record CompatReportFacts(
                     ReadMissingFonts(root))
                 {
                     Sheets = ReadSheets(root),
+                    WarningCodes = ReadWarningCodes(root),
                 }
                 : null;
         }
@@ -308,4 +326,32 @@ internal sealed record CompatReportFacts(
         element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    /// <summary>FS-09 §2's <c>warnings[].code</c>, or empty where the report carries none.</summary>
+    /// <param name="root">The report's root object.</param>
+    /// <returns>One code per well-formed entry, in the report's own order.</returns>
+    /// <remarks>
+    /// A row with no <c>code</c>, or one whose <c>code</c> is not a string, is skipped rather than
+    /// counted under an invented name — the discipline every other reader here applies, and the one
+    /// that keeps a malformed document from becoming a histogram row nobody can trace.
+    /// </remarks>
+    private static List<string> ReadWarningCodes(JsonElement root)
+    {
+        List<string> codes = [];
+        if (!root.TryGetProperty("warnings", out JsonElement entries)
+            || entries.ValueKind != JsonValueKind.Array)
+        {
+            return codes;
+        }
+
+        foreach (JsonElement entry in entries.EnumerateArray())
+        {
+            if (entry.ValueKind == JsonValueKind.Object && Text(entry, "code") is { } code)
+            {
+                codes.Add(code);
+            }
+        }
+
+        return codes;
+    }
 }

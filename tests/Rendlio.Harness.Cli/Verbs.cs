@@ -78,7 +78,7 @@ internal sealed record Verb(
 /// FS-13 §7's verb table, complete and in the FS's order.
 /// </summary>
 /// <remarks>
-/// <para><strong>All ten are here, and only these ten.</strong> A verb is not "added" by a later
+/// <para><strong>All eleven are here, and only these eleven.</strong> A verb is not "added" by a later
 /// change: the grammar is the contract a workflow and an operator's muscle memory are written
 /// against, so a verb that has no implementation yet parses, routes, and exits 2 saying so. The
 /// alternative — a dispatcher that grows a verb at a time — spends the whole of M1 with
@@ -96,6 +96,16 @@ internal sealed record Verb(
 /// and required there, because a page count is not a font-profile measurement — but a render still
 /// has to be given a font directory, so the default is named in FS-13 §7 rather than chosen by the
 /// parser.</para>
+/// <para><strong>Eleven and not ten.</strong> <c>battery</c> is the eleventh, added to FS-13 §7's
+/// table by the amendment of 2026-12-02 under the same rule. It is a verb rather than a mode of
+/// <c>score</c> because <c>score</c> cannot carry it: every step of that verb reads a corpus entry —
+/// a directory under a tier, a <c>meta.yaml</c> for the locale and the feature tags, an
+/// <c>OracleBacklog</c> row keyed on a relative path under a corpus root — and FS-13 §1.8's
+/// population has none of those by construction. Its <c>--score</c> mode therefore runs §3 steps 1–6
+/// through <c>DiffPipeline</c> directly, under the same three gates in the same order, and the two
+/// verbs share everything below step 1 and nothing above it. Its three modes are one verb for
+/// <c>run</c>'s reason: a plan, a score and an aggregate over one run id are one run, and three
+/// verbs would be three places to spell that id.</para>
 /// <para>The global options are not in §7's table because they are not verb-specific: every verb
 /// needs to know which repo and which corpus it is looking at. They are recorded in FS-13 §7 beside
 /// the table.</para>
@@ -179,6 +189,33 @@ internal static class Verbs
     /// <summary>FS-13 §5's aggregation of a run tree into <c>data/benchmarks/</c>.</summary>
     internal const string ExportBenchmarksVerb = "export-benchmarks";
 
+    /// <summary>FS-13 §1.8's local fidelity battery — the fourth population, beside §1.1's tiers.</summary>
+    internal const string BatteryVerb = "battery";
+
+    /// <summary>Walk a directory, sample it, screen the sample, mint the handles (FS-13 §1.8).</summary>
+    internal const string PlanOption = "--plan";
+
+    /// <summary>Run FS-13 §3 steps 1–6 over every handle desktop Excel opened.</summary>
+    internal const string ScoreOption = "--score";
+
+    /// <summary>Compose FS-13 §1.8's counts, and nothing that could identify a file.</summary>
+    internal const string AggregateOption = "--aggregate";
+
+    /// <summary>The local directory FS-13 §1.8's population lives in — never fetched, never committed.</summary>
+    internal const string DirOption = "--dir";
+
+    /// <summary>The name FS-13 §1.8's population is reported under; the only name it has.</summary>
+    internal const string DatasetOption = "--dataset";
+
+    /// <summary>How many in-scope files FS-13 §1.8's selection takes.</summary>
+    internal const string SampleOption = "--sample";
+
+    /// <summary>The seed FS-13 §1.8's selection key is composed from.</summary>
+    internal const string SeedOption = "--seed";
+
+    /// <summary>The FS-13 §1.8 run id a mode reads its ledger, plan and exports from.</summary>
+    internal const string RunOption = "--run";
+
     /// <summary>Every verb of FS-13 §7, in the FS's order.</summary>
     internal static readonly IReadOnlyList<Verb> All =
     [
@@ -251,6 +288,32 @@ internal static class Verbs
             [],
             "Aggregate to data/benchmarks/ (FS-13 §5).",
             Implemented: true),
+        new(
+            BatteryVerb,
+            [
+                new(PlanOption, OptionArity.Flag, Required: false),
+                new(ScoreOption, OptionArity.Flag, Required: false),
+                new(AggregateOption, OptionArity.Flag, Required: false),
+                new(DirOption, OptionArity.Single, Required: false),
+                new(DatasetOption, OptionArity.Single, Required: false),
+                new(SampleOption, OptionArity.Single, Required: false),
+                new(SeedOption, OptionArity.Single, Required: false),
+                new(RunOption, OptionArity.Single, Required: false),
+                new(ProfileOption, OptionArity.Single, Required: false),
+                new(ReportOption, OptionArity.Single, Required: false),
+            ],
+            "Local fidelity battery over a directory of third-party workbooks (FS-13 §1.8):"
+                + " --plan mints the ledger, --score runs §3 steps 1-6, --aggregate composes the"
+                + " counts.",
+            Implemented: true)
+        {
+            // The three modes are `run`'s exclusive group one verb over, and for its reason: a line
+            // giving none of them has not said which of §1.8's three steps it is, and a line giving
+            // two has asked for a plan and a score at once, which is neither. Every other option is
+            // optional HERE and required per MODE — the table's option list is per verb, and
+            // BatteryRun refuses a mode that was given none of what §1.8 asks of it.
+            ExactlyOneOf = [PlanOption, ScoreOption, AggregateOption],
+        },
     ];
 
     /// <summary>The verb of that name, or null.</summary>

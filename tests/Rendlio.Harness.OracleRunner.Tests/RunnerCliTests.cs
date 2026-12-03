@@ -570,7 +570,12 @@ public sealed class RunnerCliTests
         using var unknownErr = new StringWriter();
         Program.Run(["rigstate"], unknownOut, unknownErr, Path.GetTempPath(), UnusedRig, null)
             .ShouldBe(Program.ExitInfrastructure);
-        unknownErr.ToString().ShouldContain("plan, export or rig-state");
+
+        // The whole grammar, not just this verb's row in it. The list is joined from the verb
+        // constants rather than written out as prose, so what an assertion on one name would pin is
+        // that the name exists — and what a reader of this message needs is that it is complete.
+        // FS-13 §1.8's `battery-export` is the fourth, and it arrived without this line noticing.
+        unknownErr.ToString().ShouldContain("plan, export, rig-state, battery-export");
     }
 
     [Fact]

@@ -35,6 +35,23 @@ internal static class FindingCodes
     /// <summary>RUBRIC §3.1 C6 — the candidate engine produced no PDF.</summary>
     internal const string RenderFail = "C-RENDER-FAIL";
 
+    /// <summary>
+    /// How a step-1 <c>C-RENDER-FAIL</c> detail opens, up to the exit code itself.
+    /// </summary>
+    /// <remarks>
+    /// <para>A constant because two places read it. <see cref="DiffPipeline"/> composes the detail
+    /// here; FS-13 §1.8's aggregate splits its <c>C-RENDER-FAIL</c> count <em>by engine exit code</em>
+    /// and has nowhere else to get one — §3.1's <c>Finding</c> record carries a code, a page, a
+    /// detail and a region, and the exit code is in the detail because that is the only field it
+    /// fits. Spelled twice, the split would go silently empty the day the sentence was reworded, and
+    /// an aggregate reporting "no render failures" over a population that is mostly render failures
+    /// is the one shape of wrong number nobody checks.</para>
+    /// <para>It does not cover step 2's arm, which names a document that would not rasterise and
+    /// states no exit code — there is none, the engine having returned. §1.8's aggregate counts that
+    /// arm separately and says so rather than attributing it to an exit code it invented.</para>
+    /// </remarks>
+    internal const string RenderFailExitPrefix = "the candidate engine exited ";
+
     /// <summary>RUBRIC §3.1 C1 — oracle and candidate page counts differ.</summary>
     internal const string PageCount = "C-PAGE-COUNT";
 
