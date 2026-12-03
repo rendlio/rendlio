@@ -194,6 +194,15 @@ charts is M1-stretch and none of it exists. What did exist was a measured honest
 `absent`), which RUBRIC §8 calls "a release blocker at every gate, regardless of visual scores". This
 package is the detection half of that, and the fifteen render fixtures are still owed.
 
+RE-1163 has since added six **measurement** fixtures beside this one — `CHT/data-labels-defaults`,
+`CHT/secondary-axis`, `CHT/date-axis`, `CHT/smooth-curves`, `CHT/manual-layout`,
+`CHT/pie-explosion` — so `spec/fixtures/CHT/` is no longer this package alone. They are Excel-authored
+workbooks carrying the behaviour FS-05's M4 sections were written from
+(`docs/internal/oracle-probes/FS-05-m4-features.md`), not render fixtures: none of them asserts
+rendered output either, and the fifteen the sentence above counts are unchanged. Each is registered on
+its own M4 `F-CHT-*` id **in addition to** this package, so the 22-id union asserted below is
+untouched.
+
 **What is still owed here.** When a family lands, its rows in the table above flip from
 `unsupported` to `rendered` or `approximated`, W4021 stops firing for that part, and the
 family-specific codes FS-05 already publishes — W4002, W4003, W4007, W4013 — start doing so instead.

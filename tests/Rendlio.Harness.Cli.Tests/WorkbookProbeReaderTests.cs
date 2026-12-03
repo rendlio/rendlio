@@ -956,7 +956,7 @@ public sealed class WorkbookProbeReaderTests
         //
         // A census and not a sample. Three normative sentences rest on these cardinals — FS-13
         // OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1, and WorkbookProbeReader.Dropped's
-        // remarks — so a nineteenth Excel save, or an Excel build that starts writing an
+        // remarks — so a twenty-fifth Excel save, or an Excel build that starts writing an
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
@@ -1002,18 +1002,28 @@ public sealed class WorkbookProbeReaderTests
         // by five and leave the third alone for the same reason the seven before RE-1158 did:
         // ShapeFixtures writes them stored, and none is a save.
         //
-        // So the first two totals stand forty above the 2026-11-22 measurement and the third
-        // stands ten above it.
+        // The fourteenth is RE-1163's six chart probes under spec/fixtures/CHT/ —
+        // data-labels-defaults, secondary-axis, date-axis, smooth-curves, manual-layout and
+        // pie-explosion, the workbooks FS-05's M4 sections were measured from. Every one was
+        // authored through Excel's object model and SAVED BY EXCEL, so unlike RE-1180's two,
+        // RE-1157's four and RE-1228's five they move all three totals, by six each. That is the
+        // third cardinal moving again, and it is the case this assertion exists to catch: the six
+        // arrived carrying the same x15ac:absPath wrapper — one mc:Choice Requires="x15", no
+        // mc:Fallback — so the OPEN-26 argument survives a further Excel authoring run rather
+        // than being assumed to.
         //
-        // Ten more real Excel saves is ten more chances for OPEN-26's counter-example, and not one
-        // of them is one: every one carries the same x15ac:absPath wrapper, one mc:Choice
+        // So the first two totals stand forty-six above the 2026-11-22 measurement and the third
+        // stands sixteen above it, at twenty-four.
+        //
+        // Sixteen more real Excel saves is sixteen more chances for OPEN-26's counter-example, and
+        // not one of them is one: every one carries the same x15ac:absPath wrapper, one mc:Choice
         // Requires="x15" and no mc:Fallback, and drops exactly one element — which is what the
-        // per-file assertions below walk. The OPEN-26 argument survives the doubling rather than
+        // per-file assertions below walk. The OPEN-26 argument survives the tripling rather than
         // assuming it. That is why the three cardinals are asserted separately rather than as one
         // tuple: which of them moved says what kind of change happened.
-        census.Workbooks.ShouldBe(231, RefreshTheProse);
-        census.Packages.ShouldBe(223, RefreshTheProse);
-        census.ExcelSaves.Count.ShouldBe(18, RefreshTheProse);
+        census.Workbooks.ShouldBe(237, RefreshTheProse);
+        census.Packages.ShouldBe(229, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBe(24, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
         // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather
@@ -1027,7 +1037,7 @@ public sealed class WorkbookProbeReaderTests
             save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, save.Path);
             save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, save.Path);
 
-            // One build, not three. `Dropped`'s remarks say these eighteen are three authoring runs
+            // One build, not four. `Dropped`'s remarks say these twenty-four are four authoring runs
             // on a SINGLE Excel build — the weaker of the two readings, and the one the bytes carry
             // — so it is held here rather than left as a memory of who authored what.
             // `fileVersion/@rupBuild` is the stamp the saving build writes into this very part.
@@ -1069,11 +1079,13 @@ public sealed class WorkbookProbeReaderTests
         // Twelve since RE-1157, whose four packages carry a drawing part each; thirteen since
         // RE-1163's LAY/drawing-frame-pages, which carries two drawing parts and still counts once,
         // because this cardinal counts packages holding a drawing rather than drawings; eighteen
-        // since RE-1228's five FS-19 fixtures, which carry one each — the largest single move this
-        // cardinal has taken, and the one that also moved the claim below.
-        census.DrawingParts.ShouldBe(18, RefreshTheProse);
+        // since RE-1228's five FS-19 fixtures, which carry one each; and twenty-four since
+        // RE-1163's six chart probes under CHT/, which carry between three and eighteen parts each
+        // and still count once apiece — the largest single move this cardinal has taken, and the
+        // first to put a drawing part desktop Excel itself wrote into the census.
+        census.DrawingParts.ShouldBe(24, RefreshTheProse);
 
-        // **The tree now holds exactly one wrapped drawing part, and it is deliberate.**
+        // **The tree holds exactly one wrapped drawing part, and it is deliberate.**
         // LAY/shapes-basic writes one anchor twice inside an mc:AlternateContent — an
         // mc:Choice Requires="a14" carrying an a14:compatExt, and an mc:Fallback — because that is
         // the shape FS-03 §14's form-control recognition row records Excel writing a form control in,
@@ -1084,7 +1096,10 @@ public sealed class WorkbookProbeReaderTests
         //
         // **OPEN-26's sentence is untouched by it**, and the allow-list is what keeps that visible:
         // the row rests on "no drawing part a REAL PRODUCER wrote carries an mc:AlternateContent",
-        // and this one is generator-authored, like the seventeen before it. A file arriving here
+        // and this one is generator-authored. Six of the twenty-four now ARE a producer's —
+        // RE-1163's chart probes, the first drawing parts here desktop Excel itself wrote — and
+        // not one of them carries the wrapper, so the row's sentence is measured against the
+        // producer it was always about rather than inferred from generators. A file arriving here
         // that is NOT on this list is either a second deliberate one — add it with its reason — or
         // the counter-example OPEN-26 has been waiting for, and the row wants it.
         census.WrappedDrawingParts.ShouldBe(
