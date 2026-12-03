@@ -18,6 +18,39 @@
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- Where the shim libraries are READ from. A property rather than a literal, and the reason is
+         a measured cross-assembly race rather than configurability.
+
+         RE-1346: `tests/Rendlio.Recalc.Tests/NativeShimPackagingTests` has to put a library
+         somewhere the glob below matches in order to assert on the item it produces, and while it
+         staged inside the worktree it was writing into a directory the whole solution reads.
+         `dotnet test rendlio.sln` runs assemblies in PARALLEL, and `Rendlio.Cli.Tests` packs
+         `src/Rendlio.Cli`, which references this project and therefore evaluates this glob. An
+         evaluation that saw a staged file and reached its copy step after the staging test's
+         `finally` removed it failed the pack with MSB3030, reddening all fifteen
+         `ToolPackageContentTests` under a message naming two projects the change under test had
+         never touched. MEASURED 2026-12-02: the class passes 15/15 alone, and failed 15/15 on one
+         of four runs taken beside a loop of the stager.
+
+         So that test stages into a temporary directory outside the repository and points this
+         property at it for the duration of one evaluation, and the tree then holds no directory
+         that one assembly writes while another reads. It is the only overrider; a second one would
+         be a second writer, which is the thing to refuse rather than to accommodate.
+
+         DELIBERATELY UNCONDITIONAL. An MSBuild global property (`-p:` on a command line) overrides
+         a project-level assignment whatever this element says, so the test's override takes effect;
+         an ENVIRONMENT variable of the same name does not, which a `Condition` on emptiness here
+         would have let it do. What native payload a build ships must not turn on a variable that
+         happened to be exported into the shell. `NativeShimPackagingTests` pins this default value
+         from the other side, so the parameterisation cannot quietly lie about where a real build
+         reads from.
+
+         The trailing separator is part of the value: the item specs below append `**` directly, so
+         a root without it would glob a sibling of `native/` whose name merely starts with it. -->
+    <RendlioNativeArtifactsRoot>$(MSBuildThisFileDirectory)..\..\artifacts\native\</RendlioNativeArtifactsRoot>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- FS-11 §6's normative artefact: the published, versioned promise of what the external
          engine evaluates, per scope. Embedded rather than read from disk for the reason FS-00 §3 R3
@@ -73,7 +106,8 @@
          libraries arrive as build outputs of a container build rather than as a package.
          The source is `artifacts/native/<rid>/`, which `tools/recalc-shim/build.ps1` writes on this
          machine and which `.github/workflows/build.yml`'s `native-shim` job downloads into on a
-         runner. It is GIT-IGNORED — `artifacts/` has been in `.gitignore` since bootstrap and
+         runner. That path is spelled once, in `$(RendlioNativeArtifactsRoot)` above, for the reason
+         the property group there argues. It is GIT-IGNORED — `artifacts/` has been in `.gitignore` since bootstrap and
          FS-12 §15.1 forbids a committed third-party binary — so the ordinary state of a fresh
          checkout is that this glob matches NOTHING.
 
@@ -114,9 +148,9 @@
 
          `%(RecursiveDir)` is the `<rid>/` segment the `**` matched, which is what lets one item
          serve all four without naming any of them. -->
-    <None Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.dll;
-                   $(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.so;
-                   $(MSBuildThisFileDirectory)..\..\artifacts\native\**\*.dylib"
+    <None Include="$(RendlioNativeArtifactsRoot)**\*.dll;
+                   $(RendlioNativeArtifactsRoot)**\*.so;
+                   $(RendlioNativeArtifactsRoot)**\*.dylib"
           Link="runtimes\%(RecursiveDir)native\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
           Visible="false" />
