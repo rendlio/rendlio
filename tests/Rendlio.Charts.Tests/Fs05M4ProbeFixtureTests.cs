@@ -166,7 +166,7 @@ public sealed class Fs05M4ProbeFixtureTests
     /// parts that state none — the default case the per-family table exists to give a meaning to.
     /// </summary>
     /// <remarks>
-    /// The leader-line half is Open 17's premise and is held here for the same reason: the row says
+    /// The leader-line half is Open 19's premise and is held here for the same reason: the row says
     /// no leader line was drawn <em>because</em> the build wrote <c>c:showLeaderLines val="0"</c>,
     /// and a re-authoring that wrote a <c>1</c> would leave the row's reasoning false while its
     /// conclusion still read as measured. Excel writes the flag on every <em>series</em>' labels and
@@ -412,7 +412,7 @@ public sealed class Fs05M4ProbeFixtureTests
 
     /// <summary>
     /// §3.3's two arms: <c>c:explosion</c> on the <c>c:ser</c> at three magnitudes, and the single
-    /// <c>c:dPt</c> whose own explosion is the arm Open 19 carries.
+    /// <c>c:dPt</c> whose own explosion is the arm Open 21 carries.
     /// </summary>
     /// <remarks>
     /// The two arms are told apart by the element's <em>parent</em> and by nothing else — the
