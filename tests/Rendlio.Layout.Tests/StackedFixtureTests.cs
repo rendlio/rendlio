@@ -22,9 +22,10 @@ namespace Rendlio.Layout.Tests;
 /// <b>Relationships rather than transcribed coordinates.</b> The pitch is asserted against FS-06
 /// §5's line height of the face the run really resolved to, the accounting span against the inner
 /// width and indent this workbook really produced, and the three edges against each other — so a
-/// change to Carlito's metrics, to the MDW calibration or to §8.4's provisional unit moves the
-/// numbers and leaves the claims standing. What a transcribed constant would pin is the run that
-/// wrote it.
+/// change to Carlito's metrics, to the MDW calibration or to §8.4's indent unit moves the numbers
+/// and leaves the claims standing. What a transcribed constant would pin is the run that wrote it.
+/// That is not a hypothetical: §8.4's unit did move, on 2026-11-28, when OPEN-2 was measured — this
+/// file needed no edit and the golden beside it was regenerated.
 /// </para>
 /// </remarks>
 public sealed class StackedFixtureTests
@@ -225,8 +226,9 @@ public sealed class StackedFixtureTests
 
         // §8.4's indent is measured on the OTHER sheet, off the stacked column C2 moved — so this
         // asserts that two different consumers of one indent agree about it, rather than re-running
-        // ContentGeometry.IndentPt against itself. The multiplier is provisional under FS-03 OPEN-2
-        // and this pair survives it moving; a span that had quietly dropped the indent would not.
+        // ContentGeometry.IndentPt against itself. This pair survives the multiplier moving — which
+        // it did, when FS-03 OPEN-2 was measured on 2026-11-28 — while a span that had quietly
+        // dropped the indent would not.
         rule.Rect.X.ShouldBe(DecoratedCellLeftPt(1) + InsetPt + IndentPt(), 1e-9);
         rule.Rect.W.ShouldBe(DecoratedInnerWidthPt - IndentPt(), 1e-9);
 
@@ -396,10 +398,11 @@ public sealed class StackedFixtureTests
     /// its own inner edge.
     /// </summary>
     /// <remarks>
-    /// Measured rather than recomputed through <see cref="ContentGeometry.IndentPt"/>, because the
-    /// multiplier is provisional under FS-03 OPEN-2 and a test that re-ran the expression would pin
-    /// the code against itself. Both sheets state one family at one size, so the number this returns
-    /// is the one the other sheet's accounting span is owed.
+    /// Measured rather than recomputed through <see cref="ContentGeometry.IndentPt"/>: a test that
+    /// re-ran the expression would pin the code against itself, which is worth avoiding whether or
+    /// not the multiplier is settled — and it is now, FS-03 OPEN-2 having been measured on
+    /// 2026-11-28. Both sheets state one family at one size, so the number this returns is the one
+    /// the other sheet's accounting span is owed.
     /// </remarks>
     private static double IndentPt() =>
         ColumnLeft(page: 0, cell: 6) - (StackedCellLeftPt(2) + InsetPt);

@@ -51,9 +51,10 @@ public readonly record struct RunDecoration(UnderlineKind Underline, bool Strike
 /// rect, §8.1's 1.5 pt horizontal insets and §8.4's indent unit. FS-06 owns no notion of a cell at
 /// all — its input is "one visual line segment" and its output is in that segment's coordinates
 /// (<see cref="ShapedLine"/>) — so a span computed in this assembly would be a second, private
-/// definition of a cell's content box, and the two would drift the first time FS-03 §8.4's
-/// provisional indent unit moved. The caller supplies it; this front consumes it and asserts nothing
-/// about how it was reached.
+/// definition of a cell's content box, and the two would drift the first time FS-03 §8.4's indent
+/// unit moved — as it did on 2026-11-28, when OPEN-2's rig run took the multiplier from 2 to 3 and
+/// moved the font it is measured on. Nothing in this file changed for it. The caller supplies the
+/// span; this front consumes it and asserts nothing about how it was reached.
 /// </para>
 /// <para>
 /// <b>The coordinates are the segment's, not the cell's.</b> <see cref="ShapedLine"/> puts

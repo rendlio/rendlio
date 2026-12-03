@@ -37,17 +37,23 @@ namespace Rendlio.Layout.Tests;
 /// candidate sizes, and it reshapes the cell's <em>own</em> text — a gid is a function of the face
 /// and the characters, not of the size, so a <c>Measure</c> that recorded would add nothing to those
 /// unions that the cell does not already draw. <c>CellAdvances.Of(' ')</c> is the other, behind
-/// §8.4's "2 × the advance of U+0020 in the cell's font", and an indented cell paints no space: that
-/// one measures a glyph the page never selects.
+/// §8.4's "3 × the advance of U+0020 in the workbook's Normal font" (OPEN-2, measured 2026-11-28),
+/// and an indented cell paints no space: that one measures a glyph the page never selects.
 /// </para>
 /// <para>
 /// Measured rather than reasoned, in both directions. With the recording line put into
 /// <c>Measure</c>, every LAY fixture's retained set is unchanged except
-/// <c>LAY/indent-units</c>, which gains one gid per face. So the over-retention half of OPEN-18's
-/// asymmetry is pinned by <see cref="The_union_retains_nothing_the_IR_does_not_draw"/> on that
-/// fixture and by nothing else in this suite, and a row added here for a fixture with no undrawn
-/// measurement is a row that cannot fail that way. Rewiring the <em>probe</em> site to a drawing
-/// entry point stays invisible here for the reason above, and is not this suite's to catch —
+/// <c>LAY/indent-units</c>, which gains the space's gid — one per face when that sweep was taken,
+/// because §8.4 then measured the advance on the <em>cell's</em> font and this fixture's rows
+/// resolve to two faces (Carlito and Caladea). Since OPEN-2 was measured the site reads
+/// <c>CellFonts.Normal</c> alone — <c>CellContentLayout</c> has one <c>Of(' ')</c> call and it is on
+/// that face — so what it could add is one gid on the Normal face and not one per face. The sweep
+/// has not been re-taken under the new rule; nothing below rests on the count, only on <em>which</em>
+/// fixture is singled out, and that does not move with the multiplier. So the over-retention half
+/// of OPEN-18's asymmetry is pinned by <see cref="The_union_retains_nothing_the_IR_does_not_draw"/>
+/// on that fixture and by nothing else in this suite, and a row added here for a fixture with no
+/// undrawn measurement is a row that cannot fail that way. Rewiring the <em>probe</em> site to a
+/// drawing entry point stays invisible here for the reason above, and is not this suite's to catch —
 /// <c>CellContentLayoutTests.One_cell_is_shaped_once_however_many_widths_the_pass_needed</c> is.
 /// </para>
 /// </remarks>
@@ -96,7 +102,8 @@ public sealed class LayoutGlyphUsageTests
     /// fixtures, thirty-three (fixture, face) pairs, retained set exactly equal to the drawn set plus
     /// gid 0. It is the sharper reading of §11.1 and it is what a <c>Measure</c> that started
     /// recording would break: <c>LAY/indent-units</c> measures the space's advance for §8.4 and paints
-    /// no space, so its faces would each gain a gid the IR never selects.
+    /// no space, so the Normal face — the one face §8.4 reads since OPEN-2 was measured — would gain
+    /// a gid the IR never selects.
     /// </para>
     /// <para>
     /// <b>A failure here is not automatically a defect, and the two ways it can fail are not the

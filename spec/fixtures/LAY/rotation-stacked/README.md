@@ -166,8 +166,17 @@ nothing here. Layer 4 — FS-04's CF geometry — is still its own child's, and 
 golden when it lands. Layer 7 — §14's drawing frames — is wired, and draws nothing here: no painter
 is composed at this milestone, and this workbook anchors no frame.
 
-**Two numbers in it are provisional and are named where they live.** §8.4's indent unit is FS-03
-**OPEN-2**, and the accounting rules' vertical offset and edge gap are FS-06 **OPEN-5**; both are
-named constants in one place each, and the run that measures either regenerates this golden. Neither
-is approximated in the report — a conversion that followed an FS whose own number is still to be
-measured is not a conversion that deviated from the FS.
+**One number in it is provisional and is named where it lives.** The accounting rules' vertical
+offset and edge gap are FS-06 **OPEN-5** — named constants in one place, and the run that measures
+them regenerates this golden. It is not approximated in the report: a conversion that followed an FS
+whose own number is still to be measured is not a conversion that deviated from the FS.
+
+**§8.4's indent unit was the second such number and is one no longer.** FS-03 **OPEN-2** was resolved
+on the rig on **2026-11-28** — one indent unit is **3 ×** the space advance of the workbook's `Normal`
+font, where the provisional rule said 2 × the *cell* font's — and that run regenerated this golden.
+Seven numbers moved, every one of them by the same 4.9736 pt: `C2` carries `indent="2"`, so the rule
+gains one Normal space advance per unit, and Carlito's space at 11 pt is 2.4868 pt. Six moved right —
+the four cluster `xPt`s of `C2`'s column and the `x`/`xPt` of its `singleAccounting` rule — and the
+seventh, that rule's `w`, moved the other way, because §8 spans it `wIn − indent` and a wider indent
+narrows it. That opposed pair is the whole of the change: no other coordinate on either page moved.
+Record: [`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md) §2.

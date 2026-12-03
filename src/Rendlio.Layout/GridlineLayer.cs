@@ -322,7 +322,10 @@ internal sealed class GridlinePage : IEdgeWinners
         (_vertical[rightColumn - _slice.C1] ??= []).Add(Stroke(x, y1, x, y2));
     }
 
-    /// <summary>§7's provisional gridline stroke — <b>OPEN-5</b>, and not tunable here.</summary>
+    /// <summary>
+    /// §7's gridline stroke — measured under <b>OPEN-5</b> on 2026-11-28 and not tunable here: both
+    /// halves of it live in <see cref="LayoutConstants"/>, which is where the reading is cited.
+    /// </summary>
     private static IrLineOp Stroke(double x1, double y1, double x2, double y2) => new(
         x1,
         y1,

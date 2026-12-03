@@ -10,7 +10,8 @@ namespace Rendlio.Layout.Tests;
 /// <c>sizePt × f</c> each probe (advances are <b>not</b> assumed linear)" is a claim that can only
 /// fail one way — a search that scaled one measurement instead of taking new ones — and a bundled
 /// face's advances are near enough to linear that both implementations would agree on it to more
-/// decimal places than the 0.25 pt quantum can see. A measurement that is deliberately <em>not</em>
+/// decimal places than step 3's quantum — 1 % of the cell's own size, so 0.11 pt at the 11 pt these
+/// cases start from — can see. A measurement that is deliberately <em>not</em>
 /// linear separates them by points:
 /// <see cref="A_search_probes_each_size_rather_than_scaling_one_measurement"/> is the assertion the
 /// section's DoD asks for.
@@ -104,6 +105,32 @@ public sealed class ShrinkFitTests
         result.FloorReached.ShouldBeTrue();
         result.Fits.ShouldBeFalse();
         result.Shrunk.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_shipped_floor_detail_names_the_half_of_OPEN_4_that_is_still_open()
+    {
+        // The sentence above is the entry's condition; this is the sentence it hands the reader,
+        // and it went stale exactly once — which is why it is pinned now. The 2026-11-28 rig run
+        // measured step 3's quantum and narrowed OPEN-4 to the floor, FS-03 and LayoutConstants
+        // both moved, and the detail went on telling a user that "the 0.25 pt quantization
+        // step" was provisional. Nothing read the literal, so the suite stayed green over a false
+        // statement in the shipped compat report — the one FS-09 makes a product feature.
+        CellContentLayout.ShrinkFloorApproximatedDetail
+            .ShouldContain("The floor is provisional under FS-03 OPEN-4", Case.Sensitive);
+        CellContentLayout.ShrinkFloorApproximatedDetail
+            .ShouldContain("the quantization step is measured", Case.Sensitive);
+
+        // …and the refuted number is gone rather than re-worded around.
+        CellContentLayout.ShrinkFloorApproximatedDetail.ShouldNotContain("0.25");
+
+        // The detail and the row it cites are one fact, not two: naming only the floor is correct
+        // because OPEN-4 *is* only the floor now. A row re-widened without re-reading the string —
+        // or a string narrowed ahead of the reading — fails here.
+        string filed = RepoPaths.Lines("docs/FS/FS-03-layout-print.md")
+            .Single(line => line.StartsWith("| OPEN-4 |", StringComparison.Ordinal));
+
+        filed.ShouldContain("Narrowed to the floor", Case.Sensitive);
     }
 
     [Fact]

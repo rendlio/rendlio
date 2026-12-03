@@ -162,9 +162,11 @@ public sealed class LayoutConstantsTests
     [Fact]
     public void The_indent_unit_is_section_8_4s_multiple_of_the_space_advance()
     {
-        // OPEN-2's row records competing hypotheses (2× space advance, 3× space advance, MDW-based),
-        // so the measurement may replace the form of this constant and not only its value. Until it
-        // does, §8.4's own warning applies: "do not silently trust the provisional value".
+        // OPEN-2's row recorded competing hypotheses (2× space advance, 3× space advance,
+        // MDW-based), and the measurement of 2026-11-28 replaced the FORM of this constant as well
+        // as its value: 3 ×, and on the workbook's Normal font rather than the cell's. What follows
+        // pins the multiplier, which is the half §8.4 states as a number; the face is the other half
+        // and is pinned by IndentUnitsFixtureTests and by nothing here.
         Match stated = Regex.Match(
             Section(RepoPaths.Text(Fs03), "### 8.4 ", "### 8.5 "),
             @"1 indent unit = (?<value>[0-9.]+) × the advance of U\+0020",

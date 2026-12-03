@@ -66,7 +66,10 @@ internal static class WrapShrinkFixtures
     /// </summary>
     internal const string WrapDictionaryScript = "LAY/wrap-dictionary-script";
 
-    /// <summary>FS-03 §8.7 and OPEN-4 — the search, the 0.25 pt quantum, the floor and W3011.</summary>
+    /// <summary>
+    /// FS-03 §8.7 and OPEN-4 — the search, step 3's quantum (1 % of the cell's own size, measured
+    /// 2026-11-28), the floor OPEN-4 is now narrowed to, and W3011.
+    /// </summary>
     internal const string ShrinkToFit = "LAY/shrink-to-fit";
 
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
@@ -134,15 +137,18 @@ internal static class WrapShrinkFixtures
 
     /// <summary>
     /// The <c>@indent</c> the indented arm of <see cref="WrapGreedy"/> states. Four units, so §8.4's
-    /// provisional unit (2 × the advance of U+0020) narrows the fill's width by eight spaces —
-    /// enough that the same prose is divided in different places than it is in the cell above, which
-    /// is how a golden shows that the fill reads <c>wIn − indentPt</c> and not <c>wIn</c>.
+    /// measured unit (3 × the advance of U+0020 in the workbook's Normal font — OPEN-2, resolved
+    /// 2026-11-28) narrows the fill's width by twelve spaces — enough that the same prose is divided
+    /// in different places than it is in the cell above, which is how a golden shows that the fill
+    /// reads <c>wIn − indentPt</c> and not <c>wIn</c>.
     /// </summary>
     /// <remarks>
-    /// The line <em>count</em> is deliberately not the evidence: at this width the prose still takes
-    /// three lines, and the difference is where each one ends. A count that happened to change would
-    /// be the weaker pin anyway — it can move for a reason that has nothing to do with the indent,
-    /// such as one more character in the text.
+    /// The line <em>count</em> is deliberately not the evidence, and the reading is why that
+    /// mattered: under the provisional 2 × unit the prose took three lines here and the whole
+    /// difference was where each one ended, while at 3 × the four extra spaces push it to four. A
+    /// count is the weaker pin either way — it can move for a reason that has nothing to do with the
+    /// indent, such as one more character in the text — so what the golden is read for is still the
+    /// break positions.
     /// </remarks>
     internal const int GreedyIndent = 4;
 
