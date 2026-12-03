@@ -9,6 +9,30 @@ the working copy that last wrote it, and a removed worktree takes it.** The gate
 These scripts put it back from what *is* committed. Neither ships anything, neither is referenced
 from `src/`, and no gate depends on either.
 
+## 0. `picture-transform-census.ps1` — how often a real file transforms a picture
+
+Counts, per `xdr:pic` in a directory of workbooks, the constructs FS-03 §14.1 states a rule for and
+the ones it does not: `@rot`, `@flipH`/`@flipV`, `a:srcRect`, `a:tile`, a stated `a:fillRect`,
+`a:alphaModFix`, the recolour effects, `a:duotone`, `cNvPr/@hidden`, `clientData/@fPrintsWithSheet`,
+the anchor kind, and whether the picture is inside a group.
+
+```powershell
+pwsh -File tools/corpus-mirror/picture-transform-census.ps1 -Path <a directory> -Detail
+```
+
+**Markup only.** It opens no Excel and renders nothing, so what it produces is a fact about the
+files — "how many pictures state this attribute" — and never evidence of what Excel draws. That half
+is the rig's (FS-13 §2) and lives in `tools/oracle-probe/fs03-pictures.ps1`. `-Detail` prints one
+row per picture that carries anything, so a summary count can be traced to the file and the shape
+name it came from; the machine-readable census lands in
+`artifacts/corpus-mirror/picture-transform-census.json`.
+
+It exists because a rule nobody's files exercise and a rule one file in six exercises are different
+priorities, and RE-1241 needed the number to decide a follow-up's tier rather than to guess it. Over
+the 35 staged Microsoft templates it found 150 anchored pictures in 15 workbooks, 22 of them
+carrying a construct FS-03 §14 stated no rule for, across 6 workbooks — the counts are §8 of
+[`docs/internal/oracle-probes/FS-03-pictures.md`](../../docs/internal/oracle-probes/FS-03-pictures.md).
+
 ## 1. `rebuild-poi-batch-1.ps1` — the Apache POI half
 
 `docs/internal/corpus-intake/poi-batch-1.json` records, for each of `PUB-0001`…`PUB-0328`, the

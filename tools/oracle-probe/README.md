@@ -89,6 +89,20 @@ in `docs/ops/oracle-rig.md` §1. Three things this driver is worth borrowing for
 whose answer is known before the run, and where the export's own 0.12 pt quantum hid the answer it
 re-ran the sweep at a six-times-larger base rather than reporting consistent-with as measured.
 
+FS-03 **§14**'s picture constructs, FS-01 **§2.1**'s raster metadata and FS-07 **§6** row 3's
+reduction rule (measured 2026-11-28, RE-1241) — record:
+[`docs/internal/oracle-probes/FS-03-pictures.md`](../../docs/internal/oracle-probes/FS-03-pictures.md).
+The largest run here so far: twenty-nine sheets over four workbooks, every construct authored
+through Excel's own object model and read back out of the exported PDF's **content stream** with
+PdfPig rather than out of a bounding box — which is the pattern to borrow when the question is
+*where* something was drawn and not only *what*, because an axis-aligned box is the same rectangle
+for a rotated raster and a pre-rotated one. It resolved FS-03 **OPEN-50**, half of **OPEN-52**, and
+FS-07 **OPEN-3**'s marked-file half; it opened FS-03 **OPEN-54/55/56**, FS-01 **OPEN-41** and FS-07
+**OPEN-23**, each with the driver change its discovery task needs already named. `fs03-pictures.ps1`
+also carries the only raster builders in this directory — hand-written PNG, GIF and CMYK JPEG bytes,
+no encoder — and `tests/Rendlio.Layout.Tests/Fs03PictureProbeTests.cs` holds the record to their
+hashes and to its own arithmetic.
+
 ## 1. Why PowerShell scripts and not a `rendlio.sln` project
 
 `tools/fs12-probe` is a console project because it drives Rendlio's own code. These drivers drive

@@ -1,0 +1,329 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// The RE-1241 picture probe — its inputs held to the record of the bytes desktop Excel was asked
+/// to draw, and its record held to its own arithmetic.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The probe's rasters are written into the git-ignored <c>oracle-output/</c> by a PowerShell
+/// driver, so the only durable evidence that an input exists is the driver and the only evidence
+/// about what Excel did with it is a SHA-256 in the record beside a reading. This class is the
+/// double entry between the two: the driver has to write exactly the rasters the record states a
+/// hash for, and — when the outputs happen to be on the machine running the suite — those rasters
+/// have to hash to what the record says. Without it a regenerated input would silently stop being
+/// the file the record describes, which is the failure the FS-01 front actually had when its probe
+/// drivers were lost (<c>docs/internal/oracle-probes/FS-01-open-1-6-7-9.md</c> §7).
+/// </para>
+/// <para>
+/// The second half is the part that earns its place every run. The record does not only list what
+/// was measured; it states three RULES derived from those measurements — a 16-bit reduction, a
+/// grayscale luma and a washout transfer — and each is asserted here against the record's own
+/// measured table. A rule edited without its evidence, or a measurement edited without its rule,
+/// fails with the row in the message. Nothing here reads the engine: FS-03 §14 has no
+/// implementation of any of this yet, and an assertion on the engine's output would be an
+/// unmeasured reading arriving as a fixture by another door.
+/// </para>
+/// </remarks>
+public sealed class Fs03PictureProbeTests
+{
+    private const string Record = "docs/internal/oracle-probes/FS-03-pictures.md";
+    private const string Driver = "tools/oracle-probe/fs03-pictures.ps1";
+    private const string Census = "tools/corpus-mirror/picture-transform-census.ps1";
+
+    /// <summary>Where the driver writes its rasters, relative to the repository root.</summary>
+    private const string OutputDirectory = "oracle-output/FS-03-pictures/src";
+
+    /// <summary>One row of §2.1's input table: the file name, its byte length and its digest.</summary>
+    private static readonly Regex InputRow = new(
+        @"^\| `(?<name>[a-z0-9.-]+)` \| (?<bytes>[0-9]+) \| `(?<sha>[0-9a-f]{64})` \|$",
+        RegexOptions.Multiline);
+
+    /// <summary>
+    /// Every <c>-Path (Join-Path $SrcDir '…')</c> in the driver — the rasters it actually writes,
+    /// read out of the script rather than listed here, so the list cannot drift from the code.
+    /// </summary>
+    private static readonly Regex DriverRaster = new(
+        @"-Path \(Join-Path \$SrcDir '(?<name>[a-z0-9.-]+)'\)",
+        RegexOptions.None);
+
+    /// <summary>One row of §6.1's 16-bit reduction table.</summary>
+    private static readonly Regex ReductionRow = new(
+        @"^\| `0x(?<sample>[0-9A-F]{4})` \| `?(?<truncated>[0-9a-f]{2})`? \| `?(?<rounded>[0-9a-f]{2})`? \| \*?\*?`(?<measured>[0-9a-f]{2})`\*?\*? \|$",
+        RegexOptions.Multiline);
+
+    /// <summary>One row of §5.1's grayscale table.</summary>
+    private static readonly Regex GrayscaleRow = new(
+        @"^\| `(?<hex>[0-9a-f]{6})` = \((?<r>[0-9]+), (?<g>[0-9]+), (?<b>[0-9]+)\) \| (?<sum>[0-9  ]+) \| (?<derived>[0-9]+) \| \*\*(?<measured>[0-9]+)\*\* \|$",
+        RegexOptions.Multiline);
+
+    [Fact]
+    public void The_record_states_a_hash_for_every_raster_the_driver_writes()
+    {
+        string[] written = [.. DriverRaster.Matches(RepoPaths.Text(Driver))
+            .Cast<Match>()
+            .Select(static match => match.Groups["name"].Value)
+            .Distinct()
+            .Order(StringComparer.Ordinal)];
+
+        // Ten rasters, from four builders: `Write-Png` writes seven, and the GIF and the two JPEGs
+        // have their own functions. All ten are reachable by the pattern above because every
+        // builder takes the destination the same way, which is why nothing is listed here — a
+        // literal list would be a third copy for the other two to drift from.
+        written.Length.ShouldBe(
+            10,
+            "fs03-pictures.ps1 no longer writes ten rasters. Add or remove the row in §2.1 of the "
+                + "probe record in the same change, or the record describes a different probe.");
+
+        string[] expected = written;
+        string[] stated = [.. InputRow.Matches(RepoPaths.Text(Record))
+            .Cast<Match>()
+            .Select(static match => match.Groups["name"].Value)
+            .Order(StringComparer.Ordinal)];
+
+        stated.ShouldBe(
+            expected,
+            "§2.1 of the probe record and fs03-pictures.ps1 disagree about which rasters the probe "
+                + "writes. Every input the driver produces needs a row with its bytes and digest, "
+                + "and a row with no builder behind it describes a file nobody can reproduce.");
+    }
+
+    [Fact]
+    public void The_stated_hashes_are_the_rasters_hashes_when_the_outputs_are_on_this_machine()
+    {
+        string directory = RepoPaths.File(OutputDirectory);
+        if (!Directory.Exists(directory))
+        {
+            // The ordinary case on a machine that has not run the probe. What is asserted instead
+            // is what keeps the tier a tier: the directory the rasters land in is git-ignored, so a
+            // probe input cannot become a committed artefact by accident (FS-13: oracle output is
+            // never committed).
+            RepoPaths.Lines(".gitignore").ShouldContain(
+                "oracle-output/",
+                customMessage: "oracle-output/ is no longer git-ignored, so a probe raster written there would be "
+                    + "committed — the one thing FS-13 keeps that tree out of the repository for.");
+            return;
+        }
+
+        foreach (Match row in InputRow.Matches(RepoPaths.Text(Record)).Cast<Match>())
+        {
+            string name = row.Groups["name"].Value;
+            string path = Path.Combine(directory, name);
+            if (!File.Exists(path))
+            {
+                continue;   // a partial run of the driver is not this test's failure to report
+            }
+
+            byte[] bytes = File.ReadAllBytes(path);
+            Convert.ToHexStringLower(SHA256.HashData(bytes)).ShouldBe(
+                row.Groups["sha"].Value,
+                $"{name} on disk is not the file §2.1 of the probe record describes. Either the "
+                    + "driver changed and the record's readings are about a different input, or "
+                    + "the framework's deflate moved — §2.1 names the SDK its hashes were taken "
+                    + "under for exactly that reason.");
+
+            bytes.Length.ShouldBe(
+                int.Parse(row.Groups["bytes"].Value, CultureInfo.InvariantCulture),
+                $"{name}'s byte length disagrees with §2.1.");
+        }
+    }
+
+    [Fact]
+    public void The_16_bit_reduction_table_is_arithmetic_and_says_truncation()
+    {
+        Match[] rows = [.. ReductionRow.Matches(Section("## 6.1 ", "### 6.2 ")).Cast<Match>()];
+        rows.Length.ShouldBe(8, "§6.1 states eight 16-bit samples; the table parsed differently.");
+
+        int discriminators = 0;
+        foreach (Match row in rows)
+        {
+            int sample = int.Parse(row.Groups["sample"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            int truncated = sample >> 8;
+            int rounded = (int)Math.Round(sample / 257.0, MidpointRounding.AwayFromZero);
+
+            truncated.ToString("x2", CultureInfo.InvariantCulture).ShouldBe(
+                row.Groups["truncated"].Value,
+                $"§6.1's 'truncated' column is wrong for 0x{row.Groups["sample"].Value}.");
+            rounded.ToString("x2", CultureInfo.InvariantCulture).ShouldBe(
+                row.Groups["rounded"].Value,
+                $"§6.1's 'rounded' column is wrong for 0x{row.Groups["sample"].Value}.");
+
+            // The claim the record makes: every measured value is the TRUNCATION.
+            row.Groups["measured"].Value.ShouldBe(
+                truncated.ToString("x2", CultureInfo.InvariantCulture),
+                $"§6.1's measured value for 0x{row.Groups["sample"].Value} is not the truncation, "
+                    + "so FS-07 §6 row 3's rule no longer follows from the table under it.");
+
+            if (truncated != rounded)
+            {
+                discriminators++;
+            }
+        }
+
+        discriminators.ShouldBe(
+            3,
+            "§6.1's table only means something because some of its samples SEPARATE truncation "
+                + "from rounding. Three of the eight do; a table where none did would be consistent "
+                + "with either rule and would settle nothing.");
+    }
+
+    [Fact]
+    public void The_grayscale_rule_reproduces_every_measurement_the_record_lists()
+    {
+        Match[] rows = [.. GrayscaleRow.Matches(Section("### 5.1 ", "### 5.2 ")).Cast<Match>()];
+        rows.Length.ShouldBe(5, "§5.1 states five exact grayscale readings; the table parsed differently.");
+
+        foreach (Match row in rows)
+        {
+            int red = int.Parse(row.Groups["r"].Value, CultureInfo.InvariantCulture);
+            int green = int.Parse(row.Groups["g"].Value, CultureInfo.InvariantCulture);
+            int blue = int.Parse(row.Groups["b"].Value, CultureInfo.InvariantCulture);
+
+            int weighted = (54 * red) + (183 * green) + (18 * blue);
+            int grey = (weighted + 128) >> 8;
+
+            // The record prints the intermediate sum with a non-breaking thin space as the group
+            // separator; strip anything that is not a digit before comparing.
+            string printedSum = new([.. row.Groups["sum"].Value.Where(char.IsDigit)]);
+            printedSum.ShouldBe(
+                weighted.ToString(CultureInfo.InvariantCulture),
+                $"§5.1's weighted sum for {row.Groups["hex"].Value} is not 54R + 183G + 18B.");
+
+            grey.ToString(CultureInfo.InvariantCulture).ShouldBe(
+                row.Groups["derived"].Value,
+                $"§5.1's derived column for {row.Groups["hex"].Value} is not (sum + 128) >> 8.");
+
+            grey.ToString(CultureInfo.InvariantCulture).ShouldBe(
+                row.Groups["measured"].Value,
+                $"§5.1's rule does not reproduce its own measurement for {row.Groups["hex"].Value}. "
+                    + "The rule is the thing FS-03 §14 cites; a row it misses retires it.");
+        }
+    }
+
+    [Fact]
+    public void The_bilevel_crossing_is_where_the_record_says_the_green_coefficient_puts_it()
+    {
+        // §5.2's whole strength is that a two-valued output brackets a coefficient to one level.
+        // 183 is the only multiplier that puts the first white sample at green 179, and this
+        // asserts that rather than restating it — the three candidates and their crossings.
+        static int First(int coefficient)
+        {
+            for (int value = 0; value <= 255; value++)
+            {
+                if (((coefficient * value) + 128) >> 8 >= 128)
+                {
+                    return value;
+                }
+            }
+
+            return -1;
+        }
+
+        First(183).ShouldBe(179, "the recorded crossing is 178 black / 179 white.");
+        First(182).ShouldBe(180, "182 would have put the crossing one level later than measured.");
+        First(184).ShouldBe(178, "184 would have put the crossing one level earlier than measured.");
+
+        // And the two channels the scan showed never crossing, which is what excludes BT.601's
+        // 0.299/0.587/0.114 — a red coefficient of 76 would cross at 255 and the row would not be
+        // black all the way across.
+        First(54).ShouldBe(-1, "pure red never reached the threshold in the recorded scan.");
+        First(18).ShouldBe(-1, "pure blue never reached the threshold in the recorded scan.");
+
+        Section("### 5.2 ", "### 5.3 ").ShouldContain(
+            "178",
+            customMessage: "§5.2 no longer states the crossing its coefficient is read from.");
+    }
+
+    [Fact]
+    public void The_washout_affine_reproduces_the_recorded_scan()
+    {
+        // "## 6. " and not "---": every markdown table in the section has a `|---|` separator
+        // row, so a bare "---" ends the slice before the scan the test came for.
+        string section = Section("### 5.3 ", "## 6. ");
+
+        int[] inputs = ParseRow(section, "| in |");
+        int[] measured = ParseRow(section, "| decimal |");
+
+        inputs.Length.ShouldBe(14, "§5.3's scan states fourteen columns.");
+        measured.Length.ShouldBe(inputs.Length, "§5.3's two rows are different lengths.");
+
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            int predicted = Math.Min(
+                255,
+                (int)Math.Round((0.300 * inputs[i]) + 204.8, MidpointRounding.AwayFromZero));
+
+            predicted.ShouldBe(
+                measured[i],
+                $"§5.3's affine misses its own measurement at input {inputs[i]}. The slope and the "
+                    + "intercept are what FS-03 §14 cites; a column the affine misses retires it.");
+        }
+
+        // The clamp has to be reached by the scan, or "clamped to 255" is an untested clause.
+        measured.ShouldContain(255, customMessage: "§5.3's scan never reaches the clamp it claims.");
+    }
+
+    [Fact]
+    public void The_census_counts_the_record_quotes_are_the_scripts_own_counters()
+    {
+        string script = RepoPaths.Text(Census);
+        string section = Section("## 8. ", "## 9. ");
+
+        // Each construct the census counts has to be a counter the script actually maintains,
+        // named the same way. §8's numbers decide the follow-up's tier, so a row naming a counter
+        // that does not exist is a number nobody produced.
+        foreach (string counter in new[] { "srcRect", "flipH", "flipV", "tile", "alphaModFix", "hidden" })
+        {
+            script.ShouldContain(
+                $"'{counter}'",
+                customMessage: $"the census script has no '{counter}' counter, which §8 of the record quotes.");
+        }
+
+        section.ShouldContain(
+            "Markup only",
+            customMessage: "§8 no longer says what the census does and does not measure. It reads no Excel and "
+                + "renders nothing, so its counts are facts about files and not evidence of what "
+                + "Excel draws — the distinction FS-13 §2 exists to keep.");
+    }
+
+    [Fact]
+    public void The_record_states_the_rig_is_not_qualified()
+    {
+        // The one sentence a reader downstream most needs and is most likely to lose in an edit.
+        // `docs/ops/oracle-rig.md` registers the machine and explicitly does not qualify it, and a
+        // record that dropped the caveat would read as a baseline.
+        string text = RepoPaths.Text(Record);
+        text.ShouldContain(
+            "REGISTERED and NOT QUALIFIED",
+            customMessage: "the probe record no longer carries the rig's status, so its readings read as a "
+                + "qualified baseline. docs/ops/oracle-rig.md says registered is not qualified.");
+        text.ShouldContain(
+            "16.0 build 20326",
+            customMessage: "the probe record no longer names the Excel build its readings came from.");
+    }
+
+    private static int[] ParseRow(string section, string prefix)
+    {
+        string line = section
+            .Split('\n')
+            .Single(candidate => candidate.StartsWith(prefix, StringComparison.Ordinal));
+
+        return [.. line
+            .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Skip(1)
+            .Select(static cell => int.Parse(cell, CultureInfo.InvariantCulture))];
+    }
+
+    private static string Section(string from, string to)
+    {
+        string text = RepoPaths.Text(Record);
+        int start = text.IndexOf(from, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, from);
+        int end = text.IndexOf(to, start + from.Length, StringComparison.Ordinal);
+        return end < 0 ? text[start..] : text[start..end];
+    }
+}
