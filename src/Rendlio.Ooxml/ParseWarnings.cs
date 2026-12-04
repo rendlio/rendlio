@@ -212,7 +212,7 @@ public static class ParseWarnings
     /// name. Neither of the two things a hole might otherwise carry is available where the code is
     /// raised: the missing part has no name, and the <c>r:id</c> that failed to resolve is not on
     /// the model, which carries resolved part names and deliberately not relationship ids (see
-    /// <c>Rendlio.Model.DrawingFrame.ChartPartName</c>). FS-01 <b>OPEN-42</b> records that, and
+    /// <c>Rendlio.Model.DrawingFrame.ChartPartName</c>). FS-01 <b>OPEN-43</b> records that, and
     /// what quoting the id would cost.</para>
     /// </remarks>
     public const string PictureBytesMissing = "W4106";

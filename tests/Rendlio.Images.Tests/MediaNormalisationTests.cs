@@ -466,7 +466,7 @@ public sealed class MediaNormalisationTests
     /// <summary>
     /// The token comes from the <em>header</em>, not from the declaration: a JPEG mislabelled
     /// <c>image/png</c> is admitted as the JPEG it is, because a back-end handed "png" would reach
-    /// for a decoder that cannot read it. FS-01 OPEN-42 records that §2.1 states no rule for the
+    /// for a decoder that cannot read it. FS-01 OPEN-43 records that §2.1 states no rule for the
     /// disagreement.
     /// </summary>
     [Fact]

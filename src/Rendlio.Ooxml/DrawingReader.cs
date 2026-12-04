@@ -530,7 +530,7 @@ public static class DrawingReader
                 // — but WHY it is null is now carried, because §2.1 owes each of the three nulls a
                 // different sentence. The schema admits both attributes on one a:blip and no FS
                 // section says which wins; @r:embed first is this engine's reading, and FS-01
-                // OPEN-42 records it.
+                // OPEN-43 records it.
                 string? embed = reader.GetAttribute(
                     EmbedAttribute,
                     OoxmlNamespaces.OfficeDocumentRelationships);

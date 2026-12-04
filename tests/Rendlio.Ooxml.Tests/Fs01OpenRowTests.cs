@@ -67,7 +67,7 @@ public sealed class Fs01OpenRowTests
     /// <summary>
     /// A phrase out of a row this suite was written beside, naming its <em>subject</em> and not its
     /// number. That is what keeps this control alive across the renumber it exists to catch: the row
-    /// may become <c>OPEN-42</c>, and the sentence it states will not move.
+    /// may become <c>OPEN-43</c>, and the sentence it states will not move.
     /// </summary>
     private const string FiledSubject = "silences around an anchored picture's bytes";
 
