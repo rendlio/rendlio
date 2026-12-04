@@ -62,10 +62,45 @@ public sealed class Fs19OpenRowsRecordTests
     /// <inheritdoc cref="AuthoredInputs"/>
     private const string AuthoredWord = "twenty";
 
-    /// <summary>A row of §2.1's digest table: the input, its route, and its two digests.</summary>
+    /// <summary>
+    /// The number of rows in FS-19's own Open-decisions table, which the record's header states in
+    /// words. <see cref="OpenRowsWord"/> is that spelling; declared as a pair for the reason
+    /// <see cref="AuthoredInputs"/> and <see cref="AuthoredWord"/> are.
+    /// </summary>
+    private const int OpenRows = 23;
+
+    /// <inheritdoc cref="OpenRows"/>
+    private const string OpenRowsWord = "twenty-three";
+
+    /// <summary>How <see cref="MeasuredRows"/>'s length is spelt in both documents' prose.</summary>
+    private const string MeasuredWord = "eighteen";
+
+    /// <summary>
+    /// The rows of <see cref="OpenRows"/> this phase did not measure — OPEN-6, 7, 21, 22 and 23.
+    /// Held as a number rather than a list because what the record's header claims about them is a
+    /// count, and the count is what closes its arithmetic.
+    /// </summary>
+    private const int UnmeasuredRows = 5;
+
+    /// <inheritdoc cref="UnmeasuredRows"/>
+    private const string UnmeasuredWord = "five";
+
+    /// <summary>A row of §2.1's digest table: the input, its route, its frames, and its two digests.</summary>
     private static readonly Regex DigestRow = new(
-        @"^\|\s*`(?<input>[a-z0-9-]+\.xlsx)`\s*\|\s*(?<route>com\b[^|]*|authored)\s*\|[^|]*\|\s*`(?<package>[0-9a-f]{64})`\s*\|\s*`(?<drawing>[0-9a-f]{64})`\s*\|",
+        @"^\|\s*`(?<input>[a-z0-9-]+\.xlsx)`\s*\|\s*(?<route>com\b[^|]*|authored)\s*\|\s*(?<frames>\d+)\s*\|\s*`(?<package>[0-9a-f]{64})`\s*\|\s*`(?<drawing>[0-9a-f]{64})`\s*\|",
         RegexOptions.Multiline);
+
+    /// <summary>A run of whitespace, for <see cref="Flattened"/>.</summary>
+    private static readonly Regex WhitespaceRun = new(@"\s+");
+
+    /// <summary>A row of FS-19's Open-decisions table, at the start of a line.</summary>
+    private static readonly Regex OpenRow = new(@"^\|\s*(?:~~)?OPEN-\d+", RegexOptions.Multiline);
+
+    /// <summary>
+    /// The row list both documents spell out, as it reads after <see cref="Flattened"/>: the whole
+    /// of "OPEN-1, 2, … 19 and 20", which each document wraps across a line in its own place.
+    /// </summary>
+    private const string RowListPattern = @"(?<rows>OPEN-1(?:,\s*\d+)*(?:\s+and\s+\d+))";
 
     /// <summary>A section heading of the record, at any depth.</summary>
     private static readonly Regex Heading =
@@ -149,7 +184,7 @@ public sealed class Fs19OpenRowsRecordTests
 
         Match claim = Regex.Match(
             record,
-            @"all eighteen were measured on 2026-12-03 — (?<rows>OPEN-1(?:,\s*\d+)*(?:\s+and\s+\d+))");
+            $"all {MeasuredWord} were measured on 2026-12-03 — {RowListPattern}");
 
         claim.Success.ShouldBeTrue($"{Record}'s header no longer states which rows it measured.");
 
@@ -297,4 +332,126 @@ public sealed class Fs19OpenRowsRecordTests
         driver.ShouldContain("$excel.DisplayAlerts = $false", Case.Sensitive);
         driver.ShouldContain("$excel.AskToUpdateLinks = $false", Case.Sensitive);
     }
+
+    [Fact]
+    public void Section_2s_frame_counts_are_section_2_1s_frames_column()
+    {
+        // The THIRD hand-transcribed series in the paragraph whose other two already drifted, and
+        // the one the class was landed without: §2 restates §2.1's `frames` column as two runs of
+        // bare numerals — twenty for the authored route and three for Excel's own — under the claim
+        // that each equals what `Worksheets(1).Shapes.Count` printed, which is the whole of the
+        // record's evidence that no package was silently repaired. A numeral mistyped there is the
+        // repair check reporting a frame count the run never saw, and nothing else in the document
+        // disagrees with it. "In §2.1's order" is the record's own wording, so the comparison is
+        // ordered.
+        string record = RepoPaths.Text(Record);
+        string flat = Flattened(record);
+
+        string[] table = [.. DigestRow.Matches(record).Select(row => row.Groups["frames"].Value)];
+        table.Length.ShouldBe(ProbeInputs, $"{Record} §2.1's table did not parse.");
+
+        Match authored = Regex.Match(
+            flat, $@"for all \*\*{AuthoredWord}\*\* authored inputs — (?<counts>\d+(?:,\s*\d+)*), in §2\.1");
+        authored.Success.ShouldBeTrue(
+            $"{Record} §2 no longer lists the frame count of each authored input.");
+        Numerals(authored.Groups["counts"].Value).ShouldBe(
+            DigestRow.Matches(record)
+                .Where(row => row.Groups["route"].Value == "authored")
+                .Select(row => row.Groups["frames"].Value),
+            $"{Record} §2's authored frame counts are not §2.1's `frames` column, in its order.");
+
+        Match com = Regex.Match(
+            flat, @"prints their counts too: (?<counts>\d+(?:,\s*\d+)*\s+and\s+\d+)\.");
+        com.Success.ShouldBeTrue(
+            $"{Record} §2 no longer lists the frame count of each `com`-route input.");
+        Numerals(com.Groups["counts"].Value).ShouldBe(
+            DigestRow.Matches(record)
+                .Where(row => row.Groups["route"].Value != "authored")
+                .Select(row => row.Groups["frames"].Value),
+            $"{Record} §2's `com` frame counts are not §2.1's `frames` column, in its order.");
+    }
+
+    [Fact]
+    public void The_records_header_counts_FS_19s_Open_rows_and_its_arithmetic_closes()
+    {
+        // The record opens by counting a table in ANOTHER document and then splitting that count in
+        // two. Nothing re-derives either half, so a twenty-fourth row — which this front expects,
+        // since three rows below stay open on phase 3 — would leave the record saying
+        // "twenty-three" about a table of twenty-four and "eighteen and five" about a remainder of
+        // six, in a document whose entire purpose is to be the thing FS-19's rows cite.
+        //
+        // That row is deliberately NOT named here as an id. Fs04FixtureWiringTests sweeps every
+        // *.cs of this assembly for the literal of FS-04's percentile row — Open 24 today — and an
+        // illustration reads to it exactly like a citation of another module's row. Its own comment
+        // says the first version of that assertion failed on its own prose for the same reason.
+        string fs = RepoPaths.Text(Fs19);
+        string plain = Flattened(RepoPaths.Text(Record)).Replace("**", string.Empty, StringComparison.Ordinal);
+
+        int start = fs.IndexOf("## Open decisions", StringComparison.Ordinal);
+        start.ShouldBeGreaterThan(-1, $"{Fs19} has no '## Open decisions' heading.");
+
+        OpenRow.Count(fs[start..]).ShouldBe(
+            OpenRows,
+            $"{Fs19}'s Open-decisions table no longer has {OpenRows} rows, and {Record}'s header "
+            + $"says it has {OpenRowsWord}.");
+
+        plain.ShouldContain(
+            $"Open-decisions table has {OpenRowsWord} rows",
+            Case.Sensitive,
+            $"{Record}'s header must state {Fs19}'s Open-row count, which is {OpenRows}.");
+
+        // The split, and that it adds up. Either number moving alone is the drift this catches.
+        (MeasuredRows.Length + UnmeasuredRows).ShouldBe(
+            OpenRows,
+            $"{Record}'s header splits {OpenRowsWord} rows into {MeasuredWord} measured and "
+            + $"{UnmeasuredWord} not, which does not add up.");
+
+        plain.ShouldContain(
+            $"{MeasuredWord} name a rig task",
+            // Insensitive because the record opens the sentence with it and this constant is the
+            // spelling FS-19 uses mid-sentence.
+            Case.Insensitive,
+            $"{Record}'s header must say how many rows named a runnable rig task, which is "
+            + $"{MeasuredRows.Length}.");
+
+        plain.ShouldContain(
+            $"Of the other {UnmeasuredWord},",
+            Case.Sensitive,
+            $"{Record}'s header must say how many rows it left unmeasured, which is "
+            + $"{UnmeasuredRows}.");
+    }
+
+    [Fact]
+    public void FS_19s_own_sentence_enumerates_the_rows_the_record_answers()
+    {
+        // The same eighteen ids, typed a second time into a second document. The record's copy is
+        // held above; this is FS-19's, and the two were never joined — so FS-19's sentence could
+        // name seventeen, or name OPEN-7, while every row below it stayed correctly stated and
+        // every assertion in this class stayed green.
+        string flat = Flattened(RepoPaths.Text(Fs19));
+
+        Match claim = Regex.Match(
+            flat, $@"the {MeasuredWord} rows that named a runnable rig task — {RowListPattern}");
+
+        claim.Success.ShouldBeTrue(
+            $"{Fs19} no longer states which of its Open rows RE-1162 phase 7 measured.");
+
+        Numerals(claim.Groups["rows"].Value).ShouldBe(
+            MeasuredRows.Order().Select(row => row.ToString(CultureInfo.InvariantCulture)),
+            $"{Fs19}'s own sentence names a different row set than {Record}'s.");
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> with every run of whitespace collapsed to one space, so a series
+    /// that wraps across a line — which both documents' do, in different places — matches as one.
+    /// </summary>
+    /// <param name="text">The document.</param>
+    /// <returns>The flattened text.</returns>
+    private static string Flattened(string text) => WhitespaceRun.Replace(text, " ");
+
+    /// <summary>Every run of digits in <paramref name="list"/>, in order, as written.</summary>
+    /// <param name="list">A prose series of numbers.</param>
+    /// <returns>The numerals.</returns>
+    private static string[] Numerals(string list) =>
+        [.. Regex.Matches(list, @"\d+").Select(match => match.Value)];
 }
