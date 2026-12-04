@@ -149,33 +149,129 @@ public sealed class CellIsComputedFixtureTests
     }
 
     [Fact]
-    public void Every_rule_is_refused_whole_once_and_quotes_its_own_operand()
+    public void Every_rule_is_refused_whole_once_and_the_cause_reaches_the_report()
     {
-        // Today's answer, and the one that moves at phase 3d: §5.1's grammar is still a refusal, so
-        // each rule draws one W2501 quoting the operand verbatim. Once per rule — "rule not applied"
-        // is settled before any cell is read, so a rule covering six cells owes one entry.
+        // The disposition is unchanged and the code is not. §5.1 stopped refusing a computed operand
+        // for being one, so what refuses these rules is FS-11 §2.7's preflight — W2502, once per
+        // rule, because "rule not applied" is settled before any cell is read and a rule covering six
+        // cells owes one entry. The cause on this run is the engine being unavailable, and §5.11
+        // states that one ALONE: "naming a construct would suggest the others were fine".
         CfRunResult run = Run();
 
         IReadOnlyList<ReportWarning> warnings =
         [
             .. run.Warnings.Where(static warning =>
-                string.Equals(warning.Code, CfWarnings.OperandNotLiteralOrCellRef, StringComparison.Ordinal)),
+                string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal)),
         ];
 
         warnings.Count.ShouldBe(RuleCount);
+        warnings.Select(static warning => warning.Message).Distinct(StringComparer.Ordinal).ShouldBe(
+            ["CF expression not evaluated (" + CfUnavailableExpressionEvaluator.Reason + "); rule not applied"]);
+
+        // And W2501 is gone from this workbook: its row covers §4's Open 44 fallback and §1's unread
+        // x14 content now, neither of which this sheet states.
+        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_accepted_operand_is_asked_per_cell_from_its_rules_own_anchor()
+    {
+        // §5.1's Δ contract, from this side of the seam. The re-anchoring "happens **inside** the
+        // engine" (§5.11): this module hands over the origin once per rule and the evaluated cell
+        // per request, "and never rewrites a formula itself". So what is assertable here — and what
+        // the native adapter has to satisfy — is exactly that shape: one prepare per rule at the
+        // rule's own anchor, and one evaluation per (operand, cell) naming the cell being matched.
+        //
+        // Column D is why it matters. Its operand is `B1*2`, relative on both parts, and the helper
+        // block records six DIFFERENT values for it — 12, 2, 18, 4, 16, 6 — so a front that asked
+        // the engine once at the anchor and reused the answer would paint one of the six everywhere
+        // and still look plausible.
+        CfRunResult source = Run();
+        Helper(source, "D").Distinct().Count().ShouldBe(6, "column D's operand is the Δ-sensitive one");
+
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator().Defaulting(new CellValue.Number(0));
+        CfRunResult run = CfRun.Of(
+            CfFixtureNames.CellIsComputed,
+            sheetName: CfFixtureNames.EvaluatedSheetOf(CfFixtureNames.CellIsComputed),
+            expressions: fake);
+
+        // One prepare per rule, each at its own column's top subject row — not a shared anchor.
+        // One per COMPUTED operand, which is one per rule here: the `between` rule pairs a literal
+        // with a computed one, and §5.1 resolves the literal itself without asking any engine.
+        fake.Prepares.Count.ShouldBe(RuleCount);
+        fake.Prepares.Select(static request => request.Origin.Row1).Distinct().ShouldBe([FirstRow]);
+        fake.Prepares.Select(static request => request.Origin.Col1)
+            .Distinct()
+            .Order()
+            .ShouldBe([.. run.Rules.Select(static rule => rule.Ranges[0].From.Col1).Distinct().Order()]);
+
+        // Every rule ran, so §5.1's `rendered` occurrence is owed once per rule.
+        run.Count(CfWarnings.ExpressionNeedsRecalc).ShouldBe(0);
+        run.Feature(Features.F_CF_CellisExpr, FeatureStatus.Rendered).Count.ShouldBe(RuleCount);
+
+        // And the walk asks per cell: six rows of column D, each named in its own request, with the
+        // origin unmoved.
+        for (int row = FirstRow; row <= LastRow; row++)
+        {
+            run.At($"D{row.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+
+        IReadOnlyList<CfEvaluateRequest> perCell =
+        [
+            .. fake.Evaluations.Where(static request =>
+                string.Equals(request.FormulaText, "B1*2", StringComparison.Ordinal)),
+        ];
+
+        // Five rows and not six, and the missing one is the block's Error cell. §5.1 puts "Error in
+        // cell: never matches (all operators false)" ahead of everything else — "ahead of notEqual
+        // and notBetween, the two operators a reader who skimmed the table would expect an error
+        // cell to satisfy" — so the rule is settled for that cell before any operand is resolved and
+        // the engine is never asked about it. An ABI crossing this front can decline is one it
+        // should, and §8 charges the pair either way.
+        BlockClasses[LastRow - FirstRow - 1].ShouldBe("Error", "row 6 is the block's error cell");
+
+        perCell.Select(static request => request.Cells.ToList().ShouldHaveSingleItem().Row1)
+            .ShouldBe([2, 3, 4, 5, 7]);
+        perCell.ShouldAllBe(request => request.Origin.Row1 == FirstRow);
+    }
+
+    [Fact]
+    public void A_cause_belonging_to_one_operand_names_that_operand_verbatim()
+    {
+        // §5.11's per-formula shape, reachable through an injected evaluator until an engine exists:
+        // "A cause that belongs to one formula among several names that formula first and then the
+        // cause: `operand '=INDIRECT("A1")': function INDIRECT is outside the formatting profile`."
+        //
+        // `between`'s entry quotes `$B$1*4` and NOT the literal `10` that precedes it: §5.1 names
+        // "the first operand in document order that could not be evaluated", and a literal that
+        // satisfies the grammar is not one of those.
+        const string cause = "function X is outside the formatting profile";
+
+        CfFakeExpressionEvaluator fake = new();
+        foreach (string operand in RefusedOperands)
+        {
+            fake.Refusing(operand, cause);
+        }
+
+        CfRunResult run = CfRun.Of(
+            CfFixtureNames.CellIsComputed,
+            sheetName: CfFixtureNames.EvaluatedSheetOf(CfFixtureNames.CellIsComputed),
+            expressions: fake);
+
+        IReadOnlyList<ReportWarning> warnings =
+        [
+            .. run.Warnings.Where(static warning =>
+                string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal)),
+        ];
 
         warnings.Select(static warning => warning.Message)
             .ShouldBe(
                 [
-                    .. RefusedOperands.Select(static operand =>
-                        $"CF rule operand '{operand}' is not a literal or a single-cell reference "
-                        + "on the rule's own sheet; rule not applied"),
+                    .. RefusedOperands.Select(operand =>
+                        $"CF expression not evaluated (operand '{operand}': {cause}); rule not applied"),
                 ],
                 ignoreOrder: true);
 
-        // `between`'s entry quotes `$B$1*4` and NOT the literal `10` that precedes it: §5.1 names
-        // "the first operand in document order that could not be evaluated", and a literal that
-        // satisfies the grammar is not one of those.
         warnings.ShouldContain(warning => warning.Message.Contains("'$B$1*4'", StringComparison.Ordinal));
         warnings.ShouldNotContain(warning => warning.Message.Contains("'10'", StringComparison.Ordinal));
     }

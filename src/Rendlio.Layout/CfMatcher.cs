@@ -1,4 +1,5 @@
 using Rendlio.Model;
+using Rendlio.Report;
 
 namespace Rendlio.Layout;
 
@@ -14,6 +15,14 @@ namespace Rendlio.Layout;
 /// is on this assembly's published surface and a caller composes it from
 /// <c>RenderOptions.ReferenceDateTime</c>.
 /// </param>
+/// <param name="Report">
+/// The run accumulator, for the one occurrence §5 decides <em>at a cell</em>: FS-04 <b>Open 43</b>'s
+/// Text and Empty results, which §5.11 counts <c>approximated</c> "once, with the row named in the
+/// detail". Every other entry FS-04 owes is a fact about a rule and is raised when the sheet's rules
+/// are collected — see <see cref="CfSheetEvaluation"/>'s remarks, whose one stated exception was
+/// §8's W2512 and is now two.
+/// </param>
+/// <param name="SheetName">The sheet, for that occurrence's location.</param>
 /// <remarks>
 /// One object rather than one parameter each, because the sections that share this dispatch keep
 /// asking for more of the same kind, and a positional parameter per section changes this signature
@@ -26,7 +35,9 @@ namespace Rendlio.Layout;
 internal sealed record CfMatchContext(
     CfSheetValues Values,
     CfCellText Text,
-    CfEvaluationContext Evaluation);
+    CfEvaluationContext Evaluation,
+    ReportBuilder Report,
+    string SheetName);
 
 /// <summary>
 /// FS-04 §5's dispatch: does one rule match one cell's cached value?
@@ -81,9 +92,10 @@ internal static class CfMatcher
 
         return rule.Rule.Type switch
         {
-            // §5.1, this child's: the eight operators, the four literal operand shapes and the
-            // cell-reference one, with its Δ shift and its wrap. See CfCellIs.
-            CfRuleType.CellIs => CfCellIs.Matches(rule.Rule, value, cell, context.Values),
+            // §5.1, this child's: the eight operators, the four literal operand shapes, the
+            // cell-reference one with its Δ shift and its wrap, and the computed one the external
+            // engine answers. See CfCellIs.
+            CfRuleType.CellIs => CfCellIs.Matches(rule.Rule, value, cell, context.Values, rule.Prepared),
 
             // §5.3, this child's: the four blank/error types, with the `not…` variants as exact
             // negations. An Error cell IS matched by notContainsBlanks — §5.3 says so in the same
@@ -100,14 +112,13 @@ internal static class CfMatcher
             // same reason W2504 does: it is a fact about the rule and not about a cell.
             CfRuleType.TimePeriod => CfTimePeriod.Matches(rule.Rule.TimePeriod, value, context.Evaluation),
 
-            // §5.11: an expression rule is evaluated through the external engine, and one its
-            // preflight refuses is "not applied" — which, with no evaluator integrated in this
-            // build, is every one of them. The refusal is reported once per rule when the sheet's
-            // rules are collected (CfRuleCollection), for the reason W2503 is above. The
-            // rule stays in the sheet's sorted list and never matches, so it can neither claim a
-            // facet nor stopIfTrue-truncate a cell's candidates — which is what "rule not applied"
-            // means for a rule whose own truncation would otherwise be an effect.
-            CfRuleType.Expression => false,
+            // §5.11, this child's: the rule's condition, evaluated at this cell through the external
+            // engine and coerced by that section's four classes. A rule the preflight refused is
+            // "not applied" and never reaches here — CfEvaluator skips it on CfCompiledRule.Refused,
+            // so it can neither claim a facet nor stopIfTrue-truncate a cell's candidates, which is
+            // what "rule not applied" means for a rule whose own truncation would otherwise be an
+            // effect. See MatchesExpression.
+            CfRuleType.Expression => MatchesExpression(rule, cell, context),
 
             // §5.8, §5.9 and §5.10 each state the same match predicate for their kind, and only
             // the maths after it is a sibling's. See MatchesVisual.
@@ -136,6 +147,64 @@ internal static class CfMatcher
                 rule.Rule.Type,
                 "Not an FS-04 §5 rule type."),
         };
+    }
+
+    /// <summary>
+    /// §5.11's condition at one cell: the engine's typed result, coerced by that section's rule.
+    /// </summary>
+    /// <param name="rule">The rule, carrying the condition the collector prepared for it.</param>
+    /// <param name="cell">The evaluated cell C, whose Δ from the rule's origin the engine applies.</param>
+    /// <param name="context">The sheet's services — the accumulator, for Open 43's occurrence.</param>
+    /// <returns>Whether the rule matches C.</returns>
+    /// <remarks>
+    /// <para><b>The coercion is §5.11's, class by class.</b> "Boolean → its value. Number → the rule
+    /// matches C exactly when the value is <b>not zero</b> … An <b>Error</b> result does not match C
+    /// … A <b>Text</b> result and an <b>Empty</b> result do not match C either, and there the
+    /// extension runs out … so the rule counts one <c>approximated</c> occurrence against
+    /// <c>F-CF-expression</c>, once, with the row named in the detail, and still renders for the
+    /// cells its condition did claim."</para>
+    /// <para><b>Once, and the flag is what makes it once.</b> The occurrence is a fact about the
+    /// rule discovered at a cell, so it is recorded at the first cell that shows it and not again —
+    /// a rule whose condition answers Text at ten thousand cells owes the report one entry, the same
+    /// cadence every other FS-04 row uses. <see cref="ReportBuilder"/> would aggregate the count
+    /// rather than the locations, which is a number no reader could act on.</para>
+    /// <para><b>A cell with no value is a no-match and reports nothing here.</b> The budget that ran
+    /// out is §8's and is already W2512's; an engine that could not answer is FS-11 §2.7 (g), whose
+    /// per-rule refusal is W2502's. Neither is Open 43's subject, which is a condition that
+    /// <em>answered</em> with a class this section does not read.</para>
+    /// </remarks>
+    private static bool MatchesExpression(CfCompiledRule rule, CellRef cell, CfMatchContext context)
+    {
+        if (rule.Prepared.Condition is not CfExpressionValues condition)
+        {
+            // A rule with no prepared condition is one the collector refused, and CfEvaluator skips
+            // those before the matcher — so this is the hand-built-rule case, and "not applied"
+            // is the answer FS-04 gives it.
+            return false;
+        }
+
+        return condition.At(cell) switch
+        {
+            CellValue.Boolean boolean => boolean.Value,
+            CellValue.Number number => number.Value != 0,
+            CellValue.Text or CellValue.Blank => Open43(rule, context),
+            _ => false,
+        };
+    }
+
+    /// <summary>FS-04 Open 43's Text and Empty sub-items: no match, and one occurrence per rule.</summary>
+    private static bool Open43(CfCompiledRule rule, CfMatchContext context)
+    {
+        if (rule.Prepared.MarkCoerced())
+        {
+            context.Report.Add(
+                Features.F_CF_Expression,
+                FeatureStatus.Approximated,
+                CfRanges.Locate(context.SheetName, rule.Rule.Ranges),
+                CfRuleCollection.ExpressionCoercionDetail);
+        }
+
+        return false;
     }
 
     /// <summary>

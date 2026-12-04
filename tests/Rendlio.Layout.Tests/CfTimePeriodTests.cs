@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Model;
+using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
@@ -385,10 +386,11 @@ public sealed class CfTimePeriodTests
                 Duplicates: null,
                 Refused: false,
                 NoStatistics(),
-                Scale: null),
+                Scale: null,
+                new CfPreparedRule()),
             value,
             new CellRef(1, 1),
-            new CfMatchContext(CfSheetValues.Empty, new CfCellText(), Context()));
+            new CfMatchContext(CfSheetValues.Empty, new CfCellText(), Context(), new ReportBuilder(CfRun.Messages), "s"));
 
     /// <summary>
     /// The §7 slot for a rule handed straight to the matcher. Neither section here reads a

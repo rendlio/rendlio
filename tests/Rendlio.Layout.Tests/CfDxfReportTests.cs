@@ -112,15 +112,19 @@ public sealed class CfDxfReportTests
     [InlineData(CfRuleType.ColorScale)]
     [InlineData(CfRuleType.DataBar)]
     [InlineData(CfRuleType.IconSet)]
-    [InlineData(CfRuleType.Expression)]
     public void A_rule_whose_dxf_section_7_never_composes_is_silent_about_it(CfRuleType type)
     {
-        // §7's pipeline claims dxf facets in its `default` arm alone: a colorScale, a dataBar and
-        // an iconSet each render from their own element. An expression rule reaches no arm at all —
-        // §5 disposes of it as "unsupported + W2502 at M1 … rule not applied" and CfMatcher.Matches
-        // returns false for it unconditionally — so its @dxfId composes nothing either. Grading any
-        // of the four `rendered` would vouch for a composition that never happened, and warning
-        // about its ignored content would report an approximation §6 never made.
+        // §7's pipeline claims dxf facets in its `default` arm alone, and a colorScale, a dataBar
+        // and an iconSet each render from their own element instead — so a `@dxfId` on one of the
+        // three composes nothing. Grading any of them `rendered` would vouch for a composition that
+        // never happened, and warning about its ignored content would report an approximation §6
+        // never made.
+        //
+        // **`expression` left this list when §5.11's engine seam landed.** The rule is evaluated
+        // now, and §7 then takes it down the `default` arm like any other non-visual kind — so its
+        // dxf IS composed and this id owes the report an entry for it. What must not be graded is a
+        // rule that did not run, and that is the caller's job rather than the predicate's:
+        // CfRuleCollection skips the rest of the reporting pass for a rule the preflight refused.
         CompatibilityReport report = Report(Rule(type), Everything());
 
         report.Features.ShouldBeEmpty();
@@ -131,12 +135,10 @@ public sealed class CfDxfReportTests
     public void The_kinds_section_7_never_composes_are_the_only_ones_it_skips()
     {
         // The complement, and what would catch a kind landing on the wrong side of the predicate:
-        // every other type §5 disposes of is composed and graded. A `[Theory]` row lost from above
-        // would pass silently; a kind wrongly added to the excluded set fails here.
-        CfRuleType[] silent =
-        [
-            CfRuleType.ColorScale, CfRuleType.DataBar, CfRuleType.IconSet, CfRuleType.Expression,
-        ];
+        // every other type §5 disposes of is composed and graded — `expression` among them now.
+        // A `[Theory]` row lost from above would pass silently; a kind wrongly added to the
+        // excluded set fails here.
+        CfRuleType[] silent = [CfRuleType.ColorScale, CfRuleType.DataBar, CfRuleType.IconSet];
 
         foreach (CfRuleType type in Enum.GetValues<CfRuleType>().Except(silent))
         {

@@ -13,10 +13,10 @@ namespace Rendlio.Layout.Tests;
 /// reference, an ordinary numeric name nothing references, and a name no formatting profile admits.
 /// </summary>
 /// <remarks>
-/// <para><b>Written before the implementation, and asserting today's refusal.</b> No expression
-/// evaluator is integrated in this build, so every rule here is refused and that is what the
-/// behaviour assertions pin. The fixture's README states the three milestones in one table — today,
-/// RE-1153 phase 3d and RE-1153 phase 3f — and
+/// <para><b>The seam exists and the engine behind it does not, and that is what these pin.</b> Every
+/// rule here is refused at FS-11 §2.7's preflight because no engine was produced, so all four take
+/// <b>W2502</b> — the computed operand included, which is §5.1's own "the code is §5.11's, not
+/// W2501's" landing. The fixture's README states the three milestones in one table and
 /// <see cref="The_READMEs_milestone_table_says_which_rows_are_live_and_what_each_pending_row_waits_on"/>
 /// holds that table to the same shape. Nothing here is <c>Skip</c>ped.</para>
 /// <para><b>`bad` is the rule that never flips.</b> `INDIRECT` is outside FS-11's formatting profile,
@@ -122,25 +122,37 @@ public sealed class DefinedNameTodayFixtureTests
     }
 
     [Fact]
-    public void The_computed_operand_is_refused_with_the_code_this_build_still_raises()
+    public void The_computed_operand_is_refused_with_the_code_FS_04_assigns_it()
     {
-        // **Measured, not chosen.** FS-04 §5.1's amended paragraph says a computed operand the
-        // engine refuses takes W2502 — "the causes are §5.11's preflight list and the code is
-        // §5.11's, not W2501's" — and this build still raises W2501 with the older cause. That gap
-        // is RE-1153 phase 3d's to close, and it is named in the README's milestone table; pinning
-        // what the build DOES today is what makes the day it changes visible rather than silent.
+        // **The gap this fixture's milestone table named is closed.** FS-04 §5.1's amended paragraph
+        // says a computed operand the engine refuses takes W2502 — "the causes are §5.11's preflight
+        // list and the code is §5.11's, not W2501's" — and it now does. The cause is the engine being
+        // unavailable, which §5.11 states alone rather than after the operand, so `limit` is no
+        // longer quoted: naming it "would suggest the others were fine", and with no engine none of
+        // them was.
         CfRunResult run = Sheet1();
 
-        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(1);
-
-        ReportWarning warning = run.Warning(CfWarnings.OperandNotLiteralOrCellRef);
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldContain("'limit'", Case.Sensitive);
-        warning.Location.ShouldBe(ReportLocation.ForCell(CfFixtureNames.DefinedNameTodaySheet, "A2:A6"));
+        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(0);
 
         FeatureEntry entry = run.Feature(Features.F_CF_CellisExpr, FeatureStatus.Unsupported);
         entry.Count.ShouldBe(1);
+        entry.Detail.ShouldBe(CfCellIs.ExpressionOperandDetail);
         entry.Locations.ShouldBe([ReportLocation.ForCell(CfFixtureNames.DefinedNameTodaySheet, "A2:A6")]);
+
+        // And the operand IS named once a cause belongs to it rather than to the rule — the shape
+        // §5.11 spells out, reachable through an injected evaluator until an engine exists.
+        CfRunResult named = CfRun.Of(
+            CfFixtureNames.DefinedNameToday,
+            sheetName: CfFixtureNames.DefinedNameTodaySheet,
+            expressions: new CfFakeExpressionEvaluator()
+                .RefusingEverything("defined name 'limit' could not be evaluated"));
+
+        named.Warnings
+            .Where(static warning =>
+                string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal))
+            .Select(static warning => warning.Message)
+            .ShouldContain(
+                "CF expression not evaluated (defined name 'limit' could not be evaluated); rule not applied");
     }
 
     [Fact]
@@ -149,10 +161,13 @@ public sealed class DefinedNameTodayFixtureTests
         // §5.11's Refusal paragraph: once per rule, at collection. Two rules on Sheet1 and one on
         // Sheet2 — and the per-SHEET split matters, because a refusal counted per workbook would
         // report three here and still pass a bare total.
+        //
+        // Sheet1's THIRD W2502 is §5.1's, not §5.11's: the `cellIs` rule with the computed operand
+        // takes the same code now, so the codes are counted per rule type rather than in one bucket.
         CfRunResult first = Sheet1();
         CfRunResult second = Sheet2();
 
-        first.Count(CfWarnings.ExpressionNeedsRecalc).ShouldBe(2);
+        first.Count(CfWarnings.ExpressionNeedsRecalc).ShouldBe(3);
         second.Count(CfWarnings.ExpressionNeedsRecalc).ShouldBe(1);
 
         foreach (CfRunResult run in (CfRunResult[])[first, second])
@@ -162,7 +177,7 @@ public sealed class DefinedNameTodayFixtureTests
             {
                 warning.Message.ShouldBe(
                     "CF expression not evaluated ("
-                    + CfRuleCollection.ExpressionUnevaluatedReason
+                    + CfUnavailableExpressionEvaluator.Reason
                     + "); rule not applied");
                 warning.Location.ShouldNotBeNull().Ref.ShouldBe("A2:A6");
             }
@@ -297,16 +312,16 @@ public sealed class DefinedNameTodayFixtureTests
     }
 
     [Fact]
-    public void The_cellIs_rules_dxf_is_graded_rendered_though_the_rule_was_refused()
+    public void No_refused_rules_dxf_is_graded_rendered_on_either_sheet()
     {
-        // Recorded as measured, not endorsed. CfDxfReport.Report grades a dxf by the rule's KIND,
-        // and its own remarks say why the per-rule refusals are not in that predicate: "§5.1's and
-        // §5.4's per-rule refusals (W2501, W2505, W2508) do not belong in a predicate over kinds …
-        // they land on the rule's own resolution when those matchers arrive, not here." So the
-        // `cellIs` rule contributes one F-CF-dxf `rendered` while being refused, and the three
-        // `expression` rules contribute none, because that kind composes nothing by construction.
-        // The day the first half is reconciled, this reds and names the paragraph.
-        Sheet1().Feature(Features.F_CF_Dxf, FeatureStatus.Rendered).Count.ShouldBe(1);
+        // **The half this method recorded as measured-not-endorsed is reconciled.** It used to read
+        // "the `cellIs` rule contributes one F-CF-dxf `rendered` while being refused", because
+        // CfDxfReport graded a dxf by the rule's KIND and the per-rule refusals were not in that
+        // predicate. They are settled before the call now: CfRuleCollection skips the rest of the
+        // reporting pass for a rule the preflight refused, so a refused rule's dxf reaches the
+        // grader on neither sheet — while an `expression` rule that RUNS does reach it, because §7
+        // composes its dxf in the `default` arm like any other non-visual kind.
+        Sheet1().HasFeature(Features.F_CF_Dxf, FeatureStatus.Rendered).ShouldBeFalse();
         Sheet2().HasFeature(Features.F_CF_Dxf, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
@@ -319,23 +334,29 @@ public sealed class DefinedNameTodayFixtureTests
         string readme = LayoutRepoPaths.Doc(Readme);
 
         (readme.Split("**pending**", StringSplitOptions.None).Length - 1).ShouldBe(
-            2,
-            "this fixture flips in TWO steps — the codes and reasons at phase 3d, the applied rules "
-            + "at phase 3f — so exactly two of the three milestone rows are pending.");
+            1,
+            "phase 3d has landed the codes and the reasons, so two of the three milestone rows are "
+            + "live and only the applied-rules row is pending.");
 
-        (readme.Split("**live**", StringSplitOptions.None).Length - 1).ShouldBe(1);
+        (readme.Split("**live**", StringSplitOptions.None).Length - 1).ShouldBe(2);
 
         foreach (string phase in (string[])["RE-1153 phase 3d", "RE-1153 phase 3f"])
         {
             readme.ShouldContain(phase, Case.Sensitive);
         }
 
-        // The live row states the two codes this class pins, so "live" cannot be read as a promise
-        // this file does not keep — and the phase-3f row states the one refusal that never goes
-        // away, which is this fixture's whole difference from CF/expression-gantt.
-        readme.ShouldContain("W2501 ×1", Case.Sensitive);
-        readme.ShouldContain("W2502 ×2", Case.Sensitive);
+        // The live row states the counts this class pins, so "live" cannot be read as a promise this
+        // file does not keep — and the phase-3f row states the one refusal that never goes away,
+        // which is this fixture's whole difference from CF/expression-gantt. W2501 is not among them
+        // any more: every refusal on this workbook is a preflight's now, which is what phase 3d did
+        // to the `cellIs` operand.
+        readme.ShouldContain("W2502 ×3", Case.Sensitive);
+        readme.ShouldContain("W2502 ×1", Case.Sensitive);
         readme.ShouldContain("stays refused", Case.Sensitive);
+
+        // And the table no longer promises a W2501 count, because no rule here draws one: W2501's
+        // subject has narrowed to §4's Open 44 fallback and §1's unread x14 content.
+        readme.ShouldNotContain("W2501 ×", Case.Sensitive);
     }
 
     /// <summary>The <c>&lt;sheets&gt;</c> element of the committed package, in document order.</summary>

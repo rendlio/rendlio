@@ -40,7 +40,7 @@ namespace Rendlio.Layout.Tests;
 /// recommends — moves that site by its edit (d), so the theory reddens on the ruling itself, before
 /// it has read a byte of the document, and no rewording of §2.6 clears it. It is still not a second
 /// tripwire beside <see cref="CapFixtureTests"/>'s verdict theory: it is a census whose question
-/// the ruling answers, §2.6's twelve-against-one turning from a live count into a record of the
+/// the ruling answers, §2.6's fourteen-against-one turning from a live count into a record of the
 /// tree as it stood at filing. §2.7 carries it as edit <b>(f)</b> to be retired in the ruling's own
 /// commit, and names Option A and Option C as leaving this class alone.</para>
 /// </remarks>
@@ -69,12 +69,13 @@ public sealed partial class Rfc0003PointerTests
     /// number in the assertion read out of the source rather than typed into it.
     /// </summary>
     /// <remarks>
-    /// The list runs well past the twelve this front currently holds, and that headroom is the
+    /// The list runs well past the fourteen this front currently holds, and that headroom is the
     /// point. The guard below turns a count no cardinal here can spell into a failure, so a list
     /// ending at the census's present value would red on the very change the census invites — a
-    /// thirteenth site added with §2.6's cardinal moved to match, which is a tree and a document
+    /// fifteenth site added with §2.6's cardinal moved to match, which is a tree and a document
     /// that agree. Ending it here instead reds on a count this translation genuinely cannot
-    /// express, and not on the front growing by one.
+    /// express, and not on the front growing by one. It has already done its job once: RE-1183's
+    /// engine seam took the count from twelve to fourteen and the sentence moved with it.
     /// </remarks>
     private static readonly string[] NumberWords =
     [

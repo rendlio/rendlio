@@ -384,7 +384,7 @@ public sealed class CfEvaluatorRuleShapeTests
 
     [Theory]
     [InlineData(false, Features.F_CF_Cellis, CfCellIs.ArityDetail)]
-    [InlineData(true, Features.F_CF_CellisExpr, CfCellIs.ExpressionOperandDetail)]
+    [InlineData(true, Features.F_CF_Cellis, CfCellIs.ArityDetail)]
     public void A_surplus_operand_refuses_the_rule_and_says_which_of_the_two_facts_it_is(
         bool computed,
         string featureId,
@@ -392,15 +392,15 @@ public sealed class CfEvaluatorRuleShapeTests
     {
         // §5.1 refuses a `cellIs` rule whose operator and operand count do not pair, in either
         // direction, so a second operand on an `equal` rule is not applied whatever it holds — no
-        // match, no claim, and nothing painted. What the two shapes differ in is the report entry:
-        // while a computed operand is still a refusal this front picks it over the count for a
-        // doubly-broken rule, because it is the more specific and the more actionable fact.
+        // match, no claim, and nothing painted.
         //
-        // The computed row is the one §5.1 has already reversed on paper: the section now evaluates
-        // a computed operand rather than refusing it, so the front that hands one to an engine
-        // leaves the arity as the only refusal and gives this rule to F_CF_Cellis with ArityDetail.
-        // That front flips the `true` row below and leaves the `false` row alone. Everything this
-        // test asserts about the rule NOT being applied holds either way.
+        // **The two rows now agree, and that is §5.1's own reversal landing.** While a computed
+        // operand was itself a refusal there were two true facts about a doubly-broken rule and this
+        // front picked the more specific one; the section now evaluates a computed operand instead,
+        // so the arity is the only refusal left — "settled from `@operator` and the child count
+        // alone and therefore before any operand is read: the engine is never asked, no W2502 is
+        // owed for a rule that was never going to be applied, and the single `unsupported`
+        // occurrence is F-CF-cellis's". The `true` row is the one that moved.
         //
         // Pinned together because they used to disagree about more than the entry: while a surplus
         // literal was ignored, the same rule with a function in the same position was dropped.
@@ -436,9 +436,14 @@ public sealed class CfEvaluatorRuleShapeTests
             .ShouldHaveSingleItem()
             .Detail.ShouldBe(detail);
 
+        // No warning either way, and the computed row is where that changed: the arity gap has no
+        // row in FS-04's table and never had one, and the engine is not asked about a rule the
+        // arity already refused — so no W2502 is owed for it. The feature occurrence is the whole
+        // of what the report says, which is what §5.1's paragraph states.
         built.Warnings.Count(static warning =>
-                string.Equals(warning.Code, CfWarnings.OperandNotLiteralOrCellRef, StringComparison.Ordinal))
-            .ShouldBe(computed ? 1 : 0);
+                string.Equals(warning.Code, CfWarnings.OperandNotLiteralOrCellRef, StringComparison.Ordinal)
+                || string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal))
+            .ShouldBe(0);
     }
 
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.PriorityStop);

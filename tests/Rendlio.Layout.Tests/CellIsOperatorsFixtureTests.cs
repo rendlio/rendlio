@@ -128,19 +128,45 @@ public sealed class CellIsOperatorsFixtureTests
     }
 
     [Fact]
-    public void W2501_is_raised_once_with_FS_04s_own_wording_and_quotes_the_operand()
+    public void W2502_is_raised_once_with_FS_04s_own_wording_and_states_the_cause_alone()
     {
-        ReportWarning warning = Run().Warning(CfWarnings.OperandNotLiteralOrCellRef);
+        // The code moved and the disposition did not. §5.1 no longer refuses a computed operand for
+        // being one — "an operand outside that grammar is not refused: it is a formula, and the
+        // engine evaluates it" — so what refuses this rule is FS-11 §2.7's preflight, under W2502
+        // with the cause named. The cause here is the engine being unavailable, which §5.11 states
+        // ALONE: "naming a construct would suggest the others were fine", and with no engine none of
+        // them was.
+        ReportWarning warning = Run().Warning(CfWarnings.ExpressionNeedsRecalc);
 
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe(
-            "CF rule operand 'SUM(A1:A2)' is not a literal or a single-cell reference on the "
-            + "rule's own sheet; rule not applied");
+            "CF expression not evaluated (" + CfUnavailableExpressionEvaluator.Reason + "); rule not applied");
         warning.Location.ShouldBe(ReportLocation.ForCell(CfFixtureNames.CellIsOperatorsSheet, "D1:D3"));
+
+        // And W2501 has left this workbook altogether: its row now covers §4's Open 44 fallback and
+        // §1's unread x14 content, neither of which this sheet states.
+        Run().Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(0);
     }
 
     [Fact]
-    public void W2501_fires_once_per_rule_and_not_once_per_cell_the_rule_covers()
+    public void A_cause_belonging_to_the_operand_names_the_operand_first()
+    {
+        // §5.11's other shape, reachable only through an injected evaluator until an engine exists:
+        // "A cause that belongs to one formula among several names that formula first and then the
+        // cause: `operand '=INDIRECT("A1")': function INDIRECT is outside the formatting profile`."
+        // The quoted text is the operand's own, verbatim from the file.
+        const string cause = "function SUM is outside the formatting profile";
+
+        CfRunResult run = CfRun.Of(
+            CfFixtureNames.CellIsOperators,
+            expressions: new CfFakeExpressionEvaluator().Refusing("SUM(A1:A2)", cause));
+
+        run.Warning(CfWarnings.ExpressionNeedsRecalc).Message.ShouldBe(
+            "CF expression not evaluated (operand 'SUM(A1:A2)': " + cause + "); rule not applied");
+    }
+
+    [Fact]
+    public void W2502_fires_once_per_rule_and_not_once_per_cell_the_rule_covers()
     {
         // §5.1 fixes the cadence: "rule not applied" is settled before any cell is looked at, so
         // the three cells of D1:D3 owe the report one entry between them. Every cell is evaluated
@@ -152,7 +178,7 @@ public sealed class CellIsOperatorsFixtureTests
             run.At(reference).Matched.ShouldNotBeEmpty(reference);
         }
 
-        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(1);
+        run.Count(CfWarnings.ExpressionNeedsRecalc).ShouldBe(1);
         run.Feature(Features.F_CF_CellisExpr, FeatureStatus.Unsupported).Count.ShouldBe(1);
     }
 

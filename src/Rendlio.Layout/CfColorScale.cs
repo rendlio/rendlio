@@ -101,7 +101,15 @@ internal sealed class CfColorScaleRamp
     /// <c>t(m−1)</c>, and <c>min(max(…))</c> is the total reading of "clamp" that leaves the mid on
     /// the last threshold there.</para>
     /// </remarks>
-    internal static CfColorScaleRamp? Build(ColorScaleSpec scale, CfRangeStatistics statistics)
+    /// <param name="prepared">
+    /// The rule's §4 <c>formula</c> thresholds, resolved once through the external engine and
+    /// positional against <paramref name="scale"/>'s cfvos. <see langword="null"/> for a caller
+    /// holding no compiled rule; a scale stating no <c>formula</c> cfvo never reads it.
+    /// </param>
+    internal static CfColorScaleRamp? Build(
+        ColorScaleSpec scale,
+        CfRangeStatistics statistics,
+        CfPreparedRule? prepared = null)
     {
         ArgumentNullException.ThrowIfNull(scale);
         ArgumentNullException.ThrowIfNull(statistics);
@@ -114,7 +122,7 @@ internal sealed class CfColorScaleRamp
         double[] thresholds = new double[scale.Cfvos.Count];
         for (int at = 0; at < thresholds.Length; at++)
         {
-            if (CfCfvo.Resolve(scale.Cfvos[at], statistics) is not double threshold)
+            if (CfCfvo.Resolve(scale.Cfvos[at], statistics, prepared?.ThresholdAt(at)) is not double threshold)
             {
                 return null;
             }

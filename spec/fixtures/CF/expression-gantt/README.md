@@ -115,15 +115,17 @@ flips in two steps, not one**, and this table is the fixture's statement of whic
 
 | milestone | state | what this fixture expects |
 |---|---|---|
-| today | **live** | **W2502 ×4**, one per `expression` rule, each reading `CF expression not evaluated (engine unavailable: …); rule not applied`; `F-CF-expression` `unsupported`, count 4, at the four rule locations; no cell claims a facet from any of the four |
-| RE-1153 phase 3d | **pending** | the refusal's *reason* changes and nothing else. Still one W2502 per rule, now carrying `engine unavailable: {detail}` or `function X is outside the formatting profile`, because phase 3d depends on neither the native adapter nor the profile certification — at its merge point there is still no engine and the `formatting` scope of `spec/recalc-profile-v1.yaml` is empty. The highlight set is additionally asserted against an **injected fake** that looks its answers up in this fixture's helper block and never parses or computes a formula; the match grid below is that fake's source |
-| RE-1153 phase 3f | **pending** | the join of phases 3d and 3e: **W2502 absent**, the match grid below rendered through the real engine at `--reference-date 2026-09-11`, and `F-CF-expression` `rendered` in `diagnose` mode |
+| RE-1153 phase 3d | **live** | the seam exists and the engine behind it does not. **W2502 ×4**, one per `expression` rule, each reading `CF expression not evaluated (engine unavailable: …); rule not applied` — the cause is now FS-11 §2.7's own and is stated alone, because an unavailable engine "belongs to the rule as a whole" (FS-04 §5.11). `F-CF-expression` `unsupported`, count 4, at the four rule locations; no cell claims a facet from any of the four. Phase 3d depends on neither the native adapter nor the profile certification, so at its merge point there is still no engine and the `formatting` scope of `spec/recalc-profile-v1.yaml` is empty |
+| RE-1153 phase 3d, through a fake | **live** | the match grid below, asserted against an **injected fake** that looks its answers up in this fixture's helper block and never parses or computes a formula — the highlight set, the `stopIfTrue` truncation, the facet claiming, and the request shape the native adapter has to satisfy (one prepare per rule at its own anchor, one evaluation per (rule, cell) pair). `tests/Rendlio.Layout.Tests/ExpressionGanttEvaluatedTests.cs` |
+| RE-1153 phase 3f | **pending** | the join of phases 3d and 3e: **W2502 absent**, the match grid below rendered through the **real engine** at `--reference-date 2026-09-11`, and `F-CF-expression` `rendered` in `diagnose` mode. What the fake cannot say is that a real engine agrees with the helper block; that is phase 3e's measurement |
 
-Today's row is the whole of what the guard file asserts as behaviour. The two pending rows are
-asserted as *statements about this table* — that they are still pending, and that each names the
-phase that lands it — in the binary-probe style `tests/Rendlio.Cli.Tests` already uses for a row a
-build does not reach yet. Nothing is `Skip`ped: a skipped test lowers a floor, and a guard that
-asserts today's refusal and names the change that flips it does not.
+The two live rows are what the guard files assert as behaviour, and they are deliberately two: one
+run composes no evaluator at all and one injects a stand-in, and a reader who took the second for
+the first would think this build highlights a Gantt chart. The pending row is asserted as a
+*statement about this table* — that it is still pending, and that it names the phase that lands it —
+in the binary-probe style `tests/Rendlio.Cli.Tests` already uses for a row a build does not reach
+yet. Nothing is `Skip`ped: a skipped test lowers a floor, and a guard that asserts today's refusal
+and names the change that flips it does not.
 
 ### The match grid — which rules are true for which cells
 

@@ -52,7 +52,8 @@ public sealed class CfEvaluator
         CfCaps caps,
         IReadOnlyList<CfCompiledRule> rules,
         CfCellText text,
-        CfEvaluationContext context)
+        CfEvaluationContext context,
+        ReportBuilder report)
     {
         _sheet = sheet;
         _domain = domain;
@@ -61,10 +62,11 @@ public sealed class CfEvaluator
         _values = new CfSheetValues(sheet.Rows);
         Context = context;
 
-        // The three per-sheet services §5 dispatches on, composed once here rather than at each
-        // cell: §5.1's grid, §5.2's cell text, and §5.7's reference date. `Context` stays a property
-        // of its own because it is this type's published surface and a caller reads it back.
-        _context = new CfMatchContext(_values, text, context);
+        // The per-sheet services §5 dispatches on, composed once here rather than at each cell:
+        // §5.1's grid, §5.2's cell text, §5.7's reference date, and the accumulator FS-04 Open 43's
+        // one per-cell occurrence lands in. `Context` stays a property of its own because it is this
+        // type's published surface and a caller reads it back.
+        _context = new CfMatchContext(_values, text, context, report, sheet.Name);
         Rules = [.. rules.Select(static compiled => compiled.Rule)];
 
         // Lazy, because §8 admits 65 536 rules per sheet and a sheet whose rules need no statistic
@@ -123,6 +125,16 @@ public sealed class CfEvaluator
     /// FS-04 §1's twin-merge pre-pass. <see langword="null"/> takes <see cref="CfTwinMerge"/>,
     /// which is §1's merge; the parameter stays so a test can watch or stand in for it.
     /// </param>
+    /// <param name="expressions">
+    /// FS-04 §5.11's external engine (FS-11 §2.7), which §5.11's conditions, §5.1's computed
+    /// operands and §4's <c>formula</c> thresholds are all evaluated through.
+    /// <see langword="null"/> is FS-11 §2.7 (g) case 1 — "the engine is unavailable", the first cause
+    /// on §5.11's preflight list — so a caller that composes none gets a run in which every one of
+    /// those three constructs is refused per rule, with the cause named, and every other rule on the
+    /// sheet still runs. Optional and last, like <paramref name="twinMerge"/>, because a host that
+    /// composes no engine is a supported state rather than a degraded one: FS-03 §13.1's probe host
+    /// and this module's own tests are both in it.
+    /// </param>
     /// <returns>The evaluator.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="sheet"/>, <paramref name="styles"/>, <paramref name="report"/>,
@@ -134,7 +146,8 @@ public sealed class CfEvaluator
         ReportBuilder report,
         CfEvaluationContext context,
         ResourceLimits limits,
-        ICfTwinMerge? twinMerge = null)
+        ICfTwinMerge? twinMerge = null,
+        ICfExpressionEvaluator? expressions = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -151,12 +164,13 @@ public sealed class CfEvaluator
             context,
             twinMerge ?? CfTwinMerge.Instance,
             domain,
-            caps);
+            caps,
+            expressions ?? CfUnavailableExpressionEvaluator.Instance);
 
         // §5.2's cell text, built once per sheet: it compiles the General program the section's
         // Number row goes through, and FS-02 §5's memo then lives for this evaluation and no
         // longer.
-        return new CfEvaluator(sheet, domain, caps, rules, new CfCellText(), context);
+        return new CfEvaluator(sheet, domain, caps, rules, new CfCellText(), context, report);
     }
 
     /// <summary>
@@ -297,7 +311,7 @@ public sealed class CfEvaluator
                         // this branch has already tested. A null therefore leaves the slot open for
                         // the same reason an absent <dataBar> child does: there is no bar to paint,
                         // and holding the slot for one would silence a well-formed rule below it.
-                        bar = CfDataBar.Plan(rule, spec, v, compiled.Statistics.Value);
+                        bar = CfDataBar.Plan(rule, spec, v, compiled.Statistics.Value, compiled.Prepared);
                     }
 
                     break;
@@ -311,7 +325,7 @@ public sealed class CfEvaluator
                     if (icon is null && rule.IconSet is IconSetSpec icons && CfMatcher.AsNumber(value) is double iv)
                     {
                         (int index, string iconId) =
-                            CfIconSelection.Select(icons, compiled.Statistics.Value, iv);
+                            CfIconSelection.Select(icons, compiled.Statistics.Value, iv, compiled.Prepared);
                         icon = new CfIconPlan(rule, icons, iv, index, iconId);
                     }
 

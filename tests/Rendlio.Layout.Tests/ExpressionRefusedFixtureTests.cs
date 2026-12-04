@@ -176,28 +176,92 @@ public sealed class ExpressionRefusedFixtureTests
     [MemberData(nameof(Workbooks))]
     public void The_report_cannot_yet_tell_the_twelve_causes_apart(string file)
     {
-        // **The guard phase 3d reddens.** §5.11 gives W2502 a `{reason}` hole so the report says
-        // *why* a CF expression was not evaluated, and the section's list has twelve entries this
-        // fixture states one rule each for. No evaluator is integrated in this build, so the
-        // preflight never reaches any of them: every rule refuses on the first cause on the list,
-        // the engine is not there, and the twelve rules produce twelve copies of one sentence.
+        // **A build with no engine can only say one thing, and this is it.** §5.11 gives W2502 a
+        // `{reason}` hole so the report says *why* a CF expression was not evaluated, and the
+        // section's list has twelve entries this fixture states one rule each for. The seam that
+        // carries a cause now exists — <see cref="The_seam_carries_every_cause_to_its_own_rules_own_location"/>
+        // drives each of the twelve through it — but no engine was produced for this run, and FS-11
+        // §2.7's preflight refuses on that before it reaches any construct. Every rule therefore
+        // refuses on the first cause on the list, and the twelve produce twelve copies of one
+        // sentence.
         //
         // That is what this asserts — the *sameness*, not the wording. The wording is read from the
-        // call site's own constant and from W2502's registered template, so neither a re-worded
-        // FS-04 row nor a re-worded reason moves it; what moves it is a reason that varies by rule,
-        // which is exactly what phase 3d's per-rule preflight delivers. When it does, this test
-        // fails and is rewritten to the mapping in the fixture's README, one cause per row.
+        // seam's own constant and from W2502's registered template, so neither a re-worded FS-04 row
+        // nor a re-worded reason moves it; what moves it is a reason that varies by rule ON THE REAL
+        // PATH, which is the phase that supplies an engine. This is not the guard that reddens on a
+        // certified profile either: an engine whose profile is empty refuses every rule with
+        // "function X is outside the formatting profile", twelve different X and twelve different
+        // sentences.
         string[] halves = Template(CfWarnings.ExpressionNeedsRecalc).Split("{0}");
 
         halves.Length.ShouldBe(2, "W2502's template states exactly one hole, and it is §5.11's {reason}");
 
-        string expected = halves[0] + CfRuleCollection.ExpressionUnevaluatedReason + halves[1];
+        string expected = halves[0] + CfUnavailableExpressionEvaluator.Reason + halves[1];
         List<string> said = [.. Raised(Run(file))
             .Select(static warning => warning.Message)
             .Distinct(StringComparer.Ordinal)];
 
         said.ShouldBe([expected], file);
     }
+
+    [Theory]
+    [MemberData(nameof(Workbooks))]
+    public void The_seam_carries_every_cause_to_its_own_rules_own_location(string file)
+    {
+        // **The claim the front that landed the seam owes, and the one it can actually make.** Each
+        // of this workbook's rules is refused for a cause of its own, stated by an injected
+        // evaluator, and each cause has to arrive at the report once — at that rule's own location,
+        // under that rule's own occurrence. That is FS-11 §2.7 (c)'s "refuses the rule, never the
+        // conversion and never another rule", read from the report rather than from the interface.
+        //
+        // The causes are the test's words rather than a profile's: what is under test is the
+        // carriage, and a fake that produced FS-11's own phrasing would be asserting that this
+        // assembly can spell it. Twelve distinct strings is what makes a cause landing on the wrong
+        // rule visible.
+        CfRunResult source = Run(file);
+        CfFakeExpressionEvaluator fake = new();
+        Dictionary<string, string> causes = new(StringComparer.Ordinal);
+
+        foreach (CfRule rule in source.Rules.Where(static rule => rule.Type == CfRuleType.Expression))
+        {
+            string formula = rule.Operands.Single().Str.ShouldNotBeNull();
+            string cause = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"cause of the rule at priority {rule.Priority}");
+
+            causes[CfRanges.Locate(CfFixtureNames.ExpressionRefusedSheet, rule.Ranges).Ref.ShouldNotBeNull()] =
+                cause;
+            fake.Refusing(formula, cause);
+        }
+
+        CfRunResult run = Run(file, fake);
+
+        // One warning per rule, each carrying its own rule's cause and its own rule's location. The
+        // pairing is what this asserts: a front that raised twelve warnings with the right twelve
+        // sentences in the wrong twelve places would pass a count and fail here.
+        IReadOnlyList<string> said =
+        [
+            .. Raised(run)
+                .Select(static warning => $"{warning.Location.ShouldNotBeNull().Ref} {warning.Message}")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        said.ShouldBe(
+            [.. causes.Select(pair => $"{pair.Key} {Refusal(pair.Value)}").Order(StringComparer.Ordinal)],
+            Case.Sensitive,
+            file);
+
+        // And the occurrence count is still one per rule: a cause per rule does not become an
+        // occurrence per cause.
+        run.Feature(Features.F_CF_Expression, FeatureStatus.Unsupported)
+            .Count.ShouldBe(causes.Count, file);
+    }
+
+    /// <summary>W2502's whole message for a cause that belongs to the rule as a whole (§5.11).</summary>
+    /// <param name="cause">The preflight cause.</param>
+    /// <returns>The message.</returns>
+    private static string Refusal(string cause) =>
+        $"CF expression not evaluated ({cause}); rule not applied";
 
     [Theory]
     [MemberData(nameof(Workbooks))]
@@ -801,4 +865,11 @@ public sealed class ExpressionRefusedFixtureTests
 
     private static CfRunResult Run(string file) =>
         CfRun.Of(CfFixtureNames.ExpressionRefused, file: file);
+
+    /// <summary>The same workbook with FS-04 §5.11's seam filled by a stand-in.</summary>
+    /// <param name="file">The workbook inside the fixture's directory.</param>
+    /// <param name="expressions">The stand-in engine.</param>
+    /// <returns>The outcome.</returns>
+    private static CfRunResult Run(string file, ICfExpressionEvaluator expressions) =>
+        CfRun.Of(CfFixtureNames.ExpressionRefused, file: file, expressions: expressions);
 }

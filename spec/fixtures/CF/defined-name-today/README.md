@@ -113,14 +113,13 @@ The guards live in `tests/Rendlio.Layout.Tests/DefinedNameTodayFixtureTests.cs`.
 
 | milestone | state | what this fixture expects |
 |---|---|---|
-| today | **live** | Sheet1: **W2501 ×1** for the `cellIs` operand (`CF rule operand 'limit' is not a literal or a single-cell reference on the rule's own sheet; rule not applied`), **W2502 ×2** for the two `expression` rules, `F-CF-cellis-expr` `unsupported` ×1 and `F-CF-expression` `unsupported` ×2. Sheet2: **W2502 ×1**, `F-CF-expression` `unsupported` ×1. **No W1023 anywhere**, and all six names recorded as `F-PARSE-defined-names` `skipped`. No cell claims a facet from any rule |
-| RE-1153 phase 3d | **pending** | the refusal reasons change and the `cellIs` operand's **code** changes with them: FS-04 §5.1 now says a computed operand the engine refuses takes **W2502**, "the code is §5.11's, not W2501's", and this build still raises W2501 — phase 3d is what closes that. Nothing is applied yet: at 3d there is still no engine and the `formatting` scope of `spec/recalc-profile-v1.yaml` is empty. The highlight set is additionally asserted against an **injected fake** that looks its answers up in the helper table above and never parses or computes a formula |
+| RE-1153 phase 3d | **live** | the seam exists and the engine behind it does not, so every one of the four rules is refused at preflight and **all four now take W2502** — the `cellIs` operand included, which is FS-04 §5.1's "the code is §5.11's, not W2501's" landing. Sheet1: **W2502 ×3** (two `expression` rules and the `cellIs` operand), `F-CF-cellis-expr` `unsupported` ×1 and `F-CF-expression` `unsupported` ×2. Sheet2: **W2502 ×1**, `F-CF-expression` `unsupported` ×1. Every message states its cause alone — an unavailable engine "belongs to the rule as a whole" (§5.11), so `limit` is no longer quoted. **No W1023 anywhere**, all six names recorded as `F-PARSE-defined-names` `skipped`, and no cell claims a facet from any rule. At 3d there is still no engine and the `formatting` scope of `spec/recalc-profile-v1.yaml` is empty |
+| RE-1153 phase 3d, through a fake | **live** | the per-formula shape of `{reason}`: an injected evaluator naming a cause that belongs to one operand makes the message read `operand '…': {cause}`, which is the form §5.11 spells out and which no run without an engine can reach. The fake looks its answers up in the helper table above and never parses or computes a formula |
 | RE-1153 phase 3f | **pending** | the join of phases 3d and 3e, at `--reference-date 2026-09-11`: the `cellIs` rule applies to `A2 A3 A5` and the Sheet1 `=A2=today` rule matches `A2`; on **Sheet2** `=A2=today` resolves the **sheet-scoped** name and applies to `A5` alone. `F-CF-cellis-expr` and `F-CF-expression` `rendered`. **`=A2>bad` stays refused** — one W2502 naming `INDIRECT`, and one `F-CF-expression` `unsupported` beside the `rendered` ones — so W2502 never reaches zero on this workbook, which is the difference between this fixture and `CF/expression-gantt` |
 
-Today's row is the whole of what the guard file asserts as behaviour. The two pending rows are
-asserted as statements about this table — that they are still pending, and that each names the phase
-that lands it — in the binary-probe style `tests/Rendlio.Cli.Tests` already uses. Nothing is
-`Skip`ped.
+The two live rows are what the guard file asserts as behaviour. The pending row is asserted as a
+statement about this table — that it is still pending, and that it names the phase that lands it —
+in the binary-probe style `tests/Rendlio.Cli.Tests` already uses. Nothing is `Skip`ped.
 
 ### What `today` does not draw, and why that is the point
 
@@ -142,15 +141,16 @@ that let it re-claim the facet produce the same *picture* and different *matched
 where the today rule paints, with no competitor, and where the name it resolves is the sheet-scoped
 one.
 
-### One measured oddity, recorded rather than fixed
+### One measured oddity, now resolved
 
-Sheet1 records **`F-CF-dxf` `rendered` ×1** today, for the `cellIs` rule — even though §5.1 refuses
-that rule and it composes nothing. `CfDxfReport.Report` grades a dxf by the rule's *kind*, and its
-own remarks say why: "§5.1's and §5.4's per-rule refusals (W2501, W2505, W2508) do not belong in a
-predicate over kinds … they land on the rule's own resolution when those matchers arrive, not here."
-The three `expression` rules are not graded, because that kind composes nothing by construction
-(`CF/expression-detect` asserts the same thing from its side). The guard pins the count as measured
-so the day that resolution arrives, it arrives visibly.
+Sheet1 used to record **`F-CF-dxf` `rendered` ×1** for the `cellIs` rule — even though §5.1 refused
+that rule and it composed nothing — because `CfDxfReport.Report` graded a dxf by the rule's *kind*
+and the per-rule refusals were not in that predicate. They are settled before the call now: the
+collector stops reporting a rule the preflight refused, so **no `F-CF-dxf` `rendered` on either
+sheet**. The predicate itself has one fewer kind in it as well: an `expression` rule that *runs* is
+taken down §7's `default` arm like any other non-visual kind and its dxf is composed, so
+"that kind composes nothing by construction" stopped being true the moment §5.11 gained an engine
+seam. The guard now pins the absence on both sheets.
 
 ## Rebuilding
 

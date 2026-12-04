@@ -1,4 +1,5 @@
 using Rendlio.Model;
+using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
@@ -315,7 +316,7 @@ public sealed class CfMatcherTests
             Compiled(CfRuleType.CellIs),
             CellValue.Blank.Instance,
             new CellRef(1, 1),
-            new CfMatchContext(null!, CellText, CfRun.Context)));
+            new CfMatchContext(null!, CellText, CfRun.Context, new ReportBuilder(CfRun.Messages), "s")));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.IsBlank(null!));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.IsError(null!));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.PlainText(null!));
@@ -331,7 +332,7 @@ public sealed class CfMatcherTests
             rule,
             value,
             new CellRef(1, 1),
-            new CfMatchContext(CfSheetValues.Empty, CellText, CfRun.Context));
+            new CfMatchContext(CfSheetValues.Empty, CellText, CfRun.Context, new ReportBuilder(CfRun.Messages), "s"));
 
     /// <summary>The same, for a rule no §5 section needs collector-side precomputation for.</summary>
     private static bool Match(CfRule rule, CellValue value) =>
@@ -342,7 +343,8 @@ public sealed class CfMatcherTests
                 Duplicates: null,
                 Refused: false,
                 NoStatistics(),
-                Scale: null),
+                Scale: null,
+                new CfPreparedRule()),
             value);
 
     /// <summary>
@@ -398,7 +400,8 @@ public sealed class CfMatcherTests
             duplicates,
             Refused: false,
             NoStatistics(),
-            Scale: null);
+            Scale: null,
+            new CfPreparedRule());
 
     private static CfRule Rule(CfRuleType type) => new(
         Priority: 1,

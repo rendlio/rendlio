@@ -1,0 +1,207 @@
+using Rendlio.Model;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>One <see cref="ICfExpressionEvaluator.Prepare"/> call, as the fake saw it.</summary>
+/// <param name="SheetIndex">The sheet the rule is on.</param>
+/// <param name="Origin">FS-04 §5.11's origin — the first <c>@sqref</c> area's top-left cell.</param>
+/// <param name="FormulaText">The formula, verbatim.</param>
+public sealed record CfPrepareRequest(int SheetIndex, CellRef Origin, string FormulaText);
+
+/// <summary>One <see cref="ICfExpressionEvaluator.Evaluate"/> call, as the fake saw it.</summary>
+/// <param name="Origin">The prepared expression's origin, which every cell below is a Δ from.</param>
+/// <param name="FormulaText">The formula, verbatim.</param>
+/// <param name="Cells">The cells the request named, in order.</param>
+/// <param name="Granted">How many units the budget hook granted for it.</param>
+public sealed record CfEvaluateRequest(
+    CellRef Origin,
+    string FormulaText,
+    IReadOnlyList<CellRef> Cells,
+    int Granted);
+
+/// <summary>
+/// An <see cref="ICfExpressionEvaluator"/> that looks values up instead of computing them — the
+/// stand-in FS-04 §5.11's, §5.1's and §4's evaluated paths are asserted against in this assembly.
+/// </summary>
+/// <remarks>
+/// <para><b>It does not parse, rewrite or compute a formula, and that is the point.</b> An
+/// in-house evaluator is exactly what FS-11 §1 constraint 1 forbids this codebase, so a fake that
+/// interpreted <c>=WEEKDAY(D$1,2)&gt;5</c> would be one — smuggled in under a test name. This is a
+/// dictionary keyed by the verbatim formula text and the target <see cref="CellRef"/>, and every
+/// value put in it comes from somewhere that is not this class: an Excel-saved helper block in the
+/// fixture's own workbook, or a value the test states outright about a synthetic sheet.</para>
+/// <para><b>It records the request shape, because that is the contract the native adapter has to
+/// satisfy.</b> The origin, the cell list and the budget units are what FS-11 §4's member is
+/// specified in terms of, so a test can hold this front to them before any engine exists — and the
+/// engine that arrives is then measured against the same statements rather than against whatever
+/// this front happened to do.</para>
+/// <para><b>An unknown (formula, cell) throws.</b> A fake that quietly answered <c>FALSE</c> for a
+/// cell nobody taught it about would turn a missing expectation into a passing assertion about an
+/// empty highlight set. Use <see cref="Defaulting"/> where a test means "and nothing else
+/// matches".</para>
+/// </remarks>
+internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
+{
+    private readonly Dictionary<string, CfExpressionRefusal> _refusals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CellValue> _origins = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Formula, CellRef Cell), CellValue> _values = [];
+    private readonly List<CfPrepareRequest> _prepares = [];
+    private readonly List<CfEvaluateRequest> _evaluations = [];
+
+    private CfExpressionRefusal? _refuseEverything;
+    private CellValue? _default;
+
+    /// <summary>Every <see cref="Prepare"/> call, in order.</summary>
+    internal IReadOnlyList<CfPrepareRequest> Prepares => _prepares;
+
+    /// <summary>Every <see cref="Evaluate"/> call, in order.</summary>
+    internal IReadOnlyList<CfEvaluateRequest> Evaluations => _evaluations;
+
+    /// <summary>How many (expression, cell) pairs the fake actually answered.</summary>
+    internal int AnsweredPairs => _evaluations.Sum(static request => request.Granted);
+
+    /// <summary>
+    /// FS-11 §2.7 (g) case 1 under a stated detail: every formula refused, the cause belonging to
+    /// the rule as a whole.
+    /// </summary>
+    /// <param name="reason">W2502's <c>{reason}</c>, whole.</param>
+    /// <returns>This fake.</returns>
+    internal CfFakeExpressionEvaluator RefusingEverything(string reason)
+    {
+        _refuseEverything = new CfExpressionRefusal(reason, BelongsToTheWholeRule: true);
+        return this;
+    }
+
+    /// <summary>One formula the preflight refuses, with the cause it names (FS-04 §5.11).</summary>
+    /// <param name="formulaText">The formula, verbatim.</param>
+    /// <param name="reason">The cause half of <c>{reason}</c>.</param>
+    /// <param name="belongsToTheWholeRule">
+    /// Whether §5.11 states the cause alone rather than after the construct that carried it.
+    /// </param>
+    /// <returns>This fake.</returns>
+    internal CfFakeExpressionEvaluator Refusing(
+        string formulaText,
+        string reason,
+        bool belongsToTheWholeRule = false)
+    {
+        _refusals[formulaText] = new CfExpressionRefusal(reason, belongsToTheWholeRule);
+        return this;
+    }
+
+    /// <summary>One (formula, cell) pair's answer.</summary>
+    /// <param name="formulaText">The formula, verbatim.</param>
+    /// <param name="cell">The cell the rule is being evaluated at.</param>
+    /// <param name="value">What the engine answers there.</param>
+    /// <returns>This fake.</returns>
+    internal CfFakeExpressionEvaluator Answering(string formulaText, CellRef cell, CellValue value)
+    {
+        _values[(formulaText, cell)] = value;
+        return this;
+    }
+
+    /// <summary>
+    /// One formula's answer at its own origin — FS-04 §4's <c>formula</c> cfvo, evaluated once.
+    /// </summary>
+    /// <param name="formulaText">The formula, verbatim.</param>
+    /// <param name="value">What the engine answers.</param>
+    /// <returns>This fake.</returns>
+    /// <remarks>
+    /// Keyed on the formula alone, because §4 evaluates a threshold at one address and a test
+    /// stating a cfvo's value should not have to restate the rule's anchor to say so. The origin the
+    /// request actually carried is still recorded in <see cref="Evaluations"/>, so a test that cares
+    /// asserts it there.
+    /// </remarks>
+    internal CfFakeExpressionEvaluator AnsweringAtOrigin(string formulaText, CellValue value)
+    {
+        _origins[formulaText] = value;
+        return this;
+    }
+
+    /// <summary>What the fake answers for a pair no test taught it about.</summary>
+    /// <param name="value">The answer.</param>
+    /// <returns>This fake.</returns>
+    internal CfFakeExpressionEvaluator Defaulting(CellValue value)
+    {
+        _default = value;
+        return this;
+    }
+
+    /// <inheritdoc />
+    public CfPreparedExpression? Prepare(
+        int sheetIndex,
+        CellRef origin,
+        string formulaText,
+        out CfExpressionRefusal? refusal)
+    {
+        ArgumentNullException.ThrowIfNull(formulaText);
+
+        _prepares.Add(new CfPrepareRequest(sheetIndex, origin, formulaText));
+
+        if (_refuseEverything is { } everything)
+        {
+            refusal = everything;
+            return null;
+        }
+
+        if (_refusals.TryGetValue(formulaText, out CfExpressionRefusal? stated))
+        {
+            refusal = stated;
+            return null;
+        }
+
+        refusal = null;
+        return new CfPreparedExpression(sheetIndex, origin, formulaText);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<CellValue> Evaluate(
+        CfPreparedExpression expression,
+        IReadOnlyList<CellRef> cells,
+        Func<int, bool> spend,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(cells);
+        ArgumentNullException.ThrowIfNull(spend);
+
+        // FS-11 §2.7 (f): the budget is asked before a request is issued, one unit at a time, so the
+        // engine learns the remainder without a second member and never issues a request larger than
+        // it. The real adapter does this inside FormattingEvaluation; the fake does it here so a test
+        // can hold FS-04 §8's "one unit per (rule, cell) pair" to the same shape.
+        int granted = 0;
+        while (granted < cells.Count && spend(1))
+        {
+            granted++;
+        }
+
+        _evaluations.Add(new CfEvaluateRequest(expression.Origin, expression.FormulaText, [.. cells], granted));
+
+        List<CellValue> answered = new(granted);
+        for (int at = 0; at < granted; at++)
+        {
+            answered.Add(Answer(expression, cells[at]));
+        }
+
+        return answered;
+    }
+
+    /// <summary>The stated answer for one pair, or the failure a missing one has to be.</summary>
+    private CellValue Answer(CfPreparedExpression expression, CellRef cell)
+    {
+        if (_values.TryGetValue((expression.FormulaText, cell), out CellValue? stated))
+        {
+            return stated;
+        }
+
+        if (cell == expression.Origin && _origins.TryGetValue(expression.FormulaText, out CellValue? atOrigin))
+        {
+            return atOrigin;
+        }
+
+        return _default ?? throw new InvalidOperationException(
+            $"This fake was not taught what '{expression.FormulaText}' answers at "
+            + $"R{cell.Row1}C{cell.Col1}. Teach it with Answering(...), or state Defaulting(...) "
+            + "where the test means 'and nothing else matches' — answering FALSE by default would "
+            + "turn a missing expectation into a passing assertion about an empty highlight set.");
+    }
+}

@@ -53,12 +53,13 @@ internal readonly record struct CfComparand(
 /// comparison table.
 /// </summary>
 /// <remarks>
-/// <para><b>Cached values only</b> (ADR-002, FS-04 §5's disposition). Nothing here evaluates a
-/// formula: an operand the parse front classified <see cref="CfOperandKind.Expression"/> — a
-/// function, some arithmetic, or the sheet-qualified reference §5.1's last paragraph refuses —
-/// makes the whole rule not-applied, reported once as W2501 by
-/// <see cref="CfRuleCollection"/> before any cell is looked at. This type only has to agree with
-/// that decision, which is what <see cref="RefusedOperand"/> is for.</para>
+/// <para><b>Cached values only</b> (ADR-002, FS-04 §5's disposition), and nothing here parses or
+/// computes a formula. An operand the parse front classified <see cref="CfOperandKind.Expression"/>
+/// — a function, some arithmetic, or a sheet-qualified reference — is a <em>computed operand</em>,
+/// prepared once per rule by <see cref="CfRuleCollection"/> and evaluated per cell through FS-11
+/// §2.7's engine; what reaches this type is the engine's typed result, entering the comparison table
+/// below as a literal of its class would. An operand the preflight refused takes the whole rule out
+/// of the run before any cell (W2502), so no refused operand reaches a comparison.</para>
 /// <para><b>Every branch is a sentence of §5.1</b>, and the two the section does *not* state are
 /// FS-04 Open 16 (an operator and an operand count that do not pair) and are refused rather than
 /// guessed — see <see cref="IsApplicable"/>.</para>
@@ -71,45 +72,35 @@ internal static class CfCellIs
         + "(FS-04 §5.1, Open 16); the rule is not applied";
 
     /// <summary>
-    /// FS-09 §3 detail for a computed operand this build cannot evaluate. It names the same cause as
-    /// <see cref="CfRuleCollection.ExpressionDetail"/> and for the same reason — §5.1 makes a
-    /// computed operand M1 and evaluated, and recalculation is not what it waits for, so a detail
-    /// citing M4 would contradict the section it cites.
+    /// FS-09 §3 detail for a computed operand FS-11 §2.7's preflight would not evaluate. One wording
+    /// for every cause, because FS-09 §6 forbids a stage to vary it per occurrence; the cause itself
+    /// travels on W2502's <c>{reason}</c>, once per rule at that rule's own location.
     /// </summary>
     internal const string ExpressionOperandDetail =
-        "a cellIs operand is a function, arithmetic, or a sheet-qualified reference, and no "
-        + "conditional-format expression evaluator is integrated in this build, so it was not "
-        + "evaluated (FS-04 §5.1); the rule is not applied";
+        "a cellIs operand is a function, arithmetic, or a sheet-qualified reference, and it was not "
+        + "evaluated: FS-11 §2.7's per-rule preflight refused it (FS-04 §5.1), and W2502 names the "
+        + "cause at the rule's own location; the rule is not applied";
 
     /// <summary>
-    /// The first operand §5.1's grammar refuses, in document order, or <see langword="null"/>.
+    /// The first operand outside §5.1's literal grammar, in document order, or
+    /// <see langword="null"/>.
     /// </summary>
     /// <param name="rule">The rule.</param>
-    /// <returns>The operand W2501 quotes, or <see langword="null"/> when every one is admissible.</returns>
+    /// <returns>The first computed operand, or <see langword="null"/> when the rule states none.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="rule"/> is null.</exception>
     /// <remarks>
-    /// <para><b>The first, and only the first.</b> §5.1 fixes W2501's cadence on this branch at once
-    /// per rule: "rule not applied" is a fact about the rule, settled before any cell is read, so a
-    /// rule stating two refused operands is one refusal with one cause to quote.</para>
-    /// <para><b>Every operand, not only the ones the operator reads.</b> §5.1 states the operand
-    /// grammar over a <c>cellIs</c> rule's operands and does not scope it to the arity, so a
-    /// <c>&lt;formula&gt;</c> holding a function or a sheet-qualified reference is a computed operand
-    /// wherever it sits. That can only matter on a rule whose count already fails
-    /// <see cref="IsApplicable"/> — a surplus operand is a refusal on its own terms (§5.1 reads "do
-    /// not pair" symmetrically), so there is no shape in which a <c>&lt;formula&gt;</c> is ignored
-    /// here and fatal there. What it decides is which of two true things the report says about a
-    /// doubly-broken rule, and while both are still refusals this front picks the computed operand:
-    /// it is the more specific fact and the actionable one.</para>
-    /// <para><b>And that pick is the half §5.1 has already reversed.</b> The section now evaluates a
-    /// computed operand instead of refusing it, so once the front that hands one to an engine lands
-    /// there is only one refusal left — the arity — and §5.1 gives a doubly-broken rule to
-    /// <c>F-CF-cellis</c> with <see cref="ArityDetail"/>, settled from <c>@operator</c> and the child
-    /// count alone before any operand is read. That front moves this paragraph, the doubly-broken
-    /// assertions in <c>CfCellIsTests</c> and <c>CfEvaluatorRuleShapeTests</c>, and nothing else: a
-    /// rule broken only on the count, and one broken only on the operand, keep the entries they have
-    /// today.</para>
+    /// <para><b>No longer a refusal.</b> §5.1: "An operand outside that grammar is not refused: it is
+    /// a formula, and the engine evaluates it." What this answers is which operand
+    /// <see cref="CfRuleCollection"/> has to prepare, and — where the preflight refuses one — which
+    /// one W2502 names. The first, and only the first: "a rule stating two unevaluable operands is
+    /// one refusal with one cause to quote, not two".</para>
+    /// <para><b>Every operand, not only the ones the operator reads.</b> §5.1 states the grammar over
+    /// a <c>cellIs</c> rule's operands and does not scope it to the arity. That can only matter on a
+    /// rule whose count already fails <see cref="IsApplicable"/>, and there the arity wins now: it is
+    /// settled from <c>@operator</c> and the child count alone, before any operand is read, so the
+    /// engine is never asked for a rule that was never going to be applied.</para>
     /// </remarks>
-    internal static CfOperand? RefusedOperand(CfRule rule)
+    internal static CfOperand? ComputedOperand(CfRule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
 
@@ -125,8 +116,8 @@ internal static class CfCellIs
     }
 
     /// <summary>
-    /// Whether §5.1 can evaluate the rule at all: it names an operator, states exactly as many
-    /// operands as that operator takes, and states no operand the grammar refuses.
+    /// Whether §5.1 can evaluate the rule at all: it names an operator and states exactly as many
+    /// operands as that operator takes.
     /// </summary>
     /// <param name="rule">The rule.</param>
     /// <returns>Whether the rule is applied.</returns>
@@ -154,9 +145,7 @@ internal static class CfCellIs
     {
         ArgumentNullException.ThrowIfNull(rule);
 
-        return rule.Operator is CfOperator op
-            && rule.Operands.Count == OperandCount(op)
-            && RefusedOperand(rule) is null;
+        return rule.Operator is CfOperator op && rule.Operands.Count == OperandCount(op);
     }
 
     /// <summary>How many operands §5.1 gives an operator: two for the pair, one for the rest.</summary>
@@ -216,6 +205,12 @@ internal static class CfCellIs
     /// The evaluated cell C, whose Δ from the rule's anchor shifts a cell-reference operand.
     /// </param>
     /// <param name="values">The sheet's cached values, for a cell-reference operand.</param>
+    /// <param name="prepared">
+    /// What the collector prepared for this rule — the computed operands' expressions, positional
+    /// against <see cref="CfRule.Operands"/>. <see langword="null"/> for a caller holding no compiled
+    /// rule, which is the only way a computed operand reaches here unprepared; the section's answer
+    /// for an operand with no usable value is that the rule does not match C.
+    /// </param>
     /// <returns>Whether the rule matches.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <remarks>
@@ -228,7 +223,12 @@ internal static class CfCellIs
     /// *against*. So a reference landing inside a merged region past its anchor reads the nothing
     /// that is there, which §5.1 then makes Number 0 — the same answer as any other empty cell.</para>
     /// </remarks>
-    internal static bool Matches(CfRule rule, CellValue value, CellRef cell, CfSheetValues values)
+    internal static bool Matches(
+        CfRule rule,
+        CellValue value,
+        CellRef cell,
+        CfSheetValues values,
+        CfPreparedRule? prepared = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(value);
@@ -258,7 +258,7 @@ internal static class CfCellIs
         // opposite of what the section says. The same no-match answer covers an operand whose
         // payload does not match its kind, which the parse front cannot produce and a hand-built
         // record can.
-        if (Resolve(rule.Operands[0], rule, cell, values) is not CfComparand first)
+        if (Resolve(rule.Operands[0], 0, rule, cell, values, prepared) is not CfComparand first)
         {
             return false;
         }
@@ -268,7 +268,7 @@ internal static class CfCellIs
             return Compare(op, Coerce(value, first.Class), first);
         }
 
-        if (Resolve(rule.Operands[1], rule, cell, values) is not CfComparand second)
+        if (Resolve(rule.Operands[1], 1, rule, cell, values, prepared) is not CfComparand second)
         {
             return false;
         }
@@ -299,10 +299,26 @@ internal static class CfCellIs
 
     /// <summary>
     /// The operand's value for this cell: a literal as written, a reference shifted by §5.1's Δ
-    /// and read off the sheet.
+    /// and read off the sheet, or a computed operand's typed result from the external engine.
     /// </summary>
     /// <returns>The comparand, or <see langword="null"/> when the rule must not match C.</returns>
-    private static CfComparand? Resolve(CfOperand operand, CfRule rule, CellRef cell, CfSheetValues values) =>
+    /// <remarks>
+    /// §5.1: "The engine's typed result enters <c>cmp(a, b)</c> below <b>as a literal of that class
+    /// would</b> — a Number as a Number, a Text as a Text, a Boolean as a Boolean — so the comparison
+    /// table needs no row of its own for a computed operand and the mixed-class ranking applies
+    /// unchanged. <c>Empty</c> takes the Blank-operand row below, coerced by the <em>other</em>
+    /// side's class (Number 0 / <c>""</c> / FALSE). <c>Error</c> means the rule does not match C."
+    /// The Blank-operand row is <see cref="OperandValue"/>'s flat Number 0, which is the same arm an
+    /// empty referenced cell takes — the section states one reading for "the operand has no value"
+    /// and this is it.
+    /// </remarks>
+    private static CfComparand? Resolve(
+        CfOperand operand,
+        int position,
+        CfRule rule,
+        CellRef cell,
+        CfSheetValues values,
+        CfPreparedRule? prepared) =>
         operand.Kind switch
         {
             CfOperandKind.Number when operand.Number is double number => CfComparand.OfNumber(number),
@@ -315,6 +331,13 @@ internal static class CfCellIs
             CfOperandKind.Reference when operand.Ref is not null && rule.Ranges.Count > 0 =>
                 OperandValue(values.At(Shift(operand, rule.Ranges[0].From, cell))),
 
+            // The re-anchoring is the engine's (FS-04 §5.11): this module hands over the origin once
+            // and the evaluated cell now, and never rewrites the formula. A rule reaching here with
+            // no prepared slot is one the collector refused — which CfEvaluator skips before the
+            // matcher — so the null is the hand-built-rule case, and it answers "does not match".
+            CfOperandKind.Expression when prepared?.OperandAt(position) is CfExpressionValues expression =>
+                OperandValue(expression.At(cell)),
+
             _ => null,
         };
 
@@ -325,12 +348,16 @@ internal static class CfCellIs
     /// §5.1 coerces by the operand's class — the section states the two separately and they are
     /// not the same rule.
     /// </remarks>
-    private static CfComparand? OperandValue(CellValue value) => value switch
+    private static CfComparand? OperandValue(CellValue? value) => value switch
     {
         CellValue.Number number => CfComparand.OfNumber(number.Value),
         CellValue.Text text => CfComparand.OfText(CfMatcher.PlainText(text.Value)),
         CellValue.Boolean boolean => CfComparand.OfBoolean(boolean.Value),
         CellValue.Blank => CfComparand.OfNumber(0),
+
+        // Null is a computed operand the engine answered for no cell — a spent budget, or an engine
+        // that could not answer. §5.1's "Error → rule does not match C" is the disposition for an
+        // operand with no usable value, and this is the same thing said about a different cause.
         _ => null,
     };
 

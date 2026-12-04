@@ -110,10 +110,15 @@ internal static class CfIconSelection
     /// thresholds exactly as it would be without it, and only the lookup into the set is mirrored.
     /// </para>
     /// </remarks>
+    /// <param name="prepared">
+    /// The rule's §4 <c>formula</c> thresholds, resolved once through the external engine and
+    /// positional against <paramref name="icons"/>'s cfvos.
+    /// </param>
     internal static (int Index, string IconId) Select(
         IconSetSpec icons,
         CfRangeStatistics statistics,
-        double value)
+        double value,
+        CfPreparedRule? prepared = null)
     {
         ArgumentNullException.ThrowIfNull(icons);
         ArgumentNullException.ThrowIfNull(statistics);
@@ -124,7 +129,7 @@ internal static class CfIconSelection
         for (int at = icons.Cfvos.Count - 1; at >= 1; at--)
         {
             Cfvo cfvo = icons.Cfvos[at];
-            if (CfCfvo.Resolve(cfvo, statistics) is double threshold
+            if (CfCfvo.Resolve(cfvo, statistics, prepared?.ThresholdAt(at)) is double threshold
                 && (cfvo.Gte ? value >= threshold : value > threshold))
             {
                 index = at;

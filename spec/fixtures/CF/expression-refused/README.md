@@ -131,9 +131,18 @@ This programme (RE-1153) moves these expectations in **two** steps, and they mov
 Everything below is asserted **today** in `tests/Rendlio.Layout.Tests/ExpressionRefusedFixtureTests.cs`;
 nothing is skipped, and each guard names the phase that reddens it.
 
-**Now — before phase 3d.** No evaluator is integrated in this build, so §5.11's preflight never
-reaches any cause on §3.3's list: every `expression` rule refuses on the first one, "engine
-unavailable", and the thirteen rules produce thirteen copies of **one** sentence.
+**Now — phase 3d has landed, and the engine has not.** The seam exists and the conversion host
+composes one per run, so every rule goes through FS-11 §2.7's preflight — which refuses on its
+**first** cause, because no `IRecalcEngine` instance was produced (§2.7 (g) case 1) and the
+construct-specific rows are unreachable behind it. The thirteen rules therefore still produce
+thirteen copies of **one** sentence, and that sentence is now FS-11's own cause rather than a
+statement about what this build has integrated.
+
+The per-cause carriage *is* asserted, against an **injected stand-in** that states a different cause
+for each of the thirteen rules: each one arrives once, at its own rule's location, under its own
+rule's occurrence (`The_seam_carries_every_cause_to_its_own_rules_own_location`). What no test in
+`rendlio.sln` can assert is that a *real* preflight assigns the causes in this file's first table to
+these thirteen rules — that is the certification phase's measurement.
 
 - Rules come back as `[expression @1 … expression @12, expression @13, notContainsBlanks @14]`, each
   cause at its own single-cell location — the subset its own workbook states.
@@ -143,15 +152,15 @@ unavailable", and the thirteen rules produce thirteen copies of **one** sentence
 - Every cell `A1:A12` claims `font.italic` + `font.color` from row 14 and **nothing else**.
 - `input.xlsx` alone reaches exit **2**, and `F-CF-expression` is its only `unsupported` occurrence.
 
-**At phase 3d — the layout child.** The per-rule preflight arrives, and each `{reason}` becomes that
-rule's own cause. **The refusal count does not move**: 3d depends on neither the native adapter nor
-the profile certification, so at its merge point there is no native library and
-`spec/recalc-profile-v1.yaml`'s `formatting` scope is empty — every rule fails the profile check,
-row 13 included. What reddens is `The_report_cannot_yet_tell_the_twelve_causes_apart`, which asserts
-today's *sameness* rather than today's wording: it reads the sentence from W2502's registered
-template and the call site's own constant, so neither a re-worded FS-04 row nor a re-worded reason
-moves it. Only a reason that **varies by rule** does, and that is exactly what 3d delivers. Rewrite
-it then to the twelve-row mapping in this file's first table.
+**At phase 2a-ii — the native adapter.** The first phase that can tell the twelve apart on the real
+path, and it does so with **one** of them: an engine exists, so `Prepare` reaches the profile check,
+and `spec/recalc-profile-v1.yaml`'s `formatting` scope is still empty — every rule that states a
+function is refused with `function X is outside the formatting profile`, a different X per rule, and
+the rows that state no function at all (the external reference, the array formula, the structured
+reference, the parser rejection, the structural three) are refused by the engine's own analysis.
+`The_report_cannot_yet_tell_the_twelve_causes_apart` is what reddens then; rewrite it to the
+twelve-row mapping in this file's first table. Row 13 is refused there too, by the empty profile —
+it is the phase after that clears it.
 
 **At phase 3f — the programme acceptance.** The join of the adapter and the certified profile, and
 where row 13 finally renders. `$A1>1` is written against the range's top-left and re-anchored down

@@ -94,7 +94,7 @@ public sealed class ExpressionGanttFixtureTests
             warning.Severity.ShouldBe(WarningSeverity.Warn);
             warning.Message.ShouldBe(
                 "CF expression not evaluated ("
-                + CfRuleCollection.ExpressionUnevaluatedReason
+                + CfUnavailableExpressionEvaluator.Reason
                 + "); rule not applied");
         }
     }
@@ -324,20 +324,20 @@ public sealed class ExpressionGanttFixtureTests
         string readme = LayoutRepoPaths.Doc(Readme);
 
         (readme.Split("**pending**", StringSplitOptions.None).Length - 1).ShouldBe(
-            2,
-            "F-CF-expression flips in TWO steps on this fixture — the refusal's reason at phase 3d, "
-            + "and the highlight set at phase 3f — so exactly two of the three milestone rows are "
-            + "pending and the third is what this class asserts.");
+            1,
+            "phase 3d has landed the seam, so two of the three milestone rows are live — the "
+            + "reasoned refusal this class asserts, and the fake-driven highlight set "
+            + "ExpressionGanttEvaluatedTests asserts — and only the real-engine row is pending.");
 
-        (readme.Split("**live**", StringSplitOptions.None).Length - 1).ShouldBe(1);
+        (readme.Split("**live**", StringSplitOptions.None).Length - 1).ShouldBe(2);
 
         foreach (string phase in (string[])["RE-1153 phase 3d", "RE-1153 phase 3f"])
         {
             readme.ShouldContain(
                 phase,
                 Case.Sensitive,
-                "each pending row names the change that lands it, so a reader of this table can find "
-                + "it rather than inferring that nothing is happening.");
+                "each row names the change that landed or lands it, so a reader of this table can "
+                + "find it rather than inferring that nothing is happening.");
         }
 
         // And the live row states what it is asserted at, so "live" cannot be read as a promise this

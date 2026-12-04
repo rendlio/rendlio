@@ -40,7 +40,7 @@ public sealed class ExpressionDetectFixtureTests
 
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe(
-            "CF expression not evaluated (" + CfRuleCollection.ExpressionUnevaluatedReason + "); rule not applied");
+            "CF expression not evaluated (" + CfUnavailableExpressionEvaluator.Reason + "); rule not applied");
         warning.Location.ShouldBe(ReportLocation.ForCell(CfFixtureNames.ExpressionDetectSheet, "A1:A3"));
     }
 

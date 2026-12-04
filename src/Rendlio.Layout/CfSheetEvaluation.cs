@@ -44,11 +44,14 @@ public sealed record CfResolvedCell(CellRef Cell, CfResolvedFacets Facets);
 /// the evaluation counter <see cref="CfCaps"/> meters is spent again by it — the same as calling
 /// <see cref="CfEvaluator.Evaluate(CellRef)"/> twice for one cell, which §8 also charges twice. §7 describes
 /// one pass per sheet.</para>
-/// <para><b>Nothing is reported here.</b> Every warning and every feature occurrence FS-04 owes is
-/// raised while the sheet's rules are collected — W2502, W2503, W2504, W2505, W2509, W2510, W2511,
-/// W2513, W2514 and their occurrences — because each of them is a fact about a <em>rule</em>, and a
-/// rule covering ten thousand cells owes the report one entry rather than ten thousand. §8's W2512 is
-/// the exception and is raised by the meter itself, at the cell that passed the cap.</para>
+/// <para><b>Almost nothing is reported here.</b> Every warning and every feature occurrence FS-04
+/// owes is raised while the sheet's rules are collected — W2502, W2503, W2504, W2505, W2509, W2510,
+/// W2511, W2513, W2514 and their occurrences — because each of them is a fact about a <em>rule</em>,
+/// and a rule covering ten thousand cells owes the report one entry rather than ten thousand. There
+/// are exactly two exceptions, and both are facts about a rule that can only be discovered at a
+/// cell: §8's W2512, raised by the meter at the cell that passed the cap, and FS-04 <b>Open 43</b>'s
+/// one <c>approximated</c> occurrence, raised at the first cell whose condition answers with a Text
+/// or an Empty. Neither repeats per cell.</para>
 /// </remarks>
 public sealed class CfSheetEvaluation
 {
@@ -83,6 +86,11 @@ public sealed class CfSheetEvaluation
     /// </param>
     /// <param name="limits">FS-12 §5's registry, already resolved for the run (FS-04 §8's three caps).</param>
     /// <param name="twinMerge">FS-04 §1's twin-merge pre-pass; <see langword="null"/> takes §1's own.</param>
+    /// <param name="expressions">
+    /// FS-04 §5.11's external engine (FS-11 §2.7); <see langword="null"/> is §2.7 (g) case 1, and
+    /// every evaluated condition, computed operand and formula threshold is then refused per rule
+    /// with the cause named. See <see cref="CfEvaluator.Create"/>.
+    /// </param>
     /// <returns>The pipeline, with nothing walked yet.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="sheet"/>, <paramref name="styles"/>, <paramref name="report"/>,
@@ -94,8 +102,9 @@ public sealed class CfSheetEvaluation
         ReportBuilder report,
         CfEvaluationContext context,
         ResourceLimits limits,
-        ICfTwinMerge? twinMerge = null) =>
-        new(CfEvaluator.Create(sheet, styles, report, context, limits, twinMerge));
+        ICfTwinMerge? twinMerge = null,
+        ICfExpressionEvaluator? expressions = null) =>
+        new(CfEvaluator.Create(sheet, styles, report, context, limits, twinMerge, expressions));
 
     /// <summary>
     /// §5.7's evaluation context for a run, from the options the engine was called with.

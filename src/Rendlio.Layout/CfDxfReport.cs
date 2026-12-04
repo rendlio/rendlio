@@ -187,19 +187,23 @@ internal static class CfDxfReport
     /// </exception>
     /// <remarks>
     /// <para><b>Only for the rule kinds whose dxf §7 composes.</b> §7's pipeline claims dxf facets
-    /// in its <c>default</c> arm alone. A <c>colorScale</c>, a <c>dataBar</c> and an <c>iconSet</c>
-    /// each render from their own element and never consult a differential format; an
-    /// <c>expression</c> rule reaches no arm at all, because §5 disposes of it as "unsupported +
-    /// W2502 at M1 … rule not applied" and <see cref="CfMatcher.Matches"/> returns
-    /// <see langword="false"/> for it unconditionally. Either way a <c>@dxfId</c> on such a rule
-    /// composes nothing and there is nothing for §6 to have approximated: grading it
-    /// <c>rendered</c> would vouch for a composition that never happened, beside the
-    /// <c>F-CF-expression</c> <c>unsupported</c> the same run records about the same rule.</para>
-    /// <para><b>The test is the kind, and the kinds are all §5 refuses today.</b> §5.1's and
-    /// §5.4's per-<em>rule</em> refusals (W2501, W2505, W2508) do not belong in a predicate over
-    /// kinds — a <c>cellIs</c> whose operand §5.1 cannot read is refused while its neighbour of
-    /// the same kind is applied — so they land on the rule's own resolution when those matchers
-    /// arrive, not here.</para>
+    /// in its <c>default</c> arm alone, and a <c>colorScale</c>, a <c>dataBar</c> and an
+    /// <c>iconSet</c> each render from their own element and never consult a differential format —
+    /// so a <c>@dxfId</c> on one of those three composes nothing and there is nothing for §6 to have
+    /// approximated. Grading it <c>rendered</c> would vouch for a composition that never
+    /// happened.</para>
+    /// <para><b>An <c>expression</c> rule is <em>not</em> one of them, and that is this front's
+    /// change.</b> §5.11 evaluates the rule through the external engine and §7 then takes it down the
+    /// <c>default</c> arm like any other non-visual kind, so its dxf is composed and this id owes the
+    /// report an entry for it. What must not happen is grading a rule that did <em>not</em> run, and
+    /// the caller is what stops it: <see cref="CfRuleCollection"/> skips the rest of the reporting
+    /// pass for a rule the preflight refused, so a dxf beside an <c>F-CF-expression</c>
+    /// <c>unsupported</c> is still never graded.</para>
+    /// <para><b>The test is the kind, and the per-rule refusals are the caller's.</b> §5.1's and
+    /// §5.4's per-<em>rule</em> refusals (W2501, W2505, W2508, and now W2502's three constructs) do
+    /// not belong in a predicate over kinds — a <c>cellIs</c> whose operand the preflight refused is
+    /// withheld while its neighbour of the same kind is applied — so they are settled on the rule's
+    /// own resolution before this is called, not here.</para>
     /// <para><b>A dxf that states nothing is not an occurrence.</b> <c>&lt;dxf/&gt;</c>, and a
     /// <c>&lt;dxf&gt;&lt;font/&gt;&lt;/dxf&gt;</c> whose font claims no member, override nothing
     /// and ignore nothing; counting them would put a number in the report that no formatting
@@ -272,8 +276,7 @@ internal static class CfDxfReport
     private static bool ComposesADxf(CfRuleType type) =>
         type is not (CfRuleType.ColorScale
             or CfRuleType.DataBar
-            or CfRuleType.IconSet
-            or CfRuleType.Expression);
+            or CfRuleType.IconSet);
 
     /// <summary>
     /// The effective format for a <c>numFmt</c> claiming its code by <c>@numFmtId</c> alone, when

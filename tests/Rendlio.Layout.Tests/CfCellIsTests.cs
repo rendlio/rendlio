@@ -554,31 +554,35 @@ public sealed class CfCellIsTests
     }
 
     [Fact]
-    public void An_expression_operand_refuses_the_whole_rule()
+    public void An_expression_operand_no_longer_refuses_the_rule()
     {
-        // §5.1's last paragraph and FS-04 Scope's M4 row: a function, arithmetic or a
-        // sheet-qualified reference is refused whole-rule, never evaluated. The report entry is
-        // CfRuleCollection's; what this pins is that the rule matches nothing in the meantime.
+        // §5.1, amended: "An operand outside that grammar is not refused: it is a formula, and the
+        // engine evaluates it." So the rule IS applicable — the arity is the only whole-rule refusal
+        // left — and what decides the cell is the engine's answer. With no prepared slot there is no
+        // answer, and §5.1's disposition for an operand with no usable value is that the rule does
+        // not match C; a hand-built rule is the only way to reach that, because CfEvaluator skips a
+        // rule the collector refused before the matcher sees it.
         CfRule rule = Rule(CfOperator.Equal, Expression("SUM(A1:A2)"));
 
-        CfCellIs.IsApplicable(rule).ShouldBeFalse();
+        CfCellIs.IsApplicable(rule).ShouldBeTrue();
         Match(rule, new CellValue.Number(1)).ShouldBeFalse();
-        CfCellIs.RefusedOperand(rule).ShouldNotBeNull().Str.ShouldBe("SUM(A1:A2)");
+        CfCellIs.ComputedOperand(rule).ShouldNotBeNull().Str.ShouldBe("SUM(A1:A2)");
     }
 
     [Fact]
-    public void The_refused_operand_is_the_first_in_document_order()
+    public void The_computed_operand_named_by_a_refusal_is_the_first_in_document_order()
     {
-        // §5.1 fixes W2501's cadence at once per rule, so there is exactly one operand to quote
-        // and it is the first that failed — not the last, and not a joined list.
+        // §5.1 fixes W2502's cadence at once per rule — "a rule stating two unevaluable operands is
+        // one refusal with one cause to quote, not two" — so there is exactly one operand to name
+        // and it is the first, not the last and not a joined list.
         CfRule rule = Rule(CfOperator.Between, Expression("SUM(A1:A2)"), Expression("'CF'!$A$1"));
 
-        CfCellIs.RefusedOperand(rule).ShouldNotBeNull().Str.ShouldBe("SUM(A1:A2)");
+        CfCellIs.ComputedOperand(rule).ShouldNotBeNull().Str.ShouldBe("SUM(A1:A2)");
     }
 
     [Fact]
-    public void A_rule_stating_only_admissible_operands_has_none_refused() =>
-        CfCellIs.RefusedOperand(Rule(CfOperator.Between, Number(1), Reference(1, 3))).ShouldBeNull();
+    public void A_rule_stating_only_grammar_operands_reaches_no_engine() =>
+        CfCellIs.ComputedOperand(Rule(CfOperator.Between, Number(1), Reference(1, 3))).ShouldBeNull();
 
     [Theory]
     [InlineData(CfOperator.LessThan, 1)]
@@ -634,7 +638,7 @@ public sealed class CfCellIsTests
     public void A_surplus_operand_answers_the_same_whether_it_is_a_literal_or_a_function()
     {
         // The shape that made the two dispositions visibly disagree while a surplus literal was
-        // ignored: `RefusedOperand` walks every operand, so a surplus *Expression* refused the rule
+        // ignored: the operand walk reaches every operand, so a surplus *Expression* refused the rule
         // while a surplus *literal* was applied — eighteen lines from a comment saying a surplus
         // operand is not a refusal. Under the symmetric rule neither is applied, so a <formula> is
         // never ignored in one shape and fatal in another.
@@ -646,20 +650,20 @@ public sealed class CfCellIsTests
         Match(literal, new CellValue.Number(5)).ShouldBeFalse();
         Match(function, new CellValue.Number(5)).ShouldBeFalse();
 
-        // They differ only in which of two true things the report says. While a computed operand is
-        // still a refusal this front picks it for a doubly-broken rule — the more specific fact — so
-        // the grammar refusal still has an operand to quote and the arity one does not. §5.1 has
-        // reversed that on paper: once computed operands are evaluated the arity is the only refusal
-        // left and the rule is F-CF-cellis's, which is the front that moves the two lines below.
-        CfCellIs.RefusedOperand(literal).ShouldBeNull();
-        CfCellIs.RefusedOperand(function).ShouldNotBeNull().Str.ShouldBe("SUM(A1:A2)");
+        // And §5.1's reversal has landed: the arity is now the ONLY refusal, settled from @operator
+        // and the child count before any operand is read, so a doubly-broken rule is F-CF-cellis's
+        // with the arity detail and the engine is never asked for it. The operand walk still finds
+        // the function — it is what names an operand W2502 refuses on a well-counted rule — and
+        // finding it decides nothing here. CfEvaluatorRuleShapeTests holds the report side.
+        CfCellIs.ComputedOperand(literal).ShouldBeNull();
+        CfCellIs.ComputedOperand(function).ShouldNotBeNull().Str.ShouldBe("SUM(A1:A2)");
     }
 
     [Fact]
     public void Null_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(static () => CfCellIs.IsApplicable(null!));
-        Should.Throw<ArgumentNullException>(static () => CfCellIs.RefusedOperand(null!));
+        Should.Throw<ArgumentNullException>(static () => CfCellIs.ComputedOperand(null!));
         Should.Throw<ArgumentNullException>(
             static () => CfCellIs.Matches(null!, CellValue.Blank.Instance, new CellRef(1, 1), CfSheetValues.Empty));
         Should.Throw<ArgumentNullException>(static () => CfCellIs.Matches(
