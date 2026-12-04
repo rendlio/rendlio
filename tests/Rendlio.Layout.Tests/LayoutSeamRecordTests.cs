@@ -87,11 +87,15 @@ public sealed class LayoutSeamRecordTests
         // a vector built from either would pass a constructor that ignored its arguments.
         (typeof(CfEvaluationContext), [new DateOnly(2024, 1, 17), DateSystem.Date1904]),
 
-        // §5.11's two seam records. The prepared expression's sheet index and origin are distinct
-        // from one another in every component, so a transposition inside the CellRef shows; the
-        // refusal's flag is `true` because FS-04 §5.11's whole-rule shape is the one an unavailable
-        // engine produces, and a vector stating the default would not perturb.
-        (typeof(CfPreparedExpression), [2, new CellRef(4, 7), "WEEKDAY(D$1,2)>5"]),
+        // §5.11's one seam record. Its flag is `true` because FS-04 §5.11's whole-rule shape is the
+        // one an unavailable engine produces, and a vector stating the default would not perturb.
+        //
+        // `CfExpressionAsk` and `CfPreparedExpression` are NOT here, and the reason is the shape
+        // rather than an omission: FS-11 §4 makes the engine's parse the engine's own, so both are
+        // abstract and an implementation carries its state on its own subclass. A type a consumer
+        // cannot construct has no canonical vector to state and no compiler-generated equality to
+        // sweep — see the sealed-or-abstract arm of the immutability test below, which is what
+        // covers them instead.
         (typeof(CfExpressionRefusal), ["function INDIRECT is outside the formatting profile", true]),
         // FS-04 §5.8's colour is on the vector rather than left to its default: a member the
         // canonical instance never states is a member the equality sweep below cannot perturb.
@@ -279,6 +283,17 @@ public sealed class LayoutSeamRecordTests
         // "at the moment of decision", which is only meaningful if the decision cannot move
         // afterwards. `init` counts as immutable: it is reachable only from an object initializer or
         // a `with` expression, both of which produce a NEW instance.
+        //
+        // `abstract` is the one alternative to `sealed`, and it is admitted for what it buys rather
+        // than as a loosening: FS-11 §4 makes a prepared expression's parse the engine's own, so
+        // FS-04 §5.11's two seam handles are abstract with no public constructor and the
+        // implementation subclasses them to carry its state. A consumer still cannot instantiate
+        // one, cannot subclass one into the module's own call paths with any state this contract
+        // reads, and — because the property sweep below runs over every exported type with no
+        // exclusions — cannot find a settable member on one either. What `sealed` adds beyond that
+        // is nothing this contract states, and the alternative shapes are the two the seam's own
+        // remarks reject: an `object` payload no compiler checks, or a per-rule map the evaluator
+        // keys by handle and never empties.
         List<string> offenders = [];
         foreach (Type type in typeof(ILayoutEngine).Assembly.GetExportedTypes())
         {
@@ -287,7 +302,14 @@ public sealed class LayoutSeamRecordTests
                 continue;
             }
 
-            type.IsSealed.ShouldBeTrue(type.Name);
+            (type.IsSealed || type.IsAbstract).ShouldBeTrue(type.Name);
+
+            if (type.IsAbstract)
+            {
+                type.GetConstructors().ShouldBeEmpty(
+                    $"{type.Name} is abstract, so its constructors are protected: a public one would "
+                    + "let a consumer construct a seam handle the evaluator did not produce.");
+            }
 
             foreach (PropertyInfo property in type.GetProperties(
                 BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public))

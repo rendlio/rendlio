@@ -185,11 +185,16 @@ public sealed class CfPaintedBoundsTests
     [Fact]
     public void A_rule_that_can_claim_nothing_4_2_d_names_is_never_walked()
     {
-        // The prune that matters most, on the sheet where it matters most: a whole-column
-        // `expression` rule over an extent that really is a whole column. FS-04 §5 makes such a rule
-        // unsupported at M1 and CfMatcher declines it at every cell — but it is *not* marked
-        // refused, so without CanPaint the walk would spend 1 048 576 evaluations discovering that
-        // one rule cannot match. It spends none.
+        // A whole-column `expression` rule over an extent that really is a whole column, on a run
+        // that composes no evaluator — FS-11 §2.7 (g) case 1, which is every conversion on this
+        // build. §5.11's preflight refuses the rule at collection and marks it refused, so CanPaint
+        // declines it on the `Refused` check and the walk spends none of the 1 048 576 evaluations
+        // it would take to discover the same thing a cell at a time.
+        //
+        // **It is no longer declined on its TYPE**, and that is the change the accepting run below
+        // states: while §5.11 had no engine seam, `CfMatcher` answered false for every
+        // `expression` rule at every cell and the arm could be taken on the type alone. It now
+        // evaluates one, so a rule whose dxf paints can move this rectangle.
         Sheet sheet = Painted(
             [Rule(priority: 1, LayoutFixtures.CfFillDxf, "A1:A1048576", CfRuleType.Expression)],
             Blank("A1"),
@@ -199,6 +204,53 @@ public sealed class CfPaintedBoundsTests
 
         new CfPaintedBounds(evaluator).PaintedBounds(sheet).ShouldBeNull();
         evaluator.Caps.Evaluations.ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_evaluated_expression_rule_moves_the_rectangle_and_is_no_longer_pruned_on_its_type()
+    {
+        // FS-03 §4.2(d) "counts a cell as significant when an evaluated CF rule formats it", and an
+        // `expression` rule claims facets from its own `@dxfId` like every other non-visual kind. So
+        // once §5.11's seam is filled and the rule is NOT refused, declining it on its type would
+        // trim the print range by a cell (d) counts — silently, which FS-00 §7 makes the defect.
+        //
+        // The fill is at C3 and nowhere else, so the rectangle is that one cell: a front still
+        // pruning the type answers null here, and one that walked but ignored the condition would
+        // answer the whole A1:C3.
+        const string Condition = "$A1>0";
+
+        var painted = new CellRef(3, 3);
+        CellRange range = TestSheets.Range("A1", "C3");
+        CfRule rule = Bare(priority: 1, CfRuleType.Expression, LayoutFixtures.CfFillDxf, range) with
+        {
+            Operands = [new CfOperand(CfOperandKind.Expression, null, Condition, null, null, false, false)],
+        };
+
+        Sheet sheet = Painted(
+            [new CfBlock([range], [rule], Pivot: false)],
+            Blank("A1"),
+            Blank("C3"));
+
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Boolean(false))
+            .Answering(Condition, painted, new CellValue.Boolean(true));
+
+        var evaluator = CfEvaluator.Create(
+            sheet,
+            Styles,
+            new ReportBuilder(CfWarnings.Messages),
+            CfRun.Context,
+            ResourceLimits.Defaults,
+            twinMerge: null,
+            fake);
+
+        new CfPaintedBounds(evaluator).PaintedBounds(sheet).ShouldBe(new CellRange(painted, painted));
+
+        // And it cost the sheet's budget, which is FS-11 §2.7 (f)'s second caller paying the price
+        // that section states: (d)'s sweep asks one cell at a time, so the count is the cells it
+        // walked rather than the rule's whole range.
+        evaluator.Caps.Evaluations.ShouldBeGreaterThan(0);
+        fake.Evaluations.ShouldAllBe(static request => request.Cells.Count == 1);
     }
 
     [Fact]

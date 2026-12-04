@@ -107,6 +107,27 @@ internal static class CfRuleCollection
         "an expression conditional-format rule states no single condition — no formula child, or "
         + "two or more (FS-04 §5.11); the rule is not applied";
 
+    /// <summary>
+    /// FS-09 §3 detail for a rule whose <c>@sqref</c> names no usable range, so there is no address
+    /// for FS-04 §5.11's origin to be.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Its own sentence, because it is its own cause.</b> FS-04 §5.11's origin is "the
+    /// top-left cell of the FIRST range in <c>@sqref</c>", and FS-01 §4.2 drops a range token it
+    /// cannot read — so a rule every one of whose tokens was dropped states a formula and no place
+    /// to evaluate it at. That is neither §5.11's "states no single condition" (the rule states
+    /// exactly one) nor Open 44's relative reference (nothing was read to find one in), and FS-09
+    /// asks a detail to describe what happened.</para>
+    /// <para>No warning code, for the reason §5.11's own no-condition shape has none: FS-04's table
+    /// states none for it and inventing a W25xx is banned. The occurrence is still a
+    /// <see cref="ReportBuilder"/> entry at the moment of decision (FS-09) and still moves the run
+    /// to exit 2.</para>
+    /// </remarks>
+    internal const string NoAnchorDetail =
+        "a conditional-format rule states a formula but no usable @sqref range, and FS-04 §5.11 "
+        + "anchors a formula at the top-left cell of the first range (FS-01 §4.2 drops a range "
+        + "token it cannot read); the rule is not applied";
+
     /// <summary>FS-09 §3 detail for a pivot-table conditional-formatting block.</summary>
     internal const string PivotDetail =
         "pivot-table conditional formatting (conditionalFormatting/@pivot) is out of scope until M6 "
@@ -462,7 +483,7 @@ internal static class CfRuleCollection
             if (CfCfvo.NeedsEngine(cfvo))
             {
                 location ??= CfRanges.Locate(sheet.Name, rule.Ranges);
-                string? fault = ResolveFormulaCfvo(
+                FormulaCfvo outcome = ResolveFormulaCfvo(
                     sheet,
                     rule,
                     compiled,
@@ -474,7 +495,7 @@ internal static class CfRuleCollection
                     location,
                     refusalReported);
 
-                if (fault is null)
+                if (outcome == FormulaCfvo.Resolved)
                 {
                     evaluated = true;
                     continue;
@@ -486,8 +507,13 @@ internal static class CfRuleCollection
                 // words for a computed operand ("one refusal with one cause to quote, not two").
                 // The loop still runs, because W2501's and W2505's cadences are per value object and
                 // this pass is the only place they are decided.
-                refusalReported |= ReferenceEquals(fault, CfCfvo.FormulaRefusedDetail);
-                detail ??= fault;
+                //
+                // Which outcome it was is returned rather than recovered from the detail it maps to:
+                // the cadence above is W2502's and must not turn on two `const string`s the compiler
+                // happens to intern as one literal, because the day either becomes computed the
+                // failure is a silent second W2502.
+                refusalReported |= outcome == FormulaCfvo.Refused;
+                detail ??= DetailOf(outcome);
                 continue;
             }
 
@@ -537,10 +563,7 @@ internal static class CfRuleCollection
     /// Whether an earlier value object of this rule already drew W2502 — §4 raises that code once
     /// per rule, so the second refused threshold on one rule states no second cause.
     /// </param>
-    /// <returns>
-    /// The FS-09 §3 detail the rule is refused with, or <see langword="null"/> when the threshold
-    /// resolved.
-    /// </returns>
+    /// <returns>What became of the threshold — <see cref="FormulaCfvo.Resolved"/>, or the refusal.</returns>
     /// <remarks>
     /// <para><b>Once, and not per cell</b> (§4): "a cfvo is a property of the rule's <em>scale</em>
     /// rather than of a cell — §4's other five types are each computed a single time over the rule's
@@ -552,7 +575,7 @@ internal static class CfRuleCollection
     /// <b>W2505</b> with "<c>formula result is not a number</c>" after the same identification. All
     /// three leave the rule not applied.</para>
     /// </remarks>
-    private static string? ResolveFormulaCfvo(
+    private static FormulaCfvo ResolveFormulaCfvo(
         Sheet sheet,
         CfRule rule,
         CfCompiledRule compiled,
@@ -567,22 +590,31 @@ internal static class CfRuleCollection
         string identification = CfCfvo.Identify(cfvo, at + 1);
         string text = cfvo.Formula ?? string.Empty;
 
+        // A rule whose every @sqref token was refused (FS-01 §4.2) has no origin at all, so there is
+        // nothing to anchor a threshold against — and nothing to scan for Open 44 either, since what
+        // Open 44 refuses is a reference that would re-anchor. Its own outcome, with its own detail:
+        // the two were folded together, and W2501's "carries a relative reference" then named a
+        // cause that had not fired.
+        if (OriginOf(rule) is not CellRef origin)
+        {
+            return FormulaCfvo.NoAnchor;
+        }
+
         // Open 44's fallback, and it is taken FIRST because §4 says so: "a `formula` cfvo whose text
         // carries any relative reference is refused **before the engine is asked**, with W2501".
         // Before, and not after a preflight — otherwise the answer would be W2502's on a run whose
         // engine is unavailable and W2501's on one whose engine is there, for one file. The reading
         // is CfFormulaScan's, a detection-only walk of the characters (FS-11 §1 constraint 1).
-        //
-        // A rule whose every @sqref token was refused (FS-01 §4.2) has no origin at all, so there is
-        // nothing to anchor against either, and it takes the same refusal: a threshold resolved once
-        // per rule needs one address to resolve it at.
-        if (CfFormulaScan.CarriesRelativeReference(text) || OriginOf(rule) is not CellRef origin)
+        if (CfFormulaScan.CarriesRelativeReference(text))
         {
             CfWarnings.Warn(report, CfWarnings.OperandNotLiteralOrCellRef, [identification], location);
-            return CfCfvo.FormulaDetail;
+            return FormulaCfvo.RelativeReference;
         }
 
-        CfPreparedExpression? prepared = evaluator.Prepare(sheet.Index, origin, text, out CfExpressionRefusal? refusal);
+        CfPreparedExpression? prepared = evaluator.Prepare(
+            compiled.Prepared.AskOf(evaluator, sheet.Index, origin),
+            text,
+            out CfExpressionRefusal? refusal);
 
         if (prepared is null)
         {
@@ -595,23 +627,67 @@ internal static class CfRuleCollection
                     location);
             }
 
-            return CfCfvo.FormulaRefusedDetail;
+            return FormulaCfvo.Refused;
         }
 
-        var values = new CfExpressionValues(evaluator, prepared);
-        if (values.At(origin) is not CellValue.Number number)
+        // §4 resolves the threshold ONCE, at the origin — so the cell list is that one address and
+        // this is the rule's whole engine demand for it. §8 charges it nothing ("preparing a rule's
+        // formula, preflighting it and resolving its `formula` cfvos are per-rule work done before
+        // the walk"), which is what CfExpressionValues.Spend grants.
+        if (CfExpressionValues.Once(evaluator, prepared, origin) is not CellValue.Number number)
         {
             CfWarnings.Warn(
                 report,
                 CfWarnings.MalformedCfvo,
                 [identification + ": " + CfCfvo.NotNumericArgument],
                 location);
-            return CfCfvo.FormulaNotNumericDetail;
+            return FormulaCfvo.NotNumeric;
         }
 
         compiled.Prepared.SetThreshold(at, count, number.Value);
-        return null;
+        return FormulaCfvo.Resolved;
     }
+
+    /// <summary>
+    /// What became of one <c>formula</c> cfvo — FS-04 §4's three refusal outcomes, the no-anchor
+    /// shape and the resolved one.
+    /// </summary>
+    /// <remarks>
+    /// Returned rather than inferred from the FS-09 detail each maps to, because the caller's W2502
+    /// cadence turns on exactly one of them (<see cref="Refused"/>) and reading that back off a
+    /// string is a cadence resting on literal interning.
+    /// </remarks>
+    private enum FormulaCfvo
+    {
+        /// <summary>The engine answered with a Number and the threshold stands.</summary>
+        Resolved,
+
+        /// <summary>The rule states no usable <c>@sqref</c> range, so there is no origin.</summary>
+        NoAnchor,
+
+        /// <summary>Open 44: the text carries a relative reference. W2501, raised.</summary>
+        RelativeReference,
+
+        /// <summary>FS-11 §2.7's preflight refused it. W2502, once per rule.</summary>
+        Refused,
+
+        /// <summary>It evaluated to something that is not a Number. W2505, raised.</summary>
+        NotNumeric,
+    }
+
+    /// <summary>The FS-09 §3 detail one <c>formula</c> cfvo outcome refuses its rule with.</summary>
+    private static string DetailOf(FormulaCfvo outcome) => outcome switch
+    {
+        FormulaCfvo.NoAnchor => NoAnchorDetail,
+        FormulaCfvo.RelativeReference => CfCfvo.FormulaDetail,
+        FormulaCfvo.Refused => CfCfvo.FormulaRefusedDetail,
+        FormulaCfvo.NotNumeric => CfCfvo.FormulaNotNumericDetail,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(outcome),
+            outcome,
+            "FormulaCfvo.Resolved refuses nothing, so it has no FS-09 detail; the caller tests for "
+            + "it before asking."),
+    };
 
     /// <summary>
     /// FS-04 §5.11's origin for a rule: the top-left cell of the FIRST range in its <c>@sqref</c>,
@@ -1005,15 +1081,25 @@ internal static class CfRuleCollection
         CfRule rule = compiled.Rule;
         ReportLocation location = CfRanges.Locate(sheet.Name, rule.Ranges);
 
-        if (rule.Operands.Count != 1
-            || CfOperandText.Of(rule.Operands[0]) is not string text
-            || OriginOf(rule) is not CellRef origin)
+        if (rule.Operands.Count != 1 || CfOperandText.Of(rule.Operands[0]) is not string text)
         {
             report.Add(Features.F_CF_Expression, FeatureStatus.Unsupported, location, NoConditionDetail);
             return true;
         }
 
-        CfPreparedExpression? prepared = evaluator.Prepare(sheet.Index, origin, text, out CfExpressionRefusal? refusal);
+        // A rule whose every @sqref token was refused (FS-01 §4.2) states its one condition and no
+        // address to evaluate it at. Its own detail, and not §5.11's no-condition sentence: that one
+        // reads "no formula child, or two or more", which is not what happened here.
+        if (OriginOf(rule) is not CellRef origin)
+        {
+            report.Add(Features.F_CF_Expression, FeatureStatus.Unsupported, location, NoAnchorDetail);
+            return true;
+        }
+
+        CfPreparedExpression? prepared = evaluator.Prepare(
+            compiled.Prepared.AskOf(evaluator, sheet.Index, origin),
+            text,
+            out CfExpressionRefusal? refusal);
 
         if (prepared is null)
         {
@@ -1176,12 +1262,15 @@ internal static class CfRuleCollection
 
             computed = true;
 
-            if (CfOperandText.Of(operand) is not string text || OriginOf(rule) is not CellRef origin)
+            // Neither shape is an engine refusal, so neither is W2502's — the rule is simply not
+            // applied, on §5.1's own terms, and the occurrence says which construct did it. The two
+            // take separate details because they are separate causes: an Expression operand with no
+            // text is a shape FS-01's reader cannot produce, while a rule whose every @sqref token
+            // was refused (FS-01 §4.2) has a readable operand and no anchor to prepare it against —
+            // and §5.1's operand detail says "W2502 names the cause", which for the second is a
+            // code that was never raised.
+            if (CfOperandText.Of(operand) is not string text)
             {
-                // An Expression operand with no text is a shape FS-01's reader cannot produce; a rule
-                // whose every @sqref token was refused has no anchor to prepare against. Neither is
-                // an engine refusal, so neither is W2502's — the rule is simply not applied, on §5.1's
-                // own terms, and the occurrence says which construct did it.
                 report.Add(
                     Features.F_CF_CellisExpr,
                     FeatureStatus.Unsupported,
@@ -1190,9 +1279,14 @@ internal static class CfRuleCollection
                 return true;
             }
 
+            if (OriginOf(rule) is not CellRef origin)
+            {
+                report.Add(Features.F_CF_CellisExpr, FeatureStatus.Unsupported, location, NoAnchorDetail);
+                return true;
+            }
+
             CfPreparedExpression? prepared = evaluator.Prepare(
-                sheet.Index,
-                origin,
+                compiled.Prepared.AskOf(evaluator, sheet.Index, origin),
                 text,
                 out CfExpressionRefusal? refusal);
 

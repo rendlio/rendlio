@@ -116,9 +116,15 @@ public sealed class ExpressionBudgetFixtureTests
         run.Evaluator.Caps.Evaluations.ShouldBe(CfExpressionBudgetFixture.Pairs);
         run.Evaluator.Caps.Tripped.ShouldBeFalse();
 
-        // And the engine saw the same hundred: one request per pair, each naming exactly the cell
-        // being matched, each granted exactly one unit. That is the contract the native adapter has
-        // to satisfy, stated here where it can be held before an adapter exists.
+        // And the engine saw the same hundred, one request per pair, each naming exactly the cell
+        // being asked about and granted one unit. **Which shape that is, and why it is not the one
+        // the adapter's contract is stated in:** `Sweep` is FS-03 §4.2(d)'s sweep, the second cap
+        // caller FS-11 §2.7 (f) admits — it asks whether CF paints a cell *before* the run knows
+        // which cells are rendered, so it cannot be served from a pass over the rendered set and
+        // asks one cell at a time. FS-11 §2.7 (b)'s pass is the batched one, and its shape is
+        // asserted in The_pass_asks_the_engine_once_per_rule_with_that_rules_whole_cell_list below;
+        // that is the request shape 2a-ii has to satisfy. What both shapes share is the number:
+        // §8 charges the pair once, however the pair was asked for.
         fake.Evaluations.Count.ShouldBe(CfExpressionBudgetFixture.Pairs);
         fake.AnsweredPairs.ShouldBe(CfExpressionBudgetFixture.Pairs);
         fake.Evaluations.ShouldAllBe(static request => request.Cells.Count == 1 && request.Granted == 1);
@@ -157,6 +163,121 @@ public sealed class ExpressionBudgetFixtureTests
                 StringComparison.Ordinal))
             .Select(static request => request.Cells[0].Row1)
             .ShouldBe(Enumerable.Range(1, CfExpressionBudgetFixture.PopulatedRows));
+    }
+
+    [Fact]
+    public void The_pass_asks_the_engine_once_per_rule_with_that_rules_whole_cell_list()
+    {
+        // FS-11 §2.7 (b), the shape 2a-ii has to satisfy: the evaluation "happens ahead of that walk
+        // rather than inside it, rules taken in FS-04 §3 step 2's ascending priority order and each
+        // rule's batches held whole before the next rule is started", over "every cell of its
+        // applied range the run renders" and deliberately not pruned by `stopIfTrue` (OPEN-14).
+        //
+        // So five requests and not a hundred — one per rule, each naming that rule's twenty cells —
+        // while the metered quantity is the same hundred pairs. The two numbers together are the
+        // claim: five requests with a hundred pairs is the batched shape; a hundred requests is the
+        // per-cell one (which FS-03 §4.2(d)'s sweep still is, and says so above); five requests with
+        // five pairs would be a per-rule meter.
+        CfFakeExpressionEvaluator fake = Accepting();
+        CfRunResult run = Run(Raised(), fake);
+        Pass(run);
+
+        fake.Evaluations.Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+        fake.Evaluations.ShouldAllBe(static request =>
+            request.Cells.Count == CfExpressionBudgetFixture.PopulatedRows
+            && request.Granted == CfExpressionBudgetFixture.PopulatedRows);
+        fake.AnsweredPairs.ShouldBe(CfExpressionBudgetFixture.Pairs);
+        run.Evaluator.Caps.Evaluations.ShouldBe(CfExpressionBudgetFixture.Pairs);
+
+        // One rule handle per rule that needed the engine, whatever it went on to state: FS-11 §2.7
+        // (h) rule 3's counts are per rule, and five handles for five rules is what makes
+        // `prepared`, `refused` and the four dispositions countable at all. The refused `colorScale`
+        // opens none — its cfvos are refused by §4 before a formula is prepared.
+        fake.Rules.Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+        fake.Prepares.Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+
+        // Each rule's list is the sheet's twenty rows in FS-04 §7's order — the order the pass was
+        // handed, not a set. A front that had sorted or de-duplicated them would still pass the
+        // counts above.
+        fake.Evaluations.ShouldAllBe(request =>
+            request.Cells.Select(cell => cell.Row1)
+                .SequenceEqual(Enumerable.Range(1, CfExpressionBudgetFixture.PopulatedRows)));
+    }
+
+    [Fact]
+    public void A_rule_the_pass_reaches_no_cell_of_is_still_asked_about_so_it_reaches_a_bucket()
+    {
+        // FS-11 §2.7's own contract on the pass: "call Evaluate for every rule Prepare accepted …
+        // the four buckets are a partition of the rules that needed the engine only if it holds".
+        // A rule the run renders no cell of is the case that tests it — FS-04 §5.11 already says
+        // "a rule covering no rendered cell is still reported", and (h) rule 3 measures coverage
+        // over "the cells of a rule's applied range the run renders", which here is none. Answered
+        // at every cell it covers, vacuously, and charged nothing.
+        //
+        // A front that had skipped such a rule would leave it counted in `prepared` and in none of
+        // the four dispositions, which is the shape FormattingEvaluation's remarks forbid in so
+        // many words — and it is reachable without a cap: a sheet whose print area excludes the
+        // rule's range renders no cell of it.
+        CfFakeExpressionEvaluator fake = Accepting();
+        CfRunResult run = Run(Raised(), fake);
+
+        run.Evaluator.RunFormattingPass([]);
+
+        fake.Evaluations.Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+        fake.Evaluations.ShouldAllBe(static request => request.Cells.Count == 0);
+        fake.AnsweredPairs.ShouldBe(0);
+        run.Evaluator.Caps.Evaluations.ShouldBe(0);
+        run.Evaluator.Caps.Tripped.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_walk_after_the_pass_charges_no_pair_a_second_time()
+    {
+        // FS-11 §2.7 (f): "a pair is charged **once**, here, and §7's walk spends nothing again when
+        // it reads a value this pass already computed". So the pass charges the hundred and the full
+        // sweep after it charges nothing — the same hundred, not two hundred.
+        CfFakeExpressionEvaluator fake = Accepting();
+        CfRunResult run = Run(Raised(), fake);
+
+        Pass(run);
+        run.Evaluator.Caps.Evaluations.ShouldBe(CfExpressionBudgetFixture.Pairs);
+
+        Sweep(run);
+
+        run.Evaluator.Caps.Evaluations.ShouldBe(CfExpressionBudgetFixture.Pairs);
+        run.Evaluator.Caps.Tripped.ShouldBeFalse();
+
+        // And the engine was not asked again either: the values the pass computed are what the walk
+        // read, so the request count is still the pass's five.
+        fake.Evaluations.Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+    }
+
+    [Fact]
+    public void The_pass_takes_rules_in_priority_order_and_cuts_every_rule_it_never_reached_whole()
+    {
+        // FS-11 §2.7 (f): "because the pass takes rules in priority order, at most one rule per
+        // sheet is cut partway through and every rule the pass had not yet reached is cut whole".
+        //
+        // The lowered cap is sixty and each rule costs twenty, so the first three `expression` rules
+        // are answered whole, the fourth is refused its first unit and the fifth is never reached.
+        // That is the priority-major arithmetic and it is a different number from the cell-major
+        // one the per-cell sweep produces (`The_lowered_cap_is_crossed_and_reported_once` asserts
+        // `SkipFrom` 1 there, because interleaving reaches every rule inside row 13): here the skip
+        // point is the FOURTH expression rule's index, which is 4 with the refused colorScale at 0.
+        CfFakeExpressionEvaluator fake = Accepting();
+        CfRunResult run = Run(Lowered(), fake);
+        Pass(run);
+
+        run.Evaluator.Caps.Evaluations.ShouldBe(CfExpressionBudgetFixture.LoweredCap + 1);
+        run.Evaluator.Caps.SkipFrom.ShouldBe(4);
+
+        // Three whole lists, then one asked for and granted nothing, then one the pass still asked
+        // about — (b) requires every prepared rule to be evaluated so it reaches a bucket, and the
+        // empty grant is how it lands in `skipped` rather than falling out of the counts.
+        fake.Evaluations.Select(static request => request.Granted).ShouldBe(
+            [CfExpressionBudgetFixture.PopulatedRows, CfExpressionBudgetFixture.PopulatedRows,
+             CfExpressionBudgetFixture.PopulatedRows, 0, 0]);
+        fake.AnsweredPairs.ShouldBe((int)CfExpressionBudgetFixture.LoweredCap);
     }
 
     [Fact]
@@ -495,15 +616,39 @@ public sealed class ExpressionBudgetFixtureTests
     /// <summary>Evaluates every cell of the fixture's used range, in FS-04 §7's order.</summary>
     private static void Sweep(CfRunResult run)
     {
+        foreach (CellRef cell in Rendered(run))
+        {
+            run.Evaluator.Evaluate(cell);
+        }
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (b)'s pass over the same cells — what <see cref="CfSheetEvaluation.Walk"/> runs
+    /// before FS-04 §7's walk reaches the first of them.
+    /// </summary>
+    /// <param name="run">The run.</param>
+    private static void Pass(CfRunResult run) => run.Evaluator.RunFormattingPass(Rendered(run));
+
+    /// <summary>
+    /// The sheet's cells in FS-04 §7's order — the used range, row-major, which for this generated
+    /// fixture is every cell FS-03 would render.
+    /// </summary>
+    /// <param name="run">The run.</param>
+    /// <returns>The cell list.</returns>
+    private static List<CellRef> Rendered(CfRunResult run)
+    {
         CellRange used = run.Evaluator.Domain.UsedRange.ShouldNotBeNull();
+        List<CellRef> cells = [];
 
         for (int row = used.From.Row1; row <= used.To.Row1; row++)
         {
             for (int column = used.From.Col1; column <= used.To.Col1; column++)
             {
-                run.Evaluator.Evaluate(new CellRef(row, column));
+                cells.Add(new CellRef(row, column));
             }
         }
+
+        return cells;
     }
 
     private static CompatibilityReport Swept()

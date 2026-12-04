@@ -323,16 +323,27 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     /// to ask about and never what the answer is.
     /// </para>
     /// <para>
-    /// <b>What it declines.</b> An <c>expression</c> rule, whose condition this build does not
-    /// evaluate (§5.11) and which <see cref="CfMatcher"/> declines at every cell — the shape that
-    /// would otherwise cost one evaluation per covered cell for an answer settled before any of
-    /// them. A
-    /// <c>colorScale</c> whose stop count is outside §5.8's 2 or 3, which is the same shape: reported
+    /// <b>What it declines.</b> A
+    /// <c>colorScale</c> whose stop count is outside §5.8's 2 or 3: reported
     /// unsupported, not marked refused, and declined at every cell because there is no ramp. A rule
     /// §4 or §5.10 refused outright. And the case §4.2(d) is specifically about: a rule whose
     /// <c>@dxfId</c> claims only font or number-format properties, which changes nothing a cell with
     /// no content has to show — (d)'s counterpart to §4.2(b)'s "font-only or number-format-only
     /// styling does not count".
+    /// </para>
+    /// <para>
+    /// <b>An <c>expression</c> rule is no longer declined, and the reason it used to be is the
+    /// reason it cannot be.</b> This arm read "whose condition this build does not evaluate (§5.11)
+    /// and which <see cref="CfMatcher"/> declines at every cell" — true while §5.11 had no engine
+    /// seam and false from the commit that gave it one. Such a rule claims facets from its own
+    /// <c>@dxfId</c> like every other non-visual kind, so it can move this rectangle, and declining
+    /// it would trim the print range by a cell FS-03 §4.2(d) counts as significant — silently, which
+    /// FS-00 §7 makes the defect. It therefore takes the default arm's test: does its dxf claim one
+    /// of (d)'s four? The price is the one FS-11 §2.7 (f) already states and <b>OPEN-14</b> holds
+    /// open for measurement — this pass asks the engine about cells §7's walk might not reach, so
+    /// §8's per-sheet budget is reached sooner than §7 alone would reach it. It is bounded by that
+    /// same budget, which is what the cost argument above rests on and is unmoved: a pair the engine
+    /// is asked about is a pair §8 charged.
     /// </para>
     /// <para>
     /// <b>What it accepts without looking further.</b> A <c>colorScale</c> §5.8 does define an
@@ -354,8 +365,6 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
 
         return compiled.Rule.Type switch
         {
-            CfRuleType.Expression => false,
-
             // §3 step 5's three visual kinds paint from their own child element and never from a
             // dxf — Evaluate's switch gives each of them its own arm, and none of those arms reads
             // compiled.Dxf. A rule of one of these types stating no child element paints nothing.

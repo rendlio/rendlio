@@ -53,13 +53,6 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
     private readonly FormattingEvaluation _evaluation;
     private readonly SpendHook _hook;
 
-    // Keyed by reference, because two rules stating the same formula at the same origin produce
-    // two value-equal tokens and each is bound to its own PreparedRuleExpression (FS-11 §4: the
-    // parse is the engine's own). CfEvaluator keys its own rule map the same way and for the same
-    // reason.
-    private readonly Dictionary<CfPreparedExpression, PreparedRuleExpression> _prepared =
-        new(ReferenceEqualityComparer.Instance);
-
     private bool _disposed;
 
     private RecalcCfExpressionEvaluator(FormattingEvaluation evaluation, SpendHook hook)
@@ -144,6 +137,19 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
 
     /// <inheritdoc />
     /// <remarks>
+    /// One handle per rule, carrying FS-11 §2.7's own — so a rule stating two computed operands or
+    /// three <c>formula</c> thresholds is one rule in every field of (h)'s
+    /// <c>expressionEvaluator</c> object, however many of its formulas are prepared through it.
+    /// </remarks>
+    public CfExpressionAsk Rule(int sheetIndex, CellRef origin)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        return new Ask(this, _evaluation.Rule(sheetIndex, origin));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
     /// FS-11 §2.7 (c)'s preflight, passed through. The <see cref="CfExpressionRefusal.Reason"/> is
     /// <see cref="ExpressionRefusal.Reason"/> — the cause half FS-04 §5.11 publishes — and
     /// <see cref="CfExpressionRefusal.BelongsToTheWholeRule"/> is that record's own split, so the
@@ -151,17 +157,18 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
     /// that knows the cause.
     /// </remarks>
     public CfPreparedExpression? Prepare(
-        int sheetIndex,
-        CellRef origin,
+        CfExpressionAsk rule,
         string formulaText,
         out CfExpressionRefusal? refusal)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(formulaText);
 
+        Ask ask = Mine(rule);
+
         PreparedRuleExpression? prepared = _evaluation.Prepare(
-            sheetIndex,
-            origin,
+            ask.Recalc,
             formulaText,
             out ExpressionRefusal? cause);
 
@@ -174,9 +181,7 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
         }
 
         refusal = null;
-        var token = new CfPreparedExpression(sheetIndex, origin, formulaText);
-        _prepared[token] = prepared;
-        return token;
+        return new Expression(ask, formulaText, prepared);
     }
 
     /// <inheritdoc />
@@ -201,7 +206,7 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
         ArgumentNullException.ThrowIfNull(cells);
         ArgumentNullException.ThrowIfNull(spend);
 
-        if (!_prepared.TryGetValue(expression, out PreparedRuleExpression? prepared))
+        if (expression is not Expression mine || !ReferenceEquals(mine.Evaluator, this))
         {
             throw new ArgumentException(
                 "The prepared expression did not come from this evaluator, so there is no parse here "
@@ -212,7 +217,7 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
         _hook.Current = spend;
         try
         {
-            return _evaluation.Evaluate(prepared, cells, cancellationToken).Values;
+            return _evaluation.Evaluate(mine.Recalc, cells, cancellationToken).Values;
         }
         finally
         {
@@ -230,6 +235,45 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
 
         _disposed = true;
         _evaluation.Dispose();
+    }
+
+    /// <summary>This evaluator's own handle, or a throw naming which of the two sides is at fault.</summary>
+    private Ask Mine(CfExpressionAsk rule) =>
+        rule is Ask mine && ReferenceEquals(mine.Evaluator, this)
+            ? mine
+            : throw new ArgumentException(
+                "The rule handle did not come from this evaluator, so counting its formulas here "
+                + "would split one rule across two reports (FS-11 §2.7 (h) rule 3).",
+                nameof(rule));
+
+    /// <summary>
+    /// One rule's handle: FS-04's, with FS-11 §2.7's beside it.
+    /// </summary>
+    /// <remarks>
+    /// The state rides on the handle rather than in a map this evaluator keys by it. A map would
+    /// hold one live entry per rule of every sheet of the conversion and never drop one — the
+    /// evaluation outlives layout — so a workbook near FS-04 §8's 65 536-rule cap would pay for a
+    /// table nothing reads after its sheet is done. Carried here it is collected with the rule.
+    /// </remarks>
+    private sealed class Ask(RecalcCfExpressionEvaluator evaluator, PreparedRule recalc)
+        : CfExpressionAsk(recalc.SheetIndex, recalc.Origin)
+    {
+        /// <summary>The evaluator that opened it — what makes a foreign handle detectable.</summary>
+        internal RecalcCfExpressionEvaluator Evaluator { get; } = evaluator;
+
+        /// <summary>FS-11 §2.7 (h) rule 3's unit, as <see cref="FormattingEvaluation"/> counts it.</summary>
+        internal PreparedRule Recalc { get; } = recalc;
+    }
+
+    /// <summary>One prepared formula: FS-04's token, with the engine's parse behind it.</summary>
+    private sealed class Expression(Ask ask, string formulaText, PreparedRuleExpression recalc)
+        : CfPreparedExpression(ask, formulaText)
+    {
+        /// <summary>The evaluator that prepared it.</summary>
+        internal RecalcCfExpressionEvaluator Evaluator => ask.Evaluator;
+
+        /// <summary>FS-11 §4's parse, bound to this evaluation's workbook handle.</summary>
+        internal PreparedRuleExpression Recalc { get; } = recalc;
     }
 
     /// <summary>

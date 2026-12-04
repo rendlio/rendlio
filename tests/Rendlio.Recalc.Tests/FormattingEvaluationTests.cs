@@ -347,6 +347,104 @@ public sealed class FormattingEvaluationTests
     }
 
     /// <summary>
+    /// FS-11 §2.7 (h) rule 3's counts are dispositions of a <b>rule</b>, "one each and none in two"
+    /// — so a rule stating several formulas moves them once, and what it moves them to is the
+    /// rule's state rather than its last formula's.
+    /// </summary>
+    /// <remarks>
+    /// The shape FS-04 puts through this: §5.1's <c>between</c> states two computed operands and §4's
+    /// colour scale up to three <c>formula</c> thresholds. A count taken per
+    /// <see cref="FormattingEvaluation.Prepare"/> or <see cref="FormattingEvaluation.Evaluate"/> call
+    /// would report such a rule two or three times over and (h)'s identity would be false —
+    /// measured on the real path by
+    /// <c>Rendlio.Engine.Tests.CfExpressionConversionTests.A_rule_stating_several_formulas_is_one_rule_in_every_count</c>.
+    /// </remarks>
+    [Fact]
+    public void A_rule_stating_two_formulas_lands_in_one_bucket_and_it_is_the_worse_of_the_two()
+    {
+        // Budget for thirty pairs, two formulas of one rule over twenty cells each: the first is
+        // answered whole and the second is cut at ten. The rule "returned a value at some of their
+        // cells and not the rest", which (h) rule 3 calls `partial` — so the count that was posted
+        // for the first formula is withdrawn and one `partial` stands in its place. Not one
+        // `evaluated` and one `partial`, which is two rules; and not `evaluated` alone, which is the
+        // first formula's answer standing for the rule's.
+        const int Budget = 30;
+
+        List<int> asks = [];
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, RecalcFixtures.Budget(Budget, asks));
+
+        PreparedRule rule = evaluation.Rule(0, new CellRef(1, 4));
+        PreparedRuleExpression first = evaluation.Prepare(rule, Expression, out _).ShouldNotBeNull();
+        PreparedRuleExpression second = evaluation.Prepare(rule, Expression + "+0", out _).ShouldNotBeNull();
+
+        evaluation.Evaluate(first, RecalcFixtures.Column(20), CancellationToken.None)
+            .Disposition.ShouldBe(ExpressionDisposition.Evaluated);
+        evaluation.Evaluate(second, RecalcFixtures.Column(20), CancellationToken.None)
+            .Disposition.ShouldBe(ExpressionDisposition.Partial);
+
+        // One rule, in one bucket, with `prepared` counting the rule and not its two formulas.
+        evaluation.ExpressionEvaluator.ShouldBe(
+            new ExpressionEvaluatorReport("fakecalc", "1.2.3", 1, 0, 1, 0, 0));
+
+        // And the handle says so too, which is what the adapter above reads to place the rule.
+        rule.Disposition.ShouldBe(ExpressionDisposition.Partial);
+    }
+
+    /// <summary>
+    /// A refusal takes the whole rule however many of its formulas had already been answered —
+    /// FS-04 §5.11 and §5.1 both refuse the rule for one unevaluable formula, and FS-11 §2.7 (g)
+    /// case 2 makes a rule's batches "a unit against a fault".
+    /// </summary>
+    [Fact]
+    public void A_refusal_on_a_later_formula_withdraws_the_rules_earlier_disposition()
+    {
+        List<int> asks = [];
+        using var engine = new FakeRecalcEngine(
+            text => text.Contains("INDIRECT", StringComparison.Ordinal)
+                ? FakeRecalcEngine.Accepted("INDIRECT")
+                : FakeRecalcEngine.Accepted("WEEKDAY"));
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, RecalcFixtures.Budget(100, asks));
+
+        PreparedRule rule = evaluation.Rule(0, new CellRef(1, 4));
+        PreparedRuleExpression first = evaluation.Prepare(rule, Expression, out _).ShouldNotBeNull();
+
+        evaluation.Evaluate(first, RecalcFixtures.Column(20), CancellationToken.None)
+            .Disposition.ShouldBe(ExpressionDisposition.Evaluated);
+        evaluation.ExpressionEvaluator!.Evaluated.ShouldBe(1);
+
+        // The rule's second operand is outside the profile, so the rule is refused — and the
+        // `evaluated` it was counted in is withdrawn rather than left standing beside the refusal.
+        evaluation.Prepare(rule, "=INDIRECT(\"A1\")", out ExpressionRefusal? refusal).ShouldBeNull();
+        refusal.ShouldNotBeNull();
+
+        evaluation.ExpressionEvaluator.ShouldBe(
+            new ExpressionEvaluatorReport("fakecalc", "1.2.3", 1, 0, 0, 1, 0));
+        rule.Disposition.ShouldBe(ExpressionDisposition.Refused);
+    }
+
+    /// <summary>
+    /// A handle another evaluation opened is refused rather than counted here: FS-11 §2.7 (h)'s
+    /// object is one run's record, and a rule split across two of them is in neither's partition.
+    /// </summary>
+    [Fact]
+    public void A_rule_handle_from_another_evaluation_is_refused()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation mine = Create(governor, engine);
+        using FormattingEvaluation theirs = Create(governor, engine);
+
+        Should.Throw<ArgumentException>(() => mine.Prepare(theirs.Rule(0, new CellRef(1, 4)), Expression, out _))
+            .ParamName.ShouldBe("rule");
+
+        mine.ExpressionEvaluator.ShouldBeNull();
+    }
+
+    /// <summary>
     /// A rule covering no rendered cell is evaluated vacuously and spends nothing: FS-04 §5.11
     /// still reports it at collection, and the engine has nothing to be asked.
     /// </summary>

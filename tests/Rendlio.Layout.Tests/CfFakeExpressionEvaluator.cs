@@ -2,6 +2,11 @@ using Rendlio.Model;
 
 namespace Rendlio.Layout.Tests;
 
+/// <summary>One <see cref="ICfExpressionEvaluator.Rule"/> call — one rule that needed the engine.</summary>
+/// <param name="SheetIndex">The sheet the rule is on.</param>
+/// <param name="Origin">FS-04 §5.11's origin — the first <c>@sqref</c> area's top-left cell.</param>
+public sealed record CfRuleRequest(int SheetIndex, CellRef Origin);
+
 /// <summary>One <see cref="ICfExpressionEvaluator.Prepare"/> call, as the fake saw it.</summary>
 /// <param name="SheetIndex">The sheet the rule is on.</param>
 /// <param name="Origin">FS-04 §5.11's origin — the first <c>@sqref</c> area's top-left cell.</param>
@@ -45,11 +50,20 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     private readonly Dictionary<string, CfExpressionRefusal> _refusals = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CellValue> _origins = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Formula, CellRef Cell), CellValue> _values = [];
+    private readonly List<CfRuleRequest> _rules = [];
     private readonly List<CfPrepareRequest> _prepares = [];
     private readonly List<CfEvaluateRequest> _evaluations = [];
 
     private CfExpressionRefusal? _refuseEverything;
     private CellValue? _default;
+
+    /// <summary>Every <see cref="Rule"/> call, in order — one per rule that needed the engine.</summary>
+    /// <remarks>
+    /// FS-11 §2.7 (h) rule 3's counts are per rule, so a rule stating two computed operands or
+    /// three <c>formula</c> thresholds must open exactly one of these however many of its formulas
+    /// are prepared. A test asserts that here rather than having to read the report.
+    /// </remarks>
+    internal IReadOnlyList<CfRuleRequest> Rules => _rules;
 
     /// <summary>Every <see cref="Prepare"/> call, in order.</summary>
     internal IReadOnlyList<CfPrepareRequest> Prepares => _prepares;
@@ -127,15 +141,24 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     }
 
     /// <inheritdoc />
+    public CfExpressionAsk Rule(int sheetIndex, CellRef origin)
+    {
+        var ask = new Ask(this, sheetIndex, origin);
+        _rules.Add(new CfRuleRequest(sheetIndex, origin));
+        return ask;
+    }
+
+    /// <inheritdoc />
     public CfPreparedExpression? Prepare(
-        int sheetIndex,
-        CellRef origin,
+        CfExpressionAsk rule,
         string formulaText,
         out CfExpressionRefusal? refusal)
     {
+        ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(formulaText);
 
-        _prepares.Add(new CfPrepareRequest(sheetIndex, origin, formulaText));
+        Ask ask = Mine(rule);
+        _prepares.Add(new CfPrepareRequest(ask.SheetIndex, ask.Origin, formulaText));
 
         if (_refuseEverything is { } everything)
         {
@@ -150,7 +173,7 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
         }
 
         refusal = null;
-        return new CfPreparedExpression(sheetIndex, origin, formulaText);
+        return new Expression(ask, formulaText);
     }
 
     /// <inheritdoc />
@@ -163,6 +186,13 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(cells);
         ArgumentNullException.ThrowIfNull(spend);
+
+        if (expression is not Expression mine || !ReferenceEquals(mine.Fake, this))
+        {
+            throw new ArgumentException(
+                "The prepared expression came from another evaluator.",
+                nameof(expression));
+        }
 
         // FS-11 §2.7 (f): the budget is asked before a request is issued, one unit at a time, so the
         // engine learns the remainder without a second member and never issues a request larger than
@@ -185,6 +215,12 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
         return answered;
     }
 
+    /// <summary>This fake's own handle, or a throw naming which side is at fault.</summary>
+    private Ask Mine(CfExpressionAsk rule) =>
+        rule is Ask mine && ReferenceEquals(mine.Fake, this)
+            ? mine
+            : throw new ArgumentException("The rule handle came from another evaluator.", nameof(rule));
+
     /// <summary>The stated answer for one pair, or the failure a missing one has to be.</summary>
     private CellValue Answer(CfPreparedExpression expression, CellRef cell)
     {
@@ -203,5 +239,18 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
             + $"R{cell.Row1}C{cell.Col1}. Teach it with Answering(...), or state Defaulting(...) "
             + "where the test means 'and nothing else matches' — answering FALSE by default would "
             + "turn a missing expectation into a passing assertion about an empty highlight set.");
+    }
+
+    /// <summary>One rule's handle, carrying nothing but the fake that opened it.</summary>
+    private sealed class Ask(CfFakeExpressionEvaluator fake, int sheetIndex, CellRef origin)
+        : CfExpressionAsk(sheetIndex, origin)
+    {
+        internal CfFakeExpressionEvaluator Fake { get; } = fake;
+    }
+
+    /// <summary>One prepared formula, bound to the handle its rule opened.</summary>
+    private sealed class Expression(Ask ask, string formulaText) : CfPreparedExpression(ask, formulaText)
+    {
+        internal CfFakeExpressionEvaluator Fake => ask.Fake;
     }
 }

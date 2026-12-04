@@ -56,9 +56,10 @@ internal readonly record struct CfComparand(
 /// <para><b>Cached values only</b> (ADR-002, FS-04 §5's disposition), and nothing here parses or
 /// computes a formula. An operand the parse front classified <see cref="CfOperandKind.Expression"/>
 /// — a function, some arithmetic, or a sheet-qualified reference — is a <em>computed operand</em>,
-/// prepared once per rule by <see cref="CfRuleCollection"/> and evaluated per cell through FS-11
-/// §2.7's engine; what reaches this type is the engine's typed result, entering the comparison table
-/// below as a literal of its class would. An operand the preflight refused takes the whole rule out
+/// prepared once per rule by <see cref="CfRuleCollection"/> and evaluated through FS-11 §2.7's
+/// engine over the rule's whole cell list, in the pass (b) puts <em>ahead</em> of §7's walk
+/// (<see cref="CfEvaluator.RunFormattingPass"/>); what reaches this type is the value that pass
+/// computed for this cell, entering the comparison table below as a literal of its class would. An operand the preflight refused takes the whole rule out
 /// of the run before any cell (W2502), so no refused operand reaches a comparison.</para>
 /// <para><b>Every branch is a sentence of §5.1</b>, and the two the section does *not* state are
 /// FS-04 Open 16 (an operator and an operand count that do not pair) and are refused rather than

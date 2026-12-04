@@ -40,10 +40,16 @@ public sealed record CfResolvedCell(CellRef Cell, CfResolvedFacets Facets);
 /// of the sequence gets exactly §7's answer, and the thresholds every rule resolves against are
 /// unmoved by the omission.</para>
 /// <para><b>A walk is a §7 pass and spends §8's budget.</b> <see cref="Walk"/> is a streaming
-/// iterator, so it holds no list of the sheet's rendered cells; each enumeration is a fresh pass, and
-/// the evaluation counter <see cref="CfCaps"/> meters is spent again by it — the same as calling
-/// <see cref="CfEvaluator.Evaluate(CellRef)"/> twice for one cell, which §8 also charges twice. §7 describes
-/// one pass per sheet.</para>
+/// iterator wherever it can be, so it holds no list of the sheet's rendered cells; each enumeration
+/// is a fresh pass, and the evaluation counter <see cref="CfCaps"/> meters is spent again by it — the
+/// same as calling <see cref="CfEvaluator.Evaluate(CellRef)"/> twice for one cell, which §8 also
+/// charges twice. §7 describes one pass per sheet.</para>
+/// <para><b>The one sheet it cannot stream is one with a computed formula on it.</b> FS-11 §2.7 (b)
+/// puts the evaluation of an <c>expression</c> rule and a computed <c>cellIs</c> operand
+/// <em>ahead</em> of this walk, over each rule's whole cell list, so on such a sheet the sequence is
+/// materialised once and <see cref="CfEvaluator.RunFormattingPass"/> runs before the first cell is
+/// matched. The engine part of that work is then charged once (f), and a second enumeration
+/// re-walks the cells without re-asking the engine — the pass is per sheet, not per enumeration.</para>
 /// <para><b>Almost nothing is reported here.</b> Every warning and every feature occurrence FS-04
 /// owes is raised while the sheet's rules are collected — W2502, W2503, W2504, W2505, W2509, W2510,
 /// W2511, W2513, W2514 and their occurrences — because each of them is a fact about a <em>rule</em>,
@@ -175,6 +181,20 @@ public sealed class CfSheetEvaluation
     /// <summary>The iterator behind <see cref="Walk"/>, split off so the guard runs at the call.</summary>
     private IEnumerable<CfResolvedCell> Walked(IEnumerable<CellRef> renderedCells)
     {
+        // FS-11 §2.7 (b): for an `expression` rule or a computed `cellIs` operand the answer §5
+        // gives at a cell is a value that section produced, so "the evaluation happens ahead of that
+        // walk rather than inside it, rules taken in FS-04 §3 step 2's ascending priority order and
+        // each rule's batches held whole before the next rule is started". A rule's cell list is
+        // every cell of its applied range the run renders — which is this sequence — so the pass
+        // needs it whole, and only a sheet that has such a rule pays for materialising it. Every
+        // other sheet keeps the streaming walk this method's remarks describe.
+        if (Evaluator.HasPreparedExpressions)
+        {
+            List<CellRef> ordered = [.. renderedCells];
+            Evaluator.RunFormattingPass(ordered);
+            renderedCells = ordered;
+        }
+
         foreach (CellRef cell in renderedCells)
         {
             CfResolvedFacets facets = Evaluator.Evaluate(cell, out bool covered);

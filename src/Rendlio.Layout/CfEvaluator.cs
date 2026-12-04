@@ -45,6 +45,7 @@ public sealed class CfEvaluator
     private readonly CfMatchContext _context;
     private readonly Lazy<Dictionary<CfRule, int>> _byRule;
     private readonly Lazy<CfIntervalIndex> _index;
+    private bool _passed;
 
     private CfEvaluator(
         Sheet sheet,
@@ -280,7 +281,12 @@ public sealed class CfEvaluator
             // evaluation: the rule's ranges contain the cell, so Matches is about to run and may
             // buffer the rule's whole statistics domain. A refusal skips this rule and every rule
             // below it for the rest of the sheet, which is what ends the walk.
-            if (!_caps.MayEvaluate(at))
+            //
+            // Except for a pair FS-11 §2.7 (b)'s pass has already answered: (f) charges such a pair
+            // "once, here, and §7's walk spends nothing again when it reads a value this pass
+            // already computed". The domain cap is still metered, because it is the other cap and
+            // it refuses the rule rather than the pair; only the pair's unit is not charged twice.
+            if (compiled.Prepared.Answered(cell) ? !_caps.MeterDomain(at) : !_caps.MayEvaluate(at))
             {
                 break;
             }
@@ -391,6 +397,153 @@ public sealed class CfEvaluator
         bool suppressText = bar?.Bar.ShowValue == false || icon?.Icons.ShowValue == false;
 
         return new CfResolvedFacets(matched, claims ?? (IReadOnlyList<CfFacetClaim>)[], bar, icon, suppressText);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (b)'s formatting pass: every rule's prepared expressions evaluated over the cells
+    /// of its applied range this run renders, <b>ahead of</b> FS-04 §7's walk.
+    /// </summary>
+    /// <param name="renderedCells">
+    /// The cells on printed pages, in the order §7 evaluates them — the same sequence
+    /// <see cref="CfSheetEvaluation.Walk"/> is about to hand the walk, materialised because (b)'s
+    /// cell list has to be whole before the first of them is matched.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="renderedCells"/> is null.</exception>
+    /// <remarks>
+    /// <para><b>Rules in §3 step 2's ascending priority order, each rule's batches held whole before
+    /// the next rule is started</b> (FS-11 §2.7 (b)) — which is the sorted list's own order, so the
+    /// loop below is the order and not a sort of it. (f) turns that into a guarantee about the cap:
+    /// "because the pass takes rules in priority order, at most one rule per sheet is cut partway
+    /// through and every rule the pass had not yet reached is cut whole".</para>
+    /// <para><b>A rule's cell list is every cell of its applied range the run renders, unpruned.</b>
+    /// The membership test is §7's own <see cref="CfIntervalIndex"/> — one query per rendered cell,
+    /// the same query the walk is about to make — so the lists come out in §7's order and a rule
+    /// covering no rendered cell gets an empty one. It is deliberately not pruned by
+    /// <c>stopIfTrue</c>: the claimed set is a product of the very walk this pass runs ahead of, and
+    /// FS-11 <b>OPEN-14</b> records "unpruned, charged as (f) states" as the documented state, with
+    /// the change reserved to FS-04 §7's loop nest.</para>
+    /// <para><b>Every prepared rule is evaluated, including one the cap has already cut.</b> That is
+    /// how it reaches (h) rule 3's <c>skipped</c> bucket instead of falling out of the counts — the
+    /// meter refuses the first unit, the engine is asked for nothing, and the rule is disposed
+    /// <c>skipped</c> rather than refused. <b>A rule the collection refused is skipped here
+    /// instead</b>, and it is tested for rather than assumed: a rule most of whose formulas prepared
+    /// cleanly can still be refused on a later one — §5.1's <c>between</c> states two computed
+    /// operands and refuses the rule whole on either — and evaluating what it did prepare would
+    /// spend §8's budget on a rule the walk skips at every cell, against §8's "a rule refused at
+    /// preflight never enters the walk and spends nothing at all". Its bucket is already
+    /// <c>refused</c> (FS-11 §2.7 (h) rule 3), so it is not falling out of the counts either.</para>
+    /// <para><b>Once per sheet.</b> A second call does nothing: §7 describes one pass per sheet, and
+    /// asking again could only re-charge pairs (f) charges once.</para>
+    /// </remarks>
+    internal void RunFormattingPass(IReadOnlyList<CellRef> renderedCells)
+    {
+        ArgumentNullException.ThrowIfNull(renderedCells);
+
+        if (_passed)
+        {
+            return;
+        }
+
+        _passed = true;
+
+        Dictionary<int, List<CellRef>>? byRule = null;
+        foreach (CellRef cell in renderedCells)
+        {
+            List<int>? candidates = null;
+            _index.Value.Candidates(cell, ref candidates);
+            if (candidates is null)
+            {
+                continue;
+            }
+
+            foreach (int at in candidates)
+            {
+                if (!NeedsPass(_rules[at]))
+                {
+                    continue;
+                }
+
+                byRule ??= [];
+                if (!byRule.TryGetValue(at, out List<CellRef>? cells))
+                {
+                    cells = [];
+                    byRule[at] = cells;
+                }
+
+                cells.Add(cell);
+            }
+        }
+
+        for (int at = 0; at < _rules.Count; at++)
+        {
+            if (!NeedsPass(_rules[at]))
+            {
+                continue;
+            }
+
+            List<CellRef>? cells = null;
+            byRule?.TryGetValue(at, out cells);
+
+            int rule = at;
+            _rules[at].Prepared.Pass(cells ?? [], units => Spend(rule, units), CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// Whether FS-11 §2.7 (b)'s pass has anything to evaluate for one rule: it prepared an
+    /// expression, and the collection did not go on to refuse it.
+    /// </summary>
+    private static bool NeedsPass(CfCompiledRule compiled) =>
+        compiled.Prepared.NeedsPass && !compiled.Refused;
+
+    /// <summary>
+    /// Whether this sheet has a rule whose prepared expressions FS-11 §2.7 (b)'s pass has to
+    /// evaluate.
+    /// </summary>
+    /// <remarks>
+    /// Asked by <see cref="CfSheetEvaluation.Walk"/> before it materialises the rendered-cell
+    /// sequence, because a sheet with no computed formula — every sheet in a build with no engine,
+    /// and the overwhelming majority in one with — must keep the streaming walk it has today.
+    /// </remarks>
+    internal bool HasPreparedExpressions
+    {
+        get
+        {
+            foreach (CfCompiledRule compiled in _rules)
+            {
+                if (NeedsPass(compiled))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// FS-04 §8's third cap as FS-11 §2.7 (f)'s pass spends it: one unit per (rule, cell) pair,
+    /// asked before the batch is issued.
+    /// </summary>
+    /// <param name="at">The rule's position in <see cref="Rules"/>.</param>
+    /// <param name="units">How many pairs the next batch carries.</param>
+    /// <returns>Whether all of them were charged.</returns>
+    /// <remarks>
+    /// One ask per unit, which is what lets (f)'s "no batch is ever issued larger than the budget's
+    /// remainder" hold without a second member on the meter: the first refusal is the breach, it
+    /// trips W2512 at this rule, and every rule below it is skipped whole.
+    /// </remarks>
+    private bool Spend(int at, int units)
+    {
+        for (int unit = 0; unit < units; unit++)
+        {
+            if (!_caps.MayEvaluate(at))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

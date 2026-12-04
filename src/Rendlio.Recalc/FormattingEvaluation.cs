@@ -61,28 +61,36 @@ public sealed record ExpressionEvaluation(
     ExpressionDisposition Disposition);
 
 /// <summary>
-/// One formatting expression the engine accepted, ready to be evaluated at the cells of its rule
-/// (FS-11 §2.7 (b)).
+/// One <em>rule</em>'s ask of the engine — the unit FS-11 §2.7 (h) rule 3's counts are defined over.
 /// </summary>
 /// <remarks>
-/// Produced only by <see cref="FormattingEvaluation.Prepare"/> and usable only with the instance
-/// that produced it: the engine's own parse rides on
-/// <see cref="PreparedExpression.EngineAst"/> and belongs to that engine's workbook handle.
+/// <para><b>Why the rule and not the formula.</b> (h) rule 3 makes <c>prepared</c> "the rules the
+/// engine was asked to prepare" and the other four "dispositions of a rule, one each and none in
+/// two", so that <c>evaluated + partial + refused + skipped</c> is "the rules that needed the
+/// engine, <b>exactly</b>". A CF rule may state more than one formula — FS-04 §5.1's
+/// <c>between</c> states two computed operands and §4's colour scale up to three <c>formula</c>
+/// thresholds — so a count taken per <see cref="FormattingEvaluation.Prepare"/> call would charge
+/// one rule up to five times and (h)'s identity would be false. Every formula of one rule is asked
+/// through one of these, and the counts move once per rule.</para>
+/// <para><b>What decides the rule's bucket when its formulas disagree.</b> A refusal anywhere takes
+/// the rule (FS-04 §5.11 and §5.1 both refuse the whole rule for one unevaluable formula), so
+/// <see cref="ExpressionDisposition.Refused"/> wins over everything. Otherwise a rule some of whose
+/// cells got a value and some of which did not is
+/// <see cref="ExpressionDisposition.Partial"/> — which covers a mid-sheet budget cut and also the
+/// case where one operand of a pair was answered and the other was not. All answered is
+/// <see cref="ExpressionDisposition.Evaluated"/>; none is
+/// <see cref="ExpressionDisposition.Skipped"/>.</para>
+/// <para><b>Produced only by <see cref="FormattingEvaluation.Rule"/></b> and usable only with the
+/// instance that produced it. It holds the rule's running bookkeeping, so the counts need no map
+/// keyed by rule and nothing grows with the number of rules in the workbook.</para>
 /// </remarks>
-public sealed class PreparedRuleExpression
+public sealed class PreparedRule
 {
-    internal PreparedRuleExpression(
-        FormattingEvaluation owner,
-        int sheetIndex,
-        CellRef origin,
-        string formulaText,
-        PreparedExpression prepared)
+    internal PreparedRule(FormattingEvaluation owner, int sheetIndex, CellRef origin)
     {
         Owner = owner;
         SheetIndex = sheetIndex;
         Origin = origin;
-        FormulaText = formulaText;
-        Prepared = prepared;
     }
 
     /// <summary>The sheet the rule is on, indexing <see cref="WorkbookModel.Sheets"/>.</summary>
@@ -93,6 +101,68 @@ public sealed class PreparedRuleExpression
     /// Every cell handed to <see cref="FormattingEvaluation.Evaluate"/> is a Δ from this.
     /// </summary>
     public CellRef Origin { get; }
+
+    /// <summary>Which bucket the rule is counted in right now, or null before anything decided one.</summary>
+    public ExpressionDisposition? Disposition { get; internal set; }
+
+    internal FormattingEvaluation Owner { get; }
+
+    /// <summary>Whether the engine has been asked anything about this rule — (h) rule 1's "ask".</summary>
+    internal bool Needed { get; set; }
+
+    /// <summary>Whether <c>PrepareExpression</c> returned for at least one of its formulas.</summary>
+    internal bool Prepared { get; set; }
+
+    /// <summary>Whether FS-11 §2.7 refused one of its formulas — (c)'s rows and (g)'s cases.</summary>
+    internal bool AnyRefused { get; set; }
+
+    /// <summary>Whether an evaluation answered every cell it was asked about.</summary>
+    internal bool AnyWhole { get; set; }
+
+    /// <summary>Whether an evaluation answered some of its cells and not the rest.</summary>
+    internal bool AnyPartial { get; set; }
+
+    /// <summary>Whether an evaluation answered none of its cells.</summary>
+    internal bool AnyNone { get; set; }
+
+    /// <summary>The bucket the flags above add up to, or null when none of them is set.</summary>
+    internal ExpressionDisposition? Decided =>
+        AnyRefused ? ExpressionDisposition.Refused
+        : AnyPartial || (AnyWhole && AnyNone) ? ExpressionDisposition.Partial
+        : AnyWhole ? ExpressionDisposition.Evaluated
+        : AnyNone ? ExpressionDisposition.Skipped
+        : null;
+}
+
+/// <summary>
+/// One formatting expression the engine accepted, ready to be evaluated at the cells of its rule
+/// (FS-11 §2.7 (b)).
+/// </summary>
+/// <remarks>
+/// Produced only by <see cref="FormattingEvaluation.Prepare"/> and usable only with the instance
+/// that produced it: the engine's own parse rides on
+/// <see cref="PreparedExpression.EngineAst"/> and belongs to that engine's workbook handle.
+/// </remarks>
+public sealed class PreparedRuleExpression
+{
+    internal PreparedRuleExpression(PreparedRule rule, string formulaText, PreparedExpression prepared)
+    {
+        Rule = rule;
+        FormulaText = formulaText;
+        Prepared = prepared;
+    }
+
+    /// <summary>The rule this formula belongs to — (h) rule 3's unit.</summary>
+    public PreparedRule Rule { get; }
+
+    /// <summary>The sheet the rule is on, indexing <see cref="WorkbookModel.Sheets"/>.</summary>
+    public int SheetIndex => Rule.SheetIndex;
+
+    /// <summary>
+    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the first range in <c>sqref</c>.
+    /// Every cell handed to <see cref="FormattingEvaluation.Evaluate"/> is a Δ from this.
+    /// </summary>
+    public CellRef Origin => Rule.Origin;
 
     /// <summary>The expression, verbatim from the file.</summary>
     public string FormulaText { get; }
@@ -112,7 +182,7 @@ public sealed class PreparedRuleExpression
     /// </summary>
     public RelativeExtent RelativeExtent => Prepared.RelativeExtent;
 
-    internal FormattingEvaluation Owner { get; }
+    internal FormattingEvaluation Owner => Rule.Owner;
 }
 
 /// <summary>
@@ -124,12 +194,19 @@ public sealed class PreparedRuleExpression
 /// <para><b>No cell value is recalculated, substituted or re-cached.</b> What this produces is a
 /// boolean or a scalar FS-04 consumes to decide whether a rule matches a cell and what threshold it
 /// draws at. <c>formulas.recalcMode</c> stays <c>"off"</c> and the model is never written to.</para>
-/// <para><b>One instance per conversion, prepared per rule, evaluated per cell.</b> One engine and
-/// one workbook handle; then <see cref="Prepare"/> once per rule at collection — which is where
-/// FS-04 §7 prepares every formula the sheet will evaluate and where it raises W2502 for the ones
-/// it refuses — and then <see cref="Evaluate"/> once per rule, with every rendered cell of its
-/// applied range, batched internally so the adapter crosses the ABI once per batch rather than
-/// once per cell.</para>
+/// <para><b>One instance per conversion, prepared per rule, evaluated per rule.</b> One engine and
+/// one workbook handle; then <see cref="Rule"/> once per rule and <see cref="Prepare"/> once per
+/// formula of it, at collection — which is where FS-04 §7 prepares every formula the sheet will
+/// evaluate and where it raises W2502 for the ones it refuses — and then <see cref="Evaluate"/> with
+/// every rendered cell of the rule's applied range, batched internally so the adapter crosses the
+/// ABI once per batch rather than once per cell.</para>
+/// <para><b>The rule is the unit every count in (h) is taken over, and <see cref="PreparedRule"/> is
+/// what carries it.</b> A CF rule may state several formulas — FS-04 §5.1's <c>between</c> two
+/// computed operands, §4's colour scale up to three <c>formula</c> thresholds — and (h) rule 3 makes
+/// the four dispositions "dispositions of a rule, one each and none in two". So a rule's formulas
+/// are prepared through one handle, and there is deliberately no overload that takes a sheet index
+/// and an origin instead: one that opened a handle of its own would make the per-formula count the
+/// convenient one to write, which is the shape (h) rule 3's identity is false under.</para>
 /// <para><b>Call <see cref="Evaluate"/> for every rule <see cref="Prepare"/> accepted</b>, even
 /// where the sheet's budget is already spent: that is how a rule reaches (h) rule 3's
 /// <see cref="ExpressionDisposition.Skipped"/> bucket rather than falling out of the counts
@@ -437,27 +514,50 @@ public sealed class FormattingEvaluation : IDisposable
     }
 
     /// <summary>
-    /// FS-11 §2.7 (c)'s preflight, for one rule: the engine's analysis of its expression, checked
-    /// against the published profile.
+    /// Opens one rule's ask — the unit FS-11 §2.7 (h) rule 3's four counts are defined over.
     /// </summary>
     /// <param name="sheetIndex">The sheet the rule is on, indexing <see cref="WorkbookModel.Sheets"/>.</param>
     /// <param name="origin">
     /// The rule's anchor — FS-04 §5.1's, the top-left cell of the first range in <c>sqref</c>.
     /// </param>
+    /// <returns>The handle every formula of that rule is prepared through.</returns>
+    /// <exception cref="ObjectDisposedException">This evaluation has been disposed.</exception>
+    /// <remarks>
+    /// Opening one asks nothing and counts nothing: the ask (h) rule 1 records is the first
+    /// <see cref="Prepare"/> call on it. What the handle does is carry the rule's identity across
+    /// the several formulas one rule can state, so a two-operand <c>cellIs</c> rule counts as one
+    /// rule in every one of (h)'s fields.
+    /// </remarks>
+    public PreparedRule Rule(int sheetIndex, CellRef origin)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        return new PreparedRule(this, sheetIndex, origin);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (c)'s preflight, for one formula of one rule: the engine's analysis of it, checked
+    /// against the published profile.
+    /// </summary>
+    /// <param name="rule">The rule's handle, from <see cref="Rule"/>.</param>
     /// <param name="formulaText">The expression, verbatim from the file.</param>
     /// <param name="refusal">
     /// Why the rule was refused, when the return is <see langword="null"/>; <see langword="null"/>
     /// when it is not.
     /// </param>
     /// <returns>The prepared expression, or <see langword="null"/> when the rule is refused.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="formulaText"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheetIndex"/> names no sheet.</exception>
+    /// <exception cref="ArgumentNullException">Either reference argument is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="rule"/> came from another evaluation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The rule's sheet index names no sheet.</exception>
     /// <exception cref="ObjectDisposedException">This evaluation has been disposed.</exception>
     /// <remarks>
     /// <para><b>Refuses the rule, never the conversion and never another rule.</b> That is the
     /// deliberate contrast with FS-11 §3.3, where one violation anywhere in the closure refuses the
     /// whole workbook: here nothing is substituted, so a refused rule costs exactly its own
-    /// formatting and the page is otherwise faithful.</para>
+    /// formatting and the page is otherwise faithful. It refuses the <em>rule</em> and not the
+    /// formula, which is why the handle records it however many of the rule's other formulas
+    /// prepared cleanly — FS-04 §5.11 and §5.1 both take the whole rule for one unevaluable
+    /// formula.</para>
     /// <para><b>Order of the checks, and why.</b> The engine is asked first, because "the rules the
     /// engine was asked to prepare" is what (h)'s <c>prepared</c> counts and a Rendlio-side refusal
     /// taken ahead of the call would leave a rule in none of (h) rule 3's buckets. Then the
@@ -474,15 +574,30 @@ public sealed class FormattingEvaluation : IDisposable
     /// row.</para>
     /// </remarks>
     public PreparedRuleExpression? Prepare(
-        int sheetIndex,
-        CellRef origin,
+        PreparedRule rule,
         string formulaText,
         out ExpressionRefusal? refusal)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(formulaText);
 
-        _needed++;
+        if (!ReferenceEquals(rule.Owner, this))
+        {
+            throw new ArgumentException(
+                "The rule handle was opened by another evaluation, so counting its formulas here "
+                + "would split one rule across two reports (FS-11 §2.7 (h) rule 3).",
+                nameof(rule));
+        }
+
+        int sheetIndex = rule.SheetIndex;
+        CellRef origin = rule.Origin;
+
+        if (!rule.Needed)
+        {
+            rule.Needed = true;
+            _needed++;
+        }
 
         if (_engineFailure is not null)
         {
@@ -490,7 +605,7 @@ public sealed class FormattingEvaluation : IDisposable
             // adapter constructs the refusal, because PrepareExpression is not reachable. The
             // sheet index is not range-checked here: case 1 holds no model to check it against,
             // and refusing the rule is the answer whatever sheet it sits on.
-            return Refuse(_engineFailure, out refusal);
+            return Refuse(rule, _engineFailure, out refusal);
         }
 
         IRecalcEngine engine = _engine ?? throw Unreachable(nameof(_engine));
@@ -514,20 +629,26 @@ public sealed class FormattingEvaluation : IDisposable
             // Deliberately not counted in `prepared` — (h) rule 3 names "a rule whose own prepare
             // call faulted" as one of the three shapes where that count falls short.
             return Refuse(
+                rule,
                 new ExpressionRefusal(ExpressionRefusalKind.EngineFault, string.Empty, Describe(failure)),
                 out refusal);
         }
 
-        _prepared++;
+        if (!rule.Prepared)
+        {
+            rule.Prepared = true;
+            _prepared++;
+        }
 
         if (prepared.Refusal is { } engineRefusal)
         {
-            return Refuse(engineRefusal, out refusal);
+            return Refuse(rule, engineRefusal, out refusal);
         }
 
         if (Contradiction(prepared) is { } contradiction)
         {
             return Refuse(
+                rule,
                 new ExpressionRefusal(ExpressionRefusalKind.EngineFault, string.Empty, contradiction),
                 out refusal);
         }
@@ -535,6 +656,7 @@ public sealed class FormattingEvaluation : IDisposable
         if (formulaText.Length > MaxFormulaTextLength)
         {
             return Refuse(
+                rule,
                 new ExpressionRefusal(
                     ExpressionRefusalKind.StructuralLimit,
                     string.Empty,
@@ -546,11 +668,11 @@ public sealed class FormattingEvaluation : IDisposable
 
         if (OutOfProfile(prepared.Functions) is { } outOfProfile)
         {
-            return Refuse(outOfProfile, out refusal);
+            return Refuse(rule, outOfProfile, out refusal);
         }
 
         refusal = null;
-        return new PreparedRuleExpression(this, sheetIndex, origin, formulaText, prepared);
+        return new PreparedRuleExpression(rule, formulaText, prepared);
     }
 
     /// <summary>
@@ -662,12 +784,12 @@ public sealed class FormattingEvaluation : IDisposable
             }
             catch (Exception failure)
             {
-                return Faulted(Describe(failure));
+                return Faulted(expression.Rule, Describe(failure));
             }
 
             if (answered.Count != batch.Length)
             {
-                return Faulted(string.Create(
+                return Faulted(expression.Rule, string.Create(
                     CultureInfo.InvariantCulture,
                     $"the engine answered {answered.Count} of {batch.Length} cells; FS-11 §4 rule 2 makes the results positional and exactly one per requested cell"));
             }
@@ -678,20 +800,22 @@ public sealed class FormattingEvaluation : IDisposable
             }
         }
 
+        PreparedRule rule = expression.Rule;
+
         if (values.Count == cells.Count)
         {
-            _evaluated++;
-            return new ExpressionEvaluation(values, null, ExpressionDisposition.Evaluated);
+            rule.AnyWhole = true;
+            return new ExpressionEvaluation(values, null, Repost(rule));
         }
 
         if (values.Count > 0)
         {
-            _partial++;
-            return new ExpressionEvaluation(values, null, ExpressionDisposition.Partial);
+            rule.AnyPartial = true;
+            return new ExpressionEvaluation(values, null, Repost(rule));
         }
 
-        _skipped++;
-        return new ExpressionEvaluation([], null, ExpressionDisposition.Skipped);
+        rule.AnyNone = true;
+        return new ExpressionEvaluation([], null, Repost(rule));
     }
 
     /// <summary>Releases the workbook handle and the engine, in that order.</summary>
@@ -708,21 +832,98 @@ public sealed class FormattingEvaluation : IDisposable
     }
 
     /// <summary>Records a refusal against (h)'s <c>refused</c> bucket and hands it to the caller.</summary>
-    private PreparedRuleExpression? Refuse(ExpressionRefusal cause, out ExpressionRefusal? refusal)
+    private PreparedRuleExpression? Refuse(
+        PreparedRule rule,
+        ExpressionRefusal cause,
+        out ExpressionRefusal? refusal)
     {
-        _refused++;
+        rule.AnyRefused = true;
+        Repost(rule);
         refusal = cause;
         return null;
     }
 
     /// <summary>Ends a rule on an engine fault, discarding every batch it had already answered.</summary>
-    private ExpressionEvaluation Faulted(string detail)
+    private ExpressionEvaluation Faulted(PreparedRule rule, string detail)
     {
-        _refused++;
+        rule.AnyRefused = true;
+
         return new ExpressionEvaluation(
             [],
             new ExpressionRefusal(ExpressionRefusalKind.EngineFault, string.Empty, detail),
-            ExpressionDisposition.Refused);
+            Repost(rule));
+    }
+
+    /// <summary>
+    /// Moves one rule into the bucket its flags now add up to, taking it out of the one it was in.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <returns>The bucket it is now counted in.</returns>
+    /// <remarks>
+    /// <para><b>Retract and re-post, because a rule's disposition can be learnt in pieces.</b> A
+    /// two-operand <c>cellIs</c> rule is two asks of the engine about one rule: the first may answer
+    /// whole and the second be cut by the budget, and (h) rule 3 puts the <em>rule</em> in one
+    /// bucket — <c>partial</c>, here — rather than one of its formulas in each. So the count the
+    /// last call posted is withdrawn and the new one posted, which keeps
+    /// <c>evaluated + partial + refused + skipped</c> equal to the rules that needed the engine
+    /// after every call rather than only at the end.</para>
+    /// <para>A refusal is the one flag that cannot be undone: FS-04 §5.11 and §5.1 both refuse the
+    /// whole rule for one unevaluable formula, and (g) case 2 makes a rule's batches "a unit against
+    /// a fault", so a rule that was refused anywhere is refused — even where an earlier formula of
+    /// it had already been answered at every cell.</para>
+    /// </remarks>
+    private ExpressionDisposition Repost(PreparedRule rule)
+    {
+        ExpressionDisposition? now = rule.Decided;
+
+        if (now == rule.Disposition)
+        {
+            return now ?? ExpressionDisposition.Skipped;
+        }
+
+        if (rule.Disposition is { } was)
+        {
+            Count(was, -1);
+        }
+
+        rule.Disposition = now;
+
+        if (now is { } bucket)
+        {
+            Count(bucket, +1);
+            return bucket;
+        }
+
+        return ExpressionDisposition.Skipped;
+    }
+
+    /// <summary>Adds <paramref name="delta"/> to one of (h) rule 3's four counts.</summary>
+    private void Count(ExpressionDisposition disposition, int delta)
+    {
+        switch (disposition)
+        {
+            case ExpressionDisposition.Evaluated:
+                _evaluated += delta;
+                break;
+
+            case ExpressionDisposition.Partial:
+                _partial += delta;
+                break;
+
+            case ExpressionDisposition.Refused:
+                _refused += delta;
+                break;
+
+            case ExpressionDisposition.Skipped:
+                _skipped += delta;
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(disposition),
+                    disposition,
+                    "FS-11 §2.7 (h) rule 3 states four dispositions and this enum has four members.");
+        }
     }
 
     /// <summary>
