@@ -125,6 +125,44 @@ public sealed class FormattingEvaluationLifetimeTests
     }
 
     /// <summary>
+    /// The two members the rule handle put between this suite and the guard it was asserting.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why a second test and not a row in the one above.</b> Once
+    /// <see cref="FormattingEvaluation.Prepare"/> took a <see cref="PreparedRule"/>, every call in
+    /// this assembly spelled <c>Prepare(sheetIndex, origin, …)</c> reaches it through
+    /// <see cref="OneFormulaRule"/>, which opens the handle first — so the
+    /// <see cref="ObjectDisposedException"/> the test above observes on that line is
+    /// <see cref="FormattingEvaluation.Rule"/>'s, and <c>Prepare</c>'s own guard went unexecuted
+    /// without a single assertion changing. <see cref="FormattingEvaluation.EvaluateAt"/> arrived
+    /// with a guard and no coverage at all.</para>
+    /// <para>All four members state the exception because all four read a handle the engine has
+    /// released. Three of four is a hole, not a pattern, and this is the half a helper hid.</para>
+    /// </remarks>
+    [Fact]
+    public void The_handle_and_the_single_cell_ask_refuse_a_disposed_evaluation_too()
+    {
+        using var alive = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using var released = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        // The handle and the expression come from an evaluation that is still open, because the
+        // disposal guard runs BEFORE the owner check — so a token from elsewhere is exactly what
+        // proves the guard is the thing answering, rather than the "came from another evaluation"
+        // arm underneath it.
+        using FormattingEvaluation other = Create(governor, alive);
+        PreparedRuleExpression prepared = Prepare(other);
+
+        using FormattingEvaluation evaluation = Create(governor, released);
+        evaluation.Dispose();
+
+        Should.Throw<ObjectDisposedException>(() => evaluation.Rule(0, new CellRef(1, 4)));
+        Should.Throw<ObjectDisposedException>(() => evaluation.Prepare(prepared.Rule, Expression, out _));
+        Should.Throw<ObjectDisposedException>(
+            () => evaluation.EvaluateAt(prepared, new CellRef(1, 4), CancellationToken.None));
+    }
+
+    /// <summary>
     /// FS-11 §2.7 (f) puts a cancellation checkpoint between batches, and a token already cancelled
     /// when the rule starts is the boundary before the first one: nothing crosses the ABI and no
     /// budget unit is spent. Charging FS-04 §8's meter for a batch that was never issued would
