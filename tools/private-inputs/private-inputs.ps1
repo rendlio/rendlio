@@ -32,7 +32,7 @@
     Print the set digest of -Path and nothing else. The leak-free identification.
 
 .PARAMETER SelfTest
-    Run the control. Needs no input, no build and no network: it stages three files of known bytes,
+    Run the control. Needs no input, no build and no network: it stages four files of known bytes,
     checks their digest against the constant below, then removes, truncates and adds a file in turn
     and checks that each is reported and reddens the verdict.
 

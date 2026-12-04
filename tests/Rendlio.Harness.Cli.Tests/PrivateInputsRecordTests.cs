@@ -53,7 +53,7 @@ public sealed class PrivateInputsRecordTests
     /// <summary>A SHA-256 written out in hex, in either case.</summary>
     private const string HexHash = @"\b[0-9a-fA-F]{64}\b";
 
-    /// <summary>The self-test is three small files and a few hashes; this is a diagnosis, not a measurement.</summary>
+    /// <summary>The self-test is four small files and a few hashes; this is a diagnosis, not a measurement.</summary>
     private const int PatienceMilliseconds = 120_000;
 
     /// <summary>A repo file, read whole.</summary>
@@ -85,7 +85,9 @@ public sealed class PrivateInputsRecordTests
             }
 
             // The separator row carries only dashes and colons; everything else that opens with a
-            // pipe is a row this suite has an opinion about.
+            // pipe is a row this suite has an opinion about. MarkdownTables.IsRule is deliberately
+            // not used here: it rejects the ':' alignment markers a later reformat of this table
+            // could add, and would then hand the separator back as a set row.
             if (line.StartsWith('|') && !line.Trim('|', '-', ':', ' ').Equals(string.Empty, StringComparison.Ordinal))
             {
                 rows.Add(MarkdownTables.Cells(line));
@@ -233,7 +235,7 @@ public sealed class PrivateInputsRecordTests
         Text(Readme).ShouldContain(
             constant.Groups["hex"].Value,
             Case.Sensitive,
-            customMessage: $"{Readme} works the control digest out by hand from three known files — "
+            customMessage: $"{Readme} works the control digest out by hand from four known files — "
                 + "the one derivation of this recipe that needs no PowerShell. If it no longer "
                 + "carries the constant the script holds itself to, the by-hand check has stopped "
                 + "checking the script.");
@@ -301,7 +303,7 @@ public sealed class PrivateInputsRecordTests
                 process.Kill(entireProcessTree: true);
                 Assert.Fail(
                     $"pwsh did not exit within {PatienceMilliseconds} ms and was killed. The control "
-                        + "stages three small files and hashes them, so a ceiling reached here is a "
+                        + "stages four small files and hashes them, so a ceiling reached here is a "
                         + "diagnosis and not a measurement.");
             }
 
