@@ -20,7 +20,7 @@ internal static class FuzzTargets
     /// <summary>
     /// Every target this harness exposes — every <c>live</c> FS-12 §14.1 M1 row, which is
     /// the invariant <c>FuzzNightlyMatrixTests</c> asserts and the reason no count is written
-    /// here. Most take part or container bytes and two take encoded image bytes;
+    /// here. Most take part or container bytes and five take encoded image bytes;
     /// <c>fuzz-numfmt</c> is the one whose input is format code strings, and it went live with
     /// FS-02's compiler.
     /// <c>fuzz-xml-chart</c> was the table's one M1S row until FS-05 §1–§2 gave a chart part a
@@ -96,6 +96,14 @@ internal static class FuzzTargets
             // A throw there is the denial of service that clause exists to prevent, so every
             // exception out of this target is the finding.
             isDeclaredRefusal: static _ => false),
+
+        // The three raster decoders FS-01 §2.1's transcode is built on. Their declared set is
+        // PngDecode's — one type — for the same reason and by the same construction: each restates
+        // every refusal, its own and the inflater's, as an InvalidDataException naming the
+        // structure. RasterDecode's remarks carry why they are targets at all.
+        Raster("BmpDecode", "fuzz-bmp-decode", "Windows BMP/DIB", RasterDecode.Bmp),
+        Raster("GifDecode", "fuzz-gif-decode", "GIF87a/GIF89a", RasterDecode.Gif),
+        Raster("TiffDecode", "fuzz-tiff-decode", "baseline TIFF 6.0", RasterDecode.Tiff),
     ];
 
     /// <summary>Looks a target up by its exact command-line name.</summary>
@@ -109,6 +117,20 @@ internal static class FuzzTargets
         target = All.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
         return target is not null;
     }
+
+    /// <summary>Builds one of the three raster-decode targets.</summary>
+    /// <param name="name">The harness/AFL name.</param>
+    /// <param name="specName">The FS-12 §14.1 row.</param>
+    /// <param name="format">The format the decoder reads, for <c>--list</c>.</param>
+    /// <param name="exercise">The decoder's body in <see cref="RasterDecode"/>.</param>
+    /// <returns>The target.</returns>
+    private static FuzzTarget Raster(string name, string specName, string format, Action<Stream> exercise) =>
+        new(
+            name,
+            specName,
+            "First-party " + format + " decode (FS-01 §2.1) over encoded image bytes.",
+            (input, _) => exercise(input),
+            static exception => exception is InvalidDataException);
 
     /// <summary>Builds one of the six part-bytes targets.</summary>
     /// <param name="name">The harness/AFL name.</param>

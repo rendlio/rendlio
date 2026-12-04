@@ -168,6 +168,23 @@ public class FuzzSeedProvenanceTests
             "ChartXml/minimal-chart2.xml",
             "spec/fixtures/CHT/detect-families/input.xlsx",
             "xl/charts/chart2.xml"),
+
+        // The three raster media parts of IMG/raster-transcode. Unlike the PNG the two older image
+        // corpora share, these ARE parts of a committed package, so FS-12 §14.2's "extracted
+        // parts" rule supplies them the same way it supplies an xl/workbook.xml — and the byte
+        // comparison below links the two trees in both directions.
+        new(
+            "BmpDecode/raster-transcode-image1.bmp",
+            "spec/fixtures/IMG/raster-transcode/input.xlsx",
+            "xl/media/image1.bmp"),
+        new(
+            "GifDecode/raster-transcode-image2.gif",
+            "spec/fixtures/IMG/raster-transcode/input.xlsx",
+            "xl/media/image2.gif"),
+        new(
+            "TiffDecode/raster-transcode-image3.tif",
+            "spec/fixtures/IMG/raster-transcode/input.xlsx",
+            "xl/media/image3.tif"),
     ];
 
     /// <summary>The part seeds the README declares hand-authored, and therefore un-derivable.</summary>
@@ -211,6 +228,26 @@ public class FuzzSeedProvenanceTests
         "ImageHeader/baseline-jfif-ycbcr.jpg",
         "ImageHeader/progressive-exif-orientation.jpg",
         "ImageHeader/cmyk-adobe-app14.jpg",
+    ];
+
+    /// <summary>
+    /// The raster seeds the README declares generated from the format specifications, because
+    /// <c>IMG/raster-transcode</c>'s three parts are the only rasters the fixture tree holds and
+    /// they carry one shape each.
+    /// </summary>
+    /// <remarks>
+    /// The same countable debt <see cref="GeneratedImages"/> carries, one set of corpora over: a
+    /// fixture workbook holding a run-length BMP, an interlaced GIF or an LZW TIFF would replace
+    /// one of these with an extracted part, and none exists.
+    /// </remarks>
+    private static readonly string[] GeneratedRasters =
+    [
+        "BmpDecode/palette8-rle8.bmp",
+        "BmpDecode/bitfields32-v4-alpha.bmp",
+        "GifDecode/interlaced-transparent.gif",
+        "GifDecode/two-frames-offset.gif",
+        "TiffDecode/lzw-predictor-rgb.tif",
+        "TiffDecode/packbits-palette-mm.tif",
     ];
 
     /// <summary>
@@ -715,6 +752,7 @@ public class FuzzSeedProvenanceTests
             .. HandAuthored,
             .. DerivedImages,
             .. GeneratedImages,
+            .. GeneratedRasters,
             .. FormatCodes.Select(origin => origin.Path),
         ];
 
@@ -899,6 +937,21 @@ public class FuzzSeedProvenanceTests
             "spec/fixtures/** now carries an encoded image as a file. FS-12 §14.2 prefers that to a "
                 + "generated seed — replace whichever row above it covers, and say so in the seeds "
                 + "README.");
+    }
+
+    [Fact]
+    public void The_generated_raster_seeds_are_counted_the_way_the_other_generated_seeds_are()
+    {
+        // The sibling of the row above, for the three FS-01 §2.1 corpora. IMG/raster-transcode
+        // supplies one part per format and each part carries exactly one shape — 24-bit
+        // uncompressed, a two-colour LZW frame, an uncompressed greyscale strip — so the
+        // compressions, the interlace, the channel masks and the second byte order all had to be
+        // written from the format specifications. A seventh should be visible in a diff.
+        GeneratedRasters.Length.ShouldBe(6);
+        foreach (string seed in GeneratedRasters)
+        {
+            File.Exists(SeedPath(seed)).ShouldBeTrue();
+        }
     }
 
     [Fact]
