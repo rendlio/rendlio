@@ -13,11 +13,16 @@
     `features[]` it produced.
 
     NOT MEASURED — §8's second sentence: "in the `ofl-only` profile, every substituted font must
-    additionally appear in `fonts.substitutions`". That needs a render, and `sheets convert` has no
-    layout stage and no output stage in this build, so no run of this script says anything about it
-    either way. It is not a half that came out clean; it is a half nobody has looked at, and the
-    honest-flagging population was authored with nine workbooks defaulting to Aptos precisely to
-    exercise it. Re-run this probe, over `convert`, once that command can produce a document.
+    additionally appear in `fonts.substitutions`". This script runs `diagnose`, which writes no
+    document (FS-10 §3), so no run of it says anything about that sentence either way. It is not a
+    half that came out clean; it is a half nobody has looked at, and the honest-flagging population
+    was authored with nine workbooks defaulting to Aptos precisely to exercise it. Two blockers on it
+    have gone and one has not: `sheets convert` does paginate and emit documents today (RE-886's
+    stale line, corrected by RE-1157), and both halves of the mirror rebuild from this repository, so
+    all ten Aptos-defaulting files are reachable (RE-1296). What remains is that §8's sentence is
+    conditioned on a profile `convert` cannot be told to use — it takes `--fonts-dir` and
+    `--use-system-fonts` and no font-profile selector — and whose faces are fetched into a git-ignored
+    directory (ADR-014). A `convert` mode here needs a way to select the profile as well.
 
     That same missing render is why an ABSENT tag is two different findings, and the report says
     which. `absence: unreferenced` means no front references the id anywhere in `src/` — nothing
@@ -28,6 +33,15 @@
     first is a statement about the product; the second is a statement about this measurement, and
     reading them as one finding overstates the product's silence. Both still fail §8, which asks for
     the entry to be present and does not care why it is not.
+
+    KNOWN LIMIT OF THAT SPLIT, measured 2026-12-02 (RE-1296) by driving `convert` over every carrier
+    of every always-absent id: the reference scan below is TEXTUAL, so a `Features.*` constant
+    mentioned inside a string literal counts as a front. `F-PDF-images` is classified `unreported` on
+    exactly that basis — its only mention under `src/` is inside a `NotSupportedException` message in
+    `PngRasteriser.cs` whose own text says the build cannot raise the entry — and a render reports it
+    on 0 of its 21 carriers. `F-CHT-stacked` fails the other way: it has a real `report.Add` site and
+    neither mode reports it. So read `unreported` as "some file under `src/` mentions the id", which
+    is weaker than the word says, until this scan can tell a call from a string.
 
     It is a MEASUREMENT, not a gate, and it is not scoring: a fidelity number comes out of
     `harness score`, which still refuses every corpus file — RUBRIC §12 was signed on 2026-11-27
@@ -191,7 +205,7 @@ $document = [ordered]@{
     schemaVersion      = 2
     mode               = 'diagnose'
     measured           = 'RUBRIC section 8, first sentence: every tag in O(f) present in features[] with status approximated, unsupported or skipped and count >= 1.'
-    notMeasured        = 'RUBRIC section 8, second sentence: in the ofl-only profile every substituted font must additionally appear in fonts.substitutions. That needs a render and this probe runs diagnose, which writes no document (FS-10 section 3). sheets convert does paginate and emit PDF and PNG today, so what this run does not measure is a limit of the mode it was driven in, not of the command.'
+    notMeasured        = 'RUBRIC section 8, second sentence: in the ofl-only profile every substituted font must additionally appear in fonts.substitutions. This probe runs diagnose, which writes no document (FS-10 section 3). sheets convert does paginate and emit PDF and PNG today and every Aptos-defaulting corpus file reports fonts.substitutions under it, so what blocks this sentence is neither the command nor the population: it is the profile, which convert has no option to select and whose faces are fetched into a git-ignored directory (ADR-014).'
     files              = $filesWithStretch
     passing            = $passing
     failing            = $filesWithStretch - $passing
