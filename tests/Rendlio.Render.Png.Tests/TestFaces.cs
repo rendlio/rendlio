@@ -78,6 +78,27 @@ internal sealed class CarlitoFaceSource : IFontFaceSource
     }
 }
 
+/// <summary>
+/// An <see cref="IFontFaceSource"/> that answers <em>every</em> id with the one vendored face.
+/// </summary>
+/// <remarks>
+/// For a committed display list whose <c>fonts[]</c> carries more than one entry — <c>zorder</c>
+/// declares Carlito at two weights — where what is under test is not the text at all. The seam's
+/// contract is one face per id and nothing about their being different faces, so answering them
+/// alike draws the page without pretending to a second face this project has no business
+/// resolving: FS-07 §11 makes the lookup the Engine's, and <c>FontResolver</c> is what a real run
+/// wires in. <see cref="CarlitoFaceSource"/> is still the right source for a row about the lookup
+/// itself, because it refuses an id it was not given and that refusal is one of §11's claims.
+/// </remarks>
+internal sealed class EveryIdCarlitoFaceSource : IFontFaceSource
+{
+    /// <inheritdoc/>
+    public SyntheticStyle SyntheticStyleOf(int fontId) => SyntheticStyle.None;
+
+    /// <inheritdoc/>
+    public ReadOnlyMemory<byte> FaceBytes(int fontId) => CarlitoFaceSource.Bytes.ToArray();
+}
+
 /// <summary>An <see cref="IFontFaceSource"/> whose bytes are not a font.</summary>
 /// <remarks>
 /// FS-07 §11 says nothing about malformed bytes because FS-06 §11 fills the seam with a complete

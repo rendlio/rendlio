@@ -524,7 +524,7 @@ public static class Features
     /// <summary>PDF encryption (FS-07, milestone OUT).</summary>
     public const string F_PDF_Encryption = "F-PDF-encryption";
 
-    /// <summary>image XObjects (DCT passthrough / Flate) (FS-07, milestone M1S).</summary>
+    /// <summary>images in both back-ends: PDF XObjects (DCT passthrough / Flate) and the raster draw (FS-07, milestone M1S).</summary>
     public const string F_PDF_Images = "F-PDF-images";
 
     /// <summary>canonical IR emission (--emit-ir) (FS-08, milestone M1).</summary>

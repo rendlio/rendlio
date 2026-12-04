@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Globalization;
 using Rendlio.Ir;
-using Rendlio.Report;
 using SkiaSharp;
 
 namespace Rendlio.Render.Png;
@@ -34,15 +33,19 @@ namespace Rendlio.Render.Png;
 /// same deliberate omissions as <c>Rendlio.Render.Pdf</c>'s <c>IrPlayback</c>.
 /// </para>
 /// <para>
-/// <b><c>text</c> needs the seam, and <c>image</c> is still refused.</b> A <c>text</c> op is drawn
-/// only by <see cref="RasterisePage(IrPage, int, IFontFaceSource)"/>: FS-07 §11's <c>fontId</c> →
-/// face lookup is an <see cref="IFontFaceSource"/> the caller supplies, because a project
-/// reference to <c>Rendlio.Text</c> would break FS-00 §3 R1. The overload without one refuses a
-/// <c>text</c> op rather than drawing it in some other face. <c>image</c> is refused by both:
-/// FS-07 §6's M1 fallback is a <c>ReportBuilder</c> entry that needs a location the IR does not
-/// carry and the <c>RegisterImage</c> count that makes it truthful, both of which are the images
-/// child's (OPEN-7). Inventing a rendering for either would be the silent approximation FS-00 §10
-/// forbids, so neither is invented.
+/// <b>Two rows need a seam the page does not carry, and each one has its own.</b> A <c>text</c> op
+/// is drawn only by an overload given an <see cref="IFontFaceSource"/>: FS-07 §11's <c>fontId</c> →
+/// face lookup is a seam this front declares, because a project reference to <c>Rendlio.Text</c>
+/// would break FS-00 §3 R1, and the overloads without one refuse a <c>text</c> op rather than
+/// drawing it in some other face. An <c>image</c> op likewise resolves its <c>imageId</c> against
+/// the document's <c>images[]</c> table, which FS-08 §3 puts on <c>DocumentIr</c> and not on a
+/// page, so <see cref="RasterisePage(IrPage, int, IFontFaceSource, PngImageTable)"/> takes a
+/// <see cref="PngImageTable"/>. The difference between the two is what the overload without one
+/// does: <c>text</c> is refused, and <c>image</c> takes FS-07 §6's documented fallback — not
+/// drawn, and recorded as <c>unsupported</c> for <c>F-PDF-images</c> with W7005 naming the reason,
+/// through <see cref="PngImageReport.Record"/>. Neither is invented, which is FS-00 §10's rule;
+/// which of the two answers it gets is §6's, and §6 states a fallback for an image and none for a
+/// face.
 /// </para>
 /// </remarks>
 public static class PngRasteriser
@@ -106,16 +109,24 @@ public static class PngRasteriser
     /// finite number of points.
     /// </exception>
     /// <exception cref="NotSupportedException">
-    /// The page carries a <c>text</c> or an <c>image</c> op. <c>text</c> needs FS-07 §11's
-    /// <c>fontId</c> → face lookup, which this overload has not been given — pass one to
-    /// <see cref="RasterisePage(IrPage, int, IFontFaceSource)"/>. <c>image</c> is a named hole with
-    /// a named owner; see the type's remarks. Neither is drawn wrongly to avoid the throw.
+    /// The page carries a <c>text</c> op, which needs FS-07 §11's <c>fontId</c> → face lookup that
+    /// this overload has not been given — pass one to
+    /// <see cref="RasterisePage(IrPage, int, IFontFaceSource)"/>. It is not drawn in some other
+    /// face to avoid the throw.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The surface could not be allocated, or the page carries an op outside IR 1.0 or a path
     /// segment FS-08 §3.1 does not define.
     /// </exception>
-    public static SKSurface RasterisePage(IrPage page, int dpi) => Rasterise(page, dpi, faces: null);
+    /// <remarks>
+    /// An <c>image</c> op on a page rasterised through this overload takes FS-07 §6's fallback and
+    /// is not drawn: there is no <c>images[]</c> table to resolve its <c>imageId</c> against, and
+    /// no report to record the occurrence in either. A caller that has a <c>ReportBuilder</c> uses
+    /// <see cref="RasterisePage(IrPage, int, IFontFaceSource, PngImageTable)"/>, whose table
+    /// collects the occurrence for <see cref="PngImageReport.Record"/>.
+    /// </remarks>
+    public static SKSurface RasterisePage(IrPage page, int dpi) =>
+        Rasterise(page, dpi, faces: null, images: null);
 
     /// <summary>
     /// Rasterises one page whose <c>text</c> ops are drawn through FS-07 §11's <c>fontId</c> → face
@@ -136,7 +147,6 @@ public static class PngRasteriser
     /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not a positive
     /// finite number of points.
     /// </exception>
-    /// <exception cref="NotSupportedException">The page carries an <c>image</c> op (FS-07 OPEN-7).</exception>
     /// <exception cref="InvalidOperationException">
     /// The surface could not be allocated; a face's <c>glyf</c> or <c>loca</c> table is malformed,
     /// or a face without them is not one SkiaSharp can build a typeface from; or the page carries
@@ -146,23 +156,77 @@ public static class PngRasteriser
     /// An overload rather than an optional parameter on the one above: the pages of
     /// <c>PNG/dpi-scaling</c> and every geometry assertion in this front carry no text and need no
     /// seam, and a caller that has one always has it. Both go through the same body, so there is
-    /// one playback and not two.
+    /// one playback and not two. An <c>image</c> op takes FS-07 §6's fallback here for the reason
+    /// the overload above states.
     /// </remarks>
     public static SKSurface RasterisePage(IrPage page, int dpi, IFontFaceSource faces)
     {
         ArgumentNullException.ThrowIfNull(faces);
-        return Rasterise(page, dpi, faces);
+        return Rasterise(page, dpi, faces, images: null);
     }
 
-    /// <summary>The body both public overloads share.</summary>
+    /// <summary>
+    /// Rasterises one page whose <c>image</c> ops resolve against the document's <c>images[]</c>
+    /// table — FS-07 §11's <c>Image</c> row, entire.
+    /// </summary>
+    /// <param name="page">The page to draw. Its ops are played in array order.</param>
+    /// <param name="dpi">The resolution, as <see cref="RasterisePage(IrPage, int)"/> takes it.</param>
+    /// <param name="faces">FS-07 §11's <c>fontId</c> → face lookup, as the overload above takes it.</param>
+    /// <param name="images">
+    /// The document's <c>images[]</c> table, the optional FS-12 §7.4 native-bytes hook and the
+    /// image-pixel backstop — <b>one instance for the whole document</b>, because
+    /// <see cref="PngImageTable.Outcomes"/> accumulates FS-07 §6's report half across its pages and
+    /// <see cref="PngImageReport.Record"/> reads it once at the end.
+    /// </param>
+    /// <returns>The finished surface, which the caller owns and disposes.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="page"/>, <paramref name="faces"/> or <paramref name="images"/> is
+    /// <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not a positive
+    /// finite number of points.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// As the overload above, plus: Skia refused an image surface for a resample the backstop had
+    /// already admitted, which is a wiring fault rather than a document.
+    /// </exception>
+    /// <remarks>
+    /// <b>No overload draws an image without this one's table, and none of them throws for one
+    /// either.</b> FS-07 §6 states the fallback for an <c>image</c> op an emitter cannot draw —
+    /// not drawn, and the occurrence recorded as <c>unsupported</c> for <c>F-PDF-images</c> — so
+    /// every route through this front takes it rather than refusing the page; what this overload
+    /// adds is the table that lets the row be drawn instead, and the list of outcomes that lets the
+    /// fallback reach a report.
+    /// </remarks>
+    public static SKSurface RasterisePage(
+        IrPage page,
+        int dpi,
+        IFontFaceSource faces,
+        PngImageTable images)
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        ArgumentNullException.ThrowIfNull(images);
+        return Rasterise(page, dpi, faces, images);
+    }
+
+    /// <summary>The body every public overload shares.</summary>
     /// <param name="page">The page to draw.</param>
     /// <param name="dpi">The resolution.</param>
     /// <param name="faces">
     /// The face lookup, or <see langword="null"/> when the caller supplied none — which is a page
     /// that may carry no <c>text</c> op.
     /// </param>
+    /// <param name="images">
+    /// The image table, or <see langword="null"/> when the caller supplied none — in which case an
+    /// <c>image</c> op takes FS-07 §6's fallback into a table nobody reads.
+    /// </param>
     /// <returns>The finished surface.</returns>
-    private static SKSurface Rasterise(IrPage page, int dpi, IFontFaceSource? faces)
+    private static SKSurface Rasterise(
+        IrPage page,
+        int dpi,
+        IFontFaceSource? faces,
+        PngImageTable? images)
     {
         ArgumentNullException.ThrowIfNull(page);
 
@@ -213,7 +277,7 @@ public static class PngRasteriser
             // UnbalancedRestore, so the document is refused upstream rather than drawn at 1:1 here.
             canvas.Scale(PngGeometry.ScaleFor(dpi));
 
-            Play(canvas, page.Ops, faces);
+            Play(canvas, page.Ops, dpi, faces, images);
             return surface;
         }
         catch
@@ -226,8 +290,19 @@ public static class PngRasteriser
     /// <summary>Plays a page's ops into a prepared canvas, one call each, in array order.</summary>
     /// <param name="canvas">A canvas already carrying the §10.2 prefix.</param>
     /// <param name="ops">The page's ops.</param>
+    /// <param name="dpi">
+    /// The resolution, which FS-07 §11's <c>Image</c> row needs and no other row does: every other
+    /// op plays in points through the canvas prefix, while an image is filtered onto the whole
+    /// device pixels its rectangle covers and so has to know what they are.
+    /// </param>
     /// <param name="faces">FS-07 §11's face lookup, or <see langword="null"/>.</param>
-    private static void Play(SKCanvas canvas, IReadOnlyList<IrOp> ops, IFontFaceSource? faces)
+    /// <param name="images">FS-07 §11's image table, or <see langword="null"/>.</param>
+    private static void Play(
+        SKCanvas canvas,
+        IReadOnlyList<IrOp> ops,
+        int dpi,
+        IFontFaceSource? faces,
+        PngImageTable? images)
     {
         // Two paints for the whole page rather than one per op. Every op of a kind wants the same
         // paint but for its colour — and its width and dash, for a stroke — so the alternative is a
@@ -271,19 +346,26 @@ public static class PngRasteriser
         // pay nothing for this.
         using TextFaces text = new(faces);
 
+        // The page's decoded images, likewise: §11's row caches one raster per imageId for the
+        // rasterisation and releases them — and the FS-12 §7.4 registration that covers them —
+        // with it. A table nobody handed over still gets one, so the row has a single code path
+        // and the fallback it records simply goes nowhere (see the public overloads).
+        using PngImageDraw pictures = new(images ?? new PngImageTable([]), dpi);
+
         try
         {
             foreach (IrOp op in ops)
             {
-                PlayOp(canvas, op, fill, stroke, embolden, text);
+                PlayOp(canvas, op, fill, stroke, embolden, text, pictures);
             }
         }
         finally
         {
             // Disposing an SKPaint does not dispose the effect attached to it, and ApplyStroke only
             // releases the one it replaces — so the last dashed op's effect is this method's to
-            // release. In a finally rather than after the loop because a §11 row still throws:
-            // a page whose first op is `image` would otherwise leave the handle to the finalizer.
+            // release. In a finally rather than after the loop because §11's rows still throw for
+            // a page outside IR 1.0: one whose second op is a `Q` path segment would otherwise
+            // leave the first op's dash handle to the finalizer.
             stroke.PathEffect?.Dispose();
             stroke.PathEffect = null;
         }
@@ -296,13 +378,15 @@ public static class PngRasteriser
     /// <param name="stroke">The page's stroke paint; colour, width and dash are set per op.</param>
     /// <param name="embolden">The page's fill-and-stroke paint, for a run FS-06 §14.1 emboldens.</param>
     /// <param name="text">The page's typeface and font cache over FS-07 §11's face lookup.</param>
+    /// <param name="pictures">The page's decode cache over FS-07 §11's image table.</param>
     private static void PlayOp(
         SKCanvas canvas,
         IrOp op,
         SKPaint fill,
         SKPaint stroke,
         SKPaint embolden,
-        TextFaces text)
+        TextFaces text,
+        PngImageDraw pictures)
     {
         switch (op)
         {
@@ -378,16 +462,13 @@ public static class PngRasteriser
                 DrawTextRun(canvas, textRun, fill, embolden, text);
                 break;
 
-            case IrImageOp:
-                throw new NotSupportedException(
-                    "FS-07 §6 states the M1 fallback for an image op — not drawn, and recorded "
-                    + "through ReportBuilder as unsupported for " + Features.F_PDF_Images
-                    + " with count >= 1 (exit 2 per FS-10 §4) — and this build cannot raise it: "
-                    + "ReportLocation needs a sheet, ref or objectId, none of which the IR carries "
-                    + "(FS-08 §2 rule 1), and §6 makes the count truthful through the "
-                    + "RegisterImage call the PDF seam owns. Both halves are the images child's, "
-                    + "which closes FS-07 OPEN-7 at M1S. Refused rather than skipped, for the "
-                    + "reason OPEN-7 gives: neither an invented behaviour nor a silent skip.");
+            case IrImageOp image:
+                // FS-07 §11's Image row: the payload decoded once per imageId, filtered onto the
+                // whole device pixels the rectangle covers by this front's own Mitchell resampler,
+                // and blitted there 1:1. Every way it can fail is FS-07 §6's fallback recorded on
+                // the table rather than a throw — PngImageDraw states each of them.
+                pictures.Draw(canvas, image);
+                break;
 
             default:
                 // Unreachable while IR 1.0 is frozen; FS-08 §3.1's rule for the day it is not.

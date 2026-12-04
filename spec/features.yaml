@@ -227,7 +227,7 @@ features:
   - { id: F-PDF-deterministic,  area: PDF, title: "deterministic output mode",                            milestone: M1,  fs: FS-07, fixtures: [NUM/cache-determinism, PDF/deterministic-double-run, PDF/workbook-to-pdf] }
   - { id: F-PDF-embed-subset,   area: PDF, title: "font embedding with deterministic subsets",            milestone: M1,  fs: FS-07, fixtures: [PDF/min-text, PDF/workbook-to-pdf] }
   - { id: F-PDF-encryption,     area: PDF, title: "PDF encryption",                                       milestone: OUT, fs: FS-07 }
-  - { id: F-PDF-images,         area: PDF, title: "image XObjects (DCT passthrough / Flate)",             milestone: M1S, fs: FS-07 }
+  - { id: F-PDF-images,         area: PDF, title: "images in both back-ends: PDF XObjects (DCT passthrough / Flate) and the raster draw", milestone: M1S, fs: FS-07, fixtures: [PNG/image-resample] }
   - { id: F-PDF-ir-emit,        area: PDF, title: "canonical IR emission (--emit-ir)",                    milestone: M1,  fs: FS-08, fixtures: [IR/roundtrip-minimal, IR/zorder-standard, PARSE/cli-deterministic] }
   # PDF/metadata-xml-escape is FS-07 §7 rows 1-2 over a title carrying the three characters XML text
   # content has to escape: PdfSharp writes DocInfo strings into its packet raw, so the packet of an
