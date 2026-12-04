@@ -442,7 +442,7 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
     /// <b>Each of the four edges is rounded, and then the sides are the differences.</b> Rounding
     /// the origin and the sides separately would let a rect of constant width change width as it
     /// moves; rounding the edges keeps every edge within half a device pixel of where the display
-    /// list put it, which is the property FS-07 §11's row states and OPEN-23 carries the question
+    /// list put it, which is the property FS-07 §11's row states and OPEN-24 carries the question
     /// about. Half-to-even, so an edge exactly between two pixels does not always go the same way
     /// — FS-08 §6.1's rule for a number, applied to a coordinate.
     /// </remarks>

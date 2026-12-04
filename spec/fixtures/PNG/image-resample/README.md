@@ -31,7 +31,7 @@ pinned digests below are that argument turned into a measurement.
 Both pages are **96 × 72 pt** — 128 × 96 px at 96 dpi, 200 × 150 at 150, 400 × 300 at 300, all
 exact — and every rectangle edge is a multiple of 12 pt, which lands on a whole device pixel at all
 three (12 × dpi/72 is 16, 25 and 50). So nothing in this fixture depends on which way FS-07
-OPEN-23's half-to-even snap fell.
+OPEN-24's half-to-even snap fell.
 
 **Page 1 is first-party end to end.** Both payloads are PNGs and go through
 `src/Rendlio.Ir/PngDecoder.cs`; the filter is `src/Rendlio.Render.Png/MitchellResampler.cs`. Every
@@ -180,7 +180,7 @@ There is **no `input.xlsx`**: this is an *emitter* fixture, for the reason
 `DocumentIr` and §10 rasterises PNG from the same one, never from a workbook and never from the
 PDF. The registry kind and its REG004 slot are `docs/FEATURE-REGISTRY-TOOLING.md` §6.5. LAYOUT emits
 no `images[]` entry yet, so no workbook route reaches this row; a workbook-input fixture for it
-belongs under `spec/fixtures/IMG/` with its `spec/excel-verdicts.json` row, and OPEN-23's discovery
+belongs under `spec/fixtures/IMG/` with its `spec/excel-verdicts.json` row, and OPEN-24's discovery
 task is what would carry one.
 
 ## Provenance
@@ -279,5 +279,5 @@ pages that carry ops), plus this fixture's own:
 
 `tests/Rendlio.Render.Png.Tests/Fs07ImageRowTests.cs` needs no fixture: its subject is a rule per
 row rather than a document — the table lookup, the two decoders, the device-rect snap (FS-07
-OPEN-23), the five FS-07 §6 fallback causes and their W7005, and that none of them throws. The
+OPEN-24), the five FS-07 §6 fallback causes and their W7005, and that none of them throws. The
 filter's own arithmetic is `MitchellResamplerTests`'.
