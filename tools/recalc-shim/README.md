@@ -78,9 +78,19 @@ Since RE-1316 the probe asks for the **root bundle** as well, and that is not be
 spec is: it comes up as an empty **directory**, the build script's `[ -f /host-roots.pem ]` guard
 then skips in silence, and the lane dies on the certificate error the mount existed to prevent.
 `TEMP` and the checkout can sit on different drives, so a form that reaches the crate has not
-thereby been shown to reach the bundle. The container prints each path it could not find, because an
-exit code alone cannot separate "the image would not pull" from "the daemon refused the spec" from
-"the spec was accepted and the mount came up empty" — and the last is the one this probe exists for.
+thereby been shown to reach the bundle. The container prints each path it could not find, and echoes
+a **sentinel** before it looks, because an exit code alone cannot separate "the image would not
+pull" from "the daemon refused the spec" from "the spec was accepted and the mount came up empty" —
+and the last is the one this probe exists for. A form is taken only when all three answers are
+right: the sentinel came back, no path reported itself missing, and the exit was zero. The sentinel
+is load-bearing rather than tidy, because the one way this probe can go quietly vacuous is a
+truncated `sh -c` argument list, which exits 0 having verified nothing.
+
+One consequence to be deliberate about: a box where the **checkout** mounts and `TEMP` does not now
+fails the probe on both forms and the script throws, rather than building without the host's roots.
+That is the opposite of the export path above, which warns and carries on — and it is the intended
+asymmetry. A bundle that cannot be mounted is the silent-skip this probe was added to remove, so it
+stops the run rather than producing a build whose certificate error says nothing about `TEMP`.
 
 ## §3. Why the win-x64 library this builds is not the one that ships
 

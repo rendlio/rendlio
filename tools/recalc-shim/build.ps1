@@ -206,18 +206,25 @@ foreach ($form in @('drive-letter', 'wsl-automount')) {
 
     # The command is built into its own variable first, and that is load-bearing rather than tidy:
     # `,` binds TIGHTER than `+` in PowerShell, so writing the concatenation inline as the last
-    # element of `@($Image, 'sh', '-c', 'rc=0; for p in ' + $quoted + …)` parses as
-    # `($Image,'sh','-c','rc=0; for p in ') + $quoted + …` — argv entries where one string was
-    # meant, and the container then runs a truncated script. `linux-gate.ps1` met that before this
-    # line existed and its comment says so.
+    # element of `@($Image, 'sh', '-c', 'echo ' + $sentinel + …)` parses as
+    # `($Image,'sh','-c','echo ') + $sentinel + …` — argv entries where one string was meant, and
+    # the container then runs a truncated script. `linux-gate.ps1` met that before this line
+    # existed and its comment says so.
+    #
+    # The sentinel is what keeps that truncation from reading as a PASS. `sh -c 'echo '` exits 0
+    # with no output, so a form accepted on the exit code alone would be accepted with nothing
+    # verified at all, and the build would then mount an empty `/src`. A form is taken only when
+    # the sentinel comes back, no path reported itself missing, and the exit is zero — the three
+    # questions README §2 says an exit code on its own cannot separate.
+    $sentinel = 'recalc-shim-probe-ran'
     $quoted = ($expected | ForEach-Object { "'$_'" }) -join ' '
-    $probeCommand = 'rc=0; for p in ' + $quoted +
+    $probeCommand = 'echo ' + $sentinel + '; rc=0; for p in ' + $quoted +
         '; do [ -f "$p" ] || { echo "missing:$p"; rc=1; }; done; exit $rc'
     $mountProbe += @($Image, 'sh', '-c', $probeCommand)
 
-    # Captured rather than discarded: this loop now rejects a form for two different reasons, and
-    # which path failed to arrive is the whole diagnosis. The try/catch is `linux-gate.ps1`'s —
-    # a native command's redirected stderr can surface as a terminating error under
+    # Captured rather than discarded: this loop now rejects a form for three different reasons, and
+    # which one fired is the whole diagnosis. The try/catch is `linux-gate.ps1`'s — a native
+    # command's redirected stderr can surface as a terminating error under
     # `$ErrorActionPreference = 'Stop'`, and a probe that throws would make a recoverable form
     # failure fatal.
     $answer = ''
@@ -227,15 +234,40 @@ foreach ($form in @('drive-letter', 'wsl-automount')) {
         $code = $LASTEXITCODE
     }
     catch {
-        $answer = $_.Exception.Message
+        # Keep the real code when there is one, which is `linux-gate.ps1`'s rule and its comment's
+        # reason: dropping it reports `exit 1` for docker's own 125 — `invalid volume
+        # specification`, which is exactly how a drive-letter path loses against a WSL daemon. A
+        # fabricated `exit 1` is the failure this whole change exists to stop printing.
+        $answer = "$_"
+        if ($LASTEXITCODE) {
+            $code = $LASTEXITCODE
+        }
     }
 
-    if ($code -eq 0) {
+    $missing = @([regex]::Matches($answer, 'missing:(\S+)') | ForEach-Object { $_.Groups[1].Value })
+    $ran = $answer.Contains($sentinel, [System.StringComparison]::Ordinal)
+
+    if ($code -eq 0 -and $ran -and $missing.Count -eq 0) {
         $MountForm = $form
         break
     }
 
-    Write-Host "recalc-shim: host paths as $form did not reach everything this build mounts (exit $code) $answer"
+    # One sentence per outcome the probe can tell apart, because the wrong one sends the reader to
+    # the wrong file — which is this work item's own failure, one level up. Each branch names what
+    # happened rather than what it was not. Note that the first sentence covers TWO of README §2's
+    # three causes: an image that would not pull and a spec the daemon refused both leave no
+    # sentinel, and what separates them is docker's own text, which rides along on the line.
+    $why = if (-not $ran) {
+        "the container never ran (exit ${code}): $answer"
+    }
+    elseif ($missing.Count -gt 0) {
+        'the spec was accepted and the mount came up EMPTY — nothing at ' + ($missing -join ', ')
+    }
+    else {
+        "exit ${code}: $answer"
+    }
+
+    Write-Host "recalc-shim: host paths as $form — $why"
 }
 
 if (-not $MountForm) {
@@ -298,9 +330,10 @@ fi
 # killed the container with no output at all, and this script's own closing message -- "the
 # container's own output above says where" -- was false by construction for exactly the two
 # commands whose output it suppressed. RE-1316 met that: a TLS-scanned box presented as a bare
-# exit 1, and reading the error rustup had already printed cost a separate container. stdout is
-# still dropped while they succeed, which is what the redirect was for (the download progress);
-# the log is what a failure hands back.
+# exit 1, and reading the error rustup had already printed cost a separate container. BOTH streams
+# are still captured while they succeed, which is what the redirect was for -- rustup writes its
+# download progress to stderr, so dropping stdout alone would have suppressed nothing; the log is
+# what a failure hands back.
 if [ -n "$components" ]; then
   rustup component add $components > /tmp/rustup.log 2>&1 || { cat /tmp/rustup.log >&2; exit 1; }
 fi
