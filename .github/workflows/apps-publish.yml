@@ -57,7 +57,7 @@ on:
       # under the four root rows below describes, on the largest input of the three publishes.
       # WorkerImageTests derives this row from the Dockerfile's own COPY set.
       - 'src/**'
-      # The three build inputs of that publish which are NOT under src/, one row each. Same
+      # The four build inputs of that publish which are NOT under src/, one row each. Same
       # derivation as the row above — the Dockerfile copies these directories, so a change to one
       # changes what the image contains. Deliberately not `spec/**`: nothing here reads the fixture
       # corpus.
@@ -75,10 +75,19 @@ on:
       # preset catalogue is empty, and green. Both were measured in RE-1255, on the built image.
       - 'spec/regional-profiles/**'
       - 'schemas/regional-profile.v1.schema.json'
-      # The fourth, added with the recalc shim (RE-1182): src/Rendlio.Recalc ships the crate tree's
-      # notice bill into the CLI publish's `licenses/`, so the Dockerfile copies that one file and
-      # a change to it changes what the image carries. The file rather than `native/**`: nothing
-      # else under that directory reaches this image, and the built libraries never do.
+      # The fourth of that set, and the one that shows the list is not closed (RE-1357):
+      # src/Rendlio.Recalc embeds spec/recalc-profile-v1.yaml, FS-11 §6's published promise of what
+      # the external engine evaluates, and src/Rendlio.Engine references that project. RE-1176
+      # added the include with no row here and no COPY line beside the three above, so this
+      # workflow published no converter-worker for six consecutive landing pushes — the image build
+      # itself stopped at `CS1566 … Could not find file '/src/spec/recalc-profile-v1.yaml'`, which
+      # is the schema's failure again rather than the presets' quiet one.
+      - 'spec/recalc-profile-v1.yaml'
+      # And one that is not an EmbeddedResource at all, added with the recalc shim (RE-1182):
+      # src/Rendlio.Recalc ships the crate tree's notice bill into the CLI publish's `licenses/`,
+      # so the Dockerfile copies that one file and a change to it changes what the image carries.
+      # The file rather than `native/**`: nothing else under that directory reaches this image,
+      # and the built libraries never do.
       - 'native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt'
       - '.github/workflows/apps-publish.yml'
       - 'Directory.Build.props'

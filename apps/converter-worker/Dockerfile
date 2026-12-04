@@ -118,7 +118,7 @@ RUN dotnet publish apps/converter-worker/src/Rendlio.Playground.Worker/Rendlio.P
 # switches are the ones the comment below explains. Measured: with PublishDocumentationFiles off
 # the publish emits no .xml at all.
 COPY src/ ./src/
-# AND THREE PATHS OUTSIDE src/, because the engine build reaches for them. Measured, not
+# AND FOUR PATHS OUTSIDE src/, because the engine build reaches for them. Measured, not
 # predicted, and measured twice: with `COPY src/` alone this publish stopped at
 # `CSC : error CS1566: Error reading resource 'Rendlio.Layout.cf-icons.json' -- 'Could not find a
 # part of the path '/src/spec/icons/cf-icons.json''` — src/Rendlio.Layout embeds
@@ -139,18 +139,30 @@ COPY src/ ./src/
 # printing the shipped set, and the shipped set would be nothing. Measured in the same way, by
 # taking the COPY below back out and asking the built image.
 #
-# So: three `EmbeddedResource` items reaching out of a project cone, across fifteen projects — not
-# the one this comment used to claim. Each is copied at the granularity its own include needs and
-# no wider: the two globbed directories whole, the schema by name, because `spec/` whole would
-# bring the fixture corpus and `schemas/` whole would bring FS-09's compat-report schema, and no
-# build here reads either. The ignore file re-includes exactly these three paths, and
-# WorkerImageTests derives this COPY set from the .csproj files — a wildcard include by the
-# directory it globs — rather than trusting the two to stay in step, which is the same argument the
-# ProjectReference closure above makes.
+# THE FOURTH IS RE-1176's, and it is the one that proved the enumeration above is not a closed set
+# (RE-1357). src/Rendlio.Recalc embeds `..\..\spec\recalc-profile-v1.yaml` — FS-11 §6's published
+# promise of what the external engine evaluates, embedded rather than read from disk so that the
+# published artefact and the enforced one cannot become two files — and src/Rendlio.Engine
+# references that project, so the publish above reaches it. A PLAIN include, so this is the loud
+# half again and it landed on main exactly as the schema did: `CSC : error CS1566: Error reading
+# resource 'Rendlio.Recalc.recalc-profile-v1.yaml' -- 'Could not find file
+# '/src/spec/recalc-profile-v1.yaml'.'`, then `ERROR: failed to solve` on the publish. Six
+# consecutive landing pushes built no converter-worker at all between 2026-12-02 14:08Z and this
+# fix, and apps-ci's static reader of this COPY set was red on every one of them.
+#
+# So: four `EmbeddedResource` items reaching out of a project cone, across fifteen projects — not
+# the one this comment used to claim, and not the three that replaced it. Each is copied at the
+# granularity its own include needs and no wider: the two globbed directories whole, the schema and
+# the profile by name, because `spec/` whole would bring the fixture corpus and `schemas/` whole
+# would bring FS-09's compat-report schema, and no build here reads either. The ignore file
+# re-includes exactly these four paths, and WorkerImageTests derives this COPY set from the .csproj
+# files — a wildcard include by the directory it globs — rather than trusting the two to stay in
+# step, which is the same argument the ProjectReference closure above makes.
 COPY spec/icons/ ./spec/icons/
 COPY spec/regional-profiles/ ./spec/regional-profiles/
 COPY schemas/regional-profile.v1.schema.json ./schemas/regional-profile.v1.schema.json
-# AND A FOURTH, which is not an `EmbeddedResource` and fails LOUDER than the three above (RE-1182).
+COPY spec/recalc-profile-v1.yaml ./spec/recalc-profile-v1.yaml
+# AND A FIFTH, which is not an `EmbeddedResource` and fails LOUDER than the four above (RE-1182).
 # src/Rendlio.Recalc ships `native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt` into the publish
 # output's `licenses/` — the notice-retention bill for the 133 crates compiled into the recalc shim
 # (ADR-019 §What ships where) — as a `None` item with `CopyToOutputDirectory`, and that item is
