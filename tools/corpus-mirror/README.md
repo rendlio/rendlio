@@ -81,7 +81,11 @@ produced.
 **Not measured** — §8's second sentence: in the `ofl-only` profile every substituted font must
 additionally appear in `fonts.substitutions`. That needs a render, and this probe runs `diagnose`,
 which writes no document (FS-10 §3). Nine of the honest-flagging population's workbooks default to
-Aptos precisely to exercise it.
+Aptos precisely to exercise it — and **all nine are in the half of the mirror §1 cannot rebuild**.
+Measured 2026-12-02 over the rebuilt half, font id 0 and the theme's minor latin face: **exactly one
+of the 328 POI entries defaults to Aptos Narrow** (`PUB-0265`), against nine of the 32 authored ones.
+So the blocker on that sentence has moved once already and has not gone: it is no longer the command,
+it is the population — a `convert`-driven run today would have one file to read, not ten.
 
 > **That sentence used to end "and `sheets convert` has no layout stage and no output stage in this
 > build", which stopped being true and was not noticed (RE-886).** `convert` paginates and emits PDF
@@ -100,8 +104,12 @@ It is a **measurement, not a gate**, and it is not scoring: a fidelity number co
 (RE-1144) and the oracle build pinned the same day (RE-1143), so the refusal is now FS-13 §2.5's
 font-profile lock, `ms-fonts` being unregistered — and this probe produces nothing of the kind
 either way. It exits 0 whatever it finds — the
-finding is the output, and the reading it gave on 2026-10-30 is
-`docs/internal/corpus-intake/gap-batch-2.md` §3.1.
+finding is the output, and both readings it has given are
+`docs/internal/corpus-intake/gap-batch-2.md` §3.1: the 2026-10-30 one over all 360 entries
+(`gap-batch-2-flagging.json`, `schemaVersion` 1), and the **2026-12-02** one over the 328 this
+directory can rebuild (`poi-batch-1-flagging.json`, `schemaVersion` 2, so it carries the `absence`
+split). The second reads **65 of 123 files with a non-M1 tag pass**, where the same 328 entries read
+51 of 128 in the first. Neither is a reading of the whole mirror today, and §3.1 says why.
 
 The same missing render is why an **absent** tag is two findings, and the report says which. An
 `absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects
