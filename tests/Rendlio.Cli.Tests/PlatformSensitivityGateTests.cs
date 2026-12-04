@@ -90,11 +90,6 @@ public sealed class PlatformSensitivityGateTests
         """;
 
     /// <summary>
-    /// The scopes the gate publishes, which are the three solutions CI builds. Same three, and
-    /// that is the point: a scope the gate cannot resolve is an invocation line in two contributor docs
-    /// that fails only for whoever types it next.
-    /// </summary>
-    /// <summary>
     /// The harness behind §6 row 8. It parses each script a workflow runs with PowerShell's own
     /// parser and prints, per command invocation, every argument that would be glob-expanded on
     /// Unix: one whose source text carries a wildcard and is not a quoted string.
@@ -157,8 +152,10 @@ public sealed class PlatformSensitivityGateTests
     /// <para>The row lands with the solution file and never before it, and
     /// <c>linux-gate.ps1</c>'s own <c>$Targets</c> map says so from the other side. The check below
     /// asserts every scope named here <em>resolves to a file that exists</em>, and it runs inside
-    /// <c>rendlio.sln</c> — on every work item's mandatory gate — so a scope declared ahead of its
-    /// solution would redden the whole tree.</para>
+    /// <c>rendlio.sln</c> — on RE-1153's own mandatory gate and on every other change's — so a
+    /// scope declared ahead of its solution would redden the whole tree. That is the point of
+    /// naming them at all: a scope the gate cannot resolve is an invocation line in two contributor docs
+    /// that fails only for whoever types it next.</para>
     /// </remarks>
     private static readonly string[] GateScopes =
     [

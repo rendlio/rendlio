@@ -240,7 +240,7 @@ jobs:
   #
   # WHY IT IS ITS OWN JOB AND NEVER PART OF build-test. `native/native.sln` is deliberately outside
   # `rendlio.sln`, with no row in spec/test-assemblies.json and no tools/test-gate entry, because
-  # the solution-wide verdict is mandatory on EVERY work item: an assembly inside rendlio.sln that
+  # the solution-wide verdict is mandatory on EVERY change: an assembly inside rendlio.sln that
   # failed without a Rust build would put a container build in front of every change in the tree,
   # and one declared in the manifest that produced no results would report TRN005 on every run
   # instead. Here the environment requirement is the lane's own cost, paid by the job that already
@@ -320,7 +320,7 @@ jobs:
           path: artifacts/native-lane-results
           retention-days: 30
 
-  # Two Linux jobs while the repo is private — minutes-frugal (the org runs on the free
+  # Three Linux jobs while the repo is private — minutes-frugal (the org runs on the free
   # Actions pool). The Windows leg of the .NET build is added at the M2 public flip, when
   # minutes are free for public repos. The job id/name `build-test` is the required status
   # check named in the main-protection ruleset — do not rename either without

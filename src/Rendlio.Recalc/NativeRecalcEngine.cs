@@ -70,6 +70,13 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// </remarks>
     public const int CellsPerAbiCall = FormattingEvaluation.BatchSize;
 
+    /// <summary>
+    /// What <see cref="SupportedFunctions"/> puts in <see cref="RecalcProfile.ProfileVersion"/>:
+    /// the document it builds is the engine's live registry rather than a published, versioned
+    /// promise, and the slot names that instead of carrying a number no document was issued under.
+    /// </summary>
+    private const string RuntimeRegistryVersion = "runtime";
+
     private readonly ShimEngineHandle _engine;
     private readonly EvalOptions _options;
 
@@ -287,7 +294,14 @@ public sealed class NativeRecalcEngine : IRecalcEngine
 
         _supported = new RecalcProfile(
             RecalcProfile.SchemaId,
-            Info.Version,
+
+            // NOT a profile version, and it says so rather than borrowing a number. This document
+            // is the engine's own registry — the runtime side of §4's superset rule — and the
+            // published document is the only thing that carries "1.0 upwards" (§6 rule 3). Filling
+            // the slot with the engine's version would read as a profile nobody published, and
+            // with the published one as a certification nothing performed; the only reader is
+            // RecalcProfile.FunctionsMissingFrom, which reads names.
+            RuntimeRegistryVersion,
             Info.Name,
             Info.Version,
             RecalcProfile.ReferenceDateClockBinding,
@@ -662,7 +676,11 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         reader.ExpectMagic(ShimWire.MagicEngineInfo);
         string name = reader.Utf8String();
         string version = reader.Utf8String();
-        int abi = checked((int)reader.UInt32());
+        // Unchecked, deliberately: the only thing this value is read for is the equality test in
+        // TryCreate, and a shim reporting a revision no `int` can hold has to land in that refusal
+        // — FS-11 §2.7 (g) case 1, false with a detail — rather than as an OverflowException
+        // escaping the one member the FS says never throws for a library it cannot use.
+        int abi = unchecked((int)reader.UInt32());
         reader.ExpectEnd();
 
         return new EngineInfo(name, version, abi);
@@ -936,8 +954,9 @@ public sealed class NativeRecalcEngine : IRecalcEngine
 
     private static string[] ReadStrings(ref WireReader reader)
     {
-        uint count = reader.UInt32();
-        string[] values = new string[checked((int)count)];
+        // Bounded, not checked: a count the buffer cannot back is a fault of the reader's own type
+        // rather than an OverflowException, and it is refused before it sizes this array.
+        string[] values = new string[reader.Bounded()];
         for (int i = 0; i < values.Length; i++)
         {
             values[i] = reader.Utf8String();
@@ -954,8 +973,8 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     {
         WireReader reader = new(payload, "evaluated values");
         reader.ExpectMagic(ShimWire.MagicValues);
-        int count = checked((int)reader.UInt32());
-        int poolLength = checked((int)reader.UInt32());
+        int count = reader.Bounded();
+        int poolLength = reader.Bounded();
 
         if (count != expected)
         {
@@ -975,7 +994,9 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         int[] offsets = new int[count + 1];
         for (int i = 0; i <= count; i++)
         {
-            offsets[i] = checked((int)reader.UInt32());
+            // Read before the pool is taken, so a valid offset is never larger than what remains.
+            // `Slice` still holds each one to the pool's own bounds; this is the conversion.
+            offsets[i] = reader.Bounded();
         }
 
         ReadOnlySpan<byte> pool = reader.Bytes(poolLength);

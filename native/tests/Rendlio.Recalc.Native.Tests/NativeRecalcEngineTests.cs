@@ -407,6 +407,20 @@ public sealed class NativeRecalcEngineTests
         }
 
         long before = Settled();
+
+        // THE CONTROL, and this lane runs on two platforms: a counter that answered 0 — or any
+        // number that does not move with the process — would make the assertion below pass on a
+        // leak of any size, and it would pass quietly. A .NET process that has just loaded a
+        // 16 MB cdylib and evaluated a megabyte of strings twenty times holds more than 16 MB
+        // resident on either operating system, so a counter reporting less than that is not
+        // measuring this process.
+        before.ShouldBeGreaterThan(
+            16L * 1024 * 1024,
+            "Environment.WorkingSet answered "
+            + before.ToString(CultureInfo.InvariantCulture)
+            + " bytes, which cannot be this process's resident set — so the comparison below is "
+            + "not measuring anything and would report no leak whatever the adapter did");
+
         for (int call = 0; call < 300; call++)
         {
             IReadOnlyList<EngineValue> values = engine.EvaluateExpressions(
@@ -419,7 +433,7 @@ public sealed class NativeRecalcEngineTests
 
         grown.ShouldBeLessThan(
             100L * 1024 * 1024,
-            "300 calls × 1 MB of string pool grew the private working set by "
+            "300 calls × 1 MB of string pool grew the resident working set by "
             + (grown / (1024 * 1024)).ToString(CultureInfo.InvariantCulture)
             + " MB; every RBuf is freed in a finally, so growth on this scale is a buffer the "
             + "adapter stopped handing back to rendlio_recalc_v1_free");
@@ -713,17 +727,32 @@ public sealed class NativeRecalcEngineTests
         return versions.ShouldHaveSingleItem();
     }
 
-    /// <summary>The process's private working set, after the managed heap has settled.</summary>
+    /// <summary>
+    /// The physical memory this process holds, after the managed heap has settled.
+    /// </summary>
     /// <returns>Bytes.</returns>
+    /// <remarks>
+    /// <para><b><see cref="Environment.WorkingSet"/> and not
+    /// <c>Process.PrivateMemorySize64</c>, because this lane runs on both platforms</b> —
+    /// <c>linux-gate.ps1 native</c> here and the <c>native-lane</c> job in CI. Private bytes is a
+    /// Windows counter; on Linux the same property is answered from the process's <em>virtual</em>
+    /// size, which counts address space the runtime reserved and never touched, so the number it
+    /// returns there is both far larger than the leak and free to move without one. Working set is
+    /// resident memory on both — Win32's <c>WorkingSetSize</c> and procfs's RSS — which is the
+    /// quantity this test is actually about.</para>
+    /// <para>It sees the leak this test looks for because the shim <em>writes</em> every buffer it
+    /// allocates: a megabyte of string pool per call is a megabyte of touched pages, resident until
+    /// <c>rendlio_recalc_v1_free</c> returns them. The counter can be trimmed under memory pressure
+    /// and that direction is a missed leak rather than a false alarm, which is the right way round
+    /// for a test whose failure has to mean something.</para>
+    /// </remarks>
     private static long Settled()
     {
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
 
-        using var self = System.Diagnostics.Process.GetCurrentProcess();
-        self.Refresh();
-        return self.PrivateMemorySize64;
+        return Environment.WorkingSet;
     }
 
     /// <summary>

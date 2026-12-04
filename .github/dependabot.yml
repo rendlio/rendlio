@@ -43,7 +43,7 @@
 #
 # Neither cause is fixable from this file — the updater has no multi-framework and no whole-solution
 # knob — so the regeneration is ours. `.github/workflows/dependabot-lockfiles.yml` restores the
-# three solutions unlocked, whole and force-evaluated, proves the result passes the locked restore,
+# four solutions unlocked, whole and force-evaluated, proves the result passes the locked restore,
 # pushes the lock files back to the branch, and then STARTS build.yml and apps-ci.yml on it. That
 # last clause is load-bearing rather than tidy: GitHub raises no workflow run from an event
 # generated with the built-in GITHUB_TOKEN, so the push produces no `synchronize` and the two runs
