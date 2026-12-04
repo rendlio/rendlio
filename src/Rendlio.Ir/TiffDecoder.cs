@@ -145,8 +145,9 @@ public static class TiffDecoder
     /// <para>
     /// <b>16-bit samples are reduced by taking the high byte, and sub-8-bit samples are rescaled
     /// exactly</b> — <c>×255</c>, <c>×85</c>, <c>×17</c> for 1, 2 and 4 bits. That is
-    /// <see cref="PngDecoder"/>'s rule, restated here rather than re-decided: FS-07 OPEN-22 carries
-    /// the 16-bit question against Excel's own export, and when it closes both files move together.
+    /// <see cref="PngDecoder"/>'s rule, restated here rather than re-decided: FS-07 §6 row 3 states
+    /// the reduction as <c>out = v16 >> 8</c>, and FS-07 OPEN-22 — which carried the 16-bit question
+    /// against Excel's own export — is resolved on that arm, so both files hold one measured rule.
     /// </para>
     /// <para>
     /// <b>Associated alpha is un-premultiplied by rounding.</b> TIFF 6.0's <c>ExtraSamples</c> value
