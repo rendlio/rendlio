@@ -384,6 +384,93 @@ public sealed class PlatformSensitivityGateTests
             offered.Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// Every project a gate scope's solution BUILDS is one that solution LISTS, and every project
+    /// it lists it builds in <c>Release</c> — together, what makes <c>-c Release</c> mean Release
+    /// for all of it.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Measured, RE-1184.</b> MSBuild resolves a project reference's configuration out of
+    /// the SOLUTION's configuration table, and a reference to a project the solution does not list
+    /// is not in that table: <c>ShouldUnsetParentConfigurationAndPlatform</c> defaults to true for
+    /// a solution build, so such a project is built with <c>Configuration</c> and <c>Platform</c>
+    /// UNSET and falls back to its own default — <c>Debug</c> — whatever was asked for.
+    /// <c>native/native.sln</c> listed only its test project, so
+    /// <c>dotnet build native/native.sln -c Release</c> wrote <c>src/Rendlio.Recalc/bin/Debug/</c>
+    /// and copied THAT assembly into the Release test output. Three gates said Release and meant
+    /// Debug: build.yml's <c>native-lane</c> job, this gate's own <c>native</c> scope, and the
+    /// lane's records. For the one suite in the tree that exists to exercise a P/Invoke boundary
+    /// that is precisely the build where its failure class — lifetime around a <c>SafeHandle</c>,
+    /// a pinned buffer, inlining — shows up and nowhere else.</para>
+    /// <para><b>The same invariant <c>tools/linux-gate/run-inside.sh</c> states from the other
+    /// side</b>: the output tree is pinned to <c>bin/&lt;Configuration&gt;/&lt;TFM&gt;/</c>
+    /// (CONTRIBUTING.md, FS-00 §5), so a build that asks for one configuration and writes another leaves
+    /// every later <c>--no-build</c> reporting a verdict for assemblies it did not build.</para>
+    /// <para><b>One-directional, deliberately.</b> A member nothing references costs a compile; a
+    /// reference no member covers costs a configuration. Only the second is a defect, and equality
+    /// would forbid a solution from carrying a project for any other reason —
+    /// <c>native/native.sln</c> carries <c>Rendlio.Analyzers</c> for exactly one, since
+    /// <c>src/Directory.Build.props</c> attaches it to every project beneath <c>src/</c> through an
+    /// item this text census cannot see.</para>
+    /// <para>Text over committed text: no MSBuild evaluation, so it runs in milliseconds on the
+    /// verdict every change already takes, and it covers all four scopes rather than the one that
+    /// was wrong. The other three were self-contained when this landed and stay so by it.</para>
+    /// </remarks>
+    [Fact]
+    public void Every_project_a_gate_scope_builds_is_one_its_solution_lists()
+    {
+        string root = RepoRoot();
+
+        foreach (string scope in GateScopes)
+        {
+            string solution = Path.Combine(root, scope.Replace('/', Path.DirectorySeparatorChar));
+            string text = File.ReadAllText(solution);
+
+            // Non-empty is asserted inside the reader, and it has to be: the closure walk below
+            // starts from what it returned, so a reader that matched nothing would satisfy every
+            // assertion here vacuously.
+            Dictionary<string, string> listed = ListedProjects(solution, text, scope);
+
+            foreach ((string project, string guid) in listed)
+            {
+                Assert.True(
+                    File.Exists(project),
+                    $"{scope} lists '{Path.GetRelativePath(root, project)}', which is not there.");
+
+                // A listed project with no mapping is not built by the solution at all, which puts
+                // any reference to it back on the unset path this test is about.
+                Assert.Contains(guid + ".Release|Any CPU.Build.0", text, StringComparison.Ordinal);
+            }
+
+            Queue<string> pending = new(listed.Keys);
+            HashSet<string> walked = new(StringComparer.OrdinalIgnoreCase);
+
+            while (pending.Count > 0)
+            {
+                string project = pending.Dequeue();
+                if (!walked.Add(project))
+                {
+                    continue;
+                }
+
+                foreach (string referenced in ReferencedProjects(project, root))
+                {
+                    Assert.True(
+                        listed.ContainsKey(referenced),
+                        $"{scope} builds '{Path.GetRelativePath(root, referenced)}' — "
+                            + $"'{Path.GetRelativePath(root, project)}' references it — and does "
+                            + "not list it, so the solution's configuration table has no row for it "
+                            + "and MSBuild builds it in its own default (Debug) whatever `-c` "
+                            + "asked for. Add it and everything it references to the solution, or "
+                            + "set ShouldUnsetParentConfigurationAndPlatform=false on the "
+                            + "referencing project and teach this census why.");
+
+                    pending.Enqueue(referenced);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void Both_halves_of_the_gate_prove_the_checkout_actually_mounted()
     {
@@ -1545,6 +1632,71 @@ public sealed class PlatformSensitivityGateTests
         }
 
         return string.Join('\n', code);
+    }
+
+    /// <summary>Every project file a solution lists, keyed by full path and valued by its GUID.</summary>
+    /// <param name="solution">The solution file's full path.</param>
+    /// <param name="text">That file's text, read once by the caller.</param>
+    /// <param name="scope">Its repo-relative name, for the failure message.</param>
+    /// <returns>The listed projects.</returns>
+    private static Dictionary<string, string> ListedProjects(string solution, string text, string scope)
+    {
+        Dictionary<string, string> listed = new(StringComparer.OrdinalIgnoreCase);
+        string directory = Path.GetDirectoryName(solution)!;
+
+        foreach (Match entry in Regex.Matches(
+            text,
+            """^Project\("\{[^}]+\}"\)\s*=\s*"[^"]*",\s*"(?<path>[^"]+)",\s*"(?<guid>\{[^}]+\})""",
+            RegexOptions.Multiline))
+        {
+            string relative = entry.Groups["path"].Value;
+
+            // A solution FOLDER is declared with the same syntax and carries its own name where a
+            // project carries a path, so the extension is what separates the two.
+            if (!relative.EndsWith("proj", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // Solution paths are Windows-flavoured wherever the solution was written, and this
+            // census runs on both platforms.
+            listed[Path.GetFullPath(Path.Combine(directory, relative.Replace('\\', Path.DirectorySeparatorChar)))] =
+                entry.Groups["guid"].Value;
+        }
+
+        Assert.True(listed.Count > 0, $"{scope} lists no project at all, so this census read nothing.");
+
+        return listed;
+    }
+
+    /// <summary>Every project one project references, as full paths.</summary>
+    /// <param name="project">The referencing project's full path.</param>
+    /// <param name="root">The repo root, for the failure message.</param>
+    /// <returns>The referenced projects.</returns>
+    private static List<string> ReferencedProjects(string project, string root)
+    {
+        List<string> referenced = [];
+        string directory = Path.GetDirectoryName(project)!;
+
+        foreach (Match reference in Regex.Matches(
+            File.ReadAllText(project),
+            """<ProjectReference\s[^>]*Include\s*=\s*"(?<path>[^"]+)"""))
+        {
+            string include = reference.Groups["path"].Value;
+
+            // A census that silently skipped what it could not resolve would report every solution
+            // self-contained the moment one reference grew a property.
+            Assert.False(
+                include.Contains("$(", StringComparison.Ordinal),
+                $"'{Path.GetRelativePath(root, project)}' references '{include}', whose path is an "
+                    + "MSBuild expression this census cannot resolve. Teach it the property rather "
+                    + "than letting the reference go unchecked.");
+
+            referenced.Add(Path.GetFullPath(
+                Path.Combine(directory, include.Replace('\\', Path.DirectorySeparatorChar))));
+        }
+
+        return referenced;
     }
 
     private static string RepoRoot()

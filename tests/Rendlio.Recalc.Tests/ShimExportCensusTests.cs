@@ -44,6 +44,22 @@ public sealed partial class ShimExportCensusTests
     /// <summary>The module whose §5.2 sketch is normative for the ABI.</summary>
     private const string Fs11 = "docs/FS/FS-11-recalculation.md";
 
+    /// <summary>
+    /// The no-mangle attribute, in both spellings — the 2024 edition moved it inside
+    /// <c>unsafe(…)</c>.
+    /// <para>
+    /// ONE constant, shared by <see cref="Export"/> and <see cref="NoMangle"/>, and that is the
+    /// point of it rather than economy. <see cref="ExportBody"/> CLOSES a body on the attribute
+    /// <see cref="Export"/> OPENS one on, so the two patterns are a single fact stated twice: a
+    /// crate that took the newer spelling while only one of them read it would keep the export
+    /// census working exactly as its remark promises and leave the body reader returning
+    /// everything from the function to the end of the file — with the ordering guard below then
+    /// measuring `ensure_builtins_loaded` ANYWHERE LATER IN THE CRATE rather than inside the one
+    /// export it is about. Concatenated into each pattern rather than duplicated into both.
+    /// </para>
+    /// </summary>
+    private const string NoMangleAttribute = @"\#\[(?:unsafe\()?no_mangle\)?\]";
+
     /// <summary>The FS-11 section carrying the shim, the ABI sketch, packaging and isolation.</summary>
     private const string NativeIntegration = "## 5. Native engine integration";
 
@@ -304,8 +320,8 @@ public sealed partial class ShimExportCensusTests
     /// <summary>One export's declaration and body, closed by the next export's attribute.</summary>
     /// <param name="symbol">The exported symbol whose body to read.</param>
     /// <returns>
-    /// The crate text from that function's signature to the next <c>#[no_mangle]</c>, with every
-    /// comment removed.
+    /// The crate text from that function's signature to the next no-mangle attribute in either
+    /// spelling (<see cref="NoMangleAttribute"/>), with every comment removed.
     /// </returns>
     /// <remarks>
     /// <para>Closed by the next attribute rather than by brace matching: the crate's exports are
@@ -330,8 +346,29 @@ public sealed partial class ShimExportCensusTests
             $"{ShimSource} declares no `{symbol}`. The export census above is what says whether "
                 + "that is a rename or a removal; this test needs the body either way.");
 
-        int next = source.IndexOf("#[no_mangle]", start, StringComparison.Ordinal);
-        string body = next < 0 ? source[start..] : source[start..next];
+        // Closing on the ATTRIBUTE is closing on the next EXPORT only while every attribute in
+        // the crate opens one of this ABI's, and this is what says so. A `#[no_mangle]` on
+        // anything else — a static, an export of another prefix — would truncate the body early
+        // and could red the ordering guard below on a crate that is correct; both regexes read
+        // the same text, so the counts are comparable without parsing either.
+        NoMangle().Count(source).ShouldBe(
+            Export().Count(source),
+            $"{ShimSource} carries a no-mangle attribute that does not open one of this ABI's "
+                + "exports, and this reader closes a body on the next attribute. Give the closer "
+                + "something narrower to stop at, or move the odd symbol out of this file.");
+
+        Match next = NoMangle().Match(source, start);
+        string body = next.Success ? source[start..next.Index] : source[start..];
+
+        // And it DID close: `start` is the declaration, past this export's own attribute, so a
+        // body that still carries a whole export is one that ran past the end of its own. That is
+        // what a closer blind to a spelling `Export` reads does — it returns everything to EOF,
+        // and every search below then measures the crate rather than this function.
+        Export().Count(body).ShouldBe(
+            0,
+            $"the body read for `{symbol}` runs into a later export of {ShimSource}, so anything "
+                + "looked for in it may belong to another function. The closer and `Export` have "
+                + $"to agree about what opens an export — both read {nameof(NoMangleAttribute)}.");
 
         return string.Join(
             '\n',
@@ -397,16 +434,21 @@ public sealed partial class ShimExportCensusTests
     }
 
     /// <summary>
-    /// A Rust C-ABI export: the no-mangle attribute, then the <c>extern "C"</c> function it sits
-    /// on. Both spellings of the attribute are read — the 2024 edition moved it inside
-    /// <c>unsafe(…)</c> — so a crate that takes the newer one keeps the gate rather than silently
-    /// parsing to nothing. Matching the attribute AND the declaration is what keeps a symbol
-    /// merely NAMED in a doc comment out of the census.
+    /// A Rust C-ABI export: the no-mangle attribute (<see cref="NoMangleAttribute"/>, both
+    /// spellings), then the <c>extern "C"</c> function it sits on. Matching the attribute AND the
+    /// declaration is what keeps a symbol merely NAMED in a doc comment out of the census.
     /// </summary>
     [GeneratedRegex(
-        """\#\[(?:unsafe\()?no_mangle\)?\]\s*(?:\#\[[^\]]*\]\s*)*pub\s+(?:unsafe\s+)?extern\s+"C"\s+fn\s+(?<name>rendlio_recalc_v1_[a-z0-9_]+)""",
+        NoMangleAttribute + """\s*(?:\#\[[^\]]*\]\s*)*pub\s+(?:unsafe\s+)?extern\s+"C"\s+fn\s+(?<name>rendlio_recalc_v1_[a-z0-9_]+)""",
         RegexOptions.CultureInvariant)]
     private static partial Regex Export();
+
+    /// <summary>
+    /// The no-mangle attribute on its own — what closes one export's body at the next one's
+    /// declaration. The same constant <see cref="Export"/> opens on, so the pair cannot drift.
+    /// </summary>
+    [GeneratedRegex(NoMangleAttribute, RegexOptions.CultureInvariant)]
+    private static partial Regex NoMangle();
 
     /// <summary>Any symbol carrying the ABI's one prefix.</summary>
     [GeneratedRegex(@"rendlio_recalc_v1_[a-z0-9_]+", RegexOptions.CultureInvariant)]

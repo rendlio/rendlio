@@ -298,11 +298,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         byte[] payload = ShimAbi.Drain(ref buffer);
         if (status != ShimAbi.Ok)
         {
-            string detail = ReadLastError(engine);
-            throw new RecalcEngineException(
-                status,
-                "rendlio_recalc_v1_supported_functions returned " + StatusName(status)
-                + (detail.Length > 0 ? ": " + detail : string.Empty));
+            throw Fault(status, "rendlio_recalc_v1_supported_functions", engine);
         }
 
         return RegistryFrom(payload, info);
@@ -1226,9 +1222,27 @@ public sealed class NativeRecalcEngine : IRecalcEngine
             + (detail.Length > 0 ? ": " + detail : string.Empty));
     }
 
-    private RecalcEngineException Fault(int status, string call)
+    /// <summary>The exception a nonzero status from one of this ABI's calls raises.</summary>
+    /// <param name="status">The status the call returned.</param>
+    /// <param name="call">The export that returned it.</param>
+    /// <returns>The fault, carrying the shim's own message when it recorded one.</returns>
+    private RecalcEngineException Fault(int status, string call) => Fault(status, call, _engine);
+
+    /// <summary>The same fault, before an instance exists to read the error slot through.</summary>
+    /// <param name="status">The status the call returned.</param>
+    /// <param name="call">The export that returned it.</param>
+    /// <param name="engine">The handle whose error slot to read.</param>
+    /// <returns>The fault, carrying the shim's own message when it recorded one.</returns>
+    /// <remarks>
+    /// The static form exists for the reason <see cref="ReadLastError(ShimEngineHandle)"/> has
+    /// one: <see cref="TryCreate(EvalOptions, out NativeRecalcEngine?, out string?)"/> reads the
+    /// identity and the registry off a handle it has not wrapped in an instance yet, and a fault
+    /// there is the same fault with the same detail. One body rather than two, so the startup
+    /// path's message cannot drift from every later call's.
+    /// </remarks>
+    private static RecalcEngineException Fault(int status, string call, ShimEngineHandle engine)
     {
-        string detail = ReadLastError();
+        string detail = ReadLastError(engine);
         return new RecalcEngineException(
             status,
             call + " returned " + StatusName(status) + (detail.Length > 0 ? ": " + detail : string.Empty));
