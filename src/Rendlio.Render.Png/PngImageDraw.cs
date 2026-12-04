@@ -129,7 +129,17 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
             return;
         }
 
-        if (MitchellResampler.IntermediatePixels(raster.Height, width) > _images.MaxImagePixels)
+        // The third guard, over what the resample holds that the two grids above are not: the band
+        // between its passes and its two tap tables. In BYTES, against what the budget's pixels
+        // buy, because those are the buffers whose pixel is not four bytes — a band pixel is four
+        // doubles, and a tap table is one window origin and `Count` weights per destination index,
+        // where that count grows with the ratio of the two extents rather than with either of
+        // them. Holding their pixel counts against a pixel budget made the largest allocation on
+        // this path eight times looser than the cost it stood in front of, and held nothing at all
+        // in front of the tables; holding the grids' bytes against it would refuse pictures the
+        // operator's own limit admits. One ceiling, over exactly what the other two do not bound.
+        if (MitchellResampler.WorkingSetBytes(raster.Width, raster.Height, width, height)
+            > MitchellResampler.BudgetBytes(_images.MaxImagePixels))
         {
             _images.FellBack(op.ImageId, PngImageFallback.BudgetExceeded);
             return;

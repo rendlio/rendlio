@@ -51,6 +51,21 @@ namespace Rendlio.Render.Png;
 /// <c>drawImageRect</c> does for the call §11 names, so the two agree on the one part of the
 /// picture where a filter has to invent something.
 /// </para>
+/// <para>
+/// <b>The passes share a band, not a grid — which is what makes the arithmetic affordable as well
+/// as exact.</b> A separable filter's second pass reads only the source rows the destination row's
+/// own window covers, and those windows advance monotonically, so the two passes need a ring of
+/// <see cref="BandRows"/> filtered rows between them rather than one filtered row per source row.
+/// The difference is not a micro-optimisation: a pixel of that buffer is four
+/// <see cref="double"/>s, <b>thirty-two bytes</b>, eight times what a pixel of either grid the
+/// image-pixel budget bounds costs — so holding the whole grid made the largest allocation on this
+/// path a cross-product of two pictures' dimensions that neither of those two budgets bounds at
+/// all. Banded, it is proportionate to the kernel's own support instead. What remains a function
+/// of the shape rather than of the support — this band and the two tap tables — is one number,
+/// <see cref="WorkingSetBytes"/>, which the caller holds against one ceiling before calling in
+/// (FS-12 §11's backstop). The band changes no sample: every destination pixel accumulates the
+/// same taps, from the same filtered rows, in the same ascending order.
+/// </para>
 /// </remarks>
 internal static class MitchellResampler
 {
@@ -65,6 +80,15 @@ internal static class MitchellResampler
 
     /// <summary>Bytes per pixel on both sides — RGBA, one byte per channel (FS-07 §10.2).</summary>
     internal const int BytesPerPixel = 4;
+
+    /// <summary>
+    /// Bytes in one accumulated sample: the filter's arithmetic is binary64 (see the remarks), so a
+    /// pixel of the band between the passes costs <see cref="BytesPerPixel"/> of these.
+    /// </summary>
+    internal const int SampleBytes = sizeof(double);
+
+    /// <summary>Bytes in one tap window's origin — a tap table holds one per destination index.</summary>
+    private const int IndexBytes = sizeof(int);
 
     /// <summary>
     /// Filters one decoded raster onto a target pixel grid.
@@ -88,6 +112,14 @@ internal static class MitchellResampler
     /// the source sides from the decode and the target sides from the page — so it is raised here
     /// instead of being answered with a smaller picture.
     /// </exception>
+    /// <remarks>
+    /// <b>The caller has already refused the shapes this cannot afford.</b> The two grids are the
+    /// image-pixel budget's, and what this method holds besides them is
+    /// <see cref="WorkingSetBytes"/> against <see cref="BudgetBytes"/> — checked before the call,
+    /// because a resample too large to attempt is FS-07 §6's recorded fallback and not an exception
+    /// out of a page the rest of the engine renders (FS-00 §10). Past those, every allocation below
+    /// is bounded; without them, the buffers are as large as the four numbers say.
+    /// </remarks>
     internal static byte[] Resample(
         ReadOnlySpan<byte> source,
         int sourceWidth,
@@ -123,53 +155,42 @@ internal static class MitchellResampler
             return source.ToArray();
         }
 
-        // The horizontal pass first, into premultiplied doubles. One intermediate rather than two:
-        // the source stays bytes until it is read, and the target is written once at the end, so
-        // the only buffer this holds beyond its two ends is targetWidth x sourceHeight x 4 samples
-        // — IntermediateSamples, over the grid IntermediatePixels reports to the caller, whose
-        // backstop cap decides whether this method is called at all (FS-12 §11).
-        double[] intermediate = new double[IntermediateSamples(sourceHeight, targetWidth)];
+        // The two tables, then the band the passes share and the answer itself. One intermediate
+        // rather than two: the source stays bytes until it is read and the target is written once
+        // at the end, so the only buffers this holds beyond its two ends are the band and the two
+        // tables — WorkingSetBytes, whose backstop ceiling decides whether this method is called
+        // at all (FS-12 §11).
         var horizontal = Taps.Build(sourceWidth, targetWidth);
-
-        for (int y = 0; y < sourceHeight; y++)
-        {
-            int sourceRow = y * sourceWidth * BytesPerPixel;
-            int targetRow = y * targetWidth * BytesPerPixel;
-
-            for (int x = 0; x < targetWidth; x++)
-            {
-                double red = 0.0;
-                double green = 0.0;
-                double blue = 0.0;
-                double alpha = 0.0;
-
-                for (int t = 0; t < horizontal.Count; t++)
-                {
-                    double weight = horizontal.WeightAt(x, t);
-                    int sample = sourceRow + (horizontal.SourceAt(x, t, sourceWidth) * BytesPerPixel);
-
-                    // Premultiplied on the way in, on the channels' own 0..255 scale: the alpha
-                    // factor is a/255 so an opaque pixel contributes its colour unchanged.
-                    double coverage = source[sample + 3] / 255.0;
-                    red += weight * source[sample] * coverage;
-                    green += weight * source[sample + 1] * coverage;
-                    blue += weight * source[sample + 2] * coverage;
-                    alpha += weight * source[sample + 3];
-                }
-
-                int at = targetRow + (x * BytesPerPixel);
-                intermediate[at] = red;
-                intermediate[at + 1] = green;
-                intermediate[at + 2] = blue;
-                intermediate[at + 3] = alpha;
-            }
-        }
-
-        byte[] target = new byte[(long)targetWidth * targetHeight * BytesPerPixel];
         var vertical = Taps.Build(sourceHeight, targetHeight);
+        int band = BandRows(sourceHeight, targetHeight);
+        double[] intermediate = new double[(long)band * targetWidth * BytesPerPixel];
+        byte[] target = new byte[(long)targetWidth * targetHeight * BytesPerPixel];
+
+        // How many source rows the horizontal pass has filtered, ascending and without gaps. Row r
+        // lives in slot r % band, so filtering it evicts row r - band — which is below the first
+        // row any window still open reaches, because a window spans at most `band` distinct rows
+        // (BandRows) and the windows only move right (Taps.First is non-decreasing: it is a
+        // ceiling of a strictly increasing function of the destination index).
+        int filtered = 0;
 
         for (int y = 0; y < targetHeight; y++)
         {
+            // Filtering up to this row's last tap is the whole of what it needs: every other tap
+            // reads at or below it, and nothing below has been evicted.
+            int last = Math.Clamp(vertical.First(y) + vertical.Count - 1, 0, sourceHeight - 1);
+            while (filtered <= last)
+            {
+                FilterRow(
+                    source,
+                    sourceWidth,
+                    filtered,
+                    horizontal,
+                    intermediate,
+                    filtered % band,
+                    targetWidth);
+                filtered++;
+            }
+
             int targetRow = y * targetWidth * BytesPerPixel;
 
             for (int x = 0; x < targetWidth; x++)
@@ -182,7 +203,8 @@ internal static class MitchellResampler
                 for (int t = 0; t < vertical.Count; t++)
                 {
                     double weight = vertical.WeightAt(y, t);
-                    int sample = ((vertical.SourceAt(y, t, sourceHeight) * targetWidth) + x) * BytesPerPixel;
+                    int slot = vertical.SourceAt(y, t, sourceHeight) % band;
+                    int sample = ((slot * targetWidth) + x) * BytesPerPixel;
 
                     red += weight * intermediate[sample];
                     green += weight * intermediate[sample + 1];
@@ -218,22 +240,102 @@ internal static class MitchellResampler
         return target;
     }
 
-    /// <summary>
-    /// The grid <see cref="Resample"/> holds between its two passes, in pixels — the unit FS-12
-    /// §11.2's budget is stated in, and so the number the caller's backstop compares (FS-12 §11).
-    /// </summary>
-    /// <param name="sourceHeight">The decoded height in pixels.</param>
+    /// <summary>One source row through the horizontal pass, into its slot of the band.</summary>
+    /// <param name="source">The decoded samples, as <see cref="Resample"/> documents them.</param>
+    /// <param name="sourceWidth">The decoded width in pixels.</param>
+    /// <param name="sourceRow">The row to filter, <c>0</c>-based from the top.</param>
+    /// <param name="horizontal">The horizontal axis' tap table.</param>
+    /// <param name="band">The ring the two passes share.</param>
+    /// <param name="slot">The ring slot this row occupies — <c>sourceRow % BandRows(…)</c>.</param>
     /// <param name="targetWidth">The device rect's width in whole pixels.</param>
-    /// <returns>The intermediate's pixel count, in <see langword="long"/> so it cannot wrap.</returns>
+    private static void FilterRow(
+        ReadOnlySpan<byte> source,
+        int sourceWidth,
+        int sourceRow,
+        Taps horizontal,
+        double[] band,
+        int slot,
+        int targetWidth)
+    {
+        int read = sourceRow * sourceWidth * BytesPerPixel;
+        int write = slot * targetWidth * BytesPerPixel;
+
+        for (int x = 0; x < targetWidth; x++)
+        {
+            double red = 0.0;
+            double green = 0.0;
+            double blue = 0.0;
+            double alpha = 0.0;
+
+            for (int t = 0; t < horizontal.Count; t++)
+            {
+                double weight = horizontal.WeightAt(x, t);
+                int sample = read + (horizontal.SourceAt(x, t, sourceWidth) * BytesPerPixel);
+
+                // Premultiplied on the way in, on the channels' own 0..255 scale: the alpha
+                // factor is a/255 so an opaque pixel contributes its colour unchanged.
+                double coverage = source[sample + 3] / 255.0;
+                red += weight * source[sample] * coverage;
+                green += weight * source[sample + 1] * coverage;
+                blue += weight * source[sample + 2] * coverage;
+                alpha += weight * source[sample + 3];
+            }
+
+            int at = write + (x * BytesPerPixel);
+            band[at] = red;
+            band[at + 1] = green;
+            band[at + 2] = blue;
+            band[at + 3] = alpha;
+        }
+    }
+
+    /// <summary>
+    /// How many filtered source rows <see cref="Resample"/>'s two passes hold at once: the span of
+    /// one vertical window, which is the kernel's support in source rows and never more of the
+    /// picture than it has.
+    /// </summary>
+    /// <param name="sourceHeight">The decoded height in pixels; positive.</param>
+    /// <param name="targetHeight">The device rect's height in whole pixels; positive.</param>
+    /// <returns>The ring's row count.</returns>
+    /// <remarks>
+    /// A window is <see cref="Taps.Count"/> taps wide before clamping and the picture is
+    /// <paramref name="sourceHeight"/> rows tall, so the distinct rows one destination row reads
+    /// are the smaller of the two — and clamping only folds taps onto rows already inside that
+    /// span. This is what the ring is sized from and what makes <c>row % band</c> address it: two
+    /// rows in one window differ by less than the span, so no slot holds two of them.
+    /// </remarks>
+    internal static int BandRows(int sourceHeight, int targetHeight) =>
+        (int)Math.Min(Taps.TapCount(sourceHeight, targetHeight), (long)sourceHeight);
+
+    /// <summary>
+    /// Every byte <see cref="Resample"/> allocates that is not one of the two grids the image-pixel
+    /// budget already bounds — the band between its passes and the two tap tables — for the ceiling
+    /// the caller holds it against before calling in (FS-12 §11, FS-07 §11).
+    /// </summary>
+    /// <param name="sourceWidth">The decoded width in pixels; positive.</param>
+    /// <param name="sourceHeight">The decoded height in pixels; positive.</param>
+    /// <param name="targetWidth">The device rect's width in whole pixels; positive.</param>
+    /// <param name="targetHeight">The device rect's height in whole pixels; positive.</param>
+    /// <returns>
+    /// The byte count, saturating at <see cref="long.MaxValue"/> rather than wrapping — a shape
+    /// whose working set does not fit in a <see langword="long"/> must read as over every ceiling,
+    /// not as a small number.
+    /// </returns>
     /// <remarks>
     /// <para>
-    /// <b>Pixels, and not the element count <see cref="IntermediateSamples"/> reports</b>, because
-    /// the budget it is held against is a pixel budget: FS-12 §11.2 refuses an image whose
-    /// <c>width × height</c> exceeds <c>RENDLIO_MAX_IMAGE_PIXELS</c>, and the caller measures the
-    /// decoded image and the destination grid against that same number. Counting the four samples
-    /// a pixel of this grid costs would make one of those three guards four times tighter than the
-    /// other two, and refuse a wide destination from a tall source that neither of the others
-    /// refuses — a picture withheld from a document inside the operator's own limit.
+    /// <b>Bytes, because these are the buffers whose pixel is not four bytes.</b> The decoded image
+    /// and the destination rectangle are held against <c>RENDLIO_MAX_IMAGE_PIXELS</c> in the pixels
+    /// FS-12 §11.2 states it in, and for those two the unit also describes the cost. Neither is
+    /// true here: a band pixel is four <see cref="double"/>s and a tap table is
+    /// <see cref="Taps.Count"/> of them per destination index, where that count grows with the
+    /// <em>ratio</em> of the two extents. So these are counted in bytes and held against what the
+    /// budget buys — <see cref="BudgetBytes"/>, the same number of pixels at
+    /// <see cref="BytesPerPixel"/> — which is one ceiling in one unit over everything this method's
+    /// caller does not already bound.
+    /// </para>
+    /// <para>
+    /// <b>The identity case is zero</b> because <see cref="Resample"/> copies rather than filters:
+    /// no table is built and no band is held, so there is nothing for a ceiling to refuse.
     /// </para>
     /// <para>
     /// Exposed because the number is the caller's to refuse, not this method's: a resample too
@@ -242,24 +344,64 @@ internal static class MitchellResampler
     /// a document the rest of the engine renders.
     /// </para>
     /// </remarks>
-    internal static long IntermediatePixels(int sourceHeight, int targetWidth) =>
-        (long)targetWidth * sourceHeight;
+    internal static long WorkingSetBytes(
+        int sourceWidth,
+        int sourceHeight,
+        int targetWidth,
+        int targetHeight)
+    {
+        if (sourceWidth == targetWidth && sourceHeight == targetHeight)
+        {
+            return 0L;
+        }
+
+        long band = MulSat(
+            MulSat(BandRows(sourceHeight, targetHeight), targetWidth),
+            BytesPerPixel * SampleBytes);
+
+        long across = TableBytes(sourceWidth, targetWidth);
+        long down = TableBytes(sourceHeight, targetHeight);
+
+        return AddSat(band, AddSat(across, down));
+    }
 
     /// <summary>
-    /// How many <see cref="double"/> samples <see cref="Resample"/> allocates between its two
-    /// passes — <see cref="IntermediatePixels"/>' grid at four samples a pixel.
+    /// The image-pixel budget as the byte ceiling <see cref="WorkingSetBytes"/> is held against:
+    /// what that many pixels occupy as an image.
     /// </summary>
-    /// <param name="sourceHeight">The decoded height in pixels.</param>
-    /// <param name="targetWidth">The device rect's width in whole pixels.</param>
-    /// <returns>The intermediate's element count, in <see langword="long"/> so it cannot wrap.</returns>
+    /// <param name="maxImagePixels">FS-12 §11.2's <c>RENDLIO_MAX_IMAGE_PIXELS</c>.</param>
+    /// <returns>The ceiling in bytes, saturating, and never negative.</returns>
     /// <remarks>
-    /// The allocation's own size, and what the allocation above is made from. It is
-    /// <see cref="IntermediatePixels"/> that the backstop cap compares, for the reason that method
-    /// gives — these two are one buffer counted in the two units, and only one of them is the
-    /// budget's.
+    /// <b>The conversion is <see cref="BytesPerPixel"/> and it is written once, here.</b> It is not
+    /// a second budget: it is the operator's own number in the unit the buffers on this path have,
+    /// so an operator who raises the pixel budget for a larger picture raises what resampling that
+    /// picture is allowed to hold by exactly as much.
     /// </remarks>
-    internal static long IntermediateSamples(int sourceHeight, int targetWidth) =>
-        IntermediatePixels(sourceHeight, targetWidth) * BytesPerPixel;
+    internal static long BudgetBytes(long maxImagePixels) =>
+        MulSat(Math.Max(0L, maxImagePixels), BytesPerPixel);
+
+    /// <summary>One axis' tap table, in bytes: one window origin and <c>Count</c> weights per index.</summary>
+    /// <param name="sourceSize">The source extent along the axis, in pixels.</param>
+    /// <param name="targetSize">The destination extent along the axis, in pixels.</param>
+    /// <returns>The byte count, saturating.</returns>
+    private static long TableBytes(int sourceSize, int targetSize) =>
+        AddSat(
+            MulSat(targetSize, IndexBytes),
+            MulSat(MulSat(targetSize, Taps.TapCount(sourceSize, targetSize)), SampleBytes));
+
+    /// <summary>A product of two non-negative counts that saturates instead of wrapping.</summary>
+    /// <param name="left">The left operand; not negative.</param>
+    /// <param name="right">The right operand; not negative.</param>
+    /// <returns>The product, or <see cref="long.MaxValue"/>.</returns>
+    private static long MulSat(long left, long right) =>
+        right == 0L || left <= long.MaxValue / right ? left * right : long.MaxValue;
+
+    /// <summary>A sum of two non-negative counts that saturates instead of wrapping.</summary>
+    /// <param name="left">The left operand; not negative.</param>
+    /// <param name="right">The right operand; not negative.</param>
+    /// <returns>The sum, or <see cref="long.MaxValue"/>.</returns>
+    private static long AddSat(long left, long right) =>
+        left <= long.MaxValue - right ? left + right : long.MaxValue;
 
     /// <summary>The kernel at one offset, in source samples.</summary>
     /// <param name="x">The distance from the filter's centre.</param>
@@ -348,7 +490,14 @@ internal static class MitchellResampler
             double step = sourceSize / (double)targetSize;
             double spacing = Math.Max(1.0, step);
             double radius = Support * spacing;
-            int count = (int)Math.Ceiling(2.0 * radius) + 2;
+
+            // The same arithmetic TapCount reports to WorkingSetBytes, taken from it rather than
+            // repeated, so the table the caller's ceiling was computed over and the table built
+            // here cannot be two different sizes. Checked rather than narrowed silently: a count
+            // an int cannot hold is a table of at least 8 x targetSize x count bytes, orders above
+            // any ceiling that admitted it, so this can only fire for a caller that skipped the
+            // guard — and failing loudly is what that is (the guard is documented on Resample).
+            int count = checked((int)TapCount(sourceSize, targetSize));
 
             int[] first = new int[targetSize];
             double[] weights = new double[(long)targetSize * count];
@@ -383,6 +532,35 @@ internal static class MitchellResampler
 
             return new Taps(first, weights, count);
         }
+
+        /// <summary>
+        /// How many taps one destination index gets, without building the table — the number
+        /// <see cref="WorkingSetBytes"/> sizes a table from and <see cref="BandRows"/> sizes the
+        /// band from.
+        /// </summary>
+        /// <param name="sourceSize">The source extent along the axis, in pixels; positive.</param>
+        /// <param name="targetSize">The destination extent along the axis, in pixels; positive.</param>
+        /// <returns>
+        /// The tap count, in <see langword="long"/> because it grows with the ratio of the two
+        /// extents: a minification by more than half a billion overflows an <see langword="int"/>,
+        /// and a count that wrapped would size a table the guard never saw.
+        /// </returns>
+        internal static long TapCount(int sourceSize, int targetSize)
+        {
+            double step = sourceSize / (double)targetSize;
+            double spacing = Math.Max(1.0, step);
+            double radius = Support * spacing;
+            return (long)Math.Ceiling(2.0 * radius) + 2L;
+        }
+
+        /// <summary>The first source sample of one destination index's window, before clamping.</summary>
+        /// <param name="index">The destination index along the axis.</param>
+        /// <returns>
+        /// The index of the window's first tap, which may be negative — it is
+        /// <see cref="SourceAt"/> that clamps. Non-decreasing in <paramref name="index"/>, which is
+        /// what lets <see cref="Resample"/> hold a band rather than a grid.
+        /// </returns>
+        internal int First(int index) => _first[index];
 
         /// <summary>The normalised weight of one tap.</summary>
         /// <param name="index">The destination index along the axis.</param>

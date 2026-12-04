@@ -66,8 +66,8 @@ public static class PngWarnings
         PngImageFallback.SubPixelRect =>
             "its destination rectangle covers no whole device pixel at this resolution",
         PngImageFallback.BudgetExceeded =>
-            "resampling it to its destination rectangle would need more pixels than the "
-            + "image-pixel budget admits",
+            "it is larger than the image-pixel budget admits, or resampling it to its destination "
+            + "rectangle would be",
         _ => throw new ArgumentOutOfRangeException(
             nameof(fallback),
             fallback,
