@@ -122,11 +122,17 @@ identical, which is what a run over the whole mirror and a run over one half of 
 attributes every file of the movement between the first and the third.
 
 **Both `schemaVersion` 2 artifacts were re-emitted on 2026-12-03 from the probe as it now stands**,
-each over a freshly rebuilt mirror, and **neither reading moved**: 79 of 140 and 65 of 123 again, with
-every row byte-identical to the 09-15 file and the `notMeasured` string the only line that changed.
-The dates in the table are the dates the *readings* were first taken, which is what they are for; the
-artifacts on disk are reproducible from this tree today, which the 09-15 pair were not — they carried
-a `notMeasured` sentence a later edit to the probe had already superseded.
+each over a mirror rebuilt from this repository and verified entry by entry against the batch records,
+and **neither reading moved**: 79 of 140 and 65 of 123 again, with zero pass flips on either half.
+What did move is the population. `F-SEC-image-guard` was promoted from M1S to M1 while this branch was
+in review (RE-1233), and *O(f)* is every sidecar tag whose milestone is not M1, so the id and its
+**21 file-tag pairs** left both artifacts: 402 pairs to **381** on the whole mirror, 369 to **348** on
+the POI half, and `absentUnreferenced` 21 to **0** on each. Every other id, status, count and pass
+flag is byte-equal across the promotion. The dates in the table are the dates the *readings* were
+first taken, which is what they are for; the artifacts on disk are reproducible from this tree today,
+and a reading that stops being reproducible is now caught without a mirror by
+`CorpusMeasurementLimitTests.Every_id_the_current_readings_measure_is_still_beyond_the_release_under_test`,
+which holds all three to the probe's own population rule over `spec/features.yaml`.
 
 The missing render is also why an **absent** tag is two findings, and the report says which. An
 `absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects

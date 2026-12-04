@@ -9,8 +9,11 @@ namespace Rendlio.Harness;
 /// <remarks>
 /// <para>Both are limits rather than results, and both live only in prose today. RUBRIC §8 has two
 /// requirements and <c>tools/corpus-mirror/flagging-probe.ps1</c> measures one of them, because the
-/// other needs a render and <c>sheets convert</c> has no layout stage and no output stage in this
-/// build. And <c>F-REC-missing-cache</c> is an M1 feature whose specified behaviour is to differ from
+/// other needs a render in the <c>ofl-only</c> profile: <c>sheets convert</c> has no font-profile
+/// selector (FS-10 §2) and that profile's faces are fetched into a git-ignored directory (ADR-014).
+/// <c>convert</c> itself paginates and emits PDF and PNG today — the older reading here, that it
+/// "has no layout stage and no output stage in this build", was RE-886's line and was corrected by
+/// RE-1157. And <c>F-REC-missing-cache</c> is an M1 feature whose specified behaviour is to differ from
 /// its own oracle, so the files carrying it score a standing CRITICAL for behaviour FS-11 asked
 /// for — FS-13 <c>OPEN-19</c>.</para>
 /// <para><strong>Why prose is not enough.</strong> A limit that is only written down goes stale
