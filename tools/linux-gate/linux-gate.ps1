@@ -30,8 +30,10 @@
     developer machine.
 
 .PARAMETER Scope
-    `engine`, `apps` or `licence` for the three solutions CI builds, or any repo-relative path to
-    a `.sln`, a `.csproj` or a project directory — a single test project is a valid scope.
+    `engine`, `apps` or `licence` for the three solutions CI builds, `native` for the fourth lane
+    (`native/native.sln`, whose suite P/Invokes the recalc shim and needs
+    `tools/recalc-shim/build.ps1 -Rid linux-x64` run first), or any repo-relative path to a `.sln`,
+    a `.csproj` or a project directory — a single test project is a valid scope.
 
 .PARAMETER Configuration
     `Release` (the default, and what both CI workflows use) or `Debug`.
@@ -92,13 +94,16 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 # lane. Anything else is read as a path, so `apps/playground-api/tests/Rendlio.Playground.Api.Tests`
 # is a scope too.
 #
-# `native` is DORMANT until RE-1153 phase 2a-ii creates `native/native.sln`: nothing parses this map
-# ahead of use, so a row naming a file that does not exist yet costs nothing and is here so the pin
-# lands in the commit that creates the directory rather than in a later one that has to remember.
-# The deliberately-absent counterpart is the `GateScopes` row in
-# `tests/Rendlio.Cli.Tests/PlatformSensitivityGateTests.cs`, which ASSERTS every scope it names
-# resolves to an existing file — declaring `native` there before the solution exists would red
-# `rendlio.sln` on every work item in the tree, so that row lands with the solution.
+# `native` is LIVE since RE-1153 phase 2a-ii created `native/native.sln` — the suite that P/Invokes
+# the shipped recalc shim, outside `rendlio.sln` because it FAILS rather than skips without a
+# library a container Rust build produces (CONTRIBUTING.md "Build & test"). Its counterpart landed in the
+# same commit: the `GateScopes` row in `tests/Rendlio.Cli.Tests/PlatformSensitivityGateTests.cs`,
+# which ASSERTS every scope it names resolves to an existing file, so the two halves are pinned in
+# both directions rather than only here.
+#
+# The `native` leg needs the linux-x64 library, and the container has no Rust toolchain: build it
+# first with `pwsh -File tools/recalc-shim/build.ps1 -Rid linux-x64` and `run-inside.sh` stages
+# `artifacts/native/` into the copy for this scope alone.
 $Targets = @{
     engine  = 'rendlio.sln'
     apps    = 'apps/apps.sln'

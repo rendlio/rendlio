@@ -30,6 +30,10 @@
 #      Linux RIDs are built here; win-x64 (MSVC) and osx-arm64 cannot be linked from Ubuntu at
 #      all (ADR-019 §Cross-RID build measured both failing for want of a linker), so the four
 #      shipping RIDs are release.yml's per-OS matrix and never this workflow's.
+#  12. The native lane (FS-11 §4/§5): the one managed suite that P/Invokes that shim, built,
+#      format-checked and run in a job of its own — `native/native.sln`, outside rendlio.sln
+#      because it FAILS rather than skips without the library. CONTRIBUTING.md "Build & test" carries
+#      the rule; the `native-lane` job carries it out.
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
 # needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
@@ -231,6 +235,91 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The fourth lane (RE-1153 phase 2a-ii, CONTRIBUTING.md "Build & test"): the one suite that P/Invokes
+  # the shipped shim, and the one that FAILS rather than skips without it.
+  #
+  # WHY IT IS ITS OWN JOB AND NEVER PART OF build-test. `native/native.sln` is deliberately outside
+  # `rendlio.sln`, with no row in spec/test-assemblies.json and no tools/test-gate entry, because
+  # the solution-wide verdict is mandatory on EVERY work item: an assembly inside rendlio.sln that
+  # failed without a Rust build would put a container build in front of every change in the tree,
+  # and one declared in the manifest that produced no results would report TRN005 on every run
+  # instead. Here the environment requirement is the lane's own cost, paid by the job that already
+  # produced the library.
+  #
+  # `needs: native-shim` for the same reason build-test has it — the download below needs something
+  # to download — and the same consequence: native-shim runs unconditionally, so this job always
+  # reports.
+  #
+  # EVERY STEP NAME HERE IS PREFIXED, and that is a requirement rather than a style. Several
+  # suites locate a step in this file BY NAME and read no further: the licence gate's
+  # `SupplyChainWiringTests` takes the `Restore` step's body as the list of solutions CI warms,
+  # and `test-gate.Tests`' `CiRetryTests` reads the `Test`, `Test gate` and `Upload test results`
+  # steps to check the crash-retry wiring. Both match on a PREFIX and take the FIRST hit, and
+  # this job sits above build-test — so a step called `Test`, or even `Test the native lane`,
+  # makes those suites read this job's body and conclude things about build-test's. MEASURED:
+  # five reds across two assemblies, none of them naming this job, and one of them still red
+  # after the names were merely lengthened. The `Native lane — ` prefix is what makes the
+  # collision impossible rather than unlikely.
+  native-lane:
+    needs: native-shim
+    name: native-lane
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # The library the lane's tests load, into the one directory
+      # src/Rendlio.Recalc/Rendlio.Recalc.csproj globs — the same layout build.ps1 writes on a
+      # developer box, so the lane runs the same way in both places.
+      - name: Native lane — download the shim
+        uses: actions/download-artifact@v4
+        with:
+          name: native-shim-linux
+          path: artifacts/native
+
+      # The download on its own proves nothing: a download that produced an empty tree is a
+      # successful download, and the csproj's glob is Include-only and silent by design. Asserted
+      # before the build consumes it, exactly as build-test does for its own copy.
+      - name: Native lane — the shim it loads is there
+        run: |
+          lib="artifacts/native/linux-x64/librendlio_recalc_shim.so"
+          if [ ! -s "$lib" ]; then
+            echo "::error::$lib is missing or empty — the native-shim job's upload and this download disagree about the layout artifacts/native/RID/LIBRARY."
+            exit 1
+          fi
+
+      - name: Native lane — restore
+        run: dotnet restore native/native.sln
+
+      - name: Native lane — build (warnings are errors)
+        run: dotnet build native/native.sln -c Release --no-restore -warnaserror
+
+      # The lane's own format gate. `dotnet format rendlio.sln --verify-no-changes` cannot reach a
+      # project outside that solution, so without this the fourth lane would be the only lane in
+      # the tree with no charset / LF / final-newline / trailing-whitespace gate at all. Both
+      # existing outside-lanes answer the same way inside their own jobs (apps-ci.yml).
+      - name: Native lane — format check (.editorconfig)
+        run: dotnet format native/native.sln --verify-no-changes --no-restore
+
+      # No tools/test-gate here, and that is not an omission: the gate cross-checks a run against
+      # spec/test-assemblies.json, which declares rendlio.sln's assemblies, so any other scope is
+      # TRN007 ("results for an assembly the manifest does not declare") by construction. One
+      # assembly's own exit code is the whole of this lane's verdict.
+      - name: Native lane — test
+        run: dotnet test native/native.sln -c Release --no-build --logger trx --results-directory artifacts/native-lane-results
+
+      - name: Native lane — upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-native-lane
+          path: artifacts/native-lane-results
+          retention-days: 30
+
   # Two Linux jobs while the repo is private — minutes-frugal (the org runs on the free
   # Actions pool). The Windows leg of the .NET build is added at the M2 public flip, when
   # minutes are free for public repos. The job id/name `build-test` is the required status
@@ -276,10 +365,18 @@ jobs:
       # now fails the ENGINE's restore, not just apps-ci.yml.
       # Keeping apps lock files fresh (`dotnet restore <lane solution>` after any
       # PackageReference change, lock file committed) is the lane's job.
+      #
+      # `native/native.sln` joins the list for exactly the same reason and is NOT a duplicate of
+      # the `native-lane` job's own restore: that job warms its own runner, and this step warms
+      # THIS one, where the licence gate runs. Its three packages are all in rendlio.sln's graph
+      # today, so the line is inert in the same way apps/apps.sln's was before ADR-010 — and
+      # `SupplyChainWiringTests.The_restore_step_warms_every_project_whose_lock_file_the_gate_reads`
+      # is what refuses to let that coincidence stand in for coverage.
       - name: Restore
         run: |
           dotnet restore rendlio.sln
           dotnet restore apps/apps.sln
+          dotnet restore native/native.sln
 
       # FS-13 §4.2 rule 3's merge freeze, and the one thing in this repository that ENFORCES it.
       # The nightly corpus run commits spec/merge-freeze.json when a file drops a band; while it says

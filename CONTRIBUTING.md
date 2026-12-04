@@ -162,13 +162,21 @@ in the tree, whatever it touched. The one command that runs the lane is its own:
 pwsh -File tools/recalc-shim/build.ps1 && dotnet test native/native.sln
 ```
 
+The lane carries its own **format** gate too, because `dotnet format rendlio.sln
+--verify-no-changes` cannot reach a project outside that solution — the same answer
+`apps-ci.yml` gives for its two lanes, in the lane's own job:
+
+```bash
+dotnet format native/native.sln --verify-no-changes
+```
+
 Who runs it: RE-1153 phases 2a-ii, 3e and 3f. Nothing else — if your change does not touch
 `native/`, `src/Rendlio.Recalc/` or the shim's P/Invoke surface, this lane is not yours and
 `dotnet test rendlio.sln` remains the whole of your suite obligation.
 
-*(`native/native.sln` and the test project are phase 2a-ii's to create. Until they land, the two
-commands above describe the lane rather than a path you can run; `tools/recalc-shim/build.ps1` and
-everything above it are live today.)*
+The lane's Linux leg is `pwsh -File tools/linux-gate/linux-gate.ps1 native`, and it needs the
+linux-x64 library first (`build.ps1 -Rid linux-x64`): the SDK container has no Rust toolchain, so
+`run-inside.sh` stages `artifacts/native/` into the copy for that scope and for no other.
 
 ## Platform-sensitivity gate
 
