@@ -142,7 +142,20 @@ and owe one warning each:
 | 4 | W2501 | `cfvo 1 (formula)` | `F2:F10` | `F`, Open 44's relative reference |
 
 The cause is stated **alone** on all three W2502s because it is the engine's absence, which §5.11
-says "belongs to the rule as a whole … naming a construct would suggest the others were fine". The
+says "belongs to the rule as a whole … naming a construct would suggest the others were fine".
+
+**And the report's own counts say three, not five — this file is the one that can tell the two
+apart.** FS-11 §2.7 (h) rule 3 makes `evaluated + partial + refused + skipped` "the rules that needed
+the engine, **exactly**", and blocks `C`, `D` and `E` state **five** `formula` thresholds between
+them — two, one and two. So `formulas.expressionEvaluator` reads `refused: 3`, one per rule and
+never one per threshold; a count taken per preflight call would publish five, which is the shape a
+rule stating several formulas is the only way to see. `prepared` reads **0** on this build and is
+not a disagreement with it: (h) rule 3 names "a rule whose own prepare call faulted" as one of the
+shapes that count falls short by, and with no engine loaded there is no `PrepareExpression` to
+reach — FS-11 §2.7 (g) case 1 refuses the rule before one. Block `F` is in neither number: Open 44
+refuses its relative reference before the engine is asked, so it never opens an ask at all.
+Asserted on the real path in
+`tests/Rendlio.Engine.Tests/CfExpressionConversionTests.A_rule_stating_several_formulas_is_one_rule_in_every_count`. The
 `cfvo N (formula)` identification is still what a cause belonging to **one threshold** prints, and
 that shape is asserted through an injected evaluator: `cfvo 2 (formula): function INDIRECT is outside
 the formatting profile` and the rest.

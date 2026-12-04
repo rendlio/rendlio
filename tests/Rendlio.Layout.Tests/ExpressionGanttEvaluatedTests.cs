@@ -214,12 +214,82 @@ public sealed class ExpressionGanttEvaluatedTests
     }
 
     [Fact]
-    public void One_request_per_matched_pair_and_never_one_per_rule_or_per_sheet()
+    public void The_pass_asks_for_each_rules_whole_cell_list_and_prunes_nothing_stopIfTrue_claimed()
     {
-        // FS-04 §8 counts (rule, cell) pairs, and the seam's request shape is what makes that
-        // countable: one cell per request, one unit granted for it, and the origin unmoved. A front
-        // that asked for a rule's whole range at the first cell would still paint the right picture
-        // and would spend the sheet's budget on cells §7 never reaches.
+        // FS-11 §2.7 (b), the request shape 2a-ii has to satisfy: the evaluation "happens ahead of
+        // that walk rather than inside it, rules taken in FS-04 §3 step 2's ascending priority order
+        // and each rule's batches held whole before the next rule is started". A rule's cell list is
+        // "every cell of its applied range the run renders", and it is "deliberately **not** pruned
+        // by stopIfTrue" — because "the claimed set is a product of the very walk this pass runs
+        // ahead of". FS-11 OPEN-14 records that as the documented state, "unpruned, charged as (f)
+        // states, and what phases 2–3 build", and reserves the change to FS-04 §7's loop nest.
+        //
+        // This fixture is where the second half is measurable rather than merely stated: its
+        // priority-1 rule carries stopIfTrue and claims cells whose own condition the lower rules'
+        // helper blocks say is TRUE (The_today_rules_stopIfTrue_truncates_the_candidates_below_it
+        // asserts that overlap is non-empty). A pruning front would paint the same picture and ask
+        // for fewer cells — the trade (f) prices and OPEN-14 holds open.
+        (CfRunResult run, CfFakeExpressionEvaluator fake) = Evaluated();
+        run.Evaluator.RunFormattingPass(Rendered());
+
+        // One request per rule, not one per pair — and each list is exactly the cells of the pass's
+        // sequence that the rule's own ranges contain. Stated as that intersection rather than as
+        // four numbers, because the numbers are what the claim is about: the fourth rule's
+        // two-area @sqref covers fewer of its three rows than the day block spans, and a front that
+        // handed every rule the whole sequence would pass a count test written the other way.
+        fake.Evaluations.Count.ShouldBe(run.Rules.Count);
+        fake.Evaluations.ShouldAllBe(static request => request.Granted == request.Cells.Count);
+
+        for (int at = 0; at < run.Rules.Count; at++)
+        {
+            CfRule rule = run.Rules[at];
+            fake.Evaluations[at].Cells.ShouldBe(
+                [.. Rendered().Where(cell => rule.Ranges.Any(range => CfRanges.Contains(range, cell)))],
+                $"rule {at} (@priority {rule.Priority})");
+        }
+
+        // Non-vacuous in the one way the loop above cannot see: the fourth rule's list is SHORTER
+        // than the first three's, so the intersection is doing something.
+        fake.Evaluations[3].Cells.Count.ShouldBeLessThan(fake.Evaluations[0].Cells.Count);
+        fake.Evaluations[3].Cells.ShouldNotBeEmpty();
+
+        // Each rule's own anchor, unmoved across its whole list — the Δ is the engine's to apply.
+        fake.Evaluations.Take(3).ShouldAllBe(request => Address(request.Origin) == "D2");
+        Address(fake.Evaluations[3].Origin).ShouldBe("D15");
+
+        // And the unpruned claim itself: the cells the today rule claims are IN the lower rules'
+        // lists. `Conditions` reads the helper blocks, so this compares the pass's demand against
+        // the fixture's own record of what each rule answers rather than against the picture.
+        int claimedAndStillAsked = 0;
+        for (int row = 0; row < TaskRows; row++)
+        {
+            for (int day = 0; day < Days; day++)
+            {
+                if (Conditions(run, row, day) is not [1, _, ..])
+                {
+                    continue;
+                }
+
+                CellRef claimed = new(FirstTaskRow + row, FirstDayColumn + day);
+                fake.Evaluations.Skip(1).Take(2).ShouldAllBe(request => request.Cells.Contains(claimed));
+                claimedAndStillAsked++;
+            }
+        }
+
+        claimedAndStillAsked.ShouldBeGreaterThan(
+            0,
+            "no cell is both claimed by the stopIfTrue rule and TRUE for a rule below it, so the "
+            + "unpruned claim above was asserted over an empty set");
+    }
+
+    [Fact]
+    public void The_used_range_sweep_asks_one_cell_at_a_time_and_each_pair_only_once()
+    {
+        // FS-03 §4.2(d)'s sweep — the second cap caller FS-11 §2.7 (f) admits, and the one the
+        // shipped conversion takes today, since §7's walk reaches no page yet. It asks whether CF
+        // paints a cell *before* the run knows which cells are rendered, so it cannot be served from
+        // a pass over the rendered set and asks one cell at a time. (b)'s batched shape is the test
+        // above; what these two share is §8's number, one unit per (rule, cell) pair.
         (CfRunResult run, CfFakeExpressionEvaluator fake) = Evaluated();
 
         for (int row = 0; row < TaskRows; row++)
@@ -238,6 +308,29 @@ public sealed class ExpressionGanttEvaluatedTests
         fake.Evaluations
             .GroupBy(static request => (request.FormulaText, request.Cells[0]))
             .ShouldAllBe(static group => group.Count() == 1);
+    }
+
+    /// <summary>
+    /// The cells the fixture's rules cover — FS-04 §7's order over the task block and the
+    /// two-area rule's own rows, which is every cell the <c>Blocks</c> table teaches the fake about.
+    /// </summary>
+    /// <returns>The cell list the pass is given.</returns>
+    private static List<CellRef> Rendered()
+    {
+        List<CellRef> cells = [];
+
+        foreach ((_, int firstRow, int rows) in Blocks.DistinctBy(static block => block.FirstRow))
+        {
+            for (int row = 0; row < rows; row++)
+            {
+                for (int day = 0; day < Days; day++)
+                {
+                    cells.Add(new CellRef(firstRow + row, FirstDayColumn + day));
+                }
+            }
+        }
+
+        return cells;
     }
 
     /// <summary>

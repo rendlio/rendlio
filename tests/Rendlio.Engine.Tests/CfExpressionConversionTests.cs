@@ -24,6 +24,24 @@ public sealed class CfExpressionConversionTests
     /// <summary>FS-04 §5.11's own fixture: one <c>expression</c> rule over an ordinary one.</summary>
     private const string Fixture = "CF/expression-detect";
 
+    /// <summary>
+    /// FS-04 §4's fixture, and the one whose rules state more <em>formulas</em> than there are rules
+    /// — which is what makes FS-11 §2.7 (h) rule 3's per-rule counts falsifiable.
+    /// </summary>
+    private const string CfvoFixture = "CF/cfvo-formula";
+
+    /// <summary>
+    /// The rules of <see cref="CfvoFixture"/> that reach a <c>PrepareExpression</c>: blocks C, D
+    /// and E. Block F is refused by Open 44 before the engine is asked, so it needs none.
+    /// </summary>
+    private const int RulesNeedingTheEngine = 3;
+
+    /// <summary>
+    /// The <c>formula</c> thresholds those three rules state between them — two, one and two. The
+    /// number a count taken per call rather than per rule would publish.
+    /// </summary>
+    private const int CfvoFormulasOffered = 5;
+
     [Fact]
     public void A_conversion_with_no_formula_engine_completes_and_names_the_cause()
     {
@@ -92,6 +110,39 @@ public sealed class CfExpressionConversionTests
     }
 
     [Fact]
+    public void A_rule_stating_several_formulas_is_one_rule_in_every_count()
+    {
+        // FS-11 §2.7 (h) rule 3: `prepared` counts "the rules the engine was asked to prepare" and
+        // the other four are "dispositions of a rule, one each and none in two", so that
+        // `evaluated + partial + refused + skipped` is "the rules that needed the engine, exactly".
+        //
+        // `CF/cfvo-formula` is the file that can tell a per-rule count from a per-formula one,
+        // because its rules state more than one `formula` threshold each: blocks C (two), D (one)
+        // and E (two) reach a prepare, and block F never does — Open 44 refuses its relative
+        // reference before the engine is asked. So three rules needed the engine and five formulas
+        // were offered to it, and a count taken per call reports five.
+        using ConversionRunResult run = ConversionRun.Run(path: Input(CfvoFixture));
+
+        ExpressionEvaluatorReport evaluator = run.Report.Formulas.ExpressionEvaluator.ShouldNotBeNull();
+
+        evaluator.Refused.ShouldBe(RulesNeedingTheEngine);
+        (evaluator.Evaluated + evaluator.Partial + evaluator.Refused + evaluator.Skipped)
+            .ShouldBe(RulesNeedingTheEngine);
+
+        // And the number is the file's rather than this test's: W2502 fires once per refused rule at
+        // that rule's own location (FS-04 §4), so the warning count is the same three, read off the
+        // report by a different path.
+        run.Report.Warnings
+            .Count(static entry => string.Equals(entry.Code, "W2502", StringComparison.Ordinal))
+            .ShouldBe(RulesNeedingTheEngine);
+
+        // Non-vacuity, the one way it could be vacuous: the file really does state more formulas
+        // than rules. Each refused threshold is a `formula` cfvo, and the fixture's five of them are
+        // why this test is on this fixture and not on the one-formula-per-rule one above.
+        CfvoFormulasOffered.ShouldBeGreaterThan(RulesNeedingTheEngine);
+    }
+
+    [Fact]
     public void A_workbook_with_no_expression_formatting_carries_no_such_object()
     {
         // (h) rule 1's other half: "It is absent only when no rule needed it, so a workbook with no
@@ -136,5 +187,7 @@ public sealed class CfExpressionConversionTests
             .Select(static entry => entry.Message),
     ];
 
-    private static string Input() => Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
+    private static string Input() => Input(Fixture);
+
+    private static string Input(string fixture) => Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
 }

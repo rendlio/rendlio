@@ -204,6 +204,55 @@ public sealed class CfExpressionMatchingTests
         }
     }
 
+    [Fact]
+    public void A_between_rule_refused_on_its_second_operand_spends_nothing_in_the_pass()
+    {
+        // §8: "a rule refused at preflight never enters the walk and spends nothing at all." §5.1
+        // refuses a `between` rule WHOLE for one unevaluable operand — "a rule stating two
+        // unevaluable operands is one refusal with one cause to quote, not two" — so a rule whose
+        // FIRST operand the engine accepted and whose second it refused is a refused rule that
+        // nonetheless prepared something. FS-11 §2.7 (b)'s pass has to test for that rather than
+        // infer it from "prepared nothing", or it evaluates the accepted operand over the rule's
+        // whole cell list and charges §8 for a rule §7's walk skips at every cell.
+        //
+        // The rule's bucket is not at stake: (h) rule 3 already has it in `refused`, because the
+        // refusal was posted against the rule's own handle when the second operand was preflighted.
+        const string Accepted = "FIRST(A1)";
+        const string Rejected = "SECOND(A1)";
+
+        var report = new ReportBuilder(CfWarnings.Messages);
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Number(5))
+            .Refusing(Rejected, "function SECOND is outside the formatting profile");
+
+        CfEvaluator evaluator = Over(
+            Rule(CfRuleType.CellIs) with
+            {
+                Operator = CfOperator.Between,
+                Operands =
+                [
+                    new CfOperand(CfOperandKind.Expression, null, Accepted, null, null, false, false),
+                    new CfOperand(CfOperandKind.Expression, null, Rejected, null, null, false, false),
+                ],
+            },
+            fake,
+            report);
+
+        // Non-vacuity, both halves: the first operand really was accepted (so the rule really does
+        // hold a prepared expression) and the rule really is refused (so the pass has something to
+        // decline).
+        fake.Prepares.Select(static request => request.FormulaText).ShouldBe([Accepted, Rejected]);
+        report.Build(Envelope()).Warnings
+            .Select(static warning => warning.Code)
+            .ShouldContain(CfWarnings.ExpressionNeedsRecalc);
+
+        evaluator.RunFormattingPass([A1.Parse("A1"), A1.Parse("A2"), A1.Parse("A3")]);
+
+        fake.Evaluations.ShouldBeEmpty();
+        evaluator.Caps.Evaluations.ShouldBe(0);
+        evaluator.Caps.Tripped.ShouldBeFalse();
+    }
+
     /// <summary>One stated engine answer, by the class it is.</summary>
     private static CfFakeExpressionEvaluator Answer(string answer) =>
         new CfFakeExpressionEvaluator().Defaulting(answer switch

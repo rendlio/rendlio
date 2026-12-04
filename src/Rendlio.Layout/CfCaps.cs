@@ -267,7 +267,7 @@ internal sealed class CfCaps
     /// <c>docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md</c> (RE-797) puts that row's exit-code half in
     /// front of the FS-09 owner and recommends that §8's status become <c>unsupported</c>: FS-01 §7's
     /// status policy sends "anything that would change printed output and is not rendered" there, and
-    /// this is the only <see cref="FeatureStatus.Skipped"/> in the CF front against twelve
+    /// this is the only <see cref="FeatureStatus.Skipped"/> in the CF front against sixteen
     /// <see cref="FeatureStatus.Unsupported"/> sites for a rule that did not run. Nothing is applied
     /// until the ruling lands; if it lands that way, this call and
     /// <see cref="SkippedDetail"/> are edit (d) of that document's §2.7.</para>

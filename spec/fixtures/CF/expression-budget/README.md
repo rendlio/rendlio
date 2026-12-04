@@ -149,16 +149,22 @@ section states.
 
 - Collection — six rules compiled, the refused rule's two `cfvo`s read, W2502 raised five times and
   W2505 once — spends **0** on either run. That is §8's "prepare … costs this cap nothing", and
-  under the injected evaluator it is a prepare that really happened: **five prepare calls and a
-  hundred evaluate calls**, none of the five charged. §8's "resolving its `formula` cfvos" clause is
+  under the injected evaluator it is a prepare that really happened: **five prepare calls**, one per
+  `expression` rule, none of them charged. What the evaluation then costs is the next bullet but
+  one. §8's "resolving its `formula` cfvos" clause is
   pinned by `CF/cfvo-formula`, which `F-CF-cfvo-formula` is registered against; this workbook states
   no `formula` cfvo it resolves.
 - A full sweep under the published caps spends exactly **100** — under the injected evaluator, and
   **0** with no engine.
 - The refused `colorScale` spends **0** of those, and is `unsupported` against `F-CF-color-scale`.
-- One evaluate request per pair, each naming exactly the cell being matched and each granted exactly
-  one unit — the contract the native adapter has to satisfy, stated here where it can be held before
-  an adapter exists.
+- **Two request shapes, one number.** FS-11 §2.7 (b)'s pass — the contract the native adapter has to
+  satisfy, stated here where it can be held before an adapter exists — asks **five** evaluate
+  requests, one per rule, each naming that rule's whole twenty-cell list in FS-04 §7's order and
+  each granted twenty units; the list is deliberately not pruned by `stopIfTrue` (FS-11 **OPEN-14**).
+  FS-03 §4.2(d)'s used-range sweep is the second cap caller (f) admits and asks one cell at a time —
+  **100** requests of one cell, one unit each — because it decides *which* cells are rendered and so
+  cannot be served from a pass over them. Either way §8 charges the same 100 pairs, and a pair the
+  pass answered costs the walk after it nothing.
 - Under `RENDLIO_MAX_CF_EVALUATIONS` = 60: **W2512** once at `error`, reading
   `CF limit exceeded (61 rule-by-cell evaluations on the sheet; limit is 60
   (RENDLIO_MAX_CF_EVALUATIONS)); remaining rules skipped`.
