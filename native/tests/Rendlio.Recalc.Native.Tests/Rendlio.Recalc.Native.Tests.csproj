@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The native lane's one test project (RE-1153 phase 2a-ii; CONTRIBUTING.md "Build & test").
+
+    IT IS NOT IN rendlio.sln AND MUST NOT BE. These tests P/Invoke the shipped shim and FAIL
+    rather than skip when it is absent, which is right inside a lane whose own gate builds the
+    library first and wrong everywhere else: `artifacts/native/` is git-ignored, so a fresh
+    checkout has no library, and an assembly inside rendlio.sln that failed without one would put
+    a container Rust build in front of every work item in the tree — or, if it were declared in
+    spec/test-assemblies.json and produced no results, report TRN005 on every run. The
+    solution-wide verdict CONTRIBUTING.md makes mandatory on every change is `dotnet test rendlio.sln`
+    plus `tools/test-gate check`, and neither reaches this file.
+
+    The lane is therefore its own two commands, run by RE-1153 phases 2a-ii, 3e and 3f and by
+    nobody else:
+
+        pwsh -File tools/recalc-shim/build.ps1
+        dotnet test native/native.sln
+
+    No row in spec/test-assemblies.json, and the census that enforces BOTH halves of that is
+    tools/test-gate.Tests' RealRepositoryTests.The_manifest_declares_exactly_the_solution_s_test_assemblies,
+    which derives the expected set from rendlio.sln in both directions: a row without a solution
+    entry reds it exactly as a solution entry without a row does.
+
+    The repo-root Directory.Build.props still applies — MSBuild walks up from this directory — so
+    warnings-as-errors, the analyzer level, determinism and the AnyCPU output pin are the engine's.
+    src/Directory.Build.props does not, which is correct: it attaches RENDLIO001/002/003/005, and
+    FS-12 §13 exempts test projects from them.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The project under test, referenced rather than copied. Its own item group globs
+         artifacts/native/**/*.{dll,so,dylib} into `runtimes/<rid>/native/`, and those items
+         travel into THIS project's output through GetCopyToOutputDirectoryItems — which is what
+         puts the library where AppContext.BaseDirectory's probe finds it. -->
+    <ProjectReference Include="..\..\..\src\Rendlio.Recalc\Rendlio.Recalc.csproj" />
+  </ItemGroup>
+
+</Project>

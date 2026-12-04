@@ -88,6 +88,24 @@ then
 fi
 cd /work
 
+# The native lane's one input, and the one scope that gets it. `artifacts/` is excluded from the
+# copy above on purpose - it is git-ignored build output and a Windows `bin/`-adjacent tree has no
+# business in a Linux build - but `native/native.sln`'s suite P/Invokes the shipped recalc shim and
+# FAILS rather than skips without it (CONTRIBUTING.md "Build & test"), and this image carries no Rust
+# toolchain to build one. So the library is COPIED for that scope alone, from the read-only mount,
+# and every other scope's copy stays as it was: an engine-scope run that suddenly found a
+# `runtimes/<rid>/native/` payload would be testing a tree CI does not have
+# (`native-shim`'s artefact reaches `build-test` and nothing else).
+#
+# Absent is not an error here. The lane's own tests report it by name, which is a far better
+# message than a copy that failed in a shell script.
+if [ "$target" = 'native/native.sln' ] && [ -d /src/artifacts/native ]; then
+    mkdir -p /work/artifacts
+    cp -r /src/artifacts/native /work/artifacts/
+    printf 'linux-gate: staged the recalc shim from artifacts/native/\n'
+    ls -l /work/artifacts/native/*/ || true
+fi
+
 # shellcheck disable=SC1091
 printf 'linux-gate: %s, .NET SDK %s\n' "$(. /etc/os-release && printf '%s' "$PRETTY_NAME")" "$(dotnet --version)"
 
@@ -117,7 +135,7 @@ printf 'linux-gate: %s, %s\n' "$target" "$configuration"
 # supply-chain gate proper is tools/licence-gate in build.yml.
 dotnet restore "$target" -p:NuGetAudit=false
 
-# The engine solution restores what build.yml restores, all three lines of it, and for build.yml's
+# The engine solution restores what build.yml restores, every line of it, and for build.yml's
 # reason: `tools/licence-gate --require-nuspec` cross-checks each package's declared licence against
 # the copy in the LOCAL NUGET CACHE, and licence-gate.Tests runs the real repository through it. A
 # cache warmed by rendlio.sln alone is missing the lane solutions' graphs, which nothing in
@@ -126,6 +144,7 @@ dotnet restore "$target" -p:NuGetAudit=false
 if [ "$engine" = '1' ]; then
     dotnet restore apps/apps.sln -p:NuGetAudit=false
     dotnet restore apps/licence-service/Rendlio.Commerce.sln -p:NuGetAudit=false
+    dotnet restore native/native.sln -p:NuGetAudit=false
 fi
 
 # -warnaserror re-asserts the repo-wide TreatWarningsAsErrors, exactly as build.yml and apps-ci.yml

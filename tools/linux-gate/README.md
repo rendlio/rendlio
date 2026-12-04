@@ -24,17 +24,32 @@ carries the one-line version. This file is the mechanics.
 ```bash
 pwsh -File tools/linux-gate/linux-gate.ps1 apps       # apps/apps.sln — playground + CLI conformance
 pwsh -File tools/linux-gate/linux-gate.ps1 engine     # rendlio.sln, plus tools/test-gate over the run
+pwsh -File tools/linux-gate/linux-gate.ps1 native     # native/native.sln — the recalc shim's own lane
 pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
 
-`engine`, `apps` and `licence` are the solutions CI builds; `native` is a fourth name, pointing at
+`engine` and `apps` are the solutions CI builds; `native` is the third, pointing at
 `native/native.sln` — RE-1153 phase 2a-ii's lane for the tests that P/Invoke the recalc shim, which
-lives outside `rendlio.sln`. **That row is dormant until the solution exists**: nothing parses the
-map ahead of use, so it names a file that is not there yet without costing anything, and it landed
-with the commit that created `native/` rather than in a later one that would have to remember. Its
-counterpart, the `GateScopes` row in `tests/Rendlio.Cli.Tests/PlatformSensitivityGateTests.cs`, is
-deliberately NOT there yet: that census asserts every scope it names resolves to an existing file,
-so declaring it early would red `rendlio.sln` on every work item in the tree.
+lives outside `rendlio.sln` because it FAILS rather than skips without the library. Its counterpart,
+the `GateScopes` row in `tests/Rendlio.Cli.Tests/PlatformSensitivityGateTests.cs`, landed with the
+solution file: that census asserts every scope it names resolves to an existing file and runs inside
+`rendlio.sln`, so declaring a scope ahead of its solution would red the whole tree.
+
+**The `native` scope needs one thing the others do not.** Its suite loads a `cdylib` and this image
+carries no Rust toolchain, so build the linux-x64 library first:
+
+```bash
+pwsh -File tools/recalc-shim/build.ps1 -Rid linux-x64
+pwsh -File tools/linux-gate/linux-gate.ps1 native
+```
+
+`artifacts/` is excluded from the copy into `/work` — it is git-ignored build output and a Windows
+`bin/`-adjacent tree has no business in a Linux build — so `run-inside.sh` copies
+`artifacts/native/` in **for this scope alone**, from the read-only mount. Every other scope's copy
+is unchanged, deliberately: an engine-scope run that suddenly found a `runtimes/<rid>/native/`
+payload would be testing a tree CI does not have, where the `native-shim` artefact reaches
+`build-test` and nothing else. A missing library is not an error here either — the lane's own tests
+report it by name, which is a better message than a copy failing in a shell script.
 
 Anything else is read as a repo-relative path to a `.sln`, a `.csproj` or a project directory, so a
 single test project is a scope too. The other parameters are `-Configuration` (`Release` by default, as in CI), `-Filter` (a

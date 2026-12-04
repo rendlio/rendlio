@@ -133,6 +133,7 @@ past verification. Its last lines go in the PR, the way a test count does.
 ```bash
 pwsh -File tools/linux-gate/linux-gate.ps1 apps       # apps/apps.sln — playground + CLI conformance
 pwsh -File tools/linux-gate/linux-gate.ps1 engine     # rendlio.sln, and tools/test-gate over the run
+pwsh -File tools/linux-gate/linux-gate.ps1 native     # native/native.sln — needs build.ps1 -Rid linux-x64 first
 pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'FullyQualifiedName~SampleGalleryTests'
 ```

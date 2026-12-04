@@ -176,7 +176,9 @@ in `.github/workflows/build.yml` runs all three. There is no fourth place they c
 | Consumer | What it needs |
 |---|---|
 | `src/Rendlio.Recalc/Rendlio.Recalc.csproj` | globs `artifacts/native/**` into `runtimes/<rid>/native/`, and builds clean when the glob matches nothing — the ordinary state of a fresh checkout |
-| the phase 2a-ii test lane (`native/native.sln`, outside `rendlio.sln`) | the library must be present; those tests FAIL rather than skip without it, which is correct inside a lane whose own gate builds it first and is never the rest of the repo's cost |
+| `native/tests/Rendlio.Recalc.Native.Tests` (`native/native.sln`, outside `rendlio.sln`) | the library must be present; those tests FAIL rather than skip without it, which is correct inside a lane whose own gate builds it first and is never the rest of the repo's cost |
+| `tools/linux-gate/linux-gate.ps1 native` | the **linux-x64** library, staged into the container's copy by `run-inside.sh` for that scope alone — the SDK image has no Rust toolchain, so `build.ps1 -Rid linux-x64` runs first |
+| `.github/workflows/build.yml` | the `native-shim` job builds the two Linux RIDs and the `native-lane` job downloads them to run the suite above |
 | `.github/workflows/release.yml` | publishes the four RIDs into each CLI archive, the tool package and the container image, with the crate notice texts beside them |
 
 Nothing else. `dotnet test rendlio.sln` does not reach the crate and does not need the library;

@@ -146,8 +146,27 @@ public sealed class PlatformSensitivityGateTests
         }
         """;
 
+    /// <summary>
+    /// Every solution <c>tools/linux-gate/linux-gate.ps1</c> offers as a named scope.
+    /// </summary>
+    /// <remarks>
+    /// <para><c>native/native.sln</c> is the fourth lane (RE-1153 phase 2a-ii, CONTRIBUTING.md
+    /// "Build &amp; test"): the suite that P/Invokes the shipped recalc shim, outside
+    /// <c>rendlio.sln</c> because it FAILS rather than skips without a library a container Rust
+    /// build produces.</para>
+    /// <para>The row lands with the solution file and never before it, and
+    /// <c>linux-gate.ps1</c>'s own <c>$Targets</c> map says so from the other side. The check below
+    /// asserts every scope named here <em>resolves to a file that exists</em>, and it runs inside
+    /// <c>rendlio.sln</c> — on every work item's mandatory gate — so a scope declared ahead of its
+    /// solution would redden the whole tree.</para>
+    /// </remarks>
     private static readonly string[] GateScopes =
-        ["rendlio.sln", "apps/apps.sln", "apps/licence-service/Rendlio.Commerce.sln"];
+    [
+        "rendlio.sln",
+        "apps/apps.sln",
+        "apps/licence-service/Rendlio.Commerce.sln",
+        "native/native.sln",
+    ];
 
     /// <summary>The §6 subsection that carries the container-engine outage and its regime limit.</summary>
     private const string EngineHeading = "When the container engine goes away";

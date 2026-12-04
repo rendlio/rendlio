@@ -1,0 +1,781 @@
+using System.Globalization;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+
+namespace Rendlio.Recalc.Native.Tests;
+
+/// <summary>
+/// <see cref="NativeRecalcEngine"/> against the <b>real</b> <c>rendlio-recalc-shim</c> — FS-11 §4's
+/// adapter contract and §5.2's C ABI, driven end to end.
+/// </summary>
+/// <remarks>
+/// Nothing here is a double. The whole point of this lane is that the managed side's reading of the
+/// wire format, the buffer ownership, the status mapping and the clock binding are measured against
+/// the library that ships, because every one of them is a claim about a foreign ABI that a fake
+/// would restate rather than test.
+/// </remarks>
+public sealed class NativeRecalcEngineTests
+{
+    /// <summary>The Gantt header row's first day, 2026-09-10 — a Thursday.</summary>
+    private const double Thursday1900 = 46_275;
+
+    /// <summary>2026-09-12, a Saturday, so <c>WEEKDAY(…,2)</c> is 6.</summary>
+    private const double Saturday1900 = 46_277;
+
+    [Fact]
+    public void The_shim_is_staged_where_FS11_5_3_puts_it()
+    {
+        string library = NativeShim.Require();
+
+        // FS-11 §5.3's layout, laid down by the csproj's glob over artifacts/native/<rid>/ and
+        // carried into this project's output by GetCopyToOutputDirectoryItems. Asserted as a PATH
+        // shape rather than as "a file exists somewhere", because the resolver probes that shape
+        // and a library that arrived flattened would load here and not in a shipped build.
+        string expected = Path.Combine("runtimes", ShimLibrary.RuntimeIdentifiers()[0], "native");
+        library.ShouldContain(expected);
+        library.ShouldEndWith(ShimLibrary.FileName());
+        new FileInfo(library).Length.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public void An_engine_is_created_and_disposing_it_twice_is_one_destroy()
+    {
+        NativeRecalcEngine engine = NativeShim.Engine();
+
+        engine.Info.ShouldNotBeNull();
+        engine.Dispose();
+
+        // Idempotent, and that is what keeps `using` inside a `try/finally` that also disposes
+        // from turning into a second rendlio_recalc_v1_destroy on a freed Box.
+        Should.NotThrow(engine.Dispose);
+        Should.Throw<ObjectDisposedException>(() => engine.SupportedFunctions());
+    }
+
+    [Fact]
+    public void The_engine_identity_is_the_version_cargo_lock_resolved()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+
+        engine.Info.Name.ShouldBe("Formualizer");
+        engine.Info.Version.ShouldBe(LockedVersion("formualizer-workbook"));
+        engine.Info.AbiVersion.ShouldBe(NativeRecalcEngine.SupportedAbiVersion);
+    }
+
+    [Fact]
+    public void The_engines_registry_is_a_superset_of_the_published_formatting_scope()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        RecalcProfile supported = engine.SupportedFunctions();
+
+        RecalcProfile.Published
+            .FunctionsMissingFrom(supported, RecalcProfile.FormattingScope)
+            .ShouldBeEmpty();
+
+        // THE CONTROL, and without it the assertion above is a tautology: FS-11 §6 rule 4 leaves
+        // both scopes of the published document EMPTY until the certification child populates
+        // them, so "nothing is missing" is true of an engine with no functions at all. What the
+        // superset rule is really about is that the registry is real, so the registry is measured.
+        IReadOnlySet<string> registry = supported.FunctionsInScope(RecalcProfile.FormattingScope);
+        registry.Count.ShouldBeGreaterThan(100);
+        foreach (string function in new[] { "SUM", "AND", "OR", "IF", "WEEKDAY", "TODAY", "NOW" })
+        {
+            registry.ShouldContain(function);
+        }
+
+        // Both scopes carry the same list: the engine's registry is not partitioned by scope, and
+        // populating one would make the superset assertion vacuous for the other.
+        supported.FunctionsInScope(RecalcProfile.StrictV1Scope).Count.ShouldBe(registry.Count);
+    }
+
+    [Fact]
+    public void The_registry_is_read_once_and_cached_per_instance()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+
+        // FS-11 §4's rule: "queried once at startup and cached". Reference equality is the whole
+        // of the claim — a second ABI call could not answer differently, so what is asserted is
+        // that it is not made.
+        ReferenceEquals(engine.SupportedFunctions(), engine.SupportedFunctions()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Preparing_reports_the_functions_used_and_where_the_relative_references_reach()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "AND(D$1>=$B2,D$1<$B2+$C2)");
+
+        prepared.Refusal.ShouldBeNull();
+        prepared.Functions.ShouldContain("AND");
+        prepared.HasExternalRef.ShouldBeFalse();
+        prepared.IsArrayFormula.ShouldBeFalse();
+        prepared.HasStructuredRef.ShouldBeFalse();
+
+        // FS-11 §4's RelativeExtent measures the RELATIVE parts only, "because absolute parts do
+        // not shift". Every operand of the bar rule is pinned on the axis it would otherwise reach
+        // on — `D$1` is absolute in its row, `$B2`/`$C2` in their column — so the whole extent is
+        // the origin's own cell. That is the shape FS-11 §2.7 (c) row 9 reads as "this rule cannot
+        // leave the sheet", and it is worth pinning precisely because it looks like an unset value.
+        prepared.RelativeExtent.ShouldBe(RelativeExtent.None);
+
+        // The control: an expression whose relative references DO reach, so the assertion above is
+        // a measurement of this expression rather than of a member that is always zero.
+        PreparedExpression reaching =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "SUM(B1:E3)>0");
+
+        reaching.Refusal.ShouldBeNull();
+        reaching.RelativeExtent.MinRowOffset.ShouldBe(-1);
+        reaching.RelativeExtent.MaxRowOffset.ShouldBe(1);
+        reaching.RelativeExtent.MinColOffset.ShouldBe(-2);
+        reaching.RelativeExtent.MaxColOffset.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_bare_cfRule_formula_is_read_as_a_formula_and_not_as_a_text_literal()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        // A cfRule's `formula` element carries the expression with NO leading `=`, which is what
+        // FS-11 §4 means by "verbatim from the file". Measured against the real library: without
+        // the adapter's normalisation the engine's parser reads such a text as a STRING LITERAL —
+        // it prepares with no refusal, reports no functions at all, and evaluates to the text
+        // itself, which FS-04 §5.11's result coercion then reads as a rule matching nothing with
+        // nothing reported anywhere. This is that failure, pinned from the outside.
+        PreparedExpression bare =
+            engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "WEEKDAY(D$1,2)>5");
+
+        bare.Refusal.ShouldBeNull();
+        bare.Functions.ShouldContain("WEEKDAY");
+
+        IReadOnlyList<EngineValue> values = engine.EvaluateExpressions(
+            workbook, bare, [new CellRef(1, 4), new CellRef(1, 6)], NativeShim.Options(), CancellationToken.None);
+
+        values.Count.ShouldBe(2);
+        values[0].Kind.ShouldBe(EngineValueKind.Boolean);
+        values[0].Boolean.ShouldBeFalse();
+        values[1].Kind.ShouldBe(EngineValueKind.Boolean);
+        values[1].Boolean.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_same_expression_written_with_a_leading_equals_prepares_identically()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        PreparedExpression bare =
+            engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "WEEKDAY(D$1,2)>5");
+        PreparedExpression prefixed =
+            engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "=WEEKDAY(D$1,2)>5");
+
+        // The normalisation adds the character the engine's parser needs and changes nothing else:
+        // a caller that already wrote the `=` is not given a second one.
+        prefixed.Functions.ShouldBe(bare.Functions);
+        prefixed.RelativeExtent.ShouldBe(bare.RelativeExtent);
+        prefixed.Refusal.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (c)'s engine-decided rows, each arriving as §4 rule 1's populated
+    /// <see cref="ExpressionRefusal"/> rather than as an exception.
+    /// </summary>
+    /// <param name="formula">The expression, in the form a <c>cfRule</c> stores it.</param>
+    /// <param name="kind">The cause FS-11 §2.7 (c) names for it.</param>
+    /// <param name="subject">The identifier the refusal has to carry, or the empty string.</param>
+    /// <remarks>
+    /// The formula texts are <c>spec/fixtures/CF/expression-refused</c>'s own, row for row — its
+    /// README states one per cause — so this suite and that fixture refuse the same inputs. Rows 1
+    /// and 9 of that table are <b>not</b> here: row 1 (a real function outside the profile) and
+    /// row 9's length cap are Rendlio's to decide (§4 rule 4) and belong to
+    /// <c>FormattingEvaluation</c>, not to the engine.
+    /// </remarks>
+    [Theory]
+    [InlineData("RAND()>0.5", ExpressionRefusalKind.ExcludedByDesign, "RAND")]
+    [InlineData("INDIRECT(\"A\"&ROW())>0", ExpressionRefusalKind.ExcludedByDesign, "INDIRECT")]
+    [InlineData("OFFSET($A$1,0,0)>0", ExpressionRefusalKind.ExcludedByDesign, "OFFSET")]
+    [InlineData("[1]Sheet1!$A$1>0", ExpressionRefusalKind.ExternalReference, "")]
+    [InlineData("SUM({1,2;3,4})>0", ExpressionRefusalKind.ArrayFormula, "")]
+    [InlineData("Table1[Amount]>0", ExpressionRefusalKind.StructuredReference, "")]
+    [InlineData("$A1>nosuchname", ExpressionRefusalKind.UnresolvableName, "nosuchname")]
+    [InlineData("$A1>>2", ExpressionRefusalKind.ParserRejected, "")]
+    public void Each_engine_decided_row_of_FS11_2_7_c_arrives_as_its_typed_refusal(
+        string formula,
+        ExpressionRefusalKind kind,
+        string subject)
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), formula);
+
+        ExpressionRefusal refusal = prepared.Refusal.ShouldNotBeNull();
+        refusal.Kind.ShouldBe(kind);
+        if (subject.Length > 0)
+        {
+            refusal.Subject.ShouldBe(subject);
+        }
+
+        // §4 rule 1: "a non-null Refusal means the other members of the record are unspecified,
+        // except RelativeExtent, which is (0, 0, 0, 0)".
+        refusal.Detail.ShouldNotBeEmpty();
+        prepared.RelativeExtent.ShouldBe(RelativeExtent.None);
+        prepared.Functions.ShouldBeEmpty();
+
+        // And a refused expression is never evaluated: FS-11 §4 rule 2 takes "a refusal-free
+        // result of PrepareExpression", so asking anyway is an argument error and not a silent
+        // batch of values FS-04 §5.1 would read as "this rule does not match this cell".
+        Should.Throw<ArgumentException>(() => engine.EvaluateExpressions(
+            workbook, prepared, [new CellRef(2, 4)], NativeShim.Options(), CancellationToken.None));
+    }
+
+    [Fact]
+    public void A_formula_over_FS11_3_2_s_nesting_cap_is_a_structural_limit()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        // `spec/fixtures/CF/expression-refused` row 10's shape: 65 nested IFs against §3.2's cap
+        // of 64. ERR_LIMIT is its own status (§5.2) and its own row (§2.7 (c) row 8).
+        string deep = string.Concat(Enumerable.Repeat("IF(TRUE,", 65))
+            + "1"
+            + string.Concat(Enumerable.Repeat(",0)", 65))
+            + ">0";
+
+        PreparedExpression prepared = engine.PrepareExpression(workbook, 0, new CellRef(2, 4), deep);
+
+        ExpressionRefusal refusal = prepared.Refusal.ShouldNotBeNull();
+        refusal.Kind.ShouldBe(ExpressionRefusalKind.StructuralLimit);
+        refusal.Detail.ShouldNotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(DateSystem.Date1900, NativeShim.ReferenceSerial1900)]
+    [InlineData(DateSystem.Date1904, NativeShim.ReferenceSerial1904)]
+    public void TODAY_and_NOW_are_the_runs_reference_date_in_both_date_systems(
+        DateSystem dateSystem,
+        double serial)
+    {
+        // FS-11 §2.7 (d) binds both to R, and §3.5 makes NOW() that date at midnight — so the two
+        // answer the same serial with no fractional part. The date system is what turns the date
+        // into the number, which is why the same run answers 1,462 apart under the two epochs.
+        using NativeRecalcEngine engine = NativeShim.Engine(dateSystem);
+        WorkbookModel model = NativeShim.Workbook("Clock", dateSystem, (1, 1, new CellValue.Number(0)));
+        using IWorkbookHandle workbook = engine.LoadWorkbook(model, CancellationToken.None);
+
+        foreach (string formula in new[] { "TODAY()", "NOW()" })
+        {
+            PreparedExpression prepared =
+                engine.PrepareExpression(workbook, 0, new CellRef(1, 1), formula);
+            prepared.Refusal.ShouldBeNull();
+
+            IReadOnlyList<EngineValue> values = engine.EvaluateExpressions(
+                workbook,
+                prepared,
+                [new CellRef(1, 1)],
+                NativeShim.Options(dateSystem),
+                CancellationToken.None);
+
+            values.ShouldHaveSingleItem().Kind.ShouldBe(EngineValueKind.Number);
+            values[0].Number.ShouldBe(serial);
+        }
+    }
+
+    [Fact]
+    public void Two_engines_and_two_runs_agree_bit_for_bit()
+    {
+        long[] First() => Bits();
+        long[] Second() => Bits();
+
+        long[] a = First();
+        long[] b = Second();
+
+        // FS-00 §3 R4's determinism, and FS-11 OPEN-9's documented fallback for what "equal"
+        // means to a formatting-scope number: bit-identical. Compared as the 64 bits rather than
+        // as doubles, because what consumes these is a comparison — a cfvo threshold, FS-04
+        // §5.1's cmp — where a last-bit difference is a cell that takes a different colour.
+        a.ShouldBe(b);
+        a.Distinct().Count().ShouldBeGreaterThan(1, "the probe must produce more than one value");
+
+        static long[] Bits()
+        {
+            using NativeRecalcEngine engine = NativeShim.Engine();
+            using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+            List<long> bits = [];
+            for (int run = 0; run < 2; run++)
+            {
+                PreparedExpression prepared =
+                    engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "D$1/7");
+                prepared.Refusal.ShouldBeNull();
+
+                IReadOnlyList<EngineValue> values = engine.EvaluateExpressions(
+                    workbook,
+                    prepared,
+                    [new CellRef(1, 4), new CellRef(1, 5), new CellRef(1, 6)],
+                    NativeShim.Options(),
+                    CancellationToken.None);
+
+                bits.AddRange(values.Select(static value => BitConverter.DoubleToInt64Bits(value.Number)));
+            }
+
+            return [.. bits];
+        }
+    }
+
+    [Fact]
+    public void A_cancelled_token_is_observed_before_the_first_abi_call()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "D$1>0");
+
+        using CancellationTokenSource source = new();
+        source.Cancel();
+
+        Should.Throw<OperationCanceledException>(() => engine.EvaluateExpressions(
+            workbook, prepared, [new CellRef(1, 4)], NativeShim.Options(), source.Token));
+
+        // The engine is unharmed: a cancelled call leaves no half-consumed buffer and no wedged
+        // handle behind, which is what makes FS-12 §9's checkpointing safe to do mid-rule.
+        engine.EvaluateExpressions(
+            workbook, prepared, [new CellRef(1, 4)], NativeShim.Options(), CancellationToken.None)
+            .ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void Cancellation_is_observed_between_batches_and_not_only_before_the_first()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "D$1>0");
+
+        using CancellationTokenSource source = new();
+
+        // The checkpoint is between ABI calls, so the cancellation has to happen between them to
+        // be the thing under test. The list cancels the source as the LAST cell of the first call
+        // is read, which puts the cancel strictly after that call is built and strictly before the
+        // second call's checkpoint — no timer, no sleep and no race.
+        CancellingCells cells = new(NativeRecalcEngine.CellsPerAbiCall * 3, source);
+
+        Should.Throw<OperationCanceledException>(() => engine.EvaluateExpressions(
+            workbook, prepared, cells, NativeShim.Options(), source.Token));
+
+        // Exactly one call's worth of cells was read: the second checkpoint stopped the loop
+        // before it built a second request.
+        cells.Read.ShouldBe(NativeRecalcEngine.CellsPerAbiCall);
+    }
+
+    [Fact]
+    public void Evaluating_a_large_text_payload_many_times_does_not_grow_the_process()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        // Every response buffer is engine-allocated and freed only by rendlio_recalc_v1_free
+        // (FS-11 §5.2). A payload sized so that FAILING to free it is unmistakable: 256 cells of
+        // 4,000 characters is a megabyte of string pool per call, so the 300 calls below would
+        // leak ~300 MB — an order of magnitude past the tolerance and past this box's noise.
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "REPT(\"x\",4000)");
+        prepared.Refusal.ShouldBeNull();
+
+        CellRef[] batch = [.. Enumerable.Range(0, 256).Select(static at => new CellRef(1, 4 + (at % 20)))];
+
+        // A warm-up, so the measurement excludes first-call JIT, the engine's own lazily built
+        // registry and the managed heap reaching steady state — and, on its first pass, the
+        // control this whole test rests on: each call really does carry a megabyte of string pool.
+        // Without it a payload that quietly shrank to nothing would leak nothing and pass.
+        for (int warm = 0; warm < 20; warm++)
+        {
+            IReadOnlyList<EngineValue> warmed = engine.EvaluateExpressions(
+                workbook, prepared, batch, NativeShim.Options(), CancellationToken.None);
+
+            if (warm == 0)
+            {
+                warmed.Count.ShouldBe(256);
+                warmed[0].Kind.ShouldBe(EngineValueKind.Text);
+                warmed[0].Text!.Length.ShouldBe(4_000);
+            }
+        }
+
+        long before = Settled();
+        for (int call = 0; call < 300; call++)
+        {
+            IReadOnlyList<EngineValue> values = engine.EvaluateExpressions(
+                workbook, prepared, batch, NativeShim.Options(), CancellationToken.None);
+            values.Count.ShouldBe(batch.Length);
+        }
+
+        long after = Settled();
+        long grown = after - before;
+
+        grown.ShouldBeLessThan(
+            100L * 1024 * 1024,
+            "300 calls × 1 MB of string pool grew the private working set by "
+            + (grown / (1024 * 1024)).ToString(CultureInfo.InvariantCulture)
+            + " MB; every RBuf is freed in a finally, so growth on this scale is a buffer the "
+            + "adapter stopped handing back to rendlio_recalc_v1_free");
+    }
+
+    [Fact]
+    public void TryCreate_reports_a_detail_and_no_engine_when_no_library_is_staged()
+    {
+        // FS-11 §2.7 (g) case 1, which is the ORDINARY state of a fresh checkout rather than an
+        // error path: artifacts/native/ is git-ignored, the csproj's glob matches nothing, and the
+        // managed side degrades. What it may never do is throw — FormattingEvaluation.Create's
+        // factory would then have to describe the failure from a stack trace.
+        DirectoryInfo empty = Directory.CreateTempSubdirectory("rendlio-recalc-absent");
+        try
+        {
+            NativeRecalcEngine.TryCreate(
+                NativeShim.Options(),
+                empty.FullName,
+                out NativeRecalcEngine? engine,
+                out string? detail).ShouldBeFalse();
+
+            // Disposed as well as asserted null: CA2000 reads an `out IDisposable` as an object
+            // this scope owns, and the assertion alone does not tell it otherwise. A null
+            // conditional is the honest way to say "there is nothing to release, and if that ever
+            // stops being true this line is already where it is released".
+            using (engine)
+            {
+                engine.ShouldBeNull();
+            }
+
+            detail.ShouldNotBeNull();
+            detail.ShouldContain(ShimLibrary.FileName());
+            detail.ShouldContain("tools/recalc-shim/build.ps1");
+            detail.ShouldContain(Path.Combine(empty.FullName, "runtimes"));
+        }
+        finally
+        {
+            empty.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_malformed_wire_buffer_is_a_fault_rather_than_a_crash()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        // The property this pins is the shim's `guard`: "a panic is caught and becomes ERR_PANIC …
+        // because a native library that unwinds into a .NET frame is undefined behaviour and one
+        // that aborts takes the CLI down with no output, no compat report and none of FS-11 §3.7's
+        // exit codes". A request the reader cannot make sense of is the cheapest way to reach the
+        // boundary's own error handling from outside the crate. Reaching it is the test: were it
+        // to abort, this process would die and no assertion below would report anything.
+        foreach (byte[] corrupt in Malformed())
+        {
+            int status = engine.SendMalformedFormattingRequest(workbook, corrupt, out string detail);
+
+            status.ShouldNotBe(0);
+            status.ShouldBeOneOf(ShimAbi.ErrArgument, ShimAbi.ErrWire, ShimAbi.ErrEngine, ShimAbi.ErrPanic);
+            detail.ShouldNotBeEmpty();
+        }
+
+        // And the engine is still answering afterwards, which is what separates "a fault" from "a
+        // corrupted handle that happens not to have crashed yet".
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "D$1>0");
+        prepared.Refusal.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_handle_from_another_engine_is_refused_rather_than_dereferenced()
+    {
+        using NativeRecalcEngine first = NativeShim.Engine();
+        using NativeRecalcEngine second = NativeShim.Engine();
+
+        using IWorkbookHandle workbook = first.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        // A handle is an opaque pointer into ONE engine's state (FS-11 §4). Answering for another
+        // engine's would read whatever that pointer happens to address — which on this ABI is a
+        // live Box of a different type.
+        Should.Throw<ArgumentException>(() =>
+            second.PrepareExpression(workbook, 0, new CellRef(1, 4), "D$1>0"));
+    }
+
+    [Fact]
+    public void A_token_from_another_workbook_is_refused_rather_than_silently_re_indexed()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle first = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+        using IWorkbookHandle second = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(first, 0, new CellRef(1, 4), "D$1>0");
+
+        // The token is an INDEX into one workbook handle's prepared table, so the same number
+        // names a different expression in another workbook. Evaluating it there would paint the
+        // wrong cells with no error anywhere — the one failure mode a positional opaque token has.
+        Should.Throw<ArgumentException>(() => engine.EvaluateExpressions(
+            second,
+            prepared,
+            [new CellRef(1, 4)],
+            NativeShim.Options(),
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public void Options_that_disagree_with_the_engines_frozen_clock_are_refused()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(1, 4), "TODAY()");
+
+        // FS-11 §3.5 binds TODAY()/NOW() at rendlio_recalc_v1_create, so a second reference date
+        // handed in here would be read by nothing. Accepting it silently is what would put a date
+        // on the page that no call ever used.
+        var other = EvalOptions.For(
+            NativeShim.ReferenceDate.AddDays(1), DateSystem.Date1900, ResourceLimits.Defaults);
+
+        Should.Throw<ArgumentException>(() => engine.EvaluateExpressions(
+            workbook, prepared, [new CellRef(1, 4)], other, CancellationToken.None));
+    }
+
+    [Fact]
+    public void A_workbook_whose_date_system_is_not_the_engines_is_refused()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine(DateSystem.Date1900);
+
+        // FS-01 §4.4's two epochs are 1,462 days apart and the shim reads the system off the
+        // workbook blob while TODAY() is bound to the instant `create` froze. A workbook loaded
+        // under the other epoch would answer a serial four years from the date the run resolved,
+        // with nothing in the answer to show for it.
+        WorkbookModel other = NativeShim.Workbook(
+            "Clock", DateSystem.Date1904, (1, 1, new CellValue.Number(0)));
+
+        ArgumentException failure = Should.Throw<ArgumentException>(
+            () => engine.LoadWorkbook(other, CancellationToken.None));
+
+        failure.Message.ShouldContain("1,462");
+    }
+
+    [Fact]
+    public void A_sheet_index_past_the_models_sheets_is_an_argument_error_and_not_a_wire_fault()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        // The shim's own answer for a sheet it does not have is a WIRE fault, which is the right
+        // shape for a corrupt blob and the wrong one for a caller's off-by-one.
+        Should.Throw<ArgumentOutOfRangeException>(() =>
+            engine.PrepareExpression(workbook, 1, new CellRef(1, 4), "D$1>0"));
+    }
+
+    [Fact]
+    public void A_cached_error_the_engines_value_model_cannot_hold_is_a_named_fault()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+
+        // FS-01 §4.3 names fourteen error kinds; FS-11 §5.2's wire format carries nine, and the
+        // shim refuses an unknown code rather than folding it into a neighbour. The managed side
+        // raises it first so the message names the cell — FS-11 OPEN-18 holds what a workbook
+        // carrying one should cost.
+        WorkbookModel model = NativeShim.Workbook(
+            "Errors",
+            DateSystem.Date1900,
+            (3, 2, new CellValue.Error(CellError.Blocked)));
+
+        RecalcEngineException failure = Should.Throw<RecalcEngineException>(
+            () => engine.LoadWorkbook(model, CancellationToken.None));
+
+        failure.Message.ShouldContain("Errors!B3");
+        failure.Message.ShouldContain("Blocked");
+        failure.Message.ShouldContain("OPEN-18");
+    }
+
+    [Theory]
+    [InlineData("ParseFormula")]
+    [InlineData("GetDependencies")]
+    [InlineData("EvaluateClosure")]
+    public void The_strict_v1_members_say_the_shim_does_not_export_them(string member)
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
+
+        // FS-11 §4 rule 5 requires every member of any engine behind the shim, and §5.2's
+        // parse/dependencies/evaluate trio is M4's programme — "an absence rather than an
+        // oversight" (ADR-019 §OPEN-E). What this build cannot do, it says.
+        NotSupportedException failure = member switch
+        {
+            "ParseFormula" => Should.Throw<NotSupportedException>(
+                () => engine.ParseFormula(workbook, 0, new CellRef(1, 1), "=1")),
+            "GetDependencies" => Should.Throw<NotSupportedException>(
+                () => engine.GetDependencies(workbook, new ParsedFormula([], false, false, false, new object()))),
+            _ => Should.Throw<NotSupportedException>(() => engine.EvaluateClosure(
+                workbook,
+                new HashSet<CellRef>(),
+                NativeShim.Options(),
+                CancellationToken.None)),
+        };
+
+        failure.Message.ShouldContain("strict-v1");
+        failure.Message.ShouldContain("rendlio_recalc_v1_");
+    }
+
+    /// <summary>
+    /// The grid the Gantt template is built on — a twenty-day header at <c>D1:W1</c> and two
+    /// tasks — as a values-only model rather than as a package.
+    /// </summary>
+    /// <returns>The model, in the 1900 date system.</returns>
+    /// <remarks>
+    /// Written in code so the tests that are about the ADAPTER do not also depend on a fixture
+    /// being parseable: the parity measurement against Excel's own saved values is
+    /// <see cref="GanttParityTests"/>'s, and it reads the committed workbook.
+    /// </remarks>
+    private static WorkbookModel GanttGrid()
+    {
+        List<(int Row, int Column, CellValue Value)> cells = [];
+        for (int day = 0; day < 20; day++)
+        {
+            cells.Add((1, 4 + day, new CellValue.Number(Thursday1900 + day)));
+        }
+
+        cells.Add((2, 2, new CellValue.Number(Thursday1900)));
+        cells.Add((2, 3, new CellValue.Number(3)));
+        cells.Add((3, 2, new CellValue.Number(Saturday1900)));
+        cells.Add((3, 3, new CellValue.Number(5)));
+
+        return NativeShim.Workbook("Gantt", DateSystem.Date1900, [.. cells]);
+    }
+
+    /// <summary>Request blobs the shim's reader must refuse, each broken a different way.</summary>
+    /// <returns>The blobs.</returns>
+    private static IEnumerable<byte[]> Malformed()
+    {
+        // Wrong magic.
+        yield return [0xDE, 0xAD, 0xBE, 0xEF, 0, 0, 0, 0];
+
+        // Right magic, nothing after it.
+        yield return [0x52, 0x52, 0x46, 0x31];
+
+        // Right magic, a sheet index and an anchor, then an expression kind the format does not
+        // define.
+        yield return [0x52, 0x52, 0x46, 0x31, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0x7F];
+
+        // Right magic, EXPR_TEXT, and a string length that runs past the end of the buffer.
+        yield return [0x52, 0x52, 0x46, 0x31, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0x00, 0xFF, 0xFF, 0xFF, 0x7F];
+
+        // Empty.
+        yield return [];
+    }
+
+    /// <summary>The version <c>native/rendlio-recalc-shim/Cargo.lock</c> resolved a crate to.</summary>
+    /// <param name="crate">The crate name.</param>
+    /// <returns>The version.</returns>
+    /// <remarks>
+    /// Read from the lock rather than transcribed, for the reason the crate's own
+    /// <c>the_reported_engine_version_is_the_one_cargo_lock_resolved</c> gives: a dependency bump
+    /// that left the reported identity behind would put a false engine version in every compat
+    /// report, which FS-11 §2.7 (e) makes part of what "identical options" means.
+    /// </remarks>
+    private static string LockedVersion(string crate)
+    {
+        string lockFile = Path.Combine(
+            NativeShim.RepoRoot, "native", "rendlio-recalc-shim", "Cargo.lock");
+
+        List<string> versions = [];
+        foreach (string block in File.ReadAllText(lockFile).Split("[[package]]", StringSplitOptions.None))
+        {
+            string? name = null;
+            string? version = null;
+            foreach (string line in block.Split('\n'))
+            {
+                string trimmed = line.Trim();
+                if (trimmed.StartsWith("name = ", StringComparison.Ordinal))
+                {
+                    name = trimmed["name = ".Length..].Trim('"');
+                }
+                else if (trimmed.StartsWith("version = ", StringComparison.Ordinal))
+                {
+                    version = trimmed["version = ".Length..].Trim('"');
+                }
+            }
+
+            if (string.Equals(name, crate, StringComparison.Ordinal) && version is not null)
+            {
+                versions.Add(version);
+            }
+        }
+
+        return versions.ShouldHaveSingleItem();
+    }
+
+    /// <summary>The process's private working set, after the managed heap has settled.</summary>
+    /// <returns>Bytes.</returns>
+    private static long Settled()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        self.Refresh();
+        return self.PrivateMemorySize64;
+    }
+
+    /// <summary>
+    /// A cell list that cancels a token as the last cell of the first ABI call is read.
+    /// </summary>
+    /// <remarks>
+    /// The one way to place a cancellation strictly <em>between</em> two ABI calls without a timer
+    /// or a sleep: the adapter reads each call's cells through the indexer while building that
+    /// call's request, so index <c>CellsPerAbiCall − 1</c> is the last read of the first call and
+    /// the checkpoint that follows it belongs to the second.
+    /// </remarks>
+    private sealed class CancellingCells : IReadOnlyList<CellRef>
+    {
+        private readonly CancellationTokenSource _source;
+
+        internal CancellingCells(int count, CancellationTokenSource source)
+        {
+            Count = count;
+            _source = source;
+        }
+
+        /// <summary>How many indices the adapter actually read.</summary>
+        internal int Read { get; private set; }
+
+        /// <inheritdoc/>
+        public int Count { get; }
+
+        /// <inheritdoc/>
+        public CellRef this[int index]
+        {
+            get
+            {
+                Read++;
+                if (Read == NativeRecalcEngine.CellsPerAbiCall)
+                {
+                    _source.Cancel();
+                }
+
+                return new CellRef(1, 4 + (index % 20));
+            }
+        }
+
+        /// <inheritdoc/>
+        public IEnumerator<CellRef> GetEnumerator()
+        {
+            for (int index = 0; index < Count; index++)
+            {
+                yield return this[index];
+            }
+        }
+
+        /// <inheritdoc/>
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+}

@@ -3,7 +3,28 @@
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- The `[LibraryImport]` interop source generator emits `unsafe` stubs — pinning a buffer is
+         a `fixed` statement and a handle is a pointer, so there is no marshalling it can generate
+         without it. FS-11 §5 puts the shim's P/Invoke surface in this project and FS-12 §13's
+         allowlist admits exactly this one and `Rendlio.Text`, so the switch is scoped to the one
+         project that is allowed to declare the imports in the first place. Nothing hand-written
+         under `src/Rendlio.Recalc` uses a pointer: every payload is read through
+         `Marshal.Copy` into a managed array (`ShimAbi.Drain`) precisely so that the unsafe code in
+         this assembly is the generator's and nobody else's. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The native test lane (`native/native.sln`, outside `rendlio.sln` — CONTRIBUTING.md "Build &
+         test"). It reaches two seams no public member exposes, and both exist because the property
+         they pin cannot be observed from outside: `ShimLibrary.TryResolvePath` against a directory
+         with no library in it, which is FS-11 §2.7 (g) case 1's detail; and
+         `NativeRecalcEngine.SendMalformedFormattingRequest`, which is the only way to put a
+         deliberately corrupt buffer in front of the ABI and show that the shim's `guard` turns a
+         panic into a status rather than taking the host down. Widening either to `public` would
+         put a test seam in the shipped surface, which FS-14 §"Public API" forbids. -->
+    <InternalsVisibleTo Include="Rendlio.Recalc.Native.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- FS-00 §4: dependencies run downward in pipeline order. Recalculation is stage 3, so it
