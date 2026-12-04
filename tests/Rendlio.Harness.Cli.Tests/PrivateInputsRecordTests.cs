@@ -10,7 +10,8 @@ namespace Rendlio.Harness.Cli.Tests;
 /// measures — and <c>tools/private-inputs/private-inputs.ps1</c>, the instrument that identifies
 /// one. FS-13 §1.1 keeps those files out of this repository, so no test can hash them and no gate
 /// can tell you a registered set has gone. What a build CAN hold is the register's shape, its
-/// redaction, and the instrument's own control.
+/// redaction, the instrument's own control, and the claims the instrument's documentation makes
+/// about which of those a build holds.
 /// </summary>
 /// <remarks>
 /// <para><strong>Why the redaction needs a test.</strong> The register is published and the files it
@@ -64,11 +65,47 @@ public sealed class PrivateInputsRecordTests
     /// </summary>
     private const int SelfTestChecks = 13;
 
+    /// <summary>This suite, by the path the instrument's documentation names it by.</summary>
+    private const string RecordSuite = "tests/Rendlio.Harness.Cli.Tests/PrivateInputsRecordTests.cs";
+
+    /// <summary>The suite the same section names as what holds the mode dispatch's exit codes.</summary>
+    private const string ToolSuite = "tests/Rendlio.Harness.Cli.Tests/PrivateInputsToolTests.cs";
+
+    /// <summary>The heading whose section claims a build, rather than a person, holds those codes.</summary>
+    private const string CoverageHeading = "## 4. What runs on every build, and what only a registered set can answer";
+
+    /// <summary>
+    /// How many tests <see cref="ToolSuite"/> held when <see cref="CoverageHeading"/> was written. A
+    /// floor for the same reason as <see cref="SelfTestChecks"/>, and a sharper one: the section's
+    /// claim is "every test in it", which is true of a suite with one test left and true of an empty
+    /// one. <c>spec/test-assemblies.json</c> floors the assembly, not this class.
+    /// </summary>
+    private const int ToolSuiteTests = 8;
+
     /// <summary>A repo file, read whole.</summary>
     /// <param name="relative">Its forward-slashed path from the repo root.</param>
     /// <returns>The text.</returns>
     private static string Text(string relative) =>
         File.ReadAllText(Path.Combine(TestCorpus.RepoRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>One section of a markdown document — its heading included, up to the next heading.</summary>
+    /// <param name="relative">The document's forward-slashed path from the repo root.</param>
+    /// <param name="heading">The section's heading line.</param>
+    /// <returns>The section's text.</returns>
+    private static string Section(string relative, string heading)
+    {
+        string[] lines = Text(relative).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        int start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
+        start.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{relative} no longer has a '{heading}' section, so this suite is reading nothing. If "
+                + "the section was renamed, move these assertions with it rather than letting them "
+                + "pass over an empty string.");
+
+        int end = Array.FindIndex(lines, start + 1, line => line.StartsWith("## ", StringComparison.Ordinal));
+        return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
+    }
 
     /// <summary>The rows of the register's table, header included, as cell arrays.</summary>
     /// <returns>The header row first, then one array per registered set.</returns>
@@ -270,6 +307,89 @@ public sealed class PrivateInputsRecordTests
                 $"{Script}'s control reported fewer than the {SelfTestChecks} checks it held when "
                     + "this floor was set. The instrument has no other control — the sets it "
                     + $"identifies are not in this repository — so a shrinking one is the failure.\n{output}");
+    }
+
+    [Fact]
+    public void The_section_that_moves_the_exit_codes_onto_a_build_names_the_suites_that_hold_them()
+    {
+        string section = Section(Readme, CoverageHeading);
+
+        // Both directions, because a citation that only points one way is what went stale here
+        // before: §4 once closed with "the exit codes of the four modes, which are a person's
+        // command", a sentence made false inside its own change by the suite that landed below it,
+        // and the suite's own remarks then quoted the retired sentence in the present tense. What
+        // stops that recurring is not the wording — it is that each side names the other by path, so
+        // renaming or deleting either reddens instead of leaving a document describing a tree that
+        // has moved on.
+        string[] suites = [RecordSuite, ToolSuite];
+        foreach (string suite in suites)
+        {
+            section.ShouldContain(
+                suite,
+                Case.Sensitive,
+                customMessage: $"{Readme} §4 claims the instrument's exit codes are held by a build "
+                    + $"rather than by somebody's command. It must name what holds them, and {suite} "
+                    + "is no longer named. An unattributed claim of coverage is the one that cannot "
+                    + "be checked when it stops being true.");
+
+            File.Exists(Path.Combine(TestCorpus.RepoRoot, suite.Replace('/', Path.DirectorySeparatorChar)))
+                .ShouldBeTrue(
+                    $"{Readme} §4 names {suite} as a suite that runs on every build, and no such file "
+                        + "is in the tree.");
+        }
+
+        Text(ToolSuite).ShouldContain(
+            Readme,
+            Case.Sensitive,
+            customMessage: $"{ToolSuite} no longer cites {Readme}, whose §4 points at it. The "
+                + "section would then be the only side of the pair, and nothing would notice the "
+                + "next time it went false.");
+    }
+
+    [Fact]
+    public void Every_test_in_the_suite_that_section_names_asserts_the_code_that_came_back()
+    {
+        string source = Text(ToolSuite).Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        // One block per test, from its attribute to the next one. The attribute is the boundary and
+        // not the signature because two of the eight are theories, whose InlineData rows sit between
+        // the two — and those rows are the cases the claim is really about.
+        MatchCollection attributes = Regex.Matches(source, @"^    \[(Fact|Theory)\]$", RegexOptions.Multiline);
+
+        attributes.Count.ShouldBeGreaterThanOrEqualTo(
+            ToolSuiteTests,
+            $"{ToolSuite} holds fewer than the {ToolSuiteTests} tests it held when {Readme} §4 was "
+                + "written. The assertion below says 'every test in it' — which an empty suite "
+                + "satisfies — so the count is floored here rather than left to the sentence.");
+
+        List<string> silent = [];
+        for (int at = 0; at < attributes.Count; at++)
+        {
+            int start = attributes[at].Index;
+            int end = at + 1 < attributes.Count ? attributes[at + 1].Index : source.Length;
+            string block = source[start..end];
+
+            // The two shapes a driven run takes in that suite: asserted inline off the tuple's Exit,
+            // or deconstructed into an int first. Both of its drivers — RunTool and RunUnderCulture —
+            // hand back (int Exit, string Output), so the deconstruction is the general form and the
+            // identifier it binds is what the assertion has to name.
+            bool asserted = Regex.IsMatch(block, @"\.Exit\.Should(Be|NotBe)\(")
+                || Regex.Matches(block, @"\(int (?<code>\w+), string \w+\) = Run\w*\(")
+                    .Any(run => Regex.IsMatch(block, $@"\b{run.Groups["code"].Value}\.Should(Be|NotBe)\("));
+
+            if (!asserted)
+            {
+                Match name = Regex.Match(block, @"public void (?<name>\w+)\(");
+                silent.Add(name.Success ? name.Groups["name"].Value : $"the block at offset {start}");
+            }
+        }
+
+        silent.ShouldBeEmpty(
+            $"{Readme} §4 states that every test in {ToolSuite} asserts the code that came back, and "
+                + $"{silent.Count} do(es) not: {string.Join(", ", silent)}. Either assert the exit "
+                + "code there or stop §4 claiming a build holds it — the codes are a published "
+                + $"contract in {Record} §3, and a test that drives the instrument without reading "
+                + "the code it returned cannot tell 2 from 1.");
     }
 
     /// <summary>
