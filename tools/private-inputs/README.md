@@ -105,7 +105,7 @@ registered sets do.
 
 ## 4. What the self-test covers, and what only a real run does
 
-`-SelfTest` needs no input, no build, no corpus and no network. It stages three files of known
+`-SelfTest` needs no input, no build, no corpus and no network. It stages four files of known
 bytes, and checks: the recorded digest is reproduced; the manifest counts and totals them; an
 untouched set verifies clean; a file edited to the same length is reported as `changed` and moves the
 digest; a removed file is `missing`; an added one is `extra`; the set verifies clean again once each
