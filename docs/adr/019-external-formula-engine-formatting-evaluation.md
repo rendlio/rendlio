@@ -26,6 +26,26 @@ that resolves it does not exist yet. The register's occupant lands with the shim
 first checks in a `Cargo.lock` — and the gate is already watching for exactly that file, so it
 cannot land unattested (DEP017).
 
+**Amended 2026-12-03 (RE-1310) — the register clause above is spent, and the reason this document
+gives twice for fixing decision 10's path was written from expectation and measured false.**
+`d9d93c1ad` (RE-1182) checked in `native/rendlio-recalc-shim/Cargo.toml` and its `Cargo.lock` and
+brought the `nativeComponents` entry `rendlio-recalc-shim` with them, exactly as DEP017 obliged, so
+the register is no longer `[]` and the `cargo`-ecosystem agreement below — the one assertion that
+was vacuous over an empty register rather than strongest over it — is live.
+What the paragraph above did not price is the cost of declaring the ecosystem ahead of the crate.
+Decision 10 and §What holds this to the tree both argued that a `cargo` ecosystem aimed at a
+directory nothing creates is *silent* — indistinguishable from an upstream that has not moved. It is
+not: for as long as that directory was absent it was a hard failure of the updater's own job, every
+week. `Dependabot Updates` cargo runs 34705911273 (2026-11-28), 34806208138 (2026-11-29 04:28Z) and
+34895955352 (2026-11-29 20:57Z) all finished `completed/failure` with
+`/native/rendlio-recalc-shim/Cargo.toml not found`; 35009332902 (2026-12-02 18:44Z), the first run
+after the crate landed, finished `completed/success`. Both sentences are corrected below and both
+conclusions stand, because the weekly red is no substitute for the assertion: `Dependabot Updates`
+is GitHub's own dynamic job, none of the workflows under `.github/workflows/`, and no gate and no
+test in this repository reads its conclusion — so from inside the tree a watched crate tree and an
+unwatched one still look identical. The comment above the `cargo` row in `.github/dependabot.yml`
+carries the full record, including what the absent directory cost while the row waited for it.
+
 ## Decision
 
 1. **Formualizer** — the crates `formualizer-eval` 0.9.3, `formualizer-parse` 3.1.2 and
@@ -91,8 +111,10 @@ cannot land unattested (DEP017).
     three separate things have to agree on unwritten: the register's `cargoLock`, the `cargo`
     ecosystem's `directory:` in `.github/dependabot.yml`, and wherever the shim child puts the
     crate. Fixing it here is what stops Dependabot from reading as configured while watching a
-    directory nothing ever creates — silence from a bump-watcher looks exactly like no bumps. The
-    agreement is asserted, not trusted: see §What holds this to the tree.
+    directory nothing ever creates — which is not the harmless case this sentence first claimed it
+    was: it reds the updater's own job once a week, where nothing in this repository is looking (run
+    34895955352; the 2026-12-03 amendment note at the head of this document has the measurement).
+    The agreement is asserted, not trusted: see §What holds this to the tree.
 
 ## Why Formualizer
 
@@ -494,23 +516,27 @@ An ADR is prose, and prose stops describing the tree in one commit. The half tha
   longer resolves (DEP010); a crate whose own declared expression does not permit the branch
   attested (DEP011) — the relicensing check; a crate declaring no licence at all (DEP012); a lock and
   a snapshot describing different crate sets (DEP018); and **a `Cargo.lock` anywhere in the working
-  tree that no entry names (DEP017)**, which is the rule that makes the empty register load-bearing:
-  the shim's first commit brings a lock file, and it cannot land without bringing its attestation
-  too. The sweep reads the filesystem rather than the index, which is the direction that makes it
-  useful — the developer it is for has not committed yet — with one carve-out:
+  tree that no entry names (DEP017)**, which is the rule that made the empty register load-bearing:
+  the shim's first commit brought a lock file, and it could not land without bringing its
+  attestation too — `d9d93c1ad` brought both. The sweep reads the filesystem rather than the index,
+  which is the direction that makes it useful — the developer it is for has not committed yet —
+  with one carve-out:
   `docs/internal/discovery/`, where re-running a spike probe under decision 7 writes a lock that
   measures an upstream and ships nothing (README §11, and `.gitignore` covers the same paths).
 - **`licence-gate sbom-merge`** puts the crates into both CycloneDX BOMs, which FS-12 §15.3's
   generator cannot do — it enumerates the NuGet graph, and a crate compiled into a `cdylib` is in no
   part of it.
 - **`.github/dependabot.yml`** runs the `cargo` ecosystem weekly (FS-12 §15.2) over
-  `/native/rendlio-recalc-shim` — decision 10's path — once that directory exists, so a bump arrives
-  as a PR that reddens the gate until the attestation moves with it. That the two agree is itself
-  asserted: `licence-gate.Tests` reads the committed `.github/dependabot.yml` and requires every
-  `nativeComponents` entry's `cargoLock` directory to appear as a `cargo` `directory:`. Vacuous
-  while the register is `[]`, and it turns on with the same commit DEP017 does — because a
-  bump-watcher pointed at a directory nothing creates is indistinguishable, from the outside, from
-  an upstream that has not moved.
+  `/native/rendlio-recalc-shim` — decision 10's path — so a bump arrives as a PR that reddens the
+  gate until the attestation moves with it. That the two agree is itself asserted:
+  `licence-gate.Tests` reads the committed `.github/dependabot.yml` and requires every
+  `nativeComponents` entry's `cargoLock` directory to appear as a `cargo` `directory:`. It was
+  vacuous while the register was `[]` and turned on with the same commit DEP017 did, `d9d93c1ad`.
+  What it catches is a crate tree nothing watches, and the updater's own weekly red is not a
+  substitute for it: a bump-watcher pointed at a directory nothing creates fails that job every
+  week (see the 2026-12-03 amendment note at the head of this document), but no gate and no test in
+  this repository reads its conclusion — so from inside the tree the watched crate tree and the
+  unwatched one still look identical.
 
 ## Consequences
 
