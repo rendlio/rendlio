@@ -161,6 +161,44 @@ public class PngEncoderTests
     }
 
     [Fact]
+    public void Scanlines_that_exactly_fill_one_stored_block_are_one_block_and_not_two()
+    {
+        // 1456 x 15 RGB is 65 520 samples plus a filter byte per row — 65 535 exactly, the most
+        // one RFC 1951 §3.2.4 block can carry. The row above straddles the boundary; this one
+        // lands on it, and the two ways of counting blocks part company only here: the ceiling
+        // division the encoder uses gives one, and the `length / limit + 1` that reads as its
+        // equivalent gives two. Every other shape in this class agrees under both.
+        //
+        // Nothing downstream would report the difference. An over-count sizes the stream five
+        // bytes long, the loop still writes one block, and the slack is trailing zeros inside the
+        // IDAT — which PngDecoder tolerates (PngDecoderHostileTests
+        // .Bytes_after_the_zlib_streams_trailer_inside_IDAT_are_tolerated), so the round-trip law
+        // stays green while the emitted bytes move. Those bytes reach an --emit-ir golden as
+        // base64 (FS-08 §3), so "decodes to the same image" is not the contract here; the file is.
+        byte[] png = PngEncoder.Encode(Generate(1456, 15, transparent: false));
+        ReadOnlySpan<byte> idat = Payload(png, "IDAT");
+
+        Assert.Equal(0x78, idat[0]);
+        Assert.Equal(0x01, idat[1]);
+
+        // BFINAL set on the first and only block, BTYPE 00, and the full 65 535 bytes in it.
+        Assert.Equal(1, idat[2] & 1);
+        Assert.Equal(0, (idat[2] >> 1) & 3);
+
+        int length = BinaryPrimitives.ReadUInt16LittleEndian(idat[3..]);
+        Assert.Equal(65535, length);
+        Assert.Equal((ushort)~length, BinaryPrimitives.ReadUInt16LittleEndian(idat[5..]));
+
+        // The zlib trailer immediately follows the block, and nothing follows the trailer: the
+        // stream is exactly its header, its one block and its Adler-32.
+        Assert.Equal(2 + 5 + 65535 + 4, idat.Length);
+
+        DecodedImage round = PngDecoder.Decode(png, SixtyFourMegapixels);
+        Assert.Equal(1456, round.Width);
+        Assert.Equal(15, round.Height);
+    }
+
+    [Fact]
     public void Two_encodes_of_one_image_are_byte_identical()
     {
         // Determinism stated as a property rather than left to the digests below: no timestamp, no
@@ -194,6 +232,57 @@ public class PngEncoderTests
         Assert.Equal(sha256, Digest(PngEncoder.Encode(image)));
     }
 
+    [Theory]
+    [InlineData("bmp")]
+    [InlineData("gif")]
+    [InlineData("tiff")]
+    [InlineData("gif-transparent")]
+    public void A_decoded_raster_survives_the_re_encode_FS_01_calls_lossless(string format)
+    {
+        // What the digests above cannot say. Those constants were computed from this encoder, so
+        // they pin the bytes as STABLE — across machines, TFMs and reruns, which is what ADR-015
+        // §A's measurement needs of them — but they cannot pin them as CORRECT: an encoder that
+        // dropped the last scanline, or wrote the alpha plane in the wrong channel, would have had
+        // its digest recorded around the defect and every rerun would agree with it forever.
+        //
+        // This row is the other direction, and PngDecoder is what makes it independent: it came in
+        // with RE-1225, it was written against PNG 1.2 rather than against this encoder, and it is
+        // the same decoder FS-07 §6 puts in front of a pass-through PNG. So a full circuit through
+        // it — the format's own decoder, this encoder, then that decoder — is where FS-01 §2.1's
+        // "lossless re-encode" stops being a claim about an intention and becomes one about bytes.
+        // The round-trip rows above establish the law over generated images; these four establish
+        // it over the three parts the transcode will actually be handed, and over an alpha plane a
+        // decoder produced rather than one this file wrote.
+        DecodedImage source = format switch
+        {
+            "bmp" => BmpDecoder.Decode(RasterParts.Bmp(), SixtyFourMegapixels),
+            "gif" => GifDecoder.Decode(RasterParts.Gif(), SixtyFourMegapixels).Image,
+            "tiff" => TiffDecoder.Decode(RasterParts.Tiff(), SixtyFourMegapixels).Image,
+            _ => GifDecoder.Decode(TransparentGif(), SixtyFourMegapixels).Image,
+        };
+
+        DecodedImage round = PngDecoder.Decode(PngEncoder.Encode(source), SixtyFourMegapixels);
+
+        Assert.Equal(source.Width, round.Width);
+        Assert.Equal(source.Height, round.Height);
+        Assert.Equal(source.Rgb, round.Rgb);
+        Assert.Equal(source.Alpha, round.Alpha);
+
+        // The alpha case earns its row only if it carries one, and only if it is not uniformly
+        // opaque — an all-opaque plane is dropped by design, which would make this a fourth
+        // colour-type-2 row rather than the colour-type-6 one it is here for.
+        if (format == "gif-transparent")
+        {
+            Assert.NotNull(round.Alpha);
+            Assert.Contains((byte)0x00, round.Alpha!);
+            Assert.Contains((byte)0xFF, round.Alpha!);
+        }
+        else
+        {
+            Assert.Null(round.Alpha);
+        }
+    }
+
     [Fact]
     public void A_null_image_is_the_callers_defect()
     {
@@ -219,6 +308,21 @@ public class PngEncoderTests
 
         Assert.Throws<ArgumentException>(() => PngEncoder.Encode(image));
     }
+
+    /// <summary>
+    /// A GIF89a whose Graphic Control Extension marks entry 0 transparent, so the decode carries an
+    /// alpha plane of 0 and 255 — the only shape a GIF can give one, and one no image
+    /// <see cref="Generate"/> builds has.
+    /// </summary>
+    /// <returns>The encoded GIF.</returns>
+    private static byte[] TransparentGif() => GifWriter.Write(new GifImage(
+        3,
+        2,
+        3,
+        2,
+        [0, 1, 2, 2, 1, 0],
+        GifWriter.Table(0x000000, 0xFF0000, 0x00FF00, 0x0000FF),
+        TransparentIndex: 0));
 
     /// <summary>A raster whose samples vary in every direction a lost row or column would show.</summary>
     /// <param name="width">Pixel width.</param>

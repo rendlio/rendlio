@@ -310,6 +310,75 @@ public class BmpDecoderTests
             image.Rgb);
     }
 
+    [Fact]
+    public void A_delta_escape_moves_the_cursor_down_as_well_as_along()
+    {
+        // The delta escape carries two bytes and the row above spends only the first of them: its
+        // delta is (+2, 0), so nothing there distinguishes a decoder that reads the second byte
+        // from one that ignores it, and nothing there skips a whole row. This one is (+1, +2) —
+        // it leaves stored row 0 half written, passes over stored row 1 entirely, and lands in the
+        // last column of stored row 2.
+        //
+        // Two rules meet in the expectation. The rows are stored bottom-up, so stored row 1 is
+        // image row 2; and a pixel no instruction writes keeps palette entry 0, which is what
+        // makes a skipped row observable at all rather than whatever the buffer held.
+        uint[] colours = [0x000000, 0xFF0000, 0x00FF00, 0x0000FF];
+        byte[] stream =
+        [
+            0x02, 0x01,                                 // stored row 0: two of entry 1
+            0x00, 0x02, 0x01, 0x02,                     // delta (+1, +2) -> column 3, stored row 2
+            0x01, 0x03,                                 // one of entry 3, in the last column
+            0x00, 0x00,                                 // end of line -> stored row 3, column 0
+            0x04, 0x02,                                 // four of entry 2
+            0x00, 0x01,                                 // end of bitmap
+        ];
+
+        DecodedImage image = BmpDecoder.Decode(
+            BmpWriter.Write(new BmpImage(
+                4,
+                4,
+                8,
+                stream,
+                Compression: 1,
+                Palette: BmpWriter.Quads(colours),
+                ClrUsed: 4)),
+            SixtyFourMegapixels);
+
+        Assert.Equal(
+            Expand(
+            [
+                0x00FF00, 0x00FF00, 0x00FF00, 0x00FF00,
+                0x000000, 0x000000, 0x000000, 0x0000FF,
+                0x000000, 0x000000, 0x000000, 0x000000,
+                0xFF0000, 0xFF0000, 0x000000, 0x000000,
+            ]),
+            image.Rgb);
+    }
+
+    [Fact]
+    public void A_delta_escape_that_leaves_the_bitmap_downwards_is_refused()
+    {
+        // The refusing side of the same two bytes. A run is bounded by its row and the row above
+        // covers that; a delta is bounded by the bitmap, and its vertical component is the one way
+        // an RLE stream can put the write cursor past the last row in a single instruction —
+        // measured in rows rather than in pixels, so a guard written against the column alone
+        // would wave it through and write 0x05 rows beyond the plane.
+        byte[] bmp = BmpWriter.Write(new BmpImage(
+            4,
+            4,
+            8,
+            [0x00, 0x02, 0x00, 0x05, 0x00, 0x01],
+            Compression: 1,
+            Palette: BmpWriter.Quads(0x000000, 0xFFFFFF),
+            ClrUsed: 2));
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => BmpDecoder.Decode(bmp, SixtyFourMegapixels));
+
+        Assert.Contains("delta escape", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("row 5 of a 4 x 4 bitmap", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("not a BMP at all", "signature")]
     public void Bytes_that_are_not_a_BMP_are_refused_by_the_signature(string content, string named)
@@ -625,6 +694,25 @@ public class BmpDecoderTests
             () => BmpDecoder.Decode(bmp, maxPixels));
 
         Assert.Equal("maxPixels", refusal.ParamName);
+    }
+
+    [Fact]
+    public void An_image_exactly_at_the_cap_decodes()
+    {
+        // The admitting side of the cap, which the refusal rows above cannot see: they all sit far
+        // over the limit, so `>` and `>=` are indistinguishable to them and a guard drawn one
+        // pixel too tight would refuse an image the caller's own limit admits. The pair is what
+        // makes the row worth its runtime — the cap that decodes and the one under it that does
+        // not. PngDecoderHostileTests.An_image_exactly_at_the_cap_decodes is the same row on the
+        // sibling this decoder's cap is modelled on.
+        byte[] bmp = BmpWriter.Write(new BmpImage(2, 2, 24, BmpWriter.Rows(2, 2, 24, [0, 0, 0, 0])));
+
+        DecodedImage decoded = BmpDecoder.Decode(bmp, maxPixels: 4);
+
+        Assert.Equal(2, decoded.Width);
+        Assert.Equal(2, decoded.Height);
+
+        Assert.Throws<InvalidDataException>(() => BmpDecoder.Decode(bmp, maxPixels: 3));
     }
 
     /// <summary>Expands 0xRRGGBB colours into the byte plane <see cref="DecodedImage.Rgb"/> holds.</summary>

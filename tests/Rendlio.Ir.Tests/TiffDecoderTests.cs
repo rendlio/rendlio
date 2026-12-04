@@ -621,6 +621,24 @@ public class TiffDecoderTests
         Assert.Equal("maxPixels", refusal.ParamName);
     }
 
+    [Fact]
+    public void A_page_exactly_at_the_cap_decodes()
+    {
+        // The admitting side of the cap, which the refusal rows above cannot see: both sit at
+        // 10 gigapixels, so `>` and `>=` are indistinguishable to them and a guard drawn one pixel
+        // too tight would refuse a page the caller's own limit admits.
+        // PngDecoderHostileTests.An_image_exactly_at_the_cap_decodes is the same row on the sibling
+        // this decoder's cap is modelled on.
+        byte[] tiff = Build();
+
+        TiffDecodeResult decoded = TiffDecoder.Decode(tiff, maxPixels: 4);
+
+        Assert.Equal(2, decoded.Image.Width);
+        Assert.Equal(2, decoded.Image.Height);
+
+        Assert.Throws<InvalidDataException>(() => TiffDecoder.Decode(tiff, maxPixels: 3));
+    }
+
     /// <summary>The ordinary tag set for a page, with room for the cases that add one or two.</summary>
     /// <param name="width">Pixel width.</param>
     /// <param name="height">Pixel height.</param>

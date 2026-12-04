@@ -11,8 +11,27 @@ namespace Rendlio.Ir.Tests;
 /// without invariant globalization gets such a culture for real, and <c>Rendlio.Ir</c> is a
 /// library: it never gets to choose the ambient culture it runs under.
 /// </summary>
+/// <remarks>
+/// <para>
+/// <b>The raster decoders are here for the same reason and are covered at one point only.</b>
+/// <see cref="BmpDecoder"/>, <see cref="GifDecoder"/>, <see cref="TiffDecoder"/> and
+/// <see cref="PngEncoder"/> render every number in their refusals through a private
+/// <c>Count</c> helper that names <see cref="CultureInfo.InvariantCulture"/>, and CA1305 is an
+/// error in this repository — but CA1305 does not see an interpolated string, so
+/// <c>$"{width}"</c> in place of <c>Count(width)</c> compiles clean and is culture-sensitive.
+/// Only a <em>negative</em> number distinguishes the two: the hostile culture below moves the
+/// negative sign, and a plain non-negative integer renders identically under any culture because
+/// <c>ToString()</c> applies no group separator. The one negative number any of the four can
+/// reach is <c>BmpDecoder</c>'s <c>biWidth</c> — GIF's extents are <c>ushort</c>, TIFF's tag
+/// values are unsigned, and the encoder counts plane lengths — so a second row would assert
+/// nothing the first does not, and would pass whether or not <c>Count</c> were used.
+/// </para>
+/// </remarks>
 public class IrCultureInvarianceTests
 {
+    /// <summary>A cap far above the two-pixel bitmap below; the cap's own behaviour is asserted elsewhere.</summary>
+    private const long SixtyFourMegapixels = 64L * 1024 * 1024;
+
     [Fact]
     public void Write_UnderACommaDecimalCulture_ProducesTheSameGoldenBytes()
     {
@@ -94,6 +113,25 @@ public class IrCultureInvarianceTests
 
         Assert.Equal("#0a141e28", hex);
         Assert.Equal(0xDEADBEEFu, parsed);
+    }
+
+    [Fact]
+    public void Decode_UnderACommaDecimalCulture_RefusesWithTheInvariantNegativeSign()
+    {
+        // biWidth is signed and is reported unmodified — biHeight cannot reach the message, since
+        // the top-down flag is taken off it and Math.Abs runs before the range check. So this is
+        // the raster arm's one negative number, and the hostile culture's '!' is what a
+        // culture-sensitive format would put where the '-' belongs. A refusal is a string a caller
+        // logs, matches on and shows a user; it is a byte contract in the same sense the canonical
+        // form above is (FS-00 §3 R4).
+        byte[] bmp = BmpWriter.Write(new BmpImage(2, 2, 24, BmpWriter.Rows(2, 2, 24, [0, 0, 0, 0])));
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(18, 4), -5);
+
+        InvalidDataException refusal = InCommaDecimalCulture(
+            () => Assert.Throws<InvalidDataException>(() => BmpDecoder.Decode(bmp, SixtyFourMegapixels)));
+
+        Assert.Contains("-5", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain('!', refusal.Message);
     }
 
     private static DocumentIr SinglePageWidth(double widthPt) => new(
