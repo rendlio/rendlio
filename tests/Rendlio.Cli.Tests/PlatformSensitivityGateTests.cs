@@ -165,6 +165,16 @@ public sealed class PlatformSensitivityGateTests
         "native/native.sln",
     ];
 
+    /// <summary>
+    /// The configurations a gate scope's solution is asked for, both of which are asked for by
+    /// something that then reads the output tree: CI builds <c>-c Release</c>
+    /// (<c>build.yml</c>'s <c>native-lane</c>, <c>apps-ci.yml</c>'s two lanes, and
+    /// <c>linux-gate.ps1</c>, whose <c>-Configuration</c> defaults to it) and the local loop
+    /// builds the SDK default, Debug (CONTRIBUTING.md's <c>dotnet build rendlio.sln</c> and
+    /// <c>dotnet test native/native.sln</c>).
+    /// </summary>
+    private static readonly string[] BuiltConfigurations = ["Debug", "Release"];
+
     /// <summary>The §6 subsection that carries the container-engine outage and its regime limit.</summary>
     private const string EngineHeading = "When the container engine goes away";
 
@@ -385,9 +395,10 @@ public sealed class PlatformSensitivityGateTests
     }
 
     /// <summary>
-    /// Every project a gate scope's solution BUILDS is one that solution LISTS, and every project
-    /// it lists it builds in <c>Release</c> — together, what makes <c>-c Release</c> mean Release
-    /// for all of it.
+    /// Every project a gate scope's solution BUILDS is one that solution LISTS, and every row of
+    /// its configuration table selects the configuration that row answers for, at <c>Any CPU</c> —
+    /// together, what makes <c>-c Release</c> mean Release for all of it and
+    /// <c>bin/&lt;Configuration&gt;/</c> one tree.
     /// </summary>
     /// <remarks>
     /// <para><b>Measured, RE-1184.</b> MSBuild resolves a project reference's configuration out of
@@ -406,6 +417,25 @@ public sealed class PlatformSensitivityGateTests
     /// side</b>: the output tree is pinned to <c>bin/&lt;Configuration&gt;/&lt;TFM&gt;/</c>
     /// (CONTRIBUTING.md, FS-00 §5), so a build that asks for one configuration and writes another leaves
     /// every later <c>--no-build</c> reporting a verdict for assemblies it did not build.</para>
+    /// <para><b>Both sides of the <c>=</c>, measured RE-1184 round 5.</b> The first form of this
+    /// test asserted that the KEY <c>{guid}.Release|Any CPU.Build.0</c> was present and never what
+    /// it mapped TO — and a row reading <c>{guid}.Release|Any CPU.Build.0 = Debug|Any CPU</c>
+    /// satisfied it while being the defect above in full, because the right-hand side is what the
+    /// solution actually builds. Measured by hand on <c>native/native.sln</c>: with
+    /// <c>Rendlio.Recalc</c>'s two Release right-hand sides flipped to Debug and the keys left
+    /// alone, the key assertion passed and <c>dotnet build native/native.sln -c Release</c> wrote
+    /// <c>src/Rendlio.Recalc/bin/Debug/</c> again. So the right-hand side is what this reads, and
+    /// for <c>Debug</c> as well as <c>Release</c> — see <see cref="BuiltConfigurations"/> for who
+    /// asks for each.</para>
+    /// <para><b>The platform half is the same row.</b> Every mapping lands on <c>Any CPU</c>, and
+    /// that is how a solution build hands MSBuild <c>Platform=AnyCPU</c> as a genuine global
+    /// property — which is what beats a shell that exports <c>Platform=x64</c> and keeps the
+    /// <c>x64</c>/<c>x86</c> solution configurations safe to keep
+    /// (<c>Directory.Build.props</c> §"Output paths", FS-00 §5). It is asserted here for the same
+    /// reason the configuration half is: <c>RepoBuildConfigurationTests</c>'s
+    /// <c>Every_solution_platform_maps_onto_any_cpu</c> states it for <c>rendlio.sln</c> alone, so
+    /// the other three gate scopes — <c>native/native.sln</c>, which this change adds, among
+    /// them — had it pinned nowhere.</para>
     /// <para><b>One-directional, deliberately.</b> A member nothing references costs a compile; a
     /// reference no member covers costs a configuration. Only the second is a defect, and equality
     /// would forbid a solution from carrying a project for any other reason —
@@ -430,16 +460,75 @@ public sealed class PlatformSensitivityGateTests
             // starts from what it returned, so a reader that matched nothing would satisfy every
             // assertion here vacuously.
             Dictionary<string, string> listed = ListedProjects(solution, text, scope);
+            List<(string Guid, string Configuration, string Platform, string Entry,
+                string TargetConfiguration, string TargetPlatform)> mappings =
+                    ProjectConfigurations(text, scope);
+
+            // GUID to project, so a bad row below names a file rather than a GUID. Built with an
+            // assertion rather than ToDictionary because two projects sharing one GUID is itself
+            // the failure — one row would then answer for both, and the loser is whichever MSBuild
+            // resolves second.
+            Dictionary<string, string> named = new(StringComparer.OrdinalIgnoreCase);
 
             foreach ((string project, string guid) in listed)
             {
-                Assert.True(
-                    File.Exists(project),
-                    $"{scope} lists '{Path.GetRelativePath(root, project)}', which is not there.");
+                string relative = Path.GetRelativePath(root, project);
 
-                // A listed project with no mapping is not built by the solution at all, which puts
-                // any reference to it back on the unset path this test is about.
-                Assert.Contains(guid + ".Release|Any CPU.Build.0", text, StringComparison.Ordinal);
+                Assert.True(File.Exists(project), $"{scope} lists '{relative}', which is not there.");
+
+                Assert.True(
+                    named.TryAdd(guid, relative),
+                    $"{scope} gives '{relative}' the same project GUID as '{named.GetValueOrDefault(guid)}', "
+                        + "so one configuration-table row answers for both projects.");
+
+                foreach (string configuration in BuiltConfigurations)
+                {
+                    // A listed project with no mapping is not built by the solution at all, which
+                    // puts any reference to it back on the unset path this test is about. Both
+                    // configurations, because both are asked for by something that then reads the
+                    // output tree — see BuiltConfigurations.
+                    Assert.True(
+                        mappings.Any(mapping =>
+                            mapping.Guid == guid
+                            && mapping.Configuration == configuration
+                            && mapping.Platform == "Any CPU"
+                            && mapping.Entry == "Build.0"),
+                        $"{scope} lists '{relative}' and maps no '{configuration}|Any CPU.Build.0' "
+                            + $"for it, so `-c {configuration}` does not build it through this "
+                            + "solution at all and every reference to it resolves with "
+                            + "Configuration UNSET.");
+                }
+            }
+
+            // And what those rows map TO, which is what MSBuild reads and what the key alone never
+            // said. Every row of the table, not just the two above: `ActiveCfg` as well as
+            // `Build.0`, and the x64/x86 solution configurations `Directory.Build.props` keeps so
+            // that a solution build in a `Platform=x64` shell resolves instead of failing MSB4126
+            // — which are safe to keep only while they all land on `Any CPU`.
+            foreach ((string guid, string configuration, string platform, string entry,
+                string targetConfiguration, string targetPlatform) in mappings)
+            {
+                string subject = named.TryGetValue(guid, out string? project) ? project : guid;
+                string row = $"{configuration}|{platform}.{entry}";
+
+                Assert.True(
+                    targetConfiguration == configuration,
+                    $"{scope} answers '{row}' for '{subject}' with "
+                        + $"'{targetConfiguration}|{targetPlatform}'. The right-hand side of a "
+                        + "configuration row is what the solution builds, so that build writes "
+                        + $"bin/{targetConfiguration}/ while everything downstream — the workflow "
+                        + "that asked, this gate's scope, every later --no-build step — reads "
+                        + $"bin/{configuration}/ and reports a verdict for assemblies it did not "
+                        + "build (FS-00 §5).");
+
+                Assert.True(
+                    targetPlatform == "Any CPU",
+                    $"{scope} answers '{row}' for '{subject}' with platform '{targetPlatform}'. "
+                        + "Every mapping in this repo lands on `Any CPU`, which is how a solution "
+                        + "build hands MSBuild Platform=AnyCPU as a genuine global property and "
+                        + "keeps one output tree; a row that selects anything else opens "
+                        + "bin/<Platform>/<Configuration>/ beside it (Directory.Build.props, "
+                        + "FS-00 §5).");
             }
 
             Queue<string> pending = new(listed.Keys);
@@ -1667,6 +1756,52 @@ public sealed class PlatformSensitivityGateTests
         Assert.True(listed.Count > 0, $"{scope} lists no project at all, so this census read nothing.");
 
         return listed;
+    }
+
+    /// <summary>
+    /// Every row of a solution's <c>ProjectConfigurationPlatforms</c> section, split across its
+    /// <c>=</c>: whose it is, what it answers for, and what it selects.
+    /// </summary>
+    /// <param name="text">The solution file's text, read once by the caller.</param>
+    /// <param name="scope">Its repo-relative name, for the failure message.</param>
+    /// <returns>The rows, in document order.</returns>
+    /// <remarks>
+    /// Read from the whole file rather than from inside the section, because the shape is the
+    /// section: a <c>NestedProjects</c> row is <c>{guid} = {guid}</c> and a
+    /// <c>SolutionConfigurationPlatforms</c> row carries no GUID at all, so neither can match.
+    /// The entry name is anchored to the three MSBuild writes, because a platform may contain a
+    /// space (<c>Any CPU</c>) and a looser pattern would swallow the entry into it.
+    /// </remarks>
+    private static List<(string Guid, string Configuration, string Platform, string Entry,
+        string TargetConfiguration, string TargetPlatform)> ProjectConfigurations(
+            string text, string scope)
+    {
+        List<(string Guid, string Configuration, string Platform, string Entry,
+            string TargetConfiguration, string TargetPlatform)> rows = [];
+
+        foreach (Match row in Regex.Matches(
+            text,
+            """
+            ^\s*(?<guid>\{[^}]+\})\.(?<configuration>[^|]+)\|(?<platform>.+?)\.(?<entry>ActiveCfg|Build\.0|Deploy\.0)\s*=\s*(?<target>[^|]+)\|(?<targetPlatform>.+?)\s*$
+            """,
+            RegexOptions.Multiline))
+        {
+            rows.Add((
+                row.Groups["guid"].Value,
+                row.Groups["configuration"].Value,
+                row.Groups["platform"].Value,
+                row.Groups["entry"].Value,
+                row.Groups["target"].Value,
+                row.Groups["targetPlatform"].Value));
+        }
+
+        // Self-check, for the same reason ListedProjects has one: a reader that matched nothing
+        // would satisfy every assertion over these rows without reading a byte of the table.
+        Assert.True(
+            rows.Count > 0,
+            $"{scope} has no project configuration rows at all, so this census read nothing.");
+
+        return rows;
     }
 
     /// <summary>Every project one project references, as full paths.</summary>
