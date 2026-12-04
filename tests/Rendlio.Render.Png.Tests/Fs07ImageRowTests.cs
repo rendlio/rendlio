@@ -410,28 +410,83 @@ public sealed class Fs07ImageRowTests
     [Fact]
     public void A_resample_above_the_image_pixel_budget_is_not_drawn_and_is_recorded()
     {
-        // FS-12 §11's backstop. The real guards are upstream — the parse stage checks a codec
-        // header against the same budget before an image reaches the IR — so a refusal here means
-        // that guard was bypassed, or a hand-authored display list carried the bytes directly. Both
-        // halves of the cap are reachable: the destination grid, and the intermediate the separable
-        // filter needs between its passes.
-        PngImageTable tiny = new([Payloads.Gradient()]) { MaxImagePixels = 64L };
+        // FS-12 §11's backstop, over each of the three grids it bounds. The real guards are
+        // upstream — the parse stage checks a codec header against the same budget before an image
+        // reaches the IR — so a refusal here means that guard was bypassed, or a hand-authored
+        // display list carried the bytes directly.
+        //
+        // The three cases reach three different guards, and each one's arithmetic is what says
+        // which: all three report the same cause, so a case whose earlier grids were over the cap
+        // as well would measure the first guard three times over. Every case draws the 4 x 4
+        // gradient (16 decoded pixels) at 96 dpi, where 24 pt is 32 device pixels, 2.25 pt is 3
+        // and 1.5 pt is 2.
 
-        using RasterisedPage page = Rasterise(tiny, new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
+        // The destination grid: 32 x 32 device pixels is 1024 against a cap of 64. The decode is
+        // never reached, which is what checking the target before allocating for it is for.
+        PngImageTable destination = new([Payloads.Gradient()]) { MaxImagePixels = 64L };
+
+        using RasterisedPage page = Rasterise(
+            destination,
+            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
 
         Assert.Equal(
             new PngImageOutcome(0, PngImageFallback.BudgetExceeded),
-            Assert.Single(tiny.Outcomes));
+            Assert.Single(destination.Outcomes));
         Assert.Equal(PngRasteriser.PageBackground, page.At(32, 32));
 
-        // And a budget that admits the destination but not the decode refuses it too, with the
-        // same cause: 16 source pixels is under this cap and 32 x 32 device pixels is not.
-        PngImageTable middling = new([Payloads.Gradient()]) { MaxImagePixels = 20L };
-        using RasterisedPage second = Rasterise(middling, new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
+        // The decoded image: 16 source pixels against a cap of 10, behind a 3 x 3 destination that
+        // is 9 — inside the cap, so the guard above admitted it and this one is what refused.
+        PngImageTable decoded = new([Payloads.Gradient()]) { MaxImagePixels = 10L };
+
+        using RasterisedPage second = Rasterise(
+            decoded,
+            new IrImageOp(0, new IrRect(12.0, 12.0, 2.25, 2.25)));
+
         Assert.Equal(
             new PngImageOutcome(0, PngImageFallback.BudgetExceeded),
-            Assert.Single(middling.Outcomes));
-        Assert.Equal(PngRasteriser.PageBackground, second.At(32, 32));
+            Assert.Single(decoded.Outcomes));
+        Assert.Equal(PngRasteriser.PageBackground, second.At(17, 17));
+
+        // The intermediate the separable filter holds between its passes: a 32 x 2 destination
+        // from a source 4 pixels tall is a 32 x 4 grid, 128 against a cap of 100 — while the
+        // destination is 64 and the decode is 16, so both guards above admitted it.
+        PngImageTable intermediate = new([Payloads.Gradient()]) { MaxImagePixels = 100L };
+
+        using RasterisedPage third = Rasterise(
+            intermediate,
+            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 1.5)));
+
+        Assert.Equal(
+            new PngImageOutcome(0, PngImageFallback.BudgetExceeded),
+            Assert.Single(intermediate.Outcomes));
+        Assert.Equal(PngRasteriser.PageBackground, third.At(32, 17));
+    }
+
+    [Fact]
+    public void A_grid_inside_the_budget_is_drawn_though_its_samples_outnumber_it()
+    {
+        // FS-12 §11.2 states the budget in *pixels* — "if width x height > RENDLIO_MAX_IMAGE_PIXELS
+        // the image is not decoded" — so every grid this front measures against it is measured in
+        // pixels, and the intermediate between the resample's two passes is not the exception. It
+        // costs four samples a pixel, and holding that count against a pixel budget would make one
+        // of the three guards four times tighter than the other two. This is a picture that
+        // separates them: a 4 x 4 source into a 32 x 2 device rect holds 128 intermediate pixels
+        // and 512 intermediate samples, so at a budget of 200 the grid is inside the operator's
+        // limit and the sample count is not — and every other quantity is inside it too (16
+        // decoded pixels, a 64 pixel destination). Refused, it would be a picture withheld from a
+        // document the operator's own limit admits, and reported `unsupported` for it.
+        PngImageTable images = new([Payloads.Gradient()]) { MaxImagePixels = 200L };
+
+        using RasterisedPage page = Rasterise(
+            images,
+            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 1.5)));
+
+        Assert.Equal(new PngImageOutcome(0, null), Assert.Single(images.Outcomes));
+
+        // And drawn as this payload rather than as anything: the gradient's blue channel is 128 in
+        // every pixel it has, and a filter whose taps sum to one leaves a constant channel
+        // constant.
+        Assert.Equal(128, page.At(32, 17).Blue);
     }
 
     [Fact]
@@ -444,6 +499,7 @@ public sealed class Fs07ImageRowTests
         [
             new IrImage(0, "tiff", new string('0', 64), Payloads.Grey(0, 0, 0).Bytes),
             new IrImage(1, "png", new string('0', 64), [0x00, 0x01, 0x02]),
+            Payloads.Grey(0x40, 0x60, 0x80) with { Id = 2 },
         ]);
 
         using RasterisedPage page = Rasterise(
@@ -453,6 +509,14 @@ public sealed class Fs07ImageRowTests
             new IrImageOp(1, new IrRect(48.0, 12.0, 24.0, 24.0)),
             new IrImageOp(9, new IrRect(12.0, 48.0, 24.0, 24.0)),
             new IrImageOp(0, new IrRect(48.0, 48.0, 0.2, 0.2)),
+
+            // The fifth cause, and the only one here whose payload decodes, on purpose: a rect
+            // this wide reaches the resample through both budget guards unless the device sides
+            // are carried at the width they really have, and the resample raises for a target no
+            // buffer can hold. IrValidator admits the document — FS-08 §7 bounds an op's rect by
+            // finiteness and sign and by nothing else — so FS-00 §10 makes the answer a recorded
+            // fallback, not an exception out of a page the rest of the engine renders.
+            new IrImageOp(2, new IrRect(-1e300, 12.0, 2e300, 24.0)),
             new IrFillRectOp(new IrRect(84.0, 60.0, 12.0, 12.0), Amber));
 
         Assert.Equal(
@@ -461,6 +525,7 @@ public sealed class Fs07ImageRowTests
                 PngImageFallback.Undecodable,
                 PngImageFallback.Unresolved,
                 PngImageFallback.SubPixelRect,
+                PngImageFallback.BudgetExceeded,
             ],
             images.Outcomes.Select(outcome => outcome.Fallback));
 

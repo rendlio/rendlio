@@ -126,8 +126,8 @@ internal static class MitchellResampler
         // The horizontal pass first, into premultiplied doubles. One intermediate rather than two:
         // the source stays bytes until it is read, and the target is written once at the end, so
         // the only buffer this holds beyond its two ends is targetWidth x sourceHeight x 4 samples
-        // — which IntermediateSamples reports to the caller, whose backstop cap decides whether
-        // this method is called at all (FS-12 §11).
+        // — IntermediateSamples, over the grid IntermediatePixels reports to the caller, whose
+        // backstop cap decides whether this method is called at all (FS-12 §11).
         double[] intermediate = new double[IntermediateSamples(sourceHeight, targetWidth)];
         var horizontal = Taps.Build(sourceWidth, targetWidth);
 
@@ -219,20 +219,47 @@ internal static class MitchellResampler
     }
 
     /// <summary>
+    /// The grid <see cref="Resample"/> holds between its two passes, in pixels — the unit FS-12
+    /// §11.2's budget is stated in, and so the number the caller's backstop compares (FS-12 §11).
+    /// </summary>
+    /// <param name="sourceHeight">The decoded height in pixels.</param>
+    /// <param name="targetWidth">The device rect's width in whole pixels.</param>
+    /// <returns>The intermediate's pixel count, in <see langword="long"/> so it cannot wrap.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Pixels, and not the element count <see cref="IntermediateSamples"/> reports</b>, because
+    /// the budget it is held against is a pixel budget: FS-12 §11.2 refuses an image whose
+    /// <c>width × height</c> exceeds <c>RENDLIO_MAX_IMAGE_PIXELS</c>, and the caller measures the
+    /// decoded image and the destination grid against that same number. Counting the four samples
+    /// a pixel of this grid costs would make one of those three guards four times tighter than the
+    /// other two, and refuse a wide destination from a tall source that neither of the others
+    /// refuses — a picture withheld from a document inside the operator's own limit.
+    /// </para>
+    /// <para>
+    /// Exposed because the number is the caller's to refuse, not this method's: a resample too
+    /// large to attempt is FS-07 §6's fallback — the image is not drawn and the occurrence is
+    /// recorded — where a throw from here would be FS-00 §10's "never throws for content" broken on
+    /// a document the rest of the engine renders.
+    /// </para>
+    /// </remarks>
+    internal static long IntermediatePixels(int sourceHeight, int targetWidth) =>
+        (long)targetWidth * sourceHeight;
+
+    /// <summary>
     /// How many <see cref="double"/> samples <see cref="Resample"/> allocates between its two
-    /// passes, for the caller's backstop cap (FS-12 §11).
+    /// passes — <see cref="IntermediatePixels"/>' grid at four samples a pixel.
     /// </summary>
     /// <param name="sourceHeight">The decoded height in pixels.</param>
     /// <param name="targetWidth">The device rect's width in whole pixels.</param>
     /// <returns>The intermediate's element count, in <see langword="long"/> so it cannot wrap.</returns>
     /// <remarks>
-    /// Exposed because the number is the caller's to refuse, not this method's: a resample too
-    /// large to attempt is FS-07 §6's fallback — the image is not drawn and the occurrence is
-    /// recorded — where a throw from here would be FS-00 §10's "never throws for content" broken on
-    /// a document the rest of the engine renders.
+    /// The allocation's own size, and what the allocation above is made from. It is
+    /// <see cref="IntermediatePixels"/> that the backstop cap compares, for the reason that method
+    /// gives — these two are one buffer counted in the two units, and only one of them is the
+    /// budget's.
     /// </remarks>
     internal static long IntermediateSamples(int sourceHeight, int targetWidth) =>
-        (long)targetWidth * sourceHeight * BytesPerPixel;
+        IntermediatePixels(sourceHeight, targetWidth) * BytesPerPixel;
 
     /// <summary>The kernel at one offset, in source samples.</summary>
     /// <param name="x">The distance from the filter's centre.</param>

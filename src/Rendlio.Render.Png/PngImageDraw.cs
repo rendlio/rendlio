@@ -83,7 +83,12 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
     /// <param name="op">The op: the table index and the rectangle in IR points.</param>
     internal void Draw(SKCanvas canvas, IrImageOp op)
     {
-        if (!TryDeviceRect(op.Rect, out int left, out int top, out int width, out int height))
+        if (!TryDeviceRect(
+            op.Rect,
+            out int left,
+            out int top,
+            out long deviceWidth,
+            out long deviceHeight))
         {
             _images.FellBack(op.ImageId, PngImageFallback.SubPixelRect);
             return;
@@ -94,12 +99,29 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
         // backstop. Both halves are checked — the target itself, and the intermediate the
         // separable filter needs between its passes — because an op whose rectangle lies far off
         // the page is not culled (FS-07 §1) and its device rect is as large as it says.
-        long target = (long)width * height;
-        if (target > _images.MaxImagePixels)
+        //
+        // Each side is bounded before their product is formed, and both are still the widths the
+        // rounding produced. Snap's clamp admits a rect spanning int's whole range, whose sides
+        // are 2^32 - 1 device pixels: narrowed first, such a side reads as a small — or negative —
+        // number, both guards admit it, and the resample raises for a target no buffer can hold,
+        // out of a page whose document IrValidator accepts (FS-08 §7 bounds an op's rect by
+        // finiteness and sign and by nothing else). The bound on one side is the budget itself,
+        // because a side above it is already over it — the other side is at least one whole device
+        // pixel — and int.MaxValue, because the resampled target is one byte[] indexed by an int
+        // whatever the budget is set to. Past both, the product cannot overflow the long it is
+        // formed in — which, with the sides unbounded, it can.
+        long maxSide = Math.Min(_images.MaxImagePixels, int.MaxValue);
+        if (deviceWidth > maxSide
+            || deviceHeight > maxSide
+            || deviceWidth * deviceHeight > _images.MaxImagePixels)
         {
             _images.FellBack(op.ImageId, PngImageFallback.BudgetExceeded);
             return;
         }
+
+        // The one narrowing, on the far side of the bound that makes it exact.
+        int width = (int)deviceWidth;
+        int height = (int)deviceHeight;
 
         if (Decode(op.ImageId) is not { } raster)
         {
@@ -107,7 +129,7 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
             return;
         }
 
-        if (MitchellResampler.IntermediateSamples(raster.Height, width) > _images.MaxImagePixels)
+        if (MitchellResampler.IntermediatePixels(raster.Height, width) > _images.MaxImagePixels)
         {
             _images.FellBack(op.ImageId, PngImageFallback.BudgetExceeded);
             return;
@@ -343,7 +365,48 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
         // picture — and FS-00 §10 prefers the part that decoded to a page with a hole in it. The
         // report says nothing extra about it: what this front decided is "drawn", and that the
         // part was short is FS-01's finding about the part.
-        return new Attempt(new Raster(width, height, bitmap.GetPixelSpan().ToArray()), default);
+        return Pack(bitmap, width, height) is { } pixels
+            ? new Attempt(new Raster(width, height, pixels), default)
+            : new Attempt(null, PngImageFallback.Undecodable);
+    }
+
+    /// <summary>One decoded bitmap's rows, packed to the layout <see cref="Raster"/> promises.</summary>
+    /// <param name="bitmap">The bitmap the codec filled.</param>
+    /// <param name="width">Its pixel width, as the codec reports it.</param>
+    /// <param name="height">Its pixel height, as the codec reports it.</param>
+    /// <returns>
+    /// Exactly <paramref name="width"/> × <paramref name="height"/> × 4 bytes, or
+    /// <see langword="null"/> when the bitmap is not that picture.
+    /// </returns>
+    /// <remarks>
+    /// Row by row rather than one span copy, because the two lengths are not the same number:
+    /// <see cref="SKBitmap.RowBytes"/> is the allocation's stride and <see cref="Raster"/>'s
+    /// contract is the packed size. Skia gives the RGBA info above its minimum stride on the
+    /// toolchain this is built against, so the rows are contiguous today and the loop copies them
+    /// whole; a padded stride would otherwise reach <c>Resample</c> as a raster longer than its own
+    /// sides describe, which that method raises for — outside the
+    /// <see cref="InvalidDataException"/> the branch above answers. The length is checked rather
+    /// than assumed for the same reason: a bitmap Skia could not back has an empty span, and
+    /// FS-00 §10's answer to either is the fallback and not a throw.
+    /// </remarks>
+    private static byte[]? Pack(SKBitmap bitmap, int width, int height)
+    {
+        long rowBytes = (long)width * MitchellResampler.BytesPerPixel;
+        int stride = bitmap.RowBytes;
+        ReadOnlySpan<byte> decoded = bitmap.GetPixelSpan();
+        if (rowBytes > stride || decoded.Length < (stride * (long)(height - 1)) + rowBytes)
+        {
+            return null;
+        }
+
+        int row = (int)rowBytes;
+        byte[] packed = new byte[row * height];
+        for (int y = 0; y < height; y++)
+        {
+            decoded.Slice(y * stride, row).CopyTo(packed.AsSpan(y * row));
+        }
+
+        return packed;
     }
 
     /// <summary>
@@ -353,8 +416,12 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
     /// <param name="rect">The op's rectangle, in IR points.</param>
     /// <param name="left">The rect's left edge in device pixels.</param>
     /// <param name="top">The rect's top edge in device pixels.</param>
-    /// <param name="width">The rect's width in whole device pixels; at least 1 on success.</param>
-    /// <param name="height">The rect's height in whole device pixels; at least 1 on success.</param>
+    /// <param name="width">
+    /// The rect's width in whole device pixels; at least 1 on success, and a
+    /// <see langword="long"/> because two clamped edges differ by up to 2^32 - 1 — a width the
+    /// caller refuses against FS-12 §11.2's budget rather than one this method narrows to fit.
+    /// </param>
+    /// <param name="height">The rect's height in whole device pixels, on the same terms.</param>
     /// <returns>
     /// Whether the rectangle covers at least one whole device pixel. <see langword="false"/> is
     /// FS-07 §11's "a destination rect smaller than one device pixel draws nothing", and a
@@ -369,12 +436,17 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
     /// about. Half-to-even, so an edge exactly between two pixels does not always go the same way
     /// — FS-08 §6.1's rule for a number, applied to a coordinate.
     /// </remarks>
-    private bool TryDeviceRect(IrRect rect, out int left, out int top, out int width, out int height)
+    private bool TryDeviceRect(
+        IrRect rect,
+        out int left,
+        out int top,
+        out long width,
+        out long height)
     {
         left = 0;
         top = 0;
-        width = 0;
-        height = 0;
+        width = 0L;
+        height = 0L;
 
         if (!double.IsFinite(rect.X) || !double.IsFinite(rect.Y)
             || !double.IsFinite(rect.W) || !double.IsFinite(rect.H))
@@ -394,8 +466,8 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
 
         left = snappedLeft;
         top = snappedTop;
-        width = (int)snappedWidth;
-        height = (int)snappedHeight;
+        width = snappedWidth;
+        height = snappedHeight;
         return true;
     }
 
@@ -406,8 +478,11 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
     /// The clamp is not decoration: FS-08 §7 admits a page side up to 14400 pt but puts no bound on
     /// an op's own coordinates, so a hand-authored display list can carry 1e300 — and a
     /// <see langword="double"/> outside <see langword="int"/>'s range has no defined conversion.
-    /// Clamped, the rect is enormous and the budget above refuses it; unclamped, the sides would be
-    /// whatever the conversion happened to produce.
+    /// Clamped, the rect is enormous and the budget above refuses it — which is why the sides leave
+    /// <see cref="TryDeviceRect"/> as a <see langword="long"/>: two clamped edges differ by up to
+    /// 2^32 - 1, so narrowing them before that budget has read them would hand it a wrapped width
+    /// and deny this sentence. Unclamped, the sides would be whatever the conversion happened to
+    /// produce.
     /// </remarks>
     private static int Snap(double value) => (int)Math.Clamp(
         Math.Round(value, MidpointRounding.ToEven),

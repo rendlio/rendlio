@@ -236,12 +236,19 @@ public sealed class MitchellResamplerTests
     }
 
     [Fact]
-    public void The_intermediate_the_caller_bounds_is_the_buffer_the_two_passes_share()
+    public void The_intermediate_is_a_grid_for_the_caller_and_a_buffer_for_the_allocation()
     {
-        // FS-12 §11's backstop is the caller's to apply, so the number it applies it to has to be
-        // this method's own: target width x source height x 4, in long, because the product of an
-        // off-page device rect and a tall source does not fit in an int.
+        // The buffer the two passes share is one grid counted in two units, and only one of them
+        // is the budget's: FS-12 §11.2 states RENDLIO_MAX_IMAGE_PIXELS in pixels, so what the
+        // caller's backstop holds against it is target width x source height — while what the
+        // allocation is made from is that same grid at four samples a pixel. Both in long, because
+        // the product of an off-page device rect and a tall source does not fit in an int.
+        Assert.Equal(4L * 100, MitchellResampler.IntermediatePixels(100, 4));
         Assert.Equal(4L * 100 * 4, MitchellResampler.IntermediateSamples(100, 4));
+
+        Assert.Equal(
+            (long)int.MaxValue * 4,
+            MitchellResampler.IntermediatePixels(int.MaxValue, 4));
         Assert.Equal(
             (long)int.MaxValue * 4 * 4,
             MitchellResampler.IntermediateSamples(int.MaxValue, 4));
