@@ -98,11 +98,11 @@ from them, so the package and the declaration cannot come apart.
 
 | row | what it is the probe for |
 |---|---|
-| FS-19 **OPEN-13** | `Single Run` states no `a:solidFill` on its run and no `a:fontRef` on its frame, so §7.3's provisional `FF000000` is what draws it. |
-| FS-19 **OPEN-14** | the same run states no `@sz`, so §7.3's provisional 1800 is what sizes it. |
-| FS-19 **OPEN-15** | `Mixed Runs` states `lnSpc` 150 % over runs of 9 pt and 24 pt, which is the shape that separates the two readings of what the percentage multiplies. |
-| FS-19 **OPEN-16** | `Overflowing` and `Clipped Body` both state `a:noAutofit`, so they are the **control** for `spAutoFit`; the `spAutoFit` arm itself has no occurrence here. |
-| FS-19 §7.1 | the four ECMA inset defaults are **not** an open row — they are stated in the standard — and `Custom Insets` states all four away so a reader that ignored the attributes and one that ignored the defaults give different answers. |
+| FS-19 **OPEN-13** | `Single Run` states no `a:solidFill` on its run and no `a:fontRef` on its frame, so §7.3's `FF000000` is what draws it — **measured 2026-12-03** and unchanged (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.7). |
+| FS-19 **OPEN-14** | the same run states no `@sz`. **The 1800 this row named is refuted**: the resolved default is **1100**, measured 2026-12-03 on two workbooks whose `Normal` sizes differ (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.7, §3.8). This frame renders 7 pt smaller than the provisional arm did. |
+| FS-19 **OPEN-15** | `Mixed Runs` states `lnSpc` 150 % over runs of 9 pt and 24 pt, which is the shape that separates the two readings of what the percentage multiplies. **Measured 2026-12-03 on an authored paragraph of that shape** (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.9): the multiplier is per line and not per paragraph. The per-line arithmetic is still open, and this frame is still its input shape. |
+| FS-19 **OPEN-16** | `Overflowing` and `Clipped Body` both state `a:noAutofit`, so they are the **control** for `spAutoFit`; the `spAutoFit` arm itself has no occurrence here. **Resolved 2026-12-03** on an Excel-authored probe (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.17): the saved geometry is honoured and the frame is not re-grown. |
+| FS-19 §7.1 | the four ECMA inset defaults are **not** an open row — they are stated in the standard — and `Custom Insets` states all four away so a reader that ignored the attributes and one that ignored the defaults give different answers. The rig corroboration §7.1 anticipated was taken on 2026-12-03 and agrees to the export's own quantum: 7.22 pt and 3.57 pt (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.7). |
 
 ## Excel verdict
 

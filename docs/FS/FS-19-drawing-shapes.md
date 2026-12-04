@@ -142,14 +142,33 @@ outside it draws nothing in its outline and records `F-LAY-shape-geometry-other`
 is the frame box (§7.1) and does not depend on the outline.
 
 **The fill-mode rule, which is what makes the table smaller than `ST_ShapeType`.** A path states a
-`fill` mode; `norm` and `none` are the two this module can honour. The four shading modes —
-`lighten`, `lightenLess`, `darken`, `darkenLess` — ask for a *factor* the standard does not give, so
-a preset one of whose paths uses one is **tier 2 at M1**: drawing it in the frame's flat fill would
-be a deviation nothing in the file states the size of, and inventing the factor is the guess CONTRIBUTING.md
-forbids. **Which candidates that excludes is not evaluated here** — it is a fact about
-`presetShapeDefinitions`, which phase 3 transcribes. **OPEN-6** carries it, and the check it names is
+`fill` mode; `norm` and `none` are honoured directly, and the four shading modes — `lighten`,
+`lightenLess`, `darken`, `darkenLess` — are **measured** and honoured too. Each applies per sRGB
+channel `c` in [0, 255] to the fill the path would otherwise take:
+
+| mode | rule |
+|---|---|
+| `lighten` | `c' = round(0.6 × c + 0.4 × 255)` |
+| `lightenLess` | `c' = round(0.804 × c + 0.196 × 255)` |
+| `darken` | `c' = round(0.6 × c)` |
+| `darkenLess` | `c' = round(0.804 × c)` |
+
+Observed on Excel 16.0.20326.20144, 2026-12-03 —
+[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.6 and §4.5 (**OPEN-5**, resolved). Twenty-four channel readings over six base colours, residual
+zero on all four modes. **The modulation is per channel in sRGB and not on HSL luminance**, which the
+two saturated non-primary bases are what establish; and `k = 0.804` rather than `0.8` is a reading
+rather than a rounding, because Excel writes three decimals and `0.8` would print as `0.8`.
+
+So a preset whose paths use a shading mode is **no longer tier 2 for that reason**, and the sentence
+this paragraph used to carry — that inventing the factor is the guess CONTRIBUTING.md forbids — is
+satisfied by measuring it instead. **Which candidates the rule still excludes is not evaluated here**
+— it is a fact about `presetShapeDefinitions`, which phase 3 transcribes, and the probe measured what
+the modes *do* rather than which presets use them. **OPEN-6** carries it, and the check it names is
 the census: none of the twelve presets that census observed may be excluded without the ≥ 95 %
-coverage claim being re-taken.
+coverage claim being re-taken. What the probe adds to that row is a lower bound and nothing more —
+`bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll` and `horizontalScroll` each use at least one
+mode, observed on one probe sheet.
 
 ### 2.2 The tier-1 candidate set
 
@@ -248,7 +267,12 @@ read for placement.** The anchor states where the frame is; the shape transform 
 where the shape sits in the *authoring* coordinate space, and the two disagree in real files as often
 as they agree — `LAY/drawing-extent`'s four frames each carry a deliberately-disagreeing 9525-EMU
 placeholder for exactly this reason, and the census counts 1422 `a:xfrm` elements against 176 parts.
-**OPEN-1** records the reading and names that fixture as its probe.
+**Measured** — observed on Excel 16.0.20326.20144, 2026-12-03
+([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.11, §4.1; **OPEN-1** resolved): the anchor places the frame in **both origin and extent**. A frame
+whose `a:xfrm/a:off` named a rectangle 153 pt to the right printed at the anchor's x, and one whose
+`a:xfrm/a:ext` named twice the width printed at the anchor's width. The extent half is new — it is
+what `LAY/drawing-extent` does not separate, because its placeholders disagree in origin only.
 
 What *is* read off a top-level `a:xfrm`:
 
@@ -256,11 +280,17 @@ What *is* read off a top-level `a:xfrm`:
 - **`@rot`**, in 60000ths of a degree, **clockwise** (FS-00 §6's sign convention; ECMA-376 Part 1
   §20.1.7.6), rotates the shape about the frame box's centre.
 
-**The order is flip, then rotate.** The standard states both operations and no order for their
-composition, and the two orders differ whenever a flip and a non-zero rotation are both present.
-This is a documented fallback: **OPEN-2**, probed by `LAY/shape-rotation`'s `Arrow FlipH Rot90`,
-recorded `approximated` + **W4216**, and the *only* case that records either for it — a flip alone
-and a rotation alone compose with nothing, so neither is a deviation.
+**The order is flip, then rotate — measured.** The standard states both operations and no order for
+their composition, and the two orders differ whenever a flip and a non-zero rotation are both
+present. Observed on Excel 16.0.20326.20144, 2026-12-03 —
+[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.10 and §4.2 (**OPEN-2**, resolved), on two arms that fail differently under the wrong order: a
+`rightArrow` with `flipH="1" rot="5400000"` prints pointing **up** (flip-then-rotate; the other order
+gives down), and the same shape with `flipV="1" rot="5400000"` prints pointing **down** (the other
+order gives up). What the measurement covers is a flip composed with a multiple of 90°; a flip
+composed with any other angle is not separately settled, so **OPEN-2 stays open for that case** and
+`approximated` + **W4216** stays its disposition. A flip alone and a rotation alone compose with
+nothing and were never a deviation.
 
 **A group maps its members' space before its own transform.** §9 states the recursion; what belongs
 here is that the two are applied in that order — child space → group box, then the group's own flip
@@ -280,7 +310,7 @@ admits:
 | `a:noFill` | nothing | `rendered` | — |
 | `a:solidFill` | the colour, resolved per FS-01 §6.7 plus `DrawingMlColorTransforms` (§6.7's helper: `a:tint`, `a:shade`, `a:lumMod`, `a:lumOff`, `a:satMod`); `a:alpha` becomes the rgba alpha | `rendered` | — |
 | `a:gradFill` | banded into **≤ 32 strips** (FS-08 §3.2) — see below | `approximated` | **W4202** (info) |
-| `a:pattFill` | FS-01 §6.5's M1 coverage blend at the pattern's coverage `c`: `out = fg×c + bg×(1−c)` per sRGB channel. A `pctN` preset is exact at `N/100`; every other `ST_PresetPatternVal` takes a provisional `c = 0.5` | `approximated` | **W4203** (info) |
+| `a:pattFill` | FS-01 §6.5's M1 coverage blend at the pattern's coverage `c`: `out = fg×c + bg×(1−c)` per sRGB channel, with `c` read off §4.1's **measured** table — and **not** from the preset's name | `approximated` | **W4203** (info) |
 | `a:blipFill` | **nothing at M1.** When RE-1161's picture pipeline lands it becomes an `image` op clipped to the frame rect; a non-rectangular geometry stays `approximated`, because `clipRect` is the only clip the IR has (FS-08 §3.1) | `approximated` | **W4204** (warn) |
 | `a:grpFill` | the nearest enclosing group's fill, resolved by this table | as the inherited row | as the inherited row |
 | *absent* | the style matrix — see below | as the resolved row | as the resolved row |
@@ -319,6 +349,52 @@ any `EG_ColorChoice`) the `a:fillRef` carries, resolved through FS-01 §6.7.2's 
 resolved style is then read by this same table, so a `fillStyleLst` entry that is an `a:gradFill`
 bands exactly as a stated one does.
 
+### 4.1 `ST_PresetPatternVal` coverages
+
+Observed on Excel 16.0.20326.20144, 2026-12-03 —
+[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.5 and §4.6 (**OPEN-8**, resolved). Excel's PDF export emits one tiling pattern per preset whose
+cell paints a 16 × 16 image, so these are counted out of Excel's own tile rather than sampled off a
+render. The tile is a 2× doubling of an 8 × 8 logical cell; `c` is stated in 64ths of that cell,
+which is the form it is built in.
+
+**A `pctN` preset is NOT `N/100`, and only two of the twelve are at their nominal value.** Any reader
+that derives coverage from the name is wrong for ten presets — `pct5` is 3.125 %, `pct20` is 12.5 %,
+`pct70` is 75 % and `pct75` is 87.5 %.
+
+| preset | `c` | preset | `c` | preset | `c` |
+|---|---|---|---|---|---|
+| `pct5` | 2/64 | `narHorz` | 32/64 | `lgCheck` | 32/64 |
+| `pct10` | 4/64 | `narVert` | 32/64 | `smGrid` | 28/64 |
+| `pct20` | 8/64 | `dashHorz` | 8/64 | `lgGrid` | 15/64 |
+| `pct25` | 16/64 | `dashVert` | 8/64 | `dotGrid` | 7/64 |
+| `pct30` | 24/64 | `cross` | 15/64 | `smConfetti` | 8/64 |
+| `pct40` | 30/64 | `dnDiag` | **0.1775** | `lgConfetti` | 24/64 |
+| `pct50` | 32/64 | `upDiag` | **0.1775** | `horzBrick` | 22/64 |
+| `pct60` | 40/64 | `ltDnDiag` | 16/64 | `diagBrick` | 12/64 |
+| `pct70` | 48/64 | `ltUpDiag` | 16/64 | `solidDmnd` | 25/64 |
+| `pct75` | 56/64 | `dkDnDiag` | 32/64 | `openDmnd` | 14/64 |
+| `pct80` | 60/64 | `dkUpDiag` | 32/64 | `dotDmnd` | 6/64 |
+| `pct90` | 62/64 | `wdDnDiag` | 24/64 | `plaid` | 32/64 |
+| `horz` | 8/64 | `wdUpDiag` | 24/64 | `sphere` | 38/64 |
+| `vert` | 8/64 | `dashDnDiag` | 8/64 | `weave` | 19/64 |
+| `ltHorz` | 16/64 | `dashUpDiag` | 8/64 | `divot` | 6/64 |
+| `ltVert` | 16/64 | `diagCross` | **0.3235** | `shingle` | 13/64 |
+| `dkHorz` | 32/64 | `smCheck` | 32/64 | `wave` | 14/64 |
+| `dkVert` | 32/64 | | | `trellis` | 48/64 |
+| | | | | `zigZag` | 16/64 |
+
+**Three presets are stated as a decimal and not as a fraction of 64**, because Excel anti-aliases
+them and a 64th is the wrong unit for what it draws: `dnDiag` and `upDiag` have **no fully-covered
+sample at all** (96 of 256 are intermediate) and `diagCross` has 160 intermediate samples. Their `c`
+is the tile's mean foreground fraction, which is what the blend above consumes; a reader that counted
+fully-covered samples would report 0.0 for the first two.
+
+**W4203 is still raised**, and the reason changes rather than disappearing: the coverage is exact now,
+but a blend is still a flat substitute for a tile, so what it reports is that the pattern's *texture*
+is not drawn. Whether that remains the right disposition once a renderer exists is RE-1162 phase 4b's,
+not this section's.
+
 ## 5. Lines
 
 `a:ln` (ECMA-376 Part 1 §20.1.2.2.24), or its absence.
@@ -326,16 +402,17 @@ bands exactly as a stated one does.
 | what the file states | what is drawn | status | code |
 |---|---|---|---|
 | `@w`, in EMU | width `pt = emu / 12700` (FS-00 §6) | `rendered` | — |
-| `@w` absent, `a:ln` present | a provisional **9525 EMU** (0.75 pt) | `rendered` | — (**OPEN-12**) |
-| `a:ln` absent **and** `lnRef/@idx` 0 or absent | **no line** | `rendered` | — (**OPEN-12**) |
-| `a:noFill` inside `a:ln` | no stroke | `rendered` | — |
+| `@w` absent, `a:ln` present, **and no `lnRef` states one** | **9525 EMU** (0.75 pt) — measured | `rendered` | — |
+| `@w` absent, `a:ln` present, **`lnRef/@idx` 1–3** | the **style's** width; the `a:ln`'s own colour still wins — measured | `rendered` | — |
+| `a:ln` absent **and** `lnRef/@idx` 0 or absent | **no line** — measured | `rendered` | — |
+| `a:noFill` inside `a:ln`, or an `a:ln` with no fill child at all | no stroke, whatever `@w` says — measured | `rendered` | — |
 | `a:solidFill` inside `a:ln` | the colour, per §4's solid row | `rendered` | — |
-| `a:prstDash/@val` | a provisional array, in multiples of the line width | `approximated` | **W4206** (info), **OPEN-10** |
+| `a:prstDash/@val` | §5.1's **measured** array, in multiples of the line width, phase 0 | `approximated` | **W4206** (info) |
 | `a:custDash` | exact: `ds/@d` and `@sp` are thousandths of a percent of the width | `rendered` | — |
 | `@cap` `flat` / `rnd` / `sq` | IR `butt` / `round` / `square` | `rendered` | — |
 | `a:round` / `a:bevel` / `a:miter` | IR `round` / `bevel` / `miter` | `rendered` | — |
 | `@cmpd` ≠ `sng`, or `@algn="in"` | **one centred stroke** at the stated width | `approximated` | **W4215** (info) |
-| `a:headEnd` / `a:tailEnd` | an arrowhead path from `@type` × `@w` × `@len`, sized by a provisional table in multiples of the line width | `approximated` | **W4207** (info), **OPEN-11** |
+| `a:headEnd` / `a:tailEnd` | an arrowhead path from `@type` × `@w` × `@len`, sized by §5.2's **measured** rule | `approximated` | **W4207** (info) |
 | `lnRef/@idx` 1–3 with no `a:ln` | `a:fmtScheme/a:lnStyleLst[idx − 1]`, `phClr` = the reference's colour, then read by this table | as resolved | as resolved |
 
 Three rules the table cannot carry:
@@ -344,12 +421,79 @@ Three rules the table cannot carry:
    `a:miter/@lim` is read and dropped. This costs nothing on a stroke that does not spike and is not
    separately reported: the join is `miter` either way, which is what the file asked for.
 2. **A filled arrowhead insets the line end**, so the stroke stops where the head begins rather than
-   running through it; the head's orientation is the path tangent at that end.
-3. **The width scales with the page scale factor** (FS-03 §5.3) and **with nothing else**. Whether a
-   group's own scaling (§9) also scales its members' line widths is **OPEN-4**: the standard states
-   the scaling of geometry and says nothing about stroke width, and the two readings differ visibly
-   on a group scaled down. The page-scale half is **OPEN-20**, which asks the same question of the
-   sheet's own zoom.
+   running through it; the head's orientation is the path tangent at that end. §5.2 states by how
+   much, per type.
+3. **The width scales with the page scale factor** (FS-03 §5.3) and **with nothing else** — both
+   halves measured. Observed on Excel 16.0.20326.20144, 2026-12-03
+   ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+   §3.12, §3.13, §4.4, §4.18): at `pageSetup/@scale="50"` a stated 3 pt prints as 1.5 pt and a stated
+   1 pt as 0.5 pt, with the geometry, the sheet-relative origin and the dash array all halving and
+   the page margin **not** scaling; and a group whose `a:ext` is twice, half or two-by-one its
+   `a:chExt` prints its member's stated 3 pt as 3 pt in every case, with the geometry scaled. So a
+   group scales geometry alone. **OPEN-4** and **OPEN-20** are both resolved.
+
+### 5.1 `ST_PresetLineDashVal` arrays
+
+Observed on Excel 16.0.20326.20144, 2026-12-03 —
+[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.3 and §4.8 (**OPEN-10**, resolved). Thirty-three readings, eleven presets at 1, 3 and 6 pt, and
+every array is an exact integer multiple of the line width `w` at all three. The dash **phase is 0**
+in all thirty-three.
+
+| preset | array |
+|---|---|
+| `solid` | no dash — the stroke is continuous, and no `d` is emitted |
+| `dot` | `[1w 3w]` |
+| `dash` | `[4w 3w]` |
+| `lgDash` | `[8w 3w]` |
+| `dashDot` | `[4w 3w 1w 3w]` |
+| `lgDashDot` | `[8w 3w 1w 3w]` |
+| `lgDashDotDot` | `[8w 3w 1w 3w 1w 3w]` |
+| `sysDash` | `[3w 1w]` |
+| `sysDot` | `[1w 1w]` |
+| `sysDashDot` | `[3w 1w 1w 1w]` |
+| `sysDashDotDot` | `[3w 1w 1w 1w 1w 1w]` |
+
+`w` is the **drawn** width, so the array follows a page-scaled stroke automatically: rule 3's
+`@scale="50"` reading prints a 3 pt `dash` as 1.5 pt with `[6 4.5]`, which is `[4w 3w]` on the scaled
+width.
+
+**W4206 is still raised** for the same reason W4203 is: the arrays are exact now, and what the code
+reports is the residual — a dash phase and a cap interaction this module does not re-derive. Whether
+it survives an implementation is RE-1162 phase 4b's call.
+
+### 5.2 `ST_LineEndType` sizes
+
+Observed on Excel 16.0.20326.20144, 2026-12-03 —
+[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.4 and §4.9 (**OPEN-11**, resolved). 216 readings: six types × three `@w` × three `@len` × four
+stroke widths.
+
+> **head length = `k(@len) × base(w)`**, **head width = `k(@w) × base(w)`**,
+> with **`k(sm, med, lg) = (2, 3, 5)`** and **`base(w) = max(w, 2 pt)`**, `w` the drawn line width.
+
+Residual zero over the 144 cells of `triangle`, `stealth`, `diamond` and `oval`. `none` draws no head
+and leaves the line stroked at its full length.
+
+The clamp is measured and not assumed: 1 pt and 3 pt alone are reproduced equally well by
+`k × (1.5 + w/2)`, and the two models differ at 0.5 pt and at 6 pt. Both were run, and both agree
+with the clamp.
+
+Where the head sits relative to the line end — rule 2's inset, per type:
+
+| type | the shaft stops | the head reaches past the line end by |
+|---|---|---|
+| `triangle` | `len − base/2` before the end | `len − base/2` |
+| `stealth` | `len − base` before the end | `len − base` |
+| `diamond` | at the end | `len/2` — the head is centred on the endpoint |
+| `oval` | at the end | `len/2` — the head is centred on the endpoint |
+
+**`arrow` is not covered by the rule above and is not given one here.** It is an open barb rather than
+a closed head — a stroked V with a thickness of its own — and its extents are neither `k × base` nor
+a clean function of it; it is also the one type whose 0.5 pt readings differ from its 1 pt readings,
+so the clamp does not hold for it either. Its 36 measured cells are in the record's §3.4 and a rule
+for it must be fitted from them. Until one is, an `arrow` head is `approximated` with **W4207** on
+the size as well as on the shape.
 
 ## 6. Effects
 
@@ -389,7 +533,13 @@ frame box itself, which is **OPEN-22**; `custGeom` is read the same way, from it
 `LAY/textbox-rich`'s README rather than in this table: the numbers are stated, and what a probe adds
 is corroboration rather than a decision. `LAY/textbox-rich`'s `Custom Insets` frame states all four
 away, so a reader that ignored the attributes and one that ignored the defaults give different
-answers on it.
+answers on it. **The corroboration exists now** and is what this paragraph anticipated rather than a
+decision it defers to: observed on Excel 16.0.20326.20144, 2026-12-03
+([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.7), a frame whose `a:bodyPr` states no inset at all printed its text 7.22 pt from the frame's left
+edge and 3.57 pt further down than the same frame with all four insets at zero, and a frame stating
+91440/45720 explicitly printed identically to the frame stating nothing. 7.2 pt and 3.6 pt, to the
+export's own quantum.
 
 ### 7.2 Wrapping, anchoring and alignment
 
@@ -404,17 +554,34 @@ answers on it.
   same reason.
 - **Line pitch** is FS-06 §5's `lineHeightPt(sizePt)` multiplied by `a:lnSpc`: `a:spcPct/@val` in
   thousandths of a percent (default 100 %), or `a:spcPts/@val` as an absolute in hundredths of a
-  point. `a:spcBef` and `a:spcAft` add before and after the paragraph. **Which metric the percentage
-  multiplies** — the shaped line's own height or the paragraph's largest run's — is **OPEN-15**.
+  point. `a:spcBef` and `a:spcAft` add before and after the paragraph. **The percentage multiplies a
+  per-line metric and not a paragraph-wide one** — measured, observed on Excel 16.0.20326.20144,
+  2026-12-03 ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+  §3.9, §4.13). One paragraph at 150 % whose middle line alone carries a 24 pt run among 9 pt ones
+  printed baseline gaps of 37.11 pt into that line and 23.40 pt out of it; a paragraph-wide base
+  would have given the 24 pt gap, 43.92 pt, for both. **`a:spcPts` is exact**: `val="1800"` printed
+  18.00 pt, to the hundredth. **What is still open is the per-line arithmetic**, and **OPEN-15** is
+  narrowed to it rather than closed: 150 % / 100 % measures 1.5000 at 24 pt and 1.4891 at 9 pt, and
+  the mixed line's two gaps match neither pure value, so which of ascent, descent and the font's line
+  gap the multiplier reaches — and whose ascent a line boundary uses — is not settled by six cells.
 
 ### 7.3 Runs
 
 - **The face** is `a:latin/@typeface`, with `+mn-lt` and `+mj-lt` resolving to the theme's minor and
   major latin (`ThemeReader` already reads both), then `b`/`i` into a `FontKey` (FS-06 §1). The census
   counts 3832 theme-font references against 1228 explicit sizes, so this is the common path.
-- **`@sz`** is hundredths of a point. **Absent takes a provisional 1800** (18 pt) — **OPEN-14**.
+- **`@sz`** is hundredths of a point. **Absent takes 1100** (11 pt) — measured, and it is a constant
+  rather than the workbook's `Normal` size. Observed on Excel 16.0.20326.20144, 2026-12-03
+  ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+  §3.7, §3.8, §4.12; **OPEN-14** resolved): a run stating no `@sz` printed at the same size as a
+  `sz="1100"` control on the same sheet, and printed at that size again on a workbook whose `Normal`
+  font is 14 pt, where a `sz="1400"` control printed 3 pt larger. **The 1800 this line used to state
+  is refuted**, not merely unconfirmed — it is 7 points out on every text frame that omits `@sz`.
 - **Colour** follows a ladder: the run's own `a:solidFill`, else `xdr:style/a:fontRef`'s colour, else
-  a provisional **`FF000000`** — **OPEN-13**.
+  **`FF000000`** — measured (record §3.7, §4.11; **OPEN-13** resolved). A run with no fill under a
+  frame with no `xdr:style` at all printed black over a navy fill, and the rungs above it were
+  measured on the same sheet: a `fontRef` of `lt1` printed white, `dk1` black, `accent2` the theme's
+  `#E97132` and a literal `srgbClr` its own value.
 - **`@u` and `@strike`** are FS-06 §8's geometry; **`@baseline`** is FS-06 §7's superscript/subscript.
   Neither is re-derived here.
 - **`a:fld`** draws its cached `a:t` and is **never evaluated** (ADR-002: this engine computes no
@@ -429,12 +596,18 @@ answers on it.
 | element / attribute | what happens | status |
 |---|---|---|
 | `a:normAutofit` | `@fontScale` and `@lnSpcReduction` are applied as stated — they are numbers in the file, not a re-measurement | `rendered` |
-| `a:spAutoFit` | the **saved geometry is honoured** and the frame is not re-grown | `rendered`, **OPEN-16** |
+| `a:spAutoFit` | the **saved geometry is honoured** and the frame is not re-grown — measured | `rendered` |
 | `a:noAutofit`, absent | nothing | `rendered` |
 | `@vertOverflow` absent or `overflow` | no clip | `rendered` |
 | `@vertOverflow="clip"` | `clipRect` on the **unrotated** body rect; a rotated body is `approximated` instead, because `clipRect` is axis-aligned | `rendered` / `approximated` + **W4209** |
 | `@vertOverflow="ellipsis"` | clip, no ellipsis glyph | `approximated` + **W4209** |
 | `@horzOverflow="clip"` | as `@vertOverflow="clip"` on the other axis | as above |
+
+The `a:spAutoFit` row is measured, not inferred: observed on Excel 16.0.20326.20144, 2026-12-03
+([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.17, §4.14; **OPEN-16** resolved). A text box Excel itself sized to five lines, then made half as
+tall **outside Excel** with its `a:spAutoFit` left in place, printed at the height the file states
+with three of its five lines gone. It did not re-grow.
 
 ### 7.5 Vertical and rotated text
 
@@ -451,9 +624,16 @@ answers on it.
   §3.2), so this is the only route the frozen IR allows. This module counts those runs with its own
   per-sheet code, **W4208**, which mirrors FS-03's **W3017** rather than sharing it: the two are
   different populations and a reader must be able to tell a turned *cell* from a turned *shape*.
-- **Text is never mirrored by a flip.** A `@flipH` shape draws its text unmirrored. The standard
-  states the flip over the shape's geometry and says nothing about its body, and mirrored text is not
-  a reading any file asks for — **OPEN-3**.
+- **Text is never mirrored by a flip** — measured, and the general form of it. Observed on Excel
+  16.0.20326.20144, 2026-12-03
+  ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+  §3.10, §4.3; **OPEN-3** resolved): every text matrix measured across `flipH`, `flipV`,
+  `flipH` + `rot`, and no flip at all has determinant **+1**, so not one of them is a reflection. A
+  `@flipH` shape draws its text at the identity — unmirrored and unmoved.
+- **A `@flipV` shape is NOT the same case**, and this is the half the sentence above would be read as
+  covering. Measured on the same run: a `flipV` frame's text prints under `[-1 0 0 -1]`, a **180°
+  rotation**. The body is turned over rather than mirrored, which is consistent with "never
+  mirrored" and is not what "unmirrored" alone would predict.
 - **An OTTO face has no outline to flatten** (FS-06 §13 rule 7, FS-06 OPEN-17). Such a body is drawn
   **upright** and records `unsupported` with a detail naming the face — FS-03 §8.6's own disposition,
   per **frame** rather than per run, for §8.6's own reason.
@@ -526,7 +706,8 @@ pointer to it — the FS-03 half stands either way, because FS-03 owns the order
 ### 10.1 Which pages a frame is drawn on
 
 A frame is drawn on **every page whose body slice intersects its `frameRect`** — the slice's own rows
-and columns, **excluding repeated title bands** (FS-03 §6.1). On each such page:
+and columns — **plus, where its `frameRect` reaches a repeated title band, on every page that
+repeats that band** (FS-03 §6.1; measured, see the table below). On each such page:
 
 ```
 page = origin + (sheet − sliceOrigin) × scale
@@ -541,13 +722,30 @@ frames* rather than from its pages, which is the rule FS-03 §8.9's W3013 paragr
 a merged range and which this section takes for the same reason: a cardinality must not depend on how
 many pages then drew the frame.
 
-Three of this section's rules are provisional, and each is an open row rather than a guess:
+Three of this section's rules were provisional and all three are now **measured** — observed on Excel
+16.0.20326.20144, 2026-12-03
+([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+§3.14–§3.16 and §4.15–§4.17). Two of the three held; the first did not:
 
-| case | reading implemented | row |
+| case | what Excel does | code |
 |---|---|---|
-| a frame over a **repeated title band** | drawn in the body slice only; the band is not a place a frame repeats | **OPEN-17**, **W4213** (info) |
-| a frame hanging past an explicit `Print_Area` | drawn, clipped to the page's content block | **OPEN-18**, **W4214** (info) |
-| the clip at the page edge — the content block or the body rect | the **content block** | **OPEN-19** |
+| a frame over a **repeated title band** | drawn once **in the body** on the page its rectangle belongs to, **and repeated on every subsequent page clipped to the band slice**. The band IS a place a frame repeats | **W4213** (info) |
+| a frame hanging past an explicit `Print_Area` | drawn, **clipped to the page's content block**; a frame **wholly** outside the area is not emitted at all | **W4214** (info) |
+| the clip at the page edge — the content block or the body rect | the **content block**; and a frame straddling a break is drawn on **both** pages, each time at full size and each time clipped to that page's own content block | — |
+
+**The title-band reading is overturned, not refined, and the difference is visible ink.** The row this
+table used to carry said "drawn in the body slice only; the band is not a place a frame repeats". A
+frame spanning rows 1–6 of a sheet with `titlesRows` `$1:$3` printed on **all seven pages** of the
+export — full size each time, under a clip of `50.4 54 417.6 63.6` pt on pages 2 through 7, which is
+the three title rows and nothing else. A control frame in the body appeared on page 1 alone, so the
+export did paginate. An implementation that drew the frame once would lose it from six pages out of
+seven.
+
+**W4213 therefore reports a different thing than it did.** The frame is not *omitted* from the band;
+it is repeated there, clipped. What the code reports is that a single authored frame became several
+pieces of ink whose cardinality depends on the pagination — which is a deviation a reader of the
+report needs, and is the same shape as W4212's. Whether the message template still fits is RE-1162
+phase 5's, and the code's registration in §11 is unchanged by this edit.
 
 ### 10.2 Two flags that keep a frame off the page
 
@@ -739,31 +937,43 @@ from the Fallback, a group arriving as one frame however deeply it nests, and tw
 Each row states the question, the reading implemented, the fixture that pins the provisional arm, and
 the rig task that would close it. A rig task is a minimal probe workbook plus a
 `Rendlio.Harness.OracleRunner` export per FS-13 §2.2; probe inputs live under the git-ignored
-`corpus/probe/FS-19/` and the record under `docs/internal/oracle-probes/FS-19-*.md`. **RE-1162 phase 7
-runs them.**
+`corpus/probe/FS-19/` and the record under `docs/internal/oracle-probes/FS-19-*.md`.
+
+**RE-1162 phase 7 ran them on 2026-12-03**, and the eighteen rows that named a runnable rig task —
+OPEN-1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 and 20 — each carry their reading
+below. The record is
+[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md) and
+the driver is `tools/oracle-probe/fs19-open-rows.ps1`, which re-runs end to end.
+
+**Every one of those readings is an observation on Excel 16.0.20326.20144, which is NOT the build
+`spec/harness-config.yaml` pins** (`16.0.20326.20132-CC`), so FS-13 §2.3's build cross-check is
+**HRN003** on all of them and none is a rig baseline. Neither pin was touched. What that costs is
+build-stability and nothing else: the readings are real desktop-Excel behaviour, and the record's §1
+states the deviation in full. A row below saying "Resolved 2026-12-03" means resolved against that
+build.
 
 | # | Question | Reading implemented · fixture | Discovery task |
 |---|---|---|---|
-| OPEN-1 | §3: a top-level frame states both an anchor and an `a:xfrm/a:off|a:ext`, and they disagree in most real files. Which places the frame? | **The anchor.** `LAY/drawing-extent`'s four frames each carry a deliberately-disagreeing placeholder | Author one workbook whose picture's `a:xfrm` names a rectangle three columns right of its anchor, print from Excel, and read which rectangle the ink lands in. |
-| OPEN-2 | §3: `@flipH`/`@flipV` and `@rot` are both stated and the standard gives no order for their composition. | **Flip, then rotate**, `approximated` + W4216 when both are present. `LAY/shape-rotation`'s `Arrow FlipH Rot90` | Author a `rightArrow` with `flipH="1" rot="5400000"`, export to PDF from Excel, and read which way the head points. One shape settles it. |
-| OPEN-3 | §7.5: a `@flipH` shape's text body — mirrored or not? | **Not mirrored.** `LAY/shape-rotation` | The same probe as OPEN-2 with a text run in the shape; read whether the glyphs are mirrored. |
-| OPEN-4 | §5: does a group's scaling (§9.1) scale its members' line widths, or only their geometry? | **Only the geometry; widths are unscaled.** `LAY/group-shapes`' `Scaled Group`, whose child space is half its box | Author a group at 2× and one at 0.5× holding identical 3 pt-outlined rects; measure the stroke width in the exported PDF. |
-| OPEN-5 | §2.1: a path `fill` of `lighten`/`lightenLess`/`darken`/`darkenLess` — what factor? | **No factor is invented; the preset is tier 2.** No fixture — tier 2 has no drawn arm to pin | Author one shape per mode from a preset that uses it, export, and sample the two regions' sRGB against the stated fill. |
-| OPEN-6 | §2.1: which of §2.2's candidates does the fill-mode rule exclude? **Not evaluated at this phase** — RE-1228 had no copy of `presetShapeDefinitions`. | **The list stands whole until phase 3 reads the definitions.** `docs/internal/corpus-intake/shape-census.md` §2 is the check | Phase 3, at transcription: exclude every preset with a shading path fill, then re-read the census and confirm tier 1 still covers ≥ 95 % of observed occurrences. |
-| OPEN-7 | §4: the flattening tolerance the gradient strips are polygon-clipped at, and whether 32 strips is enough for a large shape. | **32 strips, FS-08 §3.2's cap; tolerance stated with the helper.** `LAY/shapes-basic`'s `Gradient Rect` | Render a full-page gradient rect at 32 and 64 strips and score both against Excel's export by the RE-1162 SSIM acceptance. |
-| OPEN-8 | §4: the foreground coverage of every `ST_PresetPatternVal` that is not a `pctN`. | **A provisional 0.5**, `approximated` + W4203. `LAY/shapes-basic`'s `Pattern Rect` pins the exact `pctN` arm | The FS-01 OPEN-2 rig capture, extended to shape patterns: export one shape per preset and decode the tile, exactly as FS-01 §6.5's own row asks. |
-| OPEN-9 | §5: a frame with no `a:ln` and an `lnRef/@idx` of 0 — no line, or the theme's first line style? | **No line.** `LAY/shapes-basic`'s `Styled Only` states `lnRef idx="2"`, so the zero arm is unpinned | Author two shapes, one with `lnRef idx="0"` and one with no `xdr:style` at all, and read whether either is outlined. |
-| OPEN-10 | §5: the dash array of each of the eleven `ST_PresetLineDashVal` presets, in multiples of the width. | **A provisional array per preset**, `approximated` + W4206. `LAY/connectors` carries all eleven | Export one line per preset at three widths and measure the on/off runs in the PDF; the ratio is width-independent if the standard's own model holds. |
-| OPEN-11 | §5: the size of each `ST_LineEndType` at each `@w` × `@len`. | **A provisional table in multiples of the width**, `approximated` + W4207. `LAY/connectors` carries the full cross-product | Export the same cross-product and measure each head's length and width against the stroke. |
-| OPEN-12 | §5: `a:ln` with no `@w`, and `a:ln` absent with no `lnRef`. | **9525 EMU** and **no line**. `LAY/connectors`' `Width absent` | Author one shape of each and measure the stroke width, or its absence, in the export. |
-| OPEN-13 | §7.3: a run with no `a:solidFill` and a frame with no `a:fontRef`. | **A provisional `FF000000`.** `LAY/textbox-rich` | Author a text box with an unstyled run over a dark fill; read the glyph colour. |
-| OPEN-14 | §7.3: a run with no `@sz`. | **A provisional 1800** (18 pt). `LAY/textbox-rich`'s `Single Run` | Author a text box with no `@sz` anywhere and measure the cap height in the export. |
-| OPEN-15 | §7.2: `a:lnSpc/a:spcPct` multiplies *what* — the shaped line's own height, or the paragraph's largest run's? | **The shaped line's own height** (FS-06 §5's `lineHeightPt` per line). `LAY/textbox-rich`'s `Mixed Runs` states 150 % over runs of three sizes | Author one paragraph at 150 % whose runs are 9 pt and 24 pt; measure the baseline-to-baseline distance. |
-| OPEN-16 | §7.4: `a:spAutoFit` — honour the saved geometry, or re-grow the frame to the text? | **Honour the saved geometry; do not re-grow.** `LAY/textbox-rich`'s `Clipped Body` holds the `noAutofit` control | Author a `spAutoFit` box, then edit its `a:ext` smaller **outside** Excel, and read whether Excel's print re-grows it. |
-| OPEN-17 | §10.1: a frame whose rectangle overlaps a repeated title band. | **Drawn in the body slice only**, W4213. No fixture yet — `LAY/shape-rotation`'s break case is the nearest | Author a sheet with `titlesRows` and a frame across the band, print, and read whether the frame repeats on page 2. |
-| OPEN-18 | §10.1: a frame hanging past an explicit `Print_Area`. | **Drawn, clipped to the content block**, W4214. No fixture yet | Author a print area and a frame half outside it; read whether the outside half prints. |
-| OPEN-19 | §10.1: the page-edge clip — the content block, or the body rect? | **The content block.** `LAY/shape-rotation`'s break case pins the column-strip half | The same probe as OPEN-18, read at the page edge rather than at the area edge. |
-| OPEN-20 | §5: does the line width scale with the sheet's page-scale factor? | **Yes, with the page scale and nothing else.** No fixture yet | Print one shape at `@scale` 100 and 50 and measure the stroke width in each. |
+| OPEN-1 | §3: a top-level frame states both an anchor and an `a:xfrm/a:off|a:ext`, and they disagree in most real files. Which places the frame? | **Resolved 2026-12-03 — the anchor, in BOTH origin and extent.** Record §3.11 / §4.1; driver `tools/oracle-probe/fs19-open-rows.ps1`, probe `xfrm-vs-anchor`. A frame whose `a:xfrm/a:off` named a rectangle 153 pt right of its anchor printed at the anchor's x to the tenth of a point, and one whose `a:xfrm/a:ext` named twice the width printed at the anchor's width. The extent half is what `LAY/drawing-extent` cannot separate — its four placeholders disagree in origin only — and is new. §3 states the resolved rule | Done. |
+| OPEN-2 | §3: `@flipH`/`@flipV` and `@rot` are both stated and the standard gives no order for their composition. | **Resolved for multiples of 90°, 2026-12-03 — flip, then rotate. STILL OPEN for any other angle.** Record §3.10 / §4.2; probe `flip-rot`. Two arms that fail differently under the wrong order agree: `flipH` + `rot="5400000"` prints pointing **up** (rotate-first gives down) and `flipV` + `rot="5400000"` prints **down** (rotate-first gives up). `fliph-rot45`'s outline differs from `rot45`'s (bounding boxes 90.37 and 81.46 pt square), so the composition does not commute there either — but a bounding box names no order, and none is claimed. `approximated` + W4216 stays for the non-right-angle case. `LAY/shape-rotation`'s `Arrow FlipH Rot90` | Narrowed: author a `rightArrow` with `flipH="1" rot="2700000"` and read the vertex set, not the box — the tip's quadrant separates the two orders at 45° as it does at 90°. |
+| OPEN-3 | §7.5: a `@flipH` shape's text body — mirrored or not? | **Resolved 2026-12-03 — not mirrored, and never mirrored.** Record §3.10 / §4.3; probe `flip-rot`. Every text matrix measured across `flipH`, `flipV`, `flipH` + `rot` and no flip has determinant **+1**, so none is a reflection; `flipH` alone leaves the matrix at the identity. **New, and not what the row asked:** a `flipV` frame's text prints under `[-1 0 0 -1]`, a 180° rotation — §7.5 now states it. `LAY/shape-rotation` | Done. |
+| OPEN-4 | §5: does a group's scaling (§9.1) scale its members' line widths, or only their geometry? | **Resolved 2026-12-03 — only the geometry; widths are unscaled.** Record §3.12 / §4.4; probe `group-scale`. A stated 3 pt printed as 3 pt inside a 2×, a 0.5×, a 1× and a 2×-across-1×-down group while the geometry scaled in each. The non-uniform group is what rules out a factor that averages the two axes: √2 × 3 pt would have printed 4.24. `LAY/group-shapes`' `Scaled Group` | Done. |
+| OPEN-5 | §2.1: a path `fill` of `lighten`/`lightenLess`/`darken`/`darkenLess` — what factor? | **Resolved 2026-12-03 — four exact per-channel rules; §2.1 states them.** Record §3.6 / §4.5; probes `lighten-darken`, `lighten-darken-bases`. Per sRGB channel: `lighten` = `0.6c + 0.4×255`, `lightenLess` = `0.804c + 0.196×255`, `darken` = `0.6c`, `darkenLess` = `0.804c`, each rounded. Twenty-four channel readings over six bases, residual zero. **Per channel and not on HSL luminance** — the two saturated non-primary bases are what establish that, and no grey or primary can. `k = 0.804` is a reading, not a rounding of 0.8: Excel writes `0.804 0 0 rg`, and `round(0.8 × 128)` is 102 against a measured 103. So a shading mode no longer makes a preset tier 2 | Done for the modes. **Which presets use them is OPEN-6's**, and the probe gives only a lower bound: `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll`, `horizontalScroll`. |
+| OPEN-6 | §2.1: which of §2.2's candidates does the fill-mode rule exclude? **Not evaluated at this phase** — RE-1228 had no copy of `presetShapeDefinitions`. | **The list stands whole until phase 3 reads the definitions.** `docs/internal/corpus-intake/shape-census.md` §2 is the check | Phase 3, at transcription: **the exclusion this task names no longer follows**, because OPEN-5 measured the four shading factors on 2026-12-03 and §2.1 now states them — a shading path fill is drawable and is not a reason to exclude a preset. What phase 3 still owes is the transcription itself and the ≥ 95 % re-read. Phase 7 adds a lower bound and nothing more (record §5.2): `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll` and `horizontalScroll` each use at least one mode, observed on one probe sheet. |
+| OPEN-7 | §4: the flattening tolerance the gradient strips are polygon-clipped at, and whether 32 strips is enough for a large shape. | **32 strips, FS-08 §3.2's cap; tolerance stated with the helper.** `LAY/shapes-basic`'s `Gradient Rect` | Render a full-page gradient rect at 32 and 64 strips and score both against Excel's export by the RE-1162 SSIM acceptance. **Not runnable at phase 7 and deliberately not attempted** (record §5.1): half the task is a render of *ours*, and layer 7 paints nothing yet. It becomes a scoring run once RE-1162's gradient rendering lands. |
+| OPEN-8 | §4: the foreground coverage of every `ST_PresetPatternVal` that is not a `pctN`. | **Resolved 2026-12-03 — all fifty-four measured exactly; §4.1 states them.** Record §3.5 / §4.6; probe `patterns`. Excel emits one PDF tiling pattern per preset over a 16 × 16 image, so the tile is counted rather than sampled. **The row's own premise is refuted:** a `pctN` preset is *not* exact at `N/100` — the twelve are the classic 8 × 8 dither ladder (2, 4, 8, 16, 24, 30, 32, 40, 48, 56, 60, 62 sixty-fourths), so `pct5` is 3.125 % and `pct75` is 87.5 %, and only `pct25` and `pct50` are nominal. Three presets are anti-aliased and are stated as decimals. `LAY/shapes-basic`'s `Pattern Rect` pins an arm the FS no longer states, and its README needs the new table | Done. The fixture's `pctN` claim is the thing to re-take. |
+| OPEN-9 | §5: a frame with no `a:ln` and an `lnRef/@idx` of 0 — no line, or the theme's first line style? | **Resolved 2026-12-03 — no line, on both arms.** Record §3.2 / §4.7; probe `line-defaults`. `lnRef idx="0"` painted no stroke while `idx="1"` on the same sheet painted one, so the absence is the index. The row's second arm — **no `xdr:style` at all** — also painted nothing, and no committed fixture separated it. `LAY/shapes-basic`'s `Styled Only` states `lnRef idx="2"` | Done. |
+| OPEN-10 | §5: the dash array of each of the eleven `ST_PresetLineDashVal` presets, in multiples of the width. | **Resolved 2026-12-03 — eleven measured arrays; §5.1 states them.** Record §3.3 / §4.8; probe `dash-presets`. Thirty-three readings at 1, 3 and 6 pt; every array is an exact integer multiple of the width at all three, and the **phase is 0** in all thirty-three. The row's own hypothesis — that the ratio is width-independent if the standard's model holds — is confirmed with zero residual. `LAY/connectors` carries all eleven | Done. |
+| OPEN-11 | §5: the size of each `ST_LineEndType` at each `@w` × `@len`. | **Resolved 2026-12-03 for four of the five drawn types; §5.2 states the rule.** Record §3.4 / §4.9; probes `line-ends-half-pt`, `-1pt`, `-3pt`, `-6pt`. 216 readings. `triangle`, `stealth`, `diamond` and `oval`: **`k(sm, med, lg) = (2, 3, 5)` × `max(w, 2 pt)`**, applied to `@len` for length and `@w` for width, residual zero over 144 cells. Two widths fitted two models and four were run because of it. **`arrow` does NOT fit and is given no rule** — it is an open barb, its 36 cells are in the record, and it stays `approximated` + W4207 on size as well as shape. `LAY/connectors` carries the full cross-product | Narrowed to `arrow`: fit its 36 measured cells, or re-sweep it at more widths. |
+| OPEN-12 | §5: `a:ln` with no `@w`, and `a:ln` absent with no `lnRef`. | **Resolved 2026-12-03 — 9525 EMU and no line, with a third case the row did not name.** Record §3.2 / §4.10; probe `line-defaults`. An `a:ln` with a fill and no `@w` printed 0.75 pt beside a `w="9525"` control that printed the same, so the default is measured rather than inferred. **New:** an `a:ln` with no `@w` **over** a `lnRef idx="2"` takes the *style's* width (1.5 pt) while keeping the `a:ln`'s own colour — width and colour resolve up the ladder independently — and an `a:ln` with no fill child, or with `a:noFill`, draws nothing whatever `@w` says. §5's table carries all four rows | Done. |
+| OPEN-13 | §7.3: a run with no `a:solidFill` and a frame with no `a:fontRef`. | **Resolved 2026-12-03 — `FF000000`.** Record §3.7 / §4.11; probe `text-defaults`. An unstyled run under a frame with no `xdr:style` at all printed black over a navy fill, and the rungs above it were measured on the same sheet: `fontRef` `lt1` white, `dk1` black, `accent2` the theme's `#E97132`, a literal `srgbClr` its own value. `LAY/textbox-rich` | Done. |
+| OPEN-14 | §7.3: a run with no `@sz`. | **Resolved 2026-12-03 — 1100, and the 1800 this row shipped is REFUTED.** Record §3.7, §3.8 / §4.12; probes `text-defaults`, `text-defaults-normal14`. A run stating no `@sz` printed at the size of a `sz="1100"` control on the same sheet. **And it is a constant, not the workbook's `Normal` size**: on a workbook whose `Normal` font is 14 pt the same run still printed at 11.04 pt while a `sz="1400"` control printed 14.04. Without that second workbook the reading would have been a coincidence written up as a rule — 1100 is also Calibri 11's size. `LAY/textbox-rich`'s `Single Run` | Done. |
+| OPEN-15 | §7.2: `a:lnSpc/a:spcPct` multiplies *what* — the shaped line's own height, or the paragraph's largest run's? | **Resolved as asked 2026-12-03 — per line, NOT the paragraph's largest run — and NARROWED to the per-line arithmetic, which stays open.** Record §3.9 / §4.13; probe `line-spacing`. One paragraph at 150 % whose middle line alone carries a 24 pt run gave baseline gaps of 37.11 pt in and 23.40 pt out; a paragraph-wide base would have given 43.92 for both, and the two gaps also differ from each other. `a:spcPts` is exact — `val="1800"` printed 18.00 pt. What is **not** settled: 150 %/100 % measures 1.5000 at 24 pt and 1.4891 at 9 pt, and the mixed line's gaps match neither pure value. `LAY/textbox-rich`'s `Mixed Runs` | Narrowed: sweep one paragraph at five percentages over three sizes, and decompose the boundary — whose ascent, whose descent, and whether the font's line gap is inside the multiplier. FS-06 §5's arithmetic. |
+| OPEN-16 | §7.4: `a:spAutoFit` — honour the saved geometry, or re-grow the frame to the text? | **Resolved 2026-12-03 — honour the saved geometry; do not re-grow.** Record §3.17 / §4.14; probes `autofit`, `autofit-shrunk`. A box Excel sized to five lines, made half as tall outside Excel with `a:spAutoFit` left in place, printed at the stated height with three lines gone. **A methodological note the task's own wording needs:** halving `a:ext` alone does nothing, because Excel writes `twoCellAnchor`s and OPEN-1's answer makes the anchor authoritative — the anchor is what has to shrink. `LAY/textbox-rich`'s `Clipped Body` holds the `noAutofit` control | Done. |
+| OPEN-17 | §10.1: a frame whose rectangle overlaps a repeated title band. | **Resolved 2026-12-03, and the shipped reading is OVERTURNED.** Record §3.14 / §4.15; probe `title-band`. A frame spanning rows 1–6 of a sheet with `titlesRows` `$1:$3` printed on **all seven pages** at full size, clipped on pages 2–7 to `50.4 54 417.6 63.6` pt — the three title rows and nothing else — while a body control appeared on page 1 alone. So: drawn once in the body on its own page, **and repeated on every later page clipped to the band**. "Drawn in the body slice only" would lose the frame from six pages of seven. §10.1 states the measured rule; W4213 stays registered and reports a different thing | Done. What W4213's message should now say is RE-1162 phase 5's. |
+| OPEN-18 | §10.1: a frame hanging past an explicit `Print_Area`. | **Resolved 2026-12-03 — drawn, clipped to the content block. Confirmed.** Record §3.16 / §4.16; probe `print-area`. The clip in force was `50.4 54 207.36 418.56` pt — exactly `$A$1:$D$20` — and the overhanging frames' painted paths ran well past it on both axes. **New:** a frame **wholly** outside the area is not emitted at all. **This is the row a first pass of the driver got backwards** (record §2.3): the painted `re` is the frame's full box and only the clipping path says where the ink stops | Done. |
+| OPEN-19 | §10.1: the page-edge clip — the content block, or the body rect? | **Resolved 2026-12-03 — the content block. Confirmed.** Record §3.15 / §4.17; probe `page-edge`. The clip was `50.4 54 465.36 669.12` pt: nine whole columns by thirty-three whole rows, 45.8 pt narrower than the printable page, so it is the content block and not the paper. **New:** a frame straddling a vertical break is drawn on **both** pages, each at full size and each clipped to that page's own content block. `LAY/shape-rotation`'s break case pins the column-strip half | Done. |
+| OPEN-20 | §5: does the line width scale with the sheet's page-scale factor? | **Resolved 2026-12-03 — yes, with the page scale and nothing else.** Record §3.13 / §4.18; probes `page-scale-100`, `page-scale-50`, which share a drawing part byte for byte so the only difference between them is `pageSetup`. At `@scale="50"` a stated 3 pt printed 1.5 and a stated 1 pt printed 0.5, with geometry, sheet-relative origin and the dash array halving and the page margin not. OPEN-4 is the "and nothing else" half | Done. |
 | OPEN-21 | The ECMA-376 section numbers in this document are **inherited from citations already in force in this repository** and were not verified against a copy of the standard — RE-1228 had none. | **Cited as pointers rather than as page numbers.** No fixture; this is a documentation row | RE-1162 phase 3, which must open the standard to transcribe `presetShapeDefinitions`: re-verify every citation here against the edition it reads, record the edition by name and date at the head of this document, and correct any that has moved. |
-| OPEN-22 | §2.1/§7.1: a preset definition that states no `a:rect` — does the standard put the text rectangle at the shape's own bounding box, or somewhere else? | **The frame box**, and `rendered`: the same rectangle a shape with no preset text rectangle already gets, so the fallback deviates from nothing a file states. `LAY/textbox-rich`'s boxes are all `rect`, whose definition does state one, so no committed fixture separates the arms yet | RE-1162 phase 3, at the same reading as OPEN-6 and OPEN-21: transcribe `a:rect` where `presetShapeDefinitions` states one, record which tier-1 presets state none, and quote the element's own prose for the absent case. If the standard leaves it open, phase 7 probes it — author one text body in a preset that states no `a:rect` and one in `rect`, same box and same string, and compare the first baseline. |
-| OPEN-23 | §10.1 and FS-03 §14's fourth bullet state the same page mapping in two modules, which FS-00 §15 rule 3 allows one home for. RE-1163 landed §14's while this module was being written, so neither is a reading of the other, and they differ where it matters: §14 clips to `pageRect ∩ the page's slice ∩ §5.4's printable body` and settles the title band under FS-03 **OPEN-30**, while §10.1 clips to the content block (**OPEN-19**) and holds the title band open (**OPEN-17**). | **FS-03 §14's is the implemented one** — `Rendlio.Layout.DrawingLayer` is what fills layer 7 — and §10.1 is left unchanged pending the ruling, so OPEN-17/18/19 stay open and nothing is built on either reading yet. No fixture: layer 7 paints nothing at this phase, so no golden can separate the two. | Not a rig task. The front steward rules which module is this mapping's normative home (`docs/DEVELOPMENT.md` §7); if it is FS-03 §14, §10.1 becomes a pointer and OPEN-17/19 fold into FS-03 OPEN-30 and §5.4. |
+| OPEN-22 | §2.1/§7.1: a preset definition that states no `a:rect` — does the standard put the text rectangle at the shape's own bounding box, or somewhere else? | **The frame box**, and `rendered`: the same rectangle a shape with no preset text rectangle already gets, so the fallback deviates from nothing a file states. `LAY/textbox-rich`'s boxes are all `rect`, whose definition does state one, so no committed fixture separates the arms yet | RE-1162 phase 3, at the same reading as OPEN-6 and OPEN-21: transcribe `a:rect` where `presetShapeDefinitions` states one, record which tier-1 presets state none, and quote the element's own prose for the absent case. If the standard leaves it open, phase 7 probes it — author one text body in a preset that states no `a:rect` and one in `rect`, same box and same string, and compare the first baseline. **Phase 7 ran on 2026-12-03 and did NOT probe this**, because the condition that would have released it is phase 3's to evaluate and phase 3 has not run: with no reading of the standard there is no way to know whether it leaves the case open (record §5.2). The probe is still the second half of this task, unchanged. |
+| OPEN-23 | §10.1 and FS-03 §14's fourth bullet state the same page mapping in two modules, which FS-00 §15 rule 3 allows one home for. RE-1163 landed §14's while this module was being written, so neither is a reading of the other, and they differ where it matters: §14 clips to `pageRect ∩ the page's slice ∩ §5.4's printable body` and settles the title band under FS-03 **OPEN-30**, while §10.1 clips to the content block (**OPEN-19**) and holds the title band open (**OPEN-17**). | **FS-03 §14's is the implemented one** — `Rendlio.Layout.DrawingLayer` is what fills layer 7 — and §10.1's *mapping* is still left unchanged pending the ruling. **What has changed since this row was written: OPEN-17, 18 and 19 are no longer open.** RE-1162 phase 7 measured all three on 2026-12-03 (record §3.14–§3.16, §4.15–§4.17), and one of them moved §10.1's text — a frame over a repeated title band repeats on every page clipped to the band, where §10.1 used to say body-slice-only. So the two modules now differ by *more* than this row records, and on a point where one of them is measured. Still no fixture: layer 7 paints nothing at this phase, so no golden can separate the two. | Not a rig task, and the measurements do not pre-empt it. The front steward rules which module is this mapping's normative home (`docs/DEVELOPMENT.md` §7); if it is FS-03 §14, §10.1 becomes a pointer and FS-03 OPEN-30 and §5.4 inherit the measured title-band rule rather than the provisional one. |
