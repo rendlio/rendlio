@@ -38,6 +38,29 @@ run into a verdict about the wrong bytes.
 host: a bind-mounted Windows directory is the slowest filesystem the container has, and the volume
 survives between runs so only a cold one pays the download and the ~2-minute compile.
 
+The container also gets the host's **trusted root certificates** — exported to a PEM under `TEMP`
+and mounted read-only at `/host-roots.pem`. That is `tools/linux-gate/linux-gate.ps1`'s hook,
+copied here for a stricter need: the `rust:` image ships a *minimal* toolchain, so `-Check` always
+downloads rustfmt and clippy, every cross target is a download, and cargo fetches the whole crate
+graph. Where HTTPS is inspected — an enterprise proxy, or the scanning anti-virus on these boxes —
+each of those is handed a certificate reissued by a root only the Windows store carries, and the
+build dies `invalid peer certificate: UnknownIssuer` (rustup) or `unable to get local issuer
+certificate (20)` (cargo). RE-1316 is that failure.
+
+The script **appends** the export to the image's own bundle and points `SSL_CERT_FILE` and
+`CURL_CA_BUNDLE` at the result, so the container trusts everything it already did *plus* whatever
+the host does: the same interception, verified the same way, and no authority the host was not
+already trusting. Three properties are deliberate. There is no flag, because a hook you have to
+remember to pass fires after the failure rather than before it. On a box that inspects nothing the
+bundle is inert, so CI is unaffected. And if the export fails the script says so and carries on with
+the image's roots, because a machine with no readable root store should still build.
+
+RE-1316 measured the alternative rather than assuming: `update-ca-certificates` over the same bundle
+works equally well and was rejected as heavier — an `apt`-era tool and a write into the image. Worth
+knowing that `rustup` is a **rustls** client while `SSL_CERT_FILE` is an OpenSSL convention; this
+rustup build honours it anyway, which is a property of the pinned image tag rather than a promise of
+the rustls project, and a tag bump should re-take that measurement.
+
 ## §2. Why a drive-letter path sometimes is not a path
 
 The daemon on these boxes is Rancher Desktop's WSL2 distribution, reached over
@@ -49,6 +72,15 @@ The script probes both forms rather than choosing one, and it probes on **conten
 container to `test -f /probe/native/rendlio-recalc-shim/Cargo.toml` — because the third form,
 MSYS's `/c/Users/…`, is worse than refused: the spec is *accepted* and the mount comes up *empty*.
 A build whose `/src` mounted empty would report a failure that says nothing about the crate.
+
+Since RE-1316 the probe asks for the **root bundle** as well, and that is not belt-and-braces. A
+*file* bind mount whose host side the daemon cannot resolve is not refused the way a bad directory
+spec is: it comes up as an empty **directory**, the build script's `[ -f /host-roots.pem ]` guard
+then skips in silence, and the lane dies on the certificate error the mount existed to prevent.
+`TEMP` and the checkout can sit on different drives, so a form that reaches the crate has not
+thereby been shown to reach the bundle. The container prints each path it could not find, because an
+exit code alone cannot separate "the image would not pull" from "the daemon refused the spec" from
+"the spec was accepted and the mount came up empty" — and the last is the one this probe exists for.
 
 ## §3. Why the win-x64 library this builds is not the one that ships
 
