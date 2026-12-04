@@ -52,7 +52,28 @@
     <!-- The project under test, referenced rather than copied. Its own item group globs
          artifacts/native/**/*.{dll,so,dylib} into `runtimes/<rid>/native/`, and those items
          travel into THIS project's output through GetCopyToOutputDirectoryItems — which is what
-         puts the library where AppContext.BaseDirectory's probe finds it. -->
+         puts the library where AppContext.BaseDirectory's probe finds it.
+
+         IT IS ALSO LISTED IN native/native.sln, with everything it reaches — Rendlio.Ooxml,
+         Rendlio.Model, Rendlio.Report, Rendlio.NumberFormats, and the Rendlio.Analyzers reference
+         src/Directory.Build.props attaches to each of them. The reason lives here because a
+         solution file cannot hold a comment. MSBuild resolves a project reference's configuration
+         out of the SOLUTION's configuration table, and a reference to a project the solution does
+         not list is not in that table: ShouldUnsetParentConfigurationAndPlatform defaults to true
+         for a solution build, so such a project builds with Configuration and Platform UNSET and
+         falls back to its own default — Debug — whatever `-c` asked for. MEASURED, RE-1184: with
+         only this project listed, `dotnet build native/native.sln -c Release` wrote
+         src/Rendlio.Recalc/bin/Debug/ and copied THAT assembly into the Release test output, so
+         the one suite in the tree that exists to exercise a P/Invoke boundary never ran the
+         optimised build — which is precisely where that boundary's failure class (lifetime around
+         a SafeHandle, a pinned buffer, inlining) shows up and nowhere else, while build.yml's
+         native-lane job, the linux gate's `native` scope and this lane's records all said Release.
+
+         Pinned from INSIDE rendlio.sln, so it holds on the verdict every change already takes:
+         Rendlio.Cli.Tests' PlatformSensitivityGateTests
+         .Every_project_a_gate_scope_builds_is_one_its_solution_lists, which walks the same closure
+         for all four gate scopes. Adding a ProjectReference anywhere in that chain therefore also
+         means adding the target to this solution. -->
     <ProjectReference Include="..\..\..\src\Rendlio.Recalc\Rendlio.Recalc.csproj" />
   </ItemGroup>
 
