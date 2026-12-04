@@ -103,6 +103,49 @@ $Targets = @{
 
 $Wanted = if ($Rid -eq 'all') { @('win-x64', 'linux-x64', 'linux-arm64') } else { @($Rid) }
 
+# -- the host's trusted roots, for a box whose HTTPS is scanned ---------------------------------
+#
+# `tools/linux-gate/linux-gate.ps1`'s `$RootBundle` block, verbatim but for the filename: two lanes
+# can run at once and must not write the same bundle. Duplicated rather than extracted for the
+# reason `ConvertTo-MountPath` and the probe below are duplicated — two scripts, one caller each.
+#
+# This lane needs it as much as that one does, and for a stricter reason. The `rust:` image ships a
+# MINIMAL toolchain — `rustup component list --installed` is cargo, rust-std and rustc — so -Check
+# always DOWNLOADS rustfmt and clippy, every cross target is a download, and cargo fetches the whole
+# crate graph. Where HTTPS is intercepted all three are handed a certificate reissued by a local
+# scanning proxy whose root only the Windows store carries: `rustup` dies `invalid peer certificate:
+# UnknownIssuer` and cargo dies `OpenSSL verify result: unable to get local issuer certificate
+# (20)`. Exporting the machine's roots makes the container's view of the network the host's view —
+# the same interception, verified the same way, and no authority the host was not already trusting.
+#
+# Measured cold for RE-1316, three arms, a fresh container and no cargo or rustup cache in each:
+# with nothing mounted all three commands fail; with these two variables all three pass; and
+# `update-ca-certificates` over the same bundle also passes and is heavier. That is recorded
+# rather than assumed because `rustup` is a **rustls**
+# client while `SSL_CERT_FILE` is an OpenSSL convention — this rustup build honours it anyway, which
+# is a property of the image tag pinned above and not a promise of the rustls project.
+#
+# No flag guards it, deliberately. A hook that a developer behind an inspecting proxy has to
+# remember to pass is a hook that fires after the failure rather than before it; on a box that
+# intercepts nothing the bundle is inert, because the roots it carries are ones the image already
+# trusts or ones nothing in the build meets. The bundle goes to TEMP, never into the repo, and is
+# rewritten every run.
+$RootBundle = Join-Path ([System.IO.Path]::GetTempPath()) 'rendlio-recalc-shim-host-roots.pem'
+try {
+    $pem = [System.Text.StringBuilder]::new()
+    foreach ($certificate in Get-ChildItem 'Cert:\LocalMachine\Root') {
+        [void]$pem.AppendLine('-----BEGIN CERTIFICATE-----')
+        [void]$pem.AppendLine([Convert]::ToBase64String($certificate.RawData, 'InsertLineBreaks'))
+        [void]$pem.AppendLine('-----END CERTIFICATE-----')
+    }
+
+    [System.IO.File]::WriteAllText($RootBundle, $pem.ToString().Replace("`r`n", "`n"))
+}
+catch {
+    Write-Host "recalc-shim: could not export the host's trusted roots ($_) — the container keeps its own."
+    $RootBundle = $null
+}
+
 # -- the daemon, and the host-path form it takes ------------------------------------------------
 #
 # Both checks are `tools/linux-gate/linux-gate.ps1`'s, for the same measured reasons its README
@@ -146,25 +189,62 @@ $MountForm = $null
 foreach ($form in @('drive-letter', 'wsl-automount')) {
     $mountProbe = @(
         'run', '--rm',
-        '--volume', ((ConvertTo-MountPath -Path $RepoRoot -Form $form) + ':/probe:ro'),
-        $Image,
-        'test', '-f', '/probe/native/rendlio-recalc-shim/Cargo.toml'
+        '--volume', ((ConvertTo-MountPath -Path $RepoRoot -Form $form) + ':/probe:ro')
     )
+    $expected = @('/probe/native/rendlio-recalc-shim/Cargo.toml')
 
-    & docker @mountProbe 2>&1 | Out-Null
-    if ($LASTEXITCODE -eq 0) {
+    # The bundle is probed as well as the checkout, and `linux-gate.ps1` probes its own for the
+    # reason its README §4 records: a FILE bind mount whose host side the daemon cannot resolve is
+    # not refused — it comes up as an empty DIRECTORY, and `[ -f /host-roots.pem ]` in the script
+    # below then skips it in silence, so the lane dies on the certificate error the mount existed
+    # to prevent. One form reaching the crate does not settle it, because TEMP and the checkout can
+    # sit on different drives.
+    if ($RootBundle) {
+        $mountProbe += @('--volume', ((ConvertTo-MountPath -Path $RootBundle -Form $form) + ':/probe-roots.pem:ro'))
+        $expected += '/probe-roots.pem'
+    }
+
+    # The command is built into its own variable first, and that is load-bearing rather than tidy:
+    # `,` binds TIGHTER than `+` in PowerShell, so writing the concatenation inline as the last
+    # element of `@($Image, 'sh', '-c', 'rc=0; for p in ' + $quoted + …)` parses as
+    # `($Image,'sh','-c','rc=0; for p in ') + $quoted + …` — argv entries where one string was
+    # meant, and the container then runs a truncated script. `linux-gate.ps1` met that before this
+    # line existed and its comment says so.
+    $quoted = ($expected | ForEach-Object { "'$_'" }) -join ' '
+    $probeCommand = 'rc=0; for p in ' + $quoted +
+        '; do [ -f "$p" ] || { echo "missing:$p"; rc=1; }; done; exit $rc'
+    $mountProbe += @($Image, 'sh', '-c', $probeCommand)
+
+    # Captured rather than discarded: this loop now rejects a form for two different reasons, and
+    # which path failed to arrive is the whole diagnosis. The try/catch is `linux-gate.ps1`'s —
+    # a native command's redirected stderr can surface as a terminating error under
+    # `$ErrorActionPreference = 'Stop'`, and a probe that throws would make a recoverable form
+    # failure fatal.
+    $answer = ''
+    $code = 1
+    try {
+        $answer = ((& docker @mountProbe 2>&1) -join ' ').Trim()
+        $code = $LASTEXITCODE
+    }
+    catch {
+        $answer = $_.Exception.Message
+    }
+
+    if ($code -eq 0) {
         $MountForm = $form
         break
     }
 
-    Write-Host "recalc-shim: host paths as $form did not reach the crate (exit $LASTEXITCODE)"
+    Write-Host "recalc-shim: host paths as $form did not reach everything this build mounts (exit $code) $answer"
 }
 
 if (-not $MountForm) {
     throw 'no host-path form this script knows reaches the docker daemon''s filesystem. Both a ' +
         'drive-letter path and a WSL automount path failed to produce a readable ' +
-        'native/rendlio-recalc-shim/Cargo.toml. A non-default WSL automount root, a checkout on a ' +
-        'drive WSL does not automount, and an image that cannot be pulled all arrive here.'
+        'native/rendlio-recalc-shim/Cargo.toml, or a readable root bundle beside it. A non-default ' +
+        'WSL automount root, a checkout on a drive WSL does not automount, a TEMP directory on ' +
+        'another such drive, and an image that cannot be pulled all arrive here. The `missing:` ' +
+        'paths printed above say which.'
 }
 
 # The cargo home and the target directory are a NAMED VOLUME, never a bind mount of the checkout:
@@ -200,12 +280,33 @@ $noticesFlag = if ($harvestNotices) { '1' } else { '' }
 # read-only: cargo writes a lock file and a `target/` and neither may land in the checkout.
 $script = @"
 set -e
+# The host's trusted roots, when the export above produced them, and first because everything
+# below reaches the network. APPENDED to the image's own bundle rather than replacing it, so the
+# container trusts everything it already did plus whatever the host does.
+# tools/linux-gate/run-inside.sh sets the same two variables for the same reason.
+if [ -f /host-roots.pem ]; then
+  cat /etc/ssl/certs/ca-certificates.crt /host-roots.pem > /tmp/ca-bundle.pem
+  export SSL_CERT_FILE=/tmp/ca-bundle.pem
+  export CURL_CA_BUNDLE=/tmp/ca-bundle.pem
+  echo "recalc-shim: trusting the host root store as well as the image's"
+fi
 if [ -n "$aptPackages" ]; then
   apt-get update -qq > /dev/null
   apt-get install -y -qq $aptPackages > /dev/null
 fi
-if [ -n "$components" ]; then rustup component add $components > /dev/null 2>&1; fi
-for t in $triples; do rustup target add "`$t" > /dev/null 2>&1; done
+# NOT "> /dev/null 2>&1", which is what these two lines were. Under set -e any rustup failure
+# killed the container with no output at all, and this script's own closing message -- "the
+# container's own output above says where" -- was false by construction for exactly the two
+# commands whose output it suppressed. RE-1316 met that: a TLS-scanned box presented as a bare
+# exit 1, and reading the error rustup had already printed cost a separate container. stdout is
+# still dropped while they succeed, which is what the redirect was for (the download progress);
+# the log is what a failure hands back.
+if [ -n "$components" ]; then
+  rustup component add $components > /tmp/rustup.log 2>&1 || { cat /tmp/rustup.log >&2; exit 1; }
+fi
+for t in $triples; do
+  rustup target add "`$t" > /tmp/rustup.log 2>&1 || { cat /tmp/rustup.log >&2; exit 1; }
+done
 
 cp -r /src/native/rendlio-recalc-shim /build
 cd /build
@@ -293,10 +394,16 @@ $arguments = @(
     '--volume', ((ConvertTo-MountPath -Path $staging -Form $MountForm) + ':/out'),
     '--volume', "${CacheVolume}:/scratch",
     '--env', 'CARGO_HOME=/scratch/cargo-home',
-    '--env', 'CARGO_TARGET_DIR=/scratch/target',
-    $Image,
-    'bash', '-c', $script
+    '--env', 'CARGO_TARGET_DIR=/scratch/target'
 )
+
+# This run only. It is the one that downloads components, cross targets and the crate graph; the
+# copy-out below reads a volume the build already filled and touches no network.
+if ($RootBundle) {
+    $arguments += @('--volume', ((ConvertTo-MountPath -Path $RootBundle -Form $MountForm) + ':/host-roots.pem:ro'))
+}
+
+$arguments += @($Image, 'bash', '-c', $script)
 
 Write-Host "recalc-shim: $Image, host paths as $MountForm, RIDs $($Wanted -join ', ')"
 & docker @arguments
