@@ -236,22 +236,123 @@ public sealed class MitchellResamplerTests
     }
 
     [Fact]
-    public void The_intermediate_is_a_grid_for_the_caller_and_a_buffer_for_the_allocation()
+    public void The_band_between_the_passes_is_the_filters_support_and_not_the_picture()
     {
-        // The buffer the two passes share is one grid counted in two units, and only one of them
-        // is the budget's: FS-12 §11.2 states RENDLIO_MAX_IMAGE_PIXELS in pixels, so what the
-        // caller's backstop holds against it is target width x source height — while what the
-        // allocation is made from is that same grid at four samples a pixel. Both in long, because
-        // the product of an off-page device rect and a tall source does not fit in an int.
-        Assert.Equal(4L * 100, MitchellResampler.IntermediatePixels(100, 4));
-        Assert.Equal(4L * 100 * 4, MitchellResampler.IntermediateSamples(100, 4));
+        // What the two passes share is the span of one vertical window — the kernel's support in
+        // source rows — and never more of the picture than it has. An upscale's window is the six
+        // taps of a filter at unit spacing whatever the source's height; a minification's stretches
+        // with the ratio and is then capped by the picture itself.
+        Assert.Equal(6, MitchellResampler.BandRows(64, 96));
+        Assert.Equal(6, MitchellResampler.BandRows(4096, 8192));
 
+        // 64 -> 32 is a two-fold minification: spacing 2, radius 4, ceil(8) + 2 = 10 taps.
+        Assert.Equal(10, MitchellResampler.BandRows(64, 32));
+
+        // And 8 -> 1 wants 34 taps over a picture 8 rows tall, so the picture is the answer.
+        Assert.Equal(8, MitchellResampler.BandRows(8, 1));
+    }
+
+    [Fact]
+    public void A_source_taller_than_the_band_resamples_as_one_picture()
+    {
+        // The ring's own correctness, at the one shape the other tests in this file do not reach:
+        // 64 source rows through a band of 6 wraps it ten times, so a slot addressed wrongly folds
+        // a distant row into a window and a row never filtered leaves zeros behind. A flat field
+        // could not show either — every row of one is the same row — so the source is two-tone and
+        // the assertions are on the destination rows whose windows lie wholly inside one tone.
+        //
+        // 64 -> 96 upscales at step 2/3 with radius 2, so destination row y reads source rows
+        // [ceil((y + 0.5) * 2/3 - 2.5), +5]: rows 0..42 read only black rows (the window's last is
+        // at most 31) and rows 50..95 only white ones (its first is at least 32).
+        byte[] source = new byte[64 * 4];
+        for (int y = 32; y < 64; y++)
+        {
+            source[(y * 4) + 0] = 0xFF;
+            source[(y * 4) + 1] = 0xFF;
+            source[(y * 4) + 2] = 0xFF;
+        }
+
+        for (int y = 0; y < 64; y++)
+        {
+            source[(y * 4) + 3] = 0xFF;
+        }
+
+        Assert.Equal(6, MitchellResampler.BandRows(64, 96));
+
+        byte[] resampled = MitchellResampler.Resample(source, 1, 64, 1, 96);
+
+        Assert.Equal(96 * 4, resampled.Length);
+        for (int y = 0; y <= 42; y++)
+        {
+            Assert.Equal(0x00, resampled[y * 4]);
+            Assert.Equal(0xFF, resampled[(y * 4) + 3]);
+        }
+
+        for (int y = 50; y < 96; y++)
+        {
+            Assert.Equal(0xFF, resampled[y * 4]);
+            Assert.Equal(0xFF, resampled[(y * 4) + 3]);
+        }
+    }
+
+    [Fact]
+    public void The_working_set_is_every_buffer_the_two_grid_guards_do_not_bound()
+    {
+        // The number the caller holds against its ceiling, derived rather than transcribed: the
+        // band at four doubles a pixel, and one tap table per axis at an int and Count doubles per
+        // destination index. A 4 x 4 source into a 32 x 2 rect bands to 4 rows (10 taps capped by
+        // the picture), takes 6 taps across (an upscale) and 10 down.
         Assert.Equal(
-            (long)int.MaxValue * 4,
-            MitchellResampler.IntermediatePixels(int.MaxValue, 4));
+            (4L * 32 * 4 * 8) + ((32L * 4) + (32L * 6 * 8)) + ((2L * 4) + (2L * 10 * 8)),
+            MitchellResampler.WorkingSetBytes(4, 4, 32, 2));
+
+        // The identity case builds no table and holds no band, so there is nothing to refuse.
+        Assert.Equal(0L, MitchellResampler.WorkingSetBytes(4, 4, 4, 4));
+
+        // And a shape whose working set does not fit in a long reads as over every ceiling rather
+        // than as a small number: 2^31 - 1 rows banded against a 2^31 - 1 wide rect is 1.5e20
+        // bytes, which a wrapping product would report as something a budget admits.
         Assert.Equal(
-            (long)int.MaxValue * 4 * 4,
-            MitchellResampler.IntermediateSamples(int.MaxValue, 4));
+            long.MaxValue,
+            MitchellResampler.WorkingSetBytes(1, int.MaxValue, int.MaxValue, 1));
+
+        // The ceiling itself is the operator's own number in the unit these buffers have.
+        Assert.Equal(400_000_000L, MitchellResampler.BudgetBytes(100_000_000L));
+        Assert.Equal(0L, MitchellResampler.BudgetBytes(-1L));
+        Assert.Equal(long.MaxValue, MitchellResampler.BudgetBytes(long.MaxValue));
+    }
+
+    [Fact]
+    public void The_band_is_what_keeps_a_picture_inside_the_operators_limit_drawable()
+    {
+        // The two halves of FS-07 §11's backstop, at the default budget of 100 MP, on the two
+        // shapes that separate them.
+        //
+        // A 6000 x 6000 source into a 5000 x 200 rect is inside the operator's limit on the image
+        // (36 MP) and on the page (1 MP), and the grid the passes used to share was 5000 x 6000 at
+        // thirty-two bytes a pixel — 960 MB, over the ceiling on its own. Banded to the 122 rows
+        // one window spans it is 19.5 MB, and the picture is drawn. The band is what makes that
+        // true: the assertion below is the full grid, and it is over.
+        long working = MitchellResampler.WorkingSetBytes(6000, 6000, 5000, 200);
+        long ceiling = MitchellResampler.BudgetBytes(100_000_000L);
+
+        Assert.Equal(122, MitchellResampler.BandRows(6000, 200));
+        Assert.True(working < ceiling, $"{working:N0} bytes against a ceiling of {ceiling:N0}.");
+        Assert.True(5000L * 6000 * 4 * 8 > ceiling, "the unbanded grid is what the ceiling refuses.");
+
+        // And the shape a pixel-denominated ceiling admitted: a 1 x 1 source into a rect 100
+        // million device pixels wide is one band row of 3.2 GB and a tap table of 5.2 GB, against
+        // the 400 MB the budget's own pixels buy. Both are cross-products of two pictures'
+        // dimensions that neither grid guard bounds — the rect is exactly at the destination
+        // budget and the image is one pixel.
+        Assert.Equal(
+            (1L * 100_000_000 * 4 * 8)
+                + ((100_000_000L * 4) + (100_000_000L * 6 * 8))
+                + ((1L * 4) + (1L * 6 * 8)),
+            MitchellResampler.WorkingSetBytes(1, 1, 100_000_000, 1));
+        Assert.True(
+            MitchellResampler.WorkingSetBytes(1, 1, 100_000_000, 1) > ceiling,
+            "the 1 x 1 picture stretched across the whole destination budget is refused.");
     }
 
     /// <summary>A uniform RGBA raster.</summary>

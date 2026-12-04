@@ -37,9 +37,10 @@ public enum PngImageFallback
     SubPixelRect,
 
     /// <summary>
-    /// One of the resample's grids is larger than the image-pixel budget admits (FS-12 §11's
-    /// backstop): the decoded image, the destination rectangle in whole device pixels, or the
-    /// intermediate <see cref="MitchellResampler"/> holds between its two passes.
+    /// The resample is larger than the image-pixel budget admits (FS-12 §11's backstop) — the
+    /// decoded image or the destination rectangle in whole device pixels, each in the pixels FS-12
+    /// §11.2 states the budget in, or what <see cref="MitchellResampler"/> holds between the two,
+    /// in the bytes that budget's pixels buy.
     /// </summary>
     BudgetExceeded,
 }
@@ -143,19 +144,32 @@ public sealed class PngImageTable
     /// <c>RENDLIO_MAX_IMAGE_PIXELS</c> as this front sees it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>A backstop, not the product's limit</b> (FS-12 §11): the parse stage checks a codec
     /// header against the same budget before an image ever reaches the IR, so a value refused here
     /// means that guard was bypassed or a hand-authored display list carried the bytes directly.
-    /// It bounds three grids, each in the pixels FS-12 §11.2 states the budget in — the decoded
-    /// image, through <c>Rendlio.Ir.PngDecoder</c>'s own <c>maxPixels</c> parameter and the codec
-    /// header read before it; the destination rectangle in whole device pixels; and the
-    /// intermediate the resample holds between its two passes. A pixel of that last grid costs four
-    /// <see langword="double"/> samples rather than four bytes, and it is still its pixels that are
-    /// counted: one unit for the three, so a picture inside the operator's limit on the image and
-    /// on the page is not refused by the step in between. The default is
-    /// <c>ResourceLimits.Default.MaxImagePixels</c>' value, written here as a literal because this
-    /// project references neither that type nor the environment (RENDLIO001/002);
-    /// <c>Rendlio.Engine</c> passes the run's own limit.
+    /// It bounds the two grids in the pixels FS-12 §11.2 states it in — the decoded image, through
+    /// <c>Rendlio.Ir.PngDecoder</c>'s own <c>maxPixels</c> parameter and the codec header read
+    /// before it, and the destination rectangle in whole device pixels — because for those two the
+    /// unit also describes the cost, at <c>MitchellResampler.BytesPerPixel</c> each.
+    /// </para>
+    /// <para>
+    /// <b>And it bounds, in bytes, everything the resample between them holds.</b> Neither of the
+    /// filter's own buffers has a four-byte pixel: a row of the band between its two passes is four
+    /// <see langword="double"/>s a pixel, and a tap table is one window origin and a weight per tap
+    /// per destination index, where the tap count grows with the <em>ratio</em> of the two extents
+    /// and not with either of them. Counting those in pixels against a pixel budget would leave the
+    /// largest allocation on this path eight times looser than its cost and the tables unbounded
+    /// altogether; counting the two grids' bytes against it instead would refuse pictures inside
+    /// the operator's own limit. So the budget is spent in the one unit each buffer has, and the
+    /// conversion between them is written once, in <c>MitchellResampler.BudgetBytes</c>: this many
+    /// pixels, as an image, is what resampling one is allowed to hold.
+    /// </para>
+    /// <para>
+    /// The default is <c>ResourceLimits.Default.MaxImagePixels</c>' value, written here as a
+    /// literal because this project references neither that type nor the environment
+    /// (RENDLIO001/002); <c>Rendlio.Engine</c> passes the run's own limit.
+    /// </para>
     /// </remarks>
     public long MaxImagePixels { get; init; } = 100_000_000L;
 

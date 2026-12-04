@@ -447,9 +447,12 @@ public sealed class Fs07ImageRowTests
             Assert.Single(decoded.Outcomes));
         Assert.Equal(PngRasteriser.PageBackground, second.At(17, 17));
 
-        // The intermediate the separable filter holds between its passes: a 32 x 2 destination
-        // from a source 4 pixels tall is a 32 x 4 grid, 128 against a cap of 100 — while the
-        // destination is 64 and the decode is 16, so both guards above admitted it.
+        // What the resample holds that neither grid above is: a 32 x 2 destination from a 4 x 4
+        // source bands to 4 rows of 32 pixels at thirty-two bytes each (4,096), and its two tap
+        // tables are 1,664 across and 168 down — 5,928 bytes against the 400 that a cap of 100
+        // pixels buys. The destination is 64 and the decode is 16, so both guards above admitted
+        // it, and this one is measured in bytes because these are the buffers whose pixel is not
+        // four of them.
         PngImageTable intermediate = new([Payloads.Gradient()]) { MaxImagePixels = 100L };
 
         using RasterisedPage third = Rasterise(
@@ -463,30 +466,64 @@ public sealed class Fs07ImageRowTests
     }
 
     [Fact]
-    public void A_grid_inside_the_budget_is_drawn_though_its_samples_outnumber_it()
+    public void A_picture_inside_the_budget_is_drawn_because_a_band_is_held_and_not_a_grid()
     {
-        // FS-12 §11.2 states the budget in *pixels* — "if width x height > RENDLIO_MAX_IMAGE_PIXELS
-        // the image is not decoded" — so every grid this front measures against it is measured in
-        // pixels, and the intermediate between the resample's two passes is not the exception. It
-        // costs four samples a pixel, and holding that count against a pixel budget would make one
-        // of the three guards four times tighter than the other two. This is a picture that
-        // separates them: a 4 x 4 source into a 32 x 2 device rect holds 128 intermediate pixels
-        // and 512 intermediate samples, so at a budget of 200 the grid is inside the operator's
-        // limit and the sample count is not — and every other quantity is inside it too (16
-        // decoded pixels, a 64 pixel destination). Refused, it would be a picture withheld from a
-        // document the operator's own limit admits, and reported `unsupported` for it.
-        PngImageTable images = new([Payloads.Gradient()]) { MaxImagePixels = 200L };
+        // The other half of the backstop above, and the reason the resample bands: a ceiling that
+        // refuses a picture inside the operator's own limit is a picture withheld from a document
+        // the operator admits, reported `unsupported` for it.
+        //
+        // A 1 x 64 column into a 32 x 32 device rect is inside the limit on the image (64 decoded
+        // pixels) and on the page (1,024), and it is the shape that separates the band from the
+        // grid: the grid the two passes would otherwise share is 32 x 64 at thirty-two bytes a
+        // pixel, 65,536 on its own and over the 16,384 a cap of 4,096 pixels buys. The band is the
+        // ten rows one vertical window spans, 10,240, and with the two tap tables (1,664 across,
+        // 2,688 down) the working set is 14,592 — inside it, and the picture is drawn.
+        PngImageTable images = new([Payloads.Column()]) { MaxImagePixels = 4_096L };
 
         using RasterisedPage page = Rasterise(
             images,
-            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 1.5)));
+            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
 
         Assert.Equal(new PngImageOutcome(0, null), Assert.Single(images.Outcomes));
 
-        // And drawn as this payload rather than as anything: the gradient's blue channel is 128 in
+        // And drawn as this payload rather than as anything: the column's blue channel is 128 in
         // every pixel it has, and a filter whose taps sum to one leaves a constant channel
         // constant.
-        Assert.Equal(128, page.At(32, 17).Blue);
+        Assert.Equal(128, page.At(32, 32).Blue);
+    }
+
+    [Fact]
+    public void A_rect_that_stretches_one_pixel_across_the_whole_budget_is_refused_not_allocated_for()
+    {
+        // At the DEFAULT budget, which is what makes this a document rather than a test fixture:
+        // a 1 x 1 PNG of about seventy bytes and one rect whose device width is most of the 100 MP
+        // the destination guard admits. IrValidator accepts it — FS-08 §7 bounds an op's rect by
+        // finiteness and sign and by nothing else — and each grid guard admits it too: the decode
+        // is one pixel, and 54,000,000 pt at 96 dpi is 72,000,002 device pixels by 1, whose
+        // product is inside 100,000,000.
+        //
+        // What it is not inside is what the resample would hold to fill it: one band row of
+        // 72 million pixels at thirty-two bytes each, and a tap table with six weights for every
+        // one of those destination columns — gigabytes, for a picture whose payload is one pixel,
+        // and neither of them a grid either guard above measures. Measured in the pixels FS-12
+        // §11.2 states the budget in they were both inside it, which is what this rect is here to
+        // keep true: the answer is FS-07 §6's recorded fallback, taken before anything is
+        // allocated, and not an OutOfMemoryException out of a page the rest of the engine renders.
+        PngImageTable images = Table(Payloads.Grey(0x40, 0x60, 0x80));
+
+        using RasterisedPage page = Rasterise(
+            images,
+            new IrFillRectOp(new IrRect(0.0, 0.0, PageWidthPt, PageHeightPt), White),
+            new IrImageOp(0, new IrRect(0.0, 0.0, 54_000_000.0, 0.75)),
+            new IrFillRectOp(new IrRect(84.0, 60.0, 12.0, 12.0), Amber));
+
+        Assert.Equal(
+            new PngImageOutcome(0, PngImageFallback.BudgetExceeded),
+            Assert.Single(images.Outcomes));
+
+        // The rest of the page is the rest of the page: the fallback is one op's, not the run's.
+        Assert.Equal(new SKColor(0xFF, 0xFF, 0xFF, 0xFF), page.At(48, 48));
+        Assert.Equal(new SKColor(0xFF, 0xCC, 0x00, 0xFF), page.At(118, 88));
     }
 
     [Fact]
@@ -800,6 +837,26 @@ public sealed class Fs07ImageRowTests
                 0x00, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0x80, 0x00, 0xFF,
                 0x00, 0x00, 0x00, 0xFF, 0x80, 0x00, 0x00, 0x00, 0x00,
             ]));
+
+        /// <summary>
+        /// A 1 × 64 opaque truecolour column, whose blue channel is constant and whose green
+        /// varies by row — tall enough that the resample's band is smaller than the picture.
+        /// </summary>
+        /// <returns>The table entry, at id 0.</returns>
+        internal static IrImage Column()
+        {
+            byte[] raw = new byte[64 * ((1 * 3) + 1)];
+            int at = 0;
+            for (int y = 0; y < 64; y++)
+            {
+                raw[at++] = 0x00;
+                raw[at++] = 0x20;
+                raw[at++] = (byte)(y * 4);
+                raw[at++] = 128;
+            }
+
+            return Entry(SyntheticPng.Truecolour(1, 64, raw));
+        }
 
         /// <summary>A 4 × 4 opaque truecolour ramp, whose blue channel is constant.</summary>
         /// <returns>The table entry, at id 0.</returns>
