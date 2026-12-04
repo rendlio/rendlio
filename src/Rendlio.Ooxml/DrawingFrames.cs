@@ -53,7 +53,12 @@ namespace Rendlio.Ooxml;
 /// §14's own stated narrowing and lands with §4.3's arm.</para>
 /// <para><b>No new warning code.</b> FS-00 §15 rule 2 bans inventing one, and the occurrences carry
 /// the report: a reader filters <c>features[]</c> on the id, and <c>unsupported</c> is already
-/// exit 2 (FS-09 §4). The one W-code in this area that does fire is FS-05's W4021, unchanged.</para>
+/// exit 2 (FS-09 §4). Two W-codes in this area do fire, neither of them this pass's: FS-05's
+/// W4021, unchanged, and FS-01 §2.1's <b>W4106</b> for a picture whose <c>@r:embed</c> the package
+/// does not answer — raised by the images module, which is the stage that opens the parts and so
+/// the stage that knows. What this pass contributes to that picture is the same
+/// <c>F-IMG-picture</c> occurrence every picture earns, with a <c>detail</c> that says which of
+/// FS-01 §2.1's three byte sources the frame had.</para>
 /// </remarks>
 public static class DrawingFrames
 {
@@ -63,6 +68,19 @@ public static class DrawingFrames
         + "picture occupies is left as the sheet beneath it renders. This entry is about the "
         + "picture's presence; what its bytes are — a pass-through JPEG or PNG, a raster needing "
         + "transcode, a metafile — is FS-01 §2.1's own row on the media part.";
+
+    private const string DanglingPictureDetail =
+        "An anchored picture is present and the package does not hold the bytes it references: "
+        + "a:blip/@r:embed resolves to no image part (FS-01 §2.1). Nothing is drawn in its anchor "
+        + "rectangle, and unlike a picture whose codec this milestone does not draw, that is the "
+        + "final reading rather than a milestone gap — no release can draw bytes the file does not "
+        + "carry. W4106 is the warning, located at this same frame.";
+
+    private const string LinkedPictureDetail =
+        "An anchored picture is present and links to an image outside the package: a:blip states "
+        + "@r:link and no @r:embed, so the package holds no image part for it (FS-01 §2.1). Nothing "
+        + "is drawn in its anchor rectangle. Rendlio Sheets reads no file the input does not carry, "
+        + "so this is the final reading rather than a milestone gap.";
 
     private const string ShapeDetail =
         "A DrawingML autoshape is present and nothing is drawn in its anchor rectangle (FS-03 §14). "
@@ -238,7 +256,18 @@ public static class DrawingFrames
 
     private static string Detail(DrawingFrame frame) => frame.Kind switch
     {
-        DrawingFrameKind.Picture => PictureDetail,
+        // §2.1 owes a picture with no bytes a different sentence from one whose bytes this
+        // milestone does not draw, and the frame carries which it is. The status is the same
+        // `unsupported` either way — the page loses a picture in all three cases — so these do not
+        // split the entry; what they change is the `detail` FS-09 §6 aggregates, and the two
+        // byteless arms additionally earn a W-code of their own (W4106 for the dangling one,
+        // raised by the images module, which is the stage that knows which parts were admitted).
+        DrawingFrameKind.Picture => frame.Source switch
+        {
+            PictureSource.Dangling => DanglingPictureDetail,
+            PictureSource.Linked => LinkedPictureDetail,
+            _ => PictureDetail,
+        },
         DrawingFrameKind.Shape => ShapeDetail,
         DrawingFrameKind.TextBox => TextBoxDetail,
         DrawingFrameKind.Connector => ConnectorDetail,

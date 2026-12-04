@@ -65,6 +65,7 @@
         "type": "Project",
         "dependencies": {
           "Rendlio.Charts": "[1.0.0, )",
+          "Rendlio.Images": "[1.0.0, )",
           "Rendlio.Ir": "[1.0.0, )",
           "Rendlio.Layout": "[1.0.0, )",
           "Rendlio.Licensing": "[1.0.0, )",
@@ -76,6 +77,15 @@
           "Rendlio.Render.Png": "[1.0.0, )",
           "Rendlio.Report": "[1.0.0, )",
           "Rendlio.Text": "[1.0.0, )"
+        }
+      },
+      "rendlio.images": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.ir": {

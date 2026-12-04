@@ -6,6 +6,7 @@
     <ProjectReference Include="..\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
     <ProjectReference Include="..\Rendlio.Layout\Rendlio.Layout.csproj" />
     <ProjectReference Include="..\Rendlio.Charts\Rendlio.Charts.csproj" />
+    <ProjectReference Include="..\Rendlio.Images\Rendlio.Images.csproj" />
     <ProjectReference Include="..\Rendlio.Text\Rendlio.Text.csproj" />
     <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
     <ProjectReference Include="..\Rendlio.Render.Pdf\Rendlio.Render.Pdf.csproj" />

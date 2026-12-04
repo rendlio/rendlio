@@ -101,6 +101,58 @@ public enum GraphicFrameContent
 }
 
 /// <summary>
+/// How a <see cref="DrawingFrameKind.Picture"/> frame reaches its bytes — which of
+/// <c>a:blip</c>'s two relationship attributes the file wrote, and whether the package holds what
+/// it addresses.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why it is carried rather than inferred from <see cref="DrawingFrame.ImagePartName"/>.</b>
+/// That member is <see langword="null"/> for three different files — a picture with no
+/// <c>a:blip</c>, one whose <c>@r:embed</c> addresses a part the package does not hold, and one
+/// that states <c>@r:link</c> and has no bytes in the package at all — and FS-01 §2.1 owes each of
+/// them a different sentence. A consumer that had to ask "null, but why?" would be re-deriving a
+/// fact the reader already had and threw away.
+/// </para>
+/// <para>
+/// <b>The precedence is this engine's reading, not a rule quoted from §2.1</b>, because the schema
+/// admits both attributes on one <c>a:blip</c> and no FS section says which wins:
+/// <c>@r:embed</c> is looked at first, and <c>@r:link</c> is only read when the file wrote no
+/// <c>@r:embed</c>. FS-01 <b>OPEN-42</b> records that, with the rest of the linked-picture
+/// question.
+/// </para>
+/// </remarks>
+public enum PictureSource
+{
+    /// <summary>
+    /// The frame is not a picture, or it is a picture whose <c>xdr:blipFill</c> carries no
+    /// <c>a:blip</c> at all. Value zero, so a frame of any other kind claims nothing.
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// <c>a:blip/@r:embed</c> resolved to a part the package holds:
+    /// <see cref="DrawingFrame.ImagePartName"/> is that part's name.
+    /// </summary>
+    Embedded,
+
+    /// <summary>
+    /// The <c>a:blip</c> states <c>@r:link</c> and no <c>@r:embed</c>: the picture's bytes live
+    /// outside the package, on a file system this engine never touches (FS-12 §12 rule 2's
+    /// neighbouring principle — no input path reaches the host). Nothing can be drawn for it at
+    /// any milestone.
+    /// </summary>
+    Linked,
+
+    /// <summary>
+    /// The <c>a:blip</c> states an <c>@r:embed</c> that resolves to nothing — the drawing part's
+    /// relationships do not declare that id, or they declare it against a target the container
+    /// does not hold. The package promises a picture it does not carry.
+    /// </summary>
+    Dangling,
+}
+
+/// <summary>
 /// One corner of a cell-relative anchor: the cell it hangs off, and the offset into that cell
 /// (<c>xdr:from</c> / <c>xdr:to</c>).
 /// </summary>
@@ -187,7 +239,14 @@ public sealed record DrawingAnchor(
 /// <param name="ImagePartName">
 /// The OPC part name of the picture's bytes — <c>a:blip/@r:embed</c> resolved the same way — or
 /// <see langword="null"/> when the frame is not a picture, embeds nothing, or links to an
-/// external image.
+/// external image. Non-<see langword="null"/> exactly when <paramref name="Source"/> is
+/// <see cref="PictureSource.Embedded"/>.
+/// </param>
+/// <param name="Source">
+/// How a picture frame reaches its bytes, and whether the package holds them: the three ways
+/// <paramref name="ImagePartName"/> can be <see langword="null"/> told apart, so that FS-01 §2.1
+/// can give each the sentence it owes. <see cref="PictureSource.None"/> for every frame that is
+/// not a picture.
 /// </param>
 /// <remarks>
 /// <para>
@@ -210,4 +269,5 @@ public sealed record DrawingFrame(
     string? Name,
     bool Hidden,
     string? ChartPartName,
-    string? ImagePartName);
+    string? ImagePartName,
+    PictureSource Source);

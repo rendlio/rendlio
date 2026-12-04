@@ -213,20 +213,158 @@ public sealed class DrawingReaderTests
 
     /// <summary>
     /// A picture's <c>a:blip/@r:embed</c> is resolved through the resolver; a linked picture
-    /// (<c>@r:link</c>, no <c>@r:embed</c>) and a dangling id resolve to nothing.
+    /// (<c>@r:link</c>, no <c>@r:embed</c>) and a dangling id resolve to nothing — and the frame
+    /// records <em>which</em> of those three a null part name came from, because FS-01 §2.1 owes
+    /// each of them a different sentence.
     /// </summary>
+    /// <remarks>
+    /// The two-attribute rows are the precedence: the schema admits both on one <c>a:blip</c> and
+    /// no FS section says which wins, so <c>@r:embed</c> is read first and <c>@r:link</c> only when
+    /// there is none. FS-01 <b>OPEN-42</b> records that reading.
+    /// </remarks>
     [Theory]
-    [InlineData("""<a:blip r:embed="rId1"/>""", "xl/media/image1.png")]
-    [InlineData("""<a:blip r:embed="rIdMissing"/>""", null)]
-    [InlineData("""<a:blip r:link="rId1"/>""", null)]
-    [InlineData("", null)]
-    public void A_pictures_bytes_come_from_its_embed_relationship(string blip, string? expected) =>
-        Read(Root(Anchor(
+    [InlineData("""<a:blip r:embed="rId1"/>""", "xl/media/image1.png", PictureSource.Embedded)]
+    [InlineData("""<a:blip r:embed="rIdMissing"/>""", null, PictureSource.Dangling)]
+    [InlineData("""<a:blip r:link="rId1"/>""", null, PictureSource.Linked)]
+    [InlineData("""<a:blip r:embed="rId1" r:link="rIdExt"/>""", "xl/media/image1.png", PictureSource.Embedded)]
+    [InlineData("""<a:blip r:embed="rIdMissing" r:link="rId1"/>""", null, PictureSource.Dangling)]
+    [InlineData("", null, PictureSource.None)]
+    public void A_pictures_bytes_come_from_its_embed_relationship(
+        string blip,
+        string? expected,
+        PictureSource source)
+    {
+        DrawingFrame frame = Read(Root(Anchor(
                 "oneCellAnchor",
                 From(0, 0, 0, 0) + Ext(1, 1)
                 + $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P"/></xdr:nvPicPr><xdr:blipFill>{blip}</xdr:blipFill></xdr:pic>""")))
-            .Frames.ShouldHaveSingleItem()
-            .ImagePartName.ShouldBe(expected);
+            .Frames.ShouldHaveSingleItem();
+
+        frame.ImagePartName.ShouldBe(expected);
+        frame.Source.ShouldBe(source);
+    }
+
+    /// <summary>
+    /// The <b>first</b> <c>a:blip</c> of a picture settles where its bytes come from, which is the
+    /// rule the first <c>xdr:cNvPr</c> already takes.
+    /// </summary>
+    /// <remarks>
+    /// It used to be the first one that <em>resolved</em>, so a picture whose own
+    /// <c>xdr:blipFill</c> promised a part the package does not hold would silently take a second
+    /// blip's bytes — and would be indistinguishable from one that promised nothing. That
+    /// distinction is FS-01 §2.1's to report (W4106), so the frame's own blip decides.
+    /// </remarks>
+    [Fact]
+    public void The_first_blip_settles_a_pictures_source_even_when_it_dangles()
+    {
+        DrawingFrame frame = Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1)
+                + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P"/></xdr:nvPicPr>"""
+                + """<xdr:blipFill><a:blip r:embed="rIdMissing"/></xdr:blipFill>"""
+                + """<xdr:spPr><a:blipFill><a:blip r:embed="rId1"/></a:blipFill></xdr:spPr></xdr:pic>""")))
+            .Frames.ShouldHaveSingleItem();
+
+        frame.Source.ShouldBe(PictureSource.Dangling);
+        frame.ImagePartName.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// Only a picture's blip is read: a shape carrying an <c>a:blip</c> in its fill is not a
+    /// picture and states no picture source.
+    /// </summary>
+    [Fact]
+    public void A_shapes_blip_is_not_a_picture_source()
+    {
+        DrawingFrame frame = Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1)
+                + """<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>"""
+                + """<xdr:spPr><a:blipFill><a:blip r:embed="rId1"/></a:blipFill></xdr:spPr></xdr:sp>""")))
+            .Frames.ShouldHaveSingleItem();
+
+        frame.Kind.ShouldBe(DrawingFrameKind.Shape);
+        frame.Source.ShouldBe(PictureSource.None);
+        frame.ImagePartName.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// FS-12 §11 item 1's per-sheet image cap, charged where §11 says it is — during the drawing
+    /// parse, as each anchor resolves.
+    /// </summary>
+    /// <remarks>
+    /// The cap is read from the governor's own limits rather than written down here, and the sheet
+    /// name reaches W8105's template from this reader's argument: a part name cannot stand in for
+    /// it, because the operator who has to raise the cap reads the sheet.
+    /// </remarks>
+    [Fact]
+    public void More_pictures_than_the_cap_allows_is_W8105_at_exit_4()
+    {
+        const int cap = 2;
+        string body = string.Concat(Enumerable.Repeat(PictureAnchor(), cap + 1));
+
+        ResourceLimitException breach = Should.Throw<ResourceLimitException>(
+            () => Read(Root(body), ResourceLimits.Defaults with { MaxImagesPerSheet = cap }));
+
+        breach.Kind.ShouldBe(LimitKind.ImagesPerSheet);
+        breach.Fault.Code.ShouldBe(SecurityWarnings.ImagesPerSheetExceeded);
+        breach.Fault.Terminal.ShouldBe(TerminalCondition.ResourceLimit);
+        breach.Message.ShouldContain(SheetName);
+    }
+
+    /// <summary>A sheet exactly at the cap is accepted: the guard is "more than".</summary>
+    [Fact]
+    public void A_sheet_exactly_at_the_image_cap_is_accepted()
+    {
+        const int cap = 3;
+        Read(Root(string.Concat(Enumerable.Repeat(PictureAnchor(), cap))),
+                ResourceLimits.Defaults with { MaxImagesPerSheet = cap })
+            .Frames.Count.ShouldBe(cap);
+    }
+
+    /// <summary>
+    /// The cap counts anchored <em>pictures</em>: a sheet of shapes costs no decode, and a picture
+    /// inside an <c>xdr:grpSp</c> is a member of a group frame this reader does not descend into.
+    /// </summary>
+    [Fact]
+    public void The_image_cap_counts_pictures_and_not_every_anchor()
+    {
+        string shape = Anchor(
+            "oneCellAnchor",
+            From(0, 0, 0, 0) + Ext(1, 1)
+            + """<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr></xdr:sp>""");
+        string group = Anchor(
+            "oneCellAnchor",
+            From(0, 0, 0, 0) + Ext(1, 1)
+            + """<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="G"/></xdr:nvGrpSpPr>"""
+            + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="4" name="M"/></xdr:nvPicPr>"""
+            + """<xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic></xdr:grpSp>""");
+
+        Read(Root(shape + group + PictureAnchor()), ResourceLimits.Defaults with { MaxImagesPerSheet = 1 })
+            .Frames.Count.ShouldBe(3);
+    }
+
+    /// <summary>A hidden picture still counts: @hidden is a display property, not a decode saved.</summary>
+    [Fact]
+    public void A_hidden_picture_counts_against_the_image_cap()
+    {
+        string hidden = Anchor(
+            "oneCellAnchor",
+            From(0, 0, 0, 0) + Ext(1, 1)
+            + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P" hidden="1"/></xdr:nvPicPr>"""
+            + """<xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic>""");
+
+        Should.Throw<ResourceLimitException>(
+                () => Read(Root(hidden + hidden), ResourceLimits.Defaults with { MaxImagesPerSheet = 1 }))
+            .Kind.ShouldBe(LimitKind.ImagesPerSheet);
+    }
+
+    /// <summary>One anchored picture over the resolvable relationship, for the cap assertions.</summary>
+    private static string PictureAnchor() => Anchor(
+        "oneCellAnchor",
+        From(0, 0, 0, 0) + Ext(1, 1)
+        + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P"/></xdr:nvPicPr>"""
+        + """<xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic>""");
 
     /// <summary>
     /// A graphic frame's <c>a:graphicData/@uri</c> decides what it holds, and only a chart's
@@ -432,11 +570,13 @@ public sealed class DrawingReaderTests
         ReportBuilder report = Builder();
         using var reader = XmlReader.Create(new MemoryStream(Encoding.UTF8.GetBytes(Root(string.Empty))));
 
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(null!, report, Where, governor, Resolve));
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, null!, Where, governor, Resolve));
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, null!, governor, Resolve));
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, Where, null!, Resolve));
-        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, Where, governor, null!));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(null!, report, Where, SheetName, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, null!, Where, SheetName, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, null!, SheetName, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, Where, null!, governor, Resolve));
+        Should.Throw<ArgumentException>(() => DrawingReader.Parse(reader, report, Where, string.Empty, governor, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, Where, SheetName, null!, Resolve));
+        Should.Throw<ArgumentNullException>(() => DrawingReader.Parse(reader, report, Where, SheetName, governor, null!));
     }
 
     private static string? Resolve(string relationshipId) => relationshipId switch
@@ -450,6 +590,13 @@ public sealed class DrawingReaderTests
 
     /// <summary>The part these tests read, named once so the reader and the location agree.</summary>
     private const string DrawingPartName = "xl/drawings/drawing1.xml";
+
+    /// <summary>
+    /// The sheet the drawing hangs off. Read by exactly one thing in this reader — W8105's
+    /// message, FS-12 §11 item 1 — so every other assertion here is blind to its value, and it is
+    /// spelled once rather than repeated per call.
+    /// </summary>
+    private const string SheetName = "Sheet1";
 
     /// <summary>
     /// Where this reader's warnings point: the drawing part itself, built the way the eight other
@@ -484,16 +631,16 @@ public sealed class DrawingReaderTests
     /// Reads one part's markup through the hardened reader and the §2.3 filter — the two the stage
     /// really applies.
     /// </summary>
-    private static ReadResult Read(string body)
+    private static ReadResult Read(string body, ResourceLimits? limits = null)
     {
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var governor = new ResourceGovernor(limits ?? ResourceLimits.Defaults, CancellationToken.None);
         using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(body));
 
         ReportBuilder report = Builder();
         using XmlReader hardened = GuardedXml.CreateReader(bytes, governor, DrawingPartName);
         using XmlReader reader = AlternateContent.CreateReader(hardened, report, DrawingPartName);
 
-        IReadOnlyList<DrawingFrame> frames = DrawingReader.Parse(reader, report, Where, governor, Resolve);
+        IReadOnlyList<DrawingFrame> frames = DrawingReader.Parse(reader, report, Where, SheetName, governor, Resolve);
         return new ReadResult(frames, GraphRun.Seal(report).Warnings);
     }
 

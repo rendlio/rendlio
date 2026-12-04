@@ -617,7 +617,7 @@ public static class Features
     /// <summary>hyperlink scheme allowlist in PDF output (FS-12, milestone M4).</summary>
     public const string F_SEC_HyperlinkScheme = "F-SEC-hyperlink-scheme";
 
-    /// <summary>pre-decode image bounds check and per-sheet count cap (FS-12, milestone M1S).</summary>
+    /// <summary>pre-decode image bounds check and per-sheet count cap (FS-12, milestone M1).</summary>
     public const string F_SEC_ImageGuard = "F-SEC-image-guard";
 
     /// <summary>quantitative resource-limit registry with env/CLI overrides (FS-12, milestone M1).</summary>
@@ -1160,7 +1160,7 @@ public static class Features
         new(F_SEC_Cancellation, "M1"),
         new(F_SEC_Encrypted, "OUT"),
         new(F_SEC_HyperlinkScheme, "M4"),
-        new(F_SEC_ImageGuard, "M1S"),
+        new(F_SEC_ImageGuard, "M1"),
         new(F_SEC_Limits, "M1"),
         new(F_SEC_MemoryCap, "M1"),
         new(F_SEC_Sandbox, "M1"),

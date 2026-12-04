@@ -1,4 +1,5 @@
 using Rendlio.Charts;
+using Rendlio.Images;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
@@ -192,6 +193,19 @@ public static class WorkbookLoading
         // ChartParts.ChartTypeElements, which both dispatch on.
         IReadOnlyDictionary<string, ChartSpace> charts =
             ChartReader.Read(package, graph, governor, report, intake.Theme);
+
+        // FS-01 §2.1's images module, over the frames the pass above has just counted: the
+        // pass-through media each anchored picture reaches, onto WorkbookModel.Media, under FS-12
+        // §11.2's pre-decode bounds guard. After that pass rather than before it, because the two
+        // say different things about one picture and this is the order they read in — "an anchored
+        // picture is not drawn", then "and the package does not even hold its bytes".
+        //
+        // Deliberately NOT inside FS-01 §3.1's composed intake, and MediaNormalisation's own
+        // remarks carry the argument: §3.1's second, report-free form serves FS-13 §3 step 4's
+        // probe host, which paginates and needs no pixel — folding this in would open every media
+        // part of every workbook in a corpus sweep, and would need a ReportBuilder that form does
+        // not have.
+        workbook = MediaNormalisation.Apply(package, graph, governor, report, workbook);
 
         // FS-11 §2.1–§2.2 then §2.3, over the finished model — the order CachedValues and
         // Staleness each document, and the second needs the package still open.

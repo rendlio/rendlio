@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- FS-01 §2.1's "images module", named by that section since it was written. Four edges, and
+         each of them is a stage this module sits between rather than a convenience:
+
+         Rendlio.Ooxml  — the bytes. §2.1 reaches xl/media/* through the drawing's own
+                          relationships, so this module takes the container (GuardedPackage), the
+                          part graph (OpcPartGraph) and the run's governor: a media part is opened
+                          through FS-12 §3's hardened reader and through nothing else, which is why
+                          the edge is to the front rather than to System.IO.Compression. It also
+                          supplies MediaParts.Classify — the one decision about what a part IS —
+                          and DrawingFrames.Locate, so a picture this module reports and a picture
+                          the frame pass reports name the same place.
+         Rendlio.Model  — the output. Apply returns the workbook with WorkbookModel.Media filled,
+                          and reads Sheet.Drawings to know which parts a picture anchors.
+         Rendlio.Report — FS-00 §3 R2 and FS-09 §6: every deviation is written to the ReportBuilder
+                          at the moment of decision, so the accumulator is threaded in.
+         Rendlio.Ir     — ImageHeader. FS-12 §11.2's guard has to know an image's bounds BEFORE any
+                          decode, and §11's own paragraph names this reader for it: the query is
+                          first-party and sited in Rendlio.Ir because FS-07 §1 keeps both back-ends
+                          writable against that assembly alone. The edge does not cross FS-00 §4's
+                          downward rule — Rendlio.Ir is one of the three leaf libraries with no
+                          project references at all, so nothing can depend on this module through
+                          it.
+
+         NOT SkiaSharp, and not by omission. Nothing here decodes a pixel: §2.1's pass-through half
+         is admitted verbatim and the raster half is a transcode this milestone does not perform.
+         A decoder reference would put a codec behind the very guard FS-12 §11.2 places in front of
+         one. -->
+    <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
+    <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
+    <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The same grant Rendlio.Charts and Rendlio.Layout make, for the same reason: the internals
+         this module keeps are single facts of FS-01 §2.1 and FS-12 §11 — the detail strings and
+         the per-part admission decision — and the only consumers that need to see them are the
+         tests that pin each against the FS text that states it. -->
+    <InternalsVisibleTo Include="Rendlio.Images.Tests" />
+  </ItemGroup>
+
+</Project>

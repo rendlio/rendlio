@@ -82,6 +82,7 @@ rendlio/
 │   ├── Rendlio.NumberFormats/   # stage 4: format engine (no deps on Model — pure)
 │   ├── Rendlio.Layout/          # stage 5: grid metrics, print model, pagination, CF paint
 │   ├── Rendlio.Charts/          # stage 5: ChartML → IR geometry
+│   ├── Rendlio.Images/          # FS-01 §2.1 media normalisation, FS-12 §11 image guards
 │   ├── Rendlio.Text/            # font resolution, metrics, shaping (HarfBuzzSharp)
 │   ├── Rendlio.Ir/              # stage 6: IR types + canonical JSON (de)serialization
 │   ├── Rendlio.Render.Pdf/      # stage 7: IPdfEmitter + PdfSharp-backed M1 emitter

@@ -1012,7 +1012,11 @@ public sealed class WorkbookProbeReaderTests
         // mc:Fallback — so the OPEN-26 argument survives a further Excel authoring run rather
         // than being assumed to.
         //
-        // So the first two totals stand forty-six above the 2026-11-22 measurement and the third
+        // The fifteenth is RE-1233's two under IMG/dangling-blip and SEC/image-100mp, which move
+        // the first two by two and leave the third alone for the same reason RE-1228's five did:
+        // ImageFixtures and ImageGuardFixtures write them stored, and neither is a save.
+        //
+        // So the first two totals stand forty-eight above the 2026-11-22 measurement and the third
         // stands sixteen above it, at twenty-four.
         //
         // Sixteen more real Excel saves is sixteen more chances for OPEN-26's counter-example, and
@@ -1021,8 +1025,8 @@ public sealed class WorkbookProbeReaderTests
         // per-file assertions below walk. The OPEN-26 argument survives the tripling rather than
         // assuming it. That is why the three cardinals are asserted separately rather than as one
         // tuple: which of them moved says what kind of change happened.
-        census.Workbooks.ShouldBe(237, RefreshTheProse);
-        census.Packages.ShouldBe(229, RefreshTheProse);
+        census.Workbooks.ShouldBe(239, RefreshTheProse);
+        census.Packages.ShouldBe(231, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(24, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
@@ -1088,7 +1092,9 @@ public sealed class WorkbookProbeReaderTests
         // drawing parts a real producer wrote, and not one carries an mc:AlternateContent — so the
         // sentence OPEN-26 rests on is stronger than it was, not weaker: it survives a producer,
         // not just a generator.
-        census.DrawingParts.ShouldBe(24, RefreshTheProse);
+        // Twenty-six since RE-1233's IMG/dangling-blip and SEC/image-100mp, one drawing part
+        // each and neither of them wrapped, so the claim below is unchanged by them.
+        census.DrawingParts.ShouldBe(26, RefreshTheProse);
 
         // **The tree holds exactly one wrapped drawing part, and it is deliberate.**
         // LAY/shapes-basic writes one anchor twice inside an mc:AlternateContent — an
@@ -1101,7 +1107,7 @@ public sealed class WorkbookProbeReaderTests
         //
         // **OPEN-26's sentence is untouched by it**, and the allow-list is what keeps that visible:
         // the row rests on "no drawing part a REAL PRODUCER wrote carries an mc:AlternateContent",
-        // and this one is generator-authored — the one deliberate wrapper among the eighteen our
+        // and this one is generator-authored — the one deliberate wrapper among the twenty our
         // own writers produced, not among the six Excel saved. A file arriving here that is NOT on
         // this list is either a second deliberate one — add it with its reason — or the
         // counter-example OPEN-26 has been waiting for, and the row wants it.

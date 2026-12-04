@@ -53,6 +53,17 @@
          referenced for the reason Rendlio.Ooxml.Tests gives for HostileFileFactory — one copy of
          the source, so the two halves of the deadline cannot drift apart. -->
     <Compile Include="..\Rendlio.Harness\FakeTimeProvider.cs" />
+
+    <!-- SEC/images-count is a GENERATED fixture (1,500 anchors is past the 200 KB a fixture
+         directory commits), so its bytes have to be written at test time — and they have to be the
+         same bytes tests/Rendlio.Images.Tests measures, or the two suites would be asserting two
+         workbooks. Compiled in by source rather than referenced, the pattern the PdfFile and
+         PngChunks helpers below already take. ZipBuilder comes with it: the generator writes over
+         it, and Rendlio.Harness deliberately references no engine project so a fixture's bytes
+         cannot follow the code under test. -->
+    <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
+    <Compile Include="..\Rendlio.Images.Tests\ImageGuardFixtures.cs" />
+    <Compile Include="..\Rendlio.Images.Tests\MediaPackages.cs" />
   </ItemGroup>
 
   <ItemGroup>

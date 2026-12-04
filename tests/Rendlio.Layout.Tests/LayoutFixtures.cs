@@ -860,7 +860,8 @@ internal static class LayoutFixtures
                 "Picture 1",
                 Hidden: false,
                 ChartPartName: null,
-                ImagePartName: DrawingImagePart),
+                ImagePartName: DrawingImagePart,
+                PictureSource.Embedded),
 
             // §14 bullet 1 — oneCellAnchor. J2 plus an ext of 112.5 pt x 60 pt, which is exactly
             // two columns and three rows of this sheet: J2:K4.
@@ -876,7 +877,8 @@ internal static class LayoutFixtures
                 "Rectangle 2",
                 Hidden: false,
                 ChartPartName: null,
-                ImagePartName: null),
+                ImagePartName: null,
+                PictureSource.None),
 
             // §14 bullet 3 — absoluteAnchor. (0, 280 pt) is the top-left corner of A15, reached by
             // distance rather than by a cell reference, and an ext of 56.25 pt x 40 pt makes it
@@ -893,7 +895,8 @@ internal static class LayoutFixtures
                 "Rectangle 3",
                 Hidden: false,
                 ChartPartName: null,
-                ImagePartName: null),
+                ImagePartName: null,
+                PictureSource.None),
 
             // cNvPr/@hidden — FS-03 OPEN-50. Anchored Z30:AE40, so counting it would put the
             // printed rectangle at A2:AD39 instead of A2:M16.
@@ -909,7 +912,8 @@ internal static class LayoutFixtures
                 "Picture 4",
                 Hidden: true,
                 ChartPartName: null,
-                ImagePartName: DrawingImagePart),
+                ImagePartName: DrawingImagePart,
+                PictureSource.Embedded),
         ]);
 
     /// <summary>
@@ -1109,7 +1113,8 @@ internal static class LayoutFixtures
         name,
         hidden,
         ChartPartName: chartPart,
-        ImagePartName: null);
+        ImagePartName: null,
+        PictureSource.None);
 
     private static Sheet PrintAreaWorksheet() => new(
         Index: 0,
