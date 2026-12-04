@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Rendlio.Ir;
+using Rendlio.Report;
 using SkiaSharp;
 
 namespace Rendlio.Render.Png.Tests;
@@ -178,6 +180,78 @@ public sealed class PngRasterCultureInvarianceTests
         Assert.Contains(invariant, pixel => pixel != PngRasteriser.PageBackground);
     }
 
+    [Fact]
+    public void An_image_bearing_page_rasterises_to_the_same_pixels_under_a_hostile_culture()
+    {
+        // The §11 Image row is the third path this file has to reach, after the geometry and the
+        // TextRun row above: a first-party PNG decode, a first-party Mitchell resample and a
+        // SKCodec JPEG decode. None of the three formats a number today, which is exactly why they
+        // are worth a guard — a sample that started going through a string on any of them would
+        // move `PNG/image-resample`'s pinned digests on a German host and nowhere else, and that is
+        // the one failure FS-07 §8's cross-compare cannot see: both of its legs run under a culture
+        // that is already invariant.
+        DocumentIr document = SpecFixtures.ImageResampleDocument();
+
+        foreach (IrPage page in document.Pages)
+        {
+            SKColor[] invariant = Pixels(page, new PngImageTable(document.Images));
+            SKColor[] hostile = InCommaDecimalCulture(
+                () => Pixels(page, new PngImageTable(document.Images)));
+
+            Assert.Equal(invariant.Length, hostile.Length);
+            Assert.Equal(invariant, hostile);
+
+            // Firing control: the page drew something. Two blank pages agree under any culture.
+            Assert.Contains(invariant, pixel => pixel != PngRasteriser.PageBackground);
+        }
+    }
+
+    [Fact]
+    public void The_image_rows_report_half_is_the_same_under_a_hostile_culture()
+    {
+        // FS-07 §6's fallback half formats two numbers a culture can reach: the `objectId` a
+        // finding is located at, which `PngImageReport` builds with FormattableString.Invariant,
+        // and W7005's first hole, which the warning table formats with an explicit
+        // InvariantCulture. Each is one keystroke from the ambient culture, and dropping either is
+        // invisible on a machine whose culture is already invariant — which is every machine in
+        // this project's own gates.
+        //
+        // The id is NEGATIVE so that the hostile culture has a character to leak: it prints `!5`
+        // where the report needs `-5`. FS-08 §7 reports such a document as ImageIdOutOfRange, and
+        // this front meets one anyway — from a hand-built display list — as Unresolved.
+        (string ObjectId, string Message) invariant = UnresolvedImageFinding();
+        (string ObjectId, string Message) hostile = InCommaDecimalCulture(UnresolvedImageFinding);
+
+        Assert.Equal(invariant, hostile);
+        Assert.Equal("images[-5]", hostile.ObjectId);
+        Assert.Contains("'-5'", hostile.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain('!', hostile.Message);
+    }
+
+    [Fact]
+    public void The_resamplers_refusal_sentence_is_the_same_one_under_a_hostile_culture()
+    {
+        // The wiring fault MitchellResampler.Resample raises for — a buffer that is not the two
+        // sides it was handed — spells both lengths with `{N0}`, whose group separator the hostile
+        // culture changes from `,` to `.`. That sentence reaches a developer rather than a report,
+        // which is why it is here rather than beside the row's own rules: FS-00 §3 R4 is about
+        // everything this front emits, and a message is emitted too.
+        //
+        // 1,001 × 1 px is 4,004 bytes and the buffer handed in is 4,000, so both numbers in the
+        // sentence are over a thousand and both are spelled with a group separator.
+        string invariant = Assert.Throws<ArgumentOutOfRangeException>(
+            () => MitchellResampler.Resample(new byte[4_000], 1_001, 1, 4, 4)).Message;
+
+        string hostile = InCommaDecimalCulture(() => Assert.Throws<ArgumentOutOfRangeException>(
+            () => MitchellResampler.Resample(new byte[4_000], 1_001, 1, 4, 4)).Message);
+
+        // Containment rather than equality: the framework appends its own "Actual value was …",
+        // which IS culture-sensitive and is the BCL's sentence rather than this front's — the same
+        // reading the out-of-range dpi test above takes.
+        Assert.Contains("4,004 bytes and this one is 4,000", invariant, StringComparison.Ordinal);
+        Assert.Contains("4,004 bytes and this one is 4,000", hostile, StringComparison.Ordinal);
+    }
+
     private static SKColor[] Pixels(IrPage page)
     {
         using RasterisedPage raster = new(page, 96);
@@ -188,6 +262,46 @@ public sealed class PngRasterCultureInvarianceTests
     {
         using RasterisedPage raster = new(page, 96, faces);
         return Read(raster);
+    }
+
+    private static SKColor[] Pixels(IrPage page, PngImageTable images)
+    {
+        using RasterisedPage raster = new(page, 96, new CarlitoFaceSource(), images);
+        return Read(raster);
+    }
+
+    /// <summary>
+    /// FS-07 §6's report half for one unresolved <c>image</c> op: where the finding is, and the
+    /// W7005 sentence beside it.
+    /// </summary>
+    /// <returns>The location's <c>objectId</c> and the warning's message.</returns>
+    private static (string ObjectId, string Message) UnresolvedImageFinding()
+    {
+        PngImageTable images = new([]);
+
+        PngRasteriser.RasterisePage(
+            new IrPage(96.0, 72.0, [new IrImageOp(-5, new IrRect(12.0, 12.0, 24.0, 24.0))]),
+            96,
+            new CarlitoFaceSource(),
+            images).Dispose();
+
+        var report = new ReportBuilder(PngWarnings.Messages);
+        PngImageReport.Record(images, report);
+
+        CompatibilityReport built = report.Build(new ReportEnvelope(
+            new EngineInfo("0.0.0", "1970-01-01"),
+            new InputInfo(new string('0', 64), 0, "input.ir.json"),
+            new JsonObject(),
+            ReportMode.Diagnose,
+            PageCount: 1,
+            new FormulaReport(0, 0, RecalcMode.Off, null),
+            Timings.Zero,
+            TerminalCondition.None));
+
+        ReportWarning warning = Assert.Single(built.Warnings);
+        FeatureEntry entry = Assert.Single(built.Features);
+
+        return (Assert.Single(entry.Locations).ObjectId ?? string.Empty, warning.Message);
     }
 
     private static SKColor[] Read(RasterisedPage raster)

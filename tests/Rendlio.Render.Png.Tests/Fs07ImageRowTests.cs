@@ -230,6 +230,67 @@ public sealed class Fs07ImageRowTests
     }
 
     [Fact]
+    public void The_clip_the_ops_before_it_established_still_bounds_an_image()
+    {
+        // §11's row blits at integer device coordinates, so the row resets the canvas' matrix for
+        // the draw — and a reset matrix is the one operation on this path that could widen a clip.
+        // It does not: a clip is in device space once it is set, and the row's own Save/Restore
+        // pair sits inside whatever nesting the display list established (FS-08 §5). So the half of
+        // the rectangle the clip excludes keeps exactly what was painted beneath it.
+        //
+        // `IR/zorder-standard` — the committed page that has carried an `image` op since FS-08 §3.1
+        // froze the nine — sets a `clipRect` EQUAL to the image's own rect, so it cannot tell a
+        // clipped draw from an unclipped one. This clip is half the rect, which can.
+        PngImageTable images = Table(Payloads.Grey(0x20, 0x40, 0x60));
+
+        using RasterisedPage page = Rasterise(
+            images,
+            new IrFillRectOp(new IrRect(0.0, 0.0, PageWidthPt, PageHeightPt), White),
+            new IrSaveOp(),
+            new IrClipRectOp(new IrRect(12.0, 12.0, 12.0, 24.0)),
+            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)),
+            new IrRestoreOp(),
+            new IrFillRectOp(new IrRect(48.0, 12.0, 12.0, 12.0), Amber));
+
+        SKColor ink = new(0x20, 0x40, 0x60, 0xFF);
+
+        // The rect is 16..48 in both axes and the clip is its left half, 16..32.
+        Assert.Equal(ink, page.At(20, 32));
+        Assert.Equal(new SKColor(0xFF, 0xFF, 0xFF, 0xFF), page.At(44, 32));
+
+        // The op drew, which is what stops the probe above from being satisfied by an image that
+        // was never decoded: a clip excluding all of the rect and one excluding none of it report
+        // the same outcome, and only one of them leaves white at that pixel.
+        Assert.Equal(new PngImageOutcome(0, null), Assert.Single(images.Outcomes));
+
+        // And the clip was given back: this fillRect is 64..80, outside the clip and outside the
+        // image's rect, and it is painted after the document's own `restore`.
+        Assert.Equal(new SKColor(0xFF, 0xCC, 0x00, 0xFF), page.At(68, 20));
+
+        // The control page, which carries two claims the page above cannot make.
+        //
+        // The first is the firing control, and it is the whole of what makes the second probe a
+        // claim about the clip rather than about the rect: without the `clipRect` the payload is
+        // drawn at that same pixel.
+        //
+        // The second is the row's own Save/Restore pair. §10.2's scale prefix is on the canvas for
+        // every other row, and this one resets the matrix to blit at integer device coordinates —
+        // so the pair has to put the prefix back. On the page above it would not have to: a
+        // document `restore` re-establishes the matrix its `save` captured, which would hide a leak
+        // from anything painted after it. Here there is no `save` to hide behind, and the trailing
+        // fillRect is 48 pt → 64..80 device px under the prefix and 48..60 without it.
+        using RasterisedPage unclipped = Rasterise(
+            Table(Payloads.Grey(0x20, 0x40, 0x60)),
+            new IrFillRectOp(new IrRect(0.0, 0.0, PageWidthPt, PageHeightPt), White),
+            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)),
+            new IrFillRectOp(new IrRect(48.0, 12.0, 12.0, 12.0), Amber));
+
+        Assert.Equal(ink, unclipped.At(44, 32));
+        Assert.Equal(new SKColor(0xFF, 0xCC, 0x00, 0xFF), unclipped.At(68, 20));
+        Assert.Equal(new SKColor(0xFF, 0xFF, 0xFF, 0xFF), unclipped.At(52, 16));
+    }
+
+    [Fact]
     public void A_jpeg_payload_is_drawn_through_SKCodec_and_carries_its_own_grey_levels()
     {
         // §11's second decoder. Nothing in this tree decodes a DCT stream — FS-07 §6 row 1 copies
@@ -263,6 +324,74 @@ public sealed class Fs07ImageRowTests
             SKColor pixel = page.At(x, y);
             Assert.Equal(new SKColor(level, level, level, byte.MaxValue), pixel);
         }
+    }
+
+    [Fact]
+    public void A_jpeg_whose_stream_SKCodec_will_not_open_is_not_drawn_and_is_recorded()
+    {
+        // The `jpeg` branch's own refusal, which none of the theory rows above reaches: those are
+        // a `png` entry's, answered by the first-party decoder or by the header check, and a
+        // payload Skia declines to build a codec for at all arrives here instead.
+        //
+        // Thirty-two bytes off the fixture's baseline JPEG leaves its markers still describing a
+        // 32 × 32 picture — asserted, so this case cannot quietly become the header check's — while
+        // leaving Skia too little to open the stream with.
+        IrImage baseline = Jpeg();
+        byte[] truncated = baseline.Bytes[..(baseline.Bytes.Length - 32)];
+
+        Assert.True(ImageHeader.TryRead(truncated, out ImageHeader header));
+        Assert.Equal(ImageCodec.Jpeg, header.Codec);
+        Assert.Equal(32, header.Width);
+        Assert.Equal(32, header.Height);
+
+        PngImageTable images = Table(new IrImage(0, "jpeg", new string('0', 64), truncated));
+
+        using RasterisedPage page = Rasterise(images, new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
+
+        Assert.Equal(
+            new PngImageOutcome(0, PngImageFallback.Undecodable),
+            Assert.Single(images.Outcomes));
+        Assert.Equal(PngRasteriser.PageBackground, page.At(32, 32));
+    }
+
+    [Fact]
+    public void A_jpeg_the_codec_could_only_partly_read_draws_the_part_it_read()
+    {
+        // FS-00 §10 prefers the part that decoded to a page with a hole in it, so the `jpeg`
+        // branch admits SKCodecResult.IncompleteInput rather than answering it with §6's fallback:
+        // Skia has filled every scanline it could read and left the rest as the bitmap was
+        // allocated, which is transparent — so the backdrop shows through the part that is missing
+        // and the page is a page.
+        //
+        // Sixteen bytes off the baseline JPEG stops the scan short of its last block rows. The
+        // draw is 1:1 at 96 dpi — 32 source pixels into 24 pt — which is the resampler's copy
+        // path, so each probe below reads a source sample rather than a filtered one.
+        //
+        // This is the one assertion in this file about Skia's behaviour rather than about this
+        // front's, and it is deliberately pinned on both platforms: a codec that stopped at a
+        // different scanline on Linux would put the host into the page's bytes, which FS-07 §8
+        // forbids and which nothing else here would catch.
+        IrImage baseline = Jpeg();
+        PngImageTable images = Table(new IrImage(
+            0,
+            "jpeg",
+            new string('0', 64),
+            baseline.Bytes[..(baseline.Bytes.Length - 16)]));
+
+        using RasterisedPage page = Rasterise(
+            images,
+            new IrFillRectOp(new IrRect(0.0, 0.0, PageWidthPt, PageHeightPt), Amber),
+            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
+
+        // Drawn rather than refused: a truncated scan is a shorter picture, not an undecodable one.
+        Assert.Equal(new PngImageOutcome(0, null), Assert.Single(images.Outcomes));
+
+        // The first block carries the level the fixture's README gives it, exactly ...
+        Assert.Equal(new SKColor(8, 8, 8, byte.MaxValue), page.At(20, 20));
+
+        // ... and the picture's last row, which no scanline reached, is the backdrop showing
+        // through an alpha of zero — not black, which is what the undecoded bytes literally are.
+        Assert.Equal(new SKColor(0xFF, 0xCC, 0x00, 0xFF), page.At(44, 47));
     }
 
     [Theory]

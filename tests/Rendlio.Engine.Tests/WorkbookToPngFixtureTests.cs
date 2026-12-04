@@ -732,6 +732,25 @@ public sealed class WorkbookToPngFixtureTests
     }
 
     [Fact]
+    public void The_raster_arms_image_seam_defaults_to_the_governors_own_image_budget()
+    {
+        // FS-12 §11.2's RENDLIO_MAX_IMAGE_PIXELS reaches the raster back-end as a value on FS-07
+        // §11's images[] seam: this arm builds the table with the run's own governor limit, and a
+        // caller who builds one without a limit gets the front's default. That default is a
+        // LITERAL, and it has to be — src/Rendlio.Render.Png references neither ResourceLimits nor
+        // the environment (RENDLIO001/002), so it cannot read the number it is a copy of.
+        //
+        // This project is where both halves are visible at once, which is what makes the copy
+        // checkable. Left unchecked, a change to the governor's default would leave the raster
+        // front quietly refusing pictures the operator's own limit admits — not a crash and not a
+        // wrong pixel, but an image reported `unsupported` for F-PDF-images on a document nothing
+        // else in the run objects to.
+        Assert.Equal(
+            Rendlio.Ooxml.ResourceLimits.Defaults.MaxImagePixels,
+            new PngImageTable([]).MaxImagePixels);
+    }
+
+    [Fact]
     public void The_face_source_refuses_a_resolver_it_was_not_given()
     {
         // The seam's own argument check, which the conversions above cannot reach. Without it a null
