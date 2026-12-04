@@ -476,6 +476,45 @@ public sealed class NativeRecalcEngineTests
     }
 
     [Fact]
+    public void A_library_staged_beside_the_assembly_is_found_and_the_rid_layout_is_preferred_to_it()
+    {
+        // FS-11 §5.3's layout is `runtimes/<rid>/native/`, and the resolver ALSO looks beside the
+        // assembly — "a host that stages the library beside the assembly by hand is exactly the
+        // deployment FS-11 §5.3 does not forbid". Nothing else reaches that arm: the lane's own
+        // build stages the RID layout, so every other test here takes the first branch and the
+        // fallback ships unexercised. Neither file below is ever loaded — TryResolvePath is a
+        // probe, and what is measured is which path it answers with.
+        DirectoryInfo root = Directory.CreateTempSubdirectory("rendlio-recalc-layout");
+        try
+        {
+            string beside = Path.Combine(root.FullName, ShimLibrary.FileName());
+            File.WriteAllBytes(beside, [0x00]);
+
+            ShimLibrary.TryResolvePath(root.FullName, out string flattened, out string detail)
+                .ShouldBeTrue();
+            flattened.ShouldBe(beside);
+            detail.ShouldBeEmpty();
+
+            // And the order is the documented one — "most specific first". A host that has both
+            // (a stray copy beside a real RID payload, which is what a half-finished publish
+            // leaves) must load the one its RID names, or an x64 library would win on an arm64
+            // host with nothing in the answer to show for it.
+            string rid = Path.Combine(
+                root.FullName, "runtimes", ShimLibrary.RuntimeIdentifiers()[0], "native");
+            Directory.CreateDirectory(rid);
+            string specific = Path.Combine(rid, ShimLibrary.FileName());
+            File.WriteAllBytes(specific, [0x00]);
+
+            ShimLibrary.TryResolvePath(root.FullName, out string chosen, out _).ShouldBeTrue();
+            chosen.ShouldBe(specific);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void A_malformed_wire_buffer_is_a_fault_rather_than_a_crash()
     {
         using NativeRecalcEngine engine = NativeShim.Engine();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Recalc.Tests;
@@ -30,6 +31,15 @@ public sealed partial class ShimExportCensusTests
 {
     /// <summary>The crate's one translation unit holding the C ABI.</summary>
     private const string ShimSource = "native/rendlio-recalc-shim/src/lib.rs";
+
+    /// <summary>The managed side's one translation unit holding the imports (FS-11 §4/§5).</summary>
+    private const string Adapter = "src/Rendlio.Recalc/ShimAbi.cs";
+
+    /// <summary>
+    /// The project FS-12 §13's allowlist admits to declaring them — <c>Rendlio.Text</c> is the
+    /// only other, and it is another module's.
+    /// </summary>
+    private const string AdapterProject = "src/Rendlio.Recalc";
 
     /// <summary>The module whose §5.2 sketch is normative for the ABI.</summary>
     private const string Fs11 = "docs/FS/FS-11-recalculation.md";
@@ -136,10 +146,110 @@ public sealed partial class ShimExportCensusTests
         }
     }
 
+    /// <summary>
+    /// The third document in the same conversation: the managed side's <c>[LibraryImport]</c>
+    /// declarations, held to the crate's exports in both directions.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>What it prevents has a name and a time of death.</b> A P/Invoke binds at the FIRST
+    /// CALL, not at load, so an entry-point string that no longer matches an export is a
+    /// <see cref="EntryPointNotFoundException"/> on a live conversion — which FS-11 §2.7 (g) case 1
+    /// then reports as "engine unavailable" for the rest of the process's life. The adapter's own
+    /// remarks say as much about the three strict-v1 symbols it deliberately does not declare
+    /// ("declaring them would compile and then fail at the first call"), and nothing until now read
+    /// the declarations it does make.</para>
+    /// <para><b>And it is measured HERE rather than in the fourth lane on purpose.</b>
+    /// <c>native/native.sln</c> would catch a broken binding by calling it — but that lane is
+    /// outside <c>rendlio.sln</c> and CONTRIBUTING.md scopes it to the changes that touch the shim, so a
+    /// rename inside <c>src/Rendlio.Recalc</c> or inside the crate would pass every gate its author
+    /// is obliged to run. This is text over committed text: no Rust toolchain, no library, and it
+    /// runs on the verdict every change in the tree already takes.</para>
+    /// </remarks>
+    [Fact]
+    public void The_adapter_imports_exactly_the_symbols_the_crate_exports()
+    {
+        string[] exported = ExportedSymbols();
+        string[] imported = ImportedEntryPoints();
+
+        // Read before either set is compared, in this file's own idiom: a parse that returned
+        // nothing would satisfy a subset relation and reduce the equality below to "both empty".
+        imported.Length.ShouldBeGreaterThan(
+            5,
+            $"{Adapter} parsed to {imported.Length} `[LibraryImport]` entry points. The parser reads "
+                + "`EntryPoint = \"…\"`; imports spelled another way need it taught rather than this "
+                + "assertion dropped.");
+
+        // Every import carries an explicit entry point, which is what makes the count above the
+        // whole surface: a `[LibraryImport]` without one binds to the METHOD's name, which this
+        // census cannot see and the linker would not find.
+        Declaration().Count(AdapterSource()).ShouldBe(
+            imported.Length,
+            $"{Adapter} declares a `[LibraryImport]` with no `EntryPoint = \"…\"`. The generated stub "
+                + "would then look for a symbol named after the managed method, which is not one the "
+                + "crate exports — name it explicitly, as every other import here does.");
+
+        foreach (string entryPoint in imported)
+        {
+            // `StartsWith(…).ShouldBeTrue(message)` for the reason the census above spells out: the
+            // message overload binds Shouldly's `Case` parameter, and this form states the
+            // comparison — a linker's — explicitly.
+            entryPoint.StartsWith(
+                "rendlio_recalc_v" + NativeRecalcEngine.SupportedAbiVersion.ToString(CultureInfo.InvariantCulture) + "_",
+                StringComparison.Ordinal).ShouldBeTrue(
+                $"{Adapter} imports '{entryPoint}' while NativeRecalcEngine.SupportedAbiVersion is "
+                    + $"{NativeRecalcEngine.SupportedAbiVersion}. FS-11 §4: a new C ABI \"is a new set "
+                    + "of `rendlio_recalc_v2_*` symbols and not a silent bump\", so the revision in "
+                    + "the symbols and the one the adapter refuses a mismatch against are one fact.");
+        }
+
+        exported.Order(StringComparer.Ordinal).ShouldBe(
+            imported.Order(StringComparer.Ordinal),
+            Case.Sensitive,
+            "the crate's exports and the managed adapter's imports disagree.\n"
+                + $"  exported by {ShimSource}: {string.Join(", ", exported.Order(StringComparer.Ordinal))}\n"
+                + $"  imported by {Adapter}:    {string.Join(", ", imported.Order(StringComparer.Ordinal))}\n"
+                + "An import the crate does not export fails at its first call with "
+                + "EntryPointNotFoundException, which FS-11 §2.7 (g) case 1 reports as a permanently "
+                + "unavailable engine. An export nothing imports is an ABI surface no caller reaches "
+                + "— if it is a later scope's, it belongs in FS-11 §5.2's sketch and in "
+                + "DeferredToStrictV1 with the argument, which is where the three strict-v1 symbols "
+                + "already sit.");
+
+        // The census's own self-check: it reads ONE file, so a second file in the project declaring
+        // an import would be a binding it never looked at. FS-12 §13 admits this project as a whole
+        // to the interop allowlist, not this file, so nothing else stops the surface from spreading.
+        foreach (string file in Directory.EnumerateFiles(
+            Path.Combine(RepoPaths.Root, AdapterProject.Replace('/', Path.DirectorySeparatorChar)),
+            "*.cs",
+            SearchOption.AllDirectories))
+        {
+            if (string.Equals(Path.GetFileName(file), Path.GetFileName(Adapter), StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // The declaration, not the word: every file in this project that explains the interop
+            // names the attribute in prose, and `ShimLibrary`'s remarks name it twice.
+            Declaration().IsMatch(File.ReadAllText(file)).ShouldBeFalse(
+                $"'{Path.GetFileName(file)}' declares a P/Invoke and this census reads only "
+                    + $"{Adapter}, so that declaration is bound by nothing. FS-11 §5.2's ABI is one "
+                    + "surface; keep it in one file or teach this census to read the project.");
+        }
+    }
+
     /// <summary>Every symbol the crate declares with C linkage and no name mangling.</summary>
     /// <returns>The exported symbol names, in source order.</returns>
     private static string[] ExportedSymbols() =>
         [.. Export().Matches(Read(ShimSource)).Select(static match => match.Groups["name"].Value)];
+
+    /// <summary>Every entry point the managed adapter declares a <c>[LibraryImport]</c> for.</summary>
+    /// <returns>The entry-point names, in source order.</returns>
+    private static string[] ImportedEntryPoints() =>
+        [.. Import().Matches(AdapterSource()).Select(static match => match.Groups["name"].Value)];
+
+    /// <summary>The adapter's source text.</summary>
+    /// <returns>The file's text.</returns>
+    private static string AdapterSource() => Read(Adapter);
 
     /// <summary>Every symbol FS-11 §5.2's fenced C block declares.</summary>
     /// <returns>The sketched symbol names, in document order.</returns>
@@ -201,4 +311,17 @@ public sealed partial class ShimExportCensusTests
     /// <summary>Any symbol carrying the ABI's one prefix.</summary>
     [GeneratedRegex(@"rendlio_recalc_v1_[a-z0-9_]+", RegexOptions.CultureInvariant)]
     private static partial Regex Symbol();
+
+    /// <summary>
+    /// A managed import's named entry point. The prefix is deliberately NOT part of the pattern:
+    /// an import that named a symbol outside the ABI's revision has to be read by this census in
+    /// order to be refused by it, and a pattern that only matched <c>_v1_</c> would parse such a
+    /// declaration to nothing and report a missing import instead.
+    /// </summary>
+    [GeneratedRegex(@"EntryPoint\s*=\s*""(?<name>[A-Za-z0-9_]+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex Import();
+
+    /// <summary>The import attribute itself, whether or not it names an entry point.</summary>
+    [GeneratedRegex(@"\[LibraryImport\(", RegexOptions.CultureInvariant)]
+    private static partial Regex Declaration();
 }

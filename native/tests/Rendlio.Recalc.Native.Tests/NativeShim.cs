@@ -111,7 +111,41 @@ internal static class NativeShim
     internal static WorkbookModel Workbook(
         string name,
         DateSystem dateSystem,
-        params (int Row, int Column, CellValue Value)[] cells)
+        params (int Row, int Column, CellValue Value)[] cells) =>
+        new(dateSystem, [Worksheet(0, 1, name, cells)], [], null, WorkbookDetections.None);
+
+    /// <summary>
+    /// A workbook of several sheets, with its defined names — the shape
+    /// <see cref="NativeRecalcEngine.LoadWorkbook"/>'s snapshot writer has more than one branch
+    /// for.
+    /// </summary>
+    /// <param name="dateSystem">The workbook's date system.</param>
+    /// <param name="sheets">The sheets, in the order the snapshot's sheet plane carries them.</param>
+    /// <param name="names">The defined names.</param>
+    /// <returns>The model.</returns>
+    internal static WorkbookModel Workbook(
+        DateSystem dateSystem,
+        IReadOnlyList<Sheet> sheets,
+        IReadOnlyList<DefinedName> names) =>
+        new(dateSystem, sheets, names, null, WorkbookDetections.None);
+
+    /// <summary>
+    /// One values-only sheet.
+    /// </summary>
+    /// <param name="index">
+    /// <see cref="Sheet.Index"/> — the position in <c>workbook.xml</c>'s own <c>sheets</c> element,
+    /// which FS-01 OPEN-20 says need not be the position in <see cref="WorkbookModel.Sheets"/>.
+    /// A test that wants the two to differ says so by passing a number of its own.
+    /// </param>
+    /// <param name="sheetId">The <c>sheetId</c> attribute.</param>
+    /// <param name="name">The sheet name.</param>
+    /// <param name="cells">The cells, 1-based. An empty list is a sheet with no cells at all.</param>
+    /// <returns>The sheet.</returns>
+    internal static Sheet Worksheet(
+        int index,
+        int sheetId,
+        string name,
+        IReadOnlyList<(int Row, int Column, CellValue Value)> cells)
     {
         List<Row> rows =
         [
@@ -137,9 +171,9 @@ internal static class NativeShim
                     ])),
         ];
 
-        Sheet sheet = new(
-            Index: 0,
-            SheetId: 1,
+        return new Sheet(
+            index,
+            sheetId,
             name,
             SheetKind.Worksheet,
             SheetVisibility.Visible,
@@ -155,8 +189,6 @@ internal static class NativeShim
             Print: null,
             SheetDetections.None,
             Drawings: []);
-
-        return new WorkbookModel(dateSystem, [sheet], [], null, WorkbookDetections.None);
     }
 
     private static string Locate()
