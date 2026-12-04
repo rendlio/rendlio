@@ -336,6 +336,54 @@ public sealed class PlatformSensitivityGateTests
         }
     }
 
+    /// <summary>
+    /// The other direction of the same pin: every solution the script offers as a named scope is
+    /// one <see cref="GateScopes"/> declares.
+    /// </summary>
+    /// <remarks>
+    /// <para>The assertion above starts from <see cref="GateScopes"/> and walks to the script, so
+    /// on its own it is one-directional — a lane added to <c>$Targets</c> alone is named by the
+    /// gate, typed by contributors, documented in two contributor docs, and pinned by nothing. That is not a
+    /// hypothetical shape: <c>native</c> sat in the map as a dormant row through the whole of
+    /// RE-1153 phase 2a-i, deliberately, because its counterpart here could not land until the
+    /// solution file existed — and nothing would have noticed if the counterpart had never
+    /// followed.</para>
+    /// <para>What it buys is small and exact: the file-exists check the assertion above makes is
+    /// what a wrong path in the map costs today, and it only runs for scopes this array names. A
+    /// fifth lane that arrives with a typo'd path reddens here rather than on the machine of
+    /// whoever types the invocation next.</para>
+    /// </remarks>
+    [Fact]
+    public void Every_scope_the_gate_script_offers_is_one_the_checklist_declares()
+    {
+        string script = File.ReadAllText(
+            Path.Combine(RepoRoot(), GateScript.Replace('/', Path.DirectorySeparatorChar)));
+
+        Match map = Regex.Match(script, @"\$Targets\s*=\s*@\{(?<body>[^}]*)\}");
+
+        Assert.True(
+            map.Success,
+            $"{GateScript} no longer declares its scopes as a `$Targets = @{{ … }}` hash table, so "
+                + "this census cannot read them. Teach it the new shape rather than dropping it — "
+                + "an unreadable declaration is the failure mode this test exists to prevent.");
+
+        string[] offered =
+        [
+            .. Regex.Matches(map.Groups["body"].Value, @"^\s*[A-Za-z0-9_]+\s*=\s*'(?<path>[^']+)'\s*$", RegexOptions.Multiline)
+                .Select(entry => entry.Groups["path"].Value),
+        ];
+
+        // Self-check, in this file's own idiom: a reader that matched nothing would make the
+        // comparison below assert that `GateScopes` is empty, which it is not, and a reader that
+        // matched nothing on a script whose rows had merely been reformatted would say so here
+        // rather than three lines down in a diff of two empty lists.
+        Assert.NotEmpty(offered);
+
+        Assert.Equal(
+            GateScopes.Order(StringComparer.Ordinal),
+            offered.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void Both_halves_of_the_gate_prove_the_checkout_actually_mounted()
     {
