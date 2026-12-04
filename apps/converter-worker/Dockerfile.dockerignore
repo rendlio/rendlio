@@ -16,11 +16,11 @@
 # `**/bin/` and `**/obj/` rows above still keep the engine's build output out, which is the reason
 # `src/` was on this list in the first place.
 #
-# THE THREE NEGATIONS, and why a list of exclusions has any: docker applies the last matching
+# THE FOUR NEGATIONS, and why a list of exclusions has any: docker applies the last matching
 # pattern, so `spec/` and `schemas/` keep out everything under them that no build here reads — the
-# fixture corpus above all, which is large — while the three paths the engine publish DOES read
+# fixture corpus above all, which is large — while the four paths the engine publish DOES read
 # come through. Each re-includes exactly what one `EmbeddedResource` reaches for, and none of the
-# three is a guess.
+# four is a guess.
 #
 # `!spec/icons/` — src/Rendlio.Layout embeds `spec/icons/cf-icons.json` as a resource (FS-04 §5.10
 # makes that file the normative artefact), so with `spec/` excluded whole the engine publish stops
@@ -41,6 +41,14 @@
 # context matches nothing instead of failing, so there is no CS1566 to read. The publish succeeds
 # and the image carries a CLI whose preset catalogue is empty. Measured by putting the exclusion
 # back and asking the built image for its shipped set.
+#
+# `!spec/recalc-profile-v1.yaml` — src/Rendlio.Recalc embeds that file (FS-11 §6's published
+# promise of what the external engine evaluates) and src/Rendlio.Engine references that project,
+# so the engine publish reaches it. RE-1176 added the include and nothing added this row, and the
+# publish stopped the same way the schema did, on main, for six consecutive landing pushes:
+# `CSC : error CS1566: Error reading resource 'Rendlio.Recalc.recalc-profile-v1.yaml' -- 'Could
+# not find file '/src/spec/recalc-profile-v1.yaml'.'` (RE-1357). The file and not `!spec/`, for
+# the reason the schema row gives: everything else under `spec/` is the fixture corpus.
 
 **/bin/
 **/obj/
@@ -53,6 +61,7 @@ docs/
 spec/
 !spec/icons/
 !spec/regional-profiles/
+!spec/recalc-profile-v1.yaml
 tests/
 tools/
 schemas/
