@@ -52,6 +52,16 @@ public sealed class Fs19OpenRowsRecordTests
     /// <summary>The number of probe inputs §2.1's digest table states.</summary>
     private const int ProbeInputs = 23;
 
+    /// <summary>
+    /// How many of <see cref="ProbeInputs"/> §2.1 puts on the generator-authored route — the rest
+    /// are Excel's own writing. <see cref="AuthoredWord"/> is the same number as §2's prose spells
+    /// it; the two are declared together because that is the pair that drifted apart.
+    /// </summary>
+    private const int AuthoredInputs = 20;
+
+    /// <inheritdoc cref="AuthoredInputs"/>
+    private const string AuthoredWord = "twenty";
+
     /// <summary>A row of §2.1's digest table: the input, its route, and its two digests.</summary>
     private static readonly Regex DigestRow = new(
         @"^\|\s*`(?<input>[a-z0-9-]+\.xlsx)`\s*\|\s*(?<route>com\b[^|]*|authored)\s*\|[^|]*\|\s*`(?<package>[0-9a-f]{64})`\s*\|\s*`(?<drawing>[0-9a-f]{64})`\s*\|",
@@ -75,7 +85,14 @@ public sealed class Fs19OpenRowsRecordTests
 
         foreach (int row in MeasuredRows)
         {
-            Match match = Regex.Match(fs, $@"^\|\s*OPEN-{row}\s*\|.*$", RegexOptions.Multiline);
+            // The strike-through and any decoration after the id are admitted deliberately. This
+            // branch RE-STATED its eighteen rows, which the WI permitted equally with striking
+            // them; FS-03 writes a settled row the other way — "| ~~OPEN-51~~ **RESOLVED**
+            // (RE-1163) | …" (docs/FS/FS-03-layout-print.md) — and a matcher that only knew this
+            // branch's spelling would turn the house convention into a red for whoever later
+            // normalises FS-19's table. The (?!\d) is what keeps OPEN-1 off OPEN-10's row.
+            Match match = Regex.Match(
+                fs, $@"^\|\s*(?:~~)?OPEN-{row}(?!\d)(?:~~)?[^|]*\|.*$", RegexOptions.Multiline);
 
             match.Success.ShouldBeTrue($"{Fs19} has no OPEN-{row} row at all.");
             match.Value.ShouldContain(
@@ -199,6 +216,35 @@ public sealed class Fs19OpenRowsRecordTests
             packages.Length,
             $"{Record} §2.1 states one package digest for two different inputs, which no two "
             + "packages of that run can have had.");
+    }
+
+    [Fact]
+    public void The_prose_counts_in_section_2_agree_with_section_2_1s_table()
+    {
+        // §2 and §2.2 restate §2.1's table in words, and both restatements drifted before this
+        // assertion existed: §2 claimed twenty-TWO authored inputs against a table holding twenty,
+        // and §2.2 claimed 24 PDFs where Invoke-Export clears its output directory and writes
+        // exactly one PDF per input — so the PDF count is the table's row count and can be nothing
+        // else. Neither number is reachable from the run that produced it, which is the whole
+        // problem with a cardinal transcribed by hand into the record that exists to be re-derived.
+        string record = RepoPaths.Text(Record);
+        string plain = record.Replace("**", string.Empty, StringComparison.Ordinal);
+        MatchCollection rows = DigestRow.Matches(record);
+
+        rows.Count(row => row.Groups["route"].Value == "authored").ShouldBe(
+            AuthoredInputs,
+            $"{Record} §2.1's authored-route row count moved; §2's prose still says {AuthoredWord}.");
+
+        plain.ShouldContain(
+            $"all {AuthoredWord} authored inputs",
+            Case.Sensitive,
+            $"{Record} §2 must state the same authored-input count as §2.1's table, which is "
+            + $"{AuthoredInputs}.");
+
+        plain.ShouldContain(
+            $"{rows.Count} PDFs",
+            Case.Sensitive,
+            $"{Record} §2.2 must state one PDF per §2.1 row, which is {rows.Count}.");
     }
 
     [Fact]

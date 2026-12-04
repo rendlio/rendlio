@@ -386,9 +386,9 @@ that derives coverage from the name is wrong for ten presets — `pct5` is 3.125
 
 **Three presets are stated as a decimal and not as a fraction of 64**, because Excel anti-aliases
 them and a 64th is the wrong unit for what it draws: `dnDiag` and `upDiag` have **no fully-covered
-sample at all** (96 of 256 are intermediate) and `diagCross` has 160 intermediate samples. Their `c`
-is the tile's mean foreground fraction, which is what the blend above consumes; a reader that counted
-fully-covered samples would report 0.0 for the first two.
+sample at all** (96 of 256 are intermediate) and `diagCross` has 160 intermediate samples and none
+fully covered either. Their `c` is the tile's mean foreground fraction, which is what the blend above
+consumes; a reader that counted fully-covered samples would report 0.0 for **all three**.
 
 **W4203 is still raised**, and the reason changes rather than disappearing: the coverage is exact now,
 but a blend is still a flat substitute for a tile, so what it reports is that the pattern's *texture*
@@ -538,8 +538,8 @@ decision it defers to: observed on Excel 16.0.20326.20144, 2026-12-03
 ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
 §3.7), a frame whose `a:bodyPr` states no inset at all printed its text 7.22 pt from the frame's left
 edge and 3.57 pt further down than the same frame with all four insets at zero, and a frame stating
-91440/45720 explicitly printed identically to the frame stating nothing. 7.2 pt and 3.6 pt, to the
-export's own quantum.
+91440/45720 explicitly printed at the same left inset as the frame stating nothing, and within
+0.03 pt of it on the baseline. 7.2 pt and 3.6 pt, to the export's own quantum.
 
 ### 7.2 Wrapping, anchoring and alignment
 
@@ -744,8 +744,11 @@ seven.
 **W4213 therefore reports a different thing than it did.** The frame is not *omitted* from the band;
 it is repeated there, clipped. What the code reports is that a single authored frame became several
 pieces of ink whose cardinality depends on the pagination — which is a deviation a reader of the
-report needs, and is the same shape as W4212's. Whether the message template still fits is RE-1162
-phase 5's, and the code's registration in §11 is unchanged by this edit.
+report needs, and is the same shape as W4212's. **Its template does not still fit**: it names a
+provisional rule this section has stopped stating. Correcting it needs §11's table and
+`Rendlio.Layout.ShapeWarnings` to move in one commit, because §11's message cell is pinned
+byte-for-byte to `ShapeWarnings.Messages`, so it is filed as **RE-1384** and is RE-1162 phase 5's to
+take if phase 5 lands first. The code's registration in §11 is unchanged by this edit.
 
 ### 10.2 Two flags that keep a frame off the page
 
@@ -856,8 +859,8 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | W4210 | warn | `Custom geometry in '{objectId}' could not be evaluated: {detail}` | §2.3 rule 7 |
 | W4211 | warn | `Drawing frame '{objectId}' skipped: {detail}` | §9.1 |
 | W4212 | info | `{count} drawing frames cut by a page break; drawn clipped per page` | §10.1, once per sheet |
-| W4213 | info | `Drawing frame '{objectId}' over a repeated title band drawn per the provisional rule` | §10.1, OPEN-17 |
-| W4214 | info | `Drawing frame '{objectId}' past the print area drawn per the provisional rule` | §10.1, OPEN-18 |
+| W4213 | info | `Drawing frame '{objectId}' over a repeated title band drawn per the provisional rule` | §10.1, per frame |
+| W4214 | info | `Drawing frame '{objectId}' past the print area drawn per the provisional rule` | §10.1, per frame |
 | W4215 | info | `Line of '{objectId}' approximated: {detail}` | §5 |
 | W4216 | info | `Transform of '{objectId}' approximated: {detail}` | §3, OPEN-2 |
 
@@ -869,6 +872,18 @@ bodies — so one shared template would put a sentence about text in the report 
 none. FS-00 §3 R2 makes the report the place a deviation is
 stated; a true code with a vague detail is a smaller failure than a precise detail under a false
 sentence, and here neither is necessary.
+
+**Five templates above are known to be false, and are filed rather than fixed in this edit —
+W4203, W4206, W4207, W4213 and W4214.** Each says *provisional* for a value RE-1162 phase 7 measured
+on 2026-12-03: §4.1's fifty-four coverages, §5.1's eleven dash arrays, §5.2's arrowhead rule, and
+§10.1's title-band and print-area rules — and W4213's and W4214's name a provisional rule §10.1 no
+longer states. The measured text is §4.1, §5.1, §5.2 and §10.1; the table above is the stale copy.
+They are not corrected here because the message cell is pinned byte-for-byte to
+`ShapeWarnings.Messages` (next paragraph), which makes the correction a `src/` change:
+**RE-1384**. For W4203, W4206 and W4213 the sections above already defer the wording to RE-1162
+phases 4b and 5; W4207 and W4214 are deferred to nothing and are RE-1384's own — and W4207 is the
+awkward one, since §5.2 leaves `arrow` unfitted, so *provisional size* stays true for `arrow` and is
+false for the other four.
 
 Severity `warn` rows whose feature occurrence is `unsupported` participate in exit code 2 per
 FS-10 §4; `approximated` + warn → exit 1.
@@ -934,8 +949,10 @@ from the Fallback, a group arriving as one frame however deeply it nests, and tw
 
 ## Open decisions
 
-Each row states the question, the reading implemented, the fixture that pins the provisional arm, and
-the rig task that would close it. A rig task is a minimal probe workbook plus a
+Each row states the question, the reading implemented, the fixture that pins it — the *provisional*
+arm on a row still open, the *measured* one on a row phase 7 closed — and the rig task that would
+close it, or what is left of that task where the reading narrowed it rather than settling it.
+A rig task is a minimal probe workbook plus a
 `Rendlio.Harness.OracleRunner` export per FS-13 §2.2; probe inputs live under the git-ignored
 `corpus/probe/FS-19/` and the record under `docs/internal/oracle-probes/FS-19-*.md`.
 
