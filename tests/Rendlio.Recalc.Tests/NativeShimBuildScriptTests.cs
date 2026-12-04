@@ -21,6 +21,14 @@ namespace Rendlio.Recalc.Tests;
 /// observe.
 /// </para>
 /// <para>
+/// The first step is asserted because a review round found it was not. Deleting the export block
+/// left the other guards green while the fix went inert: the script sets no
+/// <c>Set-StrictMode</c>, so an unassigned <c>$RootBundle</c> reads as <c>$null</c>, both
+/// <c>if ($RootBundle)</c> guards skip, and every line those guards scan is still textually
+/// present — inside the dead branches. A step whose deletion is invisible to the suite is not
+/// covered by it, whatever the neighbouring assertions say.
+/// </para>
+/// <para>
 /// Comments are stripped before every scan, and that is load-bearing rather than tidy: the script
 /// explains the redirect RE-1316 removed by quoting it, so a scan over raw text would be satisfied
 /// by prose describing the very defect it is meant to forbid.
@@ -53,6 +61,60 @@ public sealed class NativeShimBuildScriptTests
         ("$staging", ":/out"),
         ("$RootBundle", ":/host-roots.pem:ro"),
     ];
+
+    /// <summary>
+    /// Step (i), the export — the one step whose removal the other guards cannot see, because
+    /// everything they read survives inside the <c>if ($RootBundle)</c> branches it silently turns
+    /// off. Three things are pinned: that the bundle is built under <c>TEMP</c> rather than in the
+    /// checkout, that this machine's root store is what gets read, and that both happen before any
+    /// <c>--volume</c> line names the bundle.
+    /// </summary>
+    [Fact]
+    public void The_host_root_store_is_exported_to_a_temp_bundle_before_anything_mounts_it()
+    {
+        string[] lines = ScriptLines();
+
+        int assigned = Array.FindIndex(
+            lines,
+            line => line.Contains("$RootBundle =", StringComparison.Ordinal)
+                && line.Contains("GetTempPath()", StringComparison.Ordinal));
+
+        int store = Array.FindIndex(
+            lines,
+            line => line.Contains(@"Cert:\LocalMachine\Root", StringComparison.Ordinal));
+
+        int written = Array.FindIndex(
+            lines,
+            line => line.Contains("WriteAllText($RootBundle", StringComparison.Ordinal));
+
+        (assigned >= 0 && store >= 0 && written >= 0).ShouldBeTrue(
+            $"{BuildScript} no longer exports this machine's trusted roots (path={assigned}, "
+                + $"store={store}, write={written}). Without the export `$RootBundle` is never "
+                + "assigned, and the script sets no `Set-StrictMode`: it reads as `$null`, both "
+                + "`if ($RootBundle)` guards skip, `/host-roots.pem` never reaches the build run, "
+                + "and the lane is back to `invalid peer certificate: UnknownIssuer` (RE-1316) "
+                + "with every line the other guards scan still textually present inside a dead "
+                + "branch.");
+
+        int firstMount = Array.FindIndex(
+            lines,
+            line => line.Contains("--volume", StringComparison.Ordinal)
+                && line.Contains("$RootBundle", StringComparison.Ordinal));
+
+        // Self-check: the ordering assertion below is vacuous if nothing mounts the bundle at all.
+        // Where it is mounted is the mount test's business, not this one's.
+        firstMount.ShouldBeGreaterThan(
+            -1,
+            $"{BuildScript} exports a root bundle and then mounts it nowhere.");
+
+        (assigned < firstMount && store < firstMount && written < firstMount).ShouldBeTrue(
+            $"{BuildScript} mounts the root bundle at line index {firstMount}, ahead of the export "
+                + $"that produces it (path={assigned}, store={store}, write={written}). A "
+                + "`--volume` whose host side does not exist yet is not refused: the daemon "
+                + "creates it as a DIRECTORY, so the container's `[ -f /host-roots.pem ]` is "
+                + "false and skips the trust block in silence — the same failure as no hook at "
+                + "all, minus the error message.");
+    }
 
     [Fact]
     public void Every_host_path_the_build_mounts_is_translated_and_the_root_bundle_is_one_of_them()
@@ -152,6 +214,71 @@ public sealed class NativeShimBuildScriptTests
                 + "up as an empty DIRECTORY, the container's `[ -f /host-roots.pem ]` then skips "
                 + "in silence, and the lane dies on the certificate error the mount existed to "
                 + "prevent. TEMP and the checkout can sit on different drives.");
+    }
+
+    /// <summary>
+    /// The probe's verdict. A form is taken only when all three answers are right — the sentinel
+    /// came back, nothing reported itself missing, and the exit was zero — because an exit code on
+    /// its own cannot tell a healthy mount from a probe that never ran. The argv truncation the
+    /// script's own comment describes produces `sh -c 'echo '`, which exits 0 having verified
+    /// nothing at all; accepting on the code alone would then mount an empty <c>/src</c>.
+    /// </summary>
+    [Fact]
+    public void A_host_path_form_is_taken_only_on_the_sentinel_the_missing_list_and_the_exit_code()
+    {
+        string[] lines = ScriptLines();
+
+        bool echoes = lines.Any(line =>
+            line.Contains("$probeCommand", StringComparison.Ordinal)
+            && line.Contains("'echo ' + $sentinel", StringComparison.Ordinal));
+
+        bool readBack = lines.Any(line =>
+            line.Contains("$ran =", StringComparison.Ordinal)
+            && line.Contains("$sentinel", StringComparison.Ordinal));
+
+        (echoes && readBack).ShouldBeTrue(
+            $"{BuildScript}'s mount probe does not echo a sentinel and read it back "
+                + $"(echoed={echoes}, read={readBack}). It is the only thing that separates a "
+                + "container that ran and found everything from one that never ran.");
+
+        int probeRun = Array.FindIndex(
+            lines,
+            line => line.Contains("& docker @mountProbe", StringComparison.Ordinal));
+        int verdict = Array.FindIndex(
+            lines,
+            line => line.Contains("$code -eq 0", StringComparison.Ordinal));
+        int accepts = Array.FindIndex(
+            lines,
+            line => line.Contains("$MountForm = $form", StringComparison.Ordinal));
+
+        // Self-check: every assertion below is about the window between running the probe and
+        // taking the form, so all three landmarks have to exist and be in that order.
+        (probeRun >= 0 && verdict > probeRun && accepts > verdict).ShouldBeTrue(
+            $"{BuildScript}'s mount probe no longer runs, decides and accepts in that order "
+                + $"(run={probeRun}, decide={verdict}, accept={accepts}).");
+
+        (accepts - verdict).ShouldBeLessThanOrEqualTo(
+            2,
+            $"{BuildScript} accepts a host-path form at line index {accepts}, which is no longer "
+                + $"inside the guard at {verdict}.");
+
+        (lines[verdict].Contains("$ran", StringComparison.Ordinal)
+            && lines[verdict].Contains("$missing.Count -eq 0", StringComparison.Ordinal))
+            .ShouldBeTrue(
+                $"{BuildScript} takes a host-path form on the exit code alone: "
+                    + lines[verdict].Trim()
+                    + ". A truncated `sh -c` argument list — the parse the script's own comment "
+                    + "is written about — exits 0 with no output, so this would accept a form "
+                    + "whose probe verified nothing and then bind an empty `/src`.");
+
+        lines.Skip(probeRun).Take(verdict - probeRun)
+            .Any(line => line.Contains("if ($LASTEXITCODE)", StringComparison.Ordinal))
+            .ShouldBeTrue(
+                $"{BuildScript} drops docker's own exit code when the probe throws, so every "
+                    + "terminating-error path reports the `$code = 1` it was initialised with. "
+                    + "The code that actually fires on these boxes is 125, `invalid volume "
+                    + "specification` — and a fabricated `exit 1` is the failure this change "
+                    + "exists to stop printing.");
     }
 
     [Fact]
