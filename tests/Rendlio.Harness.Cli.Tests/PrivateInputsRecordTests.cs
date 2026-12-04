@@ -56,6 +56,14 @@ public sealed class PrivateInputsRecordTests
     /// <summary>The self-test is four small files and a few hashes; this is a diagnosis, not a measurement.</summary>
     private const int PatienceMilliseconds = 120_000;
 
+    /// <summary>
+    /// How many checks the control ran when this floor was set. A floor in the shape
+    /// <c>spec/test-assemblies.json</c> uses, and for the same reason: adding a check costs nothing,
+    /// and losing one has to be a deliberate edit here rather than a control that quietly got
+    /// smaller.
+    /// </summary>
+    private const int SelfTestChecks = 13;
+
     /// <summary>A repo file, read whole.</summary>
     /// <param name="relative">Its forward-slashed path from the repo root.</param>
     /// <returns>The text.</returns>
@@ -252,6 +260,16 @@ public sealed class PrivateInputsRecordTests
             customMessage: $"{Script}'s control did not pass.\n{output}");
 
         exit.ShouldBe(0, $"{Script} -SelfTest exited {exit}.\n{output}");
+
+        // A control that ran NO check still prints that banner and still exits 0, so the two
+        // assertions above hold over an empty self-test. Count what it reported.
+        output.Split('\n')
+            .Count(line => line.TrimStart().StartsWith("PASS ", StringComparison.Ordinal))
+            .ShouldBeGreaterThanOrEqualTo(
+                SelfTestChecks,
+                $"{Script}'s control reported fewer than the {SelfTestChecks} checks it held when "
+                    + "this floor was set. The instrument has no other control — the sets it "
+                    + $"identifies are not in this repository — so a shrinking one is the failure.\n{output}");
     }
 
     /// <summary>
