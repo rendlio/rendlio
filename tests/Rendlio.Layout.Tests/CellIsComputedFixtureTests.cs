@@ -216,11 +216,17 @@ public sealed class CellIsComputedFixtureTests
             run.At($"D{row.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         }
 
-        IReadOnlyList<CfEvaluateRequest> perCell =
+        // Through `EvaluateAt` and not `Evaluate`: `run.At` is FS-04 §7's per-cell route outside
+        // FS-11 §2.7 (b)'s pass, which the seam states as its own member so that an implementation
+        // deciding (h) rule 3's dispositions from the list it was handed cannot read a one-cell ask
+        // as the rule's whole coverage.
+        IReadOnlyList<CfEvaluateAtRequest> perCell =
         [
-            .. fake.Evaluations.Where(static request =>
+            .. fake.SingleAsks.Where(static request =>
                 string.Equals(request.FormulaText, "B1*2", StringComparison.Ordinal)),
         ];
+
+        fake.Evaluations.ShouldBeEmpty();
 
         // Five rows and not six, and the missing one is the block's Error cell. §5.1 puts "Error in
         // cell: never matches (all operators false)" ahead of everything else — "ahead of notEqual
@@ -230,8 +236,7 @@ public sealed class CellIsComputedFixtureTests
         // should, and §8 charges the pair either way.
         BlockClasses[LastRow - FirstRow - 1].ShouldBe("Error", "row 6 is the block's error cell");
 
-        perCell.Select(static request => request.Cells.ToList().ShouldHaveSingleItem().Row1)
-            .ShouldBe([2, 3, 4, 5, 7]);
+        perCell.Select(static request => request.Cell.Row1).ShouldBe([2, 3, 4, 5, 7]);
         perCell.ShouldAllBe(request => request.Origin.Row1 == FirstRow);
     }
 

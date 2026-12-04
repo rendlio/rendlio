@@ -253,6 +253,50 @@ public sealed class CfExpressionMatchingTests
         evaluator.Caps.Tripped.ShouldBeFalse();
     }
 
+    [Fact]
+    public void An_engine_fault_partway_through_unpaints_the_cells_the_rule_had_already_answered()
+    {
+        // FS-11 §2.7 (g) case 2, in the words the pass's own contract quotes: a fault "refuses the
+        // whole rule and paints none of its cells — the first batch's answers included. Half a
+        // painted range reads as a rendering defect rather than as a refusal."
+        //
+        // The pass gets that for free — a 0-length return truncates its cell list to nothing — and
+        // FS-03 §4.2(d)'s sweep does not: it asks one cell at a time and memoises each answer as it
+        // goes, so the cells before the fault are already held and already painting. This is the one
+        // caller for which the unit rule has to be carried out rather than fall out.
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Boolean(true))
+            .FaultingAt(Condition, A1.Parse("A2"));
+
+        CfEvaluator evaluator = Evaluated(fake);
+
+        // Non-vacuity: the first cell really was answered and really did paint, which is the state
+        // the fault has to undo. A rule that faulted before it ever matched would prove nothing.
+        evaluator.Evaluate(A1.Parse("A1")).Matched.Count.ShouldBe(1);
+        evaluator.Caps.Evaluations.ShouldBe(1);
+
+        // The second cell faults, and takes the rule with it.
+        evaluator.Evaluate(A1.Parse("A2")).Matched.ShouldBeEmpty();
+        evaluator.Caps.Evaluations.ShouldBe(2);
+
+        // None of its cells — the one it had already answered for included, which is the half a
+        // memoising caller has to carry out rather than inherit.
+        evaluator.Evaluate(A1.Parse("A1")).Matched.ShouldBeEmpty();
+
+        // And a cell it had NOT reached costs nothing: §8's "a rule refused at preflight never
+        // enters the walk and spends nothing at all", which the fault puts this rule under from the
+        // cell it landed on. Two units, not three — the third would be a pair charged for a rule the
+        // engine will never be asked about again.
+        evaluator.Evaluate(A1.Parse("A3")).Matched.ShouldBeEmpty();
+        evaluator.Caps.Evaluations.ShouldBe(2);
+        evaluator.Caps.Tripped.ShouldBeFalse();
+
+        // The engine saw two asks and no more. A front that re-asked would cross the ABI once per
+        // cell for the rest of the sheet and re-post the same refusal each time.
+        fake.SingleAsks.Select(static request => request.Cell)
+            .ShouldBe([A1.Parse("A1"), A1.Parse("A2")]);
+    }
+
     /// <summary>One stated engine answer, by the class it is.</summary>
     private static CfFakeExpressionEvaluator Answer(string answer) =>
         new CfFakeExpressionEvaluator().Defaulting(answer switch

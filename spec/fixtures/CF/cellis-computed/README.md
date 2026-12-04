@@ -197,9 +197,10 @@ helper block and never parses or computes a formula:
 - the **request shape** §5.1's Δ rests on — one prepare per computed operand at its rule's own
   anchor, and an evaluation naming the cell being asked about with the origin unmoved, so the
   re-anchoring is the engine's and never a rewrite of this module's. The shape asserted here is the
-  single-cell one, because the guard drives FS-03 §4.2(d)'s sweep — the second cap caller FS-11
-  §2.7 (f) admits; (b)'s pass asks once per rule with the rule's whole cell list, and
-  `CF/expression-budget` is where both shapes are measured side by side. Column `D`'s operand is the one that makes it
+  single-cell one — `ICfExpressionEvaluator.EvaluateAt`, the member FS-03 §4.2(d)'s sweep asks
+  through, that sweep being the second cap caller FS-11 §2.7 (f) admits; (b)'s pass asks through
+  `Evaluate`, once per rule with the rule's whole cell list, and `CF/expression-budget` is where both
+  shapes are measured side by side. Column `D`'s operand is the one that makes it
   measurable: `B1*2` is relative on both parts and the helper block records six different values for
   it, so a front that asked once at the anchor would paint one of the six everywhere.
 

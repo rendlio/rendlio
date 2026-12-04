@@ -468,6 +468,108 @@ public sealed class FormattingEvaluationTests
     }
 
     /// <summary>
+    /// FS-11 §2.7 (h) rule 3 measures all four dispositions over <b>evaluation coverage</b> — "the
+    /// cells of a rule's applied range the run renders, which is (b)'s cell list for it" — so an ask
+    /// that is not over that list decides nothing about the rule's bucket. FS-03 §4.2(d)'s sweep is
+    /// that ask: it runs before the rendered set exists, which is what it computes.
+    /// </summary>
+    [Fact]
+    public void A_single_cell_ask_answers_without_moving_the_rules_disposition()
+    {
+        List<int> asks = [];
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine, RecalcFixtures.Budget(100, asks));
+
+        PreparedRuleExpression prepared = Prepare(evaluation);
+        CellRef[] coverage = RecalcFixtures.Column(20);
+
+        ExpressionAnswer answer = evaluation.EvaluateAt(prepared, coverage[3], CancellationToken.None);
+
+        answer.Value.ShouldBe(FakeRecalcEngine.Serial(coverage[3]).ToCellValue());
+        answer.Refusal.ShouldBeNull();
+
+        // The rule was asked about and answered, so `prepared` counts it — and NONE of the four
+        // does. `evaluated` is the one this guards: a rule covering twenty cells that answered at
+        // one of them has not "returned a value at every cell it covers", and a member deciding the
+        // bucket from the list it was handed would read 1 == 1 and say it had. FS-11 OPEN-17 carries
+        // what such a rule should eventually be counted as; undisposed is the documented fallback.
+        ExpressionEvaluatorReport probed = evaluation.ExpressionEvaluator!;
+        probed.Prepared.ShouldBe(1);
+        probed.Evaluated.ShouldBe(0);
+        probed.Partial.ShouldBe(0);
+        probed.Refused.ShouldBe(0);
+        probed.Skipped.ShouldBe(0);
+
+        // And it charged this instance's meter nothing: FS-11 §2.7 (f) makes the sweep a caller of
+        // FS-04 §8's third cap in its own right, metered at the cell by that caller, so a unit taken
+        // here would charge one pair twice.
+        asks.ShouldBeEmpty();
+
+        // Non-vacuous from the other side: the SAME rule, asked over its coverage, does land in
+        // `evaluated` — so the zero above is the ask's shape and not a counter that never moves.
+        evaluation.Evaluate(prepared, coverage, CancellationToken.None)
+            .Disposition.ShouldBe(ExpressionDisposition.Evaluated);
+
+        evaluation.ExpressionEvaluator!.Evaluated.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (g) case 2 is a fact about the <b>rule</b> and not about the cells it was asked
+    /// about, so the one disposition a single-cell ask can establish is <c>refused</c> — and it
+    /// establishes it whichever member saw the fault.
+    /// </summary>
+    [Fact]
+    public void A_fault_on_a_single_cell_ask_refuses_the_whole_rule()
+    {
+        using var engine = new FakeRecalcEngine(
+            _ => FakeRecalcEngine.Accepted("WEEKDAY"),
+            _ => throw new InvalidOperationException("shim returned ERR_INTERNAL"));
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        ExpressionAnswer answer = evaluation.EvaluateAt(
+            Prepare(evaluation),
+            new CellRef(4, 4),
+            CancellationToken.None);
+
+        answer.Value.ShouldBeNull();
+        answer.Refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
+        answer.Refusal.Reason.ShouldBe("engine fault: shim returned ERR_INTERNAL");
+
+        evaluation.ExpressionEvaluator!.Refused.ShouldBe(1);
+        evaluation.ExpressionEvaluator.Evaluated.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// §4 rule 2's positional contract holds for a one-cell ask exactly as it does for a batch: an
+    /// engine answering a different number of values has broken it, and a caller reading the first
+    /// of two would paint a cell from an answer about another one.
+    /// </summary>
+    [Fact]
+    public void A_single_cell_ask_answered_with_the_wrong_number_of_values_is_a_fault()
+    {
+        using var engine = new FakeRecalcEngine(
+            _ => FakeRecalcEngine.Accepted("WEEKDAY"),
+            cells => [.. cells.Concat(cells).Select(FakeRecalcEngine.Serial)]);
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+
+        ExpressionAnswer answer = evaluation.EvaluateAt(
+            Prepare(evaluation),
+            new CellRef(4, 4),
+            CancellationToken.None);
+
+        answer.Value.ShouldBeNull();
+        answer.Refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
+        answer.Refusal.Reason.ShouldContain("positional");
+
+        evaluation.ExpressionEvaluator!.Refused.ShouldBe(1);
+    }
+
+    /// <summary>
     /// A prepared expression carries the engine's own parse (§4's <c>EngineAst</c>), so handing it
     /// to another evaluation would hand one engine's AST to another.
     /// </summary>
@@ -482,6 +584,9 @@ public sealed class FormattingEvaluationTests
 
         Should.Throw<ArgumentException>(
             () => second.Evaluate(Prepare(first), RecalcFixtures.Column(1), CancellationToken.None));
+
+        Should.Throw<ArgumentException>(
+            () => second.EvaluateAt(Prepare(first), new CellRef(1, 4), CancellationToken.None));
     }
 
     /// <summary>

@@ -225,6 +225,36 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
         }
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para><b>The hook is left alone.</b> FS-11 §2.7 (f) makes FS-03 §4.2(d)'s sweep a caller of
+    /// FS-04 §8's third cap in its own right, charged at the cell by that caller, so this ask must
+    /// not reach the sheet meter a second time — and <see cref="FormattingEvaluation.EvaluateAt"/>
+    /// asks for no units, which is what makes leaving <see cref="SpendHook.Current"/> null correct
+    /// rather than merely harmless.</para>
+    /// <para><b>No token.</b> FS-12 §9's stop reaches this implementation through the run's own
+    /// governor, which <see cref="FormattingEvaluation"/> checkpoints for every ask; a token threaded
+    /// through FS-04's matchers would be the same stop asked for twice.</para>
+    /// </remarks>
+    public CellValue? EvaluateAt(CfPreparedExpression expression, CellRef cell, out bool ruleRefused)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(expression);
+
+        if (expression is not Expression mine || !ReferenceEquals(mine.Evaluator, this))
+        {
+            throw new ArgumentException(
+                "The prepared expression did not come from this evaluator, so there is no parse here "
+                + "to evaluate it against (FS-11 §4: EngineAst is the engine's own).",
+                nameof(expression));
+        }
+
+        ExpressionAnswer answer = _evaluation.EvaluateAt(mine.Recalc, cell, CancellationToken.None);
+
+        ruleRefused = answer.Refusal is not null;
+        return answer.Value;
+    }
+
     /// <summary>Releases the workbook handle and the engine, in that order.</summary>
     public void Dispose()
     {

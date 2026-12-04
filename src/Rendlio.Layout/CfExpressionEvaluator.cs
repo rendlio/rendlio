@@ -136,6 +136,14 @@ public sealed record CfExpressionRefusal(string Reason, bool BelongsToTheWholeRu
 /// range the run renders" and deliberately not pruned by <c>stopIfTrue</c> (FS-11 <b>OPEN-14</b>).
 /// So <see cref="Evaluate"/> is handed a rule's whole cell list in one call and batches inside it —
 /// see <see cref="CfSheetEvaluation.Walk"/>, which runs that pass.</para>
+/// <para><b>Two evaluating members, because there are two callers and only one of them has a
+/// coverage list.</b> <see cref="Evaluate"/> is the pass's and is handed the rule's whole cell list;
+/// <see cref="EvaluateAt"/> is FS-03 §4.2(d)'s used-range sweep's and is handed one cell, because
+/// that sweep runs before the rendered set exists — it is what computes it. The split is not
+/// convenience: FS-11 §2.7 (h) rule 3 measures every disposition over that cell list, so an
+/// implementation reading a one-cell list as a rule's whole coverage would report it
+/// <c>evaluated</c>, and there would be nothing on the call to say otherwise. Each member states
+/// what its ask decides.</para>
 /// <para><b>Determinism.</b> An implementation reads no clock, no locale and no entropy: FS-04
 /// §5.7's reference date arrives resolved as an input, and FS-11 §2.7 (d) binds <c>TODAY</c> and
 /// <c>NOW</c> to it. Two runs over identical bytes and identical options produce identical values
@@ -226,6 +234,49 @@ public interface ICfExpressionEvaluator
         IReadOnlyList<CellRef> cells,
         Func<int, bool> spend,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Evaluates one prepared expression at <b>one</b> cell, outside the pass — FS-03 §4.2(d)'s
+    /// used-range sweep, the second caller FS-11 §2.7 (f) admits.
+    /// </summary>
+    /// <param name="expression">A <see cref="Prepare"/> result from <em>this</em> evaluator.</param>
+    /// <param name="cell">The evaluated cell C, re-anchored from the origin by §5.1's Δ rule.</param>
+    /// <param name="ruleRefused">
+    /// Whether FS-11 §2.7 (g) case 2's engine fault has just refused the whole <em>rule</em>. When it
+    /// is <see langword="true"/> the caller must paint none of that rule's cells — the ones an earlier
+    /// ask already answered for included — because (g) case 2 makes a rule's evaluations a unit
+    /// against a fault. A cell simply not answered for leaves it <see langword="false"/>.
+    /// </param>
+    /// <returns>
+    /// The value, or <see langword="null"/> where the engine could not answer. FS-04 §5.11 makes a
+    /// cell with no value one the rule does not match.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="expression"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="expression"/> came from another evaluator.</exception>
+    /// <remarks>
+    /// <para><b>Why this is a member of its own and not <see cref="Evaluate"/> with a one-cell
+    /// list.</b> FS-11 §2.7 (h) rule 3 measures every one of its four dispositions over <em>evaluation
+    /// coverage</em> — "the cells of a rule's applied range the run renders, which is (b)'s cell list
+    /// for it" — so an implementation that decides the rule's bucket from the list it was handed is
+    /// right for the pass and wrong for every other caller. This sweep asks whether CF paints a cell
+    /// <em>before</em> the run knows which cells are rendered — it is what decides that — so it has no
+    /// coverage list to hand over and never will. Two members is what makes that undeniable at the
+    /// call site: the shape of this one cannot be mistaken for coverage.</para>
+    /// <para><b>It moves no disposition, with one exception, and a rule only ever asked about here is
+    /// counted in <c>prepared</c> and in none of the four.</b> That is the documented fallback for
+    /// FS-11 <b>OPEN-17</b>, which carries the reading the FS does not state. The exception is
+    /// <paramref name="ruleRefused"/>: a fault posts <c>refused</c>, because (g) case 2 makes it a
+    /// fact about the <em>rule</em> rather than about the cells it was asked about, and that is the
+    /// one bucket a single cell can establish without a coverage list.</para>
+    /// <para><b>It spends nothing through this seam.</b> FS-04 §8 charges this caller at the cell —
+    /// <see cref="CfCaps.MayEvaluate"/>, one unit before the rule is reached — which is the shape §8's
+    /// "Who spends the third cap" bullet already admits for the trimming sweep, so a second meter here
+    /// would charge one pair twice.</para>
+    /// </remarks>
+    public CellValue? EvaluateAt(
+        CfPreparedExpression expression,
+        CellRef cell,
+        out bool ruleRefused);
 }
 
 /// <summary>
@@ -249,6 +300,16 @@ internal sealed class CfUnavailableExpressionEvaluator : ICfExpressionEvaluator
     /// <summary>W2502's whole <c>{reason}</c> for that run — FS-04 §5.11's first listed cause.</summary>
     internal const string Reason = "engine unavailable: " + Detail;
 
+    /// <summary>
+    /// What both evaluating members say: <see cref="Prepare"/> refuses every formula, so no
+    /// <see cref="CfPreparedExpression"/> this evaluator owns can exist. The throw says which of the
+    /// two sides is at fault rather than answering with nothing, which would read as a budget that
+    /// had run out.
+    /// </summary>
+    private const string NothingToEvaluate =
+        "This evaluator refuses every formula at preflight (FS-11 §2.7 (g) case 1), so it "
+        + "prepared nothing that could be evaluated — the expression came from somewhere else.";
+
     /// <summary>The one instance; it holds nothing.</summary>
     internal static CfUnavailableExpressionEvaluator Instance { get; } = new();
 
@@ -269,21 +330,18 @@ internal sealed class CfUnavailableExpressionEvaluator : ICfExpressionEvaluator
     }
 
     /// <inheritdoc />
-    /// <remarks>
-    /// Unreachable: <see cref="Prepare"/> refuses every formula, so no
-    /// <see cref="CfPreparedExpression"/> this evaluator owns can exist. The throw says which of the
-    /// two sides is at fault rather than answering with an empty list, which would read as a budget
-    /// that had run out.
-    /// </remarks>
+    /// <remarks>Unreachable — see <see cref="NothingToEvaluate"/>.</remarks>
     public IReadOnlyList<CellValue> Evaluate(
         CfPreparedExpression expression,
         IReadOnlyList<CellRef> cells,
         Func<int, bool> spend,
         CancellationToken cancellationToken) =>
-        throw new ArgumentException(
-            "This evaluator refuses every formula at preflight (FS-11 §2.7 (g) case 1), so it "
-            + "prepared nothing that could be evaluated — the expression came from somewhere else.",
-            nameof(expression));
+        throw new ArgumentException(NothingToEvaluate, nameof(expression));
+
+    /// <inheritdoc />
+    /// <remarks>Unreachable for <see cref="Evaluate"/>'s reason, and it says the same thing.</remarks>
+    public CellValue? EvaluateAt(CfPreparedExpression expression, CellRef cell, out bool ruleRefused) =>
+        throw new ArgumentException(NothingToEvaluate, nameof(expression));
 
     /// <summary>This evaluator's handle. It carries no state: every formula on it is refused.</summary>
     private sealed class Ask(int sheetIndex, CellRef origin) : CfExpressionAsk(sheetIndex, origin);
