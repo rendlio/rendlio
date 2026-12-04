@@ -483,6 +483,9 @@ pub unsafe extern "C" fn rendlio_recalc_v1_engine_info(
 /// `spec/recalc-profile-v1.yaml`, so it enumerates the registry rather than echoing a list the
 /// shim already knows.
 ///
+/// **The answer does not depend on what else the caller has done first**, which is a property this
+/// function has to establish rather than inherit — see the body.
+///
 /// # Safety
 /// `engine` must be a live handle; `out` must be writable.
 #[no_mangle]
@@ -500,6 +503,20 @@ pub unsafe extern "C" fn rendlio_recalc_v1_supported_functions(
         let e = &*(engine as *mut Engine);
         let slot = e.last_error.clone();
         guard(Some(&slot), || {
+            // THE REGISTRY IS PROCESS-GLOBAL AND BUILT ON DEMAND, so without this line the answer
+            // depends on call order. `formualizer_eval`'s builtins are registered by
+            // `builtins::load_builtins()`, and the only thing upstream that calls it is
+            // `engine::Engine::new` — which this crate reaches in `load_workbook` and nowhere else.
+            // A caller that asks before it has loaded a workbook therefore got an EMPTY snapshot,
+            // and FS-11 §4 has the managed side query this once at startup and cache it, so that
+            // emptiness became the engine's answer for the life of the handle rather than a
+            // transient.
+            //
+            // `ensure_builtins_loaded` is the upstream's own idempotent, thread-safe entry point (a
+            // `OnceCell` around the same `load_builtins`), so the call costs one relaxed load on
+            // every path that already registered them — including the ordinary one, where a
+            // workbook was loaded first.
+            formualizer_workbook::ensure_builtins_loaded();
             let mut names: Vec<String> = formualizer_eval::function_registry::snapshot_registered()
                 .into_iter()
                 .map(|(ns, name, _)| format!("{ns}\t{name}"))

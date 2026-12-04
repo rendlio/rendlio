@@ -147,6 +147,65 @@ public sealed partial class ShimExportCensusTests
     }
 
     /// <summary>
+    /// FS-11 §5.2's registry rule, read off the crate's body rather than off its exports — the one
+    /// property of this ABI that a correctly bound, correctly returning call can still get wrong.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Measured, RE-1184.</b> <c>rendlio_recalc_v1_supported_functions</c> snapshotted a
+    /// function table the chosen engine builds <em>lazily</em> and process-globally: nothing
+    /// registers a function until an evaluating engine is constructed, which on this ABI happens
+    /// inside <c>…_load_workbook</c>. The first call in a process therefore answered with an empty
+    /// buffer and <c>OK</c>, FS-11 §4 has the adapter cache that for the life of the handle, and
+    /// the native lane's superset assertion passed only because its siblings had loaded a workbook
+    /// first. Nothing about the call is malformed, so no census of symbols or statuses reaches it.</para>
+    /// <para><b>The behaviour is measured where it can be, which is not here.</b> The crate's
+    /// <c>tests/cold_registry.rs</c> is a separate test binary and therefore a process in which
+    /// nothing else has run — the only isolation cargo offers, and the only kind this property
+    /// admits. That runs in the Rust lane (<c>tools/recalc-shim/build.ps1 -Check</c> and the
+    /// <c>native-shim</c> CI job), which CONTRIBUTING.md scopes to changes that touch <c>native/</c>.
+    /// This is the half that runs on the verdict every change in the tree already takes: text over
+    /// committed text, no Rust toolchain and no library — the same argument
+    /// <see cref="The_adapter_imports_exactly_the_symbols_the_crate_exports"/> makes for living
+    /// here rather than in the fourth lane.</para>
+    /// </remarks>
+    [Fact]
+    public void The_registry_export_builds_the_registry_before_it_snapshots()
+    {
+        string body = ExportBody("rendlio_recalc_v1_supported_functions");
+
+        int snapshots = body.IndexOf("snapshot_registered", StringComparison.Ordinal);
+        snapshots.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{ShimSource}'s `…_supported_functions` no longer reads the engine's registry through "
+                + "`snapshot_registered`. If it enumerates it another way, teach this test the new "
+                + "spelling — what it guards is the ORDER of two calls, and it cannot see one of "
+                + "them.");
+
+        int initialises = body.IndexOf("ensure_builtins_loaded", StringComparison.Ordinal);
+        initialises.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{ShimSource}'s `…_supported_functions` snapshots the engine's registry without "
+                + "initialising it first. The engine registers its functions when an evaluating "
+                + "engine is constructed — `…_load_workbook` — so without this the FIRST call in a "
+                + "process answers `OK` with an EMPTY buffer, and FS-11 §4 makes that the engine's "
+                + "cached answer for the life of the handle. See the crate's tests/cold_registry.rs.");
+
+        initialises.ShouldBeLessThan(
+            snapshots,
+            $"{ShimSource}'s `…_supported_functions` initialises the registry AFTER it snapshots "
+                + "it, which is the same empty first answer with an extra call in it.");
+
+        // The rule this implements, where an implementer of this ABI reads it rather than in a
+        // comment they would have to go looking for.
+        Section(Fs11, NativeIntegration)
+            .Contains("initialises the registry before it snapshots", StringComparison.Ordinal)
+            .ShouldBeTrue(
+                $"{Fs11} §5.2 no longer states that the registry export initialises the registry "
+                    + "before it snapshots. The crate does it; a shim written from the FS alone "
+                    + "would not, and this is the document such a shim is written from.");
+    }
+
+    /// <summary>
     /// The third document in the same conversation: the managed side's <c>[LibraryImport]</c>
     /// declarations, held to the crate's exports in both directions.
     /// </summary>
@@ -241,6 +300,47 @@ public sealed partial class ShimExportCensusTests
     /// <returns>The exported symbol names, in source order.</returns>
     private static string[] ExportedSymbols() =>
         [.. Export().Matches(Read(ShimSource)).Select(static match => match.Groups["name"].Value)];
+
+    /// <summary>One export's declaration and body, closed by the next export's attribute.</summary>
+    /// <param name="symbol">The exported symbol whose body to read.</param>
+    /// <returns>
+    /// The crate text from that function's signature to the next <c>#[no_mangle]</c>, with every
+    /// comment removed.
+    /// </returns>
+    /// <remarks>
+    /// <para>Closed by the next attribute rather than by brace matching: the crate's exports are
+    /// one after another with nothing between them but the section comments, and a brace counter
+    /// would be a Rust parser in a census that exists precisely so this project needs no
+    /// toolchain.</para>
+    /// <para><b>The comments come out, and that is not tidiness.</b> MEASURED: with them left in,
+    /// deleting the <c>ensure_builtins_loaded</c> CALL from the body left the caller's own comment
+    /// explaining it, and <see cref="The_registry_export_builds_the_registry_before_it_snapshots"/>
+    /// went green on a crate with the defect back in it. A census that reads prose is satisfied by
+    /// prose. Everything from <c>//</c> to the end of a line goes, which over this crate is exact
+    /// — no string literal in it contains that pair — and is wrong in the safe direction anyway: a
+    /// stripped literal can only make a search fail to find something.</para>
+    /// </remarks>
+    private static string ExportBody(string symbol)
+    {
+        string source = Read(ShimSource);
+
+        int start = source.IndexOf("fn " + symbol, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{ShimSource} declares no `{symbol}`. The export census above is what says whether "
+                + "that is a rename or a removal; this test needs the body either way.");
+
+        int next = source.IndexOf("#[no_mangle]", start, StringComparison.Ordinal);
+        string body = next < 0 ? source[start..] : source[start..next];
+
+        return string.Join(
+            '\n',
+            body.Split('\n').Select(static line =>
+            {
+                int comment = line.IndexOf("//", StringComparison.Ordinal);
+                return comment < 0 ? line : line[..comment];
+            }));
+    }
 
     /// <summary>Every entry point the managed adapter declares a <c>[LibraryImport]</c> for.</summary>
     /// <returns>The entry-point names, in source order.</returns>

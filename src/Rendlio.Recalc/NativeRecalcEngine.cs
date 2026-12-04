@@ -79,15 +79,20 @@ public sealed class NativeRecalcEngine : IRecalcEngine
 
     private readonly ShimEngineHandle _engine;
     private readonly EvalOptions _options;
+    private readonly RecalcProfile _supported;
 
-    private RecalcProfile? _supported;
     private bool _disposed;
 
-    private NativeRecalcEngine(ShimEngineHandle engine, EvalOptions options, EngineInfo info)
+    private NativeRecalcEngine(
+        ShimEngineHandle engine,
+        EvalOptions options,
+        EngineInfo info,
+        RecalcProfile supported)
     {
         _engine = engine;
         _options = options;
         Info = info;
+        _supported = supported;
     }
 
     /// <inheritdoc/>
@@ -110,12 +115,12 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// <returns><see langword="true"/> when an engine was produced.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <remarks>
-    /// <b>Never throws for a library that is missing, will not load, or answers with the wrong ABI
-    /// version.</b> Those three are FS-11 §2.7 (g) case 1 — "no engine instance was ever produced"
-    /// — which the report marks with null identity fields (§2.7 (h) rule 2) and which costs the run
-    /// its conditional formatting and nothing else. An exception here would instead reach
-    /// <see cref="FormattingEvaluation.Create"/>'s factory as a failure it has to describe from a
-    /// stack trace.
+    /// <b>Never throws for a library that is missing, will not load, answers with the wrong ABI
+    /// version, or reports an empty function registry.</b> Those four are FS-11 §2.7 (g) case 1 —
+    /// "no engine instance was ever produced" — which the report marks with null identity fields
+    /// (§2.7 (h) rule 2) and which costs the run its conditional formatting and nothing else. An
+    /// exception here would instead reach <see cref="FormattingEvaluation.Create"/>'s factory as a
+    /// failure it has to describe from a stack trace.
     /// </remarks>
     public static bool TryCreate(
         EvalOptions options,
@@ -210,7 +215,17 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                 return false;
             }
 
-            engine = new NativeRecalcEngine(handle, options, info);
+            // FS-11 §4's "queried once at startup and cached", read literally: startup is HERE,
+            // and the alternative — reading it at the first call — is what let an empty registry
+            // become an engine's permanent answer (RE-1184). Reading it at creation costs one ABI
+            // call and buys two things the lazy form could not. An engine that reports NO
+            // functions is refused as §2.7 (g) case 1, with a detail, rather than produced and
+            // asked later; and the refusal is order-independent, because an engine is necessarily
+            // created before any workbook is loaded through it, so the cold path is the only path
+            // this call ever takes.
+            RecalcProfile supported = ReadRegistry(handle, info);
+
+            engine = new NativeRecalcEngine(handle, options, info, supported);
             handle = null!;
             unavailableDetail = null;
             return true;
@@ -228,7 +243,9 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         {
             // A handle that exists and cannot answer for itself. FS-11 §2.7 (h) rule 2 makes the
             // null identity fields mean "no handle was ever produced", and an engine whose
-            // `engine_info` faults is the nearest honest thing to that.
+            // `engine_info` faults is the nearest honest thing to that. The registry read that
+            // follows it arrives here too, including the one case the shim answers OK for — an
+            // empty registry, which is an engine that can evaluate nothing.
             unavailableDetail = failure.Message;
             return false;
         }
@@ -251,24 +268,69 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// partitioned by scope: a function is registered or it is not, and which scope may use it is
     /// the published document's ruling. Populating only one would make the superset assertion
     /// vacuous for the other.</para>
-    /// <para>Cached per instance, as §4's rule requires ("queried once at startup and cached"): the
-    /// registry is fixed at link time, so a second call could not answer differently.</para>
+    /// <para><b>Read at construction, not here</b>, which is §4's rule taken literally ("queried
+    /// once at startup and cached") and is what makes this member total: every instance that
+    /// exists was produced by a
+    /// <see cref="TryCreate(EvalOptions, out NativeRecalcEngine?, out string?)"/> that already had
+    /// the answer, so there is no ABI call on this path, no fault it can raise, and no window in
+    /// which the document does not exist yet.</para>
     /// </remarks>
     public RecalcProfile SupportedFunctions()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (_supported is not null)
-        {
-            return _supported;
-        }
+        return _supported;
+    }
 
-        int status = ShimAbi.SupportedFunctions(_engine, out RBuf buffer);
+    /// <summary>
+    /// The engine's function registry, as the profile document
+    /// <see cref="SupportedFunctions"/> hands out.
+    /// </summary>
+    /// <param name="engine">The live engine handle.</param>
+    /// <param name="info">The identity this document reports as its engine.</param>
+    /// <returns>The registry, which is never empty — an empty one throws.</returns>
+    /// <exception cref="RecalcEngineException">
+    /// The call faulted, or answered with no functions at all.
+    /// </exception>
+    private static RecalcProfile ReadRegistry(ShimEngineHandle engine, EngineInfo info)
+    {
+        int status = ShimAbi.SupportedFunctions(engine, out RBuf buffer);
         byte[] payload = ShimAbi.Drain(ref buffer);
         if (status != ShimAbi.Ok)
         {
-            throw Fault(status, "rendlio_recalc_v1_supported_functions");
+            string detail = ReadLastError(engine);
+            throw new RecalcEngineException(
+                status,
+                "rendlio_recalc_v1_supported_functions returned " + StatusName(status)
+                + (detail.Length > 0 ? ": " + detail : string.Empty));
         }
+
+        return RegistryFrom(payload, info);
+    }
+
+    /// <summary>
+    /// The registry payload <c>rendlio_recalc_v1_supported_functions</c> writes, as a profile
+    /// document — the parsing half of <see cref="ReadRegistry"/>, separated so the lane can put a
+    /// payload in front of it that no live shim produces.
+    /// </summary>
+    /// <param name="payload">The buffer's bytes: <c>namespace TAB name</c>, one per line, UTF-8.</param>
+    /// <param name="info">The identity this document reports as its engine.</param>
+    /// <returns>The registry as a <see cref="RecalcProfile"/>.</returns>
+    /// <exception cref="RecalcEngineException">
+    /// The payload names no function. <b>An empty registry is not a legal answer</b> under FS-11
+    /// §4: the member is the runtime source of truth CI asserts the published profile against, and
+    /// an engine with nothing in it would satisfy that superset rule vacuously while refusing
+    /// every rule §2.7 (c)'s preflight put in front of it — reporting the engine as available
+    /// throughout. The shim answers <c>OK</c> for it (the registry is process-global and was, until
+    /// RE-1184, built only by the first workbook load), so nothing below this line could tell the
+    /// two apart, and the caller that would have cached it is
+    /// <see cref="TryCreate(EvalOptions, out NativeRecalcEngine?, out string?)"/> — which turns
+    /// this into FS-11 §2.7 (g) case 1's detail instead.
+    /// </exception>
+    internal static RecalcProfile RegistryFrom(byte[] payload, EngineInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(info);
 
         List<ProfileFunction> functions = [];
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
@@ -286,13 +348,26 @@ public sealed class NativeRecalcEngine : IRecalcEngine
             }
         }
 
+        if (functions.Count == 0)
+        {
+            // No status, because the shim reported none: this is the one fault in this file raised
+            // on Rendlio's side of the boundary, which is exactly what RecalcEngineException.NoStatus
+            // is for.
+            throw new RecalcEngineException(
+                "rendlio_recalc_v1_supported_functions answered with an empty registry — "
+                + info.Name + " " + info.Version
+                + " reports no functions at all, so every conditional-formatting rule would be "
+                + "refused as unsupported while the engine reported itself available (FS-11 §4); "
+                + "rebuild the shim with `" + ShimLibrary.BuildCommand + "`");
+        }
+
         Dictionary<string, IReadOnlyList<ProfileFunction>> scopes = new(StringComparer.Ordinal)
         {
             [RecalcProfile.FormattingScope] = functions,
             [RecalcProfile.StrictV1Scope] = functions,
         };
 
-        _supported = new RecalcProfile(
+        return new RecalcProfile(
             RecalcProfile.SchemaId,
 
             // NOT a profile version, and it says so rather than borrowing a number. This document
@@ -302,14 +377,12 @@ public sealed class NativeRecalcEngine : IRecalcEngine
             // with the published one as a certification nothing performed; the only reader is
             // RecalcProfile.FunctionsMissingFrom, which reads names.
             RuntimeRegistryVersion,
-            Info.Name,
-            Info.Version,
+            info.Name,
+            info.Version,
             RecalcProfile.ReferenceDateClockBinding,
             scopes,
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal),
             []);
-
-        return _supported;
     }
 
     /// <inheritdoc/>
@@ -1168,9 +1241,20 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// signature takes — and which is why it reaches a fault raised inside a workbook call: the
     /// shim shares one error slot between an engine and every workbook it loaded.
     /// </remarks>
-    private string ReadLastError()
+    private string ReadLastError() => ReadLastError(_engine);
+
+    /// <summary>The shim's message behind the last nonzero status, before an instance exists.</summary>
+    /// <param name="engine">The handle whose error slot to read.</param>
+    /// <returns>The text, or the empty string when the shim recorded none.</returns>
+    /// <remarks>
+    /// The static form is what the startup path uses:
+    /// <see cref="TryCreate(EvalOptions, out NativeRecalcEngine?, out string?)"/> reads the
+    /// identity and the registry off a handle it has not wrapped in an instance yet, and a fault
+    /// there is worth the same detail as one raised later.
+    /// </remarks>
+    private static string ReadLastError(ShimEngineHandle engine)
     {
-        int status = ShimAbi.LastError(_engine, out RBuf buffer);
+        int status = ShimAbi.LastError(engine, out RBuf buffer);
         byte[] payload = ShimAbi.Drain(ref buffer);
         return status == ShimAbi.Ok ? Encoding.UTF8.GetString(payload) : string.Empty;
     }
