@@ -134,6 +134,84 @@ public sealed class NativeRecalcEngineTests
     }
 
     [Fact]
+    public void The_runtime_registry_certifies_nothing_and_carries_no_profile_version()
+    {
+        // The document `SupportedFunctions()` hands out is the ENGINE's registry, and FS-11 §6 puts
+        // the two things that would make it read as more than that on the PUBLISHED profile alone:
+        // rule 3's "1.0 upwards" version, and rule 1's per-function fixture, whose absence is meant
+        // to be "visible as a missing key". This member fills both slots deliberately — a literal
+        // that is not a number, and an empty `CertifiedBy` — and gives its reasons in a comment
+        // nothing read. A later hand filling the version slot with the engine's own, or with the
+        // published document's, would publish a profile nobody issued and certify what nothing
+        // measured, and every assertion in this lane would stay green through it: the superset rule
+        // reads names, and `FunctionsInScope` is a set that reads names too.
+        EngineInfo info = new("Formualizer", "0.9.3", NativeRecalcEngine.SupportedAbiVersion);
+
+        RecalcProfile registry = NativeRecalcEngine.RegistryFrom(
+            Encoding.UTF8.GetBytes("math\tSUM\ntext\tSUM\nlogical\tIF\nstat\tif\n"),
+            info);
+
+        registry.Schema.ShouldBe(RecalcProfile.SchemaId);
+        registry.ClockBinding.ShouldBe(RecalcProfile.ReferenceDateClockBinding);
+
+        // The slot that must not be a version. Both comparisons earn their place: the engine's own
+        // version is what a reader filling the slot would reach for first, and the published
+        // document's is what would turn an enumeration into a certification.
+        registry.ProfileVersion.ShouldBe("runtime");
+        registry.ProfileVersion.ShouldNotBe(info.Version);
+        registry.ProfileVersion.ShouldNotBe(RecalcProfile.Published.ProfileVersion);
+
+        IReadOnlyList<ProfileFunction> functions = registry.Scopes[RecalcProfile.FormattingScope];
+        foreach (ProfileFunction function in functions)
+        {
+            function.ArgForms.ShouldBeEmpty();
+            function.CertifiedBy.ShouldBeEmpty();
+            function.Notes.ShouldBeEmpty();
+        }
+
+        // No exclusion claim in either shape: §6's excluded-by-design categories and structural
+        // exclusions are the published document's, and an engine enumerating itself makes neither.
+        registry.ExcludedByDesign.Count.ShouldBe(0);
+        registry.StructuralExclusions.Count.ShouldBe(0);
+
+        // And the parse rules the same comment states, measured on the LIST rather than through
+        // `FunctionsInScope`: the namespace is dropped, a name two namespaces both register is one
+        // function, and the match is case-insensitive. A set-valued accessor collapses all three,
+        // so this is the only place they are observable at all.
+        functions.Count.ShouldBe(2);
+        functions[0].Name.ShouldBe("SUM");
+        functions[1].Name.ShouldBe("IF");
+
+        // THE CONTROL on the whole of the above: the shipped member hands out a document of this
+        // shape too, so what is pinned is the adapter's answer and not a seam's private habit.
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        RecalcProfile live = engine.SupportedFunctions();
+
+        live.Schema.ShouldBe(RecalcProfile.SchemaId);
+        live.ProfileVersion.ShouldBe("runtime");
+        live.ClockBinding.ShouldBe(RecalcProfile.ReferenceDateClockBinding);
+        live.ExcludedByDesign.Count.ShouldBe(0);
+        live.StructuralExclusions.Count.ShouldBe(0);
+        live.Scopes[RecalcProfile.FormattingScope][0].CertifiedBy.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_registry_seam_refuses_a_null_payload_and_a_null_identity()
+    {
+        // Both are `TryCreate`'s own arguments one call down, and a null reaching the parse would
+        // otherwise surface as a NullReferenceException inside the `catch (RecalcEngineException)`
+        // that FS-11 §2.7 (g) case 1 relies on — i.e. as an exception escaping a member documented
+        // never to throw for an unavailable engine.
+        EngineInfo info = new("Formualizer", "0.9.3", NativeRecalcEngine.SupportedAbiVersion);
+
+        Should.Throw<ArgumentNullException>(() => NativeRecalcEngine.RegistryFrom(null!, info))
+            .ParamName.ShouldBe("payload");
+        Should.Throw<ArgumentNullException>(
+                () => NativeRecalcEngine.RegistryFrom(Encoding.UTF8.GetBytes("math\tSUM\n"), null!))
+            .ParamName.ShouldBe("info");
+    }
+
+    [Fact]
     public void Preparing_reports_the_functions_used_and_where_the_relative_references_reach()
     {
         using NativeRecalcEngine engine = NativeShim.Engine();
