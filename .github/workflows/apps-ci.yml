@@ -69,14 +69,21 @@ on:
       # which no engine change can start catches none of it — the box above the job said to do the
       # two together and this is the other half. The report schema is already a row below.
       - 'src/**'
-      # playground-real-cli + playground — the one build input of that CLI which is NOT under src/:
-      # src/Rendlio.Layout embeds spec/icons/cf-icons.json, the normative artefact FS-04 §5.10
-      # names, so a change to it can red the leg's own engine build. The second job is named for a
-      # second coupling rather than out of courtesy: playground runs WorkerImageTests, which derives
-      # that include out of Rendlio.Layout.csproj and holds the worker image's COPY set to carrying
-      # it, so moving the file reds apps.sln too. Narrower than `spec/**` on purpose — the rows
-      # below name individual spec files for the same reason, and nothing any job here does reads
-      # the fixture corpus.
+      # playground-real-cli + playground — one of the five build inputs of that CLI which are NOT
+      # under src/, and the only one of them with a row here: src/Rendlio.Layout embeds
+      # spec/icons/cf-icons.json, the normative artefact FS-04 §5.10 names, so a change to it can
+      # red the leg's own engine build. The second job is named for a second coupling rather than
+      # out of courtesy: playground runs WorkerImageTests, which derives that include out of
+      # Rendlio.Layout.csproj and holds the worker image's COPY set to carrying it, so moving the
+      # file reds apps.sln too. The count is five and not one because the other four reach this
+      # leg through the same publish and are simply unrowed, which RE-1260 owns rather than this
+      # comment: src/Rendlio.Cli itself embeds schemas/regional-profile.v1.schema.json and
+      # spec/regional-profiles/*.json (RE-1154), and src/Rendlio.Recalc — reached through
+      # Rendlio.Engine — embeds spec/recalc-profile-v1.yaml (RE-1176) and ships
+      # native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt as a None item (RE-1182). CONFORMANCE.md
+      # §5 holds the same five as the worker image's COPY set; a reader adding the sixth should
+      # expect to move both. Narrower than `spec/**` on purpose — the rows below name individual
+      # spec files for the same reason, and nothing any job here does reads the fixture corpus.
       - 'spec/icons/**'
       # playground + playground-email-image — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
@@ -142,14 +149,21 @@ on:
       # which no engine change can start catches none of it — the box above the job said to do the
       # two together and this is the other half. The report schema is already a row below.
       - 'src/**'
-      # playground-real-cli + playground — the one build input of that CLI which is NOT under src/:
-      # src/Rendlio.Layout embeds spec/icons/cf-icons.json, the normative artefact FS-04 §5.10
-      # names, so a change to it can red the leg's own engine build. The second job is named for a
-      # second coupling rather than out of courtesy: playground runs WorkerImageTests, which derives
-      # that include out of Rendlio.Layout.csproj and holds the worker image's COPY set to carrying
-      # it, so moving the file reds apps.sln too. Narrower than `spec/**` on purpose — the rows
-      # below name individual spec files for the same reason, and nothing any job here does reads
-      # the fixture corpus.
+      # playground-real-cli + playground — one of the five build inputs of that CLI which are NOT
+      # under src/, and the only one of them with a row here: src/Rendlio.Layout embeds
+      # spec/icons/cf-icons.json, the normative artefact FS-04 §5.10 names, so a change to it can
+      # red the leg's own engine build. The second job is named for a second coupling rather than
+      # out of courtesy: playground runs WorkerImageTests, which derives that include out of
+      # Rendlio.Layout.csproj and holds the worker image's COPY set to carrying it, so moving the
+      # file reds apps.sln too. The count is five and not one because the other four reach this
+      # leg through the same publish and are simply unrowed, which RE-1260 owns rather than this
+      # comment: src/Rendlio.Cli itself embeds schemas/regional-profile.v1.schema.json and
+      # spec/regional-profiles/*.json (RE-1154), and src/Rendlio.Recalc — reached through
+      # Rendlio.Engine — embeds spec/recalc-profile-v1.yaml (RE-1176) and ships
+      # native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt as a None item (RE-1182). CONFORMANCE.md
+      # §5 holds the same five as the worker image's COPY set; a reader adding the sixth should
+      # expect to move both. Narrower than `spec/**` on purpose — the rows below name individual
+      # spec files for the same reason, and nothing any job here does reads the fixture corpus.
       - 'spec/icons/**'
       # playground + playground-email-image — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
