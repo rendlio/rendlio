@@ -103,7 +103,7 @@ the registered manifest is in the store instead.
 The default is `<parent>/<leaf>.manifest.json`. Pass `-Manifest` for anywhere else, which the
 registered sets do.
 
-## 4. What the self-test covers, and what only a real run does
+## 4. What runs on every build, and what only a registered set can answer
 
 `-SelfTest` needs no input, no build, no corpus and no network. It stages four files of known
 bytes, and checks: the recorded digest is reproduced; the manifest counts and totals them; an
@@ -113,6 +113,15 @@ mutation is undone; and a subdirectory in the set is refused rather than skipped
 `tests/Rendlio.Harness.Cli.Tests/PrivateInputsRecordTests.cs` runs it, so that control runs on every
 build rather than when somebody remembers.
 
-What it does not cover: the exit codes of the four modes, which are a person's command, and every
-question about a *registered* set — those are reads of files no CI machine has. §3 of
-`docs/ops/private-inputs.md` is where those commands are written down.
+The control exercises the two functions that read a directory; it never reaches the mode dispatch, so
+on its own it says nothing about §2's exit codes.
+`tests/Rendlio.Harness.Cli.Tests/PrivateInputsToolTests.cs` does: it drives `-Write`, `-Verify` and
+`-Digest` as a real run — a child `pwsh`, over sets the suite stages from bytes it writes itself —
+and every test in it asserts the code that came back, each unusable input held to `2` and, in the
+same breath, *not* `1`. `-SelfTest`'s own exit code is asserted where it is run, so all four modes'
+codes are held by a build rather than by somebody's command.
+
+What none of that covers is every question about a *registered* set: whether the copy on this box is
+still the set that was recorded is a read of files no CI machine has, and the answer changes when
+nothing in this repository does. §3 of `docs/ops/private-inputs.md` is where those commands are
+written down.
