@@ -118,7 +118,7 @@ public enum GraphicFrameContent
 /// <b>The precedence is this engine's reading, not a rule quoted from §2.1</b>, because the schema
 /// admits both attributes on one <c>a:blip</c> and no FS section says which wins:
 /// <c>@r:embed</c> is looked at first, and <c>@r:link</c> is only read when the file wrote no
-/// <c>@r:embed</c>. FS-01 <b>OPEN-42</b> records that, with the rest of the linked-picture
+/// <c>@r:embed</c>. FS-01 <b>OPEN-43</b> records that, with the rest of the linked-picture
 /// question.
 /// </para>
 /// </remarks>

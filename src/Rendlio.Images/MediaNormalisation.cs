@@ -276,7 +276,7 @@ public static class MediaNormalisation
         // refused. What token to write on the payload is a different question, and writing "png"
         // on a JFIF stream because the content type said so would hand a back-end a decoder that
         // cannot read it. Both values are admissible payloads, so a file that mislabels one
-        // pass-through codec as the other still renders; FS-01 OPEN-42 records that the section
+        // pass-through codec as the other still renders; FS-01 OPEN-43 records that the section
         // states no rule for the disagreement and that this is what was implemented.
         //
         // What is deliberately NOT recorded here is EXIF orientation. header.JpegExifOrientation
@@ -285,7 +285,7 @@ public static class MediaNormalisation
         // has been approximated: no stage paints a picture, and an `approximated` occurrence would
         // claim a rendering that did not happen. The deviation becomes real at the moment a painter
         // decides not to apply the transform, which is where FS-00 §3 R2 puts the entry. FS-01
-        // OPEN-42 carries the question, the probe task and that siting; the same row covers PNG's
+        // OPEN-43 carries the question, the probe task and that siting; the same row covers PNG's
         // gAMA/iCCP/sRGB chunks, which are unread here for the same reason.
         media.Add(
             partName,

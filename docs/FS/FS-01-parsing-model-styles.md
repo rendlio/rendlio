@@ -185,7 +185,7 @@ section's warning table names none for it, the engine reads no file the input do
 frame's own `F-IMG-picture` occurrence, whose `detail` says the bytes are outside the package and
 that this too is final. Minting a second code for a construct the table does not name is exactly
 what that rule forbids. Which attribute wins when a file states **both**, and what Excel *prints*
-in a byteless picture's rectangle, are **OPEN-42**.
+in a byteless picture's rectangle, are **OPEN-43**.
 
 #### 2.1.1 SVG pictures (`asvg:svgBlip`) — translated to IR paths
 

@@ -57,7 +57,7 @@ internal sealed record PictureFrame(string Name, string? EmbedId)
 
     /// <summary>
     /// Writes both attributes on one <c>a:blip</c>, which the schema admits and no FS section gives
-    /// a precedence for (FS-01 OPEN-42).
+    /// a precedence for (FS-01 OPEN-43).
     /// </summary>
     internal bool Both { get; init; }
 

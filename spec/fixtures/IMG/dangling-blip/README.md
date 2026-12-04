@@ -94,7 +94,7 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 created, and there is no repair prompt — the missing part is simply a picture with nothing in it.
 `spec/excel-verdicts.json` carries the row and the build that produced it.
 
-**What Excel *prints* there is not measured, and FS-01 OPEN-42 records the gap.** A placeholder
+**What Excel *prints* there is not measured, and FS-01 OPEN-43 records the gap.** A placeholder
 box, a red cross, or nothing at all are all plausible and this project does not guess between them
 (CONTRIBUTING.md's first rule). The documented fallback is the one a milestone with no painter can keep
 honestly: **nothing is drawn**, because there are no bytes to draw, and the loss is reported. The

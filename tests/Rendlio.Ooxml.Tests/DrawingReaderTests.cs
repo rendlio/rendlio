@@ -220,7 +220,7 @@ public sealed class DrawingReaderTests
     /// <remarks>
     /// The two-attribute rows are the precedence: the schema admits both on one <c>a:blip</c> and
     /// no FS section says which wins, so <c>@r:embed</c> is read first and <c>@r:link</c> only when
-    /// there is none. FS-01 <b>OPEN-42</b> records that reading.
+    /// there is none. FS-01 <b>OPEN-43</b> records that reading.
     /// </remarks>
     [Theory]
     [InlineData("""<a:blip r:embed="rId1"/>""", "xl/media/image1.png", PictureSource.Embedded)]

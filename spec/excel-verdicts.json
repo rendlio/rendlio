@@ -398,7 +398,7 @@
       "sha256": "051c9a1315dd5c4636ea478102dc2a5e81ae1bd75de618cfe2ab21080f78c5a6",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/IMG/dangling-blip/README.md §Excel — a structurally sound OPC package whose second image relationship targets a part the container does not carry. RE-220 measured the same construct opening with no repair prompt; the shapes are created and the second picture is empty. What Excel PRINTS there is unmeasured and is FS-01 OPEN-42 (a).",
+      "evidence": "spec/fixtures/IMG/dangling-blip/README.md §Excel — a structurally sound OPC package whose second image relationship targets a part the container does not carry. RE-220 measured the same construct opening with no repair prompt; the shapes are created and the second picture is empty. What Excel PRINTS there is unmeasured and is FS-01 OPEN-43 (a).",
       "excelBuild": "16.0.20326"
     },
     {
