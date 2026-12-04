@@ -191,7 +191,7 @@ $document = [ordered]@{
     schemaVersion      = 2
     mode               = 'diagnose'
     measured           = 'RUBRIC section 8, first sentence: every tag in O(f) present in features[] with status approximated, unsupported or skipped and count >= 1.'
-    notMeasured        = 'RUBRIC section 8, second sentence: in the ofl-only profile every substituted font must additionally appear in fonts.substitutions. That needs a render; sheets convert has no layout stage and no output stage in this build.'
+    notMeasured        = 'RUBRIC section 8, second sentence: in the ofl-only profile every substituted font must additionally appear in fonts.substitutions. That needs a render and this probe runs diagnose, which writes no document (FS-10 section 3). sheets convert does paginate and emit PDF and PNG today, so what this run does not measure is a limit of the mode it was driven in, not of the command.'
     files              = $filesWithStretch
     passing            = $passing
     failing            = $filesWithStretch - $passing
