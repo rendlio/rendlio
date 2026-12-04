@@ -13,9 +13,9 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <remarks>
 /// <para><strong>What this covers that the instrument's own control does not.</strong>
 /// <c>-SelfTest</c> exercises the two functions that read a directory; it never runs the script's
-/// mode dispatch, so nothing checked the exit codes. <c>tools/private-inputs/README.md</c> §4 says
-/// as much — "what it does not cover: the exit codes of the four modes, which are a person's
-/// command" — but those codes are a published contract, not a convenience:
+/// mode dispatch, so until this suite landed nothing checked the exit codes — which is what
+/// <c>tools/private-inputs/README.md</c> §4 said, and §4 now names this file as what holds them
+/// instead. Those codes are a published contract, not a convenience:
 /// <c>docs/ops/private-inputs.md</c> §3 states "Exit 0 is <em>this is the registered set</em>. Exit 1
 /// names every file that differs and why. Exit 2 is the input being unusable … and is never a
 /// verdict about the bytes." The 2-versus-1 half is the consequential one. An operator who mistypes
