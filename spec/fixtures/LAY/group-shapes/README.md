@@ -89,7 +89,7 @@ the markup is written from them, so the package and the declaration cannot come 
 
 | row | what it is the probe for |
 |---|---|
-| FS-19 **OPEN-4** | `Scaled Group` is the frame the "does a group's scaling scale its members' line widths" question is asked of: its members are scaled by exactly 2, so a stroke that scaled and one that did not differ by a factor of two. |
+| FS-19 **OPEN-4** | `Scaled Group` is the frame the "does a group's scaling scale its members' line widths" question is asked of: its members are scaled by exactly 2, so a stroke that scaled and one that did not differ by a factor of two. **Resolved 2026-12-03** on an authored probe (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.12): the geometry scales and the width does not, at 2x, 0.5x and 2x-across-1x-down. |
 | FS-19 **OPEN-1** | every member here states an `a:xfrm` and every group states one too, so the "a top-level frame's `a:xfrm` is not read for placement" reading has a member-level counterpart to be contrasted with — a member's `a:xfrm` **is** read, and that asymmetry is §9.1's. |
 | FS-03 **OPEN-50** | not reachable from the frame side: the hidden thing here is a member, not a frame. `LAY/shapes-basic` carries the frame-level case. |
 

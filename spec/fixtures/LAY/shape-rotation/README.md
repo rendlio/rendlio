@@ -99,10 +99,10 @@ bytes against the generator on every run.
 
 | row | what it is the probe for |
 |---|---|
-| FS-19 **OPEN-2** | `Arrow FlipH Rot90` is the composition-order case, and the two controls beside it are what make it one. |
-| FS-19 **OPEN-3** | `Text Rot90`'s body is drawn unmirrored under a rotation; the flip-with-text arm has no frame of its own here, and the row says so. |
-| FS-19 **OPEN-19** | `Across The Break` is the frame the page-edge clip is asked of, on the column-strip half of the question. |
-| FS-19 **OPEN-17** / **OPEN-18** | not reachable: this sheet states no print titles and no `_xlnm.Print_Area`. Both rows say they have no fixture yet. |
+| FS-19 **OPEN-2** | `Arrow FlipH Rot90` is the composition-order case, and the two controls beside it are what make it one. **Resolved for multiples of 90° on 2026-12-03** (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.10): flip, then rotate — a shape of exactly this markup prints pointing up. A flip composed with any other angle is still open. |
+| FS-19 **OPEN-3** | `Text Rot90`'s body is drawn unmirrored under a rotation; the flip-with-text arm has no frame of its own here, and the row says so. **Resolved 2026-12-03** on an authored probe (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.10): no measured text matrix is a reflection, and a `flipV` body is turned 180° rather than mirrored. |
+| FS-19 **OPEN-19** | `Across The Break` is the frame the page-edge clip is asked of, on the column-strip half of the question. **Resolved 2026-12-03** (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.15): the clip is the content block, and a straddling frame is drawn on both pages rather than assigned to one. |
+| FS-19 **OPEN-17** / **OPEN-18** | not reachable: this sheet states no print titles and no `_xlnm.Print_Area`. Both were measured on 2026-12-03 against probe workbooks that state them (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.14, §3.16), and OPEN-17's reading moved — a frame over a repeated band repeats on every page, clipped to the band. Neither has a committed fixture still. |
 
 ## Excel verdict
 
