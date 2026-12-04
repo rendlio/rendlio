@@ -421,9 +421,12 @@ internal static class PolicyEvaluator
     /// tree bar <see cref="NativeComponentScanner.ProbeRoot"/>, the one subtree whose locks measure
     /// an upstream instead of describing something this repo builds.</item>
     /// </list>
-    /// The fourth is what keeps the other three alive while the register is empty: this repo ships
-    /// no native library yet, so rules 1–3 are vacuous — and the commit that first adds a crate
-    /// tree turns them on whether or not it remembers to declare the component.
+    /// The fourth is what kept the other three alive while the register was empty: with no crate
+    /// tree in the repo rules 1–3 were vacuous, and the commit that first added one turned them on
+    /// whether or not it remembered to declare the component. It did declare it — <c>d9d93c1ad</c>
+    /// brought <c>native/rendlio-recalc-shim</c> and its <c>nativeComponents</c> entry together —
+    /// so all four are live over one component today, and the fourth still speaks for the next
+    /// crate tree to arrive.
     /// <para>
     /// A <c>Cargo.lock</c> records the RESOLVE graph, which is a superset of what links on any one
     /// target: ADR-019 §The transitive crate tree measures the four linked trees separately and

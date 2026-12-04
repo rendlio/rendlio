@@ -277,9 +277,9 @@ a prefix pattern would ban it.
   allow-list is only worth asserting whole; that every `vendoredAssets` entry's `manifest` and cited `docs/adr/`
   document actually exist — `evidence` is an opaque attestation to the gate, so a pointer at a
   deleted ADR is the FS-00 §5 licence check reduced back to a reviewer's memory; and that every
-  `Cargo.lock` in the tree is named by a `nativeComponents` entry — which is vacuous while the
-  register is empty, so it is paired with a run of the **committed** policy over a synthetic unnamed
-  lock file, the only way to tell an empty register from an inert rule.
+  `Cargo.lock` in the tree is named by a `nativeComponents` entry — which is vacuous over an empty
+  register, so it is paired with a run of the **committed** policy over a synthetic unnamed lock
+  file, the only way to tell an empty register from an inert rule.
 
 ## 8. `self-test` — why a verb and not just tests
 

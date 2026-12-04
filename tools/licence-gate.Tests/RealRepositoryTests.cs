@@ -268,9 +268,10 @@ public sealed class RealRepositoryTests
         // dependency graph of its own, and one no entry names is ninety-odd crates under no
         // attestation.
         //
-        // The register is EMPTY today, and that is the state this asserts rather than tolerates:
-        // the shim's first commit brings a Cargo.lock, and it will land red here until it brings a
-        // nativeComponents entry with it.
+        // The register was EMPTY until d9d93c1ad (RE-1182), and that was the state this asserted
+        // rather than tolerated: the shim's first commit brought a Cargo.lock, and it would have
+        // landed red here until it brought a nativeComponents entry with it. It brought both, so
+        // the register now carries rendlio-recalc-shim and this reads the tree against one entry.
         DependencyPolicy policy = LoadPolicy();
 
         var named = new HashSet<string>(
@@ -291,20 +292,28 @@ public sealed class RealRepositoryTests
     public void Every_attested_crate_tree_is_watched_by_the_cargo_ecosystem()
     {
         // FS-12 §15.2 asks for weekly Cargo update PRs, and .github/dependabot.yml carries the
-        // ecosystem — but `directory:` is a path Dependabot resolves and nothing else does. A
-        // shim that landed anywhere other than ADR-019 decision 10's path would leave the
-        // ecosystem permanently silent while reading as configured, and silence from a
-        // bump-watcher is indistinguishable from an upstream that has not moved. So the two are
-        // required to agree, here, from both files rather than from either one's prose.
+        // ecosystem — but `directory:` is a path Dependabot resolves and nothing else does. A shim
+        // that landed anywhere other than ADR-019 decision 10's path would red the updater's own
+        // job once a week, which is measured rather than predicted: three consecutive "Dependabot
+        // Updates" cargo runs failed with "/native/rendlio-recalc-shim/Cargo.toml not found" while
+        // that directory was absent (34895955352, 2026-11-29; the comment above the `cargo` row in
+        // .github/dependabot.yml carries all three and what they cost).
         //
-        // Vacuous while the register is `[]` — as The_committed_policy_declares_every_crate_tree_in_this_repo
-        // is — and it turns on with the same commit DEP017 does: the one that brings the shim.
+        // That weekly red is NOT a substitute for this assertion: "Dependabot Updates" is GitHub's
+        // own dynamic job, none of the workflows under .github/workflows/, and no gate and no test
+        // in this repository reads its conclusion — so from inside the tree a watched crate tree
+        // and an unwatched one still look identical. The two files are therefore required to agree,
+        // here, rather than from either one's prose.
+        //
+        // It was vacuous while the register was `[]` — as
+        // The_committed_policy_declares_every_crate_tree_in_this_repo was — and turned on with the
+        // same commit DEP017 did: the one that brought the shim.
         DependencyPolicy policy = LoadPolicy();
 
         List<string> watched = CargoDirectories();
 
-        // Asserted whole rather than as "not empty", because the loop below is vacuous while the
-        // register is `[]` and a reader that silently parsed nothing would read the same as a
+        // Asserted whole rather than as "not empty", because the loop below is vacuous for an
+        // empty register and a reader that silently parsed nothing would read the same as a
         // config with nothing in it. This is also the pin on ADR-019 decision 10's path: moving the
         // crate tree is an edit to that decision, not to this file alone.
         watched.ShouldBe(

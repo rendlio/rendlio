@@ -562,8 +562,10 @@ internal static class SelfTest
     /// A native component to mutate, with a policy and an inventory that are clean about it. The
     /// real policy's first entry when there is one; otherwise a synthetic component whose lock
     /// file, snapshot row and attestation agree — so the nine native scenarios assert the same
-    /// rules against a repo that ships no native library yet, which is every state this repo has
-    /// been in so far.
+    /// rules against a repo that ships no native library, which is every state this repo was in
+    /// until <c>d9d93c1ad</c> brought the recalc shim's crate tree and its entry. The real entry is
+    /// the one taken now; the synthetic fallback keeps the nine scenarios meaningful if the
+    /// register is ever emptied again.
     /// </summary>
     private static (DependencyPolicy Policy, NativeInventory Native, NativeComponent Component) NativeFixture(
         DependencyPolicy policy,
