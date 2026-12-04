@@ -340,6 +340,23 @@ public static class WorkbookConversion
             NormalFont.KeyOf(loaded.Styles),
             ReportLocation.ForObject(null, StylesPart));
 
+        // ---- FS-11 §2.7: one formatting evaluation per conversion. ----
+        // Composed after the model is built — stage 3's position, beside CachedValues.ReportOffMode
+        // in WorkbookLoading — and disposed after LAYOUT, which is the last stage that asks it
+        // anything. FS-04 §5.11's conditions, §5.1's computed operands and §4's formula thresholds
+        // are all evaluated through it, per rule and then per cell, against the cached values the
+        // file already carries; no cell value is recalculated and `formulas.recalcMode` stays `off`.
+        //
+        // The reference date is CfReferenceDate.Resolve's, the same value the layout stage is given
+        // below: FS-11 §2.7 (d) binds TODAY() and NOW() to it, and reading §5.7's precedence a second
+        // way here is how the engine's answer and W2503's printed date would come to differ.
+        DateOnly cfReferenceDate = CfReferenceDate.Resolve(
+            referenceDate,
+            options.Deterministic,
+            DateOnly.FromDateTime(instant.UtcDateTime));
+
+        using var expressions = RecalcCfExpressionEvaluator.Create(workbook, cfReferenceDate, governor);
+
         var inputs = new LayoutInputs(
             loaded.Styles,
             normalFace,
@@ -353,11 +370,9 @@ public static class WorkbookConversion
             // engine's answer and W2503's printed date come to differ. The third argument is what
             // that function reaches for when the host resolved nothing, which RequireResolved has
             // already refused — it is passed, derived from this run's own instant, rather than
-            // stubbed.
-            CfReferenceDate.Resolve(
-                referenceDate,
-                options.Deterministic,
-                DateOnly.FromDateTime(instant.UtcDateTime)),
+            // stubbed. Resolved once above, because the formatting evaluation is given the same
+            // value: one date per module is FS-04 §5.7's own rule.
+            cfReferenceDate,
             RendlioBuild.Version,
             request.Input.Sha256,
             regional,
@@ -366,7 +381,12 @@ public static class WorkbookConversion
             // default so that the one host FS-00 §4 lets compose a painter says out loud that it
             // composes none: no chart is drawn, and FS-05 §12's detection entries are what the
             // report carries for one. RE-1244 is the child that supplies the implementation.
-            ChartPainter: null);
+            ChartPainter: null,
+
+            // FS-04 §5.11's seam, composed above. Never null from this host: an evaluator with no
+            // engine behind it is FS-11 §2.7 (g) case 1 and refuses per rule with the cause named,
+            // which is what a conversion on a build with no formula engine has to report.
+            expressions);
 
         var renderOptions = new RenderOptions(
             options.Deterministic,
@@ -582,7 +602,12 @@ public static class WorkbookConversion
         return context.Envelope with
         {
             PageCount = pageCount,
-            Formulas = loaded.Formulas,
+
+            // FS-11 §2.7 (h): "the caller folds it into the envelope's formula block", and the
+            // object is present whenever the engine was asked for something — absent, and the
+            // report is the one this engine produced before §2.7 existed, byte for byte. Read
+            // after LAYOUT because that is the stage that asks.
+            Formulas = loaded.Formulas with { ExpressionEvaluator = expressions.ExpressionEvaluator },
 
             // Off the governor's monotonic counter, which is the only elapsed time FS-12 §8.1 has
             // this run measure. Each of the three brackets one RunStage call and nothing else, so

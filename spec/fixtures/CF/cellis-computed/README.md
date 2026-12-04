@@ -168,35 +168,40 @@ it does not).
 This fixture's expectation **moves twice**, and the two moves belong to two different phases of
 RE-1153. Nothing below is a guess about a third.
 
-### Before phase 3d — what is asserted today
+### At phase 3d — what is asserted today
 
-No engine is integrated, so §5.1's grammar is still a refusal and every one of the seven rules is
-refused whole, before any cell is looked at:
+§5.1's grammar has stopped being a refusal: "an operand outside that grammar is not refused: it is a
+formula, and the engine evaluates it". The seam exists and the conversion host composes one per run,
+so every one of these seven operands goes to FS-11 §2.7's preflight — which refuses on its **first**
+cause, because no `IRecalcEngine` instance was produced at this phase's merge point and the
+construct-specific rows are unreachable behind it. So all seven rules are still refused whole, before
+any cell is looked at, and what moved is the code and the wording:
 
-- one **W2501** per rule, quoting the refused operand verbatim — and for column `H` that is
-  `$B$1*4`, the **first operand in document order that the grammar refuses**, not the literal `10`
-  that precedes it;
+- one **W2502** per rule, stating its cause **alone** — an unavailable engine "belongs to the rule as
+  a whole" (§5.11), so no operand is quoted. The code is settled by FS-04's Warning-codes table,
+  under *"Which code a refused computed operand draws, and why it is W2502"*, and is not this
+  fixture's to choose;
 - one `unsupported` occurrence per rule against **`F-CF-cellis-expr`**, detail
   `CfCellIs.ExpressionOperandDetail`;
 - no rule matches any cell, claims any facet or truncates anybody's candidate list;
 - `F-CF-cellis` is not counted at all: no rule here is broken on its operand *count*, so §5.1's
   arity paragraph never fires.
 
-### At phase 3d — the layout front that hands an operand to an engine
+Two further claims are asserted against an **injected fake** that looks values up in this fixture's
+helper block and never parses or computes a formula:
 
-**The refusal's reason changes and nothing else does.** That child depends on neither the native
-adapter nor the profile certification, so at its merge point there is no native library and
-`scopes.formatting` of `spec/recalc-profile-v1.yaml` is empty — every one of these operands still
-refuses at preflight. What moves is the code and the wording: **W2502**, once per rule, carrying
-`engine unavailable: {detail}` or, for column `I`, a named profile cause — FS-04 §5.11's own worked
-example of the latter is `operand '=INDIRECT("A1")': function INDIRECT is outside the formatting
-profile`. The code is settled by FS-04's Warning-codes table, under *"Which code a refused computed
-operand draws, and why it is W2502"*, and is not this fixture's to choose.
+- the **per-formula** shape of `{reason}` — a cause belonging to one operand reads
+  `operand '$B$1*4': {cause}`, naming for column `H` the first operand in document order the grammar
+  does not admit and not the literal `10` that precedes it (FS-04 §5.11's own worked example of that
+  shape is `operand '=INDIRECT("A1")': function INDIRECT is outside the formatting profile`);
+- the **request shape** §5.1's Δ rests on — one prepare per computed operand at its rule's own
+  anchor, and one evaluation per (rule, cell) naming the cell being matched, so the re-anchoring is
+  the engine's and never a rewrite of this module's. Column `D`'s operand is the one that makes it
+  measurable: `B1*2` is relative on both parts and the helper block records six different values for
+  it, so a front that asked once at the anchor would paint one of the six everywhere.
 
-The resolved-threshold and per-cell claims named in the table above are asserted at that phase in
-`tests/Rendlio.Layout.Tests`, against an **injected fake** that looks values up in this fixture's
-helper block and never parses or computes a formula. Any assertion that needs the native library
-present belongs in the native lane (`native/native.sln`), never in a `rendlio.sln` assembly.
+Any assertion that needs the native library present belongs in the native lane
+(`native/native.sln`), never in a `rendlio.sln` assembly.
 
 ### At phase 3f — the join of the layout front and the certified profile
 

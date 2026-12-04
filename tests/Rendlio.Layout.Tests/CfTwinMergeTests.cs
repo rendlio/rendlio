@@ -723,14 +723,15 @@ public sealed class CfTwinMergeTests
             Case.Sensitive);
         run.Warning(CfWarnings.UnmatchableTwin).Location.ShouldNotBeNull().Ref.ShouldBe("E1:E5");
 
-        // W2501 is raised four times on this workbook and only one of them is the merge's. §4
-        // refuses a `formula` cfvo whose @val is not a bare numeric literal, and the H1:H5 colour
-        // scale states `val="A1+1"` — so the second is that rule's, not a second report of this
-        // twin. §5.1 raises the other two, because this fixture's nine cellIs rules include a
-        // function call and a sheet-qualified reference, both CfOperandKind.Expression, which
-        // CfRuleCollection refuses whole-rule. Asserted by subject and location rather than by
-        // count alone: a merge that started raising a second W2501 of its own would still be
-        // caught here, which a bare 4 would let through.
+        // W2501 is raised twice on this workbook and only one of them is the merge's. The other is
+        // §4's: the H1:H5 colour scale states `val="A1+1"`, a threshold carrying a relative
+        // reference, which Open 44 refuses BEFORE the engine is asked and which therefore keeps
+        // this code at every milestone. This fixture's nine `cellIs` rules also include a function
+        // call and a sheet-qualified reference — both CfOperandKind.Expression — and those two no
+        // longer draw W2501 at all: §5.1 evaluates a computed operand, and a preflight that refuses
+        // one raises W2502 with the cause named. Asserted by subject and location rather than by
+        // count alone: a merge that started raising a second W2501 of its own would still be caught
+        // here, which a bare 2 would let through.
         IReadOnlyList<ReportWarning> operands =
         [
             .. run.Warnings.Where(static warning => string.Equals(
@@ -739,7 +740,11 @@ public sealed class CfTwinMergeTests
                 StringComparison.Ordinal)),
         ];
 
-        operands.Count.ShouldBe(4);
+        operands.Count.ShouldBe(2);
+
+        // And the two that moved are where they went, so "no longer W2501" is not the same sentence
+        // as "no longer reported". One W2502 per refused rule, each naming its own operand.
+        run.Count(CfWarnings.ExpressionNeedsRecalc).ShouldBe(2);
 
         ReportWarning twin = operands.Single(static warning =>
             warning.Message.Contains(CfTwinMerge.UnreadContentSubject, StringComparison.Ordinal));

@@ -9,23 +9,23 @@ namespace Rendlio.Layout.Tests;
 /// Open 44's relative reference.
 /// </summary>
 /// <remarks>
-/// <para><b>This is a pre-implementation guard, and it says so rather than pretending otherwise.</b>
-/// §4 as amended evaluates a non-literal <c>formula</c> cfvo once per rule, at §5.11's origin; no
-/// engine is integrated here, so every rule in this workbook is refused before the engine is asked
-/// and what this class pins is that refusal. No test is skipped: a skipped test records nothing,
-/// where a green one that asserts today's answer turns red the moment the answer moves.</para>
-/// <para><b>The expectation moves twice, and the two moves belong to two different phases.</b> At
-/// the layout child that hands a threshold to an engine (RE-1153 phase 3d) the refusal's
-/// <em>reason</em> changes for the three blocks whose thresholds are absolute and nothing else does:
-/// that child depends on neither the native adapter nor the profile certification, so at its merge
-/// point there is no native library and <c>scopes.formatting</c> of
-/// <c>spec/recalc-profile-v1.yaml</c> is empty — every one of them still refuses at preflight, with
-/// <b>W2502</b> once per rule and the cfvo identified as §4 states. The resolved thresholds become
-/// assertable there against an <b>injected fake</b> that looks them up in
+/// <para><b>The seam is here and the engine behind it is not, which is the state this class now
+/// pins.</b> §4 evaluates a non-literal <c>formula</c> cfvo once per rule, at §5.11's origin,
+/// through the external engine of FS-11 §2.7. This front hands the threshold over; the adapter that
+/// produces an engine and the profile that certifies its functions are two other phases of RE-1153,
+/// so at this merge point there is no native library and <c>scopes.formatting</c> of
+/// <c>spec/recalc-profile-v1.yaml</c> is empty. Every absolute threshold here therefore refuses at
+/// preflight — with <b>W2502</b>, once per rule, carrying the cause and the cfvo's identification as
+/// §4 states them. No test is skipped: a skipped test records nothing, where a green one that
+/// asserts today's answer turns red the moment the answer moves.</para>
+/// <para><b>What an injected fake proves, and what it cannot.</b> The resolved thresholds, the
+/// request shape and the budget are asserted against a <see cref="CfFakeExpressionEvaluator"/> that
+/// looks values up in
 /// <see cref="The_helper_block_records_the_value_Excel_computed_for_every_threshold"/>'s block and
-/// never parses or computes a formula. At programme acceptance (phase 3f) the three render from the
-/// helper block's numbers. Anything that needs the native library present belongs in the native
-/// lane, never in a <c>rendlio.sln</c> assembly.</para>
+/// never parses or computes a formula. What it cannot prove is that a real engine agrees with that
+/// block — that is the certification phase's measurement — and anything needing the native library
+/// present belongs in the native lane, never in a <c>rendlio.sln</c> assembly. At programme
+/// acceptance the three blocks render from the helper block's numbers.</para>
 /// <para><b>Block F is the one that does not move.</b> FS-04 Open 44 refuses a relative-reference
 /// threshold <em>before the engine is asked</em>, so no preflight cause exists to name and W2501
 /// stays its code at every milestone. Today that makes it indistinguishable from the other three,
@@ -61,23 +61,24 @@ public sealed class CfvoFormulaFixtureTests
     private const string BarMaxFormula = "MAX($A$2:$A$20)/2";
 
     /// <summary>
-    /// W2501's subject and the block it is located on, for each of the sheet's six refusals in
-    /// document order — all six §4's own, cfvo by cfvo.
+    /// W2502's subject and the block it is located on, for each of the sheet's three preflight
+    /// refusals in document order — <b>once per rule</b>, which is the cadence §4 states for that
+    /// code ("a formula §5.11's preflight refuses is W2502, once per rule").
     /// </summary>
     /// <remarks>
-    /// The range is carried beside the subject because the subject alone does not identify a rule:
-    /// three of the six read <c>cfvo 2 (formula)</c>, and a warning attributed to the wrong rule
-    /// would still match a list that held positions only. A field rather than an array written at
-    /// the call site because CA1861 is on.
+    /// Three rows and not five: blocks <c>C</c> and <c>E</c> each state two <c>formula</c> cfvos,
+    /// and each owes one warning naming the first. Block <c>F</c> is not here at all — Open 44
+    /// refuses it before the engine is asked, so it keeps W2501 and is asserted separately. The range
+    /// is carried beside the subject because the subject alone does not identify a rule: two of the
+    /// three read <c>cfvo 2 (formula)</c>, and a warning attributed to the wrong rule would still
+    /// match a list that held positions only. A field rather than an array written at the call site
+    /// because CA1861 is on.
     /// </remarks>
     private static readonly (string Subject, string Range)[] RefusalsInDocumentOrder =
     [
         ("cfvo 1 (formula)", TwinnedBarRange),
-        ("cfvo 2 (formula)", TwinnedBarRange),
         ("cfvo 2 (formula)", "D2:D10"),
         ("cfvo 2 (formula)", "E2:E10"),
-        ("cfvo 3 (formula)", "E2:E10"),
-        ("cfvo 1 (formula)", "F2:F10"),
     ];
 
     /// <summary>The three CF ids this sheet's refusals are counted against.</summary>
@@ -202,29 +203,60 @@ public sealed class CfvoFormulaFixtureTests
         merged.Max.Formula.ShouldBe(BarMaxFormula);
         run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Approximated).ShouldBeFalse();
 
-        // Two W2501s, one per refused cfvo, both located on this block's own range.
+        // One W2502 for the block's two formula thresholds — §4 raises that code "once per rule", so
+        // a rule stating two refused thresholds states one cause, and here that cause is the whole
+        // rule's (§5.11) rather than either threshold's.
         Refusals(run)
             .Where(static warning =>
                 string.Equals(warning.Location?.Ref, TwinnedBarRange, StringComparison.Ordinal))
             .Select(static warning => warning.Message)
-            .ShouldBe([Refusal("cfvo 1 (formula)"), Refusal("cfvo 2 (formula)")]);
+            .ShouldBe([WholeRuleRefusal()]);
 
+        // The aggregate's detail is whichever data bar was recorded first, and block C is: the two
+        // bars on this sheet were refused for different reasons — C at preflight, F under Open 44 —
+        // and FS-09 §6 keeps one wording per (id, status) and varies the location instead.
         run.Feature(Features.F_CF_DataBar, FeatureStatus.Unsupported)
             .Detail
-            .ShouldBe(CfCfvo.FormulaDetail);
+            .ShouldBe(CfCfvo.FormulaRefusedDetail);
     }
 
     [Fact]
-    public void Every_refused_cfvo_is_named_by_its_position_among_its_own_rules()
+    public void Open_44s_threshold_is_refused_before_the_engine_is_asked_and_keeps_W2501()
     {
-        // §4: W2501's {formula} hole "carries the cfvo's 1-based position among the rule's and its
-        // type". The colour scale and the icon set each state `min`/`percent 0` first, so the first
-        // cfvo each of them has refused is its second; the twinned bar and Open 44's bar each state
-        // their formula first; and the icon set states TWO, at positions 2 and 3.
-        //
-        // Position and not text, even though RE-1177 put the text within reach: FS-04 §4 states
-        // that convention — "a threshold is identified by where it sits in the rule … and a cfvo
-        // formula is the one construct here that has no operand-shaped spelling".
+        // §4's Open 44 paragraph: "a `formula` cfvo whose text carries any relative reference is
+        // refused **before the engine is asked**, with W2501 naming the cfvo, and the rule is not
+        // applied." Before, and that word is the whole of why this block does not move with the
+        // other three — its code is the same whether an engine is present or not, so a run with an
+        // engine and a run without one say the same thing about block F.
+        CfRunResult run = Run();
+
+        Open44Refusals(run)
+            .Select(static warning => $"{warning.Location?.Ref} {warning.Message}")
+            .ShouldBe([$"F2:F10 {Open44Refusal("cfvo 1 (formula)")}"]);
+
+        // And the engine was never asked about it: an injected fake records every Prepare call, and
+        // block F's `A2` is absent from the list while all five absolute thresholds are in it —
+        // FS-04 §7's "one prepare call … over each `formula` cfvo (§4)", per formula and not per
+        // rule, which is why block C's and block E's second thresholds are there beside their first.
+        CfFakeExpressionEvaluator fake =
+            new CfFakeExpressionEvaluator().RefusingEverything("engine unavailable: none here");
+        Run(fake);
+
+        fake.Prepares.Select(static request => request.FormulaText).ShouldBe(
+            [BarMinFormula, BarMaxFormula, "$B$1*3", "$B$1", "$B$1*2"],
+            Case.Sensitive);
+
+        fake.Prepares.ShouldNotContain(static request =>
+            request.FormulaText.Contains("A2", StringComparison.Ordinal) && request.FormulaText.Length == 2);
+    }
+
+    [Fact]
+    public void An_unavailable_engine_states_its_cause_alone_at_each_rules_own_location()
+    {
+        // §5.11 composes {reason} in two shapes and this is the first: "A cause that belongs to the
+        // rule as a whole — the engine is unavailable — is stated alone, because naming a construct
+        // would suggest the others were fine." Block C states two thresholds and D and E one each
+        // that the engine would be asked about; none of them is named, because none of them is why.
         //
         // In document order and with each warning's own location, so a warning attributed to the
         // wrong rule is visible twice over.
@@ -232,39 +264,68 @@ public sealed class CfvoFormulaFixtureTests
             .Select(static warning => $"{warning.Location?.Ref} {warning.Message}")
             .ShouldBe(
             [
-                .. RefusalsInDocumentOrder.Select(static row => $"{row.Range} {Refusal(row.Subject)}"),
+                .. RefusalsInDocumentOrder.Select(static row => $"{row.Range} {WholeRuleRefusal()}"),
+            ]);
+    }
+
+    [Fact]
+    public void A_cause_belonging_to_one_threshold_names_that_threshold_by_its_position()
+    {
+        // §5.11's second shape, and the one only a fake can reach until an engine exists: "A cause
+        // that belongs to one formula among several names that formula first and then the cause:
+        // … `cfvo 2 (formula): defined name 'Scale' could not be evaluated`, where the cfvo's
+        // identification is §4's."
+        //
+        // Position and not text, even though RE-1177 put the text within reach: FS-04 §4 states
+        // that convention — "a threshold is identified by where it sits in the rule … and a cfvo
+        // formula is the one construct here that has no operand-shaped spelling". The colour scale
+        // and the icon set each state `min`/`percent 0` first, so the first cfvo each of them has
+        // refused is its second; the twinned bar states its formula first.
+        const string cause = "function INDIRECT is outside the formatting profile";
+
+        CfRunResult run = Run(new CfFakeExpressionEvaluator()
+            .Refusing(BarMinFormula, cause)
+            .Refusing(BarMaxFormula, cause)
+            .Refusing("$B$1*3", cause)
+            .Refusing("$B$1", cause)
+            .Refusing("$B$1*2", cause));
+
+        Refusals(run)
+            .Select(static warning => $"{warning.Location?.Ref} {warning.Message}")
+            .ShouldBe(
+            [
+                .. RefusalsInDocumentOrder.Select(row => $"{row.Range} {Refusal(row.Subject, cause)}"),
             ]);
     }
 
     [Fact]
     public void The_warning_is_once_per_refused_cfvo_and_the_occurrence_is_once_per_rule()
     {
-        // A measured asymmetry, recorded rather than tidied. Two of the four rules state two
-        // formula cfvos each — the twinned bar and the icon set — and each draws TWO W2501s while
-        // counting its `unsupported` occurrence ONCE, so a consumer reading the warning list and a
-        // consumer reading the feature list get different numbers for the same file: six against
-        // four.
+        // The asymmetry this method recorded is gone, and the change that closed it is the one that
+        // moved these refusals onto W2502. §4 states that code's cadence in so many words — "a
+        // formula §5.11's preflight refuses is W2502, once per rule" — where it stated none at all
+        // for a cfvo's W2501, so the two rules stating two formula thresholds each (the twinned bar
+        // and the icon set) now draw ONE warning apiece and count ONE occurrence apiece: four
+        // warnings against four occurrences for the sheet, three of them W2502 and one W2501.
         //
-        // Only one of the two cadences is stated anywhere: §5.1 fixes one for a computed OPERAND
-        // ("one refusal with one cause to quote") and §5.11 fixes one for W2502 ("once per rule"),
-        // and neither reaches a cfvo's W2501 — FS-04 §4 and the Warning-codes table's W2501 row are
-        // both silent on it. This test therefore pins what the build does and names the silence; it
-        // is NOT evidence that the build is right. RE-1292 owns the §4 sentence that settles it,
-        // and whoever writes that sentence should expect to re-point this method rather than to
-        // find it already agreeing with them.
+        // What is NOT closed is W2501's own cadence, and this file no longer reaches it: block F is
+        // the sheet's only W2501 and it states one relative threshold. RE-1292 still owns the §4
+        // sentence, and what it has to settle is now a shape no committed fixture states.
         CfRunResult run = Run();
 
-        Refusals(run).Count.ShouldBe(6);
+        Refusals(run).Count.ShouldBe(3);
+        Open44Refusals(run).Count.ShouldBe(1);
 
         run.Feature(Features.F_CF_ColorScale, FeatureStatus.Unsupported).Count.ShouldBe(1);
         run.Feature(Features.F_CF_IconSet, FeatureStatus.Unsupported).Count.ShouldBe(1);
 
         // Two rules of the sheet are data bars — the twinned block C and Open 44's block F, both
         // refused by §4 — and FS-09 §6 aggregates one (id, status) into one entry, so this id
-        // counts two and carries whichever detail was recorded first. Both recorded the same one.
+        // counts two and carries whichever detail was recorded first. They were refused for
+        // different reasons and the first is block C's.
         FeatureEntry bars = run.Feature(Features.F_CF_DataBar, FeatureStatus.Unsupported);
         bars.Count.ShouldBe(2);
-        bars.Detail.ShouldBe(CfCfvo.FormulaDetail);
+        bars.Detail.ShouldBe(CfCfvo.FormulaRefusedDetail);
 
         foreach (string id in RefusedFeatureIds)
         {
@@ -335,6 +396,96 @@ public sealed class CfvoFormulaFixtureTests
         // What Open 44's relative reference takes AT §5.11's origin — the reading its probe has to
         // separate from one threshold per cell.
         Helper(run, "F", HelperRow).ShouldBe(1d);
+    }
+
+    [Fact]
+    public void An_accepted_threshold_is_resolved_once_at_the_origin_and_reaches_the_scale()
+    {
+        // §4, with the seam filled: "this module prepares it once per rule and evaluates it **once**,
+        // at §5.11's origin … The engine's typed result then enters the resolution above exactly as a
+        // `num` cfvo of that value would."
+        //
+        // Every number the fake serves comes out of the helper block above — Excel's own arithmetic
+        // over this workbook's own sources — so what is asserted is that the resolved threshold
+        // reaches §5.9's bar geometry and §5.10's walk, not that this assembly can compute `$B$1*3`.
+        CfRunResult source = Run();
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .AnsweringAtOrigin(BarMinFormula, new CellValue.Number(Helper(source, "C", HelperRow)))
+            .AnsweringAtOrigin(BarMaxFormula, new CellValue.Number(Helper(source, "C", HelperRow + 1)))
+            .AnsweringAtOrigin("$B$1*3", new CellValue.Number(Helper(source, "D", HelperRow)))
+            .AnsweringAtOrigin("$B$1*2", new CellValue.Number(Helper(source, "E", HelperRow + 1)));
+
+        CfRunResult run = Run(fake);
+
+        // Once per rule, and at the rule's own origin — each block's top-left, not a shared one.
+        fake.Evaluations.Select(static request => $"{request.FormulaText}").ShouldBe(
+            [BarMinFormula, BarMaxFormula, "$B$1*3", BarMinFormula, "$B$1*2"],
+            Case.Sensitive);
+        fake.Evaluations.ShouldAllBe(static request => request.Cells.Count == 1);
+        fake.Evaluations.Select(static request => request.Cells[0]).ShouldBe(
+            [.. fake.Evaluations.Select(static request => request.Origin)]);
+
+        // The three rules are applied now, and their thresholds are the helper block's numbers. The
+        // bar is read through §5.9's own `u(v)`: at barMin the fraction is 0 and at barMax it is 1,
+        // which is the pair of readings a threshold off by anything at all moves.
+        run.Count(CfWarnings.ExpressionNeedsRecalc).ShouldBe(0);
+        run.Feature(Features.F_CF_CfvoFormula, FeatureStatus.Rendered).Count.ShouldBe(3);
+
+        DataBarSpec bar = run.Rules[0].DataBar.ShouldNotBeNull();
+        (double Min, double Max) bounds =
+            CfDataBar.Bounds(bar, run.Evaluator.StatisticsFor(run.Rules[0]), Prepared(run, 0)).ShouldNotBeNull();
+
+        bounds.Min.ShouldBe(4d);
+        bounds.Max.ShouldBe(9.5d);
+
+        // The colour scale's midpoint reaches §5.8's ramp: the colour AT the midpoint is the middle
+        // stop itself, which is what a ramp built on 12 gives and a ramp built on anything else does
+        // not.
+        run.ScaleFill("D6").ShouldBe(run.Rules[1].ColorScale.ShouldNotBeNull().Colors[1]);
+    }
+
+    [Fact]
+    public void Open_44s_block_is_still_refused_when_every_other_threshold_resolves()
+    {
+        // The separation this fixture exists to make, now that it can be made: three blocks resolve
+        // and block F does not, in one run. Open 44 refuses it before the engine is asked, so an
+        // engine that answers everything changes nothing about it.
+        CfRunResult run = Run(new CfFakeExpressionEvaluator().Defaulting(new CellValue.Number(4)));
+
+        Open44Refusals(run)
+            .Select(static warning => warning.Location?.Ref)
+            .ShouldBe(["F2:F10"]);
+
+        run.Feature(Features.F_CF_DataBar, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.Feature(Features.F_CF_DataBar, FeatureStatus.Unsupported).Detail.ShouldBe(CfCfvo.FormulaDetail);
+    }
+
+    [Fact]
+    public void A_threshold_that_answers_with_something_other_than_a_number_is_W2505s()
+    {
+        // §4: "A result that is not a Number is **W2505**, with `{detail}` naming the cfvo as below
+        // and then `formula result is not a number`, and the rule is not applied."
+        CfRunResult run = Run(new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Text(RichText.Plain("four"))));
+
+        run.Warnings
+            .Where(static warning =>
+                string.Equals(warning.Code, CfWarnings.MalformedCfvo, StringComparison.Ordinal))
+            .Select(static warning => $"{warning.Location?.Ref} {warning.Message}")
+            .ShouldBe(
+            [
+                "C2:C10 Malformed cfvo (cfvo 1 (formula): formula result is not a number); rule not applied",
+                "C2:C10 Malformed cfvo (cfvo 2 (formula): formula result is not a number); rule not applied",
+                "D2:D10 Malformed cfvo (cfvo 2 (formula): formula result is not a number); rule not applied",
+                "E2:E10 Malformed cfvo (cfvo 2 (formula): formula result is not a number); rule not applied",
+                "E2:E10 Malformed cfvo (cfvo 3 (formula): formula result is not a number); rule not applied",
+            ]);
+
+        // W2505's cadence is per value object and stays that way — §4 states "once per rule" for
+        // W2502 alone, and this is not that code. The occurrence is still one per rule.
+        run.Feature(Features.F_CF_ColorScale, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.Feature(Features.F_CF_ColorScale, FeatureStatus.Unsupported)
+            .Detail.ShouldBe(CfCfvo.FormulaNotNumericDetail);
     }
 
     [Fact]
@@ -409,6 +560,18 @@ public sealed class CfvoFormulaFixtureTests
 
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.CfvoFormula);
 
+    /// <summary>The same fixture with an evaluator injected — FS-04 §5.11's seam under a fake.</summary>
+    /// <param name="expressions">The stand-in engine.</param>
+    /// <returns>The outcome.</returns>
+    private static CfRunResult Run(ICfExpressionEvaluator expressions) =>
+        CfRun.Of(CfFixtureNames.CfvoFormula, expressions: expressions);
+
+    /// <summary>One rule's prepared slot — the resolved <c>formula</c> thresholds §4 put on it.</summary>
+    /// <param name="run">The outcome.</param>
+    /// <param name="at">The rule's index in FS-04 §3 step 2's order.</param>
+    /// <returns>The slot.</returns>
+    private static CfPreparedRule Prepared(CfRunResult run, int at) => run.Evaluator.Compiled[at].Prepared;
+
     /// <summary>
     /// The same fixture with FS-04 §1's pre-pass stood down, so the classic markup can be read as
     /// the file states it — separately from the twin, whose pair states the same two formulas and
@@ -420,11 +583,30 @@ public sealed class CfvoFormulaFixtureTests
     private static IReadOnlyList<ReportWarning> Refusals(CfRunResult run) =>
     [
         .. run.Warnings.Where(static warning =>
+            string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal)),
+    ];
+
+    /// <summary>W2501's warnings — Open 44's, and after this front nothing else's on this sheet.</summary>
+    private static IReadOnlyList<ReportWarning> Open44Refusals(CfRunResult run) =>
+    [
+        .. run.Warnings.Where(static warning =>
             string.Equals(warning.Code, CfWarnings.OperandNotLiteralOrCellRef, StringComparison.Ordinal)),
     ];
 
+    /// <summary>W2502's whole message for a cause that belongs to one threshold (§5.11).</summary>
+    /// <param name="subject">The cfvo's identification, as §4 spells one.</param>
+    /// <param name="cause">The preflight cause.</param>
+    /// <returns>The message.</returns>
+    private static string Refusal(string subject, string cause) =>
+        $"CF expression not evaluated ({subject}: {cause}); rule not applied";
+
+    /// <summary>W2502's whole message for a cause that belongs to the rule as a whole (§5.11).</summary>
+    /// <returns>The message.</returns>
+    private static string WholeRuleRefusal() =>
+        $"CF expression not evaluated ({CfUnavailableExpressionEvaluator.Reason}); rule not applied";
+
     /// <summary>W2501's whole message for one subject — the row's template, filled.</summary>
-    private static string Refusal(string subject) =>
+    private static string Open44Refusal(string subject) =>
         $"CF rule operand '{subject}' is not a literal or a single-cell reference on "
         + "the rule's own sheet; rule not applied";
 

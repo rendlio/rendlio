@@ -19,26 +19,21 @@ namespace Rendlio.Layout.Tests;
 /// file's. The metering claim is therefore asserted under a cap nothing crosses — where the counter
 /// after a full sweep is the product and nothing else — and the reporting claim under a lowered one.
 /// <see cref="CapFixtureTests"/> does the same for the three published-cap fixtures.</para>
-/// <para><b>Guard style: these assertions are today's behaviour, and they name the two phases of
-/// RE-1153 that move them.</b> Today an <c>expression</c> rule spends, and it spends for a reason
-/// that will not survive: <c>CfMatcher</c> answers <see langword="false"/> for the type
-/// unconditionally, but it answers <em>after</em> <c>CfCaps.MayEvaluate</c> has already taken the
-/// unit. So the number is right and the mechanism behind it is temporary.</para>
-/// <list type="bullet">
-/// <item><description><b>Phase 3d</b>, the layout child, brings FS-11 §3.3's per-rule preflight in
-/// — and at its merge point there is no native library and the certified profile's
-/// <c>formatting</c> scope is empty, so every <c>expression</c> rule is refused at preflight. A
-/// refused rule is skipped <em>before</em> the meter, so the counter goes to zero and the lowered
-/// cap is never crossed: <see cref="Each_expression_rule_spends_one_unit_per_cell"/> and
-/// <see cref="The_lowered_cap_is_crossed_and_reported_once"/> are what redden on it. That is the
-/// dip, not the destination — it is the same phase that makes
-/// <see cref="Only_a_rule_the_front_refuses_spends_nothing"/> true of an <c>expression</c> rule for
-/// the first time.</description></item>
-/// <item><description><b>Phase 3f</b>, the programme acceptance that joins the adapter and the
-/// certified profile, is where the five conditions are evaluated for real and the same two numbers
-/// come back — a hundred pairs, a cap crossed at the sixty-first — this time because an engine was
-/// asked a hundred questions.</description></item>
-/// </list>
+/// <para><b>The preflight has landed, and it splits this file's runs in two.</b> §5.11's refusal is
+/// now settled at collection and sets the same flag §4's malformed cfvo does, which the evaluation
+/// loop tests <em>before</em> metering — so on a run that composes no engine all five
+/// <c>expression</c> rules are refused and the sheet spends <b>nothing</b>
+/// (<see cref="A_run_that_composes_no_engine_spends_nothing_on_any_expression_rule"/>). That is what
+/// every conversion on this build does, and it is the first time §8's "a rule refused at preflight …
+/// spends nothing at all" is true of an <c>expression</c> rule.</para>
+/// <para>The <em>cost</em> claims therefore run under an injected evaluator that accepts the five
+/// conditions and answers a stated constant. That is not a weaker assertion than an engine would
+/// give: §8 counts (rule, cell) pairs and has nothing to say about what a condition answered, so the
+/// hundred pairs, the cap crossed at the sixty-first, and the one request per pair each granted one
+/// unit are the whole of what the section states. What a real engine adds is whether those hundred
+/// answers are <em>right</em>, which is the certification phase's measurement and not this cap's —
+/// and an assertion needing the native library present belongs in the native lane, never in a
+/// <c>rendlio.sln</c> assembly.</para>
 /// <para><b>Generated, so there is nothing to probe.</b> No <c>input.xlsx</c>, no
 /// <c>spec/excel-verdicts.json</c> row; <c>gen.json</c> is the fixture and
 /// <see cref="The_gen_json_describes_the_fixture_the_generator_writes"/> holds every field of it to
@@ -106,23 +101,62 @@ public sealed class ExpressionBudgetFixtureTests
     [Fact]
     public void Each_expression_rule_spends_one_unit_per_cell()
     {
-        // **A guard phase 3d reddens, and phase 3f restores.** §8's "one unit per (rule, cell)
-        // pair", measured where it is measurable: under a cap nothing crosses, so the counter after
-        // a full sweep is the product itself rather than the cap plus a remainder.
+        // §8's "one unit per (rule, cell) pair", measured where it is measurable: under a cap
+        // nothing crosses, so the counter after a full sweep is the product itself rather than the
+        // cap plus a remainder — and under an evaluator that ACCEPTS all five conditions, because a
+        // refused rule spends nothing and there is no engine on this build to accept them for real.
         //
         // The number is the *whole* claim. 100 is five rules over twenty cells; 120 would be six,
         // which is what the sheet would cost if the refused rule spent; 20 would be a per-cell
         // meter; 5 would be a per-rule one. Only the product explains it.
-        CfRunResult run = Run(Raised());
+        CfFakeExpressionEvaluator fake = Accepting();
+        CfRunResult run = Run(Raised(), fake);
         Sweep(run);
 
         run.Evaluator.Caps.Evaluations.ShouldBe(CfExpressionBudgetFixture.Pairs);
         run.Evaluator.Caps.Tripped.ShouldBeFalse();
 
+        // And the engine saw the same hundred: one request per pair, each naming exactly the cell
+        // being matched, each granted exactly one unit. That is the contract the native adapter has
+        // to satisfy, stated here where it can be held before an adapter exists.
+        fake.Evaluations.Count.ShouldBe(CfExpressionBudgetFixture.Pairs);
+        fake.AnsweredPairs.ShouldBe(CfExpressionBudgetFixture.Pairs);
+        fake.Evaluations.ShouldAllBe(static request => request.Cells.Count == 1 && request.Granted == 1);
+
+        // One prepare per rule and no more: §8 says "preparing a rule's formula … costs this cap
+        // nothing", and a prepare per cell would be twenty times this number.
+        fake.Prepares.Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+
         // Nothing was skipped and nothing was capped, so the report carries what collection put
         // there and no more — the `skipped` occurrences below are the lowered cap's alone.
         run.Resealed().Features.ShouldNotContain(
             static entry => entry.Status == FeatureStatus.Skipped);
+    }
+
+    [Fact]
+    public void Every_request_is_anchored_at_the_rules_own_origin()
+    {
+        // FS-04 §5.11's re-anchoring contract, from this side of the seam: the module hands over the
+        // origin once and a cell list after it, "and never rewrites a formula itself". So every
+        // request for a rule carries that rule's own `@sqref` anchor — A1 here, the top-left of
+        // `A1:A20` — while the cell moves down the column. A front that had shifted the ORIGIN per
+        // cell would produce a Δ of zero everywhere and a picture that looked plausible.
+        CfFakeExpressionEvaluator fake = Accepting();
+        Sweep(Run(Raised(), fake));
+
+        CellRef anchor = new(1, 1);
+
+        fake.Prepares.ShouldAllBe(request => request.Origin == anchor);
+        fake.Evaluations.ShouldAllBe(request => request.Origin == anchor);
+
+        // And the cells are the sheet's rows, each asked about once per rule.
+        fake.Evaluations
+            .Where(request => string.Equals(
+                request.FormulaText,
+                CfExpressionBudgetFixture.Conditions[0],
+                StringComparison.Ordinal))
+            .Select(static request => request.Cells[0].Row1)
+            .ShouldBe(Enumerable.Range(1, CfExpressionBudgetFixture.PopulatedRows));
     }
 
     [Fact]
@@ -134,13 +168,13 @@ public sealed class ExpressionBudgetFixtureTests
         // cells meets it first: a build that let it spend would cost twenty more units, and this is
         // the subtraction that says it did not.
         //
-        // **It is a `colorScale` and not an `expression` rule because today's code has no
-        // preflight.** FS-04 §4 refuses a cfvo stating `percentile @val=150` and sets the flag the
-        // evaluation loop tests *before* metering; an `expression` rule is refused by `CfMatcher`
-        // answering false, which happens *after*. So this pins the mechanism the claim is about,
-        // and phase 3d is where `expression` rules start arriving through the same flag — at which
-        // point this test keeps passing and the two above redden.
-        CfRunResult run = Run(Raised());
+        // **And the sentence is now true of an `expression` rule too, which is what this front
+        // changed.** A CF expression the preflight refuses sets the same flag §4's malformed cfvo
+        // does, and the evaluation loop tests that flag *before* metering — where before this front
+        // an `expression` rule was refused by the matcher answering false, which happens after. So
+        // the five rules under the fake below spend their pairs, and the same five spend nothing at
+        // all on a run that composes no engine.
+        CfRunResult run = Run(Raised(), Accepting());
         Sweep(run);
 
         int wouldCost = (CfExpressionBudgetFixture.ExpressionRules + 1)
@@ -159,11 +193,39 @@ public sealed class ExpressionBudgetFixtureTests
     }
 
     [Fact]
+    public void A_run_that_composes_no_engine_spends_nothing_on_any_expression_rule()
+    {
+        // The other half of the same sentence, and the state every conversion on this build is in:
+        // no engine, so §5.11's preflight refuses all five rules at collection, all five carry the
+        // refused flag, and the walk meets six refused rules and meters none of them. Zero after a
+        // FULL sweep — asserted with the evidence that the sweep happened, because a run that
+        // evaluated nothing would also show zero.
+        CfRunResult run = Run(Raised());
+        Sweep(run);
+
+        run.Evaluator.Caps.Evaluations.ShouldBe(0);
+        run.Evaluator.Caps.Tripped.ShouldBeFalse();
+
+        CompatibilityReport report = run.Resealed();
+        Entry(report, Features.F_CF_Expression, FeatureStatus.Unsupported)
+            .Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+        report.Warnings
+            .Count(static warning => string.Equals(
+                warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal))
+            .ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+
+        // The sweep really visited every cell: the used range is the fixture's twenty rows, and a
+        // run that had stopped early would leave a shorter one behind.
+        run.Evaluator.Domain.UsedRange.ShouldNotBeNull().To.Row1
+            .ShouldBe(CfExpressionBudgetFixture.PopulatedRows);
+    }
+
+    [Fact]
     public void The_lowered_cap_is_crossed_and_reported_once()
     {
-        // **A guard phase 3d reddens, and phase 3f restores.** FS-04 Open 29's cadence: "W2512 once
-        // per cap passed, naming the measured quantity, the configured cap and the variable that
-        // raises it (FS-12 §10.4)".
+        // FS-04 Open 29's cadence: "W2512 once per cap passed, naming the measured quantity, the
+        // configured cap and the variable that raises it (FS-12 §10.4)". Under an evaluator that
+        // accepts, for the reason the metering test above gives.
         //
         // Where the breach lands is arithmetic, not observation. Each cell costs five — the refused
         // rule spends nothing — so twelve whole cells spend sixty, and the first `expression` rule
@@ -172,7 +234,7 @@ public sealed class ExpressionBudgetFixtureTests
         // skip point: so the run ends on **cap + 1**, not the cap + 2 a sheet whose first rule
         // spends would reach (`CapFixtureTests.The_evaluation_fixture_stops_the_sheet_once_its_budget_is_spent`
         // is that sheet). The difference between those two numbers is the refused rule again.
-        CfRunResult run = Run(Lowered());
+        CfRunResult run = Run(Lowered(), Accepting());
         Sweep(run);
 
         long measured = CfExpressionBudgetFixture.LoweredCap + 1;
@@ -202,15 +264,24 @@ public sealed class ExpressionBudgetFixtureTests
         // reaches index 0 — so `F-CF-expression` carries both statuses and `F-CF-color-scale`
         // carries only the `unsupported` §4 gave it. That asymmetry is the cadence stated in full:
         // a run that skipped the whole sheet, or that reported the cut rules only once, fails here.
-        CfRunResult run = Run(Lowered());
+        CfRunResult run = Run(Lowered(), Accepting());
         Sweep(run);
 
         CompatibilityReport report = run.Resealed();
 
         Entry(report, Features.F_CF_Expression, FeatureStatus.Skipped)
             .Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
-        Entry(report, Features.F_CF_Expression, FeatureStatus.Unsupported)
+
+        // The second status these five carry is `rendered` and no longer `unsupported`: the
+        // evaluator accepted all five at collection, so each was recorded as a rule that runs, and
+        // the cap then cut it. Open 29's "a rule cut mid-sheet keeps the occurrence its type already
+        // earned and gains a `skipped` one" is the same sentence read against the occurrence a rule
+        // that RAN earns.
+        Entry(report, Features.F_CF_Expression, FeatureStatus.Rendered)
             .Count.ShouldBe(CfExpressionBudgetFixture.ExpressionRules);
+        report.Features.ShouldNotContain(static entry =>
+            string.Equals(entry.Id, Features.F_CF_Expression, StringComparison.Ordinal)
+            && entry.Status == FeatureStatus.Unsupported);
 
         Entry(report, Features.F_CF_ColorScale, FeatureStatus.Unsupported).Count.ShouldBe(1);
         report.Features.ShouldNotContain(static entry =>
@@ -224,7 +295,7 @@ public sealed class ExpressionBudgetFixtureTests
         // "Exceeding any cap: remaining rules are skipped … and the conversion continues." The
         // cells after the breach cost nothing and are still answered — which is what "no hang"
         // means for a budget that is spent rather than a file that is refused.
-        CfRunResult run = Run(Lowered());
+        CfRunResult run = Run(Lowered(), Accepting());
         Sweep(run);
 
         long spent = run.Evaluator.Caps.Evaluations;
@@ -395,6 +466,31 @@ public sealed class ExpressionBudgetFixtureTests
 
     private static CfRunResult Run(ResourceLimits limits) =>
         CfRun.Of(CfExpressionBudgetFixture.Workbook(), limits);
+
+    /// <summary>The fixture with an evaluator injected — FS-04 §5.11's seam under a stand-in.</summary>
+    /// <param name="limits">The run's caps.</param>
+    /// <param name="expressions">The stand-in engine.</param>
+    /// <returns>The outcome.</returns>
+    private static CfRunResult Run(ResourceLimits limits, ICfExpressionEvaluator expressions) =>
+        CfRun.Of(CfExpressionBudgetFixture.Workbook(), limits, expressions: expressions);
+
+    /// <summary>
+    /// An evaluator that accepts every one of the five conditions and answers FALSE everywhere.
+    /// </summary>
+    /// <returns>The fake.</returns>
+    /// <remarks>
+    /// <para><b>FALSE is stated, not computed.</b> This fixture's subject is what an evaluation
+    /// <em>costs</em>, not which cells it highlights, so the answer is a constant the test states
+    /// rather than a formula anything interprets — FS-11 §1 constraint 1 forbids this codebase an
+    /// evaluator and a fake that read <c>$A1&gt;3</c> would be one.</para>
+    /// <para><b>And an accepting evaluator is what makes the cost visible at all.</b> A rule the
+    /// preflight refuses never enters the walk (§8), so on a run that composes no engine — which is
+    /// every conversion on this build — the counter is zero and there is no product to measure.
+    /// <see cref="A_run_that_composes_no_engine_spends_nothing_on_any_expression_rule"/> is that
+    /// state asserted in its own right.</para>
+    /// </remarks>
+    private static CfFakeExpressionEvaluator Accepting() =>
+        new CfFakeExpressionEvaluator().Defaulting(new CellValue.Boolean(false));
 
     /// <summary>Evaluates every cell of the fixture's used range, in FS-04 §7's order.</summary>
     private static void Sweep(CfRunResult run)

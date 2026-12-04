@@ -121,31 +121,47 @@ every helper cell to the value committed in it.
 This fixture's expectation **moves twice**, and the two moves belong to two different phases of
 RE-1153. Nothing below is a guess about a third.
 
-### Before phase 3d — what is asserted today
+### At phase 3d — what is asserted today
 
-No engine is integrated, so §4's non-literal `formula` cfvo is still refused before the engine is
-asked. All four rules are **not applied**. The exact shape is asserted in
-`CfvoFormulaFixtureTests` and is worth reading carefully, because two things about it do not follow
-from §4 alone: what the twinned block `C` does, and how the warning count relates to the occurrence
-count.
+The seam exists and the engine behind it does not, so §4 hands each of the five **absolute**
+thresholds to FS-11 §2.7's preflight and each is refused there; the one carrying a relative
+reference never reaches an engine at all. All four rules are **not applied**. The exact shape is
+asserted in `CfvoFormulaFixtureTests` and is worth reading carefully, because two things about it do
+not follow from §4 alone: what the twinned block `C` does, and which of the two codes each block
+draws.
 
-**Six W2501s, one per refused cfvo**, in document order and each located on its own block's range:
+**Three W2502s and one W2501** — the preflight's cadence is **once per rule** ("a formula §5.11's
+preflight refuses is W2502, once per rule"), so blocks `C` and `E` state two refused thresholds each
+and owe one warning each:
 
-| # | subject | location | which block |
-|---|---|---|---|
-| 1 | `cfvo 1 (formula)` | `C2:C10` | `C`, whose formula pair is its whole pair |
-| 2 | `cfvo 2 (formula)` | `C2:C10` | `C` again — its **second** formula threshold |
-| 3 | `cfvo 2 (formula)` | `D2:D10` | `D`, whose first value object is a `min` |
-| 4 | `cfvo 2 (formula)` | `E2:E10` | `E`, whose first is `percent 0` |
-| 5 | `cfvo 3 (formula)` | `E2:E10` | `E` again — its **second** formula threshold |
-| 6 | `cfvo 1 (formula)` | `F2:F10` | `F`, whose formula is its first |
+| # | code | subject | location | which block |
+|---|---|---|---|---|
+| 1 | W2502 | *(the cause alone)* | `C2:C10` | `C`, whose formula pair is its whole pair |
+| 2 | W2502 | *(the cause alone)* | `D2:D10` | `D`, whose first value object is a `min` |
+| 3 | W2502 | *(the cause alone)* | `E2:E10` | `E`, whose first is `percent 0` |
+| 4 | W2501 | `cfvo 1 (formula)` | `F2:F10` | `F`, Open 44's relative reference |
 
-**All six are §4's, block `C`'s included — and that is a change RE-1177 made.** That front put an
-`x14:cfvo`'s `xm:f` on FS-01's read list and on §2's `Cfvo.Formula`, so this workbook's twin now
-carries nothing §1's read list cannot name: `CfRuleExtension.UnreadContent` comes back `None`, §1's
-unread-content path does not fire, and the twin merge runs to completion rather than withholding the
-rule. §4 then sees the classic pair and refuses it cfvo by cfvo, exactly as it does for `D`, `E` and
-`F`.
+The cause is stated **alone** on all three W2502s because it is the engine's absence, which §5.11
+says "belongs to the rule as a whole … naming a construct would suggest the others were fine". The
+`cfvo N (formula)` identification is still what a cause belonging to **one threshold** prints, and
+that shape is asserted through an injected evaluator: `cfvo 2 (formula): function INDIRECT is outside
+the formatting profile` and the rest.
+
+**Blocks `C`, `D` and `E` are §4's, block `C`'s included — and that is a change RE-1177 made.** That
+front put an `x14:cfvo`'s `xm:f` on FS-01's read list and on §2's `Cfvo.Formula`, so this workbook's
+twin now carries nothing §1's read list cannot name: `CfRuleExtension.UnreadContent` comes back
+`None`, §1's unread-content path does not fire, and the twin merge runs to completion rather than
+withholding the rule. §4 then sees the classic pair and hands it to the engine, exactly as it does
+for `D` and `E`.
+
+**And the resolved thresholds are asserted, against an injected fake.** Fed the helper block's own
+numbers — Excel's arithmetic over this workbook's own sources — the twinned bar's `barMin`/`barMax`
+come out 4 and 9.5 through §5.9's own `u(v)`, the colour scale's midpoint reaches §5.8's ramp as 12,
+each resolved **once per rule at §5.11's origin**, and `F-CF-cfvo-formula` is `rendered` once per
+rule. A threshold that answers with something other than a Number is **W2505** with §4's own
+`{detail}`, per value object. What the fake cannot say is that a real engine agrees with the helper
+block: that is the certification phase's measurement, and an assertion needing the native library
+belongs in the native lane.
 
 **The merge is observable, and block `C`'s bar carries the proof.** The classic `<dataBar>` states
 neither length, so on its own it takes §1's classic defaults — 10 and 90, which is what twinless
@@ -161,49 +177,37 @@ nothing of the file's was replaced and `approximated` ("rendered inexactly") wou
 asserting a deviation that did not happen. The workbook that *does* owe it is
 `CF/open-13-x14-cfvo-twin`, whose `Fx` sheet states carriers that disagree on purpose.
 
-**The warning cadence and the occurrence cadence disagree, and only one of them is stated.** Blocks
-`C` and `E` each draw **two** warnings and count **one** `unsupported` occurrence — six warnings
-against four occurrences for the sheet. §5.1 fixes a cadence for a computed *operand* ("one refusal
-with one cause to quote, not two") and §5.11 fixes one for W2502 ("once per rule"); neither reaches a
-cfvo's W2501, and §4 and the Warning-codes table's W2501 row are both silent on it. This fixture pins
-what the build does and names the silence — it is not evidence that the build is right, and
-**RE-1292** owns the §4 sentence that settles it.
+**The warning cadence and the occurrence cadence now agree, and the change that made them agree is
+the code.** §4 states W2502's cadence in so many words — "once per rule" — where it stated none at
+all for a cfvo's W2501, so blocks `C` and `E` draw one warning each and count one occurrence each:
+four warnings against four occurrences for the sheet. **RE-1292** still owns the §4 sentence that
+settles W2501's own cadence, and what it has to settle is now a shape no committed fixture states —
+this file's only W2501 is block `F`'s single relative threshold.
 
-The occurrences themselves are one per rule, against each rule's own type's feature, all four
-carrying detail `CfCfvo.FormulaDetail`: `F-CF-color-scale` ×1, `F-CF-icon-set` ×1 and
-`F-CF-data-bar` ×2 — blocks `C` and `F` are both data bars, and FS-09 §6 aggregates one (id, status)
-into one entry. No bar, no ramp and no glyph is drawn, and no facet is claimed anywhere: a rule §4
-refuses is settled before any cell and never becomes a candidate at all.
+The occurrences themselves are one per rule, against each rule's own type's feature: `F-CF-color-scale`
+×1, `F-CF-icon-set` ×1 and `F-CF-data-bar` ×2 — blocks `C` and `F` are both data bars, and FS-09 §6
+aggregates one (id, status) into one entry carrying the first detail recorded, which is block `C`'s
+`CfCfvo.FormulaRefusedDetail`. No bar, no ramp and no glyph is drawn, and no facet is claimed
+anywhere: a rule §4 refuses is settled before any cell and never becomes a candidate at all.
 
-Block `F` is **not** otherwise a special case today: Open 44's fallback is the same W2501 the twinless
-two take, so today's assertions cannot tell it apart from them. That is stated rather than hidden —
-what makes `F` its own block is the milestone below, where the others stop refusing and it does not.
+Block `F` **is** a special case now, which is what it was always for. Open 44's fallback refuses it
+*before the engine is asked* — the relative reference is read by a detection-only scan of the
+characters, which FS-11 §1 constraint 1 permits and a grammar would not — so it keeps W2501 whatever
+the engine does, and the same run that resolves every other threshold still refuses this one.
 
-### At phase 3d — the layout front that hands a threshold to an engine
+### Block `C`, and why it stopped being its own paragraph
 
-**For blocks `C`, `D` and `E` the refusal's reason changes and nothing else does.** That child depends
-on neither the native adapter nor the profile certification, so at its merge point there is no native
-library and `scopes.formatting` of `spec/recalc-profile-v1.yaml` is empty — all three of these
-thresholds still refuse at preflight. What moves is the code and the wording: **W2502**, carrying
-`engine unavailable: {detail}` or a named profile cause, with the cfvo identified as §4 states
-(`cfvo 2 (formula): …`).
-
-Block `C` is in that list rather than in a paragraph of its own, which is where it sat until RE-1177
-landed. While `xm:f` was off FS-01's read list block `C`'s refusal was §1's and fired before §4
-looked at anything, so what moved it was the **parse front**, not this one — the change FS-04
+Block `C` sits in the list above rather than in a paragraph of its own, which is where it sat until
+RE-1177 landed. While `xm:f` was off FS-01's read list block `C`'s refusal was §1's and fired before
+§4 looked at anything, so what moved it was the **parse front**, not this one — the change FS-04
 **Open 14** recorded as owed. That front has landed, `Cfvo.Formula` carries the text from either
 carrier, and block `C` is now a `formula`-cfvo case like the other two: three absolute thresholds,
-one preflight cause, one wording.
+one preflight, one wording.
 
-**Block `F` keeps W2501 at that phase and at every later one.** Open 44's fallback refuses a
+**Block `F` keeps W2501 at this phase and at every later one.** Open 44's fallback refuses a
 relative-reference threshold *before the engine is asked*, so no preflight cause exists to name and
 no engine ever sees it. It is the last of this code's branches W2501's template sentence does not
 describe, and FS-04 §4 records the re-wording that is owed for it.
-
-The resolved thresholds in the helper table above are asserted at that phase against an **injected
-fake** that looks them up in this fixture's helper block and never parses or computes a formula. Any
-assertion that needs the native library present belongs in the native lane (`native/native.sln`),
-never in a `rendlio.sln` assembly.
 
 ### At phase 3f — the join of the layout front and the certified profile
 

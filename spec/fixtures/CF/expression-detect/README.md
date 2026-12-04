@@ -6,12 +6,23 @@ FS-04 §5's disposition of `expression`: "M1, evaluated through the external eng
 `rendered` against `F-CF-expression` when it ran, `unsupported` + W2502 once per rule when §5.11's
 preflight refused it".
 
-No expression evaluator is integrated in this build, so §5.11's preflight refuses every rule on its
-first listed cause — the engine is unavailable — and the refusal is what this fixture asserts below.
-**The change that integrates the evaluator is the one that flips it:** `$A1>1` is inside any
-formatting profile, so the preflight stops refusing it, and the assertions move from `unsupported` +
-W2502 to `rendered` with the priority-1 claim that follows. Until then every line under
-"Expectation at this milestone" stays exactly as it is.
+**The evaluator seam is integrated; the engine behind it is not.** `Rendlio.Layout` declares
+FS-04 §5.11's `ICfExpressionEvaluator` and the conversion host composes one per run, so this
+fixture's rule now goes through FS-11 §2.7's preflight — and that preflight refuses it on its first
+listed cause, because no `IRecalcEngine` instance was produced (§2.7 (g) case 1). The refusal is
+what this fixture asserts below, and its `{reason}` now names FS-11's own cause rather than a
+statement about what this build has integrated.
+
+**The change that flips it is the one that produces an engine.** `$A1>1` states no function at all,
+so it is inside any formatting profile and breaches no structural cap: the only thing between it and
+`rendered` is an engine to ask. When one arrives the assertions move from `unsupported` + W2502 to
+`rendered` with the priority-1 claim that follows. Until then every line under "Expectation at this
+milestone" stays exactly as it is.
+
+**What the seam bought before that.** The refusal now says *why* per rule, at each rule's own
+location, and the causes a real preflight produces are exercised against an injected stand-in in
+`tests/Rendlio.Layout.Tests` — see `CF/expression-refused`, whose twelve causes are the list this
+one's single rule would be checked against.
 
 Two blocks over `A1:A3`:
 
@@ -56,8 +67,20 @@ scaffolding is exonerated by measurement rather than by argument.
 - The sheet's rules come back as `[expression @1, notContainsBlanks @2]`.
 - The `expression` rule matches no cell and truncates nothing.
 - Every cell of `A1:A3` claims `font.italic` and `font.color` from the priority-2 rule.
-- **W2502** fires once, with FS-04's wording, located at `Expr!A1:A3`.
-- `F-CF-expression` is recorded `unsupported`, count 1, with a detail and that location.
+- **W2502** fires once, with FS-04's wording, located at `Expr!A1:A3`, and its `{reason}` reads
+  `engine unavailable: {detail}` — FS-11 §2.7 (g) case 1's cause, stated **alone**, because §5.11
+  states a cause that "belongs to the rule as a whole" without naming a construct.
+- `F-CF-expression` is recorded `unsupported`, count 1, with a detail and that location. The detail
+  names where the cause is (W2502, at the rule's own location) rather than what it is: the cause
+  varies per rule and FS-09 §6 forbids a stage to vary its wording per occurrence.
+- The rule's own `@dxfId` is still not graded `F-CF-dxf` `rendered` — not because an `expression`
+  rule composes no dxf (it does, once it runs), but because the collector stops reporting a rule the
+  preflight refused before the grader is reached.
+
+The same bytes through the whole conversion are asserted in
+`tests/Rendlio.Engine.Tests/CfExpressionConversionTests.cs`: the document is written, the run exits
+2, and the report's `formulas.expressionEvaluator` object carries `refused: 1` with null identity
+fields — FS-11 §2.7 (h) rule 2's shape for a run that never produced a handle.
 
 ## Rebuilding
 

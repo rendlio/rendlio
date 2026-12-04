@@ -86,6 +86,13 @@ public sealed class LayoutSeamRecordTests
         // §5.7's per-run context. Not the 1900 default, and not the deterministic reference date:
         // a vector built from either would pass a constructor that ignored its arguments.
         (typeof(CfEvaluationContext), [new DateOnly(2024, 1, 17), DateSystem.Date1904]),
+
+        // §5.11's two seam records. The prepared expression's sheet index and origin are distinct
+        // from one another in every component, so a transposition inside the CellRef shows; the
+        // refusal's flag is `true` because FS-04 §5.11's whole-rule shape is the one an unavailable
+        // engine produces, and a vector stating the default would not perturb.
+        (typeof(CfPreparedExpression), [2, new CellRef(4, 7), "WEEKDAY(D$1,2)>5"]),
+        (typeof(CfExpressionRefusal), ["function INDIRECT is outside the formatting profile", true]),
         // FS-04 §5.8's colour is on the vector rather than left to its default: a member the
         // canonical instance never states is a member the equality sweep below cannot perturb.
         (typeof(CfFacetClaim), [CfFacet.Fill, Rule(2), DxfRecord.None, Rgba.FromRgb(1, 2, 3)]),

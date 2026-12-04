@@ -91,6 +91,19 @@ namespace Rendlio.Layout;
 /// <para>Optional and last, like <paramref name="Regional"/>, because a run that composes no
 /// painter is the milestone's ordinary state rather than a degraded one.</para>
 /// </param>
+/// <param name="CfExpressions">
+/// <para>FS-04 §5.11's external formula engine (FS-11 §2.7) — what an <c>expression</c> rule's
+/// condition, a computed <c>cellIs</c> operand and a <c>formula</c> cfvo are all evaluated through —
+/// or <see langword="null"/> when the host composed none.</para>
+/// <para>It travels here for the reason every other member of this record does: FS-00 §4 puts
+/// <c>Rendlio.Recalc</c> at stage 3 and this module at stage 5, so this module declares the seam and
+/// cannot implement it, and the host that can see both sides is the one that composes it — one
+/// instance per conversion, disposed with it.</para>
+/// <para><b><see langword="null"/> is FS-11 §2.7 (g) case 1 and a supported state</b>, not a
+/// degraded one: every one of those three constructs is then refused per rule with its cause named
+/// (W2502), and every other rule on the sheet renders. Optional and last, like
+/// <paramref name="ChartPainter"/>.</para>
+/// </param>
 public sealed record LayoutInputs(
     StyleTable Styles,
     ResolvedFont NormalFace,
@@ -102,7 +115,8 @@ public sealed record LayoutInputs(
     string EngineVersion,
     string SourceSha256,
     RegionalComposition? Regional = null,
-    IChartFramePainter? ChartPainter = null);
+    IChartFramePainter? ChartPainter = null,
+    ICfExpressionEvaluator? CfExpressions = null);
 
 /// <summary>
 /// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in
@@ -567,7 +581,9 @@ public sealed class LayoutEngine : ILayoutEngine
             _inputs.Styles,
             report,
             new CfEvaluationContext(_inputs.CfReferenceDate, dateSystem),
-            _inputs.Limits);
+            _inputs.Limits,
+            twinMerge: null,
+            _inputs.CfExpressions);
 
         return new CfPaintedBounds(evaluator);
     }

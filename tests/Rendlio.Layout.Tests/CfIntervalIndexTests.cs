@@ -260,7 +260,8 @@ public sealed class CfIntervalIndexTests
             new Lazy<CfRangeStatistics>(static () => throw new UnreachableException(
                 "FS-04 §7's interval index decides containment from a rule's ranges; forcing §4's "
                 + "statistics slot would walk the cells the index exists to avoid materialising.")),
-            Scale: null)),
+            Scale: null,
+            new CfPreparedRule())),
     ];
 
     private static CfRule Rule(int priority, IReadOnlyList<CellRange> ranges) => new(

@@ -36,10 +36,38 @@ internal readonly record struct CfCfvoRefusal(string Code, string MessageArgumen
 /// </remarks>
 internal static class CfCfvo
 {
-    /// <summary>FS-09 §3 detail for a rule refused because a <c>formula</c> cfvo is not a literal.</summary>
+    /// <summary>
+    /// FS-09 §3 detail for a rule refused because a <c>formula</c> cfvo carries a relative reference
+    /// — FS-04 §4's <b>Open 44</b> fallback, the one cfvo refusal this front still takes itself.
+    /// </summary>
     internal const string FormulaDetail =
-        "a formula conditional-format value object that is not a bare numeric literal was not "
-        + "evaluated: no evaluator is integrated in this build (FS-04 §4); the rule is not applied";
+        "a formula conditional-format value object carries a relative reference, and FS-04 §4 "
+        + "states no anchor for one in a threshold resolved once per rule (Open 44); the rule is "
+        + "not applied";
+
+    /// <summary>
+    /// FS-09 §3 detail for a rule refused because FS-11 §2.7's preflight would not evaluate a
+    /// <c>formula</c> cfvo. W2502 names the cause at the rule's own location; this sentence is the
+    /// consequence, and it is one wording for every cause because FS-09 §6 forbids a stage to "vary
+    /// the wording per occurrence — vary the location instead".
+    /// </summary>
+    internal const string FormulaRefusedDetail =
+        "a formula conditional-format value object was not evaluated: FS-11 §2.7's per-rule "
+        + "preflight refused it (FS-04 §4), and W2502 names the cause at the rule's own location; "
+        + "the rule is not applied";
+
+    /// <summary>
+    /// FS-09 §3 detail for a rule refused because a <c>formula</c> cfvo evaluated to something that
+    /// is not a number (FS-04 §4, W2505).
+    /// </summary>
+    internal const string FormulaNotNumericDetail =
+        "a formula conditional-format value object evaluated to a value that is not a number, and "
+        + "FS-04 §4 resolves a threshold from a Number alone; the rule is not applied";
+
+    /// <summary>W2505's <c>{detail}</c> tail for a formula cfvo whose result is not a Number.</summary>
+    /// <remarks>FS-04 §4, verbatim: "<c>{detail}</c> naming the cfvo as below and then
+    /// <c>formula result is not a number</c>".</remarks>
+    internal const string NotNumericArgument = "formula result is not a number";
 
     /// <summary>FS-09 §3 detail for a rule refused because a cfvo states no usable number.</summary>
     internal const string MalformedDetail =
@@ -66,6 +94,47 @@ internal static class CfCfvo
             CfRuleType.IconSet => rule.IconSet?.Cfvos ?? [],
             _ => [],
         };
+    }
+
+    /// <summary>
+    /// Whether §4 resolves this value object through the external engine (FS-11 §2.7) rather than
+    /// off its own attributes.
+    /// </summary>
+    /// <param name="cfvo">The value object.</param>
+    /// <returns>Whether it states a formula this module has to hand over.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cfvo"/> is null.</exception>
+    /// <remarks>
+    /// §4: "Text that parses as a bare numeric literal is that number and nothing is evaluated …
+    /// Anything else is a formula: §2's <see cref="Cfvo.Formula"/> carries it, and this module
+    /// prepares it once per rule and evaluates it once, at §5.11's origin." So the three conditions
+    /// are the type, a <see cref="Cfvo.Val"/> the parse could not read as a literal, and text to
+    /// hand over — a <c>formula</c> cfvo stating neither is the "missing <c>@val</c>" shape
+    /// <see cref="Refusal"/> still owns.
+    /// </remarks>
+    internal static bool NeedsEngine(Cfvo cfvo)
+    {
+        ArgumentNullException.ThrowIfNull(cfvo);
+
+        return cfvo.Type == CfvoType.Formula && cfvo.Val is null && cfvo.Formula is not null;
+    }
+
+    /// <summary>How a warning names one cfvo: its place among the rule's, and its type (§4).</summary>
+    /// <param name="cfvo">The value object.</param>
+    /// <param name="position">Its 1-based place among the rule's.</param>
+    /// <returns>e.g. <c>cfvo 2 (formula)</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cfvo"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is below 1.</exception>
+    /// <remarks>
+    /// §4 fixes this spelling for all three holes that identify a threshold — W2501's
+    /// <c>{formula}</c>, W2505's <c>{detail}</c> and W2502's <c>{reason}</c> "when the construct
+    /// refused is a cfvo" — so the three cannot spell one position three ways.
+    /// </remarks>
+    internal static string Identify(Cfvo cfvo, int position)
+    {
+        ArgumentNullException.ThrowIfNull(cfvo);
+        ArgumentOutOfRangeException.ThrowIfLessThan(position, 1);
+
+        return Describe(cfvo, position);
     }
 
     /// <summary>
@@ -131,6 +200,12 @@ internal static class CfCfvo
     /// </summary>
     /// <param name="cfvo">The value object, one <see cref="Refusal"/> has already passed.</param>
     /// <param name="statistics">The rule's statistics (§4, §7's lazy slot).</param>
+    /// <param name="formulaValue">
+    /// What the external engine resolved a <c>formula</c> cfvo to, once per rule at §5.11's origin
+    /// (FS-04 §4) — <see langword="null"/> for every other type, and for a <c>formula</c> whose
+    /// <c>@val</c> already parsed as a bare numeric literal, which is "that number and nothing is
+    /// evaluated". Never consulted for a rule this front refused: that rule is not applied at all.
+    /// </param>
     /// <returns>
     /// The threshold, or <see langword="null"/> where §4's definition has no value — a domain
     /// holding no number, which leaves <c>min(V)</c> and <c>max(V)</c> undefined.
@@ -147,7 +222,7 @@ internal static class CfCfvo
     /// caller's guard rather than a second one here: the rule it belongs to is not applied at all.
     /// </para>
     /// </remarks>
-    internal static double? Resolve(Cfvo cfvo, CfRangeStatistics statistics)
+    internal static double? Resolve(Cfvo cfvo, CfRangeStatistics statistics, double? formulaValue = null)
     {
         ArgumentNullException.ThrowIfNull(cfvo);
         ArgumentNullException.ThrowIfNull(statistics);
@@ -164,7 +239,12 @@ internal static class CfCfvo
 
             // "num→literal @val (invariant double)", and a formula whose @val parsed as a bare
             // numeric literal is "that number" — the same literal, reached through FS-01's parse.
-            CfvoType.Num or CfvoType.Formula => cfvo.Val,
+            CfvoType.Num => cfvo.Val,
+
+            // §4: "The engine's typed result then enters the resolution above exactly as a `num`
+            // cfvo of that value would." The literal is preferred where the parse read one, because
+            // that is the branch on which nothing was evaluated and no engine was asked.
+            CfvoType.Formula => cfvo.Val ?? formulaValue,
 
             // "percent p→min(V) + p/100 × (max(V) − min(V))". Total for any p, so unlike percentile
             // it needs no domain check: the expression interpolates or extrapolates the span and

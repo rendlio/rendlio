@@ -31,7 +31,8 @@ namespace Rendlio.Layout.Tests;
 /// re-seals through <see cref="Resealed"/> rather than reading <see cref="Report"/>, which would
 /// show it the report as it stood before the sweep.</para>
 /// <para><b>And it holds nothing FS-01 §2.2's detect-only stage decides</b>, because
-/// <see cref="CfRun.Of(byte[], ResourceLimits, ICfTwinMerge?, DateOnly?, string?)"/> does not run that stage:
+/// <see cref="CfRun.Of(byte[], ResourceLimits, ICfTwinMerge?, DateOnly?, string?, ICfExpressionEvaluator?)"/>
+/// does not run that stage:
 /// <c>DetectOnlyParts.Report</c> has one caller in the engine (<c>WorkbookLoading</c>) and this
 /// runner stops at the worksheet. A fixture that carries a detect-only part and means something by
 /// it reaches those rows through <see cref="DetectOnly"/>, which is the same call the engine makes,
@@ -220,19 +221,24 @@ internal static class CfRun
     /// not care gets the right sheet, a workbook that grew a second one by accident still fails,
     /// and <c>CF/defined-name-today</c>, whose tests each name the sheet they mean, is unaffected.
     /// </param>
+    /// <param name="expressions">
+    /// FS-04 §5.11's engine seam (FS-11 §2.7); omitted is §2.7 (g) case 1. See the overload below.
+    /// </param>
     /// <returns>The outcome.</returns>
     internal static CfRunResult Of(
         string fixture,
         ICfTwinMerge? twinMerge = null,
         string file = "input.xlsx",
         DateOnly? referenceDate = null,
-        string? sheetName = null) =>
+        string? sheetName = null,
+        ICfExpressionEvaluator? expressions = null) =>
         Of(
             File.ReadAllBytes(LayoutRepoPaths.FixtureFile(fixture, file)),
             Limits,
             twinMerge,
             referenceDate,
-            sheetName ?? CfFixtureNames.EvaluatedSheetOf(fixture));
+            sheetName ?? CfFixtureNames.EvaluatedSheetOf(fixture),
+            expressions);
 
     /// <summary>
     /// Parses a workbook this assembly holds in memory and builds its evaluator — the entry point
@@ -247,6 +253,12 @@ internal static class CfRun
     /// <param name="twinMerge">FS-04 §1's pre-pass; <see cref="CfTwinMerge"/> when omitted.</param>
     /// <param name="referenceDate">FS-04 §5.7's <b>R</b>; see the overload above.</param>
     /// <param name="sheetName">The sheet to evaluate; see the overload above.</param>
+    /// <param name="expressions">
+    /// FS-04 §5.11's engine seam (FS-11 §2.7). Omitted is §2.7 (g) case 1 — no engine — which is
+    /// what every fixture whose subject is the refusal states, and what the real conversion path
+    /// composes on a build with no formula engine. A test whose subject is an evaluated condition
+    /// injects <see cref="CfFakeExpressionEvaluator"/>.
+    /// </param>
     /// <returns>The outcome.</returns>
     /// <remarks>
     /// The same stages in the same order as the committed-fixture path, off a
@@ -261,7 +273,8 @@ internal static class CfRun
         ResourceLimits limits,
         ICfTwinMerge? twinMerge = null,
         DateOnly? referenceDate = null,
-        string? sheetName = null)
+        string? sheetName = null,
+        ICfExpressionEvaluator? expressions = null)
     {
         ArgumentNullException.ThrowIfNull(container);
         ArgumentNullException.ThrowIfNull(limits);
@@ -348,7 +361,7 @@ internal static class CfRun
             referenceDate ?? CfReferenceDate.DeterministicReferenceDate,
             workbook.DateSystem);
 
-        var evaluator = CfEvaluator.Create(sheet, styles, builder, context, limits, twinMerge);
+        var evaluator = CfEvaluator.Create(sheet, styles, builder, context, limits, twinMerge, expressions);
         return new CfRunResult(sheet, styles, graph, evaluator, builder.Build(Envelope(container)), builder);
     }
 

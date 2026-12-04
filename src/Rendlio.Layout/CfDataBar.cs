@@ -196,13 +196,22 @@ internal static class CfDataBar
     /// a <c>num 10</c> minimum against a <c>num 2</c> maximum — gets a one-unit span at the minimum
     /// and every value clamps to the top of it.</para>
     /// </remarks>
-    internal static (double Min, double Max)? Bounds(DataBarSpec bar, CfRangeStatistics statistics)
+    /// <param name="prepared">
+    /// The rule's §4 <c>formula</c> thresholds, resolved once through the external engine —
+    /// positions 0 and 1, which is the order <c>CfCfvo.Of</c> gives a <c>dataBar</c>'s pair.
+    /// </param>
+    internal static (double Min, double Max)? Bounds(
+        DataBarSpec bar,
+        CfRangeStatistics statistics,
+        CfPreparedRule? prepared = null)
     {
         ArgumentNullException.ThrowIfNull(bar);
         ArgumentNullException.ThrowIfNull(statistics);
 
-        if (CfCfvo.Resolve(bar.Min, statistics) is not double barMin
-            || CfCfvo.Resolve(bar.Max, statistics) is not double barMax)
+        // Positions 0 and 1, because CfCfvo.Of gives a dataBar rule exactly [Min, Max] — the same
+        // order the collector prepared this rule's formula thresholds in.
+        if (CfCfvo.Resolve(bar.Min, statistics, prepared?.ThresholdAt(0)) is not double barMin
+            || CfCfvo.Resolve(bar.Max, statistics, prepared?.ThresholdAt(1)) is not double barMax)
         {
             return null;
         }
@@ -226,15 +235,17 @@ internal static class CfDataBar
     /// geometry call. Everything else §5.9 decides is a pure function of this record and the
     /// interior's size, which is what <see cref="Build"/> is.
     /// </remarks>
+    /// <param name="prepared">The rule's §4 <c>formula</c> thresholds; see <see cref="Bounds"/>.</param>
     internal static CfDataBarPlan? Plan(
         CfRule rule,
         DataBarSpec bar,
         double value,
-        CfRangeStatistics statistics)
+        CfRangeStatistics statistics,
+        CfPreparedRule? prepared = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
 
-        return Bounds(bar, statistics) is (double barMin, double barMax)
+        return Bounds(bar, statistics, prepared) is (double barMin, double barMax)
             ? new CfDataBarPlan(rule, bar, value, barMin, barMax)
             : null;
     }

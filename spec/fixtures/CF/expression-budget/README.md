@@ -137,47 +137,49 @@ This programme (RE-1153) moves these expectations in **two** steps. Everything b
 **today** in `tests/Rendlio.Layout.Tests/ExpressionBudgetFixtureTests.cs`; nothing is skipped, and
 each guard names the phase that reddens it.
 
-**Now — before phase 3d.** The five `expression` rules spend, and they spend for a reason that will
-not survive: the matcher answers `false` for the type unconditionally, but it answers *after*
-`CfCaps.MayEvaluate` has already taken the unit. The numbers are right and the mechanism behind them
-is temporary.
+**Now — phase 3d has landed, and it splits this file's runs in two.** §5.11's refusal is settled at
+collection and sets the same flag §4's malformed `cfvo` does, which the evaluation loop tests
+*before* metering. So a run that composes **no engine** — which is every conversion on this build —
+refuses all five `expression` rules and spends **nothing at all**, and that is the first time §8's
+"a rule refused at preflight never enters the walk and spends nothing at all" is true of one. The
+*cost* claims are therefore asserted under an **injected evaluator** that accepts the five conditions
+and answers a stated constant: §8 counts (rule, cell) pairs and has nothing to say about what a
+condition answered, so the product, the trip point and the request shape are the whole of what the
+section states.
 
 - Collection — six rules compiled, the refused rule's two `cfvo`s read, W2502 raised five times and
-  W2505 once — spends **0**. That is §8's "prepare … costs this cap nothing" and its "resolving its
-  `formula` cfvos" in the only form available here: **no `formula`-typed `cfvo` is resolved at this
-  milestone at all**, because nothing evaluates one — FS-04 §4 refuses it outright (W2501), which
-  makes it a *refused rule* rather than a resolved threshold. So that clause of §8 is pinned as far
-  as this build reaches and no further; the fixture that will close it is `CF/cfvo-formula`, which
-  `F-CF-cfvo-formula` is registered against.
-- A full sweep under the published caps spends exactly **100**.
+  W2505 once — spends **0** on either run. That is §8's "prepare … costs this cap nothing", and
+  under the injected evaluator it is a prepare that really happened: **five prepare calls and a
+  hundred evaluate calls**, none of the five charged. §8's "resolving its `formula` cfvos" clause is
+  pinned by `CF/cfvo-formula`, which `F-CF-cfvo-formula` is registered against; this workbook states
+  no `formula` cfvo it resolves.
+- A full sweep under the published caps spends exactly **100** — under the injected evaluator, and
+  **0** with no engine.
 - The refused `colorScale` spends **0** of those, and is `unsupported` against `F-CF-color-scale`.
+- One evaluate request per pair, each naming exactly the cell being matched and each granted exactly
+  one unit — the contract the native adapter has to satisfy, stated here where it can be held before
+  an adapter exists.
 - Under `RENDLIO_MAX_CF_EVALUATIONS` = 60: **W2512** once at `error`, reading
   `CF limit exceeded (61 rule-by-cell evaluations on the sheet; limit is 60
   (RENDLIO_MAX_CF_EVALUATIONS)); remaining rules skipped`.
 - Five `skipped` occurrences under `F-CF-expression` — one per rule the breach cuts — beside the
-  five `unsupported` ones those rules already earned (FS-04 **Open 29**: a rule cut mid-sheet keeps
-  both). `F-CF-color-scale` gains no `skipped` occurrence, because the skip point never reaches
-  index 0.
+  five **`rendered`** ones those rules already earned (FS-04 **Open 29**: a rule cut mid-sheet keeps
+  the occurrence its type already earned and gains a `skipped` one; under the injected evaluator the
+  occurrence a rule that RAN earns is `rendered`). `F-CF-color-scale` gains no `skipped` occurrence,
+  because the skip point never reaches index 0.
 - The run **continues**: every cell after the breach is answered, and costs nothing.
 - Verdict `unsupported-content` / exit **2** — from the six `unsupported` occurrences, *not* from the
   cap. §8's own half is `warnings` / 1, because FS-09 §4 takes no severity and §8 asks for
   `skipped`; that conflict is FS-04 **Open 29** and `docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md`.
 
-**At phase 3d — the layout child.** FS-11 §3.3's per-rule preflight arrives, and at that phase's
-merge point there is no native library and `spec/recalc-profile-v1.yaml`'s `formatting` scope is
-empty — so **every `expression` rule is refused at preflight**. A refused rule is skipped *before*
-the meter, so the counter goes to **0**, the lowered cap is never crossed and there is no W2512.
-`Each_expression_rule_spends_one_unit_per_cell` and `The_lowered_cap_is_crossed_and_reported_once`
-are what redden on it.
-
-That is a dip, not the destination — and it is the same phase that first makes
-`Only_a_rule_the_front_refuses_spends_nothing` true of an `expression` rule, which is the claim
-FS-04 §8's last sentence actually makes. At 3d the metering itself is provable only through an
-injected fake: one that spends a unit per evaluated pair through the same callback the real adapter
-uses, and nothing for a prepare or a refused rule.
+**Verdict on the engineless run.** Exit **2** still, from the six `unsupported` occurrences — but
+the counter is 0, no cap is crossed and there is no W2512 at all, which
+`A_run_that_composes_no_engine_spends_nothing_on_any_expression_rule` asserts in its own right.
 
 **At phase 3f — the programme acceptance.** The join of the adapter and the certified profile. The
 five conditions are evaluated for real, and the same two numbers come back — a hundred pairs, a cap
-crossed at the sixty-first — this time because an engine was asked a hundred questions. Both guards
-above go green again, and W2512 is then an end-to-end claim rather than a statement about a
-`MayEvaluate` call that preceded a `false`.
+crossed at the sixty-first — this time because an engine was asked a hundred questions rather than
+because a stand-in answered them. What moves is which evaluator the cost claims run under, not the
+numbers: the fake is the same callback the adapter is handed, so the metering they measure is one
+mechanism. What the fake cannot say is whether the hundred answers are *right*, which is the
+certification phase's measurement and not this cap's.
