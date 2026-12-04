@@ -34,6 +34,18 @@ internal sealed class RasterisedPage : IDisposable
     {
     }
 
+    /// <summary>
+    /// Rasterises a page whose <c>image</c> ops resolve against FS-07 §11's <c>images[]</c> table.
+    /// </summary>
+    /// <param name="page">The page to draw.</param>
+    /// <param name="dpi">The resolution.</param>
+    /// <param name="faces">The face seam the Engine wires in a real run.</param>
+    /// <param name="images">The image seam it wires beside it, and the tally §6's report half reads.</param>
+    internal RasterisedPage(IrPage page, int dpi, IFontFaceSource faces, PngImageTable images)
+        : this(PngRasteriser.RasterisePage(page, dpi, faces, images))
+    {
+    }
+
     /// <summary>Opens an already-drawn surface for reading, and takes ownership of it.</summary>
     /// <param name="surface">The surface — the rasteriser's, or a reference render's.</param>
     /// <remarks>

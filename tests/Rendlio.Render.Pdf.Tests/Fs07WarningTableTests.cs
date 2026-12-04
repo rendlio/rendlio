@@ -5,15 +5,30 @@ using Rendlio.Report;
 namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
-/// Holds <see cref="PdfWarnings"/> to FS-07's own warning-code table: the same codes, the same
-/// wording, and the severities the table assigns them.
+/// Holds <see cref="PdfWarnings"/> to the rows of FS-07's own warning-code table that <em>this</em>
+/// module owns: the same codes, the same wording, and the severities the table assigns them.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The table exists so that a code always reads the same way (FS-09 §6), so a template edited in one
 /// of the two places and not the other is exactly the drift worth a gate. The rows are parsed out of
 /// the FS rather than transcribed here — a transcription checked against a transcription agrees with
 /// itself whatever either says. Same shape, and same reason, as
 /// <c>tests/Rendlio.Text.Tests/TextWarningsTests.cs</c>.
+/// </para>
+/// <para>
+/// <b>FS-07's block is published in two tables, and this one is half of it.</b> FS-00 §8 gives the
+/// whole of <c>W7xxx</c> to FS-07 and FS-00 §4 makes the two back-ends siblings that must not
+/// reference each other, so the raster front publishes its own rows in
+/// <c>Rendlio.Render.Png.PngWarnings</c> — a type this project cannot name. <see cref="NotOwned"/>
+/// is therefore a literal list of the codes this module deliberately does not register, and the
+/// <em>partition</em> — that every FS row is claimed by exactly one of the two, and no row by both
+/// — is asserted where both are visible: <c>tests/Rendlio.Render.Png.Tests</c> links each
+/// back-end for FS-07's <c>PNG/pdf-raster-agreement</c> row, and
+/// <c>Fs07PngWarningTableTests.Every_FS_07_row_is_registered_by_exactly_one_of_the_two_back_ends</c>
+/// is the census. What is still complete here is this half: a row this module <em>should</em> own
+/// and does not still reds below, because the list of the ones it should not is literal.
+/// </para>
 /// </remarks>
 public sealed partial class Fs07WarningTableTests
 {
@@ -30,6 +45,18 @@ public sealed partial class Fs07WarningTableTests
         (PdfWarnings.NotdefOutlineUnavailable, "warn"),
     ];
 
+    /// <summary>
+    /// The FS-07 rows this module deliberately does not register, because the raster back-end does
+    /// (see the type's remarks).
+    /// </summary>
+    /// <remarks>
+    /// Literal rather than derived, and that is the point: a row added to FS-07 that nobody claims
+    /// is a code no module can format, and the way this file can tell that from "a row the sibling
+    /// owns" is that the sibling's rows are written down. W7005 is the raster fallback of §11's
+    /// <c>Image</c> row — <c>PngWarnings.ImageNotDrawn</c>.
+    /// </remarks>
+    private static readonly string[] NotOwned = ["W7005"];
+
     /// <summary>A named hole in an FS message template, e.g. <c>{sizeMB}</c>.</summary>
     [GeneratedRegex(@"\{[^{}]+\}", RegexOptions.CultureInvariant)]
     private static partial Regex NamedHole();
@@ -39,14 +66,25 @@ public sealed partial class Fs07WarningTableTests
     {
         List<(string Code, string Severity, string Template)> rows = Rows();
 
-        // The cardinal is literal on purpose: derived from Severities.Length it would be satisfied
-        // by editing Severities, and this assertion exists to make a row added to the FS an edit
-        // here rather than a silent widening.
-        Assert.Equal(4, rows.Count);
-        Assert.Equal(rows.Count, Severities.Length);
+        // Both cardinals are pinned on purpose: derived from Severities.Length or from NotOwned
+        // they would be satisfied by editing those, and these assertions exist to make a row added
+        // to the FS an edit here rather than a silent widening. Five rows, of which one is the
+        // sibling back-end's. Assert.Single is xUnit2013's spelling of the second cardinal,
+        // and it reddens on a second entry exactly as the literal did.
+        Assert.Equal(5, rows.Count);
+        Assert.Single(NotOwned);
+        Assert.Equal(rows.Count - NotOwned.Length, Severities.Length);
 
         foreach ((string code, _, string template) in rows)
         {
+            if (NotOwned.Contains(code, StringComparer.Ordinal))
+            {
+                // Not this module's to spell, and asserted as not: a code the raster front owns
+                // that this table had also registered would be the double claim Combine throws on.
+                Assert.False(PdfWarnings.Messages.Contains(code), code);
+                continue;
+            }
+
             Assert.True(PdfWarnings.Messages.Contains(code), code);
             Assert.Equal(template, PdfWarnings.Messages.Format(code, Arguments(template)));
         }
@@ -64,6 +102,7 @@ public sealed partial class Fs07WarningTableTests
         foreach (string code in RegisteredCodes())
         {
             Assert.Contains(code, rows.Select(row => row.Code));
+            Assert.DoesNotContain(code, NotOwned);
         }
     }
 
@@ -92,6 +131,21 @@ public sealed partial class Fs07WarningTableTests
             Assert.True(WarningMessageTable.CodePattern().IsMatch(code), code);
             int number = int.Parse(code[1..], CultureInfo.InvariantCulture);
             Assert.InRange(number, 7000, 7999);
+        }
+    }
+
+    [Fact]
+    public void Every_row_this_module_does_not_own_is_still_an_FS_07_row()
+    {
+        // NotOwned is a literal list, so it can go stale in the other direction: a code retired
+        // from FS-07 and left here would quietly excuse this module from a row that no longer
+        // exists, and the count above would still add up. The partition census in
+        // tests/Rendlio.Render.Png.Tests is what checks the sibling really registers them.
+        string[] codes = [.. Rows().Select(row => row.Code)];
+
+        foreach (string code in NotOwned)
+        {
+            Assert.Contains(code, codes);
         }
     }
 

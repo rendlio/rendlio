@@ -434,6 +434,20 @@ public static class WorkbookConversion
         // that row carries.
         Dictionary<int, string> sheetOutputs = [];
 
+        // FS-07 §11's images[] seam, for the raster back-end only: the PDF emitter takes its images
+        // through §1's RegisterImage instead. One table for the whole run — a split run's documents
+        // are partitions of one pagination and share one images[] (SplitDocuments), and §6's report
+        // half is the run's rather than the page's — wired to the run's governor for FS-12 §7.4's
+        // buffer registration and §11.2's pixel budget. The rasteriser references neither, which is
+        // why both arrive as values on this table (FS-00 §4).
+        PngImageTable? pictures = options.Format == OutputFormat.Png
+            ? new PngImageTable(document.Images)
+            {
+                TrackNativeBytes = governor.AddTrackedNativeBytes,
+                MaxImagePixels = governor.Limits.MaxImagePixels,
+            }
+            : null;
+
         if (options.SplitSheets)
         {
             // FS-10 §2's --split-sheets, over the pages LAYOUT already produced. One pagination and
@@ -459,6 +473,7 @@ public static class WorkbookConversion
                 fonts,
                 shaper,
                 report,
+                pictures,
                 inputFileName,
                 instant,
                 contentId,
@@ -482,7 +497,18 @@ public static class WorkbookConversion
             renderStartedAt = governor.Elapsed;
             pageCount = governor.RunStage(
                 PipelineStage.Render,
-                () => WritePages(outputs, destination, document, options.Dpi, faces, names));
+                () => WritePages(
+                    outputs,
+                    destination,
+                    document,
+                    options.Dpi,
+                    faces,
+                    names,
+
+                    // The `??` arm is unreachable and is a stated guard rather than a `!`, the same
+                    // choice the two document arms make for the profile: the table above is built
+                    // for exactly the format this arm serves.
+                    pictures ?? throw new UnsupportedOutputFormatException(options.Format)));
         }
         else
         {
@@ -538,6 +564,18 @@ public static class WorkbookConversion
         }
 
         TimeSpan renderedAt = governor.Elapsed;
+
+        if (pictures is not null)
+        {
+            // FS-07 §6's report half, from the tallies the rasterisation kept. §10's raster seam
+            // hands back a surface and reaches no ReportBuilder — the same freeze §1 puts on the
+            // PDF emitter — so the driver of the rasterisation records what it decided, which is
+            // this. Unconditional on whether any image drew: Record says nothing about an empty
+            // list, and today LAYOUT emits no images[] entry at all (LayoutEngine), so a workbook
+            // route produces none until the pictures front lands. The pairing is
+            // PdfSizeBudget.Record's and PdfNotdefPlaceholders.Record's, two arms below.
+            PngImageReport.Record(pictures, report);
+        }
 
         RecordSheets(report, workbook, layout, sheetOutputs);
 
@@ -978,6 +1016,10 @@ public static class WorkbookConversion
     /// <param name="dpi">FS-10 §2's <c>--dpi</c>.</param>
     /// <param name="faces">FS-07 §11's <c>fontId</c> → face lookup for this conversion.</param>
     /// <param name="names">One name per page of <paramref name="document"/>, in its order.</param>
+    /// <param name="images">
+    /// FS-07 §11's <c>images[]</c> seam for this conversion — the run's one table, so that FS-07
+    /// §6's report half covers every page and not the last one.
+    /// </param>
     /// <returns>How many files were written.</returns>
     /// <exception cref="ArgumentException"><paramref name="destination"/> is not a directory destination.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="dpi"/> is outside FS-07 §10.1's range.</exception>
@@ -1023,7 +1065,8 @@ public static class WorkbookConversion
         DocumentIr document,
         int dpi,
         IFontFaceSource faces,
-        IReadOnlyList<string> names)
+        IReadOnlyList<string> names,
+        PngImageTable images)
     {
         if (destination.Directory is not { } directory)
         {
@@ -1036,7 +1079,12 @@ public static class WorkbookConversion
 
         for (int page = 0; page < document.Pages.Count; page++)
         {
-            using SKSurface surface = PngRasteriser.RasterisePage(document.Pages[page], dpi, faces);
+            using SKSurface surface = PngRasteriser.RasterisePage(
+                document.Pages[page],
+                dpi,
+                faces,
+                images);
+
             byte[] png = PngEncoding.Encode(surface);
 
             outputs.Write(Path.Combine(directory, names[page]), stream => stream.Write(png));
@@ -1175,6 +1223,12 @@ public static class WorkbookConversion
     /// <param name="fonts">The conversion's FS-06 §1 resolver.</param>
     /// <param name="shaper">The conversion's FS-06 §6 shaper, for §11.1's glyph union.</param>
     /// <param name="report">The accumulator.</param>
+    /// <param name="images">
+    /// FS-07 §11's <c>images[]</c> seam for a raster run, or <see langword="null"/> for a
+    /// PDF-family one, which takes its images through §1's <c>RegisterImage</c> instead. One table
+    /// for the set: these documents are a partition of one pagination and share one
+    /// <c>images[]</c>, so §6's report half is the run's.
+    /// </param>
     /// <param name="inputFileName">The input's file name, which FS-07 §9's Title falls back to.</param>
     /// <param name="instant">The run's FS-07 §8.6 timestamp.</param>
     /// <param name="contentId">§8.2's digest for a deterministic run, or <see langword="null"/>.</param>
@@ -1211,6 +1265,7 @@ public static class WorkbookConversion
         FontResolver fonts,
         TextShaper shaper,
         ReportBuilder report,
+        PngImageTable? images,
         string inputFileName,
         DateTimeOffset instant,
         byte[]? contentId,
@@ -1220,7 +1275,17 @@ public static class WorkbookConversion
             ?? throw SplitSheetsRefusedException.DestinationIsNotADirectory();
 
         return options.Format == OutputFormat.Png
-            ? WriteSplitPages(documents, options, directory, scope, fonts)
+            ? WriteSplitPages(
+                documents,
+                options,
+                directory,
+                scope,
+                fonts,
+
+                // The `??` arm is unreachable and is a stated guard rather than a `!`, for the
+                // reason the profile below gives from the other side: the caller builds the table
+                // for exactly the format this arm serves.
+                images ?? throw new UnsupportedOutputFormatException(options.Format))
             : WriteSplitDocuments(
                 sheetOutputs,
                 documents,
@@ -1303,7 +1368,8 @@ public static class WorkbookConversion
         ConvertOptions options,
         string directory,
         PartialOutputScope scope,
-        FontResolver fonts)
+        FontResolver fonts,
+        PngImageTable images)
     {
         if (!options.PngPattern.Contains(PngNamePattern.StemToken, StringComparison.Ordinal))
         {
@@ -1333,7 +1399,8 @@ public static class WorkbookConversion
                 using SKSurface surface = PngRasteriser.RasterisePage(
                     split.Document.Pages[page],
                     options.Dpi,
-                    faces);
+                    faces,
+                    images);
 
                 byte[] png = PngEncoding.Encode(surface);
                 scope.Write(Path.Combine(directory, names[page]), stream => stream.Write(png));

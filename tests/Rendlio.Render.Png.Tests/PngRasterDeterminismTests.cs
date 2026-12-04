@@ -104,15 +104,17 @@ public sealed class PngRasterDeterminismTests
     [Fact]
     public void A_refused_op_leaves_the_next_rasterisation_untouched()
     {
-        // FS-07 §11's two holes throw after the surface is created, so every refusal here runs the
-        // `catch` that disposes it. Draw, provoke all three refusals, draw again, compare — the point
+        // FS-07 §11's remaining refusals throw after the surface is created, so every one here runs
+        // the `catch` that disposes it. Draw, provoke both refusals, draw again, compare — the point
         // being that a throw path is where cleanup code goes, and cleanup code is where something
         // shared gets torn down by mistake.
         //
         // Measured: no edit tried against this reddens it today (see the class remarks — the
         // colour-space disposal is inert), so this is a forward guard on the throw paths rather than
-        // a live hazard. It is here because §11 has two more rows to fill, and both arrive by
-        // replacing one of these throws with real drawing code that will have its own cleanup.
+        // a live hazard. It was written when §11 had two rows to fill and both were throws; one of
+        // them — the `image` row — landed as drawing code with its own cleanup (RE-1232), and the
+        // fallback it takes when it cannot draw is deliberately NOT a throw, so it is measured
+        // below as the op that leaves the page alone rather than as a third refusal.
         IrPage page = new(
             100.0,
             100.0,
@@ -134,14 +136,28 @@ public sealed class PngRasterDeterminismTests
             Unicode: "Rendlio Sheets",
             Glyphs: [new IrGlyph(53, 6.0, 0.0, 0.0)])));
 
-        // §6's image fallback, likewise.
-        Assert.Throws<NotSupportedException>(
-            () => Rasterise(page, new IrImageOp(0, new IrRect(10.0, 10.0, 20.0, 20.0))));
-
         // And the path-language refusal, which throws from inside a half-built SKPath.
         Assert.Throws<InvalidOperationException>(() => Rasterise(
             page,
             new IrFillPathOp([new IrPathSeg('M', [0.0, 0.0]), new IrPathSeg('Q', [1.0, 2.0])], Red, IrFillRule.Nonzero)));
+
+        // §6's image fallback is the third thing this test used to provoke and is no longer a
+        // throw: an `image` op the rasteriser cannot resolve draws nothing and records the
+        // occurrence, so the page comes back intact by the ordinary path rather than through the
+        // `catch`. Rasterised here because what the comparison below is about is state carried out
+        // of a rasterisation, and a fallback that disposed something shared would show up in it
+        // exactly the way a refusal would.
+        PngImageTable images = new([]);
+        using (SKSurface fallback = PngRasteriser.RasterisePage(
+            new IrPage(page.WidthPt, page.HeightPt, [.. page.Ops, new IrImageOp(0, new IrRect(10.0, 10.0, 20.0, 20.0))]),
+            144,
+            new CarlitoFaceSource(),
+            images))
+        {
+            Assert.Equal(
+                new PngImageOutcome(0, PngImageFallback.Unresolved),
+                Assert.Single(images.Outcomes));
+        }
 
         SKColor[] after = Pixels(page, 144);
 

@@ -53,6 +53,25 @@ internal static class SpecFixtures
     /// <summary>Its input: the multi-page display list the naming rule is asserted over.</summary>
     internal const string PatternNamingInput = PatternNaming + "/input.ir.json";
 
+    /// <summary>
+    /// FS-07 §11's <c>Image</c> row: the two pages whose payloads a decode has to separate, pinned
+    /// at three resolutions on both platforms.
+    /// </summary>
+    internal const string ImageResample = "PNG/image-resample";
+
+    /// <summary>Its hand-authored display list, carrying the three payloads byte for byte.</summary>
+    internal const string ImageResampleInput = ImageResample + "/input.ir.json";
+
+    /// <summary>Its README, which is the oracle for every number this front's suite transcribes.</summary>
+    internal const string ImageResampleReadme = ImageResample + "/README.md";
+
+    /// <summary>
+    /// FS-08 §5's z-order fixture, which FS-07 §6 names as the one already carrying an
+    /// <c>image</c> op. Its golden is the input here: an IR fixture's input <em>is</em> an IR
+    /// document (FS-08 OPEN-3), so there is no <c>input.ir.json</c> beside it.
+    /// </summary>
+    internal const string ZOrderStandard = "IR/zorder-standard/expected.ir.json";
+
     /// <summary>The fixture FS-07 §10.3's row names, as the registry lists it.</summary>
     internal const string DeterministicEncode = "PNG/deterministic-encode";
 
@@ -112,6 +131,14 @@ internal static class SpecFixtures
     /// <returns>The parsed display list.</returns>
     internal static DocumentIr RasterAgreementInputDocument() =>
         IrJson.ReadUtf8(ReadAllBytes(RasterAgreementInput));
+
+    /// <summary>The <c>PNG/image-resample</c> input, read through the canonical reader.</summary>
+    /// <returns>The parsed display list.</returns>
+    internal static DocumentIr ImageResampleDocument() => IrJson.ReadUtf8(ReadAllBytes(ImageResampleInput));
+
+    /// <summary>The <c>IR/zorder-standard</c> golden, read through the canonical reader.</summary>
+    /// <returns>The parsed display list.</returns>
+    internal static DocumentIr ZOrderStandardDocument() => IrJson.ReadUtf8(ReadAllBytes(ZOrderStandard));
 
     private static string LocateRepositoryRoot()
     {

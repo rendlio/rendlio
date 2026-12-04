@@ -32,15 +32,17 @@ public sealed class Fs07OpMappingTests
     private const uint Green = 0x10A030FFu;
     private const uint Black = 0x000000FFu;
 
-    /// <summary>Every concrete op of FS-08 §3.1's frozen nine, and whether §11 draws it at M1.</summary>
+    /// <summary>The ops of FS-08 §3.1's frozen nine that FS-07 §11 does not draw. None, now.</summary>
     /// <remarks>
-    /// The census below holds this list against the hierarchy by reflection, so a tenth op — or the
-    /// one remaining hole being filled — reddens here rather than going unnoticed in a switch.
-    /// <c>text</c> was on this list until FS-07 §11's TextRun row landed with the
-    /// <see cref="IFontFaceSource"/> seam; <c>image</c> stays, because FS-07 §6's M1 fallback needs
-    /// a <c>ReportLocation</c> the IR does not carry (OPEN-7).
+    /// The census below holds this list against the hierarchy by reflection, so a tenth op reddens
+    /// here rather than going unnoticed in a switch. <c>text</c> came off it when §11's TextRun row
+    /// landed with the <see cref="IFontFaceSource"/> seam, and <c>image</c> came off it when the
+    /// <c>Image</c> row landed with the <see cref="PngImageTable"/> one (RE-1232) — so the array is
+    /// empty and the census is now the whole table being drawn. It is kept rather than deleted:
+    /// FS-08 §3.1 can freeze a tenth op and FS-07 §11 can land it unimplemented, and an empty list
+    /// beside a populated one is what makes the difference between those two states readable.
     /// </remarks>
-    private static readonly string[] RefusedOps = [nameof(IrImageOp)];
+    private static readonly string[] RefusedOps = [];
 
     [Fact]
     public void Save_ClipRect_and_Restore_intersect_the_clip_and_then_give_it_back()
@@ -587,19 +589,39 @@ public sealed class Fs07OpMappingTests
     }
 
     [Fact]
-    public void An_image_op_is_refused_and_the_refusal_names_the_fallback_it_cannot_raise()
+    public void An_image_op_is_drawn_when_the_page_is_rasterised_through_section_11s_image_table()
     {
-        // FS-07 §6 and OPEN-7 give the M1 fallback: not drawn, and recorded as `unsupported` for
-        // F-PDF-images. The entry needs a ReportLocation, which the IR does not carry, and the
-        // RegisterImage count that makes it truthful — so the refusal names the feature id through
-        // the generated constant, which means a registry entry renamed out from under it breaks the
-        // build here rather than leaving the sentence pointing at nothing.
-        NotSupportedException failure = Assert.Throws<NotSupportedException>(
-            () => Rasterise(new IrImageOp(0, new IrRect(10.0, 10.0, 20.0, 20.0))));
+        // §11's Image row lands here rather than in the refusal census below, the way the TextRun
+        // row did before it: `image` is drawn, and the overloads carrying no PngImageTable take
+        // FS-07 §6's documented fallback rather than throwing. The row's own rules — the two
+        // decoders, the resample, the snap, the caching and the five fallback causes — are
+        // Fs07ImageRowTests', and the committed pages are Fs07ImageResampleFixtureTests'; this is
+        // the census's view of them, so the RefusedOps list above cannot go on claiming a hole
+        // that has been filled.
+        IrImageOp op = new(0, new IrRect(10.0, 10.0, 20.0, 20.0));
+        PngImageTable images = new([new IrImage(
+            0,
+            "png",
+            "cbdfcea25583c9c9f3ca646d8698b1942d838c4d1d704c0b421aa011741d69a6",
+            SyntheticPng.Truecolour(1, 1, [0x00, 0x20, 0x40, 0x60]))]);
 
-        Assert.Contains("FS-07 §6", failure.Message, StringComparison.Ordinal);
-        Assert.Contains(Features.F_PDF_Images, failure.Message, StringComparison.Ordinal);
-        Assert.Contains("OPEN-7", failure.Message, StringComparison.Ordinal);
+        using RasterisedPage drawn = new(
+            new IrPage(100.0, 100.0, [op]),
+            TwoPixelsPerPoint,
+            new CarlitoFaceSource(),
+            images);
+
+        Assert.Equal(new SKColor(0x20, 0x40, 0x60, 0xFF), drawn.At(40, 40));
+        Assert.Null(Assert.Single(images.Outcomes).Fallback);
+
+        // And the overload without a table draws nothing and does not throw — FS-07 §6's fallback,
+        // which is the answer §6 states for an emitter that cannot draw the op.
+        using RasterisedPage seamless = Rasterise(op);
+        Assert.Equal(PngRasteriser.PageBackground, seamless.At(40, 40));
+
+        // The feature id the fallback is recorded under is still the generated constant, so a
+        // registry entry renamed out from under this row breaks the build rather than leaving a
+        // sentence pointing at nothing.
         Assert.True(Features.IsRegistered(Features.F_PDF_Images));
     }
 
@@ -659,7 +681,7 @@ public sealed class Fs07OpMappingTests
     }
 
     [Fact]
-    public void Section_11s_rows_cover_every_op_of_the_closed_hierarchy_and_one_of_them_is_a_refusal()
+    public void Section_11s_rows_cover_every_op_of_the_closed_hierarchy_and_none_of_them_is_a_refusal()
     {
         // The same guard IrPlaybackTests puts on the PDF driver's switch, from the raster side. IrOp's
         // constructor is private protected, so no test can build a tenth op to drive the final arm
@@ -678,6 +700,7 @@ public sealed class Fs07OpMappingTests
 
         IrOp[] drawn =
         [
+            new IrImageOp(0, new IrRect(70.0, 5.0, 25.0, 20.0)),
             new IrSaveOp(),
             new IrClipRectOp(new IrRect(0.0, 0.0, 100.0, 100.0)),
             new IrFillRectOp(new IrRect(10.0, 10.0, 20.0, 20.0), Red),
@@ -713,15 +736,23 @@ public sealed class Fs07OpMappingTests
             new IrRestoreOp(),
         ];
 
-        // Every drawable row in one page: the ops are the fixture and rasterising is the assertion.
-        // Through the seam, because `text` is one of them now — the overload without one is the
-        // refusal A_text_op_is_drawn_when_the_page_is_rasterised_through_section_11s_face_lookup
-        // asserts, and it is not what this census is about.
+        // Every row in one page, and there is no other kind left: the ops are the fixture and
+        // rasterising is the assertion. Through both seams, because `text` needs one and `image`
+        // needs the other — the overloads without them are asserted by the two tests above and are
+        // not what this census is about.
+        PngImageTable images = new([new IrImage(
+            0,
+            "png",
+            "cbdfcea25583c9c9f3ca646d8698b1942d838c4d1d704c0b421aa011741d69a6",
+            SyntheticPng.Truecolour(1, 1, [0x00, 0x80, 0x10, 0x90]))]);
+
         using RasterisedPage raster = new(
             new IrPage(100.0, 100.0, drawn),
             TwoPixelsPerPoint,
-            new CarlitoFaceSource());
+            new CarlitoFaceSource(),
+            images);
         Assert.Equal(200, raster.Width);
+        Assert.Null(Assert.Single(images.Outcomes).Fallback);
 
         string[] covered =
         [
