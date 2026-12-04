@@ -130,4 +130,55 @@ public sealed record WorkbookModel(
     /// </para>
     /// </remarks>
     public int ActiveTab { get; init; }
+
+    /// <summary>
+    /// Every <c>xl/media/*</c> part FS-01 §2.1's images module admitted, keyed by OPC part name:
+    /// the payloads a picture frame's <see cref="DrawingFrame.ImagePartName"/> resolves to. Empty
+    /// for a workbook with no anchored picture, and empty for every model built by a read that did
+    /// not run that module.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Not every <c>image</c> part in the package, and deliberately fewer.</b> §2.1 admits the
+    /// pass-through pair — JPEG and PNG — and nothing else: a BMP, GIF or TIFF is a transcode this
+    /// milestone does not perform, an EMF or WMF is permanently out, and each is reported where it
+    /// is classified rather than carried here as bytes nothing can use. A part reached from a
+    /// <em>worksheet</em> (the sheet background, FS-03 §10) or from a <em>chart</em> (FS-05) is not
+    /// an anchored picture and is not here either. A part whose header will not read, and one whose
+    /// declared bounds breach FS-12 §5's <c>RENDLIO_MAX_IMAGE_PIXELS</c>, are both reported and both
+    /// absent — so a key's presence is the whole of the statement "these bytes are usable", and a
+    /// consumer that finds no entry for a frame's <see cref="DrawingFrame.ImagePartName"/> needs no
+    /// second question.
+    /// </para>
+    /// <para>
+    /// <b>Keyed case-insensitively, by <see cref="StringComparer.OrdinalIgnoreCase"/>.</b> OPC part
+    /// names compare that way — <c>Rendlio.Ooxml.OpcPartName.Comparer</c> is what the container
+    /// walk and the part graph both use — and a frame's <c>@r:embed</c> is resolved through the
+    /// same graph, so a workbook that spells one part <c>/xl/media/Image1.PNG</c> in the content
+    /// types and <c>/xl/media/image1.png</c> in a relationship reaches one entry rather than two.
+    /// The comparer is named here rather than borrowed because FS-00 §4 puts this project below
+    /// <c>Rendlio.Ooxml</c> and it cannot reference it; the two are the same comparison, and
+    /// <c>MediaNormalisationTests</c> is where they are held equal from the side that sees both.
+    /// </para>
+    /// <para>
+    /// <b>One part, one entry, however many frames anchor it.</b> The dictionary is about payloads;
+    /// two pictures of one logo are two <see cref="DrawingFrame"/>s over one
+    /// <see cref="MediaImage"/>, which is also why a report entry about the <em>picture</em> is
+    /// counted per frame and one about the <em>bytes</em> is counted per part (FS-01 §2.1).
+    /// </para>
+    /// <para>
+    /// An <c>init</c> property and not a sixth positional parameter, for the reason
+    /// <see cref="ActiveTab"/> gives: FS-14 §7 rule 3, and every existing five-argument
+    /// construction keeps compiling and reads empty.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyDictionary<string, MediaImage> Media { get; init; } = NoMedia;
+
+    /// <summary>
+    /// The value <see cref="Media"/> defaults to: empty, and carrying the comparer a populated one
+    /// would, so that a consumer cannot observe a different lookup rule from a workbook that
+    /// happens to anchor no picture.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, MediaImage> NoMedia =
+        new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase);
 }

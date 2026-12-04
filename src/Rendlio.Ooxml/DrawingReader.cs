@@ -26,6 +26,14 @@ namespace Rendlio.Ooxml;
 /// depth and its subtree is then consumed whole; the <c>xdr:cNvPr</c> and the <c>a:blip</c> a
 /// frame carries are read from <em>within</em> that subtree, where the frame's own non-visual
 /// properties come first in every one of these schemas.</para>
+/// <para><b>The FIRST <c>a:blip</c> of a picture settles where its bytes come from</b>, which
+/// is the rule the first <c>xdr:cNvPr</c> and the first <c>xdr:cNvSpPr</c> already take. It
+/// used to be the first one that <em>resolved</em>: a dangling <c>@r:embed</c> left the frame
+/// looking for another blip, so a picture whose own <c>xdr:blipFill</c> promised a part the
+/// package does not hold was indistinguishable from one that promised nothing. That
+/// distinction is FS-01 §2.1's to report (<b>W4106</b>), so it is the frame's own blip —
+/// schema-first inside <c>xdr:pic</c> — that decides, and a second <c>a:blip</c> deeper in the
+/// subtree (a picture fill on <c>xdr:spPr</c>) no longer overwrites it.</para>
 /// <para><b>Document order is the output order</b>, which is the order the file paints in and the
 /// order FS-03 §12's layer 7 will. A frame whose anchor states nothing this pass can resolve is
 /// still emitted: what it contributes to §4.2(e) is the layout module's question, and dropping it
@@ -68,6 +76,7 @@ public static class DrawingReader
     private const string CxAttribute = "cx";
     private const string CyAttribute = "cy";
     private const string EmbedAttribute = "embed";
+    private const string LinkAttribute = "link";
 
     /// <summary>
     /// Reads the frames a sheet's drawing part anchors, resolving each frame's relationships
@@ -77,6 +86,13 @@ public static class DrawingReader
     /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
     /// <param name="governor">The run's governor.</param>
     /// <param name="report">The run accumulator; W1005 and W2010 land here.</param>
+    /// <param name="sheetName">
+    /// The name of the sheet this drawing hangs off, for the one message this reader raises that
+    /// names a sheet rather than a part: FS-12 §5's <c>RENDLIO_MAX_IMAGES_PER_SHEET</c> breach
+    /// (<b>W8105</b>), whose template reads "Sheet '{sheet}' has more than {max} images". A part
+    /// name cannot stand in for it — one sheet reaches one drawing part, but the operator who has
+    /// to raise the cap reads the sheet.
+    /// </param>
     /// <param name="drawing">
     /// The drawing relationship as the graph recorded it — a sheet's <c>drawing/@r:id</c> resolved
     /// — or <see langword="null"/> when the sheet anchors none.
@@ -91,19 +107,24 @@ public static class DrawingReader
     /// The part declares an encoding FS-01 §1.4 does not honour: W1004, <c>invalid-input</c>,
     /// exit 3. §1.4 states that arm unconditionally, so it is fatal for an optional part too.
     /// </exception>
-    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
+    /// <exception cref="ResourceLimitException">
+    /// A limit was breached while reading (exit 4) — including FS-12 §11 item 1's per-sheet image
+    /// cap, <b>W8105</b>.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The host cancelled the run (FS-12 §9).</exception>
     public static IReadOnlyList<DrawingFrame> Read(
         GuardedPackage package,
         OpcPartGraph graph,
         ResourceGovernor governor,
         ReportBuilder report,
+        string sheetName,
         GraphPart? drawing)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentException.ThrowIfNullOrEmpty(sheetName);
 
         if (drawing?.Part is not { } part)
         {
@@ -131,6 +152,7 @@ public static class DrawingReader
                 reader,
                 report,
                 where,
+                sheetName,
                 governor,
                 id => graph.Related(source, id)?.Part?.Name))
             ?? [];
@@ -154,25 +176,32 @@ public static class DrawingReader
     /// are all one element cannot run to the deadline without observing cancellation — the same
     /// reason <c>MergedCellsReader</c> gives for its own.
     /// </param>
+    /// <param name="sheetName">The sheet this part hangs off — see <see cref="Read"/>.</param>
     /// <param name="resolve">
     /// Resolves an <c>r:id</c> declared by <em>this part</em> to the OPC part name it addresses,
     /// returning <see langword="null"/> for a dangling or external one.
     /// </param>
     /// <returns>The frames, in document order.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sheetName"/> is empty.</exception>
     /// <exception cref="System.Xml.XmlException">The part is not well-formed.</exception>
-    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
+    /// <exception cref="ResourceLimitException">
+    /// A limit was breached while reading (exit 4): the run's deadline or memory cap at a
+    /// checkpoint, or FS-12 §11 item 1's per-sheet image cap (<b>W8105</b>).
+    /// </exception>
     /// <exception cref="OperationCanceledException">The host cancelled the run (FS-12 §9).</exception>
     public static IReadOnlyList<DrawingFrame> Parse(
         XmlReader reader,
         ReportBuilder report,
         ReportLocation where,
+        string sheetName,
         ResourceGovernor governor,
         Func<string, string?> resolve)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(where);
+        ArgumentException.ThrowIfNullOrEmpty(sheetName);
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(resolve);
 
@@ -182,6 +211,7 @@ public static class DrawingReader
 
         List<DrawingFrame> frames = [];
         int rootDepth = -1;
+        int pictures = 0;
 
         while (reader.Read())
         {
@@ -242,7 +272,31 @@ public static class DrawingReader
             }
 
             checkpoints.Advance();
-            frames.Add(ReadAnchor(reader, kind, report, where, resolve));
+            DrawingFrame anchored = ReadAnchor(reader, kind, report, where, resolve);
+
+            // FS-12 §11 item 1, "during drawing parse" — and §11 item 1 names this site. The tally
+            // is of anchored PICTURES rather than of anchors: §11's cap is on images, a sheet of
+            // shapes costs no decode, and a picture inside an xdr:grpSp is a member of a group
+            // frame this reader does not descend into (see this type's remarks) and so is not one
+            // of them. A HIDDEN picture counts: T11's cost is the decode, @hidden is a display
+            // property the producer wrote, and a file that hid a thousand bombs would otherwise
+            // walk through the cap. That the images module then declines to OPEN a hidden frame's
+            // part (FS-03 OPEN-50) is a different question from how many this file declares.
+            //
+            // Charged as each frame arrives rather than over the finished list, so a part
+            // declaring a million pictures is refused after a thousand and one instead of after a
+            // million frames exist — the reason MergedCellsReader counts declarations rather than
+            // accepted ranges.
+            if (anchored.Kind == DrawingFrameKind.Picture
+                && ++pictures > governor.Limits.MaxImagesPerSheet)
+            {
+                throw new ResourceLimitException(
+                    LimitKind.ImagesPerSheet,
+                    sheetName,
+                    governor.Limits.MaxImagesPerSheet);
+            }
+
+            frames.Add(anchored);
         }
 
         return frames;
@@ -276,6 +330,7 @@ public static class DrawingReader
         bool hidden = false;
         string? chartPart = null;
         string? imagePart = null;
+        PictureSource source = PictureSource.None;
 
         if (!reader.IsEmptyElement)
         {
@@ -330,7 +385,7 @@ public static class DrawingReader
                                 frame = Content(reader.LocalName);
 
                                 bool textBox;
-                                (graphic, name, hidden, chartPart, imagePart, textBox) =
+                                (graphic, name, hidden, chartPart, imagePart, source, textBox) =
                                     ReadContent(reader, frame, report, where, resolve);
 
                                 // FS-03 §14's table splits `xdr:sp` on `cNvSpPr/@txBox` and on
@@ -363,11 +418,12 @@ public static class DrawingReader
             name,
             hidden,
             chartPart,
-            imagePart);
+            imagePart,
+            source);
     }
 
     /// <summary>
-    /// Walks a content element's subtree for the five facts a frame carries, leaving the reader on
+    /// Walks a content element's subtree for the six facts a frame carries, leaving the reader on
     /// its end tag.
     /// </summary>
     private static (
@@ -376,6 +432,7 @@ public static class DrawingReader
         bool Hidden,
         string? Chart,
         string? Image,
+        PictureSource Source,
         bool TextBox)
         ReadContent(
             XmlReader reader,
@@ -391,13 +448,14 @@ public static class DrawingReader
         bool hidden = false;
         string? chart = null;
         string? image = null;
+        PictureSource source = PictureSource.None;
         bool textBox = false;
         bool named = false;
         bool shaped = false;
 
         if (reader.IsEmptyElement)
         {
-            return (graphic, name, hidden, chart, image, textBox);
+            return (graphic, name, hidden, chart, image, source, textBox);
         }
 
         int depth = reader.Depth;
@@ -461,22 +519,36 @@ public static class DrawingReader
                 continue;
             }
 
-            if (image is null
+            if (source == PictureSource.None
                 && frame == DrawingFrameKind.Picture
                 && string.Equals(reader.LocalName, BlipElement, StringComparison.Ordinal))
             {
-                // a:blip/@r:embed. A linked picture states @r:link instead and has no bytes in the
-                // package; FS-01 §2.1 reaches xl/media/* through the drawing's own relationships,
-                // so a link resolves to nothing here and stays null rather than being invented.
+                // a:blip's two relationship attributes, read in the order FS-01 §2.1 reaches them:
+                // @r:embed addresses a part inside the package, @r:link a file outside it. FS-01
+                // §2.1 reaches xl/media/* through the drawing's own relationships, so a link
+                // resolves to nothing here and the part name stays null rather than being invented
+                // — but WHY it is null is now carried, because §2.1 owes each of the three nulls a
+                // different sentence. The schema admits both attributes on one a:blip and no FS
+                // section says which wins; @r:embed first is this engine's reading, and FS-01
+                // OPEN-42 records it.
                 string? embed = reader.GetAttribute(
                     EmbedAttribute,
                     OoxmlNamespaces.OfficeDocumentRelationships);
 
-                image = embed is null ? null : resolve(embed);
+                if (embed is not null)
+                {
+                    image = resolve(embed);
+                    source = image is null ? PictureSource.Dangling : PictureSource.Embedded;
+                }
+                else if (reader.GetAttribute(LinkAttribute, OoxmlNamespaces.OfficeDocumentRelationships)
+                    is not null)
+                {
+                    source = PictureSource.Linked;
+                }
             }
         }
 
-        return (graphic, name, hidden, chart, image, textBox);
+        return (graphic, name, hidden, chart, image, source, textBox);
     }
 
     /// <summary>

@@ -313,10 +313,10 @@ Output paths are compared case-**insensitively** when deciding whether two docum
 
 The schedule, and whether a destination that stays locked deserves a W-code of its own rather than exit 5, are the **documented fallback** until OPEN-10 settles them: §10 legislates the protocol and is silent on its timing.
 
-## 11. Image decode guarding (M1S, with raster images)
+## 11. Image decode guarding (M1)
 
-1. Count images per sheet during drawing parse; images beyond `RENDLIO_MAX_IMAGES_PER_SHEET` → W8105, exit 4.
-2. Before decoding, query dimensions from the codec header only (codec header read — `Rendlio.Ir.ImageHeader`; no pixel decode). If `width × height > RENDLIO_MAX_IMAGE_PIXELS`, the image is **not decoded**: nothing is drawn in its rectangle, a W8106 warning is emitted, and an `F-SEC-image-guard` occurrence with status `skipped` and location is recorded. Conversion continues, exit ≥ 1. (Skip-vs-abort is OPEN-3.)
+1. Count images per sheet during drawing parse; images beyond `RENDLIO_MAX_IMAGES_PER_SHEET` → W8105, exit 4. The site is `Rendlio.Ooxml.DrawingReader.Parse`, charged as each anchor resolves rather than over the finished list — a part declaring a million pictures is refused after a thousand and one instead of after a million frames exist. What is tallied is anchored **pictures** and not anchors: this cap bounds a decode, a sheet of shapes costs none, and a picture inside an `xdr:grpSp` is a member of a group frame the reader does not descend into. A **hidden** picture counts, because `@hidden` is a display property the producer wrote and a file that hid a thousand bombs would otherwise walk past the cap; that FS-01 §2.1's images module then declines to *open* a hidden frame's part (FS-03 OPEN-50) is a different question from how many a file declares.
+2. Before decoding, query dimensions from the codec header only (codec header read — `Rendlio.Ir.ImageHeader`; no pixel decode). If `width × height > RENDLIO_MAX_IMAGE_PIXELS`, the image is **not decoded**: nothing is drawn in its rectangle, a W8106 warning is emitted, and an `F-SEC-image-guard` occurrence with status `skipped` and location is recorded. Conversion continues, exit ≥ 1. (Skip-vs-abort is OPEN-3.) The site is `Rendlio.Images.MediaNormalisation`, FS-01 §2.1's images module, which is the first stage to open a media part: the guard therefore sits between the container and the model, and an image it refuses is absent from `WorkbookModel.Media` rather than present and skipped later. The check is per **part**, not per frame — two pictures of one payload share one decode decision — and the location names the first visible frame that reaches it.
 
 **The reader named in item 2 is first-party, and the rule is unchanged by that.** An earlier draft of the parenthesis named SkiaSharp's `SKCodec` bounds query, which this guard cannot call: it runs in the parse stage, `Rendlio.Ooxml` carries no SkiaSharp reference and FS-00 §4 does not let it gain one. `Rendlio.Ir.ImageHeader.TryRead` reads a PNG `IHDR` or a JPEG `SOFn` out of the encoded bytes, stopping at the first `IDAT` and at `SOS` respectively, and never throws — the input is attacker-controlled by §2, so a throw here would be the denial of service this clause exists to prevent. What is multiplied, and against what, does not move.
 3. Decoded pixel buffers are registered with the governor (§7.4) before allocation.
@@ -428,7 +428,7 @@ Implemented by `SandboxPolicy` in `Rendlio.Ooxml`: the flag (read once, through 
 | F-SEC-memory-cap | Cooperative memory soft cap | M1 |
 | F-SEC-cancellation | CancellationToken through all pipeline stages | M1 |
 | F-SEC-sandbox | Sandbox mode (`RENDLIO_SANDBOX=1`) | M1 |
-| F-SEC-image-guard | Pre-decode image bounds check and per-sheet count cap | M1S |
+| F-SEC-image-guard | Pre-decode image bounds check and per-sheet count cap | M1 |
 | F-SEC-hyperlink-scheme | Hyperlink scheme allowlist in PDF output | M4 |
 | F-SEC-encrypted | Encrypted / CFB workbook containers (detected M1, rejected; never decrypted) | OUT |
 
@@ -486,8 +486,8 @@ Under `spec/fixtures/SEC/<fixture-id>/`. Hostile inputs too large or too dangero
 | SEC-styles-overflow (generated) | 70,000 `xf` records | W8103, exit 4 |
 | SEC-merge-explosion (generated) | 150k merged ranges | W8104, exit 4 |
 | SEC-string-too-long (generated) | 40,000-char cell string | W8102, exit 4 |
-| SEC-image-100mp (generated, M1S) | 12,000×12,000 px PNG | W8106 warn; image absent from IR; conversion succeeds, exit 1 |
-| SEC-images-count (generated, M1S) | 1,500 images on one sheet | W8105, exit 4 |
+| SEC-image-100mp (`spec/fixtures/SEC/image-100mp`, committed) | One anchored PNG whose `IHDR` declares 12,000×12,000 px over a one-pixel `IDAT` — the header is read and the payload never is, which is why the whole package is under four kilobytes | W8106 warn at `(Bomb, A1, "Bomb Picture")`; `F-SEC-image-guard` `skipped` count 1; the image absent from `WorkbookModel.Media` and from the IR; conversion succeeds. Exit 2 rather than 1 at this milestone, and both are true of the same report: the skip is exit ≥ 1, and the picture's own `F-IMG-picture` `unsupported` (FS-01 §2.1) is exit 2 for as long as nothing paints a drawing |
+| SEC-images-count (`spec/fixtures/SEC/images-count`, **generated** — 1,500 anchors is some 650 KB stored, past the 200 KB a fixture directory commits) | 1,500 `oneCellAnchor` pictures on one sheet, all embedding **one** media part: the cap counts what a sheet anchors, and 1,500 distinct payloads would meet the container budgets first | W8105, `resource-limit`, exit 4, no output |
 | SEC-cells-cap (generated) | Sparse sheet with 60M used-range cells | W8108, exit 4, graceful (no crash) |
 | SEC-page-explosion (generated) | One-cell worksheet with an explicit print area over the whole addressable sheet (`$A$1:$XFD$1048576`) — T17 | W8113, exit 4, no output; refused when the area's strips and bands are cut, before any page is materialised, quoting the tens of millions of pages the area would have produced |
 | SEC-grid-explosion (generated) | Worksheet holding `A1` and `A1048576` and stating `zeroHeight="1"`, with a print area that is a union of 2,500 full-height areas (`Sheet1!$A:$A`, repeated) — T18. The two cells put FS-01 §3's used range across the whole column, which is what leaves §4.1's whole-axis clip nothing to take off a member (FS-03 OPEN-48); on a one-cell sheet every member clips to `A1:A1` and the workbook converts — correctly — for 5,000 entries | W8114, exit 4, no output; refused when the sheet's rectangles and titles are decided, before the first of its grids is built, quoting the 2.6 × 10⁹ rows and columns the union would have materialised |

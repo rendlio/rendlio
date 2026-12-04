@@ -185,7 +185,7 @@ features:
 
   # --- IMG (FS-01) ---
   - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01, fixtures: [IMG/vector-metafile] }
-  - { id: F-IMG-picture,    area: IMG, title: "anchored picture (xdr:pic) in a worksheet drawing",                        milestone: M1S, fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg] }
+  - { id: F-IMG-picture,    area: IMG, title: "anchored picture (xdr:pic) in a worksheet drawing",                        milestone: M1S, fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg, IMG/dangling-blip] }
   # No fixture yet, deliberately: FS-01 §2.1.1 (RE-1226) is the spec and ADR-020 the decision, with
   # no translator written. The fixture lands with the translator. The row exists now because
   # `gen-features validate` REG001/REG007 refuse an id the FS names and the registry does not carry.
@@ -270,7 +270,7 @@ features:
   - { id: F-SEC-cancellation,        area: SEC, title: "CancellationToken through all pipeline stages",              milestone: M1,  fs: FS-12, fixtures: [SEC/cancel] }
   - { id: F-SEC-encrypted,           area: SEC, title: "Encrypted / CFB workbook containers (detected M1, rejected; never decrypted)", milestone: OUT, fs: FS-12 }
   - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M4,  fs: FS-12 }
-  - { id: F-SEC-image-guard,         area: SEC, title: "pre-decode image bounds check and per-sheet count cap",      milestone: M1S, fs: FS-12 }
+  - { id: F-SEC-image-guard,         area: SEC, title: "pre-decode image bounds check and per-sheet count cap",      milestone: M1,  fs: FS-12, fixtures: [SEC/image-100mp, SEC/images-count] }
   - { id: F-SEC-limits,              area: SEC, title: "quantitative resource-limit registry with env/CLI overrides", milestone: M1,  fs: FS-12, fixtures: [SEC/deep-xml, SEC/sharedstrings-explosion, SEC/styles-overflow, SEC/merge-explosion, SEC/cells-cap, SEC/page-explosion, SEC/grid-explosion] }
   - { id: F-SEC-memory-cap,          area: SEC, title: "cooperative memory soft cap",                                milestone: M1,  fs: FS-12, fixtures: [SEC/memory-cap] }
   - { id: F-SEC-sandbox,             area: SEC, title: "sandbox mode (RENDLIO_SANDBOX=1)",                           milestone: M1,  fs: FS-12, fixtures: [SEC/sandbox-options] }

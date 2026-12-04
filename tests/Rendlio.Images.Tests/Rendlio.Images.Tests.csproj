@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- MediaCultureInvarianceTests forces de-DE and tr-TR to prove that FS-01 §2.1's media table
+         and FS-12 §11's two warnings are culture-free: a thousands separator in W8106's pixel
+         count, or a dotless 'i' in the case fold WorkbookModel.Media keys on, would each give the
+         same workbook a different report per machine. The repo-wide InvariantGlobalization would
+         turn both into the invariant culture and make those assertions vacuous, so this project
+         opts out, for the reason tests/Rendlio.Engine.Tests and tests/Rendlio.Ooxml.Tests do. The
+         suite carries its own self-check as well, so it goes red rather than quiet if the switch
+         ever moves back. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The raw ZIP writer that builds every generated fixture in the tree belongs to
+         Rendlio.Harness, which deliberately references no engine project so a fixture's bytes
+         cannot follow the code under test. Compiled in by source rather than referenced because
+         that harness is a test project of its own: the same pattern as tests/Rendlio.Ooxml.Tests
+         and tests/Rendlio.Layout.Tests. -->
+    <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+
+    <!-- The linked ZipBuilder's namespace. A global import rather than a file-level using in each
+         generator, because tests/Rendlio.Engine.Tests links those same two files and imports this
+         namespace globally too — a file-level using would be IDE0005 there and required here, and
+         the file cannot be both. -->
+    <Using Include="Rendlio.Harness" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rendlio.Images\Rendlio.Images.csproj" />
+
+    <!-- Declared rather than inherited through Rendlio.Images, for the reason
+         Rendlio.Charts.Tests declares Rendlio.Ooxml: these assertions build a package with
+         GuardedPackage, walk it with OpcPartGraph and hand both to MediaNormalisation.Apply, so
+         types from the front are named directly here. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+
+    <!-- The whole subject is what a header read off committed bytes says, so ImageHeader and its
+         enums are named directly too. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ir\Rendlio.Ir.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -394,6 +394,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/IMG/dangling-blip/input.xlsx",
+      "sha256": "051c9a1315dd5c4636ea478102dc2a5e81ae1bd75de618cfe2ab21080f78c5a6",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/dangling-blip/README.md §Excel — a structurally sound OPC package whose second image relationship targets a part the container does not carry. RE-220 measured the same construct opening with no repair prompt; the shapes are created and the second picture is empty. What Excel PRINTS there is unmeasured and is FS-01 OPEN-42 (a).",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/IMG/raster-transcode/input.xlsx",
       "sha256": "9af9a87191d800c70a5bd87342182c6f6b9114e3afbb65d490073381d8f86822",
       "verdict": "opens",
@@ -1470,6 +1478,14 @@
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/header-mismatch/README.md §Intent — deliberately inconsistent ZIP central directory versus local headers; a container no conforming reader can walk.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/image-100mp/input.xlsx",
+      "sha256": "8ff736b79697b1b589e7e01756524025a98c3493137afc199e00f9a11eded81f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/image-100mp/README.md §Excel — an ordinary workbook carrying one anchored PNG whose IHDR declares 12,000×12,000 over a one-pixel IDAT. The package is valid OPC and valid SpreadsheetML, so it loads; FS-12 §11.2's cap is a reader budget desktop Excel does not have (spec/fixtures/README.md §2).",
       "excelBuild": "16.0.20326"
     },
     {

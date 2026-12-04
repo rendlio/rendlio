@@ -192,6 +192,31 @@ public static class ParseWarnings
     /// </remarks>
     public const string SvgConstructNotCarried = "W4105";
 
+    /// <summary>
+    /// An anchored picture's <c>a:blip/@r:embed</c> addresses an image part the package does not
+    /// hold (§2.1). Nothing can be drawn for it at any milestone, because there are no bytes.
+    /// </summary>
+    /// <remarks>
+    /// <para>Distinct from <see cref="MediaNotRendered"/> and from
+    /// <see cref="MetafileNotRendered"/>, which are both about a part the package <em>does</em>
+    /// hold and whose codec this release does not draw: those are milestone gaps that a later
+    /// release closes, and this one is a defect in the file that no release can. The subject is
+    /// different too — W4102 and W4103 name a media part, and this names the <em>picture</em>,
+    /// because a package with no such part has no part name to give.</para>
+    /// <para><b>The template has no holes, and the location carries the identity</b> — the shape
+    /// <see cref="DetectOnlyParts"/>' templates already have, reached here for a different reason.
+    /// W4102 and W4103 name a media part because their subject is a part and one sentence per part
+    /// is what makes them distinct; this code's subject is a <em>frame</em>, and FS-09 §2 can name
+    /// a frame in full — sheet, the anchor's top-left cell in A1, and <c>xdr:cNvPr/@name</c> — so
+    /// a hole would repeat one third of the location and be empty for a picture that states no
+    /// name. Neither of the two things a hole might otherwise carry is available where the code is
+    /// raised: the missing part has no name, and the <c>r:id</c> that failed to resolve is not on
+    /// the model, which carries resolved part names and deliberately not relationship ids (see
+    /// <c>Rendlio.Model.DrawingFrame.ChartPartName</c>). FS-01 <b>OPEN-42</b> records that, and
+    /// what quoting the id would cost.</para>
+    /// </remarks>
+    public const string PictureBytesMissing = "W4106";
+
     /// <summary>FS-01 §1.1 detail for a container holding an <c>EncryptedPackage</c> stream.</summary>
     public const string EncryptedDetail =
         "password-protected workbook; Rendlio Sheets cannot open encrypted files — remove the password in Excel and retry";
@@ -283,5 +308,8 @@ public static class ParseWarnings
         new(MediaNotRendered, "Image '{0}' ({1}) not rendered."),
         new(SvgNotRendered, "SVG picture '{0}' not rendered."),
         new(SvgConstructNotCarried, "SVG picture '{0}': construct '{1}' not carried as written; {2}."),
+        new(
+            PictureBytesMissing,
+            "An anchored picture references an image part the package does not hold; not rendered."),
     ]);
 }

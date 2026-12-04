@@ -737,11 +737,12 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// part named, and the <c>HRN013</c> carries it. A set nobody could measure must not read like a
     /// set that was measured and came back empty; here it is a set measured over a document read
     /// short, which the same sentence covers.</para>
-    /// <para><strong>Measured 2026-11-22, re-counted 2026-11-29, and the measurement is why this
+    /// <para><strong>Measured 2026-11-22, re-counted 2026-12-03, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 237 workbooks under <c>spec/fixtures/</c>, 229 open as packages and
+    /// Of 239 workbooks under <c>spec/fixtures/</c>, 231 open as packages and
     /// <strong>twenty-four</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
-    /// first two totals move whenever a fixture is added — they last did on 2026-11-29, when
+    /// first two totals move whenever a fixture is added — they last did on 2026-12-03, when
+    /// RE-1233 landed <c>IMG/dangling-blip</c> and <c>SEC/image-100mp</c>, two days after
     /// RE-1228 landed FS-19's five shape fixtures and RE-1163 landed both
     /// <c>LAY/drawing-frame-pages</c> and six Excel-authored chart probes under
     /// <c>spec/fixtures/CHT/</c>, a day after RE-1157 landed four generator-authored

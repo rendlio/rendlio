@@ -1,0 +1,18 @@
+{
+  "generator": "Rendlio.Images.Tests.ImageGuardFixtures",
+  "fixture": "SEC/images-count",
+  "limit": "RENDLIO_MAX_IMAGES_PER_SHEET",
+  "warning": "W8105",
+  "reason": "the drawing part is 1,500 anchors of ~450 bytes each — some 650 KB stored, several times the 200 KB a fixture directory commits",
+  "parameters": {
+    "sheet": "Swarm",
+    "anchors": 1500,
+    "mediaParts": 1,
+    "anchorKind": "oneCellAnchor"
+  },
+  "expect": {
+    "warning": "W8105",
+    "status": "resource-limit",
+    "exitCode": 4
+  }
+}

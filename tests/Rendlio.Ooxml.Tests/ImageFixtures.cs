@@ -18,7 +18,21 @@ internal sealed record MediaSpec(
     string Extension,
     string ContentType,
     string PictureName,
-    byte[] Bytes);
+    byte[] Bytes)
+{
+    /// <summary>
+    /// Whether the package actually carries the part. <see langword="false"/> writes the anchor and
+    /// the <c>image</c> relationship but no ZIP entry — a drawing that promises bytes the container
+    /// does not hold, which is the whole subject of <see cref="ImageFixtures.DanglingBlip"/>.
+    /// </summary>
+    /// <remarks>
+    /// An <c>init</c> property rather than a sixth positional parameter, so the three fixtures that
+    /// predate it keep reading as five-argument constructions of parts that are obviously there.
+    /// <see cref="Bytes"/> is still required and is still real: the phantom part's payload is what
+    /// the fixture would have carried, which keeps the generator honest about what is missing.
+    /// </remarks>
+    internal bool Committed { get; init; } = true;
+}
 
 /// <summary>
 /// The generator behind <c>spec/fixtures/IMG/*/input.xlsx</c> — FS-01 §2.1's image codec
@@ -57,6 +71,22 @@ internal static class ImageFixtures
     /// </summary>
     internal const string AnchoredPicture = "IMG/anchored-picture-png-jpeg";
 
+    /// <summary>
+    /// FS-01 §2.1's byteless picture: two anchored <c>xdr:pic</c> on one sheet, whose
+    /// <c>a:blip/@r:embed</c> ids are both declared by <c>drawing1.xml.rels</c> and only one of
+    /// which reaches a part the container carries. The fixture RE-220 asked for, and the one
+    /// <b>W4106</b> is pinned against.
+    /// </summary>
+    /// <remarks>
+    /// The dangling half is a <em>declared</em> relationship whose target is absent, not an
+    /// <c>r:id</c> the rels never mention. Both dangle in the sense FS-01 §2.1 means — the frame
+    /// resolves to no part either way — and this is the one a real file reaches: a workbook whose
+    /// media part was lost by an editor keeps its relationship. It is also the shape RE-220
+    /// measured Excel 16.0.20326 opening with no repair prompt, which is why the second half of
+    /// this package is a phantom part rather than a broken id.
+    /// </remarks>
+    internal const string DanglingBlip = "IMG/dangling-blip";
+
     /// <summary>The one sheet of <see cref="RasterTranscode"/>.</summary>
     internal const string RasterSheet = "Rasters";
 
@@ -65,6 +95,9 @@ internal static class ImageFixtures
 
     /// <summary>The one sheet of <see cref="AnchoredPicture"/>.</summary>
     internal const string AnchoredSheet = "Logos";
+
+    /// <summary>The one sheet of <see cref="DanglingBlip"/>.</summary>
+    internal const string DanglingSheet = "Broken";
 
     /// <summary>The worksheet part of both fixtures.</summary>
     internal const string WorksheetPart = "xl/worksheets/sheet1.xml";
@@ -93,7 +126,8 @@ internal static class ImageFixtures
     internal const string DrawingContentType = "application/vnd.openxmlformats-officedocument.drawing+xml";
 
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [AnchoredPicture, RasterTranscode, VectorMetafile];
+    internal static IReadOnlyList<string> All =>
+        [AnchoredPicture, DanglingBlip, RasterTranscode, VectorMetafile];
 
     /// <summary>
     /// <see cref="AnchoredPicture"/>'s media parts, in the order the drawing embeds them: the two
@@ -103,6 +137,25 @@ internal static class ImageFixtures
     [
         new("xl/media/image1.png", "png", "image/png", "Logo PNG", LayoutFixtures.Png()),
         new("xl/media/image2.jpg", "jpg", "image/jpeg", "Logo JPEG", Jpeg()),
+    ];
+
+    /// <summary>
+    /// <see cref="DanglingBlip"/>'s two media specs, in the order the drawing embeds them: one part
+    /// the package carries and one it only promises.
+    /// </summary>
+    /// <remarks>
+    /// The present half is <see cref="LayoutFixtures.Png"/>, the same twenty-eight-byte payload
+    /// <see cref="AnchoredMedia"/>'s first part carries — so a report that named the wrong picture
+    /// could not hide behind a difference in the bytes. Both specs declare <c>png</c>, which is
+    /// what makes the second one's absence the only difference between them.
+    /// </remarks>
+    internal static IReadOnlyList<MediaSpec> DanglingMedia =>
+    [
+        new("xl/media/image1.png", "png", "image/png", "Logo", LayoutFixtures.Png()),
+        new("xl/media/image2.png", "png", "image/png", "Missing Logo", LayoutFixtures.Png())
+        {
+            Committed = false,
+        },
     ];
 
     /// <summary>
@@ -133,6 +186,7 @@ internal static class ImageFixtures
     internal static IReadOnlyList<MediaSpec> Media(string fixture) => fixture switch
     {
         AnchoredPicture => AnchoredMedia,
+        DanglingBlip => DanglingMedia,
         RasterTranscode => RasterMedia,
         VectorMetafile => VectorMedia,
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown IMG fixture."),
@@ -145,6 +199,7 @@ internal static class ImageFixtures
     internal static byte[] Build(string fixture) => fixture switch
     {
         AnchoredPicture => BuildPackage(AnchoredSheet, AnchoredMedia),
+        DanglingBlip => BuildPackage(DanglingSheet, DanglingMedia),
         RasterTranscode => BuildPackage(RasterSheet, RasterMedia),
         VectorMetafile => BuildPackage(VectorSheet, VectorMedia),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown IMG fixture."),
@@ -204,7 +259,13 @@ internal static class ImageFixtures
 
         foreach (MediaSpec spec in media)
         {
-            entries.Add(new ZipEntrySpec(spec.PartName, spec.Bytes));
+            // A spec that is not Committed contributes its anchor and its relationship above and
+            // no entry here: the package promises a picture whose bytes it does not carry, which
+            // is the construct FS-01 §2.1 reports as W4106 and nothing else in this tree produces.
+            if (spec.Committed)
+            {
+                entries.Add(new ZipEntrySpec(spec.PartName, spec.Bytes));
+            }
         }
 
         return ZipBuilder.BuildStored(entries);
@@ -222,11 +283,20 @@ internal static class ImageFixtures
         // A Default per media extension rather than an Override per part: that is how Excel
         // declares media, and it puts the extension — the only thing a codec sniffer has before it
         // opens the bytes — into the package's own contract.
+        //
+        // Per EXTENSION, and the set is what enforces it: two parts of one format is an ordinary
+        // package (IMG/dangling-blip carries two .png specs) and two <Default Extension="png">
+        // elements is not — ECMA-376 Part 2 §10.1.2.2 makes a Default's @Extension unique, and
+        // OpcPartGraph's own duplicate check would refuse the file before any picture was read.
+        var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (MediaSpec spec in media)
         {
-            xml.Append(
-                CultureInfo.InvariantCulture,
-                $"""<Default Extension="{spec.Extension}" ContentType="{spec.ContentType}"/>""");
+            if (declared.Add(spec.Extension))
+            {
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<Default Extension="{spec.Extension}" ContentType="{spec.ContentType}"/>""");
+            }
         }
 
         xml.Append(

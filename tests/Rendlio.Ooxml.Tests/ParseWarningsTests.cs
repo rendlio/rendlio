@@ -70,6 +70,7 @@ public sealed partial class ParseWarningsTests
         ("W4103", "Image '{0}' ({1}) not rendered."),
         ("W4104", "SVG picture '{0}' not rendered."),
         ("W4105", "SVG picture '{0}': construct '{1}' not carried as written; {2}."),
+        ("W4106", "An anchored picture references an image part the package does not hold; not rendered."),
     ];
 
     // Derived, not a second hand-written list: two lists that must agree is a maintenance trap,
