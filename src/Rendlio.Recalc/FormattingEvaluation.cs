@@ -61,6 +61,28 @@ public sealed record ExpressionEvaluation(
     ExpressionDisposition Disposition);
 
 /// <summary>
+/// What one <see cref="FormattingEvaluation.EvaluateAt"/> ask produced: a value for one cell, or the
+/// refusal an engine fault put on the rule.
+/// </summary>
+/// <param name="Value">
+/// The value, or <see langword="null"/> where the engine could not answer. FS-04 §5.11 makes a cell
+/// with no value one the rule does not match.
+/// </param>
+/// <param name="Refusal">
+/// FS-11 §2.7 (g) case 2's engine fault, which refuses the <em>rule</em> — non-null exactly when the
+/// rule has just been moved into <see cref="ExpressionDisposition.Refused"/> and the caller must stop
+/// painting every cell of it, the ones it already answered for included.
+/// </param>
+/// <remarks>
+/// <b>There is no disposition on this record, and that is its subject.</b> (h) rule 3 measures all
+/// four buckets over <em>evaluation coverage</em> — "the cells of a rule's applied range the run
+/// renders, which is (b)'s cell list for it" — and this ask is not over that list: see
+/// <see cref="FormattingEvaluation.EvaluateAt"/>. A refusal is the one disposition a single cell can
+/// establish, because (g) case 2 makes a fault a fact about the rule rather than about a cell.
+/// </remarks>
+public readonly record struct ExpressionAnswer(CellValue? Value, ExpressionRefusal? Refusal);
+
+/// <summary>
 /// One <em>rule</em>'s ask of the engine — the unit FS-11 §2.7 (h) rule 3's counts are defined over.
 /// </summary>
 /// <remarks>
@@ -212,6 +234,12 @@ public sealed class PreparedRuleExpression
 /// <see cref="ExpressionDisposition.Skipped"/> bucket rather than falling out of the counts
 /// altogether, and the four buckets are a partition of the rules that needed the engine only if it
 /// holds.</para>
+/// <para><b><see cref="EvaluateAt"/> is the other ask, and it is not that one.</b> FS-03 §4.2(d)'s
+/// used-range sweep asks about a cell before the run knows which cells are rendered, so it has no
+/// coverage list to hand over; (h) rule 3 measures every disposition over that list, so that ask
+/// answers a value and posts nothing (FS-11 <b>OPEN-17</b>). A caller with a coverage list must not
+/// reach the engine through it, and a caller without one must not reach <see cref="Evaluate"/> with
+/// a one-cell list, which would read as a rule answered at every cell it covers.</para>
 /// <para><b>The report feed is <see cref="ExpressionEvaluator"/></b>, FS-11 §2.7 (h)'s optional
 /// <c>formulas.expressionEvaluator</c> object. There is nothing for this class to write to a
 /// <c>ReportBuilder</c>: FS-11's warning table states that "no W6xxx row is minted for §2.7's
@@ -818,6 +846,94 @@ public sealed class FormattingEvaluation : IDisposable
         return new ExpressionEvaluation([], null, Repost(rule));
     }
 
+    /// <summary>
+    /// Evaluates one prepared rule at <b>one</b> cell, outside FS-11 §2.7 (b)'s pass and without
+    /// moving the rule into any of (h) rule 3's buckets.
+    /// </summary>
+    /// <param name="expression">A <see cref="Prepare"/> result from <em>this</em> evaluation.</param>
+    /// <param name="cell">The cell to answer for, a Δ from <see cref="PreparedRule.Origin"/>.</param>
+    /// <param name="cancellationToken">The run's token (FS-12 §9).</param>
+    /// <returns>The value, or the refusal an engine fault put on the rule.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="expression"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="expression"/> came from another evaluation.</exception>
+    /// <exception cref="ObjectDisposedException">This evaluation has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">The run was cancelled (FS-12 §9).</exception>
+    /// <remarks>
+    /// <para><b>Why a second member rather than <see cref="Evaluate"/> with a one-cell list.</b> (h)
+    /// rule 3 measures <c>evaluated</c>, <c>partial</c>, <c>skipped</c> and <c>refused</c> over
+    /// <em>evaluation coverage</em> — "the cells of a rule's applied range the run renders, which is
+    /// (b)'s cell list for it" — and <see cref="Evaluate"/> decides the rule's bucket by comparing
+    /// what the engine returned against the list it was handed, which is the same set only for the
+    /// pass. FS-04's second caller is FS-03 §4.2(d)'s used-range sweep, which asks about a cell
+    /// <em>before</em> the run knows which cells are rendered and therefore cannot hand over a
+    /// coverage list at all; a one-cell list through <see cref="Evaluate"/> satisfies
+    /// <c>values.Count == cells.Count</c> and would report a rule <c>evaluated</c> on the strength of
+    /// one cell of five hundred. So the two callers are two members, and the ask that is not coverage
+    /// cannot be spelled as one.</para>
+    /// <para><b>What a rule asked about only here is counted as.</b> <c>prepared</c>, and none of the
+    /// four: no bucket's definition is true of it, and FS-11 <b>OPEN-17</b> carries the question of
+    /// what it should be, with this — leaving it undisposed until the pass runs — as the documented
+    /// fallback.</para>
+    /// <para><b>A fault still refuses the rule</b> ((g) case 2), because that is a fact about the
+    /// rule and not about the cells it was asked about. The caller is told, and FS-11 §2.7 (g) case 2
+    /// requires it to paint none of the rule's cells — "the first batch's answers included".</para>
+    /// <para><b>It spends nothing.</b> FS-11 §2.7 (f) makes FS-03 §4.2(d)'s sweep a caller of FS-04
+    /// §8's third cap in its own right, metered by that caller at the cell (<c>CfCaps.MayEvaluate</c>)
+    /// rather than through this instance's hook, which is the sheet meter the pass charges.</para>
+    /// </remarks>
+    public ExpressionAnswer EvaluateAt(
+        PreparedRuleExpression expression,
+        CellRef cell,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(expression);
+
+        if (!ReferenceEquals(expression.Owner, this))
+        {
+            throw new ArgumentException(
+                "The prepared expression carries another engine's parse (FS-11 §4: EngineAst is the "
+                + "engine's own), so evaluating it here would hand one engine's AST to another.",
+                nameof(expression));
+        }
+
+        // Non-null wherever a PreparedRuleExpression owned by this instance exists — see Evaluate.
+        IRecalcEngine engine = _engine ?? throw Unreachable(nameof(_engine));
+        IWorkbookHandle workbook = _workbook ?? throw Unreachable(nameof(_workbook));
+        EvalOptions options = _options ?? throw Unreachable(nameof(_options));
+
+        cancellationToken.ThrowIfCancellationRequested();
+        _governor?.Checkpoint(PipelineStage.Recalc);
+
+        IReadOnlyList<EngineValue> answered;
+        try
+        {
+            answered = engine.EvaluateExpressions(
+                workbook,
+                expression.Prepared,
+                [cell],
+                options,
+                cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception failure)
+        {
+            return Refused(expression.Rule, Describe(failure));
+        }
+
+        if (answered.Count != 1)
+        {
+            return Refused(expression.Rule, string.Create(
+                CultureInfo.InvariantCulture,
+                $"the engine answered {answered.Count} of 1 cells; FS-11 §4 rule 2 makes the results positional and exactly one per requested cell"));
+        }
+
+        return new ExpressionAnswer(answered[0].ToCellValue(), null);
+    }
+
     /// <summary>Releases the workbook handle and the engine, in that order.</summary>
     public void Dispose()
     {
@@ -852,6 +968,20 @@ public sealed class FormattingEvaluation : IDisposable
             [],
             new ExpressionRefusal(ExpressionRefusalKind.EngineFault, string.Empty, detail),
             Repost(rule));
+    }
+
+    /// <summary>
+    /// <see cref="Faulted"/> for <see cref="EvaluateAt"/>: the same (g) case 2 refusal, told to a
+    /// caller that asked about one cell and has no cell list to truncate.
+    /// </summary>
+    private ExpressionAnswer Refused(PreparedRule rule, string detail)
+    {
+        rule.AnyRefused = true;
+        Repost(rule);
+
+        return new ExpressionAnswer(
+            null,
+            new ExpressionRefusal(ExpressionRefusalKind.EngineFault, string.Empty, detail));
     }
 
     /// <summary>

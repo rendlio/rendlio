@@ -1108,7 +1108,7 @@ internal static class CfRuleCollection
             return true;
         }
 
-        compiled.Prepared.SetCondition(new CfExpressionValues(evaluator, prepared));
+        compiled.Prepared.SetCondition(new CfExpressionValues(evaluator, prepared, compiled.Prepared));
         report.Add(Features.F_CF_Expression, FeatureStatus.Rendered, location);
         return false;
     }
@@ -1309,7 +1309,10 @@ internal static class CfRuleCollection
                 return true;
             }
 
-            compiled.Prepared.SetOperand(at, rule.Operands.Count, new CfExpressionValues(evaluator, prepared));
+            compiled.Prepared.SetOperand(
+                at,
+                rule.Operands.Count,
+                new CfExpressionValues(evaluator, prepared, compiled.Prepared));
         }
 
         // §5.1: "one `rendered` occurrence per rule with a computed operand that did [run]". A rule

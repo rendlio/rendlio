@@ -24,6 +24,17 @@ public sealed record CfEvaluateRequest(
     IReadOnlyList<CellRef> Cells,
     int Granted);
 
+/// <summary>One <see cref="ICfExpressionEvaluator.EvaluateAt"/> call, as the fake saw it.</summary>
+/// <param name="Origin">The prepared expression's origin, which the cell below is a Δ from.</param>
+/// <param name="FormulaText">The formula, verbatim.</param>
+/// <param name="Cell">The one cell the ask named.</param>
+/// <remarks>
+/// Kept apart from <see cref="CfEvaluateRequest"/> because FS-11 §2.7 (h) rule 3's dispositions are
+/// measured over the pass's cell list and these asks are not over it — which is the whole reason the
+/// seam states the two as two members.
+/// </remarks>
+public sealed record CfEvaluateAtRequest(CellRef Origin, string FormulaText, CellRef Cell);
+
 /// <summary>
 /// An <see cref="ICfExpressionEvaluator"/> that looks values up instead of computing them — the
 /// stand-in FS-04 §5.11's, §5.1's and §4's evaluated paths are asserted against in this assembly.
@@ -53,9 +64,12 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     private readonly List<CfRuleRequest> _rules = [];
     private readonly List<CfPrepareRequest> _prepares = [];
     private readonly List<CfEvaluateRequest> _evaluations = [];
+    private readonly List<CfEvaluateAtRequest> _singleAsks = [];
+    private readonly HashSet<(string Formula, CellRef Cell)> _faults = [];
 
     private CfExpressionRefusal? _refuseEverything;
     private CellValue? _default;
+    private int _answeredSingly;
 
     /// <summary>Every <see cref="Rule"/> call, in order — one per rule that needed the engine.</summary>
     /// <remarks>
@@ -71,8 +85,18 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     /// <summary>Every <see cref="Evaluate"/> call, in order.</summary>
     internal IReadOnlyList<CfEvaluateRequest> Evaluations => _evaluations;
 
-    /// <summary>How many (expression, cell) pairs the fake actually answered.</summary>
-    internal int AnsweredPairs => _evaluations.Sum(static request => request.Granted);
+    /// <summary>Every <see cref="EvaluateAt"/> call, in order — FS-03 §4.2(d)'s sweep's asks.</summary>
+    internal IReadOnlyList<CfEvaluateAtRequest> SingleAsks => _singleAsks;
+
+    /// <summary>
+    /// How many (expression, cell) pairs the fake actually answered, through either member.
+    /// </summary>
+    /// <remarks>
+    /// FS-04 §8 charges the pair once however it was asked for — a batch of (b)'s pass or a single
+    /// ask of FS-03 §4.2(d)'s sweep — so the quantity the cap counts is one number across both, and
+    /// a test comparing it with <c>CfCaps.Evaluations</c> has to read it as one.
+    /// </remarks>
+    internal int AnsweredPairs => _evaluations.Sum(static request => request.Granted) + _answeredSingly;
 
     /// <summary>
     /// FS-11 §2.7 (g) case 1 under a stated detail: every formula refused, the cause belonging to
@@ -128,6 +152,19 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     internal CfFakeExpressionEvaluator AnsweringAtOrigin(string formulaText, CellValue value)
     {
         _origins[formulaText] = value;
+        return this;
+    }
+
+    /// <summary>
+    /// One (formula, cell) pair the engine <b>faults</b> on when asked about singly — FS-11 §2.7 (g)
+    /// case 2, reached through <see cref="EvaluateAt"/>.
+    /// </summary>
+    /// <param name="formulaText">The formula, verbatim.</param>
+    /// <param name="cell">The cell the ask names.</param>
+    /// <returns>This fake.</returns>
+    internal CfFakeExpressionEvaluator FaultingAt(string formulaText, CellRef cell)
+    {
+        _faults.Add((formulaText, cell));
         return this;
     }
 
@@ -213,6 +250,36 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
         }
 
         return answered;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Recorded in <see cref="SingleAsks"/> rather than in <see cref="Evaluations"/>, because the two
+    /// are different contracts and a test that means "the pass asked for this list" must not be
+    /// satisfiable by FS-03 §4.2(d)'s sweep asking for one of its cells.
+    /// </remarks>
+    public CellValue? EvaluateAt(CfPreparedExpression expression, CellRef cell, out bool ruleRefused)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+
+        if (expression is not Expression mine || !ReferenceEquals(mine.Fake, this))
+        {
+            throw new ArgumentException(
+                "The prepared expression came from another evaluator.",
+                nameof(expression));
+        }
+
+        _singleAsks.Add(new CfEvaluateAtRequest(expression.Origin, expression.FormulaText, cell));
+
+        if (_faults.Contains((expression.FormulaText, cell)))
+        {
+            ruleRefused = true;
+            return null;
+        }
+
+        ruleRefused = false;
+        _answeredSingly++;
+        return Answer(expression, cell);
     }
 
     /// <summary>This fake's own handle, or a throw naming which side is at fault.</summary>

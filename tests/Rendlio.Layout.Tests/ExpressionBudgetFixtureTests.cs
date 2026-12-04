@@ -116,18 +116,24 @@ public sealed class ExpressionBudgetFixtureTests
         run.Evaluator.Caps.Evaluations.ShouldBe(CfExpressionBudgetFixture.Pairs);
         run.Evaluator.Caps.Tripped.ShouldBeFalse();
 
-        // And the engine saw the same hundred, one request per pair, each naming exactly the cell
-        // being asked about and granted one unit. **Which shape that is, and why it is not the one
-        // the adapter's contract is stated in:** `Sweep` is FS-03 §4.2(d)'s sweep, the second cap
-        // caller FS-11 §2.7 (f) admits — it asks whether CF paints a cell *before* the run knows
-        // which cells are rendered, so it cannot be served from a pass over the rendered set and
-        // asks one cell at a time. FS-11 §2.7 (b)'s pass is the batched one, and its shape is
-        // asserted in The_pass_asks_the_engine_once_per_rule_with_that_rules_whole_cell_list below;
-        // that is the request shape 2a-ii has to satisfy. What both shapes share is the number:
-        // §8 charges the pair once, however the pair was asked for.
-        fake.Evaluations.Count.ShouldBe(CfExpressionBudgetFixture.Pairs);
+        // And the engine saw the same hundred, one ask per pair. **Which shape that is, and why it
+        // is not the one the adapter's contract is stated in:** `Sweep` is FS-03 §4.2(d)'s sweep,
+        // the second cap caller FS-11 §2.7 (f) admits — it asks whether CF paints a cell *before*
+        // the run knows which cells are rendered, so it cannot be served from a pass over the
+        // rendered set and asks one cell at a time, through `EvaluateAt`. FS-11 §2.7 (b)'s pass is
+        // the batched one and goes through `Evaluate`; its shape is asserted in
+        // The_pass_asks_the_engine_once_per_rule_with_that_rules_whole_cell_list below, and that is
+        // the request shape 2a-ii has to satisfy. What both shapes share is the number: §8 charges
+        // the pair once, however the pair was asked for.
+        //
+        // The empty `Evaluations` is the half of this that (h) rule 3 needs. Its four dispositions
+        // are measured over evaluation coverage — "the cells of a rule's applied range the run
+        // renders" — so a sweep ask reaching the member the pass uses, with a one-cell list, would
+        // satisfy `values.Count == cells.Count` inside an implementation and report a rule
+        // `evaluated` on the strength of one cell of twenty.
+        fake.SingleAsks.Count.ShouldBe(CfExpressionBudgetFixture.Pairs);
         fake.AnsweredPairs.ShouldBe(CfExpressionBudgetFixture.Pairs);
-        fake.Evaluations.ShouldAllBe(static request => request.Cells.Count == 1 && request.Granted == 1);
+        fake.Evaluations.ShouldBeEmpty();
 
         // One prepare per rule and no more: §8 says "preparing a rule's formula … costs this cap
         // nothing", and a prepare per cell would be twenty times this number.
@@ -147,21 +153,32 @@ public sealed class ExpressionBudgetFixtureTests
         // request for a rule carries that rule's own `@sqref` anchor — A1 here, the top-left of
         // `A1:A20` — while the cell moves down the column. A front that had shifted the ORIGIN per
         // cell would produce a Δ of zero everywhere and a picture that looked plausible.
-        CfFakeExpressionEvaluator fake = Accepting();
-        Sweep(Run(Raised(), fake));
+        //
+        // **Both members, on two runs.** The seam states the pass and FS-03 §4.2(d)'s sweep as two
+        // members precisely because they are different contracts, and the anchor is the one thing
+        // they must agree about — so it is asserted of each. Two runs and not one: a pass that had
+        // already answered every pair would serve the sweep from its own memo and leave the second
+        // member unexercised, which is the way this could pass while saying nothing.
+        CfFakeExpressionEvaluator swept = Accepting();
+        Sweep(Run(Raised(), swept));
+
+        CfFakeExpressionEvaluator passed = Accepting();
+        Pass(Run(Raised(), passed));
 
         CellRef anchor = new(1, 1);
 
-        fake.Prepares.ShouldAllBe(request => request.Origin == anchor);
-        fake.Evaluations.ShouldAllBe(request => request.Origin == anchor);
+        swept.Prepares.ShouldAllBe(request => request.Origin == anchor);
+        swept.SingleAsks.ShouldAllBe(request => request.Origin == anchor);
+        passed.Prepares.ShouldAllBe(request => request.Origin == anchor);
+        passed.Evaluations.ShouldAllBe(request => request.Origin == anchor);
 
         // And the cells are the sheet's rows, each asked about once per rule.
-        fake.Evaluations
+        swept.SingleAsks
             .Where(request => string.Equals(
                 request.FormulaText,
                 CfExpressionBudgetFixture.Conditions[0],
                 StringComparison.Ordinal))
-            .Select(static request => request.Cells[0].Row1)
+            .Select(static request => request.Cell.Row1)
             .ShouldBe(Enumerable.Range(1, CfExpressionBudgetFixture.PopulatedRows));
     }
 

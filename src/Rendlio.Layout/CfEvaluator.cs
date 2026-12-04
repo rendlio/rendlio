@@ -272,7 +272,12 @@ public sealed class CfEvaluator
             //
             // §5.1 measures its Δ from the evaluated cell, not from the merge anchor `value` came
             // from: §3 substitutes the cached value there and nothing else.
-            if (compiled.Refused)
+            //
+            // Prepared.Faulted is the same disposition learnt later: FS-11 §2.7 (g) case 2 makes a
+            // rule's evaluations "a unit against a fault", so a rule the engine faulted on partway
+            // through the run paints none of its cells — the ones it had already answered for
+            // included — which is this same skip, taken before the match and before §8's meter.
+            if (compiled.Refused || compiled.Prepared.Faulted)
             {
                 continue;
             }

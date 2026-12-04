@@ -157,14 +157,18 @@ section states.
 - A full sweep under the published caps spends exactly **100** — under the injected evaluator, and
   **0** with no engine.
 - The refused `colorScale` spends **0** of those, and is `unsupported` against `F-CF-color-scale`.
-- **Two request shapes, one number.** FS-11 §2.7 (b)'s pass — the contract the native adapter has to
-  satisfy, stated here where it can be held before an adapter exists — asks **five** evaluate
-  requests, one per rule, each naming that rule's whole twenty-cell list in FS-04 §7's order and
-  each granted twenty units; the list is deliberately not pruned by `stopIfTrue` (FS-11 **OPEN-14**).
-  FS-03 §4.2(d)'s used-range sweep is the second cap caller (f) admits and asks one cell at a time —
-  **100** requests of one cell, one unit each — because it decides *which* cells are rendered and so
-  cannot be served from a pass over them. Either way §8 charges the same 100 pairs, and a pair the
-  pass answered costs the walk after it nothing.
+- **Two request shapes, two seam members, one number.** FS-11 §2.7 (b)'s pass — the contract the
+  native adapter has to satisfy, stated here where it can be held before an adapter exists — asks
+  **five** `ICfExpressionEvaluator.Evaluate` requests, one per rule, each naming that rule's whole
+  twenty-cell list in FS-04 §7's order and each granted twenty units; the list is deliberately not
+  pruned by `stopIfTrue` (FS-11 **OPEN-14**). FS-03 §4.2(d)'s used-range sweep is the second cap
+  caller (f) admits and asks one cell at a time — **100** `EvaluateAt` asks, one unit each — because
+  it decides *which* cells are rendered and so cannot be served from a pass over them. Either way §8
+  charges the same 100 pairs, and a pair the pass answered costs the walk after it nothing.
+  **The member and not the cell count is what separates them**, because FS-11 §2.7 (h) rule 3
+  measures every disposition over the pass's cell list: a sweep ask spelled as a one-cell `Evaluate`
+  would read as a rule answered at every cell it covers and report it `evaluated` on one cell of
+  twenty (FS-11 **OPEN-17**).
 - Under `RENDLIO_MAX_CF_EVALUATIONS` = 60: **W2512** once at `error`, reading
   `CF limit exceeded (61 rule-by-cell evaluations on the sheet; limit is 60
   (RENDLIO_MAX_CF_EVALUATIONS)); remaining rules skipped`.
