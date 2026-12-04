@@ -33,7 +33,7 @@ public class PngEncoderTests
     private static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>
-    /// Shapes whose scanlines exercise the stored-block boundary in both directions. The third is
+    /// Shapes whose scanlines exercise the stored-block boundary in both directions. The last is
     /// 24 000 four-channel pixels plus a filter byte per row — 96 040 bytes, so the zlib stream
     /// needs two blocks and the second is the one that carries BFINAL.
     /// </summary>
