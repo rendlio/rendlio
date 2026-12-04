@@ -238,6 +238,32 @@ public class GifDecoderTests
     }
 
     [Fact]
+    public void A_frame_that_fills_the_code_table_decodes_on_without_a_clear()
+    {
+        // The deferred clear, which is the one rule of Appendix F's LZW no other row here reaches.
+        // This writer emits one root code per pixel and the table gains an entry per code, so the
+        // accounting is countable: the minimum code size of 2 puts the first free code at 6, the
+        // width reaches its 12-bit ceiling when the table reaches 2 048 entries, and the table
+        // FILLS at 4 096 — on the 4 091st code. The 109 codes after that are read with the table
+        // full and no clear code in sight, which GIF89a permits an encoder to do for the rest of
+        // the stream.
+        //
+        // Both ways of getting it wrong are invisible to every other frame in this class, because
+        // all of them stay under 4 096. A decoder that cleared the table itself would reset the
+        // width with it and read those last 109 codes three bits short of where they are; one that
+        // kept adding entries past the ceiling would index off the end of its own table. The
+        // assertion is on the pixels rather than on either failure, so it catches both and
+        // whatever else that path can do.
+        int[] indices = [.. Enumerable.Range(0, 4200).Select(pixel => ((pixel * 3) + (pixel / 70)) % 4)];
+
+        GifDecodeResult result = GifDecoder.Decode(
+            GifWriter.Write(new GifImage(70, 60, 70, 60, indices, GifWriter.Table(Colours))),
+            SixtyFourMegapixels);
+
+        Assert.Equal(Expand(indices), result.Image.Rgb);
+    }
+
+    [Fact]
     public void An_extension_this_decoder_does_not_read_is_skipped_by_its_sub_block_lengths()
     {
         // A comment extension between the screen descriptor and the image. Walking it by length is
@@ -509,6 +535,25 @@ public class GifDecoderTests
             () => GifDecoder.Decode(gif, maxPixels));
 
         Assert.Equal("maxPixels", refusal.ParamName);
+    }
+
+    [Fact]
+    public void A_screen_exactly_at_the_cap_decodes()
+    {
+        // The admitting side of the cap, which the refusal rows above cannot see: both sit at the
+        // format's 65 535 x 65 535 ceiling, so `>` and `>=` are indistinguishable to them and a
+        // guard drawn one pixel too tight would refuse a screen the caller's own limit admits. The
+        // cap measures the logical screen rather than the frame, which is what this decoder
+        // allocates for. PngDecoderHostileTests.An_image_exactly_at_the_cap_decodes is the same row
+        // on the sibling this decoder's cap is modelled on.
+        byte[] gif = GifWriter.Write(new GifImage(2, 2, 2, 2, [0, 1, 2, 3], GifWriter.Table(Colours)));
+
+        GifDecodeResult decoded = GifDecoder.Decode(gif, maxPixels: 4);
+
+        Assert.Equal(2, decoded.Image.Width);
+        Assert.Equal(2, decoded.Image.Height);
+
+        Assert.Throws<InvalidDataException>(() => GifDecoder.Decode(gif, maxPixels: 3));
     }
 
     /// <summary>Expands palette indices into the byte plane <see cref="DecodedImage.Rgb"/> holds.</summary>
