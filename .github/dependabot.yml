@@ -86,21 +86,47 @@ updates:
   # Cargo — FS-12 §15.2 ("weekly update PRs for NuGet, Cargo, and GitHub Actions"). The crate tree
   # behind FS-11 §5.1's `rendlio-recalc-shim`, whose engine and pin are ADR-019's.
   #
-  # INERT UNTIL THE SHIM LANDS, deliberately. `directory` names where the crate will live, and no
-  # Cargo.toml is there yet — this repo has no Rust source at all outside the dated spike probes
-  # under docs/internal/discovery/, which are evidence and are not built. Dependabot will log "no
-  # manifest found" for this ecosystem until the shim's first commit and then start proposing bumps;
-  # it fails no build and blocks no merge in the meantime. Declared ahead of the code for the reason
-  # the `Microsoft.Office.Interop.*` ban and the `.icm` sweep extension are: a supply-chain rule that
-  # covers only what has already arrived stops covering the tree on the next commit.
+  # LIVE SINCE THE SHIM LANDED (RE-1182). The first weekly run after the crate reached the tree —
+  # 35009332902, 2026-12-02 18:44Z — resolved the manifest, walked the lock ("No update needed for
+  # formualizer-workbook 0.9.3", then "Found no dependencies to update after filtering allowed
+  # updates in /native/rendlio-recalc-shim") and finished `completed/success`.
+  #
+  # WHAT THE ABSENT DIRECTORY COST WHILE THIS ROW WAITED FOR IT — recorded because this comment
+  # asserted the opposite until 2026-12-03, and the next reader must not inherit the claim.
+  # Declaring the ecosystem ahead of the crate was right, for the reason the
+  # `Microsoft.Office.Interop.*` ban and the `.icm` sweep extension are written the same way: a
+  # supply-chain rule that covers only what has already arrived stops covering the tree on the next
+  # commit. It was not free. The sentence that stood here — that Dependabot would log "no manifest
+  # found" for this ecosystem, and that "it fails no build and blocks no merge in the meantime" —
+  # was written from expectation and never measured. Measured, a `cargo` ecosystem whose `directory`
+  # does not exist is a HARD FAILURE of the updater's own job, every week, for as long as the
+  # directory is absent:
+  #
+  #     updater | ERROR <job_1576366667> Error during file fetching; aborting:
+  #             | /native/rendlio-recalc-shim/Cargo.toml not found
+  #     ##[error]Dependabot encountered an error performing the update
+  #
+  # Three consecutive runs, every one `completed/failure`: 34705911273 (2026-11-28 16:39Z),
+  # 34806208138 (2026-11-29 04:28Z) and 34895955352 (2026-11-29 20:57Z, quoted above). Only the
+  # second half of the old sentence survives — the updater's job gates nothing, so no build broke
+  # and no merge was blocked — and that is what made it worse than a red gate rather than better: a
+  # job nobody reads, permanently red, is where the next real red hides. The NuGet note above is
+  # this file's own worked example of that shape, four weekly runs of it (RE-1288). The cost is
+  # bounded and self-healing — it begins on the commit that names a directory nothing has created,
+  # and ends on the commit that creates it — but declare the NEXT ecosystem ahead of its code
+  # knowing that price, not believing it is zero.
   #
   # The path is NOT a guess: ADR-019 decision 10 fixes the shim's crate sources at
   # native/rendlio-recalc-shim/, and licence-gate.Tests
   # (`Every_attested_crate_tree_is_watched_by_the_cargo_ecosystem`) reads this file and requires
   # every `nativeComponents` entry's `cargoLock` directory to appear here as a `cargo` `directory:`.
-  # That assertion is what keeps deliberate silence (no shim yet) distinguishable from accidental
-  # silence (a shim that landed somewhere else) — from the outside the two look identical, because
-  # a bump-watcher aimed at a directory nothing creates just never opens a PR.
+  # That assertion is what keeps a watched crate tree distinguishable from an unwatched one, and the
+  # weekly failure above is not a substitute for it: "Dependabot Updates" is GitHub's own dynamic
+  # job, none of the workflows under .github/workflows/, and no gate and no test in this repository
+  # reads its conclusion. A shim that landed anywhere other than decision 10's path would therefore
+  # red once a week where nothing is looking, while every gate this repository does run stayed green
+  # — so from inside the tree the two still look identical, and the assertion is what tells them
+  # apart.
   #
   # What makes a Cargo bump reviewable rather than a version edit nobody can judge: the licence gate
   # (tools/licence-gate, FS-12 §15.6) reads the committed Cargo.lock against
