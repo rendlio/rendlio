@@ -79,20 +79,24 @@ milestone is beyond the release under test — must appear in the compat report 
 produced.
 
 **Not measured** — §8's second sentence: in the `ofl-only` profile every substituted font must
-additionally appear in `fonts.substitutions`. That needs a render, and this probe runs `diagnose`,
-which writes no document (FS-10 §3). Nine of the honest-flagging population's workbooks default to
-Aptos precisely to exercise it — and **all nine are in the half of the mirror §1 cannot rebuild**.
-Measured 2026-12-02 over the rebuilt half, font id 0 and the theme's minor latin face: **exactly one
-of the 328 POI entries defaults to Aptos Narrow** (`PUB-0265`), against nine of the 32 authored ones.
-So the blocker on that sentence has moved once already and has not gone: it is no longer the command,
-it is the population — a `convert`-driven run today would have one file to read, not ten.
+additionally appear in `fonts.substitutions`. This probe runs `diagnose`, which writes no document
+(FS-10 §3), so no run of it says anything about that sentence either way. Nine of the honest-flagging
+population's workbooks default to Aptos precisely to exercise it, and the POI half holds a tenth
+(`PUB-0265`, measured 2026-12-02 off font id 0 and the theme's minor latin face — the **only** one of
+the 328).
 
-> **That sentence used to end "and `sheets convert` has no layout stage and no output stage in this
-> build", which stopped being true and was not noticed (RE-886).** `convert` paginates and emits PDF
-> and PNG today — `tests/Rendlio.Cli.Tests/CliPagesFixtureTests` runs it over committed workbooks and
-> reads the documents back — so the blocker is no longer the command. **Re-running this probe over
-> `convert` is now work somebody can do**, and it is the only way §8's second sentence gets measured
-> at all.
+> **The blocker on that sentence has moved twice and is now the profile.** It was written as
+> "`sheets convert` has no layout stage and no output stage in this build", which stopped being true
+> and was not noticed (RE-886, corrected by RE-1157): `convert` paginates and emits PDF and PNG
+> today. It was then read as the population — on the belief that the nine authored workbooks were
+> unrecoverable — which §3 of this file disproves in six lines. **Both halves rebuild, all ten files
+> are reachable, and a `convert` run over the ten (RE-1296) reports `fonts.substitutions` on every
+> one.** What is left is that §8's sentence is conditioned on the `ofl-only` profile: `sheets
+> convert` has no font-profile selector (FS-10 §2 lists `--fonts-dir` and `--use-system-fonts` and
+> nothing else), and that profile's 32 faces live in no checkout — `spec/font-profiles/ofl-only/fonts.lock.json`
+> locks them, 51 MB, fetched by `tools/font-profiles/fetch.ps1` into a git-ignored `fonts/ofl-only/`
+> (ADR-014). Teaching this probe `convert` is still worth doing and is still the only route to §8's
+> second sentence; it needs a way to select the profile as well as a mode.
 
 ```powershell
 dotnet build src/Rendlio.Cli
@@ -104,14 +108,20 @@ It is a **measurement, not a gate**, and it is not scoring: a fidelity number co
 (RE-1144) and the oracle build pinned the same day (RE-1143), so the refusal is now FS-13 §2.5's
 font-profile lock, `ms-fonts` being unregistered — and this probe produces nothing of the kind
 either way. It exits 0 whatever it finds — the
-finding is the output, and both readings it has given are
-`docs/internal/corpus-intake/gap-batch-2.md` §3.1: the 2026-10-30 one over all 360 entries
-(`gap-batch-2-flagging.json`, `schemaVersion` 1), and the **2026-12-02** one over the 328 this
-directory can rebuild (`poi-batch-1-flagging.json`, `schemaVersion` 2, so it carries the `absence`
-split). The second reads **65 of 123 files with a non-M1 tag pass**, where the same 328 entries read
-51 of 128 in the first. Neither is a reading of the whole mirror today, and §3.1 says why.
+finding is the output, and every reading it has given is in
+`docs/internal/corpus-intake/gap-batch-2.md` §3.1:
 
-The same missing render is why an **absent** tag is two findings, and the report says which. An
+| Reading | Population | Artifact | Result |
+| --- | --- | --- | ---: |
+| 2026-10-30 | all 360 entries | `gap-batch-2-flagging.json` (`schemaVersion` 1) | 61 of 145 |
+| 2026-12-02 | the 328 POI entries alone | `poi-batch-1-flagging.json` (`schemaVersion` 2) | 65 of 123 |
+| 2026-12-02 | all 360 entries, both halves rebuilt | `mirror-360-flagging.json` (`schemaVersion` 2) | **79 of 140** |
+
+The third is the current one and the second is its POI half taken separately — row for row
+identical, which is what a run over the whole mirror and a run over one half of it should be. §3.1
+attributes every file of the movement between the first and the third.
+
+The missing render is also why an **absent** tag is two findings, and the report says which. An
 `absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects
 the construct and no stage of any build would report it — a gap against "no silent approximation".
 An `absence` of `unreported` means a front does reference it and `diagnose` did not reach that stage:
@@ -119,6 +129,15 @@ An `absence` of `unreported` means a front does reference it and `diagnose` did 
 `PageSetupResolver`. The first is about the product, the second about this measurement, and reading
 them as one overstates the product's silence. Both still fail §8, which asks for the entry and does
 not care why it is missing.
+
+**`unreported` is a claim about a stage nobody had run, and RE-1296 ran it.** Driving `convert` over
+every carrier of every always-absent id (`absence-convert-crosscheck.json`) confirms the class on
+five ids and breaks it on two: `F-CHT-stacked` has a real `report.Add` front and is reported by
+neither mode, and `F-PDF-images` is classified `unreported` on the strength of its constant appearing
+**inside a `NotSupportedException` message** — this classifier matches `Features.*` textually, and a
+string literal is not a front. That is 23 file-tag pairs filed on the wrong side of the line the
+split exists to draw. Fixing the classifier is filed; until it is, read an `unreported` here as "some
+file under `src/` mentions the id", which is weaker than what the word says.
 
 `docs/internal/corpus-intake/gap-batch-2-flagging.json` is the 2026-10-30 reading and is
 `schemaVersion` 1, which has neither the `absence` split nor the `measured`/`notMeasured` fields; a
