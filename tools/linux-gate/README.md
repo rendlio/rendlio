@@ -206,7 +206,7 @@ it is `NU1900` promoted to a restore error before a line is compiled. Nothing is
 property of the dependency graph, not of the operating system, so it says the same thing on the
 Windows run and in CI, where it has the network it needs.
 
-**The `engine` scope restores all three solutions**, exactly as `build.yml` does, before it tests —
+**The `engine` scope restores all four solutions**, exactly as `build.yml` does, before it tests —
 and for `build.yml`'s reason: `licence-gate --require-nuspec` cross-checks each package's declared
 licence against the copy in the local cache, and `licence-gate.Tests` runs the real repository
 through it. A cache warmed by `rendlio.sln` alone is missing the lane solutions' graphs. The lane

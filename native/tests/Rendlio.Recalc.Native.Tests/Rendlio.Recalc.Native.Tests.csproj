@@ -7,7 +7,7 @@
     rather than skip when it is absent, which is right inside a lane whose own gate builds the
     library first and wrong everywhere else: `artifacts/native/` is git-ignored, so a fresh
     checkout has no library, and an assembly inside rendlio.sln that failed without one would put
-    a container Rust build in front of every work item in the tree — or, if it were declared in
+    a container Rust build in front of every change in the tree — or, if it were declared in
     spec/test-assemblies.json and produced no results, report TRN005 on every run. The
     solution-wide verdict CONTRIBUTING.md makes mandatory on every change is `dotnet test rendlio.sln`
     plus `tools/test-gate check`, and neither reaches this file.

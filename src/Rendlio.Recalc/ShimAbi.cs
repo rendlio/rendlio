@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -256,7 +257,20 @@ internal static partial class ShimAbi
                 return [];
             }
 
-            byte[] bytes = new byte[checked((int)buffer.Len)];
+            if (buffer.Len > (nuint)int.MaxValue)
+            {
+                // A corrupt RBuf, and the one shape the free below cannot make safe on its own: a
+                // `checked` cast would raise OverflowException out of TryCreate, which FS-11 §2.7
+                // (g) case 1 says answers with a detail instead. Same type as every other
+                // malformed-response fault, and the buffer is still freed on the way out.
+                throw new RecalcEngineException(
+                    "the shim returned a buffer of "
+                    + buffer.Len.ToString(CultureInfo.InvariantCulture)
+                    + " bytes, which is past what a managed array can hold; FS-11 §5.2's payloads "
+                    + "are one analysis or one batch of values");
+            }
+
+            byte[] bytes = new byte[(int)buffer.Len];
             Marshal.Copy(buffer.Ptr, bytes, 0, bytes.Length);
             return bytes;
         }

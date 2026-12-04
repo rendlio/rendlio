@@ -132,7 +132,7 @@
          through a ProjectReference keeps a CentralTransitive entry pinning the
          old version. Five of that run's six pull requests were red at Restore
          (RE-1320). The regeneration is therefore OURS:
-         .github/workflows/dependabot-lockfiles.yml restores the three solutions
+         .github/workflows/dependabot-lockfiles.yml restores the four solutions
          unlocked, whole and force-evaluated on the dependency branch, verifies
          the locked restore against what it wrote, pushes the lock files back,
          and then starts build.yml and apps-ci.yml on the branch itself. It has

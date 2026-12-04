@@ -256,10 +256,46 @@ internal ref struct WireReader
 
     /// <summary>Reads a length-prefixed UTF-8 string.</summary>
     /// <returns>The characters.</returns>
-    internal string Utf8String()
+    internal string Utf8String() => Encoding.UTF8.GetString(Take(Bounded()));
+
+    /// <summary>
+    /// Reads a <c>u32</c> the rest of the buffer has to be able to hold — a byte length, a plane's
+    /// item count, or an offset into a plane not yet consumed.
+    /// </summary>
+    /// <returns>The value, as an index this platform can use.</returns>
+    /// <remarks>
+    /// <para><b>The conversion is the point.</b> A <c>checked((int)…)</c> on a count the shim
+    /// declared raises <see cref="OverflowException"/> above <see cref="int.MaxValue"/>, and this
+    /// type's contract is that a response it cannot read is a
+    /// <see cref="RecalcEngineException"/> — one type, carrying the payload's name, for every shape
+    /// of malformed response. The outcome above <see cref="FormattingEvaluation"/> is the same
+    /// either way (§2.7 (g) case 2 catches both), so what this fixes is the type and the message
+    /// rather than the behaviour.</para>
+    /// <para><b>And it is what keeps a declared count from sizing an allocation.</b> Every value
+    /// this reads costs the buffer at least one byte — a string's length prefix counts bytes, a
+    /// count of strings costs four bytes each, an offset cannot exceed the pool it indexes — so
+    /// bounding it by the bytes that remain refuses <c>0xFFFFFFF0</c> before a caller allocates for
+    /// it. The crate's own reader spends a paragraph on the same rule on the request side
+    /// (<c>Vec::new()</c> rather than <c>with_capacity</c>); this is that rule on the response side.
+    /// The precise check is still the caller's — <c>Slice</c> holds an offset to its own pool — and
+    /// this is the one that has to happen before any memory is reserved.</para>
+    /// </remarks>
+    internal int Bounded()
     {
-        uint count = UInt32();
-        return Encoding.UTF8.GetString(Take(checked((int)count)));
+        uint declared = UInt32();
+        int remaining = _buffer.Length - _at;
+        if (declared > (uint)remaining)
+        {
+            throw new RecalcEngineException(
+                "the shim response (" + _payload + ") declares a field of "
+                + declared.ToString(CultureInfo.InvariantCulture) + " at offset "
+                + (_at - sizeof(uint)).ToString(CultureInfo.InvariantCulture) + " and only "
+                + remaining.ToString(CultureInfo.InvariantCulture) + " byte(s) follow it; a "
+                + "truncated response is a fault (FS-11 §3.7) rather than an allocation sized by "
+                + "a number the buffer never backed");
+        }
+
+        return (int)declared;
     }
 
     /// <summary>Refuses a buffer the reader did not consume to its end.</summary>

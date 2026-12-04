@@ -28,9 +28,9 @@
 # whole-solution knob. So the regeneration is OURS, and it belongs here rather than in a human's
 # checkout, because FS-12 §15.2 promises weekly NuGet update pull requests and immediate action on
 # security advisories — a promise that is not deliverable if every bump touching a multi-targeted
-# project or a transitive consumer needs someone to regenerate 73 lock files by hand first.
+# project or a transitive consumer needs someone to regenerate 74 lock files by hand first.
 #
-# WHAT IT DOES. Checks the branch out, restores the same three solutions build.yml restores —
+# WHAT IT DOES. Checks the branch out, restores the same four solutions build.yml restores —
 # UNLOCKED, whole-solution and with RestoreForceEvaluate, which is what regenerates every target
 # framework of every project and not just the ones a bump names — proves the result passes the
 # locked restore, commits the lock files back, and then starts the checks that read them. build.yml's
@@ -158,9 +158,10 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The three solutions build.yml restores, in the same order and for the same reason: the
-      # lane applications under apps/ are not members of rendlio.sln, and their lock files are as
-      # much a part of what CI's locked restore reads as the engine's are.
+      # The four solutions build.yml restores, in the same order and for the same reason: the
+      # lane applications under apps/ and the recalc shim's test lane under native/ are not
+      # members of rendlio.sln, and their lock files are as much a part of what CI's locked
+      # restore reads as the engine's are.
       #
       # RestoreForceEvaluate is the half that cannot be left out. NuGet no-ops a restore whose
       # dgspec hash is unchanged, and a no-op writes no lock file at all while exiting 0 — so a
@@ -170,6 +171,7 @@ jobs:
         run: |
           dotnet restore rendlio.sln --force-evaluate
           dotnet restore apps/apps.sln --force-evaluate
+          dotnet restore native/native.sln --force-evaluate
 
       # A `contents: write` job may commit exactly one class of file. A restore touches lock files
       # and gitignored obj/ output and nothing else, so anything else appearing here means the step
@@ -198,6 +200,7 @@ jobs:
           find . -type d -name obj -prune -exec rm -rf {} +
           dotnet restore rendlio.sln
           dotnet restore apps/apps.sln
+          dotnet restore native/native.sln
 
       # `pushed` is what the next step keys on, and the false case is not a failure: if the
       # updater's own lock files already described the graph, this branch's head has not moved and

@@ -38,7 +38,7 @@ namespace Rendlio.Cli.Tests;
 /// <c>CentralTransitive</c> entry pinning the old version. Five of that run's six pull requests
 /// were red at <c>Restore</c> (RE-1320). The safety half of the old argument held exactly as
 /// written — nothing wrong can merge — and the delivery half did not, so the regeneration became
-/// this repository's: <see cref="Regenerator"/> restores the three solutions unlocked, whole and
+/// this repository's: <see cref="Regenerator"/> restores the four solutions unlocked, whole and
 /// force-evaluated on the dependency branch, verifies the locked restore against what it wrote,
 /// pushes the lock files back, and then dispatches the checks that read them. It has to dispatch
 /// them, and that is the second thing RE-1320 measured rather than assumed: GitHub raises no
