@@ -85,6 +85,16 @@ public static class GifDecoder
     /// <summary>The largest LZW code width the format admits.</summary>
     private const int MaxCodeWidth = 12;
 
+    /// <summary>
+    /// The largest LZW minimum code size the format admits. GIF89a Appendix F defines that byte as
+    /// the bits per pixel, and §18 and §20 size a colour table at 2<sup>N+1</sup> entries for a
+    /// three-bit field — at most 256 — so a root code above 255 names nothing in any legal file.
+    /// Deliberately not <see cref="MaxCodeWidth"/> − 1: the width reaching 12 is the dictionary
+    /// growing past the roots, which says nothing about how wide a root may be. The decoder carries
+    /// an index in a <see cref="byte"/> throughout on the strength of this bound.
+    /// </summary>
+    private const int MaxMinimumCodeSize = 8;
+
     /// <summary>How many codes a full LZW table holds — 2<sup>12</sup>.</summary>
     private const int TableSize = 1 << MaxCodeWidth;
 
@@ -112,9 +122,10 @@ public static class GifDecoder
     /// The bytes do not open with <c>GIF87a</c> or <c>GIF89a</c>, state a zero-sized screen or frame,
     /// place a frame outside the screen, carry a block introducer the format does not define, run a
     /// block or a sub-block past the end of the input, carry no image descriptor at all, name a
-    /// colour table that is not there, carry an LZW minimum code size outside 2 to 11, read a code
+    /// colour table that is not there, carry an LZW minimum code size outside 2 to 8, read a code
     /// the table does not hold, end before the frame's pixels are complete, or describe a screen
-    /// larger than <paramref name="maxPixels"/>. Every message names the block the violation is in.
+    /// larger than <paramref name="maxPixels"/> or than one array can hold. Every message names the
+    /// block the violation is in.
     /// </exception>
     public static GifDecodeResult Decode(ReadOnlySpan<byte> gif, long maxPixels)
     {
@@ -146,6 +157,19 @@ public static class GifDecoder
                 "logical screen descriptor",
                 Count(screenWidth) + " x " + Count(screenHeight) + " is " + Count(pixels)
                     + " pixels, above the cap of " + Count(maxPixels) + ".");
+        }
+
+        // A second, separate refusal, and the siblings' — `PngDecoder`, `BmpDecoder` and
+        // `TiffDecoder` all carry it. The cap is the caller's and may be set above what an array can
+        // hold; the format's own 65 535 x 65 535 ceiling is 4.3 gigapixels, so `pixels * 3` below
+        // would leave this method as an `OverflowException` rather than the one refusal type the
+        // `<exception>` list above declares.
+        if (pixels > Array.MaxLength / 3)
+        {
+            throw Refuse(
+                "logical screen descriptor",
+                Count(screenWidth) + " x " + Count(screenHeight)
+                    + " needs more bytes than one array can hold.");
         }
 
         int at = HeaderLength;
@@ -447,12 +471,13 @@ public static class GifDecoder
         }
 
         int minimumCodeSize = gif[at++];
-        if (minimumCodeSize is < 2 or > MaxCodeWidth - 1)
+        if (minimumCodeSize is < 2 or > MaxMinimumCodeSize)
         {
             throw Refuse(
                 "image data",
                 "its LZW minimum code size is " + Count(minimumCodeSize)
-                    + "; the format admits 2 to 11, since the code width is one more and caps at 12.");
+                    + "; the format admits 2 to " + Count(MaxMinimumCodeSize)
+                    + ", since the size is the bits per pixel and a colour table holds at most 256 entries.");
         }
 
         byte[] indices = Inflate(gif, ref at, minimumCodeSize, width * height);
@@ -503,6 +528,11 @@ public static class GifDecoder
         // so a chain is at most one entry per code, plus the one byte the KwKwK case pushes first.
         byte[] stack = new byte[TableSize + 1];
 
+        // A `byte` holds every index this loop can emit, and `MaxMinimumCodeSize` is why: a root
+        // code is below `clear` = 2^minimumCodeSize ≤ 256, the chain walk ends below `clear` by its
+        // own condition, and neither `clear` nor `clear + 1` can be a prefix (the clear code
+        // restarts the loop and the end code leaves it). Widen that bound and the two casts below
+        // start truncating instead of refusing.
         byte[] indices = new byte[pixels];
         int written = 0;
         long bit = 0;

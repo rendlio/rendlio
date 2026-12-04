@@ -28,6 +28,13 @@ public class GifDecoderTests
     private const long HundredMegapixels = 100L * 1000 * 1000;
 
     /// <summary>
+    /// A cap above <c>Array.MaxLength / 3</c> (715 827 863), which is what it takes to reach the
+    /// second of the two size refusals: for every smaller cap the first one fires instead, so the
+    /// array bound is unobservable from a caller that picked a sane limit.
+    /// </summary>
+    private const long CapAboveWhatAnArrayHolds = 20L * 1000 * 1000 * 1000;
+
+    /// <summary>
     /// Where the image descriptor starts in every case below that carries the four-colour table:
     /// the thirteen-byte header, then twelve bytes of global colour table.
     /// </summary>
@@ -342,9 +349,19 @@ public class GifDecoderTests
         Assert.Contains("of the frame's 4 pixels", refusal.Message, StringComparison.Ordinal);
     }
 
+    /// <remarks>
+    /// 9 to 11 are the band that matters. The code width caps at 12, so a minimum code size of 11
+    /// leaves the arithmetic self-consistent and reads as legal; but GIF89a Appendix F makes that
+    /// byte the bits per pixel and §18 caps a colour table at 256 entries, so a root code above 255
+    /// names nothing. Admitting the band does not decode such a file — it decodes a different one,
+    /// silently, because the index is carried in a <c>byte</c> and root code 300 becomes entry 44.
+    /// </remarks>
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
     [InlineData(12)]
     public void An_LZW_minimum_code_size_outside_the_format_is_refused(int minimum)
     {
@@ -355,6 +372,34 @@ public class GifDecoderTests
             () => GifDecoder.Decode(gif, SixtyFourMegapixels));
 
         Assert.Contains("LZW minimum code size", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <remarks>
+    /// The admitting side of the same boundary, and the case the refusal above must not swallow: 8
+    /// is what every 256-colour GIF carries, so a guard drawn one lower would refuse the format's
+    /// most ordinary file. Root code 255 is the one that matters — it is the largest index the
+    /// decoder's <c>byte</c> plane can hold, so an off-by-one anywhere in the chain lands here.
+    /// </remarks>
+    [Fact]
+    public void The_largest_minimum_code_size_the_format_admits_decodes_a_full_table()
+    {
+        uint[] palette = new uint[256];
+        for (int entry = 0; entry < palette.Length; entry++)
+        {
+            // Each channel a different function of the index, so a pixel that decoded to the wrong
+            // entry cannot land on the right colour by symmetry.
+            palette[entry] = (uint)((entry << 16) | ((255 - entry) << 8) | ((entry * 7) & 0xFF));
+        }
+
+        // A clear code of 256 forces every code to nine bits, which is the width the band above
+        // was admitted for; here it is the legal one.
+        int[] indices = [0, 1, 254, 255];
+
+        GifDecodeResult result = GifDecoder.Decode(
+            GifWriter.Write(new GifImage(2, 2, 2, 2, indices, GifWriter.Table(palette), MinimumCodeSize: 8)),
+            SixtyFourMegapixels);
+
+        Assert.Equal(Expand(indices, palette), result.Image.Rgb);
     }
 
     [Fact]
@@ -431,6 +476,28 @@ public class GifDecoderTests
             "a refused 65 535 x 65 535 screen cost " + cheapest + " bytes of allocation.");
     }
 
+    /// <remarks>
+    /// The second of the two size refusals, which the case above cannot reach: its cap fires first.
+    /// The cap belongs to the caller, nothing obliges it to sit below what an array can hold, and
+    /// the screen's own 65 535 x 65 535 ceiling is 4.3 gigapixels — so without this guard the three
+    /// planes are an <see cref="OverflowException"/>, which is not a type <see cref="GifDecoder"/>
+    /// declares. Its three siblings each carry the same guard.
+    /// </remarks>
+    [Fact]
+    public void A_screen_larger_than_an_array_is_refused_even_when_the_cap_would_admit_it()
+    {
+        byte[] gif = GifWriter.Write(new GifImage(2, 2, 2, 2, [0, 1, 2, 3], GifWriter.Table(Colours)));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(gif.AsSpan(6, 2), ushort.MaxValue);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(gif.AsSpan(8, 2), ushort.MaxValue);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => GifDecoder.Decode(gif, CapAboveWhatAnArrayHolds));
+
+        // The message, not just the type: the cap's arm throws the same type, and this row is only
+        // worth its runtime if it says which of the two fired.
+        Assert.Contains("more bytes than one array can hold", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0L)]
     [InlineData(-1L)]
@@ -447,12 +514,18 @@ public class GifDecoderTests
     /// <summary>Expands palette indices into the byte plane <see cref="DecodedImage.Rgb"/> holds.</summary>
     /// <param name="indices">The indices, in row-major order.</param>
     /// <returns>Three bytes per pixel.</returns>
-    private static byte[] Expand(int[] indices)
+    private static byte[] Expand(int[] indices) => Expand(indices, Colours);
+
+    /// <summary>Expands palette indices against a stated table.</summary>
+    /// <param name="indices">The indices, in row-major order.</param>
+    /// <param name="palette">The entries, as 0xRRGGBB.</param>
+    /// <returns>Three bytes per pixel.</returns>
+    private static byte[] Expand(int[] indices, uint[] palette)
     {
         byte[] rgb = new byte[indices.Length * 3];
         for (int pixel = 0; pixel < indices.Length; pixel++)
         {
-            uint colour = Colours[indices[pixel]];
+            uint colour = palette[indices[pixel]];
             rgb[pixel * 3] = (byte)(colour >> 16);
             rgb[(pixel * 3) + 1] = (byte)(colour >> 8);
             rgb[(pixel * 3) + 2] = (byte)colour;

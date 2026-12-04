@@ -28,6 +28,13 @@ public class TiffDecoderTests
     /// <summary>The FS-12 §5 registry's default for <c>RENDLIO_MAX_IMAGE_PIXELS</c>.</summary>
     private const long HundredMegapixels = 100L * 1000 * 1000;
 
+    /// <summary>
+    /// A cap above <c>Array.MaxLength / 3</c> (715 827 863), which is what it takes to reach the
+    /// second of the two size refusals: for every smaller cap the first one fires instead, so the
+    /// array bound is unobservable from a caller that picked a sane limit.
+    /// </summary>
+    private const long CapAboveWhatAnArrayHolds = 20L * 1000 * 1000 * 1000;
+
     private const ushort TagImageWidth = 256;
     private const ushort TagBitsPerSample = 258;
     private const ushort TagCompression = 259;
@@ -586,6 +593,21 @@ public class TiffDecoderTests
         Assert.True(
             cheapest < 64 * 1024,
             "a refused 100 000 x 100 000 page cost " + cheapest + " bytes of allocation.");
+    }
+
+    [Fact]
+    public void A_page_larger_than_an_array_is_refused_even_when_the_cap_would_admit_it()
+    {
+        // The second size refusal, which the case above cannot reach: 10 Gpx trips the 100 Mpx cap
+        // first. Both tags are LONG, so the format itself admits this page.
+        byte[] tiff = Build();
+        PatchTag(tiff, TagImageWidth, 100_000);
+        PatchTag(tiff, 257, 100_000);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => TiffDecoder.Decode(tiff, CapAboveWhatAnArrayHolds));
+
+        Assert.Contains("more bytes than one array can hold", refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]
