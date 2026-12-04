@@ -947,7 +947,7 @@ public sealed class WorkerImageTests
         // reference in one respect: restore does not even warn. It is a compile error in a project
         // nobody edited, blamed on whoever last touched the Dockerfile.
         //
-        // THERE ARE THREE OF THEM NOW, and the two RE-1154 added to `src/Rendlio.Cli` are why this
+        // THERE ARE FOUR OF THEM NOW, and the two RE-1154 added to `src/Rendlio.Cli` are why this
         // derivation reads wildcards instead of dropping them (RE-1255). One is a plain path —
         // `../../schemas/regional-profile.v1.schema.json`, FS-10 §2's schema — and it failed the
         // image build exactly as cf-icons.json once did, on main, with nothing before the merge to
@@ -957,20 +957,28 @@ public sealed class WorkerImageTests
         // the compiler says nothing either. The image would have published a CLI whose preset
         // catalogue is empty. A guard that sees only the loud half of a class is the half that
         // teaches everyone the class is handled.
+        //
+        // THE FOURTH IS RE-1176's, and it is what settles that no count written here is a closed
+        // set. `src/Rendlio.Recalc` embeds `..\..\spec\recalc-profile-v1.yaml`, FS-11 §6's
+        // published promise, and `src/Rendlio.Engine` references that project — so the build
+        // stage's publish reaches it through two hops rather than one, which is why a reader of
+        // the Dockerfile's own COPY set did not see it coming. Plain, so the loud half again, and
+        // it landed on main exactly as the schema had: six consecutive landing pushes built no
+        // converter-worker at all before RE-1357 copied it in, this fact red beside each of them.
         string[] foreign = ForeignFileIncludes(closure);
 
         // Its own premise, in the shape the ProjectReference half above already uses — and this
         // derivation needs one more than that one does, because it can empty itself without any
         // build input moving. `FileIncludes` is line-based: it takes lines opening with the item
-        // element and reads `Include="` from that same line. All three of the out-of-cone includes
-        // — the ones the message below names, in Rendlio.Layout.csproj and Rendlio.Cli.csproj — are
-        // written the same way, `Include` on the element's own line and `LogicalName` wrapped
-        // beneath it — so wrapping `Include` too, the tidy-up an item already spanning two lines
-        // invites, takes whichever one it is out of this derivation's reach.
+        // element and reads `Include="` from that same line. All four of the out-of-cone includes
+        // — the ones the message below names, in Rendlio.Layout.csproj, Rendlio.Cli.csproj and
+        // Rendlio.Recalc.csproj — are written the same way, `Include` on the element's own line and
+        // `LogicalName` wrapped beneath it — so wrapping `Include` too, the tidy-up an item already
+        // spanning two lines invites, takes whichever one it is out of this derivation's reach.
         //
         // At the strength it has NOW rather than the one it had when there was a single include:
-        // emptying the set takes all THREE reformatted, and only then does the line below fire.
-        // Reformat ONE and `foreign` still holds two, the loop still runs, and the include that
+        // emptying the set takes all FOUR reformatted, and only then does the line below fire.
+        // Reformat ONE and `foreign` still holds three, the loop still runs, and the include that
         // left is held by nothing — a premise asserting non-emptiness cannot see a set that merely
         // got smaller. That narrowing is the live hazard; the empty set is only its loudest end.
         //
@@ -989,10 +997,13 @@ public sealed class WorkerImageTests
             "nothing the build stage publishes includes a file from outside its own directory any "
             + "more, so the loop below is holding nothing. src/Rendlio.Layout embeds "
             + "spec/icons/cf-icons.json (FS-04 §5.10 makes that file the normative artefact), "
-            + "which is the include this was written for, and src/Rendlio.Cli has since added two "
-            + "of its own under spec/ and schemas/; if they moved, or if EVERY `Include` was "
-            + "reformatted onto a second line, this is the notice to re-read the build stage's "
-            + "COPY set rather than to delete the guard.");
+            + "which is the include this was written for; src/Rendlio.Cli has since added two of "
+            + "its own under spec/ and schemas/, and src/Rendlio.Recalc a fourth under spec/ — "
+            + "FS-11 §6's recalc profile, named here in prose rather than as a literal, because "
+            + "the census that reads this file's quoted paths would then want a trigger row for "
+            + "it. If they moved, or if EVERY `Include` was reformatted onto a second line, this "
+            + "is the notice to re-read the build stage's COPY set rather than to delete the "
+            + "guard.");
 
         foreach (string include in foreign)
         {
@@ -1028,8 +1039,12 @@ public sealed class WorkerImageTests
         string expected)
     {
         // ForeignFileIncludes asks this of every include before resolving it, and the answer decides
-        // what the build stage's COPY set is held to. Two of these rows are exercised by the repo as
-        // it stands; the rest are not, and the last two are the reason this is a Theory rather than
+        // what the build stage's COPY set is held to. Three of these rows are spellings a live
+        // project file uses as it stands — the two above and Rendlio.Layout.csproj's backslashed
+        // one. The fourth live include, Rendlio.Recalc.csproj's recalc profile, is row three's
+        // shape exactly — backslashed and wildcard-free, so it resolves to itself — and what earns
+        // a row here is a SHAPE the resolver has not been asked before, not an include. The rest
+        // are not live, and the last two are the reason this is a Theory rather than
         // a reading of the live project files: `*.json` beside a project file truncates to the
         // EMPTY string, which resolves back to the project's own directory, and it is only the
         // caller's equality clause that then drops it as in-cone. The empty string is the input that
