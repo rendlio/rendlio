@@ -21,7 +21,7 @@ namespace Rendlio.Render.Png.Tests;
 /// <para>
 /// <b>Every page here is 96 × 72 pt and every rect edge is a multiple of 12 pt</b>, which lands on
 /// a whole device pixel at 96, 150 and 300 dpi alike (12 × dpi/72 is 16, 25 and 50). So a probe
-/// reads as a claim about points, and no assertion depends on which way OPEN-23's snap rounded.
+/// reads as a claim about points, and no assertion depends on which way OPEN-24's snap rounded.
 /// </para>
 /// <para>
 /// <b>The counting seam is the native-bytes hook.</b> FS-12 §7.4 has it called once with the
@@ -101,7 +101,7 @@ public sealed class Fs07ImageRowTests
         SKColor grey = new(decoded.Rgb[0], decoded.Rgb[1], decoded.Rgb[2], byte.MaxValue);
 
         // The rect is 458..792 x 89..339 in device pixels at 150 dpi (220 pt is 458.33 and 42.5 pt
-        // is 88.54, each edge rounded half to even — OPEN-23's rule, whose own measurement is
+        // is 88.54, each edge rounded half to even — OPEN-24's rule, whose own measurement is
         // below). Both probes are well inside it and both are clear of the dashed `strokePath` the
         // z-order draws OVER the image at layer 7, which spans 500..750 x 145..312: that op is
         // painted after this one and a probe under it would be measuring the chart series.
@@ -400,7 +400,7 @@ public sealed class Fs07ImageRowTests
     [InlineData(300)]
     public void The_device_rect_is_each_edge_scaled_and_rounded_and_the_sides_are_the_differences(int dpi)
     {
-        // OPEN-23's rule in force, measured at all three pinned resolutions. The rect's edges are
+        // OPEN-24's rule in force, measured at all three pinned resolutions. The rect's edges are
         // multiples of 12 pt, which land on whole device pixels at each of them, so the drawn
         // region is exactly `edge × dpi/72` and one pixel outside it is the background. A rule that
         // rounded the origin and the size separately would agree here and differ on the rect below.

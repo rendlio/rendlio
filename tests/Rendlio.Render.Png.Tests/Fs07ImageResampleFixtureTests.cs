@@ -461,7 +461,7 @@ public sealed class Fs07ImageResampleFixtureTests
         }
     }
 
-    /// <summary>One device coordinate, by OPEN-23's rule in force.</summary>
+    /// <summary>One device coordinate, by OPEN-24's rule in force.</summary>
     /// <param name="valuePt">The coordinate in points.</param>
     /// <param name="dpi">The resolution.</param>
     /// <returns>The whole device pixel.</returns>
