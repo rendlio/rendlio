@@ -80,6 +80,8 @@ specified behaviour (FS-12 §1.4). The contract is *"throws nothing the FS does 
 | `OoxmlPackage` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
 | the six XML targets | the same, plus `XmlException` — FS-01 §1.4's W1004, which the guarded reader rethrows unwrapped to keep the parse location |
 | `NumberFormatParser` | **nothing.** FS-02 answers hostile input by returning, so there is no refusal left for the FS to declare and every exception out of `Compile` or `Format` is a finding. The set held FS-02's staged-path `NotImplementedException` until the front landed its last renderer; `Compile` already threw for no input at all |
+| `PngDecode`, `BmpDecode`, `GifDecode`, `TiffDecode` | `InvalidDataException`, and nothing else. Each decoder restates every refusal — its own structural rules, the pixel cap and the inflater's — as that one type with the chunk, header, block or tag named, so there is no framework exception left to tolerate beside it |
+| `ImageHeader` | **nothing.** `TryRead`'s contract is that it never throws, because FS-12 §11.2 calls it on unvalidated bytes before any decode |
 
 Anything else escapes and is a finding. Note what is deliberately **not** on those lists:
 `OperationCanceledException`. The harness passes `CancellationToken.None`, and the §8 deadline
@@ -180,13 +182,16 @@ AFL-instrumented native executable.
 ### Explicit non-target — and the image paths that are not it
 
 **Skia's** image codecs are not fuzzed here (FS-12 §14.3) — they are covered by CVE monitoring
-(§15.4) plus §11.2's pre-decode caps. The clause is about whose code it is. Two image paths are
-this repository's own and both have targets: `PngDecode` drives `Rendlio.Ir.PngDecoder`, FS-07 §6's
-first-party PNG 1.2 decode, and `ImageHeader` drives `Rendlio.Ir.ImageHeader`, the header read
-FS-12 §11.2's bounds check calls before anything is decoded.
+(§15.4) plus §11.2's pre-decode caps. The clause is about whose code it is. Five image paths are
+this repository's own and all five have targets: `PngDecode` drives `Rendlio.Ir.PngDecoder`,
+FS-07 §6's first-party PNG 1.2 decode; `ImageHeader` drives `Rendlio.Ir.ImageHeader`, the header
+read FS-12 §11.2's bounds check calls before anything is decoded; and `BmpDecode`, `GifDecode` and
+`TiffDecode` drive FS-01 §2.1's transcode decoders, which are first-party because Skia has no TIFF
+codec at all, because the model stage carries no SkiaSharp reference, and because a re-encode
+through a native zlib would not be byte-stable across OS and TFM (§2.1 carries the argument).
 
 So: do not add a target that reaches a **SkiaSharp** decode — in practice that means JPEG pixels,
-which are Skia's in the PNG back-end and nowhere else. `PngDecode` reaches no Skia code at all;
+which are Skia's in the PNG back-end and nowhere else. None of the five reaches Skia code at all;
 `Rendlio.Ir` has no SkiaSharp reference and, under FS-07 §1, may not gain one.
 
 ## When a crash is found

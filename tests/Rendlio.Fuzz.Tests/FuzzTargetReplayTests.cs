@@ -88,6 +88,15 @@ public class FuzzTargetReplayTests
     [InlineData("ImageHeader", "baseline-jfif-ycbcr.jpg")]
     [InlineData("ImageHeader", "progressive-exif-orientation.jpg")]
     [InlineData("ImageHeader", "cmyk-adobe-app14.jpg")]
+    [InlineData("BmpDecode", "raster-transcode-image1.bmp")]
+    [InlineData("BmpDecode", "palette8-rle8.bmp")]
+    [InlineData("BmpDecode", "bitfields32-v4-alpha.bmp")]
+    [InlineData("GifDecode", "raster-transcode-image2.gif")]
+    [InlineData("GifDecode", "interlaced-transparent.gif")]
+    [InlineData("GifDecode", "two-frames-offset.gif")]
+    [InlineData("TiffDecode", "raster-transcode-image3.tif")]
+    [InlineData("TiffDecode", "lzw-predictor-rgb.tif")]
+    [InlineData("TiffDecode", "packbits-palette-mm.tif")]
     public void The_clean_seeds_are_read_to_completion(string targetName, string seed)
     {
         // The other half of the same argument: if every seed were refused, AFL would start from a
@@ -100,12 +109,13 @@ public class FuzzTargetReplayTests
         // produce. Stated without a count deliberately — the corpus grows with every NUM fixture,
         // and a number here would be a claim nothing checks.
         //
-        // The two image corpora are listed seed by seed instead, because for them "read to
+        // The five image corpora are listed seed by seed instead, because for them "read to
         // completion" is the whole verdict and it differs per seed: each one is a colour type, a
-        // bit depth, an interlace method or a JPEG frame shape no other seed carries, so a single
-        // row would leave the rest reaching the target only through the mutation test below.
-        // Neither corpus carries a hostile seed — the refusal paths are asserted by name in
-        // tests/Rendlio.Ir.Tests, and reached here by truncating and flipping these.
+        // bit depth, an interlace method, a compression or a JPEG frame shape no other seed
+        // carries, so a single row would leave the rest reaching the target only through the
+        // mutation test below. None of them carries a hostile seed — the refusal paths are
+        // asserted by name in tests/Rendlio.Ir.Tests, and reached here by truncating and flipping
+        // these.
         string outcome = Replay(
             Target(targetName),
             RepoTree.Absolute($"{RepoTree.SeedsDirectory}/{targetName}/{seed}"));

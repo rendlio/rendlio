@@ -251,6 +251,15 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `ImageHeader` | `baseline-jfif-ycbcr.jpg` | Generated (see *The two image corpora* below) | ITU-T T.81 §B.2.2's frame header behind a JFIF `APP0`, then `SOS` — the marker walk's ordinary path |
 | `ImageHeader` | `progressive-exif-orientation.jpg` | Generated (see *The two image corpora* below) | An `APP1` Exif segment: identifier, TIFF header, IFD0 and tag `0x0112` — every offset in it relative to the TIFF header, which is where a hostile file points past the end |
 | `ImageHeader` | `cmyk-adobe-app14.jpg` | Generated (see *The two image corpora* below) | FS-07 §6 row 2's shape — four components and an Adobe `APP14` whose transform is 2 |
+| `BmpDecode` | `raster-transcode-image1.bmp` | `xl/media/image1.bmp` extracted from `spec/fixtures/IMG/raster-transcode/input.xlsx` | The 2 × 2 24-bit uncompressed bottom-up bitmap FS-01 §2.1's transcode is measured on |
+| `BmpDecode` | `palette8-rle8.bmp` | Generated (see *The three raster corpora* below) | `BI_RLE8` with an encoded run, an absolute block, a delta and both end escapes, over a four-entry `RGBQUAD` table |
+| `BmpDecode` | `bitfields32-v4-alpha.bmp` | Generated (see *The three raster corpora* below) | A `BITMAPV4HEADER` with `BI_BITFIELDS`, a non-zero alpha mask and a negative `biHeight` — the mask walk, the alpha rule and top-down rows together |
+| `GifDecode` | `raster-transcode-image2.gif` | `xl/media/image2.gif` extracted from the same package | The 2 × 2 GIF89a whose LZW stream is `CLEAR 0 1 1 0 EOI` |
+| `GifDecode` | `interlaced-transparent.gif` | Generated (see *The three raster corpora* below) | The four interlace passes over five rows, a local colour table, and a Graphic Control Extension marking one index transparent |
+| `GifDecode` | `two-frames-offset.gif` | Generated (see *The three raster corpora* below) | A 2 × 2 frame at (1, 1) of a 4 × 3 logical screen, followed by a second image descriptor — the composite and the frame count |
+| `TiffDecode` | `raster-transcode-image3.tif` | `xl/media/image3.tif` extracted from the same package | The 2 × 2 8-bit greyscale strip, written without `RowsPerStrip` so the one-strip default is what reads it |
+| `TiffDecode` | `lzw-predictor-rgb.tif` | Generated (see *The three raster corpora* below) | LZW with `Predictor` 2 over two strips of RGB — the early code-width change and the horizontal differencing |
+| `TiffDecode` | `packbits-palette-mm.tif` | Generated (see *The three raster corpora* below) | `MM` byte order, a palette photometric with a 16-bit `ColorMap`, four bits per pixel and PackBits |
 
 Reproduce any extracted seed with:
 
@@ -305,6 +314,32 @@ They assert nothing and they are **not spec fixtures** — no Excel behaviour is
 and none is inferred from them. The JPEG seeds in particular carry a frame header and a scan
 marker and then stop: `ImageHeader` never reads entropy-coded data, so bytes behind the `SOS`
 would be corpus weight AFL spends its mutation budget on for no coverage.
+
+### The three raster corpora
+
+`BmpDecode`, `GifDecode` and `TiffDecode` take **encoded image bytes** too, and here FS-12 §14.2's
+rule does supply a seed each: `spec/fixtures/IMG/raster-transcode`'s package carries one media part
+per format, and those three are derived from it byte-for-byte — extracted with the command under
+*What is here, and where it came from* above, naming `xl/media/image1.bmp`, `xl/media/image2.gif`
+and `xl/media/image3.tif`. They are the only rasters in the fixture tree, they are hand-written
+rather than produced by an encoder (that fixture's README says why), and desktop Excel was measured
+opening the workbook they sit in.
+
+The other six are **generated**, and are the same countable debt the four hand-authored part seeds
+are: each fixture part carries exactly one shape — 24-bit uncompressed, a two-colour LZW frame, an
+uncompressed greyscale strip — so the compressions, the run-length escapes, the interlace passes,
+the channel masks, the transparency index and the second byte order have no fixture behind them at
+all. They are assembled from the format specifications (Win32 `BITMAPINFOHEADER`/`BITMAPV4HEADER`,
+GIF89a, TIFF 6.0), from a generator written separately from `tests/Rendlio.Ir.Tests`' own writers so
+that a seed is not this repository's encoder handed back to its decoder. Each row above says which
+shape its seed is, and `tests/Rendlio.Fuzz.Tests` replays every one of them plus fixed truncations
+and byte flips.
+
+They assert nothing and they are **not spec fixtures** — no Excel behaviour is claimed for them, and
+none is inferred from them. When a fixture workbook carrying a run-length BMP, an interlaced GIF or
+an LZW TIFF lands, replace the corresponding seed with its extracted part, move its row into the
+derived table in `tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that
+test pins.
 
 ### The `NumberFormatParser` corpus
 

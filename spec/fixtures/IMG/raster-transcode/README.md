@@ -1,9 +1,11 @@
 # IMG/raster-transcode
 
 **Exercises:** FS-01 §2.1 — image codec normalisation, the raster half. "JPEG and PNG bytes from
-`xl/media/*` pass through verbatim; any other raster format (BMP, GIF, TIFF) is decoded via
-SkiaSharp and re-encoded as PNG — **W4101** (info), feature `F-IMG-transcode`, status `rendered`
-(lossless re-encode)."
+`xl/media/*` pass through verbatim; any other raster format (BMP, GIF, TIFF) is decoded by
+`Rendlio.Ir`'s first-party decoders and re-encoded as PNG with stored deflate — **W4101** (info),
+feature `F-IMG-transcode`, status `rendered` (lossless re-encode)." That clause read "decoded via
+SkiaSharp" when this fixture was written; §2.1's own paragraph carries why it no longer does, and
+the rule it states did not move.
 
 **Registered under:** `F-IMG-transcode` (FS-01, **M1S**).
 
@@ -74,8 +76,15 @@ trusting a viewer.
 baseline greyscale image's required fields. libtiff defaults `RowsPerStrip` to infinity and only
 warns on the missing resolution, GDI+ loads the part, and the extent this picture renders at comes
 from the drawing anchor rather than from the file — so nothing in scope has a consumer for them.
-Whoever lands §2.1's decoder should add them if SkiaSharp cares: four more IFD entries in tag
-order, and the two `RATIONAL` values are stored out of line, so `StripOffsets` moves.
+
+**Answered, and the answer is no (RE-1234).** §2.1's decoder is `Rendlio.Ir.TiffDecoder` rather
+than SkiaSharp — §2.1's own paragraph carries why — and it reads none of the four: `RowsPerStrip`
+absent is TIFF 6.0's own "infinity" default, which puts every row in the first strip, and the three
+resolution fields describe a physical size the drawing anchor already states. So the part stays as
+it is, and this fixture's bytes do not move for the codec that now decodes them.
+`TiffDecoderTests.The_fixture_part_decodes_to_the_ramp_its_README_records` reads this exact strip
+out of the committed package and is where the one-strip default is measured against a file that
+relies on it.
 
 ### Desktop Excel opens this workbook
 
