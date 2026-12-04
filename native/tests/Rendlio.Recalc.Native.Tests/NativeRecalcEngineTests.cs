@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 
@@ -93,9 +94,43 @@ public sealed class NativeRecalcEngineTests
         using NativeRecalcEngine engine = NativeShim.Engine();
 
         // FS-11 §4's rule: "queried once at startup and cached". Reference equality is the whole
-        // of the claim — a second ABI call could not answer differently, so what is asserted is
-        // that it is not made.
+        // of the claim — the document is built inside TryCreate, so both calls here are reads of
+        // one field and neither reaches the ABI.
         ReferenceEquals(engine.SupportedFunctions(), engine.SupportedFunctions()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_engine_that_reports_no_functions_is_refused_rather_than_answered()
+    {
+        // The seam TryCreate reads the registry through, driven with a payload no library on this
+        // box produces — which is the point of reaching it directly. RE-1184: the shim answers OK
+        // for an EMPTY registry (its function table is process-global and was, until this change,
+        // built only by the first workbook load), so no status, no last_error and nothing else on
+        // the wire distinguishes "this engine knows nothing" from a working one. The emptiness has
+        // to be read as the fault it is, here, or it becomes the engine's cached answer.
+        EngineInfo info = new("Formualizer", "0.9.3", NativeRecalcEngine.SupportedAbiVersion);
+
+        RecalcEngineException refusal =
+            Should.Throw<RecalcEngineException>(() => NativeRecalcEngine.RegistryFrom([], info));
+
+        // Raised on Rendlio's side of the boundary, which is what NoStatus means: the call the
+        // message names returned OK.
+        refusal.Status.ShouldBe(RecalcEngineException.NoStatus);
+        refusal.Message.ShouldContain("empty registry");
+        refusal.Message.ShouldContain(ShimLibrary.BuildCommand);
+
+        // The same answer in a different shape: a buffer of separators names no function either.
+        Should.Throw<RecalcEngineException>(
+            () => NativeRecalcEngine.RegistryFrom(Encoding.UTF8.GetBytes("\n\n"), info));
+
+        // THE CONTROL. One name is a registry, so what the guard measures is emptiness rather than
+        // "a payload this parser did not like" — without it the two assertions above would pass
+        // against a member that refused everything.
+        RecalcProfile one =
+            NativeRecalcEngine.RegistryFrom(Encoding.UTF8.GetBytes("math\tSUM\n"), info);
+        one.FunctionsInScope(RecalcProfile.FormattingScope).ShouldBe(["SUM"]);
+        one.Engine.ShouldBe(info.Name);
+        one.EngineVersion.ShouldBe(info.Version);
     }
 
     [Fact]

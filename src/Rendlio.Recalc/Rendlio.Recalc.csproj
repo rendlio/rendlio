@@ -16,13 +16,17 @@
 
   <ItemGroup>
     <!-- The native test lane (`native/native.sln`, outside `rendlio.sln` — CONTRIBUTING.md "Build &
-         test"). It reaches two seams no public member exposes, and both exist because the property
-         they pin cannot be observed from outside: `ShimLibrary.TryResolvePath` against a directory
-         with no library in it, which is FS-11 §2.7 (g) case 1's detail; and
+         test"). It reaches three seams no public member exposes, and each exists because the
+         property it pins cannot be observed from outside: `ShimLibrary.TryResolvePath` against a
+         directory with no library in it, which is FS-11 §2.7 (g) case 1's detail;
          `NativeRecalcEngine.SendMalformedFormattingRequest`, which is the only way to put a
          deliberately corrupt buffer in front of the ABI and show that the shim's `guard` turns a
-         panic into a status rather than taking the host down. Widening either to `public` would
-         put a test seam in the shipped surface, which FS-14 §"Public API" forbids. -->
+         panic into a status rather than taking the host down; and
+         `NativeRecalcEngine.RegistryFrom`, the parsing half of the startup registry read, which is
+         how the EMPTY registry gets driven at all — a live library answers `OK` with a real one,
+         and the refusal that case earns (FS-11 §4, RE-1184) would otherwise be reachable only from
+         a deliberately broken shim. Widening any of them to `public` would put a test seam in the
+         shipped surface, which FS-14 §"Public API" forbids. -->
     <InternalsVisibleTo Include="Rendlio.Recalc.Native.Tests" />
   </ItemGroup>
 
