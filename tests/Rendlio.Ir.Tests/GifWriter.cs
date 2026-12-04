@@ -22,7 +22,7 @@ namespace Rendlio.Ir.Tests;
 /// <param name="Top">The frame's row on the screen.</param>
 /// <param name="Interlaced">Whether to emit the rows in GIF89a §20's four passes.</param>
 /// <param name="TransparentIndex">The index a Graphic Control Extension marks transparent, or -1 for none.</param>
-/// <param name="MinimumCodeSize">The LZW root width — 2 to 11.</param>
+/// <param name="MinimumCodeSize">The LZW root width — 2 to 8, the bits per pixel.</param>
 /// <param name="Version87a">Whether to sign the file <c>GIF87a</c> rather than <c>GIF89a</c>.</param>
 /// <param name="ExtraFrames">How many further image descriptors to append after the first.</param>
 internal sealed record GifImage(

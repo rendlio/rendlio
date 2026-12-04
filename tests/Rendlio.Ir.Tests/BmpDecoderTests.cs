@@ -29,6 +29,13 @@ public class BmpDecoderTests
     /// <summary>The FS-12 §5 registry's default for <c>RENDLIO_MAX_IMAGE_PIXELS</c>.</summary>
     private const long HundredMegapixels = 100L * 1000 * 1000;
 
+    /// <summary>
+    /// A cap above <c>Array.MaxLength / 3</c> (715 827 863), which is what it takes to reach the
+    /// second of the two size refusals: for every smaller cap the first one fires instead, so the
+    /// array bound is unobservable from a caller that picked a sane limit.
+    /// </summary>
+    private const long CapAboveWhatAnArrayHolds = 20L * 1000 * 1000 * 1000;
+
     [Fact]
     public void The_fixture_part_decodes_to_the_rows_its_README_records()
     {
@@ -588,7 +595,23 @@ public class BmpDecoderTests
         InvalidDataException refusal = Assert.Throws<InvalidDataException>(
             () => BmpDecoder.Decode(bmp, HundredMegapixels));
 
+        // The cap's message, and deliberately so: what this row proves is that the product was
+        // computed in 64 bits — a 32-bit one reads 0 and never reaches a refusal at all. The array
+        // bound is a separate guard, and the row below is the one that reaches it.
         Assert.Contains("4294967296 pixels", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_header_larger_than_an_array_is_refused_even_when_the_cap_would_admit_it()
+    {
+        byte[] bmp = BmpWriter.Write(new BmpImage(2, 2, 24, BmpWriter.Rows(2, 2, 24, [0, 0, 0, 0])));
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(18, 4), 65_536);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(22, 4), 65_536);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => BmpDecoder.Decode(bmp, CapAboveWhatAnArrayHolds));
+
+        Assert.Contains("more bytes than one array can hold", refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]

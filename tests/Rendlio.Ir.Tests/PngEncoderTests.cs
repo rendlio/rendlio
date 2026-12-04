@@ -34,7 +34,7 @@ public class PngEncoderTests
 
     /// <summary>
     /// Shapes whose scanlines exercise the stored-block boundary in both directions. The third is
-    /// 24 000 four-channel pixels plus a filter byte per row — 96 400 bytes, so the zlib stream
+    /// 24 000 four-channel pixels plus a filter byte per row — 96 040 bytes, so the zlib stream
     /// needs two blocks and the second is the one that carries BFINAL.
     /// </summary>
     public static TheoryData<int, int, bool> Shapes => new()
