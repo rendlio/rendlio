@@ -36,6 +36,23 @@ public sealed class CorpusMeasurementLimitTests
     private const string PoiRecord = "docs/internal/corpus-intake/poi-batch-1.json";
     private const string GapRecord = "docs/internal/corpus-intake/gap-batch-2.json";
 
+    /// <summary>
+    /// The readings §3.1 presents as current, each measured over a mirror no checkout holds.
+    /// </summary>
+    /// <remarks>
+    /// The first two are the probe's own output — whole mirror and POI half — and the third is the
+    /// <c>convert</c> cross-check that tests what an <c>unreported</c> classification is worth.
+    /// <see cref="Reading"/> is deliberately not among them: it is the superseded 2026-10-30 artifact,
+    /// kept exactly as it was taken, and <see cref="The_committed_reading_carries_neither_scope_field_nor_the_absence_split"/>
+    /// is what holds it to that.
+    /// </remarks>
+    private static string[] CurrentReadings { get; } =
+    [
+        "docs/internal/corpus-intake/mirror-360-flagging.json",
+        "docs/internal/corpus-intake/poi-batch-1-flagging.json",
+        "docs/internal/corpus-intake/absence-convert-crosscheck.json",
+    ];
+
     /// <summary>The feature whose specified behaviour differs from its own oracle (FS-11).</summary>
     private const string SpecifiedMismatch = "F-REC-missing-cache";
 
@@ -187,6 +204,74 @@ public sealed class CorpusMeasurementLimitTests
             $"{Reading} carries the absence split, which arrived after it. {Summary} §3.1 says the "
                 + "chart and image reading in its table was made by hand against a report that has "
                 + "no such field.");
+    }
+
+    /// <summary>
+    /// Every id the current readings measure is still beyond the release under test, so the
+    /// populations they report are the populations this tree would produce.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>What goes stale, and why nothing else sees it.</strong> The probe's population
+    /// is one line — <c>$milestones[$_] -ne 'M1'</c> in <see cref="Probe"/> — so a file's <em>O(f)</em>
+    /// is whatever of its sidecar tags <c>spec/features.yaml</c> still puts beyond M1. Promote an id
+    /// to M1 and every row carrying it leaves the population silently: the artifact on disk keeps
+    /// them, the prose keeps counting them, and the reading stops being one this tree can reproduce.
+    /// No other census can catch it. <see cref="The_absent_tag_the_documents_call_unreported_is_referenced_by_a_front"/>
+    /// reads §3.1's <em>tables</em>, and an id that leaves the population is usually named in prose;
+    /// the probe itself needs a <c>corpus/</c> mirror, which FS-13 §1.1 keeps out of git, so it runs
+    /// on no gate. These two files are committed, which is what makes the question answerable here.
+    /// </para>
+    /// <para><strong>This is not hypothetical.</strong> It is the defect that reached the suite:
+    /// <c>F-SEC-image-guard</c> was M1S when the readings were taken and is M1 on the base they were
+    /// committed onto, so the artifacts' 21 <c>unreferenced</c> absences are 0 on this tree and the
+    /// eight always-absent ids §3.1 lists are seven. A promotion is a legitimate thing for another
+    /// change to do — the fix is to re-run the probe and re-take the paragraphs, never to hold an id
+    /// back.</para>
+    /// <para><strong>Deliberately the probe's own rule and not a copy of its result.</strong> This
+    /// asserts nothing about which ids should be in the population, only that the registry and the
+    /// committed readings still agree about the population's boundary. A reading re-taken after a
+    /// promotion passes with a different id set, which is the point.</para>
+    /// </remarks>
+    [Fact]
+    public void Every_id_the_current_readings_measure_is_still_beyond_the_release_under_test()
+    {
+        Dictionary<string, string> milestones = Milestones();
+
+        foreach (string reading in CurrentReadings)
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(Absolute(reading)));
+
+            string[] measured =
+            [
+                .. document.RootElement.GetProperty("rows").EnumerateArray()
+                    .SelectMany(static IEnumerable<JsonElement> (row) =>
+                        row.TryGetProperty("tags", out JsonElement tags)
+                            ? tags.EnumerateArray()
+                            : [row])
+                    .Select(static tag => tag.GetProperty("featureId").GetString() ?? string.Empty)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal),
+            ];
+
+            // Positive control: an artifact this census read nothing out of satisfies every rule below.
+            measured.Length.ShouldBeGreaterThan(
+                0,
+                $"{reading} names no feature id, so this census read nothing out of it");
+
+            string[] strangers = [.. measured.Where(id => !milestones.ContainsKey(id))];
+            strangers.ShouldBeEmpty(
+                $"{reading} measures {string.Join(", ", strangers)}, which spec/features.yaml does "
+                    + "not declare. An id the registry dropped cannot be in any O(f) either.");
+
+            string[] promoted = [.. measured.Where(id => milestones[id] == "M1")];
+            promoted.ShouldBeEmpty(
+                $"{reading} measures {string.Join(", ", promoted)}, which spec/features.yaml now "
+                    + $"puts at M1. {Probe} builds its population from the tags a file carries whose "
+                    + "milestone is not M1, so those rows are no longer in O(f) and this reading is "
+                    + $"not one this tree reproduces. Re-run the probe over a rebuilt mirror and "
+                    + $"re-take {Summary} §3.1 and {ProbeReadme} §2 from the run — the per-tag "
+                    + "absence totals and the always-absent id list both move with it.");
+        }
     }
 
     /// <summary>
