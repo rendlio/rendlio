@@ -1,9 +1,10 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Tools.GenFeatures;
 
 /// <summary>
-/// The cross-checks of docs/FEATURE-REGISTRY-TOOLING.md §6 (REG001–REG016). Runs only
+/// The cross-checks of docs/FEATURE-REGISTRY-TOOLING.md §6 (REG001–REG017). Runs only
 /// once the structural invariants are clean (§6.1), reports every finding rather than
 /// failing fast, and never touches anything outside the repo tree it was pointed at.
 /// </summary>
@@ -60,6 +61,24 @@ internal sealed class RegistryValidator
     private static readonly string[] AreaInputFiles =
         [WorkbookInputFile, GeneratedInputFile, EmitterInputFile, CodesAndValuesFile];
 
+    /// <summary>The milestone that takes an id out of the flagging probe's population (§6.8).</summary>
+    private const string ReleaseUnderTest = "M1";
+
+    /// <summary>
+    /// The committed flagging readings REG017 holds to the registry (§6.8) — the same three
+    /// <c>tests/Rendlio.Harness/CorpusMeasurementLimitTests</c> names <c>CurrentReadings</c>, and
+    /// deliberately not <c>gap-batch-2-flagging.json</c>, which is the superseded 2026-10-30 artifact
+    /// kept as it was taken. Two copies of one list, held together by a census in
+    /// <c>tools/gen-features.Tests/RealRepositoryTests</c>: this tool cannot reference a test
+    /// assembly, and a reading named on one side alone is exactly the drift REG017 exists to stop.
+    /// </summary>
+    internal static readonly string[] CorpusReadings =
+    [
+        "docs/internal/corpus-intake/absence-convert-crosscheck.json",
+        "docs/internal/corpus-intake/mirror-360-flagging.json",
+        "docs/internal/corpus-intake/poi-batch-1-flagging.json",
+    ];
+
     private readonly string _repoRoot;
     private readonly Registry _registry;
     private readonly string _gate;
@@ -82,7 +101,101 @@ internal sealed class RegistryValidator
         CheckReferences();
         CheckFixtures();
         CheckFsModuleTables();
+        CheckCorpusReadings();
         return _findings;
+    }
+
+    // ---- REG017: the committed corpus readings still measure what this registry says they do ----
+
+    /// <summary>
+    /// Holds each committed reading to the probe's own population rule: <em>O(f)</em> is every
+    /// sidecar tag whose milestone is not <see cref="ReleaseUnderTest"/>, so promoting a measured id
+    /// takes its rows out of the population and the artifact on disk stops being one this tree can
+    /// reproduce. The promotion is legitimate — the obligation it carries is to re-take the reading
+    /// (§9a), and this says so at the registry edit rather than twenty minutes later in the harness.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Absent is silent, on purpose.</strong> Every other test in the suite drives the
+    /// tool against a temp tree that has no <c>docs/internal/</c> at all, and the readings are not a
+    /// thing a registry edit can be asked to create. What holds their existence and their shape is
+    /// the harness census that reads them; this is a cross-check on the registry, and it asks the one
+    /// question a registry edit can answer wrongly.</para>
+    /// <para><strong>Shape-tolerant for the same reason.</strong> Only <c>rows[]</c> and the
+    /// <c>featureId</c> of each row's tags — or of the row itself, which is the shape of the
+    /// <c>convert</c> cross-check — are read; anything else in the artifact is ignored, and a reading
+    /// that grows a field is not this check's business. A reading that is not JSON at all is not
+    /// tolerated: it reaches the tool's unexpected-exception handler (exit 4), which is louder than
+    /// a skip and cannot be reached by editing the registry.</para>
+    /// </remarks>
+    private void CheckCorpusReadings()
+    {
+        var promotedIds = _registry.Entries
+            .Where(static e => string.Equals(e.Milestone, ReleaseUnderTest, StringComparison.Ordinal))
+            .Select(static e => e.Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (string reading in CorpusReadings)
+        {
+            string absolute = RepoLocator.Absolute(_repoRoot, reading);
+            if (!File.Exists(absolute))
+            {
+                continue;
+            }
+
+            string[] promoted =
+            [
+                .. MeasuredIds(absolute)
+                    .Where(promotedIds.Contains)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal),
+            ];
+
+            if (promoted.Length > 0)
+            {
+                _findings.Add(Finding.AtFile(
+                    "REG017",
+                    reading,
+                    Message.Reg017(reading, string.Join(", ", promoted))));
+            }
+        }
+    }
+
+    private static List<string> MeasuredIds(string absolutePath)
+    {
+        var ids = new List<string>();
+        using var document = JsonDocument.Parse(File.ReadAllBytes(absolutePath));
+        if (!document.RootElement.TryGetProperty("rows", out JsonElement rows)
+            || rows.ValueKind != JsonValueKind.Array)
+        {
+            return ids;
+        }
+
+        foreach (JsonElement row in rows.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            bool tagged = row.TryGetProperty("tags", out JsonElement tags) && tags.ValueKind == JsonValueKind.Array;
+            foreach (JsonElement carrier in tagged ? tags.EnumerateArray() : Single(row))
+            {
+                if (carrier.ValueKind == JsonValueKind.Object
+                    && carrier.TryGetProperty("featureId", out JsonElement id)
+                    && id.ValueKind == JsonValueKind.String
+                    && id.GetString() is { Length: > 0 } value)
+                {
+                    ids.Add(value);
+                }
+            }
+        }
+
+        return ids;
+    }
+
+    private static IEnumerable<JsonElement> Single(JsonElement element)
+    {
+        yield return element;
     }
 
     // ---- REG012 / REG015: ordering invariants (I12) ----

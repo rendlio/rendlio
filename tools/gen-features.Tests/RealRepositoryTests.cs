@@ -1,3 +1,6 @@
+using System.Text.RegularExpressions;
+using Rendlio.Tools.GenFeatures;
+
 namespace GenFeatures.Tests;
 
 /// <summary>
@@ -48,6 +51,49 @@ public sealed class RealRepositoryTests
 
         run.Findings.ShouldAllBe(finding => finding.StartsWith("REG002:", StringComparison.Ordinal));
         run.Findings.ShouldNotBeEmpty();
+    }
+
+    /// <summary>
+    /// AT-19 — REG017's reading list is the same list the harness census calls <c>CurrentReadings</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>The two lists are two copies of one fact, and they are copies because this tool cannot
+    /// reference a test assembly and the harness project references no tool. Left uncensused, a
+    /// fourth reading committed to <c>docs/internal/corpus-intake/</c> would be measured by whichever
+    /// side its author edited and silently unmeasured by the other — which is the same class of
+    /// drift REG017 exists to catch, one level up.</para>
+    /// <para>Deliberately set equality rather than a shared file: a manifest would be a third place
+    /// to forget, and neither side gains anything from ordering.</para>
+    /// </remarks>
+    [Fact]
+    public void AT19_the_readings_REG017_measures_are_the_ones_the_harness_census_calls_current()
+    {
+        string source = File.ReadAllText(
+            Path.Combine(RepoRoot.Path, "tests", "Rendlio.Harness", "CorpusMeasurementLimitTests.cs"));
+
+        // No matchTimeout: it is wall-clock, and this reads one small committed file linearly
+        // (RegexMatchTimeoutPolicyTests).
+        Match block = Regex.Match(source, @"CurrentReadings\s*\{\s*get;\s*\}\s*=\s*\[(?<body>[^\]]*)\]");
+
+        // Positive control: a renamed or restructured property leaves the body empty, and the
+        // comparison below would then red while blaming the tool's list rather than naming the file
+        // whose shape actually moved.
+        block.Success.ShouldBeTrue(
+            "tests/Rendlio.Harness/CorpusMeasurementLimitTests.cs no longer declares a CurrentReadings "
+            + "array literal, so this census read nothing out of it");
+
+        string[] harness =
+        [
+            .. Regex.Matches(block.Groups["body"].Value, "\"(?<path>[^\"]+)\"")
+                .Select(static match => match.Groups["path"].Value)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        harness.ShouldNotBeEmpty("CurrentReadings names no reading");
+        harness.ShouldBe(
+            [.. RegistryValidator.CorpusReadings.Order(StringComparer.Ordinal)],
+            "the readings REG017 holds to the registry and the readings the harness census calls "
+            + "current have drifted apart — a reading is measured by one of them and not the other");
     }
 
     private static ToolRun Run(params string[] args) => TestRepo.RunRaw([.. args, "--repo-root", RepoRoot.Path]);

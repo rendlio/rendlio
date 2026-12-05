@@ -177,6 +177,7 @@ In order (all findings reported, not fail-fast):
 4. **Reference scan** — REG001 (§6.4).
 5. **Fixture coverage and quality** — REG002–REG006, REG013 (§6.5).
 6. **FS-module table match** — REG007–REG011, REG016 (§6.6).
+7. **Committed corpus readings** — REG017 (§6.8).
 
 ### 6.3 Milestone → gate mapping for fixture coverage (REG002)
 
@@ -274,6 +275,24 @@ First-run note: the first full run over the 15 existing FS modules may surface r
 
 Findings go to stderr, one per line, sorted by (file, line, code); summary to stdout. Success: `gen-features: registry valid — {n} ids, {f} fixture directories, gate {gate}, 0 errors`. Failure: findings, then `gen-features: {e} error(s) — registry invalid`, exit 1. All checks are errors; there are no warnings. Tool exit codes: `0` success · `1` findings · `2` input unreadable/unparseable · `3` usage · `4` internal error. (These are the tool's codes — unrelated to the engine's FS-10 §4 exit codes.)
 
+### 6.8 Committed corpus readings (REG017)
+
+Numbered after §6.7 because §6.7's number is cited from code; it runs last, as §6.2 lists it.
+
+`tools/corpus-mirror/flagging-probe.ps1` measures RUBRIC §8's first sentence over the corpus mirror, and it builds its population from one line: *O(f)* is every tag in a file's sidecar **whose milestone is not `M1`**. So the population is a function of this registry, and a promotion silently empties part of it — every row carrying the promoted id leaves *O(f)*, while the artifact on disk keeps them and the prose keeps counting them. The reading stops being one the tree reproduces, and no gate can notice: the probe needs a `corpus/` mirror, which FS-13 §1.1 keeps out of git.
+
+The readings themselves are committed, which is what makes the question answerable here. REG017 holds each of them to the probe's own rule:
+
+- **Subjects** — the readings `docs/internal/corpus-intake/gap-batch-2.md` §3.1 presents as current: `mirror-360-flagging.json` and `poi-batch-1-flagging.json` (the probe's own output, whole mirror and POI half) and `absence-convert-crosscheck.json` (the `convert` cross-check). `gap-batch-2-flagging.json` is **not** a subject: it is the superseded 2026-10-30 artifact, kept exactly as it was taken.
+- **Rule** — for each subject present in the tree, collect every `rows[].tags[].featureId` (falling back to `rows[].featureId`, the cross-check's shape) and report REG017 naming every collected id the yaml now puts at `M1`. One finding per reading, ids ordinal-sorted.
+- **A reading re-taken after the promotion passes, with a different id set.** That is the shape: REG017 asserts nothing about which ids belong in *O(f)*, only that the registry and the committed readings still agree about the boundary. The remedy is always to re-take the reading (§9a), never to hold a promotion back.
+- **Absent is silent.** A tree without `docs/internal/corpus-intake/` validates; the readings are not something a registry edit can be asked to create. Their existence and their shape are held by `tests/Rendlio.Harness/CorpusMeasurementLimitTests`, whose `CurrentReadings` list is the same list (a census in `tools/gen-features.Tests/RealRepositoryTests` keeps the two copies together).
+- **Shape-tolerant, syntax-strict.** Anything in a reading other than the two `featureId` paths above is ignored, so a reading that grows a field is not this check's business. A subject that is not JSON at all reaches the tool's unexpected-exception handler (exit 4) rather than being skipped.
+
+REG017 is an error like every other check (§6.7) and is gate-independent — `--gate none` does not skip it.
+
+Why here and not in `check`: `check` renders the generated file and compares bytes, and §5 step 3 is the whole of its contract. This is a cross-check between the registry and another committed artifact — the shape of REG007–REG011 — and CI runs the two verbs in one step (§8), so `validate` reports it at the same moment `check` would have.
+
 ---
 
 ## 7. Exact failure messages
@@ -314,6 +333,7 @@ Paths in messages are repo-relative with forward slashes on every OS.
 | REG014 | fs doc missing | `REG014: '{id}': fs '{FS-NN}' has no matching file docs/FS/{FS-NN}-*.md` |
 | REG015 | split area block | `REG015: spec/features.yaml: area {AREA} appears in more than one block (lines {line-a} and {line-b})` |
 | REG016 | malformed table | `REG016: {fs-file}:{line}: registry table needs columns id, title, milestone (found: {headers})` |
+| REG017 | promoted id still measured | `REG017: {reading}: measures {ids}, which spec/features.yaml now puts at M1 — tools/corpus-mirror/flagging-probe.ps1 builds its population from the tags whose milestone is not M1, so those rows have left it and this reading is not one this tree reproduces. Re-take it: docs/FEATURE-REGISTRY-TOOLING.md §9a` |
 
 REG004's `{filename}` is whatever the fixture's kind owes and does not have: `README.md`, `expected.ir.json` for an `IR/` fixture, `cli-spec.json` for `spec/fixtures/PARSE/cli-spec-snapshot/`, or `input.xlsx, gen.json, input.ir.json or expected.json` elsewhere — the workbook, generated, emitter and codes-and-values kinds are alternatives, so a directory with none of them is told about all four (§6.5).
 
@@ -374,6 +394,47 @@ Worked example: SVG picture parts (not currently registered — hypothetical). E
 
 ---
 
+## 9a. Promoting an id to a different milestone
+
+Editing an entry's `milestone` is a one-word diff with one consequence outside the registry, and this section is the only place that states it. **Everything in §9 still applies** — regenerate, keep the FS module table's milestone cell in step (REG009 enforces it), `check` and `validate` clean before pushing.
+
+**The extra obligation: promoting an id *to* `M1` takes it out of the corpus flagging probe's population.** `tools/corpus-mirror/flagging-probe.ps1` defines *O(f)*, the set it measures for a corpus file, as every sidecar tag whose milestone is **not `M1`**. So the moment an id reaches M1, every row carrying it leaves the population — while the three committed readings under `docs/internal/corpus-intake/` still hold those rows, and two prose sections still count them. The readings stop being reproducible from the tree that now exists.
+
+This is not hypothetical and the promotion is not the mistake: `F-SEC-image-guard` was promoted during RE-1233's review, and the readings' 21 `unreferenced` absences and eight always-absent ids became 0 and seven. The fix is always to re-take the readings, **never** to hold an id back.
+
+**What you owe, if your promotion moves an id that any of the three readings measures.** `validate` names the ids and the readings for you (REG017, §6.8), and `CorpusMeasurementLimitTests.Every_id_the_current_readings_measure_is_still_beyond_the_release_under_test` says the same thing from the harness side:
+
+1. **Rebuild the mirror.** `corpus/` is git-ignored (FS-13 §1.1), so it has to be put back before anything can be measured. The POI half needs an Apache POI checkout at the commit the unpublished corpus-intake record poi-batch-1.json pins — the script verifies every file by SHA-256 against the record and refuses rather than guesses:
+
+   ```powershell
+   pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi>\test-data\spreadsheet
+   ```
+
+   The synthetic half (`PUB-0329`…`PUB-0360`) is written by its own env-gated test (`tools/corpus-mirror/README.md` §3):
+
+   ```bash
+   RENDLIO_WRITE_CORPUS=1 dotnet test tests/Rendlio.Harness --filter FullyQualifiedName~CorpusBatchRegeneration
+   ```
+
+2. **Re-run the probe over both scopes.** It reads `spec/features.yaml` for the milestones and shells the built CLI, so build that first (`dotnet build src/Rendlio.Cli`). The POI half is measured on its own — probe the POI-only root before adding the synthetic half — and the whole mirror after:
+
+   ```powershell
+   pwsh -File tools/corpus-mirror/flagging-probe.ps1 -CorpusRoot <poi-half-only> -Report docs/internal/corpus-intake/poi-batch-1-flagging.json
+   pwsh -File tools/corpus-mirror/flagging-probe.ps1 -CorpusRoot <all-360>       -Report docs/internal/corpus-intake/mirror-360-flagging.json
+   ```
+
+   The two must come out row-for-row identical on the POI entries — a run over one half of the mirror and a run over the whole of it should agree, and `gap-batch-2.md` §3.1 records that they did.
+
+3. **Re-drive the `convert` cross-check** (`absence-convert-crosscheck.json`) if the promoted id was one of its rows: one `rendlio sheets convert <workbook> -o <pdf> --report <json>` per carrier file, reading `features[]` for the tag. Its own `measured` field is the provenance of record; no script in this tree drives it yet (RE-1350).
+
+4. **Re-take the two prose homes from the run** — they restate the readings' totals and cannot be left behind: `docs/internal/corpus-intake/gap-batch-2.md` §3.1 (the readings table, the per-tag absence totals and the always-absent id list) and `tools/corpus-mirror/README.md` §2.
+
+5. **Re-run `validate`.** REG017 is clean once the readings measure only what this registry still keeps beyond M1.
+
+Promoting *between* stretch milestones (M1S → M4, M4 → M6, …) carries none of this: the probe's rule is `!= M1`, so the population does not move and the readings stand. Moving an id **out of** M1 is the mirror image, and REG017 stays quiet by construction: no row leaves the population, so nothing on disk stops being reproducible. The population has still grown — the next probe run will measure a tag the committed readings never looked at — so a re-take is worth taking before anyone cites their totals again, even though nothing forces one.
+
+---
+
 ## 10. Renaming or removing a feature
 
 Rename = remove + add: update the yaml (module tables win on id spelling — yaml header), regenerate, and let the compiler find every use site of the old constant; update fixtures' directory listing if the fixture names embedded the old slug; update the FS table. Removal additionally requires deleting or re-homing the fixtures the entry listed (REG006 catches leftovers). Ids are API for report consumers once the SDK ships (M2+): from M2 onward a removal or rename needs a note in the FS module's changelog section and a compat-report schema review — do not recycle old ids for new meanings.
@@ -401,6 +462,8 @@ Rename = remove + add: update the yaml (module tables win on id spelling — yam
 **FS-07 §Fixtures — emitter fixtures under REG004 (RE-654).** At the time, FS-07's Fixtures table named ten `PDF/…` and four `PNG/…` rows, and only one of them (`PDF/size-budget`, a 51 MB synthetic output) was a generated fixture. The other thirteen had no workbook to commit and never will: §1 states the PDF emitter's contract over a `DocumentIr`, §10 rasterises PNG "from the **same** `DocumentIr`, never from the PDF", and both land before any producer that could turn a workbook into one — so under the three kinds this section had, every FS-07 fixture was red whichever way it was written (REG004 if it carried a hand-authored display list, REG003 if it was listed but not created, REG006 if it was created but not listed). Absorbed as the fourth fixture kind in §6.5, keyed on `input.ir.json` being present rather than on the `PDF/` and `PNG/` areas, and as an alternative rather than an exemption, for exactly the reasons the two decisions above give. The alternative considered and rejected was reusing `gen.json`: §6.5's "Why an emitter fixture is not a generated one" records why the generated kind's own definition excludes it on both halves. Moving FS-07's fixtures under `IR/` was rejected too — FS-07's table names `PDF/…` and `PNG/…`, and an `IR/` fixture's assertions are IR round-trip rather than emitted bytes. FS-00 §11 still spells the fixture layout with `input.xlsx` unconditionally; as with the two kinds above, that is editorial.
 
 **FS-10 §8 — the CLI-spec snapshot under REG004 (RE-684).** FS-10 §8 has the build emit `cli-spec.json` and snapshot-test it, and FS-10's Fixtures table names the snapshot `CLI/spec-snapshot` at `spec/fixtures/PARSE/cli-spec-snapshot`. Its input is a JSON document rather than a workbook, and none of the five kinds above admitted one there: `input.xlsx` is a workbook, `gen.json` and `input.ir.json` are other inputs, and `expected.ir.json` is reserved to `IR/`. Two shapes were open — (a) extend the licence-vector mechanism with a spec-snapshot kind, or (b) keep the snapshot as plain test data under `tests/Rendlio.Cli.Tests/` and have the fixture directory carry only a README and a pointer. Absorbed as (a), the sixth fixture kind in §6.5, keyed on the exact directory rather than on the file or the area: FS-10 §8 defines one artifact and the table names one directory for it, so a wider key would be a blanket exemption of the kind the `IR/` decision above refuses, and a narrower one does not exist. (b) was rejected because it would have made the directory FS-10's table names a pointer to the fixture rather than the fixture — the registry would list a directory whose expectation lived somewhere REG004 does not look, REG005's test-reference check would be crediting a README rather than a golden, and the snapshot's diff, which is the review artefact FS-10 §9 turns on, would sit outside `spec/`, where every other committed expectation in this repo lives. FS-00 §11 still spells the fixture layout with `input.xlsx` unconditionally; as with the kinds above, that is editorial.
+
+**The corpus flagging readings under REG017 (RE-1393).** RE-1296 made three committed measurement artifacts depend on this registry: the flagging probe's population is `milestone != M1`, so promoting a measured id takes its rows out of *O(f)* and the artifact on disk stops being reproducible. That coupling was deliberate and its shape is right — a reading re-taken after a promotion passes with a different id set — but it was documented only in the harness census's failure message and in one worked instance in `tools/corpus-mirror/README.md` §2, neither of which a promoter reads. §9 and §10 had no step for changing a milestone at all, so the obligation reached the promoter as a red twenty minutes into `dotnet test`, or reached `main`. Absorbed as §9a (the obligation and the re-take recipe, beside §9's end-to-end procedure) with a pointer to it from the `spec/features.yaml` header — the one file a promoter necessarily has open — plus REG017 in `validate` (§6.8), which says it at the registry edit whether or not either was read. Three alternatives were rejected. Loosening or deleting the harness census: it is the only thing that can see this at all, and the readings are committed precisely so the question stays answerable without a mirror. Putting the check in `check`: that verb renders the generated file and compares bytes, §5 step 3 is the whole of its contract, and CI runs both verbs in one step (§8) so `validate` reports it at the same moment. Discovering the subjects by globbing `docs/internal/corpus-intake/*.json`: it would sweep in `gap-batch-2-flagging.json`, the superseded 2026-10-30 artifact kept as it was taken, which would red every promotion for ever — the list is explicit for the same reason the harness's `CurrentReadings` is, and a census in `tools/gen-features.Tests/RealRepositoryTests` holds the two copies together.
 
 ## 14. First-run reconciliation (historical note)
 
