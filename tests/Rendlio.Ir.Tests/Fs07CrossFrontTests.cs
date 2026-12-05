@@ -756,7 +756,7 @@ public sealed class Fs07CrossFrontTests
         // RE-661 item 10, and it still holds with the fallback's SCOPE narrowed rather than gone.
         // §6's table was unreachable when this row was written, so the fallback was what every
         // `image` op met; the PDF back-end now draws the op (RE-1231) and the fallback is what a
-        // payload no row of that table reaches meets — a JPEG row 2 would have to decode (OPEN-24),
+        // payload no row of that table reaches meets — a JPEG row 2 would have to decode (OPEN-26),
         // undecodable bytes, a codec token that is not the bytes' codec. What the assertions below
         // check is unchanged either way: a documented fallback that reports needs a registered id
         // to attach to, and is justified by a fixture that really does carry the op.

@@ -6,7 +6,7 @@ row, §3's placement matrix, §8.3's images slot, and §6's documented fallback 
 cannot take and row 2 cannot yet perform.
 **Feature:** `F-PDF-images`.
 **Owning FS section:** FS-07 §6 (the image table), §4 (the `Image` operator row), §3 (the placement
-matrix), §8.3 (the images slot in the object traversal order), OPEN-24 (the missing JPEG decoder).
+matrix), §8.3 (the images slot in the object traversal order), OPEN-26 (the missing JPEG decoder).
 
 ## Intent
 
@@ -18,7 +18,7 @@ is separable from the other two:
 | 1 | `fillRect` 0 0 216 144, white `#ffffffff` | the page background (FS-08 §5 layer 1). Opaque and painted first, so nothing on this page can reach FS-07 OPEN-13's refusal — see `PDF/alpha-extgstate`'s "Why the white is first" for that argument, which applies to the `image` row too because §4 puts no `[gs]` on it |
 | 2 | `image` id 0 into 18 24 72 72 | **row 1.** An 8 × 8 grayscale baseline JPEG scaled into a 72 pt square. The XObject's stream is `images[0].bytes`, byte for byte |
 | 3 | `image` id 0 into 108 24 36 36 | **the same payload again, at a different size.** One XObject, two `Do`s, one `/Im0` in the page's `/XObject` resources — so the fixture tells "one XObject per `images[]` entry" from "one per op" |
-| 4 | `image` id 1 into 18 108 180 24 | **the fallback (OPEN-24).** A four-component (CMYK) JPEG: `DCTDecode` would carry the bytes but §6 row 1 is a grayscale-or-RGB row and row 2's decode does not exist in this tree, so the image is **not drawn**, one `unsupported` occurrence of `F-PDF-images` and one W7006 are recorded, and the content stream carries nothing at all for this op |
+| 4 | `image` id 1 into 18 108 180 24 | **the fallback (OPEN-26).** A four-component (CMYK) JPEG: `DCTDecode` would carry the bytes but §6 row 1 is a grayscale-or-RGB row and row 2's decode does not exist in this tree, so the image is **not drawn**, one `unsupported` occurrence of `F-PDF-images` and one W7006 are recorded, and the content stream carries nothing at all for this op |
 
 The two `image` ops on one payload and the third on another are what make the object-slot assertion
 worth taking: the document declares two images and writes **one** XObject, because the second took

@@ -79,7 +79,7 @@ public class PdfImageXObjectTests
         byte components,
         PdfImageFallback expected)
     {
-        // FS-07 OPEN-24's set: four components (§6 row 2's CMYK and YCCK), a precision row 1 cannot
+        // FS-07 OPEN-26's set: four components (§6 row 2's CMYK and YCCK), a precision row 1 cannot
         // describe, and the coding processes DCTDecode does not admit — lossless (SOF3), arithmetic
         // (SOF9, SOF10) and the differential Huffman frames (SOF5), which ImageHeader reports as
         // Other. None throws: FS-00 §10 makes all of them content.

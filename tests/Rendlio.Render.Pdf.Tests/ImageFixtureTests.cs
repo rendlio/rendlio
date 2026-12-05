@@ -9,7 +9,7 @@ namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
 /// FS-07 §6's table, read back out of the documents the two image fixtures produce:
-/// <c>PDF/image-jpeg-passthrough</c> for row 1 and the fallback OPEN-24 owns, and
+/// <c>PDF/image-jpeg-passthrough</c> for row 1 and the fallback OPEN-26 owns, and
 /// <c>PDF/image-png-alpha</c> for rows 3 and 4.
 /// </summary>
 /// <remarks>
@@ -30,7 +30,7 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public class ImageFixtureTests
 {
-    /// <summary>The fixture whose payloads are JPEGs — FS-07 §6 row 1 and OPEN-24's fallback.</summary>
+    /// <summary>The fixture whose payloads are JPEGs — FS-07 §6 row 1 and OPEN-26's fallback.</summary>
     private const string JpegFixture = "PDF/image-jpeg-passthrough";
 
     /// <summary>The fixture whose payloads are PNGs — FS-07 §6 rows 3 and 4.</summary>
@@ -103,7 +103,7 @@ public class ImageFixtureTests
     [Fact]
     public void A_CMYK_jpeg_is_not_drawn_and_is_reported_rather_than_refused()
     {
-        // FS-07 §6's fallback for the row OPEN-24 owns, asserted on all four of its halves: no ink,
+        // FS-07 §6's fallback for the row OPEN-26 owns, asserted on all four of its halves: no ink,
         // no object, one occurrence, one warning — and no exception, which is FS-00 §10's rule and
         // the reason the document below finishes at all.
         DocumentIr document = PdfEmission.Input(JpegFixture);
