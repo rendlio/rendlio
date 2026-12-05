@@ -4,7 +4,8 @@
 
 FS-04 §5.1's eight `cellIs` operators — `lessThan`, `lessThanOrEqual`, `equal`, `notEqual`,
 `greaterThanOrEqual`, `greaterThan`, `between`, `notBetween` — once against each of the three
-literal operand classes the section's grammar admits, plus the operand class it refuses.
+literal operand classes the section's grammar admits, plus the computed operand it sends to the
+engine instead.
 
 Four blocks. The first three each state all eight operators; the fourth is the refusal case and
 states two rules. **No rule anywhere carries `stopIfTrue`**, so every cell runs its block's whole
@@ -31,20 +32,31 @@ FS-04 §5.1's operator list and comparison table, and FS-04 Scope's row *"cellIs
 external engine (FS-11 §2.7); refused and reported per rule when the engine cannot evaluate one"*.
 Targeted assertions in `tests/Rendlio.Layout.Tests/CellIsOperatorsFixtureTests.cs`.
 
-No expression evaluator is integrated in this build, so `SUM(A1:A2)` in column D is **refused rather
-than evaluated**, and the refusal is what this fixture asserts below. Today that refusal is
-**W2501**, with the wording quoted under "Expectation at this milestone" — which is the one thing
-FS-04's amended Warning table now says W2501 is *not* for ("**Not** §5.1's operands: a computed one
-is evaluated, and a refused one is W2502's"). The build is a front behind the section, not in
-conflict with it. **The change that integrates the engine is the one that flips it:** `SUM(A1:A2)`
-is inside any formatting profile, so the operand stops being refused at all and column D's two rules
-both run; a rule the preflight *does* refuse moves to **W2502** with a `{reason}` naming the cause,
-per FS-04 §5.1's "when the engine refuses one" paragraph. Until then every line under "Expectation
-at this milestone" stays exactly as it is.
+§5.1's grammar has stopped being a refusal — "an operand outside that grammar is not refused: it is
+a formula, and the engine evaluates it" — so `SUM(A1:A2)` in column D goes to FS-11 §2.7's per-rule
+preflight rather than being turned away for its shape. **No formula engine is loaded in this
+build**, so that preflight refuses on its **first** cause, and the rule at priority 31 is still
+refused whole, before any cell of `D1:D3` is looked at. That refusal is what this fixture asserts
+below.
+
+What the seam moved is the code and the wording, not the disposition. The code is **W2502**, settled
+by FS-04's Warning-codes table under *"Which code a refused computed operand draws, and why it is
+W2502"* and not this fixture's to choose; **W2501 cannot take the case**, because its sentence
+states a *cause* — the operand "is not a literal or a single-cell reference" — which after the
+amendment is no longer a cause of anything. The wording is `{reason}`'s, and a cause that belongs to
+the rule as a whole is stated **alone**, "because naming a construct would suggest the others were
+fine" (§5.11) — so on an engine-less run **no operand is quoted** and nothing here prints
+`SUM(A1:A2)`. The per-operand shape `operand '…': {cause}` is reachable only through an injected
+evaluator, and is asserted that way below.
+
+**The change that flips this fixture is the engine itself:** `SUM` is on none of FS-11 §3.4's
+excluded-by-design lists, so once an engine is loaded and `SUM` is certified into the `formatting`
+scope of `spec/recalc-profile-v1.yaml` — empty today — the operand is evaluated, column D's two
+rules both run, and `F-CF-cellis-expr` counts `rendered` rather than `unsupported`.
 
 **Gate G1's second criterion is pass/fail on column D** — URS §2 requires the compat report to
 "correctly flag 100% of deliberately-unsupported fixtures" — so the three halves of that claim are
-asserted separately: **W2501** fires with FS-04's own wording and quotes `SUM(A1:A2)` verbatim,
+asserted separately: **W2502** fires with FS-04's own wording and states its cause alone,
 `F-CF-cellis-expr` is counted `unsupported` against its registered id with a location, and the rule
 applies nothing.
 
@@ -74,10 +86,15 @@ by *Rendlio Sheets at M1*, not by Excel.
 
 - The sheet's rules come back as 8 + 8 + 8 + 2 `cellIs` rules in that priority order.
 - Numbers, strings and booleans match per §5.1's comparison table; `B2` and `B4` match identically.
-- **W2501** fires **once** — not once per cell of `D1:D3` — with FS-04's wording and `SUM(A1:A2)`.
+- **W2502** fires **once** — not once per cell of `D1:D3` — with FS-04's wording, stating its cause
+  alone and quoting no operand; **no W2501** anywhere on this workbook.
+- Through an **injected** evaluator refusing `SUM(A1:A2)` with a cause of its own, the same
+  `{reason}` takes the per-operand shape instead — `operand 'SUM(A1:A2)': {cause}` — which is the
+  form §5.11 spells out and which no engine-less run can reach.
 - `F-CF-cellis-expr` is recorded `unsupported`, count 1, located at `Ops!D1:D3`.
 - `D1:D3` claim `font.italic` and `font.color` from priority 32 and nothing from 31.
-- `F-CF-cellis` records **no** `unsupported` occurrence: every rule here is inside §5.1's grammar.
+- `F-CF-cellis` records **no** `unsupported` occurrence: no rule here is broken on its operand
+  *count*, so §5.1's arity paragraph never fires.
 
 ## Rebuilding
 
