@@ -33,7 +33,10 @@ public sealed class Fs07CrossFrontTests
     private const string Fs10 = "docs/FS/FS-10-cli.md";
     private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
 
-    /// <summary>The fixture FS-07 §6 names as the one already carrying the op it cannot draw at M1.</summary>
+    /// <summary>
+    /// The fixture FS-07 §6 names as the one that has carried the op since before any row of
+    /// its table was reachable.
+    /// </summary>
     private const string ZOrderStandard = "IR/zorder-standard/expected.ir.json";
 
     /// <summary>
