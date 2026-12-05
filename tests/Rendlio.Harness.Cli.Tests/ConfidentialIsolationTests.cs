@@ -129,17 +129,36 @@ public sealed class ConfidentialIsolationTests
     }
 
     [Fact]
-    public void The_committed_index_is_empty_and_valid()
+    public void The_committed_index_reads_and_every_row_is_a_redacted_one()
     {
+        // The index was empty until the first batch was taken into the registered store on
+        // 2026-12-04 (RE-1275). What is asserted here is therefore NOT a row count — a count would
+        // red on the next batch and say nothing about the file — but the two properties that make
+        // this file safe to commit at all: it reads with no finding, and every row is a well-formed
+        // redacted one. The reader already refuses an undeclared key (FS-13 §1.2: id, sizeClass,
+        // locale, features and nothing else), so a title, a digest or a source cannot survive a
+        // clean read; ids are checked here because `ConfidentialIndexEntry` does not check them and
+        // a `PUB-` id in this file would be a public entry hidden from every public gate.
         ConfidentialIndex.Result index = ConfidentialIndex.Load(TestCorpus.RepoRoot);
 
         index.Findings.ShouldBeEmpty();
-        index.Entries.ShouldNotBeNull();
-        index.Entries.ShouldBeEmpty(
-            "spec/corpus-confidential-index.yaml is the REDACTED index every machine reads, and no "
-                + "confidential file has been onboarded yet. FS-13 OPEN-5's sign-off (RE-1274) "
-                + "registered a store to onboard one INTO; it did not onboard one, and a row here "
-                + "appears at intake and not before.");
+        IReadOnlyList<ConfidentialIndexEntry> entries = index.Entries.ShouldNotBeNull();
+
+        foreach (ConfidentialIndexEntry entry in entries)
+        {
+            entry.Id.StartsWith(ConfidentialIsolation.IdPrefix, StringComparison.Ordinal).ShouldBeTrue(
+                "spec/corpus-confidential-index.yaml describes the confidential tier and nothing "
+                    + "else; a PUB- id here is a public file counted where no public gate looks. "
+                    + "Offending row: " + entry.Id);
+            entry.Features.ShouldNotBeEmpty(
+                entry.Id + " carries no feature tag, so it contributes to the corpus size and to "
+                    + "no coverage row — which is the one thing FS-13 §1.7 asks this file for.");
+        }
+
+        entries.Select(entry => entry.Id).Distinct(StringComparer.Ordinal).Count().ShouldBe(
+            entries.Count,
+            "FS-13 §1.3 rule 1: ids are unique across both tiers, and a duplicated row here would "
+                + "double-count one file in every corpus-size number the scoreboard prints.");
     }
 
     [Fact]

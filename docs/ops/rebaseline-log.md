@@ -9,10 +9,18 @@ This file is both halves of that: the **record** reviewers write at each re-base
 **register** the harness resolves `oracle.reviewRef` against. It is not a diary — an entry here is a
 load-bearing artefact, and a pin citing an entry that is not below stops every `harness` verb.
 
-**Status: commissioned, no re-baseline yet.** The rig of FS-13 §2.1 was registered on 2026-11-25
-(RE-1143) and its first pin is [RB-0001](#entries) below — the commissioning row, not a re-baseline.
-No build has moved since, so no §2.4 review has been carried out. A blank is still a blank: nothing
-here may be inferred, and no row may be written for a build nobody exported.
+**Status: one re-baseline carried out, 2026-12-03.** The rig of FS-13 §2.1 was registered on
+2026-11-27 (RE-1143) and its first pin is [RB-0001](#entries) below — the commissioning row, not a
+re-baseline. Current Channel then published `16.0.20326.20144` and the rig took it, because neither
+of the update-suppression mechanisms FS-13 §2.1 names is in force on it
+([`oracle-rig.md`](oracle-rig.md) §3 item 2). [RB-0002](#entries) is the §2.4 move onto that build,
+and it is **degenerate**: no `oracle/` tree existed on this machine under either build **when the
+pin moved**, so steps 2 and 3 had nothing to re-export and nothing to diff. (One exists now — the
+confidential store's `oracle/16.0.20326.20144-CC/`, written on 2026-12-04 by RE-1275 under the
+already-moved pin. It is a tree under the *new* build only, so it gives the next move an old side
+and changes nothing about this one.) `RB-0002` is recorded as degenerate and not as a comparison —
+a blank is still a blank: nothing here may be inferred, and no row may be written for a build nobody
+exported.
 
 ## 0. Precedence
 
@@ -80,6 +88,17 @@ because the harness resolves *every* pinned build to a row here — which is wha
 move impossible rather than merely forbidden. That requirement is this register's, not §2.4's
 sentence: §2.4 governs the move, and a rule that only governs moves cannot see the first one.
 
+**A degenerate re-baseline: no tree on either side.** Decided 2026-12-03 (RE-1341), on the entry it
+governs. A rig that has never exported a baseline can still be moved off its build — the channel
+moves it — and when that happens §2.4 steps 2 and 3 have nothing to act on: no old tree to
+re-export against, no oracle-vs-oracle diff, no `review.md`, and no file for step 4 to classify. The
+entry is still written, and it is written as **that**: `Files reviewed` counts the export the pin
+rests on rather than a diff, the review section says in terms that no comparison was made and that
+what the two builds render is unmeasured in both directions, and **no comparison is invented to fill
+the column**. `From build` still carries the pin's previous value — the degeneracy is about steps 2
+and 3, not about what preceded the pin, and writing `—` would make the register claim the row was a
+commissioning. `RB-0002` is the worked example.
+
 **An entry is written once and not edited.** A review that was wrong is superseded by a later entry,
 never overwritten — the pin that cited it existed, and the scoreboard rows published under it say
 which build they used (§2.4 step 5).
@@ -111,7 +130,8 @@ Deleting a tree is a manual act. Nothing in the harness removes one.
 
 | Entry | Date | From build | To build | Files reviewed | Outcome | Reviewers | Tracker |
 |---|---|---|---|---|---|---|---|
-| RB-0001 | 2026-11-25 | — | 16.0.20326.20132-CC | 1 | accepted | Dimitrie Vatra | RE-1143 |
+| RB-0001 | 2026-11-27 | — | 16.0.20326.20132-CC | 1 | accepted | Dimitrie Vatra | RE-1143 |
+| RB-0002 | 2026-12-03 | 16.0.20326.20132-CC | 16.0.20326.20144-CC | 1 | accepted | Dimitrie Vatra | RE-1341 |
 
 ## Reviews
 
@@ -140,3 +160,70 @@ in the `Files reviewed` column.
   is an operator act still owed. Current Channel publishes new builds; when one lands, the runner
   refuses it as HRN003 rather than scoring under it, and the move is a §2.4 re-baseline with an
   entry of its own.
+
+  **That last sentence came true on 2026-12-02.** `RB-0002` below is the entry it predicted.
+
+### RB-0002 — the first re-baseline, and a degenerate one
+
+The pin moved from `16.0.20326.20132-CC` to `16.0.20326.20144-CC`. Everything in this section is a
+reading taken on the rig on 2026-12-03 or a fact read off the committed tree; nothing is inferred
+from `RB-0001`.
+
+- **Step 1 — the update.** Not applied manually, which is the first thing this entry has to say
+  plainly. §2.4 step 1 requires updates to be applied on the rig deliberately and never silently;
+  this one arrived on its own, because neither of the two update-suppression mechanisms FS-13 §2.1
+  names is in force on the machine ([`oracle-rig.md`](oracle-rig.md) §3 item 2, unticked since
+  commissioning and unticked still — applying one is an operator act on physical hardware and not
+  something a repository change can do). Current Channel moved the install between 2026-11-27 and
+  2026-12-02. **So this is a re-baseline onto a build nobody chose**, and the honest reading of it
+  is that the rig will drift again on Microsoft's schedule until item 2 is ticked.
+- **The build, three readings.** Click-to-Run `VersionToReport` `16.0.20326.20144`; `EXCEL.EXE`'s
+  own file version `16.0.20326.20144`; and the COM `Application.Version` + `Application.Build` pair
+  the runner cross-checks against the registry before every export, agreeing as far as its three
+  components reach. `ProductReleaseIds` `O365BusinessRetail,VisioProRetail`. **The channel has not
+  moved** — `AudienceData` is still `Production::CC`, so this is a build move inside `CC` and not a
+  channel change, and FS-13 OPEN-2's fallback pin is untouched.
+- **Steps 2 and 3 — nothing to re-export, nothing to diff. This is the degenerate part, and it is
+  recorded rather than worked around.** §2.4 step 2 re-exports the full corpus under the new build
+  and step 3 runs the pipeline oracle-vs-oracle. Neither was run, because **no `oracle/` tree exists
+  on this machine under either build**: checked on 2026-12-03 in the checkout, in the worktree the
+  move was made from, and in the registered confidential store `C:/rendlio-store` — none of the
+  three holds one. The commissioning smoke's artefacts were deliberately retired
+  ([`oracle-rig.md`](oracle-rig.md) §7.3, last paragraph) and the store's single `CNF-` entry has
+  never been exported. So there is no old baseline to compare a new one against, `harness rebaseline`
+  had no two trees to be given, and no `review.md` exists for this entry. `Files reviewed` is
+  therefore **not** a diff count. **No comparison was invented to fill the gap**, and none may be
+  read into this entry by a later reader: what a `…20132` → `…20144` diff would have shown is
+  unmeasured in both directions.
+- **What `Files reviewed: 1` counts.** The same thing `RB-0001`'s did — the export the pin rests on,
+  read against the machine's registration by eye. Here that is
+  [`oracle-rig.md`](oracle-rig.md) §7.4: the §7.2 smoke re-taken under `16.0.20326.20144` on a
+  throwaway corpus-shaped tree outside every checkout, exporting one curated fixture workbook. Excel
+  started, printed a one-page US Letter PDF, and was reaped; the re-run reported nothing to export;
+  and the sidecar agreed with §1 on all five of step 4's rows. That export is the evidence behind
+  this row, and §7.4 is its `review.md`.
+- **Step 4 — the classification, and what it can honestly be.** §2.4 step 4 asks reviewers to call
+  each changed file (a) an Excel rendering change or (b) a rig fault. **There is no changed file to
+  classify**, so neither label is applied to anything. What was classified is the *event*: the build
+  moved because the channel published, on a machine with no suppression, and the machine is
+  otherwise the one §1 registers — the palette hash and all ten `rig-state` regional values were
+  re-read on 2026-12-03 and every one of them agrees with what was registered at `…20132`. That is
+  an Excel-side change and not a rig fault, so the outcome is `accepted` and the pin moves; a `rejected`
+  outcome would mean re-exporting a tree that does not exist.
+- **One thing that IS a machine change, and it is not this build.** §1's font-list hash moved in the
+  same window, from `5051…e1ad` to `0dc1…c1b9`. It is re-read in §1 in the same pass as the build
+  and cross-checked by §7.4's sidecar, and **what changed in `C:\WINDOWS\Fonts` is not established**
+  — the note under §1's table records the four things ruled out and names a removal as the shape not
+  excluded. It is recorded in this entry because a font change is a re-baseline event in its own
+  right under §2 rule 9, and a reader comparing a future baseline against one taken before
+  2026-12-03 has to know that two inputs moved between them and not one.
+- **`From build` is `16.0.20326.20132-CC`, not `—`.** This is a §2.4 re-baseline and the pin's
+  previous value is known, which is what that column holds; `—` is the commissioning row's cell and
+  means nothing precedes. The degeneracy of this move lives in `Files reviewed` and in the two
+  paragraphs above, not in a cell that would make the register claim `RB-0002` was a commissioning.
+- **What this row does NOT certify.** The same list `RB-0001` carries, unchanged: the 72-hour soak
+  (FS-13 OPEN-8) has not been run, `ms-fonts` is still unregistered, ja-JP is still not installed,
+  and update suppression is still owed. It additionally does not certify that `…20132` and `…20144`
+  render alike — see steps 2 and 3 above. Every reading in
+  [`oracle-rig.md`](oracle-rig.md) §6.1, and every build-stability caveat in FS-01 that cites it,
+  was taken under `…20132` and is not re-taken by this entry.

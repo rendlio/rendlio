@@ -25,7 +25,12 @@ dotnet run --project tests/Rendlio.Harness.Cli -- export-benchmarks
 ```
 
 which aggregates the `runs/<engineVersion>/<profile>/<id>/score.json` documents `harness score` wrote
-(FS-13 §1.2, §5.1). A developer can run it over a local run tree, and should not commit the result.
+(FS-13 §1.2, §5.1). A developer can run it over a local run tree, and should not commit the result:
+an aggregate over whatever happened to be scored on one machine is not a nightly. The one aggregate
+committed here to date is the exception that names itself — `2026-12-04.json`, written on the
+registered confidential store under RE-1275, deliberately committed because the store is the only
+place its population can be scored at all and because a first measurement nobody can see is not a
+measurement. The section below says what it is and what it is not.
 
 The nightly is where it belongs and `.github/workflows/corpus-nightly.yml` does not run it yet: the
 step ahead of it is `harness run --nightly`, which still refuses over any corpus with exit 2, and a
@@ -35,29 +40,40 @@ the unpinned `oracle.build` in `spec/harness-config.yaml`, and the rig was commi
 build pinned the same day (RE-1143). What refuses now is the gate behind both — FS-13 §2.5's
 font-profile lock, with `ms-fonts` unregistered and its committed lock recording no font. So the
 wiring still waits on a precondition rather than
-on an implementation — every verb of FS-13 §7 is implemented — and it is the same precondition the
-first dated file in here waits on, so one act still clears both.
+on an implementation — every verb of FS-13 §7 is implemented.
 
-## Nothing is in here yet, because no export has run
+## What IS in here, and what it is not
 
-There is no aggregate in this tree because nothing has been scored to aggregate. That is now the
-whole of the reason, and it is a smaller one than it used to be.
+`2026-12-04.json` is the first aggregate this tree has ever held. It was written by the command above
+on the registered confidential store (RE-1275), and every number in it is worth reading against what
+the file does **not** contain.
 
-Until 2026-11-27 the reason was a **rule**: `docs/RUBRIC.md` v1.0.0 §12 carried three blank signature
-rows, and the rubric is signed **before** any fidelity result exists — precisely so that it can never
-be adjusted to fit one — so no aggregate over corpus files could be produced or circulated at all.
-§12 was signed on that date (RE-1144) and the rule is discharged. It was never a matter of anybody
-remembering it: `export-benchmarks` checks the signature gate before it resolves the corpus root and
-before it opens a single score document, that gate is still there, and setting `rubric.signedDate`
-back to null in `spec/harness-config.yaml` re-arms it exactly as it was.
+**Its population is 35 confidential files under one profile.** `profiles.ofl-only.files` is 35 —
+the third-party template batch taken into FS-13 §1.6's registered store on 2026-12-04 — and
+`profiles.ofl-only.perFile` is `[]`, because §1.6 admits a confidential file into aggregate counts
+and into nothing else. The counts name none of them and the isolation guard reads the whole rendered
+document before a byte reaches this directory, so that is a property of the file rather than a
+convention its author kept.
 
-What stops a first file today is a **fact**: the `ms-fonts` font profile is unregistered — its
-committed lock records no font, so it is not the closed set of locked bytes FS-13 §2.5 requires —
-and `harness score` refuses every corpus file two gates further on (§2.5) with the same exit code
-2 — and an export with no `score.json`
-under `runs/` refuses for a reason of its own rather than writing an empty scoreboard. The first
-`<yyyy-MM-dd>.json` committed here follows the first clean scored run, and this section is rewritten
-in the same change that commits it.
+**`ms-fonts` is all zeroes and nulls, and that is the profile refusing rather than passing.** Its
+lock records no font, so it is not the closed set of locked bytes FS-13 §2.5 requires and
+`harness score --profile ms-fonts` stops at `FNT003` without opening a workbook. `files` is 0 and
+every percentage under it is `null` — never 0 and never 100 — so a scoreboard reading this file gets
+"no measurement" rather than "a measurement of zero". Registering the profile needs `Aptos` on the
+rig, which is not installed; `font-profiles record` refuses with `FNT007` and says so.
+
+**The public tier's oracles are still unexported.** There is no public-tier score in this aggregate
+because there is no public-tier oracle: `oracle/<build>-<channelCode>/` holds this batch's 35
+baselines and nothing else, and the 360-entry public mirror has never been through the rig. So
+`g1.denominator` is 0 under both profiles — RUBRIC §7.1's denominator counts corpus files all of
+whose tags are M1, and every file in this aggregate carries at least one tag beyond it.
+
+**The scoreboard's reproducibility claim is NOT met by this file.** FS-13 §1.7 requires the public
+tier alone to satisfy the M1 coverage rule precisely so that the published scoreboard can be
+reproduced from public data; an aggregate whose whole population is confidential cannot be
+reproduced by anybody outside the registered machine. This file is a measurement, and a real one,
+but it is not yet the scoreboard M2 publishes. What closes the gap is a public-tier oracle export
+and a public-tier scored run, not another edit here.
 
 ## Two consecutive runs
 

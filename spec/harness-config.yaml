@@ -36,10 +36,32 @@ version: 1
 # ever has is not a re-baseline — its entry is the commissioning row, written `—` in `From build`.
 # All three move together or none of them does. RB-0001 is the commissioning row — `—` in
 # `From build`, because nothing precedes a rig's first pin.
+#
+# MOVED 2026-12-03 (RE-1341), from 16.0.20326.20132 to 16.0.20326.20144. Current Channel published
+# a new build four days after commissioning and the rig took it: `docs/ops/oracle-rig.md` §3 item 2
+# is unticked and says in terms that neither of §2 rule 7's update-suppression mechanisms is in
+# force, so this is the drift that item exists to prevent rather than a surprise. The channel has
+# not moved. Every `oracle-runner export` refused with HRN003 between 2026-12-02 and this move,
+# which is the pin working: a baseline is never attributed to a build the machine is not on.
+#
+# The move is FS-13 §2.4, and it is DEGENERATE — steps 2 and 3 had nothing to do. There was no
+# `oracle/` tree anywhere on this machine, under either build, when the pin moved: the commissioning
+# smoke's artefacts were retired (`docs/ops/oracle-rig.md` §7.3, last paragraph) and the confidential
+# store's single entry had never been exported. (One exists since 2026-12-04 — the store's own
+# `oracle/16.0.20326.20144-CC/`, RE-1275 — under this build and no other.) So there was no old
+# baseline to re-export against and no
+# oracle-vs-oracle diff to review, and `RB-0002` records that rather than a comparison nobody ran.
+# Its `Files reviewed` is therefore NOT a diff count — it is 1, counting the same thing `RB-0001`'s
+# column counted: the export the pin rests on. That export is a re-taken §7 smoke under the new
+# build — `docs/ops/oracle-rig.md` §7.4 — because a pin whose own record shows no export into its
+# tree is the state §7.1 makes the pin a precondition against.
+#
+# `RB-0002` writes 16.0.20326.20132-CC in `From build`, not `—`: this is a re-baseline and the pin's
+# previous value is known. `—` is the commissioning row's cell and says nothing precedes.
 oracle:
-  build: 16.0.20326.20132
+  build: 16.0.20326.20144
   channel: CC
-  reviewRef: RB-0001
+  reviewRef: RB-0002
 
 # FS-13 §2.5 — the candidate is rendered once per profile and the scoreboard publishes both columns
 # side by side (URS ENG-22). Only these two names exist; a third is an amendment to §2.5.

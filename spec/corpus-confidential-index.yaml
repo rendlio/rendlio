@@ -37,10 +37,15 @@
 #         - F-NUM-locale
 #         - F-LAY-titles
 #
-# EMPTY, AND THAT IS THE HONEST STATE. No confidential file has been onboarded. FS-13 OPEN-5's
-# storage-hardening sign-off is no longer what blocks one — it was signed off for the workstation on
-# 2026-11-28 — so what stands between this list and its first row is now the intake procedure itself
-# (§1.5, docs/CORPUS-INTAKE.md) and nothing else, and no shortcut exists for a friendly contributor.
+# 35 ROWS, AND THEY ARE COUNTS. The tier was empty until 2026-12-04, when the first batch went
+# through the intake procedure of §1.5 and docs/CORPUS-INTAKE.md on the registered store (RE-1275).
+# What is below is that batch and nothing else: 35 entries, every one locale en-US, 31 of size class
+# S and 4 of size class M, carrying 375 feature-tag rows drawn from 46 distinct ids — between 4 and
+# 19 tags per entry. They are third-party templates held under published terms that permit use and
+# refuse redistribution, so not one of them is public-tier eligible under §1.3 rule 5, and the four
+# keys below are the whole of what may be said about them here. The permission record, the file
+# names and the digests are in the store's own legal tree, which is where §1.3 rule 4 puts them.
+#
 # `harness intake` still enforces the isolation from the other side on every machine that is not the
 # registered store: a per-file row naming a CNF- id aborts the run under HRN008 (§1.6).
 #
@@ -50,4 +55,519 @@
 
 version: 1
 
-entries: []
+entries:
+  - id: CNF-0001
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-data-bar
+      - F-CF-expression
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-LAY-comments-print
+      - F-LAY-form-control
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-mc-compat
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+  - id: CNF-0002
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-expression
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-TXT-resolution
+  - id: CNF-0003
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-PARSE-data-validation
+      - F-PARSE-hyperlinks
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0004
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-expression
+      - F-CHT-data-labels
+      - F-CHT-legend
+      - F-CHT-manual-layout
+      - F-CHT-other
+      - F-CHT-series-colors
+      - F-CHT-title
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0005
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-bar-clustered
+      - F-CHT-column-clustered
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-legend
+      - F-CHT-line
+      - F-CHT-manual-layout
+      - F-CHT-series-colors
+      - F-CHT-title
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-PARSE-data-validation
+      - F-PARSE-mc-compat
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0006
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-bar-clustered
+      - F-CHT-data-labels
+      - F-CHT-legend
+      - F-CHT-manual-layout
+      - F-CHT-series-colors
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-LAY-group-shape
+      - F-LAY-shape
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0007
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-sparkline-line
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-TXT-resolution
+  - id: CNF-0008
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0009
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-column-clustered
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-series-colors
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-metric-subst
+      - F-TXT-resolution
+  - id: CNF-0010
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-column-clustered
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-legend
+      - F-CHT-manual-layout
+      - F-CHT-series-colors
+      - F-LAY-shape
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-hyperlinks
+      - F-PARSE-mc-compat
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0011
+    sizeClass: M
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-bar-clustered
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-manual-layout
+      - F-CHT-series-colors
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0012
+    sizeClass: M
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-bar-clustered
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-series-colors
+      - F-IMG-picture
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0013
+    sizeClass: M
+    locale: en-US
+    features:
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-LAY-connector
+      - F-LAY-group-shape
+      - F-LAY-shape
+      - F-LAY-textbox
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-hyperlinks
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+  - id: CNF-0014
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-expression
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-TXT-resolution
+  - id: CNF-0015
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-expression
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-STY-fills-pattern
+      - F-TXT-resolution
+  - id: CNF-0016
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-bar-clustered
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-legend
+      - F-CHT-series-colors
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-LAY-shape
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-hyperlinks
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0017
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0018
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-data-labels
+      - F-CHT-manual-layout
+      - F-CHT-pie
+      - F-CHT-pie-explosion
+      - F-CHT-series-colors
+      - F-LAY-spill
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+  - id: CNF-0019
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-data-labels
+      - F-CHT-manual-layout
+      - F-CHT-markers
+      - F-CHT-scatter
+      - F-CHT-series-colors
+      - F-CHT-title
+      - F-IMG-picture
+      - F-NUM-builtin
+      - F-PARSE-hyperlinks
+      - F-TXT-resolution
+  - id: CNF-0020
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-bar-clustered
+      - F-CHT-data-labels
+      - F-CHT-legend
+      - F-CHT-manual-layout
+      - F-CHT-series-colors
+      - F-CHT-stacked
+      - F-CHT-title
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0021
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-LAY-hf
+      - F-PARSE-data-validation
+      - F-PARSE-mc-compat
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-metric-subst
+      - F-TXT-resolution
+      - F-TXT-synthetic-style
+  - id: CNF-0022
+    sizeClass: M
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-legend
+      - F-CHT-series-colors
+      - F-CHT-stacked
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-LAY-group-shape
+      - F-LAY-shape
+      - F-LAY-spill
+      - F-LAY-textbox
+      - F-NUM-builtin
+      - F-PARSE-hyperlinks
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+  - id: CNF-0023
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-area
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-data-labels
+      - F-CHT-date-axis
+      - F-CHT-gridlines
+      - F-CHT-line
+      - F-CHT-manual-layout
+      - F-CHT-markers
+      - F-CHT-series-colors
+      - F-LAY-group-shape
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+  - id: CNF-0024
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-area
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-manual-layout
+      - F-CHT-markers
+      - F-CHT-scatter
+      - F-CHT-series-colors
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-STY-fills-pattern
+      - F-TXT-resolution
+  - id: CNF-0025
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-data-labels
+      - F-CHT-legend
+      - F-CHT-pie
+      - F-CHT-series-colors
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-TXT-resolution
+  - id: CNF-0026
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-expression
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-STY-fills-pattern
+      - F-TXT-resolution
+  - id: CNF-0027
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-data-bar
+      - F-CF-expression
+      - F-IMG-picture
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-hyperlinks
+      - F-PARSE-mc-compat
+      - F-PARSE-pivot-refresh
+      - F-TXT-metric-subst
+      - F-TXT-resolution
+  - id: CNF-0028
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-axis-category
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-column-clustered
+      - F-CHT-data-labels
+      - F-CHT-gridlines
+      - F-CHT-legend
+      - F-CHT-series-colors
+      - F-CHT-title
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0029
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+  - id: CNF-0030
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-IMG-picture
+      - F-IMG-transcode
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-hyperlinks
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0031
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-sparkline-line
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-mc-compat
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-STY-fills-gradient
+      - F-TXT-resolution
+  - id: CNF-0032
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-IMG-picture
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-hyperlinks
+      - F-PARSE-pivot-refresh
+      - F-TXT-metric-subst
+      - F-TXT-resolution
+  - id: CNF-0033
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CF-expression
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-data-labels
+      - F-CHT-date-axis
+      - F-CHT-gridlines
+      - F-CHT-manual-layout
+      - F-CHT-series-colors
+      - F-CHT-stacked
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-TXT-resolution
+  - id: CNF-0034
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-CHT-area
+      - F-CHT-axis-numfmt
+      - F-CHT-axis-value
+      - F-CHT-data-labels
+      - F-CHT-date-axis
+      - F-CHT-manual-layout
+      - F-CHT-markers
+      - F-CHT-scatter
+      - F-CHT-series-colors
+      - F-NUM-builtin
+      - F-PARSE-data-validation
+      - F-PARSE-defined-names
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
+  - id: CNF-0035
+    sizeClass: S
+    locale: en-US
+    features:
+      - F-LAY-pagination
+      - F-LAY-shape
+      - F-PARSE-data-validation
+      - F-PARSE-pivot-refresh
+      - F-PARSE-tables
+      - F-TXT-resolution
