@@ -624,25 +624,44 @@ internal sealed class SyntheticRepo : IDisposable
     /// <summary>Runs <c>harness run</c> over this repository with the pair adapter.</summary>
     /// <param name="mode">Which of FS-13 §4's two gates to run.</param>
     /// <param name="clock">The run clock, so a suite can drive §4.1's budget and §4.2's expiry.</param>
+    /// <param name="machineName">
+    /// The machine this run believes it is on, or null for a run that names none — which is every
+    /// caller but <c>ConfidentialStoreTests</c>' nightly row, and is what keeps every other row a
+    /// public-mode row on every box.
+    /// </param>
     /// <param name="ct">Cancellation, as the verb threads it into every leg.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
+    /// <remarks>
+    /// The world is resolved from the name by <see cref="ConfidentialRunnerMode"/> and not asserted
+    /// by this fixture, so a run here is in the mode <c>Program.Dispatch</c> would have put it in
+    /// for the same name over the same configuration. Without it, "a nightly reads no store even
+    /// where one is registered" could only ever be asserted of a run that had not been told there
+    /// was a machine to be on.
+    /// </remarks>
     internal async Task<(int Exit, string Stdout, string Stderr)> Run(
         RunMode mode,
         IRunClock? clock = null,
+        string? machineName = null,
         CancellationToken ct = default)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 
+        HarnessConfig config = Config();
+        ConfidentialRunnerMode.Resolution resolved =
+            ConfidentialRunnerMode.Resolve(config.ConfidentialRunner, machineName, "harness");
+        IsolationPolicy policy = resolved.Policy.ShouldNotBeNull(resolved.Error);
+
         int exit = await NightlyRun.ExecuteAsync(
             Root,
-            Config(),
+            config,
             CorpusRoot,
             "corpus",
             new NightlyRun.Options(mode),
             clock ?? new FixedRunClock(),
             stdout,
             stderr,
+            policy.Mode,
             Adapter,
             ct);
 

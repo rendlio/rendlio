@@ -61,6 +61,13 @@ internal sealed record TierRoots(
     /// </summary>
     internal string? StoreRunsName => Store?.Runs.Replace('\\', '/');
 
+    /// <summary>
+    /// The store's oracle root as a diagnostic names it, or null in public mode. The third of the
+    /// same family and for the same reason: a header that says where a queue is written is a claim
+    /// about what was written, and a run that queued into both trees has both to name.
+    /// </summary>
+    internal string? StoreOracleName => Store?.Oracle.Replace('\\', '/');
+
     /// <summary>Scans both roots.</summary>
     /// <returns>Every entry of the checkout's tiers and of the store's confidential tier.</returns>
     internal CorpusScanner.Result Scan() => CorpusScanner.Scan(Corpus, StoreCorpus);

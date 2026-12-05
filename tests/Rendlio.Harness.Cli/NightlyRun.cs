@@ -73,6 +73,15 @@ internal static class NightlyRun
     /// <param name="clock">The run clock — FS-13 §4.1's budget and §4.2's waiver expiry.</param>
     /// <param name="stdout">Where the verdict goes.</param>
     /// <param name="stderr">Where diagnostics go.</param>
+    /// <param name="isolation">
+    /// Which of FS-13 §1.6's two worlds this run is in, as <c>Program</c> resolved it once from the
+    /// machine name — not the store itself, which this verb has no use for and is therefore not
+    /// given. It decides nothing about which tier is measured: the answer to that is the public one
+    /// on every machine, below. It is here so the run can SAY so, and so that the row asserting it
+    /// is driven by a run that believes it is on the registered machine rather than by one that was
+    /// never told. Public when a caller names no world, for the reason <c>ConfidentialRunnerMode</c>
+    /// gives: a run that was told no machine is a public one, on every box.
+    /// </param>
     /// <param name="adapters">How to build the engine adapter, or null for the Rendlio Sheets CLI.</param>
     /// <param name="ct">Cancellation, threaded into every leg.</param>
     /// <returns>The FS-13 §4.2 exit code.</returns>
@@ -86,6 +95,7 @@ internal static class NightlyRun
         IRunClock clock,
         TextWriter stdout,
         TextWriter stderr,
+        IsolationMode isolation = IsolationMode.Public,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters = null,
         CancellationToken ct = default)
     {
@@ -99,6 +109,20 @@ internal static class NightlyRun
         ArgumentNullException.ThrowIfNull(stderr);
 
         string verb = "harness run --" + Token(options.Mode);
+
+        if (isolation == IsolationMode.Confidential)
+        {
+            // Said, rather than left to be inferred from what the run did not measure. `Program` has
+            // already announced confidential-runner mode on stderr by the time this verb starts, and
+            // this gate then reads the public tier and no store — so a log that stopped at the first
+            // line would tell an operator on the registered machine that their run was in a world it
+            // did not measure in. First of this verb's lines, for the reason the announcement itself
+            // is first: a log has to say which world a verdict was produced in before it reports one.
+            stderr.WriteLine(
+                verb + ": the confidential tier is not read by this gate. §4.2 gates on "
+                    + BandBaseline.RelativePath + ", which is committed, so a confidential file has"
+                    + " no row there to be measured against (FS-13 OPEN-34).");
+        }
 
         // The two committed gate inputs, read BEFORE anything is scored. A baseline or a waiver list
         // that will not parse makes the gate unable to have an opinion about whatever the run then
@@ -154,6 +178,13 @@ internal static class NightlyRun
                     // comparable row and cannot acquire one — FS-13 OPEN-34 is where that is
                     // decided, and until it is, a nightly refuses a CNF entry exactly as it did
                     // before a store existed.
+                    //
+                    // `isolation` is deliberately not consulted here, and the store is deliberately
+                    // not a parameter of this method: the roots below are composed rather than
+                    // narrowed from a policy, so there is nothing here for a later edit to pass
+                    // through. Threading the store in — from the machine name, from a policy, from
+                    // anywhere — is the change OPEN-34 has to decide first, and
+                    // `ConfidentialStoreTests.A_nightly_reads_…` is the row that would redden.
                     TierRoots.PublicOnly(repoRoot, config, corpusRoot, corpusName),
                     IsolationPolicy.Public,
                     new ScoreRun.Options(profile, ids),

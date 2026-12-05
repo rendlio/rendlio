@@ -318,7 +318,7 @@ when any was refused or rejected, `2` when nothing was screened.
 
 | Step | What the tool does | Verdict when it says no |
 |---|---|---|
-| 1. Permission evidence | `synthetic` proves nothing; `public-licence` needs `url` + an approved SPDX `licence`; `contributed` needs a `permissionRef` resolving to a committed file; `confidential` needs the reference present (§1.3 rule 4) | `refuse`, step 1 |
+| 1. Permission evidence | `synthetic` proves nothing; `public-licence` needs `url` + an approved SPDX `licence`; `contributed` needs a `permissionRef` resolving to a committed file; `confidential` needs the reference present, and for an entry in the registered store the document present in `<store>/legal/` (§1.3 rule 4) | `refuse`, step 1 |
 | 2. Hostile-file screen | `Rendlio.Ooxml` guarded parse under `ResourceLimits.Defaults`: container walk, every part inflated under the FS-12 §3.1 counters, every `.xml`/`.rels` part driven through `GuardedXml` | `reject`, step 2, with the engine's warning code |
 | 3. Strip nothing | Hashes the bytes before and after the screen | `reject`, step 3 |
 | 4. `harness validate` | The §1.3 rules over the whole tree | `refuse`, step 4, for **every** candidate |
@@ -1074,6 +1074,15 @@ it — so what is missing is no longer a runner but a place to record the compar
 `OPEN-34`. `RunVerbTests` holds both halves — the refusal end to end, and the composition of the
 three published documents over a **hand-built** confidential row, which is a defensive test and not
 evidence that a run can produce one.
+
+**On the registered machine the verb says so, on stderr, before it gates anything.** `Program` has
+already announced confidential-runner mode by then, and this gate goes on to read the public tier —
+so a log that stopped at the announcement would tell an operator their run was in a world it did not
+measure in. The verb is handed §1.6's **mode** and not the policy: the store never reaches it, so
+there is nothing here for a later edit to pass through, and the line is the whole use the mode gets.
+`ConfidentialStoreTests.A_nightly_reads_…` drives that arrangement from the registered machine's
+name, which is what makes its negatives statements about a run that believed it was standing on the
+store.
 
 ### The one clock, and what it costs
 
