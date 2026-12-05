@@ -69,7 +69,7 @@ internal static class Message
 
     internal static string Gen101() => $"GEN101: {GeneratedFileRelativePath} not found — {RegenerateHint}";
 
-    // ---- Registry cross-checks (REG001–REG016) ----
+    // ---- Registry cross-checks (REG001–REG017) ----
 
     internal static string Reg001(string path, int line, string id) =>
         $"REG001: {path}:{L(line)}: unknown feature id '{id}' — not in spec/features.yaml "
@@ -140,6 +140,15 @@ internal static class Message
 
     internal static string Reg016(string fsFile, int line, string headers) =>
         $"REG016: {fsFile}:{L(line)}: registry table needs columns id, title, milestone (found: {headers})";
+
+    /// <summary>The probe whose population rule REG017 holds the committed readings to (§6.8).</summary>
+    internal const string FlaggingProbeRelativePath = "tools/corpus-mirror/flagging-probe.ps1";
+
+    internal static string Reg017(string reading, string ids) =>
+        $"REG017: {reading}: measures {ids}, which spec/features.yaml now puts at M1 — "
+        + $"{FlaggingProbeRelativePath} builds its population from the tags whose milestone is not M1, "
+        + "so those rows have left it and this reading is not one this tree reproduces. Re-take it: "
+        + "docs/FEATURE-REGISTRY-TOOLING.md §9a";
 
     // ---- Summaries (stdout) ----
 
