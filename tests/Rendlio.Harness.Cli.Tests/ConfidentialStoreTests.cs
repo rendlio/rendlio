@@ -309,8 +309,8 @@ public sealed class ConfidentialStoreTests
         run.Codes.ShouldNotContain("HRN008");
         run.Stdout.ShouldContain("over 1 public and 1 confidential");
 
-        // The index is empty and the store holds one entry: the divergence is printed rather than
-        // resolved silently in favour of either number.
+        // This fixture's index is empty and the store holds one entry: the divergence is printed
+        // rather than resolved silently in favour of either number.
         run.Stdout.ShouldContain("Redacted index: 0 rows.");
         run.Stdout.ShouldNotContain(ConfidentialIsolation.IdPrefix);
     }
@@ -1069,9 +1069,15 @@ public sealed class ConfidentialStoreTests
             File.Copy(
                 Path.Combine(TestCorpus.RepoRoot, "spec", "features.yaml"),
                 Path.Combine(Root, "spec", "features.yaml"));
-            File.Copy(
-                Path.Combine(TestCorpus.RepoRoot, "spec", "corpus-confidential-index.yaml"),
-                Path.Combine(Root, "spec", "corpus-confidential-index.yaml"));
+            // An index this fixture owns, not a copy of the committed one. The store rows below are
+            // what these cases vary, and the verdict prints the store's count BESIDE the index's —
+            // so a copied index would make every expectation here a function of whichever corpus
+            // batch landed last (the committed file has carried rows since RE-1275, 2026-12-04).
+            // Empty is the right fixed value: it is the state in which store-versus-index drift is
+            // maximal and therefore visible.
+            Write(
+                Path.Combine(Root, "spec", "corpus-confidential-index.yaml"),
+                "version: 1\nentries: []\n");
 
             Write(
                 Path.Combine(Root, RebaselineLog.RelativePath.Replace('/', Path.DirectorySeparatorChar)),

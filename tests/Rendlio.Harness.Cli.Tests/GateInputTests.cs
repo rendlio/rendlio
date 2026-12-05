@@ -33,9 +33,12 @@ public sealed class GateInputTests
         BandBaselineDocument document = loaded.Document.ShouldNotBeNull();
         document.SchemaVersion.ShouldBe(BandBaseline.SupportedVersion);
         document.Entries.ShouldBeEmpty(
-            "no corpus file has been scored: the `ms-fonts` font profile is unregistered, so "
-                + "`harness score` refuses every one of them and there is no band to record. The "
-                + "first population is the first clean run after that lock is recorded "
+            "no PUBLIC-tier corpus file has been scored, and a confidential one cannot be recorded "
+                + "here at all: this file is committed, so a CNF- row would be the per-file record "
+                + "FS-13 §1.6 forbids and `BandBaseline` refuses one (FS-13 OPEN-34). The 35 store "
+                + "entries scored under `ofl-only` on 2026-12-04 (RE-1275) are therefore scored and "
+                + "still ungated. The `ms-fonts` profile is unregistered besides, so `harness score` "
+                + "refuses every file under it and there is no second column to record either "
                 + "(FS-13 §2.5, §4.2).");
     }
 

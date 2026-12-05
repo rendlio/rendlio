@@ -38,10 +38,13 @@ internal sealed record ConfidentialIndexEntry(
 /// model, undeclared keys refused. A field nobody declared in this file is worse than in a sidecar:
 /// the whole value of the index is that its shape is known to be safe, and a key that got in without
 /// being declared is a key nobody decided was safe to commit.</para>
-/// <para><strong>An empty index is valid and is what is committed today.</strong> M1 onboards no
-/// confidential file — FS-13 <c>OPEN-5</c>'s storage hardening has to be signed off before the first
-/// one is accepted — so <c>entries: []</c> is the honest state, and a reader that treated it as
-/// "not configured yet" would make the first real entry indistinguishable from a bug.</para>
+/// <para><strong>An empty index is valid, and stayed the committed state until 2026-12-04.</strong>
+/// FS-13 <c>OPEN-5</c>'s storage hardening had to be signed off before the first confidential file
+/// could be accepted (RE-1274 signed it off for the workstation on 2026-11-28), and the first batch
+/// was taken in under RE-1275, so the committed file carries rows now. The reader's rule is
+/// unchanged and is the reason this paragraph survives the batch: <c>entries: []</c> is an honest
+/// state and never "not configured yet", because a reader that conflated the two would make the
+/// first real entry indistinguishable from a bug — and would make the last deletion one too.</para>
 /// </remarks>
 internal static class ConfidentialIndex
 {
@@ -172,7 +175,7 @@ internal static class ConfidentialIndex
             return entries;
         }
 
-        // An explicit `entries: []` is a sequence with no items and is the committed state. An
+        // An explicit `entries: []` is a sequence with no items and is a tier with no rows. An
         // `entries:` with nothing after it is YAML's null, which says something different — "this
         // field was not filled in" — and is refused rather than read as empty.
         if (node is not YamlSequenceNode sequence)

@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2026-12-04T01:31:44Z",
+  "engine": {
+    "version": "1.0.0"
+  },
+  "oracle": {
+    "excelBuild": "16.0.20326.20144",
+    "channel": "CC"
+  },
+  "rubricVersion": "1.0.0",
+  "run": {
+    "date": "2026-12-04",
+    "previous": null
+  },
+  "profiles": {
+    "ms-fonts": {
+      "files": 0,
+      "bands": {
+        "A": 0,
+        "B": 0,
+        "C": 0,
+        "D": 0
+      },
+      "acceptablePct": null,
+      "g1": {
+        "denominator": 0,
+        "acceptable": 0,
+        "pct": null
+      },
+      "honestFlagging": {
+        "files": 0,
+        "pass": 0,
+        "pct": null
+      },
+      "perArea": {
+        "PARSE": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "STY": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "NUM": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "LAY": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "CF": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "CHT": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "IMG": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "TXT": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "PDF": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "PNG": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "REC": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "LIC": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "SEC": {
+          "files": 0,
+          "acceptablePct": null
+        }
+      },
+      "perFile": []
+    },
+    "ofl-only": {
+      "files": 35,
+      "bands": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 33
+      },
+      "acceptablePct": 0,
+      "g1": {
+        "denominator": 0,
+        "acceptable": 0,
+        "pct": null
+      },
+      "honestFlagging": {
+        "files": 35,
+        "pass": 35,
+        "pct": 100
+      },
+      "perArea": {
+        "PARSE": {
+          "files": 35,
+          "acceptablePct": 0
+        },
+        "STY": {
+          "files": 4,
+          "acceptablePct": 0
+        },
+        "NUM": {
+          "files": 13,
+          "acceptablePct": 0
+        },
+        "LAY": {
+          "files": 10,
+          "acceptablePct": 0
+        },
+        "CF": {
+          "files": 10,
+          "acceptablePct": 0
+        },
+        "CHT": {
+          "files": 18,
+          "acceptablePct": 0
+        },
+        "IMG": {
+          "files": 15,
+          "acceptablePct": 0
+        },
+        "TXT": {
+          "files": 29,
+          "acceptablePct": 0
+        },
+        "PDF": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "PNG": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "REC": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "LIC": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "SEC": {
+          "files": 0,
+          "acceptablePct": null
+        }
+      },
+      "perFile": []
+    }
+  },
+  "competitors": []
+}

@@ -25,6 +25,23 @@ public sealed class CoverageTests
             .Order(StringComparer.Ordinal),
     ];
 
+    /// <summary>
+    /// The committed redacted index's row count — the confidential number <c>coverage</c> prints in
+    /// its verdict when the corpus root is overridden, because off the registered store that file is
+    /// the only thing a run can see (FS-13 §1.6).
+    /// </summary>
+    /// <remarks>
+    /// Read rather than pinned. The index was empty until the first batch landed on 2026-12-04
+    /// (RE-1275), and a literal here would red every later batch on a test about the PUBLIC tier —
+    /// which is the only tier §1.7's verdict is judged on. Where a case needs the number to
+    /// discriminate something, it says so at the assertion.
+    /// </remarks>
+    /// <returns>The row count, as the verdict line spells it.</returns>
+    private static string CommittedIndexRows() =>
+        ConfidentialIndex.Load(TestCorpus.RepoRoot).Entries
+            .ShouldNotBeNull("the committed index must read, or every count below is a guess.")
+            .Count.ToString(CultureInfo.InvariantCulture);
+
     [Fact]
     public void The_registry_has_m1_features_to_measure()
     {
@@ -87,7 +104,9 @@ public sealed class CoverageTests
 
         run.ExitCode.ShouldBe(Program.ExitPass);
         run.Stderr.ShouldBeEmpty();
-        run.Stdout.ShouldContain("at milestone M1 tagged in ≥ 3 public-tier files, over 3 public and 0 confidential");
+        run.Stdout.ShouldContain(
+            "at milestone M1 tagged in ≥ 3 public-tier files, over 3 public and "
+                + CommittedIndexRows() + " confidential");
         corpus.Report().ShouldContain("\"gaps\": 0");
     }
 
@@ -146,16 +165,21 @@ public sealed class CoverageTests
         ToolRun run = corpus.Coverage("--report", corpus.ReportPath);
 
         run.ExitCode.ShouldBe(Program.ExitGateFailure);
-        run.Stdout.ShouldContain("over 1 public and 0 confidential");
+
+        // The committed index's row count, and not one more: the entry written above sits in the
+        // tier directory of the corpus under test, so a run that scanned the disk as well would
+        // print one more than this. That is what makes reading the index here discriminating rather
+        // than circular — the two sources differ by exactly the file this test planted.
+        run.Stdout.ShouldContain("over 1 public and " + CommittedIndexRows() + " confidential");
         corpus.Report().ShouldNotContain("CNF-");
     }
 
     [Fact]
     public void An_index_entry_counts_towards_the_matrix_but_never_towards_the_m1_verdict()
     {
-        // Driven through the matrix directly: the committed index is empty, and it is empty on
-        // purpose (M1 onboards no confidential file), so this is the only place the confidential
-        // half of §1.7's accounting can be exercised at all.
+        // Driven through the matrix directly, with rows this test wrote: the committed index has
+        // carried the first batch since 2026-12-04 (RE-1275), and a test that read it instead would
+        // measure whichever batch landed last rather than the accounting rule.
         using var corpus = new TestCorpus();
         corpus.WriteValidPublicEntry("PUB-0001");
 
