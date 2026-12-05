@@ -20,7 +20,9 @@ namespace Rendlio.Charts;
 /// — §3.1's <c>gapWidth</c> 150, §4.3's legend position <c>r</c>, §6's <c>dispBlanksAs</c>
 /// <c>gap</c>, §7's fonts and colours — belongs to the renderer, because that is the section that
 /// states it and because a model that applied them could not tell a file that said 150 from one
-/// that said nothing (FS-05 Open 1 turns on exactly that difference). And nothing here reports:
+/// that said nothing — and §3.1's defaults for that second case are measured: an absent
+/// <c>c:gapWidth</c> is 150 and an absent <c>c:overlap</c> is 0, ECMA's rather than the −27 Excel
+/// writes (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4). And nothing here reports:
 /// the constructs a chart part carries are §12's sentence, raised by
 /// <see cref="ChartParts.Report"/>, and a second entry from this read would say the same thing
 /// twice.</para>
@@ -481,9 +483,11 @@ public static class ChartReader
 
                     case "marker":
                         // At plot level c:marker is a show-markers FLAG, and at series level it is
-                        // a marker spec — two different content models under one name, which is
-                        // the distinction FS-05 Open 10 turns on. The parent decides, and here the
-                        // parent is the plot.
+                        // a marker spec — two different content models under one name, and the
+                        // distinction §12's F-CHT-markers row keys its second arm on: a c:marker
+                        // whose parent is c:ser and which has no c:symbol child
+                        // (docs/internal/oracle-probes/FS-05-open-1-13.md §5). The parent decides,
+                        // and here the parent is the plot.
                         showMarker = ChartXml.Flag(reader);
                         return false;
 

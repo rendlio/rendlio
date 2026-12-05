@@ -28,9 +28,10 @@ public enum DisplayBlanks
 /// <c>c:legend</c> carries <see cref="Legend"/> null rather than §4.3's "position r, overlay 0",
 /// and a <c>c:barChart</c> with no <c>c:gapWidth</c> carries null rather than §3.1's 150. The
 /// renderer owns the defaults because the renderer is where FS-05 states them, and a model that
-/// applied them could not tell "the file said 150" from "the file said nothing" — which is the
-/// difference FS-05 Open 1 is about. It is the same rule <c>Rendlio.Ooxml.DrawingFrame</c>
-/// follows for an anchor.</para>
+/// applied them could not tell "the file said 150" from "the file said nothing" — and 150 is what
+/// §3.1's default for the second case was measured to be, alongside an absent <c>c:overlap</c>
+/// resolving to 0 (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4). It is the same rule
+/// <c>Rendlio.Ooxml.DrawingFrame</c> follows for an anchor.</para>
 /// <para><b>Enumerations carry an <c>Unknown</c> arm rather than dropping the element.</b> Every
 /// rule FS-05 states over these tokens branches on a named value against everything else — §3.1's
 /// "grouping clustered or absent", §12's "stacked or percentStacked", §4.3's legend positions —

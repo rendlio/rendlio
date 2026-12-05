@@ -186,7 +186,9 @@ public sealed class ChartPartsTests
     };
 
     /// <summary>
-    /// One row per condition §12 attaches to a rule: markup that looks like the row and is not it.
+    /// One row per condition §12 attaches to a rule: markup that looks like the row and is not
+    /// detected — because the condition excludes it, or (the marker row) because the pass does not
+    /// key on that arm of the row yet.
     /// </summary>
     public static TheoryData<string, ChartConstruct, string> NegativeArms => new()
     {
@@ -196,7 +198,7 @@ public sealed class ChartPartsTests
             Plot("""<c:lineChart><c:ser><c:marker><c:symbol val="none"/></c:marker></c:ser></c:lineChart>""")
         },
         {
-            "a marker with no symbol is FS-05 Open 10, not a detection",
+            "a marker with no symbol is §12's measured second arm, which the pass does not key on yet",
             ChartConstruct.Markers,
             Plot("""<c:lineChart><c:marker val="1"/><c:ser><c:marker/></c:ser></c:lineChart>""")
         },
@@ -374,9 +376,14 @@ public sealed class ChartPartsTests
     [Fact]
     public void A_root_outside_ChartML_is_the_other_families_row_and_stops_the_pass()
     {
-        // FS-05 §1's chartEx row, reached without naming the chartex URI (Open 13). The `c:pieChart`
-        // buried inside is deliberate: a pass that kept walking a dialect it does not read would
-        // report a pie chart that is not there.
+        // FS-05 §1's chartEx row, reached without naming the chartex URI. That stays deliberate now
+        // that the URI is written down —
+        // `http://schemas.microsoft.com/office/2014/relationships/chartEx`, identical across all six
+        // chartEx kinds Excel offers (docs/internal/oracle-probes/FS-05-open-1-13.md §13), stated by
+        // FS-01 §2.1 and committed as `CHT/chartex` — because deciding from "the root is not
+        // ChartML" generalises to any later dialect, where a namespace test would need a new branch
+        // for each. The `c:pieChart` buried inside is deliberate too: a pass that kept walking a
+        // dialect it does not read would report a pie chart that is not there.
         ChartDetection detection = ChartRun.Detect(
             """<cx:chartSpace xmlns:cx="urn:rendlio-tests:chart-dialect" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><cx:chart><c:pieChart/></cx:chart></cx:chartSpace>""");
 

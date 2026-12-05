@@ -86,11 +86,15 @@ public enum ScatterStyle
 /// </param>
 /// <param name="GapWidth">
 /// <c>c:gapWidth/@val</c> as a percentage, or <see langword="null"/> when absent. §3.1's default
-/// of 150 belongs to the renderer — and FS-05 Open 1 turns on being able to tell the two apart.
+/// of 150 belongs to the renderer, and it is measured rather than assumed: stripping the element
+/// from a part Excel had saved resolved to 150
+/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4).
 /// </param>
 /// <param name="Overlap">
 /// <c>c:overlap/@val</c> as a percentage, or <see langword="null"/> when absent. §3.1's default
-/// of 0 is the renderer's, and Open 1 asks whether it should be −27.
+/// of 0 is the renderer's, and it is ECMA's default rather than the −27 Excel writes explicitly —
+/// measured by the same strip (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4). Carrying
+/// absence here is what lets the renderer apply it without losing what the file said.
 /// </param>
 /// <param name="ScatterStyle"><c>c:scatterStyle/@val</c>, or <see langword="null"/> when absent.</param>
 /// <param name="FirstSliceAng">
@@ -99,7 +103,10 @@ public enum ScatterStyle
 /// </param>
 /// <param name="ShowMarker">
 /// <c>c:marker/@val</c> — a <c>c:lineChart</c>'s show-markers flag, which is a different element
-/// from the <c>c:marker</c> a series carries (FS-05 Open 10 turns on exactly that distinction).
+/// from the <c>c:marker</c> a series carries. §12's <c>F-CHT-markers</c> row turns on exactly that
+/// distinction: its second arm is a <c>c:marker</c> whose <b>parent is <c>c:ser</c></b> and which
+/// has no <c>c:symbol</c> child, and the parent test is what keeps this flag out of it
+/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5).
 /// <see langword="null"/> when absent.
 /// </param>
 /// <param name="Labels">The plot-level <c>c:dLbls</c>, or <see langword="null"/> when absent.</param>

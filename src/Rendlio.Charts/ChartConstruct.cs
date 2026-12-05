@@ -55,7 +55,11 @@ public enum ChartConstruct
     /// <summary>§5 and W4017 — <c>c:dateAx</c>.</summary>
     DateAxis,
 
-    /// <summary>§1 and W4019 — more than two axis elements in one <c>c:plotArea</c> (Open 9).</summary>
+    /// <summary>
+    /// §1 and W4019 — more than two axis elements in one <c>c:plotArea</c>. §12 keeps the count:
+    /// both shapes Excel authors for a secondary axis declare exactly four
+    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §11).
+    /// </summary>
     SecondaryAxis,
 
     /// <summary>§5 — <c>c:majorGridlines</c>.</summary>
@@ -67,13 +71,24 @@ public enum ChartConstruct
     /// <summary>§4.2 — <c>c:title</c>, at chart or axis level.</summary>
     Title,
 
-    /// <summary>§8 — <c>c:symbol</c> whose <c>@val</c> is not <c>none</c> (Open 10).</summary>
+    /// <summary>
+    /// §8 — <c>c:symbol</c> whose <c>@val</c> is not <c>none</c>. §12's row carries a measured
+    /// second arm as well — a <c>c:marker</c> whose parent is <c>c:ser</c> and which has no
+    /// <c>c:symbol</c> child (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5) — and the
+    /// pass does not key on it yet; RE-1163 lands it with the rest of the rig's answers.
+    /// </summary>
     Markers,
 
     /// <summary>§5's axis-number-format paragraph — <c>c:numFmt</c> inside an axis.</summary>
     AxisNumberFormat,
 
-    /// <summary>§7 — a <c>c:ser</c>, which has to be given a colour (Open 11).</summary>
+    /// <summary>
+    /// §7 — a <c>c:ser</c>, which has to be given a colour. §12 reads every series as evidence:
+    /// the narrower reading (only a series with no explicit <c>c:spPr</c> solidFill) is rejected,
+    /// because Excel writes no colour for series 1–6 of an 18-series chart and does write one for
+    /// 7–18 (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §6), so it would fire on part
+    /// of a chart — a granularity §12's per-part reporting cannot express.
+    /// </summary>
     SeriesColors,
 
     /// <summary>§3.2, §3.5 and W4004 — <c>c:smooth</c>, or a smooth <c>c:scatterStyle</c>.</summary>
