@@ -231,7 +231,10 @@ internal static class Program
             Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
             Verbs.PageCountVerb =>
                 PageCount(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
-            Verbs.RunVerb => Run(invocation, repoRoot, config.Config, stdout, stderr),
+            // The mode and not the policy: this verb reads the public tier on every machine, so it
+            // is told which world it is in — enough to say so — and is not handed the store it has
+            // no use for.
+            Verbs.RunVerb => Run(invocation, repoRoot, config.Config, policy.Mode, stdout, stderr),
             Verbs.CompetitorsVerb => Competitors(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.ExportBenchmarksVerb =>
                 ExportBenchmarks(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
@@ -711,6 +714,7 @@ internal static class Program
         Invocation invocation,
         string repoRoot,
         HarnessConfig config,
+        IsolationMode isolation,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -734,7 +738,8 @@ internal static class Program
                 new NightlyRun.Options(mode),
                 clock,
                 stdout,
-                stderr)
+                stderr,
+                isolation)
             .GetAwaiter()
             .GetResult();
     }

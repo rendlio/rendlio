@@ -792,11 +792,29 @@ public sealed class ConfidentialStoreTests
         // `Score_writes_a_store_entrys_run_directory_under_the_store` scores on this machine, which
         // makes "the nightly did not measure it" a statement about the verb rather than about a
         // fixture that could not have been measured anyway.
+        //
+        // And it is run ON the registered machine, which is the half the name claims and the half a
+        // fixture can get wrong without noticing: `NightlyRun` is handed the world `Program` would
+        // have resolved for this name over this configuration, so the negatives below are asserted
+        // of a run that believes it is standing on the store. Driven from the name rather than from
+        // a mode this class picked, so the belief is the production rule's — and never
+        // `Environment.MachineName`, which is not this invented one on any box.
         using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
         repo.WriteEntry("PUB-0001", IdenticalPair);
         repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
 
-        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+        (int exit, string stdout, string stderr) = await repo.Run(
+            RunMode.Nightly,
+            machineName: RegisteredMachine);
+
+        // The positive half, and what makes every negative below a statement about this run rather
+        // than about a run that was never told where it was: the gate knew it was on the registered
+        // machine, and said which tier it was going to measure anyway.
+        stderr.Contains("the confidential tier is not read by this gate", StringComparison.Ordinal)
+            .ShouldBeTrue(
+                "the run was given the registered machine, so it has to have been in confidential "
+                    + "mode — a green row without this line is a row whose whole arrangement went "
+                    + "missing.");
 
         // Green, because the tier it read is clean — not because it stopped: a run that failed would
         // satisfy every negative below while proving nothing about which roots it walked.

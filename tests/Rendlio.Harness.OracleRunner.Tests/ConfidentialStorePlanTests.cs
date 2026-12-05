@@ -70,6 +70,47 @@ public sealed class ConfidentialStorePlanTests
     }
 
     [Fact]
+    public void The_plan_header_names_the_store_tree_a_store_entry_is_queued_into()
+    {
+        // The header is the one line every `plan` and `export` invocation prints, and it is a claim
+        // about where the items under it go. Resolved once from `paths.oracle`, it named a CHECKOUT
+        // path above a queue bound for `<store>/oracle/<build>-<channelCode>/` — the destination the
+        // row above pins — so the two halves of one line disagreed on the registered machine. Same
+        // class as `harness export-benchmarks` naming both run roots when it walked both.
+        using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
+        repo.WithEntry(CorpusScanner.PublicTierDirectory, "PUB-0001");
+        repo.WithStoreEntry(StoreId);
+
+        RunnerRun run = repo.RunOn(RegisteredMachine, UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+
+        // Both, on the one line: the public entry's tree is still named exactly as it was in public
+        // mode, and the store's is named beside it.
+        string header = run.Stdout.Split('\n')[0];
+        header.ShouldContain("oracle/" + TestRepo.Baseline.Directory);
+        header.ShouldContain(
+            repo.Store!.Oracle.Replace('\\', '/') + "/" + TestRepo.Baseline.Directory);
+    }
+
+    [Fact]
+    public void The_plan_header_names_no_store_tree_when_nothing_is_queued_into_one()
+    {
+        // The other arm, and what keeps the line above a claim rather than a decoration: a run on
+        // the registered machine whose queue is entirely public names one tree, because one tree is
+        // where its items go. A header keyed on "a store was resolved" rather than on the queue
+        // would name a tree this run writes nothing into.
+        using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
+        repo.WithEntry(CorpusScanner.PublicTierDirectory, "PUB-0001");
+
+        RunnerRun run = repo.RunOn(RegisteredMachine, UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldContain("oracle-runner: confidential-runner mode");
+        run.Stdout.ShouldNotContain(repo.Store!.Oracle.Replace('\\', '/'));
+    }
+
+    [Fact]
     public void Export_writes_a_store_entrys_oracle_into_the_store_and_not_into_the_checkout()
     {
         // OPEN-16's answer where it is a FILE rather than a field. The row above reads the plan's
