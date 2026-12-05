@@ -1810,7 +1810,13 @@ public static class WorkbookConversion
     /// <summary>The refusal for a value only the host can resolve and did not.</summary>
     /// <param name="member">The member that is unset.</param>
     /// <returns>The exception to throw.</returns>
-    private static InvalidOperationException HostMustSupply(string member) =>
+    /// <remarks>
+    /// <see cref="WorkbookInspection"/> raises the same refusal for
+    /// <see cref="ConvertOptions.ReferenceDate"/>, which FS-04 §5.7 makes load-bearing for its rule
+    /// collection too (RE-1360). Shared rather than copied: the sentence is the argument for why a
+    /// stand-in may not be invented here, and two copies of an argument drift.
+    /// </remarks>
+    internal static InvalidOperationException HostMustSupply(string member) =>
         new($"This conversion needs '{member}', which only the host can resolve: FS-00 §3 R4 and "
             + "§9 keep the clock, the environment and every random source out of src/Rendlio.*, so "
             + "a value derived from one of them arrives on the request or not at all. Supplying a "

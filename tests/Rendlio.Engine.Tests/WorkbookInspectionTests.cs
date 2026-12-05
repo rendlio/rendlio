@@ -1,4 +1,7 @@
+using System.Globalization;
+using Rendlio.Layout;
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Engine.Tests;
@@ -17,6 +20,18 @@ public sealed class WorkbookInspectionTests
 {
     /// <summary>A workbook with all four sheet kinds and no cells; see its README.</summary>
     private const string Fixture = "PARSE/cli-diagnose";
+
+    /// <summary>
+    /// A workbook whose CF rule this build cannot evaluate — FS-11 §2.7 (g) case 1, since no formula
+    /// engine ships here — and which carries no other unsupported construct.
+    /// </summary>
+    private const string RefusedCf = "CF/expression-refused";
+
+    /// <summary>A workbook whose CF rules this build renders in full.</summary>
+    private const string RenderedCf = "CF/above-average";
+
+    /// <summary>A workbook whose rules are all <c>timePeriod</c>, so §5.7's date decides them.</summary>
+    private const string TimePeriodCf = "CF/time-period";
 
     [Fact]
     public void A_diagnose_run_writes_no_document_and_reports_no_pages()
@@ -131,6 +146,111 @@ public sealed class WorkbookInspectionTests
     }
 
     [Fact]
+    public void A_conditional_formatting_refusal_reaches_the_report_and_the_exit_2_rung()
+    {
+        // RE-1360, FS-09 §5. The whole of the gap this closes: before the collection ran here, no
+        // FS-04 code and no F-CF-* occurrence could reach a diagnose report for any rule type, so
+        // this workbook — whose only unsupported content is one CF rule — diagnosed at a lower rung
+        // than the same bytes converted. FS-09 §4 makes exit 2 "content Rendlio Sheets would not
+        // fully render", and a rule the engine cannot evaluate is exactly that.
+        ConversionOutcome outcome = Inspect(FixtureInput(RefusedCf));
+
+        outcome.Report.Features.ShouldContain(
+            entry => entry.Id == Features.F_CF_Expression && entry.Status == FeatureStatus.Unsupported,
+            "FS-04 §5.11's refusal is a fact about the rule, raised at collection.");
+
+        outcome.Report.Warnings.Select(static warning => warning.Code)
+            .ShouldContain(CfWarnings.ExpressionNeedsRecalc);
+
+        outcome.Status.ShouldBe(ReportStatus.UnsupportedContent);
+        outcome.ExitCode.ShouldBe(ReportStatus.UnsupportedContent.ToExitCode());
+    }
+
+    [Fact]
+    public void A_rule_this_build_renders_is_classified_rather_than_left_out()
+    {
+        // The other half, and the one that keeps the test above from passing on a build that simply
+        // flagged every CF rule: a supported rule is `rendered` and moves the ladder nowhere. FS-09
+        // §3 records `rendered` entries in diagnose mode, so the occurrence is observable here.
+        ConversionOutcome outcome = Inspect(FixtureInput(RenderedCf));
+
+        outcome.Report.Features.ShouldContain(
+            entry => entry.Id == Features.F_CF_AboveAvg && entry.Status == FeatureStatus.Rendered);
+
+        outcome.Status.ShouldBe(ReportStatus.Success);
+    }
+
+    [Fact]
+    public void The_rule_cap_is_metered_here_and_the_two_evaluation_caps_are_not()
+    {
+        // FS-04 §8's three caps, and the line RE-1360 draws through them. The rule count is metered
+        // "at collection, before a cell is looked at", so a diagnose enforces it — a zero budget
+        // takes the sheet's rules out of the run and raises W2512. The other two are metered at a
+        // rule's first match and per (rule, cell) pair, and this pipeline reaches neither: zero
+        // budgets for both leave the run untouched, which is what "collects but does not evaluate"
+        // means in the one vocabulary FS-04 §8 gives for saying it.
+        string input = FixtureInput(RenderedCf);
+
+        ConversionOutcome walked = Inspect(
+            input,
+            ResourceLimits.Defaults with { MaxCfStatsDomainCells = 0, MaxCfEvaluations = 0 });
+
+        walked.Report.Warnings.Select(static warning => warning.Code)
+            .ShouldNotContain(
+                CfWarnings.LimitExceeded,
+                "a diagnose evaluates no (rule, cell) pair and computes no rule's statistics, so "
+                + "neither budget is spent and neither can be exceeded.");
+
+        walked.Status.ShouldBe(ReportStatus.Success);
+
+        ConversionOutcome capped = Inspect(input, ResourceLimits.Defaults with { MaxCfRulesPerSheet = 0 });
+
+        capped.Report.Warnings.Select(static warning => warning.Code)
+            .ShouldContain(
+                CfWarnings.LimitExceeded,
+                "the rule count IS metered at collection, so the one cap this pipeline reaches is "
+                + "enforced here exactly as a conversion enforces it.");
+    }
+
+    [Fact]
+    public void The_collection_is_anchored_to_the_reference_date_the_host_resolved()
+    {
+        // FS-04 §5.7's R, reaching the report through W2503's own hole — so this asserts both that
+        // the date travelled and that it is the host's rather than one the engine picked. A run
+        // anchored elsewhere highlights different cells, which is why §5.7 refuses a default and why
+        // the pipeline refuses to invent one (the test below).
+        ConversionOutcome outcome = Inspect(FixtureInput(TimePeriodCf));
+
+        outcome.Report.Warnings
+            .Where(static warning => warning.Code == CfWarnings.TimePeriodReferenceDate)
+            .ShouldNotBeEmpty("this workbook's rules are all timePeriod ones.");
+
+        outcome.Report.Warnings
+            .Where(static warning => warning.Code == CfWarnings.TimePeriodReferenceDate)
+            .ShouldAllBe(warning => warning.Message.Contains(
+                ConversionRun.ReferenceDate.ToString(CfReferenceDate.IsoFormat, CultureInfo.InvariantCulture),
+                StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_host_that_resolved_no_reference_date_is_refused_rather_than_given_a_default()
+    {
+        // The requirement RE-1360 adds, and it is WorkbookConversion's own: the date a timePeriod
+        // rule is evaluated against is not in the file, so a default here would silently pick one —
+        // and W2503 would then print it as though a run had established it. Refused with the same
+        // sentence a conversion is refused with, and before the container is opened.
+        string input = FixtureInput(TimePeriodCf);
+
+        ConversionOutcome outcome = ConversionEngine.Convert(
+            Request(input) with { Options = new ConvertOptions() },
+            WorkbookInspection.ForFile(input),
+            static _ => { });
+
+        outcome.Failure.ShouldBeOfType<InvalidOperationException>()
+            .Message.ShouldContain(nameof(ConvertOptions.ReferenceDate));
+    }
+
+    [Fact]
     public void Null_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(static () => WorkbookInspection.For(null!));
@@ -138,11 +258,17 @@ public sealed class WorkbookInspectionTests
         Should.Throw<ArgumentNullException>(static () => WorkbookInspection.WouldPrint(null!));
     }
 
-    private static ConversionOutcome Inspect(string? path = null)
+    /// <summary>A committed fixture's workbook.</summary>
+    private static string FixtureInput(string fixture) =>
+        Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
+
+    private static ConversionOutcome Inspect(string? path = null, ResourceLimits? limits = null)
     {
-        string input = path ?? Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
+        string input = path ?? FixtureInput(Fixture);
+        ConversionRequest request = Request(input);
+
         return ConversionEngine.Convert(
-            Request(input),
+            limits is null ? request : request with { Limits = limits },
             WorkbookInspection.ForFile(input),
             static _ => { });
     }
@@ -151,6 +277,12 @@ public sealed class WorkbookInspectionTests
     {
         Input = new InputInfo(new string('0', 64), new FileInfo(path).Length, Path.GetFileName(path)),
         Mode = ReportMode.Diagnose,
+
+        // FS-04 §5.7's date, which the pipeline requires of its host since RE-1360 gave a diagnose
+        // FS-04 §3's rule collection: a timePeriod rule's verdict is not in the file, and the
+        // pipeline refuses to invent one. The CLI always resolves it (DiagnoseCommand sets it from
+        // host.Today), so this is the library path stating the fact a real run always carries.
+        Options = new ConvertOptions { ReferenceDate = ConversionRun.ReferenceDate },
     };
 
     private static Sheet Sheet(SheetKind kind, SheetVisibility visibility, int rows) => new(

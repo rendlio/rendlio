@@ -241,6 +241,12 @@ public sealed class DrawingFlaggingFixtureTests
                     new FileInfo(input).Length,
                     Path.GetFileName(input)),
                 Mode = ReportMode.Diagnose,
+
+                // FS-04 §5.7's date, required of a diagnose's host since RE-1360 gave the pipeline
+                // FS-04 §3's rule collection. Stated rather than defaulted for the reason the
+                // pipeline refuses to default it: a date nobody resolved is one W2503 would print
+                // as though a run had established it.
+                Options = new ConvertOptions { ReferenceDate = ConversionRun.ReferenceDate },
             },
             WorkbookInspection.ForFile(input),
             static _ => { });
