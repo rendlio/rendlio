@@ -196,8 +196,8 @@ internal sealed class PdfExtGStateTable
     /// The four colourless arms are spelled out rather than swept into the default, so the default
     /// keeps the meaning it has in <see cref="IrPlayback"/>: an op outside FS-08 §3.1's frozen nine.
     /// <c>image</c> is one of them deliberately — an image's transparency is an <c>SMask</c> (FS-07
-    /// §6), not a constant alpha, and it is unreachable at M1 either way (FS-07 OPEN-7). The
-    /// reachable guard against a tenth colour-bearing op is
+    /// §6 row 4, which §7 row 9 admits under PDF/A-2b), not a colour this table could take an alpha
+    /// from. The reachable guard against a tenth colour-bearing op is
     /// <c>PdfExtGStateTableTests.Collect_reads_the_alpha_of_every_colour_bearing_op_of_the_closed_hierarchy</c>,
     /// which counts the hierarchy by reflection.
     /// </remarks>

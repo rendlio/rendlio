@@ -12,9 +12,9 @@ namespace Rendlio.Render.Pdf;
 /// <remarks>
 /// <para>
 /// <b>Rows of FS-07 §4 implemented here:</b> <c>Save</c>, <c>Restore</c>, <c>ClipRect</c>,
-/// <c>FillRect</c>, <c>FillPath</c>, <c>StrokePath</c>, <c>Line</c> and <c>TextRun</c> — every
-/// row but one. The row left is <c>Image</c>; it is a named sibling (<c>F-PDF-images</c>) and lands
-/// as a further method on this type, not as a further type: §4 is one table, and an operator
+/// <c>FillRect</c>, <c>FillPath</c>, <c>StrokePath</c>, <c>Line</c>, <c>TextRun</c> and
+/// <c>Image</c> — every row of the table. <c>Image</c> (<c>F-PDF-images</c>, RE-1231) is a
+/// further method on this type rather than a further type: §4 is one table, and an operator
 /// sequence assembled in two places is two spellings of one row.
 /// </para>
 /// <para>

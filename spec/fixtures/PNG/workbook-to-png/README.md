@@ -86,7 +86,8 @@ one page four times.
 
 **No warning and no feature entry is the rasteriser's, and that is the point of listing all of
 them.** FS-07 §11 declares no report entry — nothing in the op mapping is approximated, and `image`,
-the one thing that would be, is unreachable at M1 (FS-07 OPEN-7). So the second emit arm added no
+the one thing that would be, is unreachable at M1 in THIS back-end (FS-07 OPEN-7's open half — the
+PDF half closed with RE-1231). So the second emit arm added no
 deviation of its own: the two entries are FS-03 §5.1's substituted paper size and FS-03 §8.8's clip
 at the print range's edge, and both are raised before a pixel is written. The third warning, FS-06
 §1's metric substitution, no longer has a feature entry beside it — §3.1 grades a metric-compatible

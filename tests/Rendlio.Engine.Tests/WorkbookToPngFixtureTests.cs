@@ -415,7 +415,8 @@ public sealed class WorkbookToPngFixtureTests
         // unknown paperSize code §5.1 substitutes Letter for, and W5002 for the Normal font this
         // package names and this build metric-substitutes. Neither of them is the raster's: FS-07 §11 declares no report entry, because nothing in
         // the op mapping is approximated (and `image`, the one thing that would be, is unreachable
-        // at M1). So this list is what says the second emit arm added no deviation of its own.
+        // at M1 in THIS back-end — OPEN-7's open half, the PDF half having closed with RE-1231).
+        // So this list is what says the second emit arm added no deviation of its own.
         using PngRunResult run = Run();
 
         run.Report.Warnings.Select(static warning => warning.Code).Order(StringComparer.Ordinal)

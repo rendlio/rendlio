@@ -324,10 +324,11 @@ Three grounds, all from the rate above.
 **The cheap input is the one W7001's own sentence names.** "Consider --dpi/image-heavy input review"
 anticipates already-compressed bytes, and FS-07 §6 row 1 copies a DCT stream verbatim — "no
 recompression" — so a handful of image ops crosses 50 MB with no op-record cost and nothing for
-§8.4 to squeeze. That route is shut today: `PdfSharpEmitter.RegisterImage` and `.Image` both throw,
-naming `F-PDF-images` (FS-07 §6, OPEN-7), and
-`PdfSharpEmitterTests.The_two_unimplemented_members_throw_and_name_their_owner` is the row that
-reddens when it opens. Whoever lands that row inherits OPEN-18 with it.
+§8.4 to squeeze. That route is open since RE-1231: `PdfSharpEmitter.RegisterImage` and `.Image`
+draw FS-07 §6's rows rather than throwing —
+`PdfSharpEmitterTests.No_member_of_the_seam_refuses_a_document_it_is_handed_any_more` is where the
+absence of the old refusal is read — so the cheap input this paragraph describes can now be built.
+The arm itself is still unwritten, and that is what OPEN-18 still carries.
 
 The FS-12 §10 half — that an oversized document really is promoted to its destination — needs the
 CLI front and belongs to `F-PDF-17`'s convert path rather than here.

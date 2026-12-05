@@ -186,9 +186,8 @@ public sealed class PdfExtGStateTableTests
     public void The_four_ops_that_paint_no_colour_contribute_no_state()
     {
         // The complement of the census above, and the reason `image` is on this side: an image's
-        // transparency is an SMask (FS-07 §6), not a constant alpha, and it is unreachable at M1
-        // either way (OPEN-7). A collector that reached for a colour on these would need one to
-        // invent.
+        // transparency is an SMask (FS-07 §6 row 4), not a constant alpha. A collector that
+        // reached for a colour on these would need one to invent.
         PdfExtGStateTable table = Collect(
             new IrSaveOp(),
             new IrClipRectOp(Unit),
