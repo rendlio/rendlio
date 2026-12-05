@@ -119,13 +119,14 @@ public sealed class Fs07PdfA2bChecklistTests
         Assert.Equal(PdfXmp.Instant(meta.CreationDate), Element(packet, "xmp:CreateDate"));
         Assert.Equal(PdfXmp.Instant(meta.ModDate), Element(packet, "xmp:ModifyDate"));
 
-        // The Title row (FS-07 §9), whichever of its cases this fixture's IR is in. Of the seven
+        // The Title row (FS-07 §9), whichever of its cases this fixture's IR is in. Of the ten
         // fixtures, four carry a null Title (a2b-verapdf, alpha-extgstate, clip-nesting,
-        // deterministic-double-run) and three carry one (dash-strokes, metadata-xml-escape,
-        // min-text) — so the theory reaches both arms without either being written down here as the
-        // expected one, and the assertion is that DocInfo and the packet are in the SAME arm, which
-        // is the failure §7 row 2 is about. The split is what makes the theory non-vacuous, so it is
-        // stated; both halves are read off the inputs rather than transcribed from a prior run.
+        // deterministic-double-run) and six carry one (a2b-notdef-tofu, dash-strokes,
+        // image-jpeg-passthrough, image-png-alpha, metadata-xml-escape, min-text) — so the theory
+        // reaches both arms without either being written down here as the expected one, and the
+        // assertion is that DocInfo and the packet are in the SAME arm, which is the failure §7
+        // row 2 is about. The split is what makes the theory non-vacuous, so it is stated; both
+        // halves are read off the inputs rather than transcribed from a prior run.
         if (meta.Title is null)
         {
             Assert.Null(DocInfoText(file.Info.Body, "/Title"));
@@ -428,11 +429,15 @@ public sealed class Fs07PdfA2bChecklistTests
     public void Row_9_transparency_is_a_shared_ExtGState_carrying_ca_and_CA_and_nothing_else()
     {
         // "Transparency restricted to Normal blend + ca/CA + image SMask". The image half is
-        // F-PDF-images' (FS-07 OPEN-7) and no document reaches it. What a produced document does
-        // carry is §5's ExtGStates, and the restriction is that each is exactly the two alpha
-        // entries: a /BM would be a blend mode, and any value of it other than /Normal is what this
-        // row forbids. Absence is the stronger form — /Normal is the default (ISO 32000-1 table
-        // 58), so a document that never writes /BM cannot write a non-Normal one.
+        // F-PDF-images' and a document DOES reach it since RE-1231 — PDF/image-png-alpha emits an
+        // /SMask under this very profile, and
+        // ImageFixtureTests.The_alpha_PNGs_XObject_carries_an_SMask_whose_samples_are_the_decoders_alpha
+        // is where that half of the row is held. What THIS fixture's document carries is the other
+        // half, §5's ExtGStates, and the restriction
+        // is that each is exactly the two alpha entries: a /BM would be a blend mode, and any value
+        // of it other than /Normal is what this row forbids. Absence is the stronger form —
+        // /Normal is the default (ISO 32000-1 table 58), so a document that never writes /BM cannot
+        // write a non-Normal one.
         var file = new PdfFile(PdfEmission.Emit(AlphaFixture, PdfProfile.PdfA2b));
         PdfObject[] states =
         [

@@ -168,8 +168,8 @@ public class Fs07DoubleRunGateTests
     {
         // The self-check every theory below depends on: a moved fixtures root or a renamed input
         // slot would leave them all running over an empty set and reporting a clean pass. The two
-        // named rows are the ones this front owns; every other PDF fixture in the tree — the seven
-        // more rows FS-07's Fixtures table names, and any sibling's that is already there — is
+        // named rows are the ones this front owns; every other PDF fixture in the tree — the rest
+        // of the rows FS-07's Fixtures table names, and any sibling's that is already there — is
         // picked up by existing rather than by being named here. Naming one of those would couple
         // this suite to a directory another front is free to rename, for no assertion it does not
         // already make: the two own rows prove the walk reaches the fixtures root and reads the
@@ -316,7 +316,7 @@ public class Fs07DoubleRunGateTests
         // the IR carries no Title, and an empty `dc:title` is an element that IS emitted — the same
         // distinction §9's never-emitted row draws for `dc:creator`, `dc:description` and
         // `pdf:Keywords`, and one of the four things replacing PdfSharp's packet met by
-        // construction (ADR-001 §A.5). Four of the seven fixtures are in the null arm, so a test
+        // construction (ADR-001 §A.5). Four of the ten fixtures are in the null arm, so a test
         // that asserted a single empty element would have been asserting PdfSharp's old shape.
         Assert.Equal("xmpmeta", parsed.Root?.Name.LocalName);
 

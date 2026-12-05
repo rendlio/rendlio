@@ -9,7 +9,8 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <summary>
 /// What FS-07 §6's table makes of a <em>document</em> rather than of a payload: how many objects one
 /// <c>images[]</c> entry becomes however many pages draw it, where those objects sit in §8.3's
-/// traversal, and what an entry no page draws leaves behind.
+/// traversal, what an entry no page draws leaves behind, and what a destination rectangle with a
+/// zero side draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -186,6 +187,42 @@ public class ImageDocumentShapeTests
         Assert.Equal("DeviceGray", mask.Name("/ColorSpace"));
         Assert.Equal(decoded.Rgb, PdfStreams.Inflate(PdfStreams.StreamBytes(file, image)));
         Assert.Equal(decoded.Alpha, PdfStreams.Inflate(PdfStreams.StreamBytes(file, mask)));
+    }
+
+    [Theory]
+    [InlineData(0.0, 30.0, "0 0 0 -30 10 50 cm")]
+    [InlineData(40.0, 0.0, "40 0 0 0 10 20 cm")]
+    [InlineData(0.0, 0.0, "0 0 0 0 10 20 cm")]
+    public void A_destination_rectangle_with_a_zero_side_is_written_verbatim_like_any_other(
+        double widthPt,
+        double heightPt,
+        string matrix)
+    {
+        // FS-07 §6's reading (c), and the one of this front's three readings that goes AGAINST the
+        // obvious simplification: §4's Image row is unconditional, FS-08 §7 admits a zero width or
+        // height, and §4's FillRect row already writes a zero-area `re f`. Skipping the op would be
+        // a rule FS-07 does not state, which is the one thing an emitter child may not add — so an
+        // contributor later "tidying" this into a skip has to change this test to do it, deliberately.
+        //
+        // BOTH halves are held, because the reading rests on both. Reachability: IrValidator refuses
+        // a NEGATIVE length and admits zero, so a document like this one validates and arrives at
+        // the writer; without that assertion the paragraph would be describing a branch nothing can
+        // enter. Behaviour: the whole q/cm/Do/Q arrives, and the zero side is the singular `0` —
+        // PdfOperands.Coordinate normalises `-0`, so a zero HEIGHT, which reaches the matrix negated,
+        // cannot become a second spelling of one page for a golden to disagree about (FS-07 §8).
+        DocumentIr document = Document(
+            [Rgba],
+            [new IrImageOp(0, new IrRect(10, 20, widthPt, heightPt))]);
+
+        Assert.Empty(IrValidator.Validate(document).Errors);
+
+        var file = new PdfFile(PdfEmission.Emit(document));
+        string content = PdfStreams.InflateToText(
+            PdfStreams.StreamBytes(file, Assert.Single(PdfStreams.PageContents(file))));
+
+        Assert.Equal(
+            ["1 0 0 -1 0 144 cm", "q", matrix, "/Im0 Do", "Q"],
+            content.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>The SHA-256 of the empty byte string, which is what a hand-built document's source is.</summary>

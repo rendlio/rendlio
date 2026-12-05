@@ -66,8 +66,8 @@ public class Fs07ObjectOrderTests
     [Fact]
     public void The_slot_table_is_FS_07_8_3s_sequence()
     {
-        // Fs07TraversalOrder is the derivation, done once, that three unlanded siblings will each
-        // insert objects into. If the table itself drifted, every child after the first would place
+        // Fs07TraversalOrder is the derivation, done once, that every child filling a slot inserts
+        // its objects into. If the table itself drifted, every child after the first would place
         // its objects by a different reading of the clause and nothing here would notice.
         Assert.Equal(
             [
@@ -248,16 +248,18 @@ public class Fs07ObjectOrderTests
     }
 
     [Fact]
-    public void The_one_unlanded_slot_is_absent_rather_than_placeheld_and_an_opaque_fontless_document_holds_no_ExtGState_and_no_font()
+    public void The_slots_this_document_does_not_populate_are_absent_rather_than_placeheld_and_it_holds_no_ExtGState_no_font_and_no_image()
     {
-        // What keeps §8.3's middle available. An emitter that created a placeholder for an image
-        // would put an object between the catalog and the first page that no clause asks for, and
-        // the sibling that fills the slot would then have two things to reconcile. Nothing is
-        // created for it, so the position is free.
+        // What keeps §8.3's middle available. An emitter that created a placeholder for a slot
+        // this document does not fill would put an object between the catalog and the first page
+        // that no clause asks for. Nothing is created for any of them, so the positions stay free.
         //
-        // ONE unlanded slot — Images as XObject — and below it two LANDED ones this document simply
-        // does not populate, which is the stronger property: emptiness by construction rather than
-        // by absence of code. Fonts is two object kinds (Font and FontDescriptor) because §8.3 puts
+        // EVERY slot read here is LANDED and simply not populated by THIS document, which is the
+        // stronger property: emptiness by construction rather than by absence of code. Images is
+        // the newest of them (RE-1231): RegisterImage creates an XObject per images[] entry §6's
+        // table can draw, and this document declares none, so the slot holds nothing —
+        // ImageDocumentShapeTests is where a document WITH an image is read for that slot's
+        // position. Fonts is two object kinds (Font and FontDescriptor) because §8.3 puts
         // a font's descriptor adjacent to it, and this fixture has no fonts[] entry, so neither kind
         // appears; PdfSharpEmitterFontTests is where a document WITH a font is read for that slot's
         // position. XmpMetadata is NOT here — PdfSharp places the object at save time and

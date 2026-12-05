@@ -5,9 +5,11 @@ using Rendlio.Ir;
 namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
-/// <see cref="PdfContentWriter"/> — FS-07 §3's flip prefix and the seven rows of §4's operator table
-/// it implements, each held to the operator sequence the table spells for it, with §5's <c>[gs]</c>
-/// bracket asserted on the four paint rows among them.
+/// <see cref="PdfContentWriter"/> — FS-07 §3's flip prefix and seven of the nine rows of §4's
+/// operator table it implements, each held to the operator sequence the table spells for it, with
+/// §5's <c>[gs]</c> bracket asserted on the four paint rows among them. The other two are held
+/// elsewhere: <c>TextRun</c> by <see cref="PdfContentWriterTextRunTests"/>, and <c>Image</c> by
+/// <c>ImageDocumentShapeTests</c>, which reads its sequence off a produced document.
 /// </summary>
 public sealed class PdfContentWriterTests
 {

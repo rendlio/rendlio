@@ -212,9 +212,12 @@ public class PdfImageXObjectTests
     {
         // FS-12 §11.2's guard runs in the parse stage and this is the backstop behind it: a display
         // list that reached the seam without passing that guard still cannot make the decoder
-        // allocate without limit. Asserted through PngDecoder directly, because building a payload
-        // larger than the 100 MP default would cost the allocation the guard exists to prevent —
-        // what this holds is that the decision routes a refusal to the fallback, over a cap of one.
+        // allocate without limit. The cap is asserted through PngDecoder directly, because building
+        // a payload larger than the 100 MP default would cost the allocation the guard exists to
+        // prevent — so what this holds is that the decoder refuses over a cap of one, that the cap
+        // the decision hands it is FS-12 §11's default, and that this payload is under that default
+        // and drawn. Routing a refusal to the fallback is not this test's claim but
+        // A_PNG_the_decoder_refuses_takes_the_fallback_rather_than_throwing's, above.
         byte[] payload = SyntheticImages.Png(2, 1, 8, 2, [0, 0, 0, 255, 255, 255]);
 
         Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(payload, maxPixels: 1));

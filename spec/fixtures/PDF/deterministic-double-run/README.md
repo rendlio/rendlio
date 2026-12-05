@@ -41,7 +41,7 @@ Every fill is **opaque** (`alpha = ff`) on purpose. FS-07 §4 prefixes a fill wi
 `PDF/alpha-extgstate` is that fixture. What an opaque document shows here is the other side of §8.3's
 ExtGState slot: a document that paints nothing translucent gets **no** `ExtGState` object and no
 `/Resources` entry — the slot is empty rather than place-held, and
-`Fs07ObjectOrderTests.The_two_unlanded_slots_are_absent_rather_than_placeheld_and_an_opaque_fontless_document_holds_no_ExtGState_and_no_font`
+`Fs07ObjectOrderTests.The_slots_this_document_does_not_populate_are_absent_rather_than_placeheld_and_it_holds_no_ExtGState_no_font_and_no_image`
 says so.
 
 ## Files
@@ -236,9 +236,9 @@ headers scanned off the file.
 - `Each_page_object_is_immediately_followed_by_its_own_content_stream` — the interleaving the second
   page exists for.
 - `The_pages_come_out_in_the_documents_page_order`.
-- `The_two_unlanded_slots_are_absent_rather_than_placeheld_and_an_opaque_fontless_document_holds_no_ExtGState_and_no_font`
-  — OutputIntent and images are siblings' and absent; §5's slot and §8.3's font slot are both landed
-  and both empty here, because nothing in this document is translucent and it names no font.
+- `The_slots_this_document_does_not_populate_are_absent_rather_than_placeheld_and_it_holds_no_ExtGState_no_font_and_no_image`
+  — §5's ExtGState slot, §8.3's font slot and §6's image slot are all landed and all empty here,
+  because nothing in this document is translucent, it names no font and it declares no image.
 - `The_ExtGState_objects_take_section_8_3s_slot_between_the_catalog_and_the_first_page`,
   `Each_ExtGState_object_is_the_tables_dictionary_token_for_token` and
   `Every_page_names_every_state_and_each_state_is_one_object_shared_by_the_pages` — the populated

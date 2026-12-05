@@ -27,7 +27,7 @@ runs it and uploads the report.
 | 6 | CIDSet present and correct | **asserted** on `PDF/min-text`, in both profiles — and this is the row the gate corrected (below) |
 | 7 | No encryption | **asserted** — no `/Encrypt` in any produced trailer, and no code path in the emitter |
 | 8 | No JS / launch actions / embedded files / annotations / AcroForms | **asserted** — absent from every produced document, absent from the emitter's source, and unrepresentable in the IR |
-| 9 | Transparency restricted to Normal + `ca`/`CA` + image `SMask` | **asserted** on `PDF/alpha-extgstate`; the image half is `F-PDF-images`' (FS-07 OPEN-7) |
+| 9 | Transparency restricted to Normal + `ca`/`CA` + image `SMask` | **asserted** on `PDF/alpha-extgstate`; the image half is **also asserted** since RE-1231, on `PDF/image-png-alpha` under this profile (`ImageFixtureTests`) |
 | 10 | Content-stream operator hygiene | **asserted** — every produced page stream goes through §4's operator table, and the profile changes no operator |
 | — | **veraPDF reports 0 failed rules** | **met** — 17 documents, 17 compliant, 0 failed rules, 144 passed rules each (veraPDF 1.30.2, profile PDF/A-2b), re-measured 2026-11-18 with `PDF/workbook-to-pdfa` in the set |
 
