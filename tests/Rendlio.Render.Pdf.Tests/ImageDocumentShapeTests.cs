@@ -9,8 +9,9 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <summary>
 /// What FS-07 §6's table makes of a <em>document</em> rather than of a payload: how many objects one
 /// <c>images[]</c> entry becomes however many pages draw it, where those objects sit in §8.3's
-/// traversal, what an entry no page draws leaves behind, and what a destination rectangle with a
-/// zero side draws.
+/// traversal, what an entry no page draws leaves behind, what a destination rectangle with a zero
+/// side draws, and what the row does beside the other thing §7 row 9 admits — §5's shared
+/// <c>ExtGState</c>, on both sides of FS-07 OPEN-13's guard.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -223,6 +224,98 @@ public class ImageDocumentShapeTests
         Assert.Equal(
             ["1 0 0 -1 0 144 cm", "q", matrix, "/Im0 Do", "Q"],
             content.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public void An_image_after_a_translucent_fill_in_the_same_scope_is_refused_and_names_itself()
+    {
+        // FS-07 OPEN-13, on the row §6 landed. The image row carries no colour, so it is outside
+        // §4's `[gs]` bracket and outside the four-row loop
+        // PdfContentWriterTests.Every_paint_row_refuses_an_opaque_colour_under_an_established_translucent_alpha_and_names_itself
+        // walks — but an opaque op still inherits whatever `ca`/`CA` the last `gs` established, so
+        // an image drawn after a translucent fill in the same scope would composite translucent.
+        // `PdfContentWriter.Image` and `PdfSharpEmitter.Image` both claim that refusal in their
+        // <exception> docs and `PdfContentWriter.Image`'s remarks argue it; this is what holds them
+        // to it. Drop the EstablishAlpha call from the image row and the picture goes
+        // half-transparent with nothing else in the tree reddening.
+        //
+        // Reachability is asserted for the same reason the zero-side theory asserts it: OPEN-13's
+        // subject is a display list "FS-08 §3.1 admits and IrValidator accepts", so a document that
+        // did not validate would be describing a refusal nothing can provoke.
+        DocumentIr document = Document(
+            [Rgba],
+            [
+                new IrFillRectOp(new IrRect(0, 0, 216, 144), 0x4472C480u),
+                new IrImageOp(0, new IrRect(0, 0, 10, 10)),
+            ]);
+
+        Assert.Empty(IrValidator.Validate(document).Errors);
+
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() => PdfEmission.Emit(document));
+
+        Assert.Contains("OPEN-13", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{IrOpNames.Image}'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PdfProfile.Pdf17)]
+    [InlineData(PdfProfile.PdfA2b)]
+    public void A_page_that_paints_a_translucent_fill_and_draws_an_image_names_both_resource_kinds(PdfProfile profile)
+    {
+        // FS-07 §7 row 9's two permitted transparency mechanisms in ONE document — §5's shared
+        // ExtGState carrying ca/CA, and §6 row 4's image SMask — and the page-resources interaction
+        // they reach that nothing else in the tree does. `BeginPage` writes the page's /Resources
+        // wholesale for the ExtGState half; `EndPage` adds /XObject through PdfSharp's own typed
+        // accessor afterwards. A document carrying both is the only shape that can show the second
+        // does not discard the first, and before this nothing had that shape: every alpha-bearing
+        // display list in spec/fixtures declares an empty images[] — PDF/alpha-extgstate, the
+        // fixture whose whole subject is §5's table, draws no image at all — and both image
+        // fixtures paint opaque.
+        //
+        // The fill is wrapped in save/restore, which is OPEN-13's own documented escape — "the 'Q'
+        // gives the opacity back" — so this document is the accepted sibling of the refused one
+        // above, and the pair says the guard is per graphics-state scope rather than per page.
+        DocumentIr document = Document(
+            [Rgba],
+            [
+                new IrSaveOp(),
+                new IrFillRectOp(new IrRect(0, 0, 216, 144), 0x4472C480u),
+                new IrRestoreOp(),
+                new IrImageOp(0, new IrRect(0, 40, 10, 10)),
+            ]);
+
+        Assert.Empty(IrValidator.Validate(document).Errors);
+
+        byte[] pdf = PdfEmission.Emit(
+            document,
+            PdfEmission.DeterministicMeta(document),
+            deterministic: true,
+            profile,
+            SpecFixtures.PayloadsFor(document));
+
+        var file = new PdfFile(pdf);
+        PdfObject page = Assert.Single(Kind(file, "Page"));
+
+        // Both kinds are named by the one page, and both names resolve to the objects they should:
+        // an ExtGState dictionary carrying the two alpha entries §7 row 9 restricts it to (it has
+        // no /Type of its own — §5 mints ca/CA and nothing else), and the image XObject with its
+        // mask. A /Resources that had been replaced would fail here by naming one kind and not the
+        // other.
+        PdfObject state = file.Object(Reference(page, "/GS1"));
+        PdfObject image = file.Object(Reference(page, "/Im0"));
+
+        Assert.Contains("/ca", state.Dictionary, StringComparison.Ordinal);
+        Assert.Contains("/CA", state.Dictionary, StringComparison.Ordinal);
+        Assert.Equal("Image", image.Name("/Subtype"));
+        Assert.NotNull(Masks(file, image));
+
+        // And the stream drew through both of them, so the resources are not two entries a page
+        // names without using.
+        string content = PdfStreams.InflateToText(
+            PdfStreams.StreamBytes(file, Assert.Single(PdfStreams.PageContents(file))));
+
+        Assert.Contains("/GS1 gs", content, StringComparison.Ordinal);
+        Assert.Contains("/Im0 Do", content, StringComparison.Ordinal);
     }
 
     /// <summary>The SHA-256 of the empty byte string, which is what a hand-built document's source is.</summary>
