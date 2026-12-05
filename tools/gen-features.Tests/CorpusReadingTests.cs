@@ -200,6 +200,20 @@ public sealed class CorpusReadingTests
         run.Findings.ShouldHaveSingleItem().ShouldStartWith($"REG017: {Mirror}: measures {Promoted},");
     }
 
+    // §6.8's other half of "shape-tolerant, syntax-strict": a subject that is not JSON at all is the
+    // one malformation this check does not step over, and the section says where it lands rather
+    // than leaving it to whatever the reader happens to throw. Nothing else in this suite reaches
+    // the tool's unexpected-exception handler, so the code that sentence names is asserted here or
+    // nowhere.
+    [Fact]
+    public void A_reading_that_is_not_json_at_all_reaches_the_unexpected_exception_handler()
+    {
+        using TestRepo repo = Repo();
+        repo.Write(Mirror, "this is not a reading");
+
+        repo.Run("validate").ExitCode.ShouldBe(4);
+    }
+
     /// <summary>The flagging reports' shape: one row per corpus file, ids under per-file tags.</summary>
     private static string Flagging(params string[] ids)
     {
