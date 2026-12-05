@@ -96,6 +96,80 @@ public sealed class RealRepositoryTests
             + "current have drifted apart — a reading is measured by one of them and not the other");
     }
 
+    /// <summary>
+    /// AT-19 — REG017's reader finds feature ids in the readings as they are actually committed.
+    /// </summary>
+    /// <remarks>
+    /// <para>The check's own suite drives readings this suite wrote, in the shape it expected, so it
+    /// proves the rule and not the reach. A reader that returns nothing for the real artifacts — a
+    /// probe schema that moved the ids, or a subject path whose spelling resolves on this
+    /// case-insensitive filesystem and on no runner — satisfies every one of those tests and then
+    /// reports silence for ever. §6.8's "absent is silent" is deliberate and is exactly what makes
+    /// that failure invisible, so the positive control belongs here, where the artifacts are real:
+    /// the copy below throws rather than asserts if a subject is misspelled.</para>
+    /// <para>Every entry promoted rather than one id named. Each reading measures at least one
+    /// registered id — the harness census holds that directly — so under an all-M1 registry a reader
+    /// that opens a reading at all must report REG017 against it. Nothing here depends on
+    /// <em>which</em> ids a reading measures, so the re-take this whole check exists to prompt
+    /// (§9a) leaves it alone.</para>
+    /// </remarks>
+    [Fact]
+    public void AT19_the_real_readings_are_ones_REG017s_reader_finds_ids_in()
+    {
+        string everythingPromoted = Regex.Replace(
+            File.ReadAllText(Path.Combine(RepoRoot.Path, "spec", "features.yaml")),
+            @"milestone:\s*[A-Za-z0-9]+",
+            "milestone: M1");
+
+        using var repo = TestRepo.WithRegistry(everythingPromoted);
+        repo.Write("spec/gate.current", "none\n");
+        foreach (string reading in RegistryValidator.CorpusReadings)
+        {
+            repo.Write(reading, File.ReadAllText(RepoLocator.Absolute(RepoRoot.Path, reading)));
+        }
+
+        string[] measured =
+        [
+            .. repo.Run("validate").Findings
+                .Where(static finding => finding.StartsWith("REG017: ", StringComparison.Ordinal)),
+        ];
+
+        foreach (string reading in RegistryValidator.CorpusReadings)
+        {
+            measured.ShouldContain(
+                finding => finding.StartsWith($"REG017: {reading}: measures F-", StringComparison.Ordinal),
+                $"{reading} is committed and every id in the registry is at M1, so REG017's reader "
+                + "found no feature id in it");
+        }
+
+        measured.Length.ShouldBe(RegistryValidator.CorpusReadings.Length);
+    }
+
+    /// <summary>AT-19 — the section REG017 sends the promoter to is really in the document.</summary>
+    /// <remarks>
+    /// The pointer is the finding's payload: REG017 names the readings, and only that section names
+    /// the recipe that re-takes them. A renumbered heading would leave every finding pointing at
+    /// nothing, and this is the only assertion in the tree that reads that document.
+    /// </remarks>
+    [Fact]
+    public void AT19_the_section_REG017_points_the_promoter_at_resolves()
+    {
+        Match citation = Regex.Match(
+            Message.Reg017("<reading>", "<ids>"),
+            @"docs/(?<file>[A-Za-z0-9.-]+\.md) §(?<section>[0-9]+[a-z]?)$");
+
+        // Positive control: a reworded message carrying no citation would satisfy any search below.
+        citation.Success.ShouldBeTrue(
+            "REG017 no longer ends in a 'docs/<file>.md §<section>' citation, so this read no "
+            + "pointer out of it");
+
+        string document = File.ReadAllText(Path.Combine(RepoRoot.Path, "docs", citation.Groups["file"].Value));
+
+        document.Contains($"\n## {citation.Groups["section"].Value}. ", StringComparison.Ordinal).ShouldBeTrue(
+            $"REG017 sends the promoter to docs/{citation.Groups["file"].Value} "
+            + $"§{citation.Groups["section"].Value}, which has no such heading");
+    }
+
     private static ToolRun Run(params string[] args) => TestRepo.RunRaw([.. args, "--repo-root", RepoRoot.Path]);
 }
 
