@@ -118,8 +118,7 @@ everything else is synthetic and chosen for the arithmetic above.
 - `meta.sourceSha256` is the SHA-256 of the **empty** byte string (`e3b0c442…b855`) because this
   fixture has no workbook. Reproduce with `printf '' | sha256sum`.
 - `engineVersion` is pinned to `0.0.0` so the input does not churn on every release (FS-08 OPEN-4).
-- `images` is empty: images are `PDF/image-*`'s subject, and §11's raster row does not draw
-  one at M1 — OPEN-7's open half, the PDF half having closed with RE-1231.
+- `images` is empty: images are `PDF/image-*`'s subject.
 
 ## Cross-platform pins — FS-07 OPEN-14
 
