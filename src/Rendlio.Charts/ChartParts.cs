@@ -332,7 +332,11 @@ public static class ChartParts
         private bool _labelsOpen;
         private bool _labelsDeleted;
 
-        /// <summary>Axis elements seen in the <c>c:plotArea</c> currently open (§12's Open 9 proxy).</summary>
+        /// <summary>
+        /// Axis elements seen in the <c>c:plotArea</c> currently open — the count §12's
+        /// secondary-axis row is keyed on, and keeps
+        /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §11).
+        /// </summary>
         private int _axes;
         private bool _rooted;
         private string? _failure;
@@ -401,10 +405,11 @@ public static class ChartParts
                         // FS-05 §1's chartEx row, reached without naming its namespace: a chart part
                         // whose root is not ChartML is a dialect this module does not read, and §1
                         // puts a `cx:` chartEx part in F-CHT-other. Deciding it from "not ChartML"
-                        // rather than from the chartex URI is deliberate — no in-tree artefact
-                        // states that URI, so writing it here would be a guess, and the reading
-                        // generalises to any later dialect. FS-05 Open 13 carries the question of
-                        // which relationship type actually reaches a chartEx part.
+                        // rather than from the chartex URI is deliberate, and it stays deliberate
+                        // now that the URI is written down: FS-01 §2.1 states it, and
+                        // RelationshipRegistry carries the row that puts such a part in front of
+                        // this pass at all. The reading generalises to any later dialect, where a
+                        // namespace test here would need a new branch for each.
                         Record(ChartConstruct.Other);
                         Name(reader.LocalName);
                         return;
@@ -495,7 +500,9 @@ public static class ChartParts
                 case "symbol":
                     // §8's vocabulary: a symbol that is not `none` draws a marker. `<c:marker
                     // val="1"/>` under c:lineChart is a different element — a show-markers flag —
-                    // and the auto arm (a c:marker with no c:symbol at all) is FS-05 Open 10.
+                    // and the auto arm (a c:marker under c:ser with no c:symbol at all) is §12's
+                    // measured second arm (docs/internal/oracle-probes/FS-05-open-1-13.md §5),
+                    // which this pass does not key on yet; RE-1163 lands it.
                     if (!string.Equals(reader.GetAttribute("val"), "none", StringComparison.Ordinal))
                     {
                         Record(ChartConstruct.Markers);
@@ -656,8 +663,12 @@ public static class ChartParts
         {
             Record(construct);
 
-            // §12's Open 9 proxy: a plot area needs two axes (one category and one value, or two
-            // value axes for scatter), so a third is a secondary pair.
+            // §12's secondary-axis proxy: a plot area needs two axes (one category and one value,
+            // or two value axes for scatter), so a third is a secondary pair. The count stands —
+            // both shapes Excel authors for a secondary axis declare exactly four axis elements,
+            // Excel writing the unused one as `c:delete val="1"` rather than omitting it, so the
+            // count catches the scatter pair an extra-valAx test would miss
+            // (docs/internal/oracle-probes/FS-05-open-1-13.md §11).
             if (++_axes > 2)
             {
                 Record(ChartConstruct.SecondaryAxis);

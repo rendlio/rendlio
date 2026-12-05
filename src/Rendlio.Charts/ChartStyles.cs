@@ -95,7 +95,8 @@ public sealed record LineStyle(
 /// <c>c:symbol/@val</c> verbatim, or <see langword="null"/> when the element is absent. A raw
 /// token rather than an enumeration because <b>W4014</b>'s template quotes it ("Unknown marker
 /// symbol '{name}'; circle used"), so the name a file wrote has to survive as far as the report;
-/// and because §8's <c>auto</c> arm is FS-05 Open 10, which a fixed vocabulary here would
+/// and because §8's <c>auto</c> arm resolves to a cycle by series index rather than to one symbol
+/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5), which a fixed vocabulary here would
 /// prejudge.
 /// </param>
 /// <param name="SizePt">
