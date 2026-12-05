@@ -129,36 +129,73 @@ public sealed class ConfidentialIsolationTests
     }
 
     [Fact]
-    public void The_committed_index_reads_and_every_row_is_a_redacted_one()
+    public void The_committed_index_reads_clean_loses_no_row_and_tags_every_one()
     {
         // The index was empty until the first batch was taken into the registered store on
-        // 2026-12-04 (RE-1275). What is asserted here is therefore NOT a row count — a count would
-        // red on the next batch and say nothing about the file — but the two properties that make
-        // this file safe to commit at all: it reads with no finding, and every row is a well-formed
-        // redacted one. The reader already refuses an undeclared key (FS-13 §1.2: id, sizeClass,
-        // locale, features and nothing else), so a title, a digest or a source cannot survive a
-        // clean read; ids are checked here because `ConfidentialIndexEntry` does not check them and
-        // a `PUB-` id in this file would be a public entry hidden from every public gate.
+        // 2026-12-04 (RE-1275), and no row count is pinned here: `entries: []` is an honest state
+        // (the class docs say why) and a literal would red on the next batch while saying nothing
+        // about the file.
+        //
+        // WHERE THE GUARDS ACTUALLY ARE, because this test is not most of them. `ReadEntries`
+        // refuses a non-CNF- id and a duplicate id BEFORE either can reach `Entries` — each adds a
+        // finding and `continue`s — so `Findings.ShouldBeEmpty()` below is what a `PUB-` row or a
+        // repeated row reddens, and re-asserting those two predicates over `Entries` could not
+        // fail. They are therefore asserted over the FILE'S OWN `- id:` lines instead, which is a
+        // statement about the committed bytes rather than a restatement of the line above it.
+        //
+        // The row count is the one thing neither side covers on its own. Every path that drops a
+        // row today also records a finding, so the two agree — but that is the conjunction of five
+        // separate `findings.Add` calls rather than one rule, and a reader that lost a row quietly
+        // would leave `harness coverage` counting a smaller tier than the file describes with
+        // nothing objecting. Comparing the parsed count with the file's own row count closes that.
+        string path = Path.Combine(
+            TestCorpus.RepoRoot,
+            ConfidentialIndex.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+
+        // A committed row is written `  - id: ` plus the id, at exactly that indent; the schema
+        // sketch in the file's header carries the same text behind a `#`, and matching on the
+        // prefix rather than on a substring is what keeps the comment out of the count.
+        const string RowPrefix = "  - id: ";
+        string[] declared =
+        [
+            .. File.ReadAllLines(path)
+                .Where(line => line.StartsWith(RowPrefix, StringComparison.Ordinal))
+                .Select(line => line[RowPrefix.Length..].Trim()),
+        ];
+
         ConfidentialIndex.Result index = ConfidentialIndex.Load(TestCorpus.RepoRoot);
 
         index.Findings.ShouldBeEmpty();
         IReadOnlyList<ConfidentialIndexEntry> entries = index.Entries.ShouldNotBeNull();
 
+        foreach (string id in declared)
+        {
+            (CorpusValidator.IsWellFormedId(id) && ConfidentialIsolation.IsConfidentialId(id))
+                .ShouldBeTrue(
+                    "spec/corpus-confidential-index.yaml describes the confidential tier and "
+                        + "nothing else; a row that is not CNF- plus four digits is a file counted "
+                        + "where no public gate looks. Offending row: '" + id + "'");
+        }
+
+        declared.Distinct(StringComparer.Ordinal).Count().ShouldBe(
+            declared.Length,
+            "FS-13 §1.3 rule 1: ids are unique across both tiers, and a row written twice would "
+                + "double-count one file in every corpus-size number the scoreboard prints.");
+
+        entries.Count.ShouldBe(
+            declared.Length,
+            "the reader yielded a different number of entries than the file declares rows, so a "
+                + "row was dropped or invented without a finding to say so — and every count the "
+                + "scoreboard prints for this tier comes from the entries, not from the file.");
+
         foreach (ConfidentialIndexEntry entry in entries)
         {
-            entry.Id.StartsWith(ConfidentialIsolation.IdPrefix, StringComparison.Ordinal).ShouldBeTrue(
-                "spec/corpus-confidential-index.yaml describes the confidential tier and nothing "
-                    + "else; a PUB- id here is a public file counted where no public gate looks. "
-                    + "Offending row: " + entry.Id);
+            // The one assertion here that the reader does not already make: `ReadFeatures` admits
+            // an empty sequence with no finding, so a tagless row would otherwise pass.
             entry.Features.ShouldNotBeEmpty(
                 entry.Id + " carries no feature tag, so it contributes to the corpus size and to "
                     + "no coverage row — which is the one thing FS-13 §1.7 asks this file for.");
         }
-
-        entries.Select(entry => entry.Id).Distinct(StringComparer.Ordinal).Count().ShouldBe(
-            entries.Count,
-            "FS-13 §1.3 rule 1: ids are unique across both tiers, and a duplicated row here would "
-                + "double-count one file in every corpus-size number the scoreboard prints.");
     }
 
     [Fact]
