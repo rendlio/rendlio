@@ -38,9 +38,12 @@ namespace Rendlio.Render.Pdf.Tests;
 /// row here spells its <c>TJ</c> numbers from the same <c>/W</c> values.
 /// </para>
 /// <para>
-/// <b>The unimplemented rows throw, and are not no-ops.</b> A silent no-op would let a later
-/// fixture pass because nothing was drawn, which is the failure mode FS-00 §10 exists to prevent —
-/// so each names the sibling that lands it.
+/// <b>Every row of FS-07 §4 is routed and none throws.</b> The last two to arrive were
+/// <c>RegisterImage</c> and <c>Image</c>, which land here the way they land on the shipped emitter:
+/// §6's table is applied once per payload through <see cref="PdfImageXObject"/>, and an op naming
+/// a payload no row of that table reaches contributes no operator — which is §6's documented
+/// fallback and not a silent skip, because the report entry it owes is made beside the seam
+/// (<see cref="PdfImageReport"/>) rather than on it.
 /// </para>
 /// <para>
 /// <b>Page text is retained by default and can be turned off.</b> <see cref="EndDoc"/> builds its
@@ -62,6 +65,8 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     private readonly PdfExtGStateTable _extGStates;
 
     private readonly Dictionary<int, PdfEmbeddedFont> _fonts = [];
+
+    private readonly Dictionary<int, PdfImageXObject> _images = [];
 
     private PdfContentWriter? _page;
 
@@ -186,7 +191,15 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
             synthetic);
 
     /// <inheritdoc/>
-    public void RegisterImage(IrImage payload) => throw Unimplemented("RegisterImage", "F-PDF-images");
+    /// <remarks>
+    /// FS-07 §6's table, decided through the same <see cref="PdfImageXObject"/> the shipped emitter
+    /// decides with, so a fixture's golden operator text is written from the same answer. What this
+    /// harness does <em>not</em> do is build the XObject: the objects and their streams are the
+    /// document half, which is <see cref="PdfSharpEmitter"/>'s under FS-07 §2's division of labour
+    /// and is read back out of a produced file by <c>ImageFixtureTests</c>.
+    /// </remarks>
+    public void RegisterImage(IrImage payload) =>
+        _images[payload.Id] = PdfImageXObject.For(payload, PinnedFlate.Instance);
 
     /// <inheritdoc/>
     public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
@@ -231,8 +244,18 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     internal int NotdefOutlinesUnavailable => _notdefOutlinesUnavailable;
 
     /// <inheritdoc/>
-    public void Image(int imageId, IrRect rect) => throw Unimplemented("Image", "F-PDF-images");
+    public void Image(int imageId, IrRect rect)
+    {
+        PdfImageXObject decided = _images.TryGetValue(imageId, out PdfImageXObject? registered)
+            ? registered
+            : throw new InvalidOperationException($"No RegisterImage call registered image {imageId}.");
 
-    private static NotSupportedException Unimplemented(string member, string owner) =>
-        new($"FS-07 §4's '{member}' row is not implemented here; it lands with {owner}.");
+        if (decided.Drawn)
+        {
+            Current.Image(decided.ResourceName, rect);
+        }
+    }
+
+    /// <summary>What FS-07 §6's table decided for each registered payload, by <c>IrImage.Id</c>.</summary>
+    internal IReadOnlyDictionary<int, PdfImageXObject> Images => _images;
 }

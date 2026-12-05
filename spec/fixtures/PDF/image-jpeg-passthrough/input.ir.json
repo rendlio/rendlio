@@ -1,0 +1,72 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": "Image JPEG passthrough"
+  },
+  "fonts": [],
+  "images": [
+    {
+      "id": 0,
+      "codec": "jpeg",
+      "sha256": "75663559eeb24349d94f67ab236e5213b7fbf64a00e5e8a22b9a98bf84dbc503",
+      "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/wAALCAAIAAgBAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oACAEBAAA/ACv/2Q=="
+    },
+    {
+      "id": 1,
+      "codec": "jpeg",
+      "sha256": "e01141888c74effc2de5cb7b6faab3e8ed2c3e472056a5bfe807cebbb8a99d5e",
+      "bytes": "/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwAQCwwODAoQDg0OEhEQExgoGhgWFhgxIyUdKDozPTw5Mzg3QEhcTkBEV0U3OFBtUVdfYmdoZz5NcXlwZHhcZWdj/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/aAA4EAQACAAMABAAAPwAooor/2Q=="
+    }
+  ],
+  "pages": [
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 18,
+            "y": 24,
+            "w": 72,
+            "h": 72
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 108,
+            "y": 24,
+            "w": 36,
+            "h": 36
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 1,
+          "rect": {
+            "x": 18,
+            "y": 108,
+            "w": 180,
+            "h": 24
+          }
+        }
+      ]
+    }
+  ]
+}

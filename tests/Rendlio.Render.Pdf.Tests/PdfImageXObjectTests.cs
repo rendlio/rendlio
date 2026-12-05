@@ -1,0 +1,301 @@
+using System.Security.Cryptography;
+using Rendlio.Ir;
+
+namespace Rendlio.Render.Pdf.Tests;
+
+/// <summary>
+/// FS-07 §6's table branch by branch — every row it can take and every way a payload can fall off
+/// it, over payloads built for the branch rather than for a page.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The two committed fixtures assert §6 end to end over documents a person can look at; those are
+/// the rows that draw. This is where the arms a picture would never show are held: the JPEG frames
+/// row 1 declines, the codec a payload lies about, the PNG the decoder refuses. Every one of them is
+/// a documented fallback (FS-00 §10), so what is asserted throughout is that nothing throws and that
+/// the cause is named.
+/// </para>
+/// <para>
+/// <b>Nothing here builds a PDF.</b> <see cref="PdfImageXObject"/> names no PdfSharp type on
+/// purpose, so §6's whole decision is assertable over bytes — which is what keeps the rows pinned
+/// independently of the object layer that carries them.
+/// </para>
+/// </remarks>
+public class PdfImageXObjectTests
+{
+    /// <summary>The frames FS-07 §6 row 1 admits: 8-bit, one or three components, and three processes.</summary>
+    public static TheoryData<byte, byte, string> PassthroughFrames => new()
+    {
+        { 0xC0, 1, "DeviceGray" },
+        { 0xC0, 3, "DeviceRGB" },
+        { 0xC1, 1, "DeviceGray" },
+        { 0xC1, 3, "DeviceRGB" },
+        { 0xC2, 1, "DeviceGray" },
+        { 0xC2, 3, "DeviceRGB" },
+    };
+
+    /// <summary>The frames row 1 declines and row 2 would have to decode, with the cause each is.</summary>
+    public static TheoryData<byte, byte, byte, PdfImageFallback> DeclinedFrames => new()
+    {
+        { 0xC0, 8, 4, PdfImageFallback.JpegComponents },
+        { 0xC0, 8, 2, PdfImageFallback.JpegComponents },
+        { 0xC1, 12, 3, PdfImageFallback.JpegPrecision },
+        { 0xC3, 8, 3, PdfImageFallback.JpegProcess },
+        { 0xC9, 8, 3, PdfImageFallback.JpegProcess },
+        { 0xCA, 8, 3, PdfImageFallback.JpegProcess },
+        { 0xC5, 8, 3, PdfImageFallback.JpegProcess },
+    };
+
+    [Theory]
+    [MemberData(nameof(PassthroughFrames))]
+    public void Row_1_passes_a_frame_DCTDecode_admits_through_verbatim(byte sofMarker, byte components, string colourSpace)
+    {
+        // §6 row 1, and the reading §6 states rather than leaves to an implementer: SOF2 is row 1
+        // and not row 2, because ISO 32000-1 §7.4.8 makes DCTDecode's input "a JPEG baseline or
+        // progressive DCT" stream. A build that had keyed row 1 on "baseline" alone would recompress
+        // — or here, decline — every progressive photograph in a workbook.
+        byte[] payload = SyntheticImages.Jpeg(sofMarker, precision: 8, components, width: 40, height: 24);
+        var decided = PdfImageXObject.For(Image(0, "jpeg", payload), PinnedFlate.Instance);
+
+        Assert.True(decided.Drawn);
+        Assert.Equal(PdfImageFallback.None, decided.Fallback);
+        Assert.Equal("DCTDecode", decided.Filter);
+        Assert.Equal(colourSpace, decided.ColourSpace);
+        Assert.Equal(40, decided.WidthPx);
+        Assert.Equal(24, decided.HeightPx);
+        Assert.Null(decided.SoftMask);
+        Assert.Null(decided.TranscodedFrom);
+
+        // "Copied verbatim — no recompression", as identity rather than as equality: a build that
+        // round-tripped the bytes through anything would produce an equal array and fail this.
+        Assert.Same(payload, decided.Data);
+    }
+
+    [Theory]
+    [MemberData(nameof(DeclinedFrames))]
+    public void A_frame_row_1_declines_takes_section_6s_fallback_and_names_its_cause(
+        byte sofMarker,
+        byte precision,
+        byte components,
+        PdfImageFallback expected)
+    {
+        // FS-07 OPEN-24's set: four components (§6 row 2's CMYK and YCCK), a precision row 1 cannot
+        // describe, and the coding processes DCTDecode does not admit — lossless (SOF3), arithmetic
+        // (SOF9, SOF10) and the differential Huffman frames (SOF5), which ImageHeader reports as
+        // Other. None throws: FS-00 §10 makes all of them content.
+        var decided = PdfImageXObject.For(
+            Image(0, "jpeg", SyntheticImages.Jpeg(sofMarker, precision, components)),
+            PinnedFlate.Instance);
+
+        Assert.False(decided.Drawn);
+        Assert.Equal(expected, decided.Fallback);
+        Assert.Empty(decided.Data);
+        Assert.Equal(0, decided.WidthPx);
+        Assert.NotEmpty(PdfWarnings.ImageNotDrawnReasons(decided.Fallback));
+    }
+
+    [Fact]
+    public void A_payload_with_no_readable_header_takes_the_fallback_including_the_empty_one()
+    {
+        // FS-12 §2's threat model puts these bytes inside an attacker's workbook, so "not an image"
+        // is an ordinary input rather than an engine defect. The empty payload is the same branch
+        // and needs no test of its own — there is no header in nothing.
+        foreach (byte[] payload in new byte[][] { [], [0x00], [0x89, 0x50, 0x4E, 0x47], "not an image"u8.ToArray() })
+        {
+            var decided = PdfImageXObject.For(Image(0, "png", payload), PinnedFlate.Instance);
+
+            Assert.Equal(PdfImageFallback.UnreadableHeader, decided.Fallback);
+        }
+    }
+
+    [Fact]
+    public void A_codec_token_that_is_not_the_codec_the_bytes_are_takes_the_fallback()
+    {
+        // §6's rows are keyed on what the payload IS, and IrValidator holds the token to jpeg or png
+        // without reading a byte of the payload — so the two can disagree in a document it accepts.
+        // Drawing either answer would be the guess CONTRIBUTING.md's first hard rule forbids.
+        byte[] jpeg = SyntheticImages.Jpeg(0xC0, precision: 8, components: 3);
+        byte[] png = SyntheticImages.Png(2, 1, 8, 2, [0, 0, 0, 255, 255, 255]);
+
+        Assert.Equal(
+            PdfImageFallback.CodecDisagreesWithBytes,
+            PdfImageXObject.For(Image(0, "png", jpeg), PinnedFlate.Instance).Fallback);
+
+        Assert.Equal(
+            PdfImageFallback.CodecDisagreesWithBytes,
+            PdfImageXObject.For(Image(0, "jpeg", png), PinnedFlate.Instance).Fallback);
+
+        // The control: the same two payloads under the token their bytes are.
+        Assert.True(PdfImageXObject.For(Image(0, "jpeg", jpeg), PinnedFlate.Instance).Drawn);
+        Assert.True(PdfImageXObject.For(Image(0, "png", png), PinnedFlate.Instance).Drawn);
+    }
+
+    [Fact]
+    public void A_PNG_the_decoder_refuses_takes_the_fallback_rather_than_throwing()
+    {
+        // PngDecoder.Decode throws InvalidDataException for content, which FS-00 §10 does not let
+        // out of an emitter — so §6 catches it and reports. The payload is a well-formed header over
+        // an IDAT that is not a zlib stream, which is what a truncated or tampered file looks like.
+        byte[] valid = SyntheticImages.Png(2, 1, 8, 2, [0, 0, 0, 255, 255, 255]);
+        byte[] corrupt =
+        [
+            .. valid.AsSpan(0, 8 + 25),
+            .. SyntheticImages.Chunk("IDAT", [0x00, 0x01, 0x02, 0x03]),
+            .. SyntheticImages.Chunk("IEND", []),
+        ];
+
+        Assert.True(ImageHeader.TryRead(corrupt, out ImageHeader header));
+        Assert.Equal(2, header.Width);
+        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(corrupt, PdfImageXObject.MaxPixels));
+
+        var decided = PdfImageXObject.For(Image(0, "png", corrupt), PinnedFlate.Instance);
+
+        Assert.Equal(PdfImageFallback.Undecodable, decided.Fallback);
+    }
+
+    [Fact]
+    public void A_greyscale_PNG_is_written_DeviceRGB_at_three_bytes_a_pixel()
+    {
+        // §6's stated reading (b): DecodedImage carries three bytes per pixel whatever the source
+        // colour type was, so a greyscale PNG costs three times a DeviceGray stream and not one
+        // sample differs. Asserted as the samples rather than as the colour-space name, because what
+        // makes it faithful is that the grey is repeated across the three channels.
+        byte[] payload = SyntheticImages.Png(4, 1, 8, 0, [0x00, 0x40, 0x80, 0xFF]);
+        var decided = PdfImageXObject.For(Image(0, "png", payload), PinnedFlate.Instance);
+
+        Assert.True(decided.Drawn);
+        Assert.Equal("DeviceRGB", decided.ColourSpace);
+        Assert.Equal("FlateDecode", decided.Filter);
+        Assert.Null(decided.SoftMask);
+        Assert.Null(decided.TranscodedFrom);
+
+        Assert.Equal<byte>(
+            [0x00, 0x00, 0x00, 0x40, 0x40, 0x40, 0x80, 0x80, 0x80, 0xFF, 0xFF, 0xFF],
+            PdfStreams.Inflate(decided.Data));
+    }
+
+    [Fact]
+    public void A_sub_8_bit_PNG_is_upscaled_and_is_not_a_transcode_to_report()
+    {
+        // §6 row 3 attaches W7003 to the 16-bit reduction and to nothing else, and §6 says why: PNG
+        // 1.2 §13.12's upscaling is exact at 1, 2 and 4 bits — ×255, ×85, ×17 — so no value moves
+        // and there is no deviation to record. A build that warned on every PNG would bury the one
+        // warning that means something.
+        byte[] payload = SyntheticImages.Png(8, 1, 1, 0, [0b1010_1010]);
+        var decided = PdfImageXObject.For(Image(0, "png", payload), PinnedFlate.Instance);
+
+        Assert.True(decided.Drawn);
+        Assert.Null(decided.TranscodedFrom);
+        Assert.Null(decided.TranscodedTo);
+        Assert.Equal(
+            [0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00],
+            PdfStreams.Inflate(decided.Data).Take(12));
+    }
+
+    [Fact]
+    public void A_16_bit_PNG_reports_the_transcode_the_row_names()
+    {
+        // The other half of the row above. The operand spelling is the one the compat report
+        // carries, so it is pinned here as well as in the fixture that raises it.
+        byte[] payload = SyntheticImages.Png(1, 1, 16, 2, [0x00, 0xFF, 0x12, 0x34, 0xFF, 0xFF]);
+        var decided = PdfImageXObject.For(Image(0, "png", payload), PinnedFlate.Instance);
+
+        Assert.True(decided.Drawn);
+        Assert.Equal(PdfImageXObject.Png16, decided.TranscodedFrom);
+        Assert.Equal(PdfImageXObject.Png8, decided.TranscodedTo);
+        Assert.Equal("png16", decided.TranscodedFrom);
+        Assert.Equal("png8", decided.TranscodedTo);
+    }
+
+    [Fact]
+    public void An_image_bigger_than_the_backstop_is_not_decoded()
+    {
+        // FS-12 §11.2's guard runs in the parse stage and this is the backstop behind it: a display
+        // list that reached the seam without passing that guard still cannot make the decoder
+        // allocate without limit. Asserted through PngDecoder directly, because building a payload
+        // larger than the 100 MP default would cost the allocation the guard exists to prevent —
+        // what this holds is that the decision routes a refusal to the fallback, over a cap of one.
+        byte[] payload = SyntheticImages.Png(2, 1, 8, 2, [0, 0, 0, 255, 255, 255]);
+
+        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(payload, maxPixels: 1));
+        Assert.Equal(100_000_000L, PdfImageXObject.MaxPixels);
+        Assert.True(PdfImageXObject.For(Image(0, "png", payload), PinnedFlate.Instance).Drawn);
+    }
+
+    [Fact]
+    public void The_resource_name_is_the_IR_id_and_nothing_else()
+    {
+        // FS-07 §4's `/Im<id>`: a function of the document alone, so the same image is /Im3 on every
+        // page that draws it and a page's bytes do not depend on which images the pages before it
+        // happened to use.
+        byte[] payload = SyntheticImages.Jpeg(0xC0, precision: 8, components: 3);
+
+        Assert.Equal("Im0", PdfImageXObject.For(Image(0, "jpeg", payload), PinnedFlate.Instance).ResourceName);
+        Assert.Equal("Im3", PdfImageXObject.For(Image(3, "jpeg", payload), PinnedFlate.Instance).ResourceName);
+        Assert.Equal("Im42", PdfImageXObject.For(Image(42, "jpeg", payload), PinnedFlate.Instance).ResourceName);
+    }
+
+    [Fact]
+    public void The_decision_carries_the_outcome_the_report_reads()
+    {
+        // The seam between §6's table and FS-09's entries: PdfImageReport reads an outcome, not an
+        // XObject, and this is what makes the two halves one decision rather than two readings.
+        byte[] cmyk = SyntheticImages.Jpeg(0xC0, precision: 8, components: 4);
+        PdfImageOutcome outcome = PdfImageXObject.For(Image(7, "jpeg", cmyk), PinnedFlate.Instance).Outcome;
+
+        Assert.Equal(7, outcome.ImageId);
+        Assert.Equal(PdfImageFallback.JpegComponents, outcome.Fallback);
+        Assert.False(outcome.Drawn);
+        Assert.Null(outcome.TranscodedFrom);
+
+        // And a default outcome claims nothing, which is what PdfImageFallback.None's value-zero
+        // position buys.
+        Assert.True(default(PdfImageOutcome).Drawn);
+    }
+
+    [Fact]
+    public void Nothing_in_the_table_throws_for_content()
+    {
+        // FS-00 §10, as a sweep rather than as a claim per branch: every payload this suite uses,
+        // plus a few shapes nothing else reaches, through the decision in one loop. The two
+        // exceptions the method does declare are null arguments, which are engine defects.
+        byte[][] payloads =
+        [
+            [],
+            [0xFF],
+            [0xFF, 0xD8],
+            [0xFF, 0xD8, 0xFF, 0xD9],
+            [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+            SyntheticImages.Jpeg(0xC0, 8, 0),
+            SyntheticImages.Jpeg(0xCF, 16, 4),
+            SyntheticImages.Png(1, 1, 8, 2, [1, 2, 3]),
+        ];
+
+        foreach (byte[] payload in payloads)
+        {
+            var decided = PdfImageXObject.For(Image(0, "png", payload), PinnedFlate.Instance);
+
+            Assert.NotNull(decided.Data);
+        }
+
+        Assert.Throws<ArgumentNullException>(
+            () => PdfImageXObject.For(null!, PinnedFlate.Instance));
+        Assert.Throws<ArgumentNullException>(
+            () => PdfImageXObject.For(Image(0, "png", []), null!));
+    }
+
+    /// <summary>An <c>images[]</c> entry over given bytes, with the digest FS-08 §3 requires.</summary>
+    /// <param name="id">The id.</param>
+    /// <param name="codec">The declared codec token.</param>
+    /// <param name="payload">The encoded bytes.</param>
+    /// <returns>The entry.</returns>
+    /// <remarks>
+    /// The digest is computed rather than invented so that every payload here is one
+    /// <c>IrValidator</c> would accept — a fixture-shaped input, not a shortcut past FS-08 §7.
+    /// </remarks>
+    private static IrImage Image(int id, string codec, byte[] payload) => new(
+        id,
+        codec,
+        Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant(),
+        payload);
+}

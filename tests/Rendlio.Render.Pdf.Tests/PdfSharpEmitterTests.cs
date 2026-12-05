@@ -380,35 +380,41 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
-    public void The_two_unimplemented_members_throw_and_name_their_owner()
+    public void No_member_of_the_seam_refuses_a_document_it_is_handed_any_more()
     {
-        // A silent no-op would let a fixture pass because nothing was drawn, which is the failure
-        // mode FS-00 §10 exists to prevent. Each message has to name the sibling that lands it, so
-        // that whoever hits one knows where the work is rather than that it is missing.
+        // This test is the flipped form of the one that used to assert two NotSupportedExceptions
+        // here — RegisterImage and Image, naming F-PDF-images as the sibling that would land them.
+        // FillPath, StrokePath and Line had left that list when the FS-07 §4 paths-and-strokes child
+        // (RE-683) landed them on PdfContentWriter; EmbedFont and TextRun left it when the font
+        // child (RE-688) landed §4's TextRun row; these two left it with §6's table (RE-1231), so
+        // the list is now empty and what is asserted is the emptiness.
         //
-        // TWO members, ONE owner: RegisterImage and Image -> F-PDF-images. FillPath, StrokePath and
-        // Line left this list when the FS-07 §4 paths-and-strokes child (RE-683) landed them on
-        // PdfContentWriter; EmbedFont and TextRun left it when the font child (RE-688) landed
-        // FS-07 §4's TextRun row and §7 rows 4 and 6 — PdfSharpEmitterFontTests reads what they
-        // write back out of the produced document. The row list below is the falsifiable half, so
-        // it is what the name counts.
+        // An unregistered id is deliberately NOT a NotSupportedException: it is a contract
+        // violation of FS-07 §1 (IrValidator refuses it upstream, FS-08 §7), so it is an
+        // InvalidOperationException like every other "this document was validated against a
+        // different table" refusal on this type.
         using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
+
+        // A payload §6's table cannot reach — empty bytes, hence no header — is registered rather
+        // than refused, because FS-00 §10 does not let unsupported content stop a page.
+        emitter.RegisterImage(new IrImage(0, "png", new string('0', 64), []));
         emitter.BeginPage(216, 144);
+        emitter.Image(0, new IrRect(0, 0, 1, 1));
+        emitter.EndPage();
 
-        IReadOnlyList<(string Member, Action Call)> rows =
-        [
-            ("RegisterImage", () => emitter.RegisterImage(new IrImage(0, "png", new string('0', 64), []))),
-            ("Image", () => emitter.Image(0, new IrRect(0, 0, 1, 1))),
-        ];
+        Assert.Equal(
+            PdfImageFallback.UnreadableHeader,
+            Assert.Single(emitter.ImageOutcomes).Fallback);
 
-        foreach ((string member, Action call) in rows)
-        {
-            NotSupportedException thrown = Assert.Throws<NotSupportedException>(call);
+        // The emptiness, stated over the source rather than inferred from the two calls above: the
+        // helper that worded every such refusal is gone, so a row re-added as "not implemented"
+        // would have to re-introduce the sentence and would redden here. Reading src/ is what makes
+        // this a claim about the shipped type and not about this test's own reachability.
+        string source = SpecFixtures.ReadRepositoryText("src/Rendlio.Render.Pdf/PdfSharpEmitter.cs");
 
-            Assert.Contains(member, thrown.Message, StringComparison.Ordinal);
-            Assert.Contains("lands with", thrown.Message, StringComparison.Ordinal);
-        }
+        Assert.DoesNotContain("is not implemented by this emitter", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotSupportedException(", source, StringComparison.Ordinal);
     }
 
     [Fact]

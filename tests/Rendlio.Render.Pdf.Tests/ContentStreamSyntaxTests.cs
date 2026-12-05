@@ -33,9 +33,9 @@ public sealed class ContentStreamSyntaxTests
     /// </summary>
     /// <remarks>
     /// A closed table on purpose: an operator that is not in it fails
-    /// <see cref="Operators_are_all_ones_FS_07_4_maps_a_row_onto"/> rather than being skipped, so
-    /// the two rows §4 still owes — <c>TextRun</c> and <c>Image</c> — extend this deliberately
-    /// instead of arriving unchecked.
+    /// <see cref="Operators_are_all_ones_FS_07_4_maps_a_row_onto"/> rather than being skipped, so a
+    /// row of §4 extends this deliberately instead of arriving unchecked. All nine rows are here
+    /// now; <c>Do</c> was the last to land, with §6's image table.
     /// </remarks>
     private static readonly Dictionary<string, int> Arity = new(StringComparer.Ordinal)
     {
@@ -66,6 +66,7 @@ public sealed class ContentStreamSyntaxTests
         ["Tm"] = 6,  // §9.4.2 text matrix — the run's pen origin, unflipped
         ["Tj"] = 1,  // §9.4.3 show a string
         ["TJ"] = 1,  // §9.4.3 show an array of strings and position adjustments
+        ["Do"] = 1,  // §8.8 paint a named XObject — FS-07 §4's Image row, the /Im<id> resource
     };
 
     /// <summary>

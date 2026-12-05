@@ -753,9 +753,13 @@ public sealed class Fs07CrossFrontTests
     [Fact]
     public void The_M1_image_fallback_names_a_registered_feature_and_a_fixture_that_carries_the_op()
     {
-        // RE-661 item 10. `image` is one of FS-08's frozen nine and an M1 emitter meets it before
-        // §6's table is reachable, so the documented fallback is a report entry — which needs a
-        // registered id to attach to, and is justified by a fixture that really does carry the op.
+        // RE-661 item 10, and it still holds with the fallback's SCOPE narrowed rather than gone.
+        // §6's table was unreachable when this row was written, so the fallback was what every
+        // `image` op met; the PDF back-end now draws the op (RE-1231) and the fallback is what a
+        // payload no row of that table reaches meets — a JPEG row 2 would have to decode (OPEN-24),
+        // undecodable bytes, a codec token that is not the bytes' codec. What the assertions below
+        // check is unchanged either way: a documented fallback that reports needs a registered id
+        // to attach to, and is justified by a fixture that really does carry the op.
         string section = Section(Fs07, "## 6.");
 
         Assert.Contains("F-PDF-images", section, StringComparison.Ordinal);

@@ -18,14 +18,16 @@
                           IPdfEmitter's remarks and in FS-07 §1.
 
          Rendlio.Report — FS-00 §3 R2: every deviation an emitter decides is a ReportBuilder entry
-                          at the moment of decision, and FS-07 owns three W7xxx codes that are
-                          decided here and nowhere else (W7001 the 50 MB budget, W7002 the PDF/A-2b
-                          .notdef substitution, W7003 an image transcode). PdfSizeBudget is the
-                          first consumer: it raises W7001 per FS-07 §12 and records the one
-                          F-PDF-size-budget occurrence beside it. W7002 and W7003 still belong to
-                          named siblings, so this edge stays ahead of two of the three — declared
-                          with the table rather than with the first warning, because arriving
-                          together they read as incidental rather than as the rule they are.
+                          at the moment of decision, and PdfWarnings is the PDF half of FS-07's
+                          W7xxx block — W7001 the 50 MB budget, W7002 and W7004 the PDF/A-2b .notdef
+                          substitution and its fallback, W7003 an image transcode and W7006 an image
+                          §6's table cannot reach. Every one of them is decided here and nowhere
+                          else, through PdfSizeBudget, PdfNotdefPlaceholders and PdfImageReport, each
+                          of which the driver of the playback calls after EndDoc because FS-07 §1
+                          keeps the seam itself free of a report. The table landed before its first
+                          caller did, and deliberately: FS-09 §6 requires the wording to come from a
+                          table rather than from a call site, which is only true of a table that is
+                          there before the first call site is.
 
          NOT referenced, and the omissions are the point: Rendlio.Text, Rendlio.Model,
          Rendlio.Ooxml and Rendlio.Layout. Rendlio.Text carries the font subsets EmbedFont takes,
