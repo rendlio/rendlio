@@ -809,8 +809,12 @@ public sealed class ConfidentialStoreTests
 
         // The positive half, and what makes every negative below a statement about this run rather
         // than about a run that was never told where it was: the gate knew it was on the registered
-        // machine, and said which tier it was going to measure anyway.
-        stderr.Contains("the confidential tier is not read by this gate", StringComparison.Ordinal)
+        // machine, and said which tier it was going to measure anyway — citing this gate's own
+        // section, which is why the needle reaches past the sentence and into the citation. The
+        // section is chosen per mode; the smoke twin below carries the other arm, §4.1 rule 2.
+        stderr.Contains(
+            "the confidential tier is not read by this gate. §4.2 gates on ",
+            StringComparison.Ordinal)
             .ShouldBeTrue(
                 "the run was given the registered machine, so it has to have been in confidential "
                     + "mode — a green row without this line is a row whose whole arrangement went "
@@ -835,6 +839,100 @@ public sealed class ConfidentialStoreTests
         // And the committed document the whole refusal exists to protect carries the public row and
         // only it (FS-13 §4.2, §1.6).
         repo.Baseline().Entries.Select(row => row.FileId).ShouldBe(["PUB-0001"]);
+    }
+
+    [Fact]
+    public async Task A_smoke_run_on_the_store_host_reads_the_public_tier_and_cites_its_own_gate()
+    {
+        // The nightly row's twin, and the arm of that row's line which nothing in this tree ever
+        // executed: `NightlyRun` picks the citation off `options.Mode`, so the smoke gate's readers
+        // get §4.1 rule 2 and the nightly's get §4.2. Swap the two arms and the whole solution
+        // stayed green — the nightly row's needle stopped immediately before the citation, and no
+        // run on the registered machine was ever a smoke run. Both halves are asserted now: the row
+        // above carries §4.2 into its needle, and this one carries §4.1 rule 2.
+        //
+        // Measuring rather than refusing, which the line alone would not need but the row does: the
+        // line is written ahead of `BandBaseline.Load` and of any scan, so a row that let the run
+        // stop would assert the citation off a gate that never ran, and would say nothing about the
+        // tier. The smoke set is the CHECKOUT's — `SmokeSet` scans `corpusRoot` and not the roots —
+        // so the store entry below is out of its reach for the nightly's reason, and is here to say
+        // so rather than to be found.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteEntry("PUB-0001", IdenticalPair);
+        MarkSmoke(repo, "PUB-0001");
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+
+        (int exit, string stdout, string stderr) = await repo.Run(
+            RunMode.Smoke,
+            machineName: RegisteredMachine);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stderr.Contains(
+            "harness run --smoke: the confidential tier is not read by this gate. "
+                + "§4.1 rule 2 gates on ",
+            StringComparison.Ordinal)
+            .ShouldBeTrue(
+                "the smoke gate is §4.1 rule 2's, so a run citing §4.2 sends half of this line's "
+                    + "readers to the other gate's section — and a green row with no line at all "
+                    + "is a row whose whole arrangement went missing.");
+
+        // The same two negatives the nightly row makes, and for the same reason: this gate takes
+        // `TierRoots.PublicOnly` and `IsolationPolicy.Public` on every machine, so the mode it was
+        // told about changes what it SAYS and not one root it walks.
+        stdout.ShouldContain("PUB-0001");
+        stdout.ShouldNotContain(StoreId);
+        stderr.ShouldNotContain(StoreId);
+        Directory.Exists(repo.Store!.Runs).ShouldBeFalse(
+            "a smoke gate that never read the store has nothing to write into it.");
+    }
+
+    [Fact]
+    public async Task A_run_off_the_registered_machine_says_nothing_about_a_tier_it_was_never_in()
+    {
+        // The guard's other direction, and the half a green suite could not see. The two rows above
+        // assert the line is THERE in confidential mode, so inverting
+        // `isolation == IsolationMode.Confidential` reddens them; DROPPING the guard reddens
+        // nothing, and every public-mode nightly in CI would then print a confidential-runner line
+        // about a store its box has never had — a log claiming a world it was not in, which is the
+        // class this branch exists to close.
+        //
+        // The store is registered and the run is simply somewhere else, which is this suite's
+        // public arm throughout: the mode is the production resolver's answer for this name over
+        // this configuration, not one the fixture picked.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteEntry("PUB-0001", IdenticalPair);
+
+        (int exit, string stdout, string stderr) = await repo.Run(
+            RunMode.Nightly,
+            machineName: OtherMachine);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("PUB-0001");
+        stderr.ShouldNotContain("the confidential tier is not read by this gate");
+    }
+
+    /// <summary>Marks a public-tier entry into FS-13 §4.1's smoke set.</summary>
+    /// <param name="repo">The repository.</param>
+    /// <param name="id">The entry's corpus id.</param>
+    /// <remarks>
+    /// A rewrite of the committed field rather than an argument, because the sidecar is written by
+    /// <c>TestCorpus.ValidSidecar</c>, which has no smoke parameter. The same rewrite
+    /// <c>RunVerbTests</c> makes, and local to each suite for the reason this class's own summary
+    /// gives: each suite owns its arrangement, and the public-mode rows are left alone.
+    /// </remarks>
+    private static void MarkSmoke(SyntheticRepo repo, string id)
+    {
+        string sidecar = Path.Combine(
+            repo.CorpusRoot,
+            CorpusScanner.PublicTierDirectory,
+            id,
+            CorpusScanner.SidecarFileName);
+
+        File.WriteAllBytes(
+            sidecar,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(
+                File.ReadAllText(sidecar)
+                    .Replace("smoke: false", "smoke: true", StringComparison.Ordinal)));
     }
 
     /// <summary>A valid sidecar for a store entry, with a confidential source block.</summary>
