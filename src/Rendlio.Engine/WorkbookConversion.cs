@@ -578,6 +578,14 @@ public static class WorkbookConversion
                     emitter.NotdefOutlinesUnavailable,
                     report);
 
+                // FS-07 §6's report half, from the decisions RegisterImage made — the same split as
+                // the two lines above, and for the reason FS-07 §1 gives: the seam is IR in, bytes
+                // out, so the emitter decides at the moment of decision and the driver of the
+                // playback records it. Unconditional on the images[] table being non-empty, because
+                // Record says nothing about an empty list; until a producer emits an `image` op
+                // (FS-08 OPEN-3) every document reaching here declares none.
+                PdfImageReport.Record(emitter.ImageOutcomes, report);
+
                 Write(outputs, destination, pdf, document);
                 return document.Pages.Count;
             });
@@ -1373,6 +1381,7 @@ public static class WorkbookConversion
                     emitter.NotdefPlaceholders,
                     emitter.NotdefOutlinesUnavailable,
                     report);
+                PdfImageReport.Record(emitter.ImageOutcomes, report);
             }
 
             scope.Write(Path.Combine(directory, fileName), stream => stream.Write(pdf));

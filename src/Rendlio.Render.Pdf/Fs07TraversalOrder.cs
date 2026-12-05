@@ -43,7 +43,13 @@ internal enum Fs07ObjectSlot
     /// </summary>
     Fonts,
 
-    /// <summary>The image XObjects, in <c>DocumentIr.Images</c> order. Slot: <c>F-PDF-images</c> (FS-07 OPEN-7).</summary>
+    /// <summary>
+    /// The image XObjects, in <c>DocumentIr.Images</c> order, each one's <c>SMask</c> — when it has
+    /// one — immediately after it. Created by <see cref="PdfSharpEmitter.RegisterImage"/>, which
+    /// FS-07 §1 calls after every font and before any page; empty for a document that declares no
+    /// image, and for a document whose every payload took FS-07 §6's fallback, which is written as
+    /// no object rather than as a placeholder. Slot: <c>F-PDF-images</c>.
+    /// </summary>
     Images,
 
     /// <summary>Per page, in page order: the page object, then its content stream.</summary>
@@ -55,12 +61,12 @@ internal enum Fs07ObjectSlot
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a table and not a comment in the emitter.</b> Two of the seven slots hold nothing today —
-/// XMP and images. <b>One</b> of the two belongs to a sibling that has not landed (images), and that
-/// child has to insert its objects <em>at its slot</em> rather than wherever its own code happens to
-/// run; the other is XMP, whose ordinal PdfSharp's save-time packet takes — a different case, and
-/// the last paragraph of these remarks is its record. Three slots have been filled by children that
-/// landed. <see cref="Fs07ObjectSlot.ExtGStates"/> was the first:
+/// <b>Why a table and not a comment in the emitter.</b> One of the seven slots holds nothing today —
+/// XMP, whose ordinal PdfSharp's save-time packet takes, and the last paragraph of these remarks is
+/// its record. Four slots have been filled by children that landed, each of which had to insert its
+/// objects <em>at its slot</em> rather than wherever its own code happened to run — which is what a
+/// sequence re-derived once per child would not have made anyone do.
+/// <see cref="Fs07ObjectSlot.ExtGStates"/> was the first:
 /// <see cref="PdfSharpEmitter.BeginDoc"/> creates one object per state of the document's table
 /// there, and it is empty for a document that paints nothing translucent.
 /// <see cref="Fs07ObjectSlot.Fonts"/> is the second: <see cref="PdfSharpEmitter.EmbedFont"/> creates
@@ -69,9 +75,14 @@ internal enum Fs07ObjectSlot
 /// (RE-688). <see cref="Fs07ObjectSlot.OutputIntent"/> is the third: <c>BeginDoc</c> creates §7 row
 /// 3's two objects — the output-intent dictionary and the ICC stream it names — ahead of the states,
 /// in every document and in both profiles, so unlike the other two this slot is never empty (RE-690).
+/// <see cref="Fs07ObjectSlot.Images"/> is the fourth:
+/// <see cref="PdfSharpEmitter.RegisterImage"/> creates one image XObject per <c>images[]</c> entry
+/// FS-07 §6's table can draw — with that image's <c>SMask</c> immediately after it when the payload
+/// carries alpha — when FS-07 §1's playback registers it, which is after the fonts and before any
+/// page, so this slot holds by the same construction as theirs (RE-1231).
 /// <see cref="PdfSharpEmitter.BeginDoc"/> carries the same census against the same slots. A
 /// sequence re-derived from the clause once per child is a sequence that will be derived differently
-/// once; this is the derivation, done once, with the slots that are still empty named as empty.
+/// once; this is the derivation, done once, with the slot that is still empty named as empty.
 /// </para>
 /// <para>
 /// <b>The mechanism is creation order, and ADR-001 Addendum A arm 5 is why that is enough.</b>

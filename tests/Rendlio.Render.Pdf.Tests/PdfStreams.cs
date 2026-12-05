@@ -25,13 +25,28 @@ internal static class PdfStreams
     /// </summary>
     /// <param name="compressed">The stream data, RFC 1950 as <c>/FlateDecode</c> requires.</param>
     /// <returns>The operator text.</returns>
-    internal static string InflateToText(byte[] compressed)
+    internal static string InflateToText(byte[] compressed) =>
+        System.Text.Encoding.UTF8.GetString(Inflate(compressed));
+
+    /// <summary>
+    /// Inflates one PDF stream with a decoder this repository did not write, and hands back the
+    /// bytes — for the streams that are samples rather than operator text.
+    /// </summary>
+    /// <param name="compressed">The stream data, RFC 1950 as <c>/FlateDecode</c> requires.</param>
+    /// <returns>The uncompressed bytes.</returns>
+    /// <remarks>
+    /// FS-07 §6 rows 3 and 4 put an image's decoded samples and its alpha plane inside
+    /// <c>FlateDecode</c> streams, and what those have to equal is <c>PngDecoder</c>'s own two
+    /// buffers — a comparison of bytes, not of text, which reading them through
+    /// <see cref="InflateToText"/> would corrupt the moment a sample was not valid UTF-8.
+    /// </remarks>
+    internal static byte[] Inflate(byte[] compressed)
     {
         using MemoryStream source = new(compressed);
         using ZLibStream decompressor = new(source, CompressionMode.Decompress);
         using MemoryStream destination = new();
         decompressor.CopyTo(destination);
-        return System.Text.Encoding.UTF8.GetString(destination.ToArray());
+        return destination.ToArray();
     }
 
     /// <summary>

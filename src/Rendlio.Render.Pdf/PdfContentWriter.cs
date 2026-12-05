@@ -66,6 +66,15 @@ internal sealed class PdfContentWriter
     /// </summary>
     internal const double PenTolerancePt = 0.00005;
 
+    /// <summary>
+    /// What an op with no colour of its own presents to <see cref="EstablishAlpha"/>: FS-08 §4's
+    /// 0xRRGGBBAA with an alpha of <c>PdfExtGStateTable.Opaque</c> and channels nothing reads,
+    /// because the guard takes only the low byte. It is <see cref="PdfExtGStateTable"/>'s own
+    /// classification of an <c>image</c> op — the one FS-07 §4 row that paints without a colour —
+    /// written down where that row is emitted rather than inferred there.
+    /// </summary>
+    private const uint OpaqueNoColour = PdfExtGStateTable.Opaque;
+
     private readonly StringBuilder _text = new();
 
     private readonly double _pageHeightPt;
@@ -558,6 +567,71 @@ internal sealed class PdfContentWriter
         }
 
         CloseTextObject(font, ref textObjectOpen);
+    }
+
+    /// <summary>
+    /// FS-07 §4 row <c>Image</c>: <c>q</c>, then §3's placement matrix
+    /// <c>w 0 0 -h x y+h cm</c>, then <c>/Im&lt;id&gt; Do</c>, then <c>Q</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The matrix is §3's and it is a compensation <em>for</em> the page's flip prefix</b>, which
+    /// is why the <c>-h</c> and the <c>y + h</c> read backwards on their own. An image XObject is
+    /// drawn into the unit square with its first sample row at <c>v = 1</c> (ISO 32000-1 §8.9.5.2),
+    /// and the page's <see cref="FlipPrefix"/> has already inverted the axis — so the <c>-h</c> puts
+    /// the first row at the rectangle's IR <c>y</c> and the last at <c>y + h</c>, which is the image
+    /// standing upright with its top at the top. Computing the placement from the page height
+    /// instead — the form a stream with <em>no</em> flip prefix would take — applies the inversion
+    /// twice and lands the picture mirrored and in the wrong band; the prefix is written once
+    /// (<see cref="FlipPrefix"/>'s remarks say why) and every row after it consumes it.
+    /// </para>
+    /// <para>
+    /// <b>The <c>q</c>/<c>Q</c> are the row's own, and they are what keeps the matrix local.</b>
+    /// <c>cm</c> concatenates onto the CTM and nothing resets it, so an image without the pair would
+    /// scale every op after it by its own size — which is the class of defect §4's Line row already
+    /// records for the dash pattern. They are written as plain operators rather than through
+    /// <see cref="Save"/> and <see cref="Restore"/> because they are not the IR's <c>save</c> and
+    /// <c>restore</c> ops: the pair is written and closed inside this one row, so no display-list
+    /// scope opens and the alpha stack those two methods keep must not move.
+    /// </para>
+    /// <para>
+    /// <b>No <c>[gs]</c>, and the opaque guard still applies.</b> §4 puts the <c>[gs]</c> bracket on
+    /// the four colour-bearing paint rows and not on this one — an <c>image</c> op carries no colour
+    /// for §5 to take an alpha from, which is why <c>PdfExtGStateTable.Collect</c> classifies it as
+    /// opaque — and §7 row 9 makes an image's transparency its <c>SMask</c> rather than a constant
+    /// alpha. But an opaque op still inherits whatever <c>ca</c>/<c>CA</c> the last <c>gs</c>
+    /// established, so an image drawn after a translucent fill in the same scope would be
+    /// composited translucent. That is FS-07 OPEN-13 exactly, on one more row, and it is refused
+    /// here for the reason <see cref="EstablishAlpha"/> gives rather than painted.
+    /// </para>
+    /// <para>
+    /// <b>A rectangle with a zero side is written verbatim like any other.</b> §4's row is
+    /// unconditional, FS-08 §7 admits a zero width or height (<c>IrValidator</c> refuses a negative
+    /// one and nothing else), and this type already writes a zero-area <c>re f</c> for a
+    /// <c>fillRect</c> of the same shape. Skipping it would be a rule FS-07 does not state, which
+    /// is the one thing an emitter child may not add.
+    /// </para>
+    /// </remarks>
+    /// <param name="resourceName">
+    /// The XObject's name in the page's <c>/Resources /XObject</c>, without its solidus —
+    /// <c>PdfImageXObject.ResourceName</c>, so the key and the operand are one string.
+    /// </param>
+    /// <param name="rect">The destination rectangle in points, IR coordinates (FS-07 §3).</param>
+    /// <exception cref="ArgumentException"><paramref name="resourceName"/> is <see langword="null"/> or empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A side of <paramref name="rect"/> is not finite — <see cref="PdfOperands.Coordinate"/>'s rule.</exception>
+    /// <exception cref="NotSupportedException">
+    /// A translucent alpha is established in the enclosing graphics-state scope — FS-07 OPEN-13. See
+    /// <see cref="FillRect"/>.
+    /// </exception>
+    internal void Image(string resourceName, IrRect rect)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(resourceName);
+        EstablishAlpha(OpaqueNoColour, IrOpNames.Image);
+
+        Sequence("q");
+        Sequence(PlacementMatrix(rect) + " cm");
+        Sequence("/" + resourceName + " Do");
+        Sequence("Q");
     }
 
     /// <summary>
@@ -1211,6 +1285,37 @@ internal sealed class PdfContentWriter
             ? string.Empty
             : string.Join(' ', segment.Args.Select(PdfOperands.Coordinate)) + " ";
     }
+
+    /// <summary>
+    /// The six operands of FS-07 §3's image placement matrix — <c>w 0 0 -h x (y + h)</c> — in IR
+    /// coordinates, for the <c>cm</c> of §4's <c>Image</c> row.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The one place the clause's arithmetic is written.</b> §3 states the matrix and §4's table
+    /// repeats it in the row's operator sequence; they are one rule, so it is spelled once here and
+    /// <see cref="Image"/> consumes it — the same discipline <see cref="FlipPrefix"/> applies to the
+    /// transform this matrix compensates for.
+    /// </para>
+    /// <para>
+    /// <b><c>y + h</c> is summed before it is formatted, deliberately.</b> The operand is the
+    /// rectangle's far edge in IR coordinates, and FS-07 §3 writes IR coordinates verbatim — so the
+    /// sum is taken in binary64 and rounded once by <see cref="PdfOperands.Coordinate"/>, exactly
+    /// as the number would have been had a producer written that edge into the display list
+    /// (FS-08 §6.1 rule 6). Formatting the two operands separately and adding their text is not an
+    /// alternative; formatting each and adding the rounded values would round twice.
+    /// </para>
+    /// </remarks>
+    /// <param name="rect">The destination rectangle.</param>
+    /// <returns><c>w 0 0 -h x y+h</c>.</returns>
+    private static string PlacementMatrix(IrRect rect) => string.Join(
+        ' ',
+        PdfOperands.Coordinate(rect.W),
+        "0",
+        "0",
+        PdfOperands.Coordinate(-rect.H),
+        PdfOperands.Coordinate(rect.X),
+        PdfOperands.Coordinate(rect.Y + rect.H));
 
     /// <summary>The four operands of an <c>re</c>, in IR coordinates (FS-07 §3).</summary>
     /// <param name="rect">The rectangle.</param>

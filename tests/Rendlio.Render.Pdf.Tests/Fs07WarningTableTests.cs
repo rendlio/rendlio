@@ -43,6 +43,7 @@ public sealed partial class Fs07WarningTableTests
         (PdfWarnings.NotdefSubstituted, "info"),
         (PdfWarnings.ImageTranscoded, "info"),
         (PdfWarnings.NotdefOutlineUnavailable, "warn"),
+        (PdfWarnings.ImageNotDrawn, "warn"),
     ];
 
     /// <summary>
@@ -68,10 +69,14 @@ public sealed partial class Fs07WarningTableTests
 
         // Both cardinals are pinned on purpose: derived from Severities.Length or from NotOwned
         // they would be satisfied by editing those, and these assertions exist to make a row added
-        // to the FS an edit here rather than a silent widening. Five rows, of which one is the
-        // sibling back-end's. Assert.Single is xUnit2013's spelling of the second cardinal,
-        // and it reddens on a second entry exactly as the literal did.
-        Assert.Equal(5, rows.Count);
+        // to the FS an edit here rather than a silent widening. Six rows since §6's image table
+        // landed W7006, of which one is the sibling back-end's: W7005 is deliberately NOT this
+        // table's, because FS-00 §8 gives the whole W7xxx block to FS-07 while FS-00 §4 keeps the
+        // two back-ends from sharing a table, so that row arrives with the raster front and this
+        // table stays the PDF half. PdfWarnings' remarks carry the argument. Assert.Single is
+        // xUnit2013's spelling of the second cardinal, and it reddens on a second entry exactly as
+        // the literal did.
+        Assert.Equal(6, rows.Count);
         Assert.Single(NotOwned);
         Assert.Equal(rows.Count - NotOwned.Length, Severities.Length);
 
@@ -117,6 +122,7 @@ public sealed partial class Fs07WarningTableTests
                 PdfWarnings.NotdefSubstituted,
                 PdfWarnings.ImageTranscoded,
                 PdfWarnings.NotdefOutlineUnavailable,
+                PdfWarnings.ImageNotDrawn,
             ],
             RegisteredCodes().Order(StringComparer.Ordinal));
     }
@@ -186,6 +192,40 @@ public sealed partial class Fs07WarningTableTests
             "2 missing glyph(s) omitted: PDF/A-2b forbids a .notdef reference and this font's CFF "
             + "outlines cannot be drawn as a placeholder; --format pdf shows them.",
             PdfWarnings.Messages.Format(PdfWarnings.NotdefOutlineUnavailable, [2]));
+
+        Assert.Equal(
+            "Image '4' not drawn: its bytes could not be decoded.",
+            PdfWarnings.Messages.Format(
+                PdfWarnings.ImageNotDrawn,
+                [4, PdfWarnings.ImageNotDrawnReasons(PdfImageFallback.Undecodable)]));
+    }
+
+    [Fact]
+    public void Every_fallback_cause_has_a_phrase_and_the_non_cause_has_none()
+    {
+        // FS-09 §6 keeps a warning's wording in the table, so W7006's second hole takes a published
+        // phrase per cause and never a call site's string. A PdfImageFallback member added without
+        // one would reach a user as an empty clause; PdfImageFallback.None is not a cause and is
+        // asserted to be refused rather than worded, because a fallback phrase for an image that
+        // WAS drawn would be a sentence no decision produced.
+        foreach (PdfImageFallback fallback in Enum.GetValues<PdfImageFallback>())
+        {
+            if (fallback == PdfImageFallback.None)
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(
+                    () => PdfWarnings.ImageNotDrawnReasons(fallback));
+                continue;
+            }
+
+            string phrase = PdfWarnings.ImageNotDrawnReasons(fallback);
+
+            Assert.NotEmpty(phrase);
+            Assert.StartsWith("it", phrase, StringComparison.Ordinal);
+            Assert.DoesNotContain('.', phrase);
+        }
+
+        // And the sweep found something, so the loop is not vacuous.
+        Assert.Equal(8, Enum.GetValues<PdfImageFallback>().Length);
     }
 
     [Fact]

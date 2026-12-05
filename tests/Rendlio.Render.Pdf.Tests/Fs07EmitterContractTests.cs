@@ -59,7 +59,11 @@ public class Fs07EmitterContractTests
     /// the engine has to call from outside — <see cref="PdfWarnings"/> for the table it composes and
     /// <see cref="PdfSizeBudget"/> for the FS-07 §12 rule it applies after the write — the third
     /// for the same reason (<see cref="PdfNotdefPlaceholders"/>, FS-07 §7 row 5's W7002 and W7004,
-    /// read off the two tallies the emission kept), the M1
+    /// read off the two tallies the emission kept), a fourth for the same reason again
+    /// (<see cref="PdfImageReport"/>, FS-07 §6's occurrences and its W7003 and W7006, read off the
+    /// decisions <c>RegisterImage</c> made) together with the two shapes its signature and
+    /// <c>PdfSharpEmitter.ImageOutcomes</c> name (<see cref="PdfImageOutcome"/>,
+    /// <see cref="PdfImageFallback"/>), the M1
     /// implementation of the seam, and the one date type FS-07 §8.1's pinned instant lives on.
     /// Everything else in here — the operator writer, the number formatter, the RFC 1951 pieces,
     /// the §8.3 slot table, the post-save byte reader, the §8.2 UUID derivation — is machinery
@@ -90,6 +94,9 @@ public class Fs07EmitterContractTests
         nameof(PdfDates),
         nameof(PdfDocMeta),
         nameof(PdfFontPayload),
+        nameof(PdfImageFallback),
+        nameof(PdfImageOutcome),
+        nameof(PdfImageReport),
         nameof(PdfNotdefPlaceholders),
         nameof(PdfProfile),
         nameof(PdfSharpEmitter),

@@ -1,0 +1,459 @@
+using System.Globalization;
+using Rendlio.Ir;
+
+namespace Rendlio.Render.Pdf;
+
+/// <summary>
+/// Why FS-07 §6's table could not be applied to one <c>images[]</c> entry, so the documented
+/// fallback was taken instead: the image is not drawn, the occurrence is <c>unsupported</c> for
+/// <c>F-PDF-images</c> and W7006 names the image and this cause.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Every member is a cause a well-formed workbook can produce</b>, which is why each is a
+/// documented fallback rather than a refusal: FS-00 §10 does not let unsupported content stop a
+/// page, so the space the image would have covered is left exactly as the ops beneath it painted
+/// it and the loss is stated in the report.
+/// </para>
+/// <para>
+/// <b>The three JPEG members are one gap seen from three sides, and FS-07 OPEN-24 owns it.</b> §6
+/// row 2 says a JPEG outside <c>DCTDecode</c>'s reach is decoded, converted to RGB and deflated —
+/// and nothing in this tree decodes JPEG pixels. <see cref="PngDecoder"/> is a PNG decoder;
+/// <see cref="ImageHeader"/> reads a <c>SOFn</c> and stops at the entropy-coded data on purpose.
+/// So the row is unreachable until a first-party JPEG decoder lands, and until then a four-component,
+/// 12-bit or arithmetic frame takes this fallback rather than a guess.
+/// </para>
+/// </remarks>
+public enum PdfImageFallback
+{
+    /// <summary>
+    /// Not a fallback: FS-07 §6's table applied and the image is drawn. Value zero so that a
+    /// <c>default</c> <see cref="PdfImageOutcome"/> claims no failure.
+    /// </summary>
+    None = 0,
+
+    /// <summary>
+    /// <see cref="ImageHeader.TryRead"/> recognised neither a PNG signature nor a JPEG <c>SOI</c>
+    /// with a well-formed header behind it — including the empty payload, which carries no header
+    /// at all.
+    /// </summary>
+    UnreadableHeader,
+
+    /// <summary>
+    /// <see cref="IrImage.Codec"/> and the bytes disagree: the token says one of FS-08 §3's two
+    /// codecs and the header reads the other. No row of §6's table applies to a payload whose
+    /// declared kind is not its kind, and picking one of the two answers would be a guess.
+    /// </summary>
+    CodecDisagreesWithBytes,
+
+    /// <summary>
+    /// A JPEG frame whose component count is neither 1 (grayscale) nor 3 (YCbCr) — §6 row 2's
+    /// CMYK and YCCK case, which needs the pixel decode this build does not have.
+    /// </summary>
+    JpegComponents,
+
+    /// <summary>
+    /// A JPEG frame whose sample precision is not 8 bits — the 12-bit extended and 16-bit lossless
+    /// processes, which need the same absent decode.
+    /// </summary>
+    JpegPrecision,
+
+    /// <summary>
+    /// A JPEG frame whose coding process <c>DCTDecode</c> does not admit: arithmetic-coded,
+    /// lossless, hierarchical, or a <c>SOFn</c> <see cref="ImageHeader"/> could not name.
+    /// </summary>
+    JpegProcess,
+
+    /// <summary>
+    /// A PNG <see cref="PngDecoder.Decode"/> refused — malformed structure, an undefined
+    /// colour-type/bit-depth pair, a filter byte above 4, image data that is not a decodable zlib
+    /// stream, or more pixels than <see cref="PdfImageXObject.MaxPixels"/> admits.
+    /// </summary>
+    Undecodable,
+
+    /// <summary>
+    /// A PNG whose <c>IHDR</c> and whose decoded raster disagree about the dimensions. Unreachable
+    /// while both readings come from the same <c>IHDR</c>; it is checked because the two readers
+    /// are separate types and the sample count of the XObject's <c>/Width</c> and <c>/Height</c>
+    /// has to be the sample count of its stream.
+    /// </summary>
+    DimensionsDisagree,
+}
+
+/// <summary>
+/// What FS-07 §6's table decided for one <c>images[]</c> entry — the half of the decision that
+/// reaches a <see cref="Rendlio.Report.ReportBuilder"/> rather than the file.
+/// </summary>
+/// <remarks>
+/// Off <see cref="IPdfEmitter"/>, and for <c>PdfNotdefPlaceholders</c>' reason: FS-07 §1 states
+/// that interface member by member and nothing on it reaches a report, so the emitter decides at
+/// the moment of decision, keeps the outcome, and <see cref="PdfImageReport.Record"/> — called by
+/// whoever drove the playback — turns it into entries.
+/// </remarks>
+/// <param name="ImageId">The <see cref="IrImage.Id"/> this outcome is about.</param>
+/// <param name="Fallback">
+/// Why the image was not drawn, or <see cref="PdfImageFallback.None"/> when §6's table applied.
+/// </param>
+/// <param name="TranscodedFrom">
+/// W7003's <c>{from}</c> — the form the payload was in — or <see langword="null"/> when nothing
+/// was lost. See <see cref="PdfImageXObject.Png16"/>.
+/// </param>
+/// <param name="TranscodedTo">W7003's <c>{to}</c>, or <see langword="null"/> beside a null <paramref name="TranscodedFrom"/>.</param>
+public readonly record struct PdfImageOutcome(
+    int ImageId,
+    PdfImageFallback Fallback,
+    string? TranscodedFrom,
+    string? TranscodedTo)
+{
+    /// <summary>Whether FS-07 §6's table applied and an XObject was written.</summary>
+    public bool Drawn => Fallback == PdfImageFallback.None;
+}
+
+/// <summary>
+/// FS-07 §6's table as one decision: what an <c>images[]</c> payload becomes in the file, and what
+/// the report owes when it becomes nothing.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why the decision is a type and not four branches inside the emitter.</b> §6's table is read
+/// twice — once to build the XObject and once to write the report — and the second reading has to
+/// be the first one's answer rather than a re-derivation of it, which is the same argument §5's
+/// <see cref="PdfExtGStateTable"/> makes for collecting the alpha table before any stream is
+/// written. It also keeps the table testable without a PdfSharp document: everything below names
+/// no PdfSharp type, so the rows can be asserted over bytes.
+/// </para>
+/// <para>
+/// <b>The decode is <c>Rendlio.Ir</c>'s, and §6's implementation note is why.</b>
+/// <see cref="PngDecoder"/> and <see cref="ImageHeader"/> sit below both back-ends so that the
+/// samples this front deflates into a <c>FlateDecode</c> stream and the samples §11's raster draws
+/// are one decode read twice rather than two decodes that have to stay equal. Nothing here decodes
+/// a pixel of its own.
+/// </para>
+/// <para>
+/// <b>Row 1 copies bytes and row 3 and 4 compress them, and neither re-encodes.</b> A JPEG that
+/// <c>DCTDecode</c> admits reaches the file exactly as it arrived — §6 row 1's "bytes copied
+/// verbatim — no recompression" — with its <c>APPn</c> segments riding along, because
+/// <c>DCTDecode</c> is the JPEG decoder and skips them. ISO 32000-1 §7.4.8 makes that filter's
+/// input "a JPEG baseline or progressive DCT" stream, so a <c>SOF2</c> frame is a passthrough and
+/// not a transcode: naming progressive here rather than leaving it to a reader is deliberate,
+/// because "baseline" is the word §6 row 1 uses for the <em>colour</em> cases and a progressive
+/// frame is inside the filter either way.
+/// </para>
+/// <para>
+/// <b>What is deliberately absent from every XObject this builds:</b> no <c>/Interpolate</c>, no
+/// <c>/Alternates</c>, no <c>/OPI</c>, no <c>JPXDecode</c>, no <c>/Decode</c> array. ISO 19005-2
+/// §6.2.4 forbids the last two outright in a PDF/A-2b file and §6.2.8 restricts the others; FS-07
+/// §7 row 8's discipline is that the emitter has no code path for what it may not write, so none
+/// of them is written on either profile rather than switched off on one. The <c>Device</c> colour
+/// spaces are permitted because the document carries the sRGB OutputIntent §7 row 3 writes into
+/// <b>both</b> profiles — ISO 19005-2 §6.2.4.3 is the clause, and it is the same clause every
+/// <c>rg</c> operand in a content stream already depends on.
+/// </para>
+/// <para>
+/// <b>Greyscale PNG is written as <c>DeviceRGB</c>, and the cost is size rather than fidelity.</b>
+/// <see cref="DecodedImage"/> carries three bytes per pixel whatever the source colour type was —
+/// the shape FS-07 §6's implementation note settled, because §11's raster sink wants one plane —
+/// so a greyscale PNG reaches the file three times larger than a <c>DeviceGray</c> stream would
+/// make it. Every sample is the one the decoder produced, so no pixel differs; a
+/// <c>DeviceGray</c> path would be an optimisation over a second reading of the same decode and
+/// belongs with whoever measures that it is worth one, not here.
+/// </para>
+/// </remarks>
+internal sealed class PdfImageXObject
+{
+    /// <summary>
+    /// W7003's <c>{from}</c> for §6 row 3's reduction — the only transcode this front performs
+    /// that loses anything.
+    /// </summary>
+    /// <remarks>
+    /// Spelled as a token rather than as prose ("16-bit PNG") because the compat report is a
+    /// machine-readable artefact (FS-09 §1) and a consumer diffing two runs reads
+    /// <c>png16 → png8</c> without having to parse English. The sentence around it is FS-07's, from
+    /// <see cref="PdfWarnings.Messages"/>, and is not this file's to vary.
+    /// </remarks>
+    internal const string Png16 = "png16";
+
+    /// <summary>W7003's <c>{to}</c> for §6 row 3's reduction.</summary>
+    internal const string Png8 = "png8";
+
+    /// <summary>ISO 32000-1 §8.9.5.1's <c>/BitsPerComponent</c> for every image this front writes.</summary>
+    /// <remarks>
+    /// Eight for both routes, and for two different reasons. §6 rows 3 and 4 hand over
+    /// <see cref="DecodedImage"/>, whose samples are 8-bit by its own contract; §6 row 1 passes a
+    /// JPEG through, and <see cref="For"/> admits only an 8-bit frame — a 12-bit one takes
+    /// <see cref="PdfImageFallback.JpegPrecision"/>, so the entry never has to describe a
+    /// precision this front did not check.
+    /// </remarks>
+    internal const int BitsPerComponent = 8;
+
+    /// <summary>
+    /// The most pixels <see cref="PngDecoder.Decode"/> is allowed to materialise here — FS-12
+    /// §11.2's <c>RENDLIO_MAX_IMAGE_PIXELS</c> default, as a backstop.
+    /// </summary>
+    /// <remarks>
+    /// <b>A copy of that number, deliberately, and it is not the guard.</b> FS-12 §11.2's guard runs
+    /// in the parse stage over the resolved <c>ResourceLimits</c> — which takes the run's override —
+    /// and it reaches this front's input long before an emitter does. That record lives in
+    /// <c>Rendlio.Ooxml</c>, which FS-07 §1 forbids this assembly to reference, so the number cannot
+    /// be read from there and an emitter that passed <see cref="long.MaxValue"/> would be an emitter
+    /// with no bound at all. What this constant buys is that a display list which reached the seam
+    /// without passing that guard — a hand-authored <c>input.ir.json</c>, a second producer, an
+    /// engine defect — still cannot make the decoder allocate without limit. A refusal here is
+    /// therefore <see cref="PdfImageFallback.Undecodable"/> and a sign that the real guard was
+    /// bypassed, which is exactly what <see cref="PngDecoder.Decode"/>'s own parameter documents.
+    /// </remarks>
+    internal const long MaxPixels = 100_000_000L;
+
+    /// <summary>FS-08 §3's <c>codec</c> token for a JPEG payload.</summary>
+    private const string JpegToken = "jpeg";
+
+    /// <summary>FS-08 §3's <c>codec</c> token for a PNG payload.</summary>
+    private const string PngToken = "png";
+
+    private PdfImageXObject(
+        int imageId,
+        PdfImageFallback fallback,
+        int widthPx,
+        int heightPx,
+        string colourSpace,
+        string filter,
+        byte[] data,
+        byte[]? softMask,
+        string? transcodedFrom,
+        string? transcodedTo)
+    {
+        ImageId = imageId;
+        Fallback = fallback;
+        WidthPx = widthPx;
+        HeightPx = heightPx;
+        ColourSpace = colourSpace;
+        Filter = filter;
+        Data = data;
+        SoftMask = softMask;
+        TranscodedFrom = transcodedFrom;
+        TranscodedTo = transcodedTo;
+    }
+
+    /// <summary>The <see cref="IrImage.Id"/> this decision is about.</summary>
+    internal int ImageId { get; }
+
+    /// <summary>Why the image is not drawn, or <see cref="PdfImageFallback.None"/> when it is.</summary>
+    internal PdfImageFallback Fallback { get; }
+
+    /// <summary>Whether FS-07 §6's table applied, so an XObject is written and an op can draw it.</summary>
+    internal bool Drawn => Fallback == PdfImageFallback.None;
+
+    /// <summary>The XObject's <c>/Width</c>, in samples. Zero when nothing is drawn.</summary>
+    internal int WidthPx { get; }
+
+    /// <summary>The XObject's <c>/Height</c>, in samples. Zero when nothing is drawn.</summary>
+    internal int HeightPx { get; }
+
+    /// <summary>
+    /// The XObject's <c>/ColorSpace</c> without its leading solidus — <c>DeviceGray</c> or
+    /// <c>DeviceRGB</c>, both device spaces the document's sRGB OutputIntent makes
+    /// device-independent (ISO 19005-2 §6.2.4.3).
+    /// </summary>
+    internal string ColourSpace { get; }
+
+    /// <summary>The XObject's <c>/Filter</c> without its leading solidus — <c>DCTDecode</c> or <c>FlateDecode</c>.</summary>
+    internal string Filter { get; }
+
+    /// <summary>
+    /// The bytes the stream carries, already in the form <see cref="Filter"/> declares: the source
+    /// JPEG verbatim, or the decoded samples compressed by FS-07 §8.4's Flate. Empty when nothing
+    /// is drawn.
+    /// </summary>
+    internal byte[] Data { get; }
+
+    /// <summary>
+    /// The <c>/SMask</c> stream's bytes — the alpha plane, deflated — or <see langword="null"/>
+    /// when the image has no alpha channel to write (FS-07 §6 rows 3 and 4 are exactly this
+    /// distinction).
+    /// </summary>
+    internal byte[]? SoftMask { get; }
+
+    /// <summary>W7003's <c>{from}</c>, or <see langword="null"/> when nothing was transcoded.</summary>
+    internal string? TranscodedFrom { get; }
+
+    /// <summary>W7003's <c>{to}</c>, or <see langword="null"/>.</summary>
+    internal string? TranscodedTo { get; }
+
+    /// <summary>
+    /// The resource name FS-07 §4's <c>Image</c> row writes — <c>Im</c> followed by the IR id, so a
+    /// page's <c>/XObject</c> key and the <c>Do</c> operand in its stream are one string.
+    /// </summary>
+    /// <remarks>
+    /// Keyed on <see cref="IrImage.Id"/> and not on a per-page counter: FS-08 §3 makes the ids
+    /// dense and assigned in first-use order, so the name is a function of the document alone and
+    /// the same image drawn on two pages is <c>/Im3</c> on both. A per-page index would make a
+    /// page's bytes depend on which images the pages before it happened to draw.
+    /// </remarks>
+    internal string ResourceName => "Im" + ImageId.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>What <see cref="PdfImageReport.Record"/> reads: the decision, without the bytes.</summary>
+    internal PdfImageOutcome Outcome => new(ImageId, Fallback, TranscodedFrom, TranscodedTo);
+
+    /// <summary>
+    /// Applies FS-07 §6's table to one payload, deciding what it becomes in the file and what the
+    /// report owes for it.
+    /// </summary>
+    /// <param name="payload">The <c>images[]</c> entry, as FS-07 §1's <c>RegisterImage</c> was handed it.</param>
+    /// <param name="flate">FS-07 §8.4's compressor, for the rows that deflate samples.</param>
+    /// <returns>The decision.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="payload"/> or <paramref name="flate"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <b>It never throws for content.</b> Every way a payload can fail to become an XObject is a
+    /// <see cref="PdfImageFallback"/> member, because FS-00 §10 makes unsupported content a report
+    /// entry rather than a refusal to emit and FS-12 §2's threat model puts these bytes inside an
+    /// attacker's workbook. The two exceptions above are null arguments, which are engine defects.
+    /// </remarks>
+    internal static PdfImageXObject For(IrImage payload, IFlate flate)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(flate);
+
+        // Header first, and off the bytes rather than off the token: FS-07 §1's consequence 2 is
+        // that "pixel dimensions and the presence of an alpha channel are inside the encoded bytes,
+        // and §6 makes reading them the emitter's job". An empty payload fails here, having no
+        // header to read, which is why there is no separate length test.
+        if (!ImageHeader.TryRead(payload.Bytes, out ImageHeader header))
+        {
+            return NotDrawn(payload.Id, PdfImageFallback.UnreadableHeader);
+        }
+
+        // FS-08 §3 declares the codec and IrValidator holds the token to jpeg or png, so the two
+        // readings should agree and this front does not choose between them when they do not. §6's
+        // rows are keyed on what the payload IS; a file whose token says png and whose bytes are a
+        // JPEG is a document whose producer is wrong about it, and drawing either answer would be
+        // the guess CONTRIBUTING.md's first hard rule forbids.
+        if (!CodecAgrees(payload.Codec, header.Codec))
+        {
+            return NotDrawn(payload.Id, PdfImageFallback.CodecDisagreesWithBytes);
+        }
+
+        return header.Codec == ImageCodec.Jpeg
+            ? Jpeg(payload, header)
+            : Png(payload, header, flate);
+    }
+
+    /// <summary>FS-07 §6 rows 1 and 2: <c>DCTDecode</c> passthrough, or the decode this build has not got.</summary>
+    /// <param name="payload">The payload, whose bytes row 1 copies verbatim.</param>
+    /// <param name="header">What its <c>SOFn</c> said.</param>
+    /// <returns>The decision.</returns>
+    /// <remarks>
+    /// The three refusals are ordered by how a reader of the report would name the file: a CMYK
+    /// scan is "a CMYK JPEG" whether or not it is also progressive, so the component count is asked
+    /// first and the coding process last. Each is checked independently, so a frame that is two of
+    /// them is reported as the first — one cause per image, because W7006 states one.
+    /// </remarks>
+    private static PdfImageXObject Jpeg(IrImage payload, ImageHeader header)
+    {
+        if (header.Components is not (1 or 3))
+        {
+            return NotDrawn(payload.Id, PdfImageFallback.JpegComponents);
+        }
+
+        if (header.JpegPrecision != BitsPerComponent)
+        {
+            return NotDrawn(payload.Id, PdfImageFallback.JpegPrecision);
+        }
+
+        if (header.JpegProcess is not (JpegProcess.Baseline or JpegProcess.Extended or JpegProcess.Progressive))
+        {
+            return NotDrawn(payload.Id, PdfImageFallback.JpegProcess);
+        }
+
+        // Row 1, verbatim. The colour space is the component count's: ISO 32000-1 §7.4.8 has
+        // DCTDecode produce one component per SOFn component, and a 3-component JFIF or Exif frame
+        // is YCbCr which the filter converts to RGB itself — so /DeviceRGB describes the filter's
+        // output rather than the file's samples, which is what the entry is about.
+        return new PdfImageXObject(
+            payload.Id,
+            PdfImageFallback.None,
+            header.Width,
+            header.Height,
+            header.Components == 1 ? "DeviceGray" : "DeviceRGB",
+            "DCTDecode",
+            payload.Bytes,
+            softMask: null,
+            transcodedFrom: null,
+            transcodedTo: null);
+    }
+
+    /// <summary>FS-07 §6 rows 3 and 4: decoded to raw samples, deflated, with an <c>SMask</c> when there is alpha.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <param name="header">What its <c>IHDR</c> said — read again here only for row 3's bit depth.</param>
+    /// <param name="flate">FS-07 §8.4's compressor.</param>
+    /// <returns>The decision.</returns>
+    private static PdfImageXObject Png(IrImage payload, ImageHeader header, IFlate flate)
+    {
+        DecodedImage decoded;
+        try
+        {
+            decoded = PngDecoder.Decode(payload.Bytes, MaxPixels);
+        }
+        catch (InvalidDataException)
+        {
+            // FS-00 §10: a payload the decoder refuses is content, not an engine defect, so it
+            // takes the fallback. The decoder's own message names the chunk and is the diagnosis;
+            // W7006 names the image, and the two are different audiences.
+            return NotDrawn(payload.Id, PdfImageFallback.Undecodable);
+        }
+
+        if (decoded.Width != header.Width || decoded.Height != header.Height)
+        {
+            return NotDrawn(payload.Id, PdfImageFallback.DimensionsDisagree);
+        }
+
+        // Row 3's "16-bit reduced to 8-bit with W7003". The reduction itself is PngDecoder's — and
+        // FS-07 OPEN-22 owns which of the two roundings it performs — so what is decided here is
+        // only that a sample was lost and the report has to say so. Depths BELOW eight are not a
+        // transcode to report: PNG 1.2 §13.12's upscaling is exact at 1, 2 and 4 bits, so no value
+        // moves.
+        bool reduced = header.BitDepth == 16;
+
+        return new PdfImageXObject(
+            payload.Id,
+            PdfImageFallback.None,
+            decoded.Width,
+            decoded.Height,
+            "DeviceRGB",
+            "FlateDecode",
+            flate.Compress(decoded.Rgb),
+            decoded.Alpha is null ? null : flate.Compress(decoded.Alpha),
+            reduced ? Png16 : null,
+            reduced ? Png8 : null);
+    }
+
+    /// <summary>The decision for a payload FS-07 §6's table does not reach.</summary>
+    /// <param name="imageId">The <see cref="IrImage.Id"/>.</param>
+    /// <param name="fallback">The cause, which W7006 names.</param>
+    /// <returns>A decision that writes no object and draws nothing.</returns>
+    private static PdfImageXObject NotDrawn(int imageId, PdfImageFallback fallback) => new(
+        imageId,
+        fallback,
+        widthPx: 0,
+        heightPx: 0,
+        colourSpace: string.Empty,
+        filter: string.Empty,
+        data: [],
+        softMask: null,
+        transcodedFrom: null,
+        transcodedTo: null);
+
+    /// <summary>Whether FS-08 §3's declared codec token names the codec the bytes actually are.</summary>
+    /// <param name="token">The <see cref="IrImage.Codec"/> token.</param>
+    /// <param name="codec">What <see cref="ImageHeader.TryRead"/> found.</param>
+    /// <returns>Whether the two agree.</returns>
+    private static bool CodecAgrees(string token, ImageCodec codec) => codec switch
+    {
+        ImageCodec.Jpeg => string.Equals(token, JpegToken, StringComparison.Ordinal),
+        ImageCodec.Png => string.Equals(token, PngToken, StringComparison.Ordinal),
+
+        // ImageHeader.TryRead never returns true with Unknown, so this arm is unreachable; it is
+        // written as a disagreement rather than as a throw because the method's whole contract is
+        // that content cannot make it fail.
+        _ => false,
+    };
+}

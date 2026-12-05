@@ -104,9 +104,9 @@ namespace Rendlio.Render.Pdf;
 /// — ISO 19005-2 wants the packet unfiltered and that dictionary says so.
 /// </para>
 /// <para>
-/// <b>Every paint row is <see cref="PdfContentWriter"/>'s, and one of FS-07 §4's nine rows
-/// throws.</b> §4 is one table, and an operator sequence assembled in two places is two spellings of
-/// one row, so this type writes no operator text of its own: <c>Save</c>, <c>Restore</c>,
+/// <b>Every paint row is <see cref="PdfContentWriter"/>'s, and none of FS-07 §4's nine rows
+/// throws any more.</b> §4 is one table, and an operator sequence assembled in two places is two
+/// spellings of one row, so this type writes no operator text of its own: <c>Save</c>, <c>Restore</c>,
 /// <c>ClipRect</c> and <c>FillRect</c> route to the writer's first four rows, <c>FillPath</c>,
 /// <c>StrokePath</c> and <c>Line</c> route to the three the FS-07 §4 paths-and-strokes child
 /// (RE-683) landed beside them — <c>spec/fixtures/PDF/dash-strokes</c> is that child's fixture, and
@@ -120,11 +120,25 @@ namespace Rendlio.Render.Pdf;
 /// under an established translucent alpha) and <c>PdfExtGStateTable.NameFor</c>'s (an alpha the
 /// constructed document never painted, which means the document being played is not the one this
 /// emitter was built over).
-/// <c>Image</c> is still a named sibling and throws, naming its owner, rather than no-opping: a
-/// silent skip would let a later fixture pass because nothing was drawn, which is the failure mode
-/// FS-00 §10 exists to prevent. <c>image</c> additionally owes a <c>ReportBuilder</c> entry under
-/// FS-07 §6 and OPEN-7, and OPEN-7 records why it cannot be raised yet — the <c>ReportLocation</c>
-/// it needs is not on the IR (FS-08 §2 rule 1).
+/// <c>Image</c> routes to the writer's ninth row, which the images child landed together with
+/// <see cref="RegisterImage"/>; <c>spec/fixtures/PDF/image-jpeg-passthrough</c> and
+/// <c>spec/fixtures/PDF/image-png-alpha</c> are that child's fixtures, one per drawing route of
+/// FS-07 §6's table. That closed OPEN-7, whose fallback this type used to be: an <c>image</c> op is
+/// now drawn, and the <c>ReportBuilder</c> entry §6 owes for a payload the table cannot reach is
+/// <see cref="PdfImageReport"/>'s — off the seam, like §12's and §7 row 5's, and for the same
+/// reason.
+/// </para>
+/// <para>
+/// <b>An image is two objects at most and PdfSharp parses neither.</b> <see cref="RegisterImage"/>
+/// applies FS-07 §6's table through <see cref="PdfImageXObject"/> — a type that names no PdfSharp
+/// type, so the whole of what §6 decides is pinnable without the library — and this front only puts
+/// the answer into an image XObject and, for a payload with alpha, the <c>SMask</c> beside it
+/// (§6 row 4, §7 row 9). The stream bytes arrive in the form <c>/Filter</c> declares: a JPEG
+/// <c>DCTDecode</c> admits is copied in verbatim (§6 row 1), and a PNG's decoded samples arrive
+/// already deflated by <see cref="IFlate"/> like every other stream this type writes. A page's
+/// <c>/XObject</c> resource dictionary names each image it drew as §4's <c>/Im&lt;id&gt;</c>, in
+/// first-use order, and a page that drew none gets no <c>/XObject</c> entry at all — which is what
+/// keeps every image-free fixture's committed digest where it was.
 /// </para>
 /// <para>
 /// <b>A font is six objects this type assembles by hand, and PdfSharp never parses it.</b> ADR-001
@@ -167,8 +181,31 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <summary>Every font <see cref="EmbedFont"/> has embedded, by <c>IrFont.Id</c>.</summary>
     private readonly Dictionary<int, EmbeddedFont> _fonts = [];
 
+    /// <summary>
+    /// Every image <see cref="RegisterImage"/> has decided about, by <c>IrImage.Id</c> — FS-07 §6's
+    /// decision and, for the ones that are drawn, the XObject a page's resources name.
+    /// </summary>
+    private readonly Dictionary<int, RegisteredImage> _images = [];
+
+    /// <summary>
+    /// Those decisions in <c>images[]</c> order, which is <see cref="RegisterImage"/> call order —
+    /// what <see cref="ImageOutcomes"/> hands to <see cref="PdfImageReport.Record"/>.
+    /// </summary>
+    /// <remarks>
+    /// Beside <see cref="_images"/> rather than derived from it: a dictionary has no order, FS-09 §6
+    /// makes the report deterministic, and FS-07 §6's count is truthful only if it is the count of
+    /// the entries the document declared, in the order it declared them.
+    /// </remarks>
+    private readonly List<PdfImageOutcome> _imageOutcomes = [];
+
     /// <summary>The fonts the open page has drawn with, in first-use order — what its <c>/Font</c> resources name.</summary>
     private readonly List<PdfEmbeddedFont> _pageFonts = [];
+
+    /// <summary>
+    /// The images the open page has drawn, in first-use order — what its <c>/XObject</c> resources
+    /// name. A page that draws one image twice names it once.
+    /// </summary>
+    private readonly List<RegisteredImage> _pageImages = [];
 
     private PdfDocument? _document;
 
@@ -225,6 +262,26 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// like any other glyph and no outline is needed.
     /// </remarks>
     public int NotdefOutlinesUnavailable { get; private set; }
+
+    /// <summary>
+    /// What FS-07 §6's table decided for each <c>images[]</c> entry, in that array's order — one
+    /// entry per <see cref="RegisterImage"/> call, whether or not anything was drawn.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Off <see cref="IPdfEmitter"/> for <see cref="NotdefPlaceholders"/>' reason, and read by
+    /// <see cref="PdfImageReport.Record"/>, which is what turns it into the <c>F-PDF-images</c>
+    /// occurrences, the W7003s and the W7006s FS-07 §6 owes. It is complete after the last
+    /// <see cref="RegisterImage"/> call — that is, before the first page — and nothing after that
+    /// changes it, so a caller may read it at any point from there on.
+    /// </para>
+    /// <para>
+    /// <b>Every entry is here, including the ones that draw nothing.</b> §6's count is truthful only
+    /// if it is the number of images the document declared; an emitter that listed the drawn ones
+    /// would make the report a function of what this build can decode.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<PdfImageOutcome> ImageOutcomes => _imageOutcomes;
 
     /// <summary>
     /// Creates an emitter for one document, compressing through FS-07 §8.4's in-tree Flate.
@@ -408,10 +465,10 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         _profile = profile;
 
         // Fs07ObjectSlot.XmpMetadata, OutputIntent, ExtGStates, Fonts and Images are the slots
-        // between the catalog and the pages. One of the five belongs to a sibling and is empty
-        // here (Images); Fonts is EmbedFont's, filled between this method and the first BeginPage,
-        // which is what the catalog read above makes the right position; XmpMetadata is a slot
-        // whose ordinal PdfSharp's save-time packet takes, recorded on Fs07TraversalOrder; and
+        // between the catalog and the pages. Fonts is EmbedFont's and Images is RegisterImage's,
+        // both filled between this method and the first BeginPage, which is what the catalog read
+        // above makes the right position; XmpMetadata is a slot whose ordinal PdfSharp's save-time
+        // packet takes, recorded on Fs07TraversalOrder; and
         // OutputIntent and ExtGStates are filled below, in their positions — the first by exactly
         // two objects in every document, the second by as many as the document's alpha table holds,
         // which is none for an opaque one. Nothing is created for a slot this method does not fill,
@@ -599,9 +656,106 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-images</c> (FS-07 §6, OPEN-7).</exception>
-    public void RegisterImage(IrImage payload) =>
-        throw Unimplemented("RegisterImage", "F-PDF-images (FS-07 §6, OPEN-7)");
+    /// <exception cref="ArgumentNullException"><paramref name="payload"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No document is open, a page has already been opened, or an image with this <c>Id</c> was
+    /// already registered.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The emitter is disposed.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>FS-07 §6's table is applied here, once per payload, and the answer is kept.</b>
+    /// <see cref="PdfImageXObject.For"/> is the table; this method turns its answer into objects and
+    /// records the outcome for <see cref="PdfImageReport.Record"/>. Deciding at registration rather
+    /// than at the first <see cref="Image"/> op is what §1's own ordering asks for — the objects
+    /// belong in <see cref="Fs07ObjectSlot.Images"/>, which is before the first page — and it is
+    /// also what makes the decode happen once for an image several pages draw.
+    /// </para>
+    /// <para>
+    /// <b>A payload §6's table cannot reach takes no object at all.</b> It is still registered, so
+    /// <see cref="ImageOutcomes"/> counts it and <see cref="Image"/> knows the id; what it does not
+    /// get is an XObject nothing would reference. An object created for it would be bytes no clause
+    /// asks for — the same argument <see cref="BeginDoc"/> makes for not writing an empty
+    /// <c>ExtGState</c> dictionary — and PdfSharp's save compacts an unreferenced object away in
+    /// any case.
+    /// </para>
+    /// <para>
+    /// <b>The SMask is created immediately after the image it masks</b>, which is the ordering
+    /// FS-07 §8.3's images slot states: the entries run in <c>images[]</c> order and each image's
+    /// mask is adjacent to it, so the numbering of a document with masked and unmasked images is
+    /// still a function of the array alone.
+    /// </para>
+    /// </remarks>
+    public void RegisterImage(IrImage payload)
+    {
+        PdfDocument document = Document;
+        ArgumentNullException.ThrowIfNull(payload);
+
+        if (_pagesBegun > 0)
+        {
+            throw new InvalidOperationException(
+                "RegisterImage was called after BeginPage. FS-07 §1 registers every images[] entry "
+                + "before any page is opened — that is what puts the image XObjects in §8.3's Images "
+                + "slot, ahead of every page object — and IrPlayback.Play never calls it later.");
+        }
+
+        if (_images.ContainsKey(payload.Id))
+        {
+            throw new InvalidOperationException(
+                $"Image {payload.Id.ToString(CultureInfo.InvariantCulture)} was already registered. "
+                + "FS-07 §1 calls RegisterImage once per images[] entry, and FS-08 §3 makes the ids "
+                + "dense and unique.");
+        }
+
+        var decided = PdfImageXObject.For(payload, _flate);
+        _imageOutcomes.Add(decided.Outcome);
+
+        if (!decided.Drawn)
+        {
+            _images[payload.Id] = new RegisteredImage(decided, XObject: null);
+            return;
+        }
+
+        // Fs07ObjectSlot.Images: the XObject, then its SMask when it has one, created in that order
+        // so their numbers are consecutive and ascend with images[].
+        var xObject = new PdfDictionary(document);
+        document.Internals.AddObject(xObject);
+
+        xObject.Elements.SetName("/Type", "/XObject");
+        xObject.Elements.SetName("/Subtype", "/Image");
+        xObject.Elements.SetInteger("/Width", decided.WidthPx);
+        xObject.Elements.SetInteger("/Height", decided.HeightPx);
+        xObject.Elements.SetName("/ColorSpace", "/" + decided.ColourSpace);
+        xObject.Elements.SetInteger("/BitsPerComponent", PdfImageXObject.BitsPerComponent);
+
+        // The data arrived in the form /Filter declares — the source JPEG verbatim for §6 row 1,
+        // FS-07 §8.4's Flate for rows 3 and 4 — so CreateStream writes /Length over bytes nothing
+        // here re-encodes, and PdfSharp compresses nothing on our behalf (Options.NoCompression).
+        xObject.CreateStream(decided.Data);
+        xObject.Elements["/Filter"] = new PdfName("/" + decided.Filter);
+
+        if (decided.SoftMask is not null)
+        {
+            // FS-07 §6 row 4, and §7 row 9's one permitted soft mask: the alpha plane as its own
+            // image XObject, one 8-bit DeviceGray component at the same pixel size, referenced from
+            // the image it masks (ISO 32000-1 §11.6.5.3).
+            var softMask = new PdfDictionary(document);
+            document.Internals.AddObject(softMask);
+
+            softMask.Elements.SetName("/Type", "/XObject");
+            softMask.Elements.SetName("/Subtype", "/Image");
+            softMask.Elements.SetInteger("/Width", decided.WidthPx);
+            softMask.Elements.SetInteger("/Height", decided.HeightPx);
+            softMask.Elements.SetName("/ColorSpace", "/DeviceGray");
+            softMask.Elements.SetInteger("/BitsPerComponent", PdfImageXObject.BitsPerComponent);
+            softMask.CreateStream(decided.SoftMask);
+            softMask.Elements["/Filter"] = new PdfName("/FlateDecode");
+
+            xObject.Elements.SetReference("/SMask", softMask);
+        }
+
+        _images[payload.Id] = new RegisteredImage(decided, xObject);
+    }
 
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">No document is open, or a page already is.</exception>
@@ -655,6 +809,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         // a key in the page's resources cannot spell one alpha two ways.
         _openContent = new PdfContentWriter(heightPt, _extGStates);
         _pageFonts.Clear();
+        _pageImages.Clear();
         _pagesBegun++;
     }
 
@@ -746,9 +901,46 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-images</c> (FS-07 §6, OPEN-7).</exception>
-    public void Image(int imageId, IrRect rect) =>
-        throw Unimplemented("Image", "F-PDF-images (FS-07 §6, OPEN-7)");
+    /// <exception cref="InvalidOperationException">
+    /// No page is open, or the op names an image no <see cref="RegisterImage"/> call registered.
+    /// </exception>
+    /// <exception cref="NotSupportedException">
+    /// A translucent alpha is established in the enclosing graphics-state scope, so the image would
+    /// composite translucent — FS-07 OPEN-13, and see <see cref="FillRect"/>.
+    /// </exception>
+    /// <remarks>
+    /// <b>An image FS-07 §6's table could not reach draws nothing here, and says nothing here
+    /// either.</b> The decision was made in <see cref="RegisterImage"/>, at the moment of decision
+    /// as FS-09 requires, and it is one decision about a payload rather than one per op that draws
+    /// it — so an op naming such an id contributes no operator and no second report entry, and the
+    /// space it would have covered is left exactly as the ops beneath it painted it.
+    /// </remarks>
+    public void Image(int imageId, IrRect rect)
+    {
+        PdfContentWriter content = Content;
+
+        if (!_images.TryGetValue(imageId, out RegisteredImage image))
+        {
+            throw new InvalidOperationException(
+                $"The image op names image {imageId.ToString(CultureInfo.InvariantCulture)}, which no "
+                + "RegisterImage call registered. FS-07 §1 registers every images[] entry before any "
+                + "page, and FS-08 §7 makes an imageId outside the document's images[] a validation "
+                + "error (UnknownImageId), so an op reaching here was validated against a different "
+                + "images[] table than the one that was played.");
+        }
+
+        if (!image.Decided.Drawn)
+        {
+            return;
+        }
+
+        content.Image(image.Decided.ResourceName, rect);
+
+        if (!_pageImages.Contains(image))
+        {
+            _pageImages.Add(image);
+        }
+    }
 
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">No page is open, or the page's <c>q</c>/<c>Q</c> pairs do not balance.</exception>
@@ -783,6 +975,21 @@ public sealed class PdfSharpEmitter : IPdfEmitter
             page.Resources.Elements["/Font"] = fonts;
         }
 
+        // FS-07 §4's /Im<id>: the images this page drew, in first-use order, and nothing when it
+        // drew none — the same shape, and the same reason, as the /Font dictionary above. The name
+        // is the image's own (PdfImageXObject.ResourceName), so the key here and the `Do` operand
+        // in the stream are one string and the same image is /Im3 on every page that draws it.
+        if (_pageImages.Count > 0)
+        {
+            var xObjects = new PdfDictionary(Document);
+            foreach (RegisteredImage image in _pageImages)
+            {
+                xObjects.Elements.SetReference("/" + image.Decided.ResourceName, image.XObjectNotNull);
+            }
+
+            page.Resources.Elements["/XObject"] = xObjects;
+        }
+
         // FS-07 §7 row 5's two counts, carried off the page before its writer is dropped: the
         // emitter is the only thing that outlives every page, and W7002 and W7004 are each one
         // entry for the document.
@@ -792,6 +999,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         _openPage = null;
         _openContent = null;
         _pageFonts.Clear();
+        _pageImages.Clear();
     }
 
     /// <inheritdoc/>
@@ -1093,15 +1301,6 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         return "[" + metric + " " + metric + " " + metric + " " + metric + "]";
     }
 
-    /// <summary>The exception an unimplemented FS-07 §4 row throws, naming the sibling that lands it.</summary>
-    /// <param name="member">The interface member.</param>
-    /// <param name="owner">The feature or child that owns the row.</param>
-    /// <returns>The exception.</returns>
-    private static NotSupportedException Unimplemented(string member, string owner) => new(
-        $"FS-07's '{member}' row is not implemented by this emitter; it lands with {owner}. It "
-        + "throws rather than drawing nothing: a silent skip would let a fixture pass because the "
-        + "page was empty, which FS-00 §10 forbids.");
-
     /// <summary>The open document, or the reason there is none.</summary>
     private PdfDocument Document
     {
@@ -1140,4 +1339,25 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <param name="Font">The derived values.</param>
     /// <param name="Type0">The indirect Type0 font dictionary.</param>
     private readonly record struct EmbeddedFont(PdfEmbeddedFont Font, PdfDictionary Type0);
+
+    /// <summary>
+    /// One registered image: what FS-07 §6's table decided about its payload, and the image XObject
+    /// a page's resources reference — <see langword="null"/> for a payload the table could not
+    /// reach, which is written as no object at all.
+    /// </summary>
+    /// <param name="Decided">The decision, from <see cref="PdfImageXObject.For"/>.</param>
+    /// <param name="XObject">The indirect image XObject, or <see langword="null"/> when nothing is drawn.</param>
+    private readonly record struct RegisteredImage(PdfImageXObject Decided, PdfDictionary? XObject)
+    {
+        /// <summary>The XObject, for the paths that have already established that there is one.</summary>
+        /// <exception cref="InvalidOperationException">
+        /// There is none, which means a page's resources are being written for an image
+        /// <see cref="PdfImageXObject.Drawn"/> is false for — and <see cref="Image"/> writes no
+        /// <c>Do</c> for one of those, so no page can have named it.
+        /// </exception>
+        internal PdfDictionary XObjectNotNull => XObject ?? throw new InvalidOperationException(
+            "an image FS-07 §6's table could not reach is in a page's /XObject resources. Image() "
+            + "adds a page's images only after it has written their `Do`, and it writes none for an "
+            + "image that is not drawn, so the two are out of step.");
+    }
 }

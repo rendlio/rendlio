@@ -1,0 +1,62 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": "Image PNG alpha"
+  },
+  "fonts": [],
+  "images": [
+    {
+      "id": 0,
+      "codec": "png",
+      "sha256": "678cd159159dcc3d893e986027fa1bef7ebccf7393d78126d206a2a750d9cf35",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAHUlEQVR4AQESAO3/AP8AAP8A/wCAAAAA//8AAAAAOtwFfD/3YEQAAAAASUVORK5CYII="
+    },
+    {
+      "id": 1,
+      "codec": "png",
+      "sha256": "1cca3708e40fa5e17f2a3ab00334b60cb2a5190384652842dfe17ad564ae4393",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACEAIAAACtREYwAAAAJUlEQVR4AQEaAOX/AAD///+AAAEAAf8AAAD//wAAf/8SNKvN/tyKnguTwI0oDgAAAABJRU5ErkJggg=="
+    }
+  ],
+  "pages": [
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 18,
+            "y": 24,
+            "w": 84,
+            "h": 84
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 1,
+          "rect": {
+            "x": 114,
+            "y": 24,
+            "w": 84,
+            "h": 84
+          }
+        }
+      ]
+    }
+  ]
+}
