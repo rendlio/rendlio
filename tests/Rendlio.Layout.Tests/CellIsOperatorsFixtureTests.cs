@@ -166,6 +166,42 @@ public sealed class CellIsOperatorsFixtureTests
     }
 
     [Fact]
+    public void The_READMEs_milestone_expectation_names_the_code_these_assertions_raise()
+    {
+        // The assertions above are what this fixture does; its README is the public statement of
+        // what it does, and the two drifted apart. The README went on promising that W2501 fires
+        // and quotes `SUM(A1:A2)` verbatim for as long as this class asserted W2502 and a message
+        // that quotes no operand at all — and the suite stayed green the whole time, because
+        // nothing reads a CF fixture README for the code it names: CfFixtureReadmeCitationTests
+        // resolves `Class.Method` citations only, and Fs04FixtureWiringTests checks that a README
+        // exists and what open-row numbers it prints. CF/defined-name-today carries this pin
+        // already; this is the same one, over the section that made the promise.
+        string expectation = Section(
+            LayoutRepoPaths.Doc("spec/fixtures/CF/cellis-operators/README.md"),
+            "\n## Expectation at this milestone",
+            "\n## Rebuilding");
+
+        expectation.ShouldContain($"**{CfWarnings.ExpressionNeedsRecalc}** fires", Case.Sensitive);
+        expectation.ShouldNotContain($"**{CfWarnings.OperandNotLiteralOrCellRef}** fires", Case.Sensitive);
+
+        // And the operand is promised only where it can actually print. With no engine loaded the
+        // cause belongs to the rule as a whole and §5.11 states it ALONE — "naming a construct
+        // would suggest the others were fine" — so `operand '…'` is reachable only through the
+        // injected evaluator one assertion up. This is the half of the drift a code check alone
+        // would have missed: the old text named the operand on the engine-less bullet, which is
+        // the one run that quotes nothing.
+        string[] promiseTheOperand =
+        [
+            .. expectation
+                .Split("\n- ", StringSplitOptions.RemoveEmptyEntries)
+                .Where(static bullet => bullet.Contains("SUM(A1:A2)", StringComparison.Ordinal)
+                    && !bullet.Contains("injected", StringComparison.Ordinal)),
+        ];
+
+        promiseTheOperand.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void W2502_fires_once_per_rule_and_not_once_per_cell_the_rule_covers()
     {
         // §5.1 fixes the cadence: "rule not applied" is settled before any cell is looked at, so
@@ -236,6 +272,16 @@ public sealed class CellIsOperatorsFixtureTests
             CfOperator.Between,
             CfOperator.NotBetween,
         }.Select((op, index) => (first + index, (CfOperator?)op));
+
+    private static string Section(string document, string heading, string nextHeading)
+    {
+        int start = document.IndexOf(heading, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, heading);
+        int end = document.IndexOf(nextHeading, start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start, nextHeading);
+
+        return document[start..end];
+    }
 
     private static string Text(CfRunResult run, string reference) =>
         CfMatcher.PlainText(ValueAt(run, reference).ShouldBeOfType<CellValue.Text>(reference).Value);
