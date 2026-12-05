@@ -16,7 +16,7 @@ namespace Rendlio.Render.Pdf;
 /// it and the loss is stated in the report.
 /// </para>
 /// <para>
-/// <b>The three JPEG members are one gap seen from three sides, and FS-07 OPEN-24 owns it.</b> §6
+/// <b>The three JPEG members are one gap seen from three sides, and FS-07 OPEN-26 owns it.</b> §6
 /// row 2 says a JPEG outside <c>DCTDecode</c>'s reach is decoded, converted to RGB and deflated —
 /// and nothing in this tree decodes JPEG pixels. <see cref="PngDecoder"/> is a PNG decoder;
 /// <see cref="ImageHeader"/> reads a <c>SOFn</c> and stops at the entropy-coded data on purpose.

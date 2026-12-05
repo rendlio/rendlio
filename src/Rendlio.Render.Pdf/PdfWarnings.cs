@@ -28,12 +28,12 @@ namespace Rendlio.Render.Pdf;
 /// oversight.</b> FS-00 §8 gives the whole of <c>W7xxx</c> to FS-07 — PDF <em>and</em> PNG output —
 /// while FS-00 §4 makes the two back-ends siblings that may not reference each other, so FS-07's
 /// block is published in two tables and this is the PDF one. <c>W7005</c> is claimed by the raster
-/// back-end's own not-drawn row, which lands with FS-07 §11's <c>Image</c> row (RE-1232) in
+/// back-end's own not-drawn row, which landed with FS-07 §11's <c>Image</c> row (RE-1232) in
 /// <c>Rendlio.Render.Png</c>; a second registration of it here would not be a duplicate template but
 /// a hard failure, because <see cref="WarningMessageTable.Combine"/> throws rather than picking a
 /// winner the moment <c>Rendlio.Engine</c> composes the run's table. So this front's fallback takes
-/// the next free code instead of that one, and FS-07's "Warning codes" section carries the same
-/// sentence for a reader of the table.</para>
+/// the next free code instead of that one, and FS-07's "Warning codes" section carries both rows,
+/// each against the back-end that owns it.</para>
 /// <para><b>Templates are the FS text verbatim.</b> The only mechanical change is the placeholder
 /// spelling: FS-07 writes named holes (<c>{sizeMB}</c>, <c>{count}</c>) and
 /// <see cref="WarningMessageTable.Format"/> is
