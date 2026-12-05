@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -196,6 +197,136 @@ public sealed class ConfidentialIsolationTests
                 entry.Id + " carries no feature tag, so it contributes to the corpus size and to "
                     + "no coverage row — which is the one thing FS-13 §1.7 asks this file for.");
         }
+    }
+
+    /// <summary>
+    /// The index's own header paragraph counts the batch below it, and those counts are re-derived
+    /// here from the rows themselves.
+    /// </summary>
+    /// <remarks>
+    /// <para>The case above compares the parsed entries with the file's own <c>- id:</c> lines,
+    /// which catches a reader that drops a row. It cannot catch the FILE losing one: both sides of
+    /// that equality move together, so deleting a whole block leaves the assembly green — measured,
+    /// by deleting the last row's ten lines and re-running the assembly whole, in which nothing
+    /// failed. What a shortened tier does contradict is the header, which says how many rows
+    /// are underneath and what they hold, so holding the prose to the rows is what makes the
+    /// loss loud.</para>
+    /// <para><strong>No cardinal is pinned in this file.</strong> Every number below is read out of
+    /// the paragraph and compared with the same number computed off the entries, so the next batch
+    /// reds here only if it rewrites the rows without rewriting the paragraph that describes them.
+    /// An <c>entries: []</c> index stays an honest state for the reason
+    /// <see cref="ConfidentialIndex"/> gives in its own remarks — a file with no rows is held to
+    /// claiming none, not to claiming the batch that used to be in it.</para>
+    /// </remarks>
+    [Fact]
+    public void The_headers_counts_describe_the_rows_underneath_it()
+    {
+        // The paragraph's shape, held as ONE match rather than nine: a rewrite that drops a count
+        // then fails here with the form quoted, instead of quietly taking this gate down to
+        // whichever cardinals it still happens to mention.
+        const string Counted =
+            @"(?<entries>\d+) entries, every one locale (?<locale>[^,]+), (?<small>\d+) of size "
+                + @"class S and (?<medium>\d+) of size class M, carrying (?<tags>\d+) feature-tag "
+                + @"rows drawn from (?<distinct>\d+) distinct ids — between (?<least>\d+) and "
+                + @"(?<most>\d+) tags per entry";
+
+        string path = Path.Combine(
+            TestCorpus.RepoRoot,
+            ConfidentialIndex.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+
+        // De-hashed and reflowed onto one line: the sentence wraps four times in the file and every
+        // count in it is one claim. The commented schema sketch joins in as ordinary words, which
+        // is harmless — both anchors below are phrases it does not contain.
+        string header = Regex.Replace(
+            string.Join(
+                ' ',
+                File.ReadAllLines(path)
+                    .Where(line => line.StartsWith('#'))
+                    .Select(line => line[1..])),
+            @"\s+",
+            " ");
+
+        IReadOnlyList<ConfidentialIndexEntry> entries =
+            ConfidentialIndex.Load(TestCorpus.RepoRoot).Entries.ShouldNotBeNull(
+                "the committed index has to read before its header can be held to it.");
+
+        Match stated = Regex.Match(header, @"(?<rows>\d+) ROWS, AND THEY ARE COUNTS");
+
+        if (entries.Count == 0)
+        {
+            // An empty tier is valid, and the only thing owed then is that the header stops
+            // counting a batch that is gone.
+            stated.Success.ShouldBeFalse(
+                "the index holds no row, so its header may not open by counting some: an "
+                    + "`entries: []` file whose prose still describes a batch is exactly what makes "
+                    + "the last deletion look like a bug.");
+            return;
+        }
+
+        stated.Success.ShouldBeTrue(
+            "spec/corpus-confidential-index.yaml holds rows, so its header has to open by saying "
+                + "how many — '<n> ROWS, AND THEY ARE COUNTS'. Nothing else in the tree reads that "
+                + "number, which is why it is read here.");
+
+        Number(stated, "rows").ShouldBe(
+            entries.Count,
+            "the header's row count and the rows disagree, so the file describes a tier it does "
+                + "not hold: `harness coverage` counts the entries and every reader counts the "
+                + "paragraph.");
+
+        Match counted = Regex.Match(header, Counted);
+        counted.Success.ShouldBeTrue(
+            "the header has to state the batch it carries in the form '<n> entries, every one "
+                + "locale <tag>, <n> of size class S and <n> of size class M, carrying <n> "
+                + "feature-tag rows drawn from <n> distinct ids — between <n> and <n> tags per "
+                + "entry'. If those cardinals are going rather than moving, take this case with "
+                + "them — a gate left matching nothing is worse than no gate.");
+
+        Number(counted, "entries").ShouldBe(
+            entries.Count,
+            "the header's two row counts have to agree with each other and with the rows.");
+
+        string locale = counted.Groups["locale"].Value;
+        foreach (ConfidentialIndexEntry entry in entries)
+        {
+            entry.Locale.ShouldBe(
+                locale,
+                entry.Id + "'s locale is not the one the header claims for every row — FS-13 §1.2 "
+                    + "carries `locale` so the corpus's locale mix is knowable from this file "
+                    + "alone.");
+        }
+
+        int small = entries.Count(entry => entry.SizeClass == SizeClass.S);
+        int medium = entries.Count(entry => entry.SizeClass == SizeClass.M);
+
+        Number(counted, "small").ShouldBe(small, "the header's size-class S count is not the rows'.");
+        Number(counted, "medium").ShouldBe(medium, "the header's size-class M count is not the rows'.");
+
+        (small + medium).ShouldBe(
+            entries.Count,
+            "the header splits this tier over S and M only, so a row of size class L or XL is a row "
+                + "no sentence in the file accounts for — and §1.4's bands are what a run budget is "
+                + "planned from.");
+
+        Number(counted, "tags").ShouldBe(
+            entries.Sum(entry => entry.Features.Count),
+            "the header's feature-tag row count is not the rows'.");
+
+        Number(counted, "distinct").ShouldBe(
+            entries.SelectMany(entry => entry.Features).Distinct(StringComparer.Ordinal).Count(),
+            "the header's distinct-id count is not the rows' — that is the number §1.7's matrix "
+                + "draws on, so it is the one a reader of this file is most likely to act on.");
+
+        Number(counted, "least").ShouldBe(
+            entries.Min(entry => entry.Features.Count),
+            "the header's smallest tag count per entry is not the rows'.");
+
+        Number(counted, "most").ShouldBe(
+            entries.Max(entry => entry.Features.Count),
+            "the header's largest tag count per entry is not the rows'.");
+
+        static int Number(Match match, string group) =>
+            int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
     }
 
     [Fact]
