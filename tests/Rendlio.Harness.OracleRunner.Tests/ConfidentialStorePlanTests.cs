@@ -87,10 +87,43 @@ public sealed class ConfidentialStorePlanTests
 
         // Both, on the one line: the public entry's tree is still named exactly as it was in public
         // mode, and the store's is named beside it.
+        //
+        // The public half is asserted POSITIONALLY and it has to be. The store's oracle root ends in
+        // `/oracle`, and its baseline directory is keyed identically, so the store needle
+        // `<store>/oracle/<build>-<channelCode>` CONTAINS `oracle/<build>-<channelCode>`: a
+        // `ShouldContain` for the public half is satisfied from inside the store path, and deleting
+        // the public half from the header outright would leave both halves of a contains-pair green
+        // — this item's own defect with its roles swapped. A prefix is the one shape an absolute
+        // store path cannot satisfy on either operating system.
         string header = run.Stdout.Split('\n')[0];
-        header.ShouldContain("oracle/" + TestRepo.Baseline.Directory);
+        header.ShouldStartWith("oracle/" + TestRepo.Baseline.Directory + " and ");
         header.ShouldContain(
             repo.Store!.Oracle.Replace('\\', '/') + "/" + TestRepo.Baseline.Directory);
+    }
+
+    [Fact]
+    public void The_plan_header_names_no_checkout_tree_when_the_whole_queue_is_the_stores()
+    {
+        // The third arm, and the mirror of the filed defect: a queue that is entirely the store's is
+        // written nowhere under `paths.oracle`, so naming that tree would be the same false claim in
+        // the other direction. `Program.Tiers` and `export-benchmarks` both name the public root
+        // unconditionally and are right to — a refusal describes what was SEARCHED, and both trees
+        // were. This header describes what is to be WRITTEN, and `WritePlan`'s item lines carry file
+        // names with no tree in them, so it is the only destination claim the verb makes.
+        using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
+        repo.WithStoreEntry(StoreId);
+
+        RunnerRun run = repo.RunOn(RegisteredMachine, UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+
+        // The colon is the whole of the claim and is why one assertion is enough: the header is
+        // `<directory>: <counts>`, so a second tree named at all would have to sit before it, and
+        // this prefix is then not the prefix. No `ShouldNotContain` beside it — it would be pinning
+        // the same byte twice, which is the habit this branch exists to break.
+        string header = run.Stdout.Split('\n')[0];
+        header.ShouldStartWith(
+            repo.Store!.Oracle.Replace('\\', '/') + "/" + TestRepo.Baseline.Directory + ":");
     }
 
     [Fact]

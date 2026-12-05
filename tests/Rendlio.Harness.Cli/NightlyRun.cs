@@ -79,8 +79,12 @@ internal static class NightlyRun
     /// given. It decides nothing about which tier is measured: the answer to that is the public one
     /// on every machine, below. It is here so the run can SAY so, and so that the row asserting it
     /// is driven by a run that believes it is on the registered machine rather than by one that was
-    /// never told. Public when a caller names no world, for the reason <c>ConfidentialRunnerMode</c>
-    /// gives: a run that was told no machine is a public one, on every box.
+    /// never told.
+    /// <para>Required, with no default, and that is the point rather than an oversight: a caller
+    /// that could omit it would be silently a public-mode run, which is exactly how the row above
+    /// came to be asserted of a run that had never been told where it stood. Every caller states
+    /// its world; <c>IsolationMode.Public</c> is what a caller with no machine name passes, and it
+    /// passes it deliberately.</para>
     /// </param>
     /// <param name="adapters">How to build the engine adapter, or null for the Rendlio Sheets CLI.</param>
     /// <param name="ct">Cancellation, threaded into every leg.</param>
@@ -95,7 +99,7 @@ internal static class NightlyRun
         IRunClock clock,
         TextWriter stdout,
         TextWriter stderr,
-        IsolationMode isolation = IsolationMode.Public,
+        IsolationMode isolation,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters = null,
         CancellationToken ct = default)
     {
@@ -118,8 +122,14 @@ internal static class NightlyRun
             // line would tell an operator on the registered machine that their run was in a world it
             // did not measure in. First of this verb's lines, for the reason the announcement itself
             // is first: a log has to say which world a verdict was produced in before it reports one.
+            // The section is the running mode's own — §4.2 for the nightly, §4.1 rule 2 for the
+            // smoke gate — because this line prints under either and a fixed §4.2 would cite the
+            // other gate's section to half its readers. Both gates do gate on the same committed
+            // document: the comparison is `NightlyGate`'s in both, which is this verb's whole
+            // reason for being one verb.
             stderr.WriteLine(
-                verb + ": the confidential tier is not read by this gate. §4.2 gates on "
+                verb + ": the confidential tier is not read by this gate. "
+                    + (options.Mode == RunMode.Nightly ? "§4.2" : "§4.1 rule 2") + " gates on "
                     + BandBaseline.RelativePath + ", which is committed, so a confidential file has"
                     + " no row there to be measured against (FS-13 OPEN-34).");
         }

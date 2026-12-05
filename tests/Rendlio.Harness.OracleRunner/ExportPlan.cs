@@ -171,8 +171,9 @@ internal static class RunnerCommandLine
 /// necessarily the only one.
 /// </param>
 /// <param name="BaselineDirectory">
-/// Every tree the queue is written into, named the way a diagnostic names them: the public one, and
-/// the store's beside it when anything in the queue is bound there.
+/// Every tree the queue is written into and no other, named the way a diagnostic names them: the
+/// public one, the store's, or both — whichever the queue is actually bound for. An empty queue
+/// names the public tree, being the one case that places no item anywhere.
 /// </param>
 /// <param name="CorpusEntries">How many entries the corpus holds, so a queue of zero is legible.</param>
 /// <param name="Queue">The files to export, in corpus order.</param>
@@ -325,11 +326,13 @@ internal sealed record ExportPlan(
         var queue = new List<ExportItem>();
         int excluded = 0;
 
-        // Whether anything in the queue below is bound for the store's oracle tree rather than for
-        // `tree`. Tracked as the queue is built rather than asked of the roots afterwards, because
-        // the header it decides is a claim about the items that were queued and not about the trees
-        // this run could have written into.
+        // Which trees the queue below is actually bound for. Both are tracked as the queue is built
+        // rather than asked of the roots afterwards, because the header they decide is a claim about
+        // the items that were queued and not about the trees this run could have written into — and
+        // that rule has two directions: a run whose queue is entirely the store's writes nothing
+        // into `tree` either.
         bool queuedIntoStore = false;
+        bool queuedIntoCheckout = false;
 
         if (mode.Notice is { } notice)
         {
@@ -390,6 +393,7 @@ internal sealed record ExportPlan(
                         string destination =
                             Path.Combine(roots.OracleFor(scannedEntry), target.Directory);
                         queuedIntoStore |= scannedEntry.InStore;
+                        queuedIntoCheckout |= !scannedEntry.InStore;
 
                         queue.Add(new ExportItem(
                             entry.Id,
@@ -407,18 +411,38 @@ internal sealed record ExportPlan(
             }
         }
 
-        // Every tree the queue above goes into, named. `tree` is `paths.oracle`'s and is resolved
-        // once for the run; a store entry's destination is the store's own oracle root (FS-13
-        // OPEN-16), so on the registered machine a header naming only the first would print a
-        // checkout path above items bound for the store. Same class as `harness export-benchmarks`
-        // naming both run roots when it walked both, and as `Program.Tiers` naming both corpus
+        // Every tree the queue above goes into, and no other. `tree` is `paths.oracle`'s and is
+        // resolved once for the run; a store entry's destination is the store's own oracle root
+        // (FS-13 OPEN-16), so on the registered machine a header naming only the first would print a
+        // checkout path above items bound for the store. Related to `harness export-benchmarks`
+        // naming both run roots when it walked both, and to `Program.Tiers` naming both corpus
         // roots: a diagnostic is a claim about what was searched or written.
+        //
+        // Both of those precedents name the public root unconditionally, and this one does not —
+        // the difference is the verb. A refusal describes what was SEARCHED, and both trees
+        // genuinely were; this header describes what is to be WRITTEN, and `WritePlan` prints its
+        // item lines as file names with no tree in them, so the header is the only destination claim
+        // the verb makes. Naming `paths.oracle` above a queue that is entirely the store's would be
+        // this item's own defect with its two halves swapped.
         //
         // `InStore` is only ever true when a store was resolved — CorpusScanner sets the flag in
         // exactly one place, under `storeCorpusRoot is not null` — so the suppression is that scan
         // invariant restated, as `TierRoots.OracleFor` restates it.
-        string baselineDirectory = RepoLocator.Display(repoRoot, tree)
-            + (queuedIntoStore ? " and " + roots.StoreOracleName! + "/" + target.Directory : string.Empty);
+        string publicTree = RepoLocator.Display(repoRoot, tree);
+        string baselineDirectory;
+        if (!queuedIntoStore)
+        {
+            // Public mode, every run off the registered machine — and the empty queue, which is the
+            // one case here that is not a destination claim at all: `nothing to export` places no
+            // item anywhere, and the run is still the one attributed to <build>-<channelCode> under
+            // `paths.oracle`, which is the tree an operator would look in for what is already there.
+            baselineDirectory = publicTree;
+        }
+        else
+        {
+            string storeTree = roots.StoreOracleName! + "/" + target.Directory;
+            baselineDirectory = queuedIntoCheckout ? publicTree + " and " + storeTree : storeTree;
+        }
 
         return new Result(
             new ExportPlan(
