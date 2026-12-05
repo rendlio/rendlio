@@ -1,3 +1,4 @@
+using Rendlio.Layout;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -6,8 +7,9 @@ namespace Rendlio.Engine;
 
 /// <summary>
 /// The FS-09 §5 diagnose pipeline: FS-00 §3 stages 1–2 — <see cref="WorkbookLoading.Load"/> — and
-/// nothing after them. It writes no document, so it is a <see cref="ConversionPipeline"/> that never
-/// touches the scope it is handed.
+/// FS-04 §3's rule <em>collection</em> on top of them, which is the whole of what stage 4 owes a run
+/// that renders nothing. It writes no document, so it is a <see cref="ConversionPipeline"/> that
+/// never touches the scope it is handed.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,6 +18,29 @@ namespace Rendlio.Engine;
 /// is what a <em>diagnose</em> means by them — FS-01 §4.9's unrendered-sheet pass over the whole
 /// workbook, FS-09 §2's <c>sheets[]</c>, the one <c>F-PARSE-diagnose</c> occurrence, and an envelope
 /// that paginates nothing.
+/// </para>
+/// <para>
+/// <b>Why it collects conditional formatting, and why it stops inside stage 4 rather than after
+/// it</b> (RE-1360, FS-09 §5). FS-09 §4 defines exit 2 as "this file contains content Rendlio Sheets
+/// would not fully render", so a workbook whose only unsupported construct is a CF rule has to reach
+/// that rung from <c>diagnose</c> as it does from <c>convert</c> — two verbs disagreeing about one
+/// file is the silence FS-00 §7 calls a defect. FS-04 §3's collection is what answers it: every
+/// refusal code the module owns except W2512 is raised there, "before a cell is looked at"
+/// (<c>docs/internal/cf-stage-placement.md</c>), because each is a fact about a <em>rule</em> — which
+/// range it names, which <c>@dxfId</c> it claims, whether its condition needs an engine this build
+/// has not got. None of that needs a page. So the collection runs and the two passes after it do
+/// not: no <c>RunFormattingPass</c>, no <c>Walk</c>, no <see cref="CfEvaluator.Evaluate(CellRef)"/>,
+/// and therefore no painted facet and no <c>RenderedCells</c> — a diagnose has none to offer, since
+/// which cells render is FS-03 §4's answer and there is no LAYOUT stage here to ask.
+/// </para>
+/// <para>
+/// <b>Which of FS-04 §8's three caps that spends, precisely.</b> The rule-count cap, and only it.
+/// §8 meters "the rule count at collection, before a cell is looked at", so it is inseparable from
+/// the pass that bounds this report and is enforced here exactly as a conversion enforces it. The
+/// statistics-domain cap is metered per rule "immediately before that rule's first match" and the
+/// evaluation cap counts <c>(rule, cell)</c> pairs — a diagnose reaches neither, so no rule is cut
+/// for a quantity this run never measures, and FS-04 <b>Open 29</b>'s cadence is read against a
+/// conversion's walk exactly as it was before this pipeline collected anything.
 /// </para>
 /// <para>
 /// <b>Why it stops where it does.</b> FS-10 §3 makes <c>diagnose</c> an answer to "what is in this
@@ -32,7 +57,15 @@ namespace Rendlio.Engine;
 /// are sheet names, cell addresses, part names and font families, each of which FS-09 §2's own
 /// shape requires. The shared-string table and the cell values are read — a diagnose that did not
 /// read them could not count formula cells or report a missing cached result — and then discarded
-/// with the model when this method returns.
+/// with the model when this method returns. The collection above adds no channel to that list, and
+/// the reason is where the characters come from rather than how short the list is: every string
+/// FS-04's templates interpolate is read out of a <c>cfRule</c> — an <c>@iconSet</c> token, a
+/// <c>cellIs</c> operand (W2501, and W2502 when the engine refuses one), an x14 twin key, a
+/// <c>@dxfId</c>, the run's own reference date — and a rule's markup is the class <c>c/@t</c>'s
+/// value is already in, which is the half of §5's sentence
+/// <c>DiagnoseCellContentPrivacyTests</c> pins as permitted. None of them is a cell's value: no
+/// template here reads <c>sheetData</c>, and an <c>expression</c> rule's own condition is not quoted
+/// even by the code that refuses it (W2502 carries the preflight's cause alone at that site).
 /// </para>
 /// <para>
 /// <b>The FS-12 protocol still applies.</b> This runs inside
@@ -104,21 +137,77 @@ public static class WorkbookInspection
 
         ResourceGovernor governor = context.Governor;
         ReportBuilder report = context.Report;
+        ConversionRequest request = context.Request;
+        ConvertOptions options = request.Options;
+
+        // FS-04 §5.7's reference date, required of the host before the container is opened —
+        // WorkbookConversion's rule for every value only the host can resolve, applied to the one
+        // this pipeline now needs: it is a fact about the request that cannot become true during the
+        // run, so discovering it missing after PARSE would spend a workbook's worth of work to say
+        // something knowable now. It is required rather than defaulted for CfEvaluator.Create's own
+        // reason — "the date a timePeriod rule is evaluated against is not in the file, and a default
+        // here would silently pick one", which is the deviation FS-00 §7 forbids leaving unsaid, and
+        // which W2503 would then print as though a run had established it.
+        DateOnly referenceDate = options.ReferenceDate
+            ?? throw WorkbookConversion.HostMustSupply(
+                $"{nameof(ConvertOptions)}.{nameof(ConvertOptions.ReferenceDate)}");
+
         TimeSpan started = governor.Elapsed;
 
         LoadedWorkbook loaded;
 
         using (GuardedPackage package = open(governor))
         {
-            // FS-00 §3 stages 1–2 whole, and FS-09 §5 stops there. The package is opened and
-            // disposed here rather than by the loader for the reason WorkbookLoading's remarks
-            // give: the pipeline that opened it, under this run's governor, is the one that closes
-            // it, and the loader is handed a container it does not own so that a pipeline which
-            // reads more of it keeps the same handle.
+            // FS-00 §3 stages 1–2 whole. The package is opened and disposed here rather than by the
+            // loader for the reason WorkbookLoading's remarks give: the pipeline that opened it,
+            // under this run's governor, is the one that closes it, and the loader is handed a
+            // container it does not own so that a pipeline which reads more of it keeps the same
+            // handle.
             loaded = WorkbookLoading.Load(package, governor, report);
         }
 
         WorkbookModel workbook = loaded.Workbook;
+
+        // ---- FS-04 §3's collection, which is stage 4's whole contribution to a diagnose. ----
+        // Through CfReferenceDate.Resolve rather than straight off the option, for the reason
+        // WorkbookConversion gives at its own call: §5.7's three-branch precedence has one
+        // implementation, and reading it a second way here is how this pipeline's answer and W2503's
+        // printed date would come to differ. The first branch wins outright — the guard above has
+        // already refused a run whose host resolved nothing — so the other two are unreachable, and
+        // the third argument is that same resolved date rather than a clock this assembly may not
+        // read (FS-00 §3 R4, FS-00 §9).
+        DateOnly cfReferenceDate = CfReferenceDate.Resolve(
+            referenceDate,
+            options.Deterministic,
+            referenceDate);
+
+        // FS-11 §2.7's evaluation, composed exactly as WorkbookConversion composes it and disposed
+        // at the end of the pass that asks it anything — which here is the collection rather than
+        // LAYOUT. §2.7 (g) case 1 is the normal state on a build with no formula engine: the three
+        // constructs §5.11 routes through it are then refused per rule with the cause named, which is
+        // precisely the report a diagnose exists to produce.
+        using var expressions = RecalcCfExpressionEvaluator.Create(workbook, cfReferenceDate, governor);
+
+        var cfContext = new CfEvaluationContext(cfReferenceDate, workbook.DateSystem);
+
+        foreach (Sheet sheet in workbook.Sheets)
+        {
+            // Every sheet, for UnrenderedSheets.Report's reason below: the command takes no
+            // `--sheets`, so nothing was excluded and there is no selection for a rule to fall
+            // outside of. The evaluator is discarded because the collection's whole product for this
+            // run is what it put in the report on the way — FS-04's per-rule codes and the F-CF-*
+            // occurrences — and the rules it holds are the input to a walk this pipeline does not
+            // run. A sheet stating no CF costs the construction and nothing else: CfDomain derives
+            // its used range lazily, so no cell is touched on its account.
+            _ = CfEvaluator.Create(
+                sheet,
+                loaded.Styles,
+                report,
+                cfContext,
+                request.Limits,
+                twinMerge: null,
+                expressions);
+        }
 
         // FS-01 §4.9, with the selection a diagnose run means by it: every sheet. The command takes
         // no `--sheets`, so nothing was excluded, and FS-09 §4 makes diagnose's exit 2 "this file
@@ -149,7 +238,12 @@ public static class WorkbookInspection
         {
             // FS-09 §5: a diagnose run writes no document, so it paginates nothing.
             PageCount = 0,
-            Formulas = loaded.Formulas,
+
+            // FS-11 §2.7 (h): "the caller folds it into the envelope's formula block", on the same
+            // terms as a conversion — absent when no rule ever needed the engine, so a workbook
+            // stating no CF produces the formula block this pipeline produced before it collected
+            // anything, byte for byte. Read after the collection, because that is the pass that asks.
+            Formulas = loaded.Formulas with { ExpressionEvaluator = expressions.ExpressionEvaluator },
 
             // Read off the governor's monotonic counter rather than a second clock — FS-12 §8.1's
             // is the only elapsed time this run measures. Layout and render are zero because

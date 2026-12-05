@@ -169,6 +169,16 @@ else                                     → success / 0
 
 `rendlio sheets diagnose` (ENG-12) produces the same schema with `mode:"diagnose"`, `pages.count:0`, and **must not include cell contents**: `detail` strings and `message` templates are static text + counts + locations only. CI includes a leak test: run diagnose over fixtures with sentinel strings in cells; assert sentinels absent from output.
 
+**Which stages a diagnose runs.** FS-00 §3 stages 1–2 (PARSE, MODEL), and **FS-04 §3's conditional-formatting rule collection** — the enumeration, classification and `@dxfId` resolution that raise every FS-04 code except W2512, together with the `F-CF-*` occurrences those rules earn. It runs **no evaluation and no paint**: no per-cell walk, no matching, no resolved facets, no `RenderedCells` — which cells a run renders is FS-03 §4's answer and a diagnose has no LAYOUT stage to ask. Nothing downstream of MODEL otherwise runs, so `pages.count` stays 0 and `timings.layoutMs` / `timings.renderMs` stay 0.
+
+The collection is in scope because §4's ladder makes exit 2 "this file contains content Rendlio Sheets would not fully render", and every refusal FS-04 §3 raises is a fact about a *rule* — which range it names, which `@dxfId` it claims, whether its condition needs an engine this build has not got — knowable without a page. A workbook whose only unsupported construct is a CF rule would otherwise diagnose at a lower rung than the same bytes converted, which is two verbs disagreeing about one file and the silence FS-00 §7 calls a defect.
+
+Three consequences, stated so they are not inferred:
+
+- **Of FS-04 §8's three caps, a diagnose spends the rule count and only it.** §8 meters that one "at collection, before a cell is looked at", so it is inseparable from the pass that bounds this report and is enforced here exactly as a conversion enforces it. The statistics-domain cap is metered at a rule's first match and the evaluation cap counts `(rule, cell)` pairs; a diagnose reaches neither, so no rule is cut for a quantity this run never measures.
+- **FS-04 Open 29's cadence is untouched by this section.** It describes what a breach reports mid-sheet, against a walk; a diagnose has no walk, and the only breach it can take is the rule count, which cuts rules *before any cell* — the case Open 29 already states.
+- **The run's FS-04 §5.7 reference date is required of the host**, as it is for a conversion, and is resolved from the same option (FS-10 §7.1's `referenceDate`) with no flag of its own. The date a `timePeriod` rule is evaluated against is not in the file, so a default would silently pick one and W2503 would print it as though a run had established it.
+
 ## 6. ReportBuilder (engine-internal contract)
 
 - Thread-safe accumulator passed through all stages; `Add(featureId, status, location, detail?)` and `Warn(code, severity, messageArgs, location?)`.
