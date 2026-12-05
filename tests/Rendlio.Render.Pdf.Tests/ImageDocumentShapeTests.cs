@@ -1,0 +1,301 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Rendlio.Ir;
+
+namespace Rendlio.Render.Pdf.Tests;
+
+/// <summary>
+/// What FS-07 §6's table makes of a <em>document</em> rather than of a payload: how many objects one
+/// <c>images[]</c> entry becomes however many pages draw it, where those objects sit in §8.3's
+/// traversal, and what an entry no page draws leaves behind.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why these are not in <c>ImageFixtureTests</c>.</b> The two committed fixtures are one page
+/// each, which is the right shape for the rows §6 states — a person can look at the page and see
+/// them. The claims below are about shapes a fixture would have to grow a second page or a unused
+/// payload to carry, and each of those would make the fixture's own subject harder to read. They are
+/// hand-built documents for that reason, the way <c>Fs07AlphaAcrossPagesTests</c> builds one for the
+/// same clause one table over.
+/// </para>
+/// <para>
+/// <b>Every one of them is an edge FS-07 §6 leaves to the emitter and this front answers.</b> The
+/// answers are read out of the produced file, so what is asserted is what a viewer will find rather
+/// than what the emitter believes it wrote.
+/// </para>
+/// </remarks>
+public class ImageDocumentShapeTests
+{
+    /// <summary>A 2 × 2 RGBA PNG — §6 row 4's shape, so the pair of objects is the interesting one.</summary>
+    private static byte[] Rgba => SyntheticImages.Png(
+        2,
+        2,
+        8,
+        6,
+        [0xFF, 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0x80, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00]);
+
+    /// <summary>A 2 × 2 truecolour PNG with no alpha — §6 row 3's shape, one object.</summary>
+    private static byte[] Opaque => SyntheticImages.Png(2, 2, 8, 2, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+
+    [Fact]
+    public void The_same_image_drawn_on_two_pages_is_one_XObject_that_both_pages_name()
+    {
+        // FS-07 §6 decides once per images[] entry and §8.3 puts the objects before any page, so a
+        // picture placed on four pages is one XObject and four `Do`s. The failure this catches is an
+        // emitter that built the XObject inside `Image` instead: it would still draw correctly, and
+        // a workbook with a logo on forty sheets would carry forty copies of the logo.
+        //
+        // The resource NAME is the other half. FS-07 §4's /Im<id> is keyed on the IR id, so the same
+        // image is /Im0 on every page that draws it; a per-page counter would make a page's bytes
+        // depend on which images the pages before it happened to use, which is what §8's determinism
+        // rule is about.
+        var file = new PdfFile(PdfEmission.Emit(Document(
+            [Rgba],
+            [new IrImageOp(0, new IrRect(0, 0, 10, 10))],
+            [new IrImageOp(0, new IrRect(5, 5, 20, 20))])));
+
+        PdfObject image = Assert.Single(ImageXObjects(file), candidate => Masks(file, candidate) is not null);
+        IReadOnlyList<PdfObject> pages = Kind(file, "Page");
+
+        Assert.Equal(2, pages.Count);
+        Assert.All(pages, page => Assert.Equal(image.Number, Reference(page, "/Im0")));
+
+        // And the mask is shared too: one decode, one pair of objects, two pages.
+        Assert.Equal(2, ImageXObjects(file).Count);
+    }
+
+    [Fact]
+    public void An_images_entry_no_page_draws_reaches_no_object_and_is_still_decided_and_counted()
+    {
+        // FS-08 §3 assigns image ids "in order of first use", so an entry nothing draws is a
+        // document whose producer contradicts that clause — but `IrValidator` does not refuse one
+        // (its image rules are the digest, the codec token and `UnknownImageId` in the other
+        // direction), so an emitter meets it and has to do something.
+        //
+        // WHAT IT DOES, pinned as observed rather than as assumed: `RegisterImage` decides §6's
+        // table for the entry and records the outcome — so the report's count stays the number of
+        // images the document DECLARED — and the XObject it builds, referenced by no page, is
+        // dropped by the save. The file therefore carries objects for the drawn entries alone, in
+        // images[] order, which is what §8.3 constrains; nothing is left over and nothing shifts.
+        //
+        // This is a change-detector on a corner the FS does not spell: if FS-07 §6 is later read as
+        // requiring the unused entry's object to survive, this assertion is the one that has to move
+        // with it, deliberately.
+        DocumentIr document = Document(
+            [Rgba, Opaque],
+            [new IrImageOp(0, new IrRect(0, 0, 10, 10))]);
+
+        Assert.Empty(IrValidator.Validate(document).Errors);
+
+        using var emitter = new PdfSharpEmitter(document);
+        byte[] pdf = PdfEmission.Play(
+            document,
+            PdfEmission.DeterministicMeta(document),
+            deterministic: true,
+            emitter,
+            SpecFixtures.PayloadsFor(document));
+
+        // Both entries were decided, both were drawable, and the tally is the document's and not
+        // the pages' — FS-07 §6's "the count is truthful" turns on exactly this.
+        Assert.Equal(
+            [PdfImageFallback.None, PdfImageFallback.None],
+            emitter.ImageOutcomes.Select(static outcome => outcome.Fallback));
+
+        var file = new PdfFile(pdf);
+
+        // images[0] and its mask; images[1] is in no object, because no page names it.
+        Assert.Equal(2, ImageXObjects(file).Count);
+        Assert.All(Kind(file, "Page"), page => Assert.DoesNotContain("/Im1", page.Body, StringComparison.Ordinal));
+
+        // Deterministic either way, which is the property FS-07 §8 actually owes here: the same
+        // document twice is the same bytes, undrawn entry and all.
+        Assert.Equal(
+            pdf,
+            PdfEmission.Emit(document, PdfEmission.DeterministicMeta(document), deterministic: true));
+    }
+
+    [Fact]
+    public void The_image_XObjects_take_section_8_3s_slot_after_the_fonts_and_before_the_first_page()
+    {
+        // FS-07 §8 rule 3's traversal, over the one document shape that can falsify the new half of
+        // it: "… ExtGStates (§5 order), fonts in `fonts[]` order (font descriptor, font file,
+        // CIDSet, ToUnicode adjacent), images in `images[]` order …, then per page: page object,
+        // content stream". A document with no font cannot tell "images after the fonts" from
+        // "images anywhere before the pages", so this one carries both — the font is embedded
+        // because a text op draws with it, and the image because an image op does.
+        //
+        // Read as relative order rather than as absolute numbers, for Fs07TraversalOrder's stated
+        // reason: the DocInfo dictionary and the page-tree node are objects §8.3 does not list, so
+        // an ordinal assertion would pin something the clause does not contain.
+        var document = new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta("0.0.0", EmptySha256, true, null),
+            [new IrFont(0, "Carlito", 400, false, EmptySha256)],
+            [Image(0, Rgba)],
+            [
+                new IrPage(
+                    216,
+                    144,
+                    [
+                        new IrTextOp(0, 10.0, 0x000000FFu, 10.0, 20.0, IrTextDirection.Ltr, "0", [new IrGlyph(1, 5.0, 0.0, 0.0)]),
+                        new IrImageOp(0, new IrRect(0, 40, 10, 10)),
+                    ]),
+            ]);
+
+        var file = new PdfFile(PdfEmission.Emit(document));
+
+        int lastFont = Kind(file, "Font").Concat(Kind(file, "FontDescriptor")).Max(o => o.Number);
+        int firstPage = Kind(file, "Page").Min(o => o.Number);
+        IReadOnlyList<PdfObject> images = ImageXObjects(file);
+
+        // The slot exists on both sides — a vacuous "after nothing, before nothing" would pass an
+        // emitter that wrote no font and no page at all.
+        Assert.NotEmpty(Kind(file, "Font"));
+        Assert.Equal(2, images.Count);
+
+        Assert.All(images, image => Assert.True(
+            image.Number > lastFont,
+            $"image XObject {image.Number} precedes font object {lastFont}; §8.3 puts images after the fonts"));
+        Assert.All(images, image => Assert.True(
+            image.Number < firstPage,
+            $"image XObject {image.Number} follows page object {firstPage}; §8.3 puts images before the pages"));
+    }
+
+    [Fact]
+    public void A_palette_PNGs_tRNS_transparency_still_becomes_an_SMask()
+    {
+        // FS-07 §6 row 4 is keyed on the image HAVING alpha, not on its colour type carrying an
+        // alpha channel: a palette image's transparency is a tRNS table beside the palette, and
+        // PngDecoder folds it into `DecodedImage.Alpha`. This front reads that buffer and nothing
+        // else, so the mask arrives for a colour type that has no alpha samples at all — which is
+        // the reading that would break first if the branch were ever rewritten off `ImageHeader`'s
+        // colour type instead of off the decode.
+        DecodedImage decoded = PngDecoder.Decode(PaletteWithTransparency, PdfImageXObject.MaxPixels);
+        Assert.NotNull(decoded.Alpha);
+
+        var file = new PdfFile(PdfEmission.Emit(Document(
+            [PaletteWithTransparency],
+            [new IrImageOp(0, new IrRect(0, 0, 20, 10))])));
+
+        PdfObject image = Assert.Single(ImageXObjects(file), candidate => Masks(file, candidate) is not null);
+        PdfObject mask = file.Object(Masks(file, image)!.Value);
+
+        Assert.Equal("DeviceRGB", image.Name("/ColorSpace"));
+        Assert.Equal("DeviceGray", mask.Name("/ColorSpace"));
+        Assert.Equal(decoded.Rgb, PdfStreams.Inflate(PdfStreams.StreamBytes(file, image)));
+        Assert.Equal(decoded.Alpha, PdfStreams.Inflate(PdfStreams.StreamBytes(file, mask)));
+    }
+
+    /// <summary>The SHA-256 of the empty byte string, which is what a hand-built document's source is.</summary>
+    private static string EmptySha256 => Convert.ToHexString(SHA256.HashData([])).ToLowerInvariant();
+
+    /// <summary>
+    /// A 2 × 1 indexed PNG whose <c>tRNS</c> makes the first palette entry transparent and leaves
+    /// the second opaque — colour type 3, so the transparency is entirely outside the samples.
+    /// </summary>
+    private static byte[] PaletteWithTransparency
+    {
+        get
+        {
+            // One scanline: filter byte 0 (None), then two 8-bit palette indices.
+            byte[] raw = [0x00, 0x00, 0x01];
+            byte[] header = [0, 0, 0, 2, 0, 0, 0, 1, 8, 3, 0, 0, 0];
+
+            return
+            [
+                0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                .. SyntheticImages.Chunk("IHDR", header),
+                .. SyntheticImages.Chunk("PLTE", [0x11, 0x22, 0x33, 0x44, 0x55, 0x66]),
+
+                // One byte, so entry 0 is fully transparent and every entry past the table's end is
+                // fully opaque (PNG 1.2 §4.2.4's short-tRNS rule).
+                .. SyntheticImages.Chunk("tRNS", [0x00]),
+                .. SyntheticImages.Chunk("IDAT", Deflate(raw)),
+                .. SyntheticImages.Chunk("IEND", []),
+            ];
+        }
+    }
+
+    /// <summary>A hand-built document over given payloads, one page per op list.</summary>
+    /// <param name="payloads">The <c>images[]</c> entries' encoded bytes, in id order.</param>
+    /// <param name="pages">One op list per page.</param>
+    /// <returns>The document.</returns>
+    private static DocumentIr Document(IReadOnlyList<byte[]> payloads, params IReadOnlyList<IrOp>[] pages) => new(
+        IrJson.IrVersion,
+        new IrMeta("0.0.0", EmptySha256, true, null),
+        [],
+        [.. payloads.Select(static (bytes, id) => Image(id, bytes))],
+        [.. pages.Select(static ops => new IrPage(216, 144, ops))]);
+
+    /// <summary>An <c>images[]</c> entry with the digest FS-08 §3 requires, so <c>IrValidator</c> accepts it.</summary>
+    /// <param name="id">The id.</param>
+    /// <param name="bytes">The encoded bytes.</param>
+    /// <returns>The entry.</returns>
+    private static IrImage Image(int id, byte[] bytes) => new(
+        id,
+        "png",
+        Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+        bytes);
+
+    /// <summary>The zlib stream a PNG <c>IDAT</c> carries.</summary>
+    /// <param name="raw">The filtered scanlines.</param>
+    /// <returns>The compressed bytes, RFC 1950 framed.</returns>
+    private static byte[] Deflate(byte[] raw)
+    {
+        using var destination = new MemoryStream();
+        using (var compressor = new ZLibStream(destination, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            compressor.Write(raw);
+        }
+
+        return destination.ToArray();
+    }
+
+    /// <summary>Every image XObject in a produced file, masks included, in object order.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The objects whose <c>/Subtype</c> is <c>/Image</c>.</returns>
+    private static IReadOnlyList<PdfObject> ImageXObjects(PdfFile file) =>
+    [
+        .. file.Objects
+            .Where(static candidate => candidate.Body.Contains("/Subtype/Image", StringComparison.Ordinal)
+                || candidate.Body.Contains("/Subtype /Image", StringComparison.Ordinal))
+            .OrderBy(static candidate => candidate.Number),
+    ];
+
+    /// <summary>Every object of one <c>/Type</c>, in object order.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="type">The <c>/Type</c> name, without its solidus.</param>
+    /// <returns>The objects.</returns>
+    private static IReadOnlyList<PdfObject> Kind(PdfFile file, string type) =>
+    [
+        .. file.Objects
+            .Where(candidate => string.Equals(candidate.Type, type, StringComparison.Ordinal))
+            .OrderBy(static candidate => candidate.Number),
+    ];
+
+    /// <summary>The object number an image's <c>/SMask</c> points at, or <see langword="null"/>.</summary>
+    /// <param name="file">The file the object came from, for symmetry with the other readers.</param>
+    /// <param name="image">The image XObject.</param>
+    /// <returns>The object number, or <see langword="null"/> when there is no mask.</returns>
+    private static int? Masks(PdfFile file, PdfObject image)
+    {
+        _ = file;
+        Match match = Regex.Match(image.Body, @"/SMask\s+(\d+)\s+\d+\s+R", RegexOptions.None);
+
+        return match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+    }
+
+    /// <summary>The object number one indirect reference in a dictionary points at, refusing a missing one.</summary>
+    /// <param name="holder">The object holding the entry.</param>
+    /// <param name="key">The entry's key.</param>
+    /// <returns>The object number referenced.</returns>
+    private static int Reference(PdfObject holder, string key)
+    {
+        Match match = Regex.Match(holder.Body, Regex.Escape(key) + @"\s+(\d+)\s+\d+\s+R", RegexOptions.None);
+        Assert.True(match.Success, $"object {holder.Number} names no {key}: {holder.Body}");
+
+        return int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+    }
+}
