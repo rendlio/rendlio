@@ -911,6 +911,52 @@ public sealed class ConfidentialStoreTests
         stderr.ShouldNotContain("the confidential tier is not read by this gate");
     }
 
+    [Fact]
+    public void The_dispatcher_hands_the_run_verb_the_mode_it_resolved_and_the_verb_says_it_first()
+    {
+        // The two rows above drive `NightlyRun.ExecuteAsync` directly, so they assert what the verb
+        // does with the mode and say nothing about how it comes by one. `Program.Dispatch` is the
+        // only production caller, and it is a line this change wrote — hand the verb
+        // `IsolationMode.Public` there instead of `policy.Mode` and an operator on the registered
+        // machine silently stops being told, with both rows above still green. This row is the real
+        // dispatcher over a real command line, which is the one place that wiring exists.
+        //
+        // The run REFUSES, and is meant to: `StoreRepo` is this suite's tool-level fixture and
+        // carries no band baseline, so §4.2 has nothing to compare against. That is exactly the
+        // shape the claim needs — the line is written before the gate inputs are read, so a verb
+        // that never judged anything still says which world it did not judge in.
+        using var repo = new StoreRepo();
+        repo.WriteStoreEntry(StoreId);
+
+        ToolRun run = repo.Run(RegisteredMachine, "run", "--nightly");
+
+        run.ExitCode.ShouldBe(
+            Program.ExitInfrastructure,
+            "a gate with no baseline to read judged nothing, which is the arrangement this row wants "
+                + "and not an accident of it.");
+
+        int announcement = run.Stderr.IndexOf("confidential-runner mode", StringComparison.Ordinal);
+        int mode = run.Stderr.IndexOf(
+            "harness run --nightly: the confidential tier is not read by this gate. §4.2 gates on ",
+            StringComparison.Ordinal);
+        int firstFinding = run.Stderr.IndexOf(
+            "spec/corpus-baseline.json is missing",
+            StringComparison.Ordinal);
+
+        announcement.ShouldBeGreaterThanOrEqualTo(
+            0,
+            "the machine name reached `ConfidentialRunnerMode` — without this the row is measuring a "
+                + "public run and every assertion under it is vacuous.");
+        mode.ShouldBeGreaterThan(
+            announcement,
+            "`Program` says which world the run is in and the verb then says which tier it reads in "
+                + "it; a mode the dispatcher never passed on leaves this at -1.");
+        firstFinding.ShouldBeGreaterThan(
+            mode,
+            "first of this verb's own lines, which is the whole point of saying it: a log has to "
+                + "name the world a verdict was produced in before it reports one.");
+    }
+
     /// <summary>Marks a public-tier entry into FS-13 §4.1's smoke set.</summary>
     /// <param name="repo">The repository.</param>
     /// <param name="id">The entry's corpus id.</param>
