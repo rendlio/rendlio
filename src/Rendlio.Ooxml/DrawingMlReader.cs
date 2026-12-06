@@ -296,7 +296,12 @@ internal sealed class DrawingMlReader
     {
         NoFillElement => Consume(reader, ShapeFill.Nothing),
         GroupFillElement => Consume(reader, ShapeFill.FromGroup),
-        SolidFillElement => new ShapeFill.Solid(ReadColorContainer(reader) ?? ShapeColor.Of(Rgba.Black)),
+        // The null goes through. ReadColorContainer returns one exactly when the colour element
+        // named nothing this module can resolve and raised its own W2002 saying so, and FS-19
+        // OPEN-26 states what that must mean downstream — "drawn with no fill". Substituting a
+        // colour here would make that row unimplementable: the record would be indistinguishable
+        // from the one a file stating that colour outright produces.
+        SolidFillElement => new ShapeFill.Solid(ReadColorContainer(reader)),
         GradientFillElement => ReadGradientFill(reader),
         PatternFillElement => ReadPatternFill(reader),
         BlipFillElement => ReadBlipFill(reader),
@@ -1028,8 +1033,11 @@ internal sealed class DrawingMlReader
                 return false;
             }
 
+            // The null goes through, for the reason ReadFill's solid arm gives: a stop whose colour
+            // named nothing is a stop this module cannot place on the ramp, and a substituted black
+            // would be a band the file never asked for.
             int position = Percent(reader, "pos", "gs/@pos") ?? 0;
-            stops.Add(new GradientStopEntry(position, ReadColorContainer(reader) ?? ShapeColor.Of(Rgba.Black)));
+            stops.Add(new GradientStopEntry(position, ReadColorContainer(reader)));
             return true;
         });
 
@@ -1225,8 +1233,9 @@ internal sealed class DrawingMlReader
             ShapeEffects entry = ShapeEffects.None;
             XmlSubtree.Children(reader, () =>
             {
-                entry = Effects(reader, entry);
-                return false;
+                bool consumed;
+                (entry, consumed) = Effects(reader, entry);
+                return consumed;
             });
 
             effects.Add(entry);
@@ -1238,28 +1247,62 @@ internal sealed class DrawingMlReader
     /// </summary>
     /// <param name="reader">A reader positioned on an element.</param>
     /// <param name="effects">The flags so far.</param>
-    /// <returns>The flags, with this element's contribution.</returns>
+    /// <returns>
+    /// The flags with this element's contribution, and whether this method <em>consumed</em> the
+    /// element — true only for an <c>a:effectLst</c>, whose children it had to walk. A caller
+    /// inside <see cref="XmlSubtree.Children"/> must return that flag, because a claiming visitor
+    /// owns its child and a non-claiming one has its child skipped for it.
+    /// </returns>
     /// <remarks>
-    /// <b>An empty <c>a:effectLst</c> sets nothing.</b> The theme's own <c>a:effectStyleLst</c>
-    /// entries are written exactly that way, so a flag set by the element's presence alone would
-    /// report a deviation on every themed frame in a real workbook — <see cref="ShapeEffects"/>'
-    /// own remarks state it and this is the one place that decides it.
+    /// <para><b>An empty <c>a:effectLst</c> sets nothing.</b> The theme's own
+    /// <c>a:effectStyleLst</c> entries are written exactly that way, so a flag set by the element's
+    /// presence alone would report a deviation on every themed frame in a real workbook —
+    /// <see cref="ShapeEffects"/>' own remarks state it and this is the one place that decides
+    /// it.</para>
+    /// <para><b>"Empty" is "has no element child", not "is a self-closing tag".</b>
+    /// <see cref="XmlReader.IsEmptyElement"/> is true only for <c>&lt;a:effectLst/&gt;</c> — it is
+    /// false for <c>&lt;a:effectLst&gt;&lt;/a:effectLst&gt;</c> and false for the pretty-printed
+    /// <c>&lt;a:effectLst&gt;\n&lt;/a:effectLst&gt;</c>, which is the likelier producer. Testing
+    /// the tag form would set the flag for both, which is the deviation-on-every-themed-frame the
+    /// paragraph above exists to prevent. <see cref="XmlSubtree.Children"/> offers element children
+    /// only, so a whitespace-only body is correctly no child at all.</para>
     /// </remarks>
-    internal static ShapeEffects Effects(XmlReader reader, ShapeEffects effects)
+    internal static (ShapeEffects Effects, bool Consumed) Effects(XmlReader reader, ShapeEffects effects)
     {
         if (!IsDrawingMl(reader))
         {
-            return effects;
+            return (effects, false);
         }
 
         return reader.LocalName switch
         {
-            EffectListElement when !reader.IsEmptyElement =>
-                effects with { HasEffectList = true },
-            Scene3DElement => effects with { HasScene3D = true },
-            Shape3DElement => effects with { HasShape3D = true },
-            _ => effects,
+            // Only this arm consumes: it has to walk the children to answer the question, and the
+            // arms below answer theirs from the element's own name.
+            EffectListElement =>
+                (effects with { HasEffectList = effects.HasEffectList || HasElementChild(reader) }, true),
+            Scene3DElement => (effects with { HasScene3D = true }, false),
+            Shape3DElement => (effects with { HasShape3D = true }, false),
+            _ => (effects, false),
         };
+    }
+
+    /// <summary>
+    /// Whether the element the reader is on has at least one <em>element</em> child, leaving the
+    /// reader on its end tag.
+    /// </summary>
+    private static bool HasElementChild(XmlReader reader)
+    {
+        bool any = false;
+
+        // The visitor claims nothing — every child is skipped for it — so this walks the subtree
+        // whole and answers the one question without reading any of it.
+        XmlSubtree.Children(reader, () =>
+        {
+            any = true;
+            return false;
+        });
+
+        return any;
     }
 
     private BodyProperties ReadBodyProperties(XmlReader reader)
@@ -1681,9 +1724,12 @@ internal sealed class DrawingMlReader
     /// </summary>
     private static ShapeFill Substitute(ShapeFill fill, ShapeColor? supplied) => fill switch
     {
-        ShapeFill.Solid solid => new ShapeFill.Solid(solid.Color.Substituted(supplied)),
+        // `?.` throughout: a template colour that named nothing stays named nothing, exactly as a
+        // pattern's two already do. Substituting into a null would invent the colour the read
+        // declined to invent one line earlier.
+        ShapeFill.Solid solid => new ShapeFill.Solid(solid.Color?.Substituted(supplied)),
         ShapeFill.Gradient gradient => new ShapeFill.Gradient(
-            [.. gradient.Stops.Select(stop => stop with { Color = stop.Color.Substituted(supplied) })],
+            [.. gradient.Stops.Select(stop => stop with { Color = stop.Color?.Substituted(supplied) })],
             gradient.Shading,
             gradient.RotateWithShape,
             gradient.TileRect),
