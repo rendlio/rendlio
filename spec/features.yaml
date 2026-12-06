@@ -178,7 +178,7 @@ features:
   - { id: F-CHT-pie-explosion,     area: CHT, title: "exploded pie slices",                             milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/pie-explosion] }
   - { id: F-CHT-scatter,           area: CHT, title: "XY scatter charts",                               milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
   - { id: F-CHT-secondary-axis,    area: CHT, title: "secondary value axes",                            milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/secondary-axis] }
-  - { id: F-CHT-series-colors,     area: CHT, title: "how a series is coloured (accent cycle + luminance variants)",              milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
+  - { id: F-CHT-series-colors,     area: CHT, title: "how a series is coloured (accent cycle + luminance variants)", milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
   - { id: F-CHT-smooth,            area: CHT, title: "smoothed line/scatter curves",                    milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/smooth-curves] }
   - { id: F-CHT-stacked,           area: CHT, title: "stacked/percentStacked groupings",                milestone: M6,  fs: FS-05, fixtures: [CHT/detect-families] }
   - { id: F-CHT-title,             area: CHT, title: "chart and axis titles",                           milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }

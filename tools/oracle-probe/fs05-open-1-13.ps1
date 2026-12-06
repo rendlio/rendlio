@@ -510,9 +510,16 @@ function Assert-Unscaled {
         straight off the page. A probe table whose every row is wrong in the same direction is
         almost always the driver, so the driver throws rather than printing it.
 
-        Charts were drawn here at frames from 240 x 180 to 486 x 402 pt. If the printer had scaled
-        any page, that page's chart-area pen and its text sizes would be scaled with it. They are
-        asserted identical across every page instead.
+        Charts were drawn here at frames from 202.54 to 486.00 pt wide. If the printer had scaled a
+        page, that page's chart-area pen and its text would be scaled with it. Both halves are
+        asserted, and they are asserted DIFFERENTLY, because only the pens are the same set on every
+        page. The text sizes are not, for reasons that have nothing to do with scaling: a pie page
+        here draws no chart text at all, a page whose date labels are rotated carries them as
+        outlines rather than as spans, and the 11.04 pt black text present on every page is the
+        worksheet's own cells rather than the chart's. What a rescaled page WOULD break is the
+        vocabulary -- the same logical text would come back proportional to its frame, so no size
+        would survive at more than one frame width. The assertion is that one does: some size is
+        carried, to the hundredth of a point, at EVERY distinct frame width measured.
     #>
     $rows = @($script:Controls | Where-Object { $_.Border })
     if ($rows.Count -lt 2) { throw 'fewer than two pages carried a chart-area border; there is no control' }
@@ -528,10 +535,30 @@ function Assert-Unscaled {
         throw ("the chart-area pens are not one set across the pages measured -- {0}. A page was " +
             'rescaled; nothing measured on it is a constant.' -f ($pens -join ' | '))
     }
-    $widths = @($rows | ForEach-Object { [Math]::Round($_.FrameWidth, 0) } | Select-Object -Unique)
-    if ($widths.Count -lt 2) { throw 'every page carried the same frame width; the control is vacuous' }
-    Write-Host ('    => pens {0} over {1} distinct frame widths: the pages are laid out at their own size, not scaled.' -f
-        $pens[0], $widths.Count)
+    # The text half, asserted rather than merely printed: §7's 9 pt is read straight off one of
+    # these pages. Set equality page to page would be the wrong test and fails here on pages nothing
+    # scaled -- see the note above -- so what is asserted is that the frame widths SHARE a size
+    # rather than each carrying its own.
+    $byWidth = @($rows | Group-Object -Property { [Math]::Round($_.FrameWidth, 0) })
+    if ($byWidth.Count -lt 2) { throw 'every page carried the same frame width; the control is vacuous' }
+    $shared = $null
+    foreach ($group in $byWidth) {
+        $sizes = @($group.Group | ForEach-Object { $_.Sizes -split '/' } | Where-Object { $_ } | Select-Object -Unique)
+        # Assigned in statements rather than from an `if` expression: a one-member result flows out
+        # of an expression unwrapped, and `.Count` on the bare string is an error under StrictMode.
+        if ($null -eq $shared) {
+            $shared = $sizes
+        }
+        else {
+            $shared = @($shared | Where-Object { $sizes -contains $_ })
+        }
+    }
+    if ($shared.Count -eq 0) {
+        throw ('no text size is carried at every one of the {0} distinct frame widths measured. A ' +
+            'page was rescaled; no text size read off one of them is a constant.' -f $byWidth.Count)
+    }
+    Write-Host ('    => pens {0}, and text at {1} pt, over {2} distinct frame widths: the pages are laid out at their own size, not scaled.' -f
+        $pens[0], ($shared -join '/'), $byWidth.Count)
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1687,6 +1714,136 @@ function Invoke-Geometry {
 # model — Excel's own resolved numbers
 # ---------------------------------------------------------------------------------------------
 
+function Get-NextLadderUnit {
+    <# The next {1,2,5} x 10^k unit above $Unit. #>
+    param([double] $Unit)
+
+    $k = [Math]::Floor([Math]::Round([Math]::Log10($Unit), 10))
+    $lead = [Math]::Round($Unit / [Math]::Pow(10, $k), 6)
+    if ($lead -le 1) { return 2 * [Math]::Pow(10, $k) }
+    if ($lead -le 2) { return 5 * [Math]::Pow(10, $k) }
+    return [Math]::Pow(10, $k + 1)
+}
+
+function Get-PreviousLadderUnit {
+    <# The next {1,2,5} x 10^k unit below $Unit — step 7's lower clause as §5 stood. #>
+    param([double] $Unit)
+
+    $k = [Math]::Floor([Math]::Round([Math]::Log10($Unit), 10))
+    $lead = [Math]::Round($Unit / [Math]::Pow(10, $k), 6)
+    if ($lead -ge 5) { return 2 * [Math]::Pow(10, $k) }
+    if ($lead -ge 2) { return [Math]::Pow(10, $k) }
+    return 5 * [Math]::Pow(10, $k - 1)
+}
+
+function Get-SnappedRange {
+    <# FS-05 §5 step 6. #>
+    param([double] $Min, [double] $Max, [double] $Unit)
+
+    $low = [Math]::Floor([Math]::Round($Min / $Unit, 9)) * $Unit
+    $high = [Math]::Ceiling([Math]::Round($Max / $Unit, 9)) * $Unit
+    [pscustomobject]@{
+        Min = $low
+        Max = $high
+        Divisions = [int][Math]::Round(($high - $low) / $Unit)
+    }
+}
+
+function Get-Fs05Scale {
+    <#
+        FS-05 §5 steps 1-7, TRANSCRIBED from the section as this run amends it. Its only purpose is
+        to be compared with what Excel chose, row by row, in the table below — so the record's replay
+        is a comparison between the written rule and the measurement rather than an appeal to either.
+        A reader checking that claim reads this function against §5 and the printed table against
+        Excel.
+
+        The two defaults are the two edits this run makes to §5, and both are parameters so that the
+        section BEFORE the edit can be replayed against the same readings rather than argued about:
+
+          -Divisor 5        step 5 as it stood. Ten is the amendment.
+          -IncludeZero:$false   step 3 withheld, which for the line and scatter families is §5 as it
+                            stood ("bar/column/area only"). Passing $true for every family is the
+                            amendment.
+
+        Step 7's lower clause is transcribed as it stood, and `Lowered` reports whether it fired:
+        the section drops it on the ground that the divisor of ten makes it unreachable, and that is
+        a claim this function measures rather than assumes.
+    #>
+    param(
+        [double[]] $Values,
+        [double] $Divisor = 10.0,
+        [bool] $IncludeZero = $true)
+
+    $dataMin = ($Values | Measure-Object -Minimum).Minimum
+    $dataMax = ($Values | Measure-Object -Maximum).Maximum
+
+    # 1 — no data to span.
+    if ($dataMin -eq 0 -and $dataMax -eq 0) {
+        return [pscustomobject]@{ Min = 0.0; Max = 1.0; Unit = 0.1; Divisions = 10; Lowered = $false }
+    }
+    # 2 — a single repeated value expands to zero.
+    if ($dataMin -eq $dataMax) {
+        $only = $dataMin
+        $dataMin = [Math]::Min(0.0, $only)
+        $dataMax = [Math]::Max(0.0, $only)
+    }
+    # 3 — include zero.
+    if ($IncludeZero) {
+        if ($dataMin -gt 0) { $dataMin = 0.0 }
+        if ($dataMax -lt 0) { $dataMax = 0.0 }
+    }
+    # 4 — 5% pad on whichever end is not zero.
+    $pad = 0.05 * ($dataMax - $dataMin)
+    if ($dataMin -ne 0) { $dataMin -= $pad }
+    if ($dataMax -ne 0) { $dataMax += $pad }
+    # 5 — the smallest ladder unit that divides the padded span into $Divisor parts or fewer.
+    $rough = ($dataMax - $dataMin) / $Divisor
+    $k = [Math]::Floor([Math]::Round([Math]::Log10($rough), 10))
+    $lead = $rough / [Math]::Pow(10, $k)
+    $step = if ($lead -le 1) { 1 } elseif ($lead -le 2) { 2 } elseif ($lead -le 5) { 5 } else { 10 }
+    $unit = $step * [Math]::Pow(10, $k)
+    # 6, 7 — snap, raise the unit while the snap overshoots ten divisions, then lower it while the
+    # snap is under five (the clause §5 as amended drops; `Lowered` says whether it was reachable).
+    $snapped = Get-SnappedRange -Min $dataMin -Max $dataMax -Unit $unit
+    while ($snapped.Divisions -gt 10) {
+        $unit = Get-NextLadderUnit -Unit $unit
+        $snapped = Get-SnappedRange -Min $dataMin -Max $dataMax -Unit $unit
+    }
+    $lowered = $false
+    while ($snapped.Divisions -lt 5) {
+        $candidate = Get-PreviousLadderUnit -Unit $unit
+        $trial = Get-SnappedRange -Min $dataMin -Max $dataMax -Unit $candidate
+        if ($trial.Divisions -gt 10) { break }
+        $unit = $candidate
+        $snapped = $trial
+        $lowered = $true
+    }
+    [pscustomobject]@{ Min = $snapped.Min; Max = $snapped.Max; Unit = $unit; Divisions = $snapped.Divisions; Lowered = $lowered }
+}
+
+function Test-SameNumber {
+    <# Equal to nine significant figures: these are exact decimals read out of a double. #>
+    param([double] $Left, [double] $Right)
+
+    $scale = [Math]::Max(1.0, [Math]::Max([Math]::Abs($Left), [Math]::Abs($Right)))
+    [Math]::Abs($Left - $Right) -le 1e-9 * $scale
+}
+
+function Test-SameScale {
+    <# A predicted scale against the three numbers Excel chose. #>
+    param($Predicted, [double] $Min, [double] $Max, [double] $Unit)
+
+    (Test-SameNumber $Predicted.Min $Min) -and (Test-SameNumber $Predicted.Max $Max) -and
+        (Test-SameNumber $Predicted.Unit $Unit)
+}
+
+function Format-Scale {
+    param($Scale)
+    '{0} .. {1} u {2} (d {3})' -f ([double]$Scale.Min).ToString('G6', $script:Invariant),
+        ([double]$Scale.Max).ToString('G6', $script:Invariant),
+        ([double]$Scale.Unit).ToString('G6', $script:Invariant), $Scale.Divisions
+}
+
 function Invoke-Model {
     <#
         Open 6, and the rectangles §4 reserves. The axis scale is read from the object model rather
@@ -1718,11 +1875,25 @@ function Invoke-Model {
     )
 
     $excel = $null
+    $replayed = 0
+    $reproduced = 0
+    $lowered = 0
+    $wasDivisorFive = 0
+    $wasFamilyRule = 0
+    $missed = [Collections.ArrayList]::new()
+    $xRows = [Collections.ArrayList]::new()
     try {
         $excel = New-Excel
-        Write-Host 'model — §5 axis auto-scale, as Excel resolved it (Open 6)'
-        Write-Host ('  {0,-20} {1,-8} {2,12} {3,12} {4,12} {5}' -f 'case', 'family', 'min', 'max', 'majorUnit', 'divisions')
+        Write-Host 'model — §5 axis auto-scale, as Excel resolved it (Open 6), beside FS-05 §5 replayed'
+        Write-Host ('  {0,-20} {1,-8} {2,12} {3,12} {4,12} {5,4}  {6,-34} {7}' -f 'case', 'family', 'min', 'max', 'majorUnit', 'd', 'FS-05 §5 steps 1-7', '')
         foreach ($case in $cases) {
+            $predicted = Get-Fs05Scale -Values ([double[]]$case.Values)
+            if ($predicted.Lowered) { $lowered++ }
+            # §5 as it stood, one edit at a time, so each of the two is answered by the data on its
+            # own: the divisor at five for every family, and the include-zero withheld from the two
+            # families the old step 3 excluded.
+            $wasFive = Get-Fs05Scale -Values ([double[]]$case.Values) -Divisor 5.0
+            $wasFamily = Get-Fs05Scale -Values ([double[]]$case.Values) -IncludeZero $false
             foreach ($family in $families) {
                 $workbook = New-Book -Excel $excel
                 $sheet = $workbook.Worksheets.Item(1)
@@ -1738,11 +1909,52 @@ function Invoke-Model {
                 $chart = Add-Chart -Sheet $sheet -ChartType $family.Type -Source $last
                 $axis = $chart.Axes($XlValue)
                 $divisions = ($axis.MaximumScale - $axis.MinimumScale) / $axis.MajorUnit
-                Write-Host ('  {0,-20} {1,-8} {2,12} {3,12} {4,12} {5}' -f $case.Name, $family.Name,
-                    $axis.MinimumScale, $axis.MaximumScale, $axis.MajorUnit, [Math]::Round($divisions, 4))
+                $agrees = Test-SameScale $predicted $axis.MinimumScale $axis.MaximumScale $axis.MajorUnit
+                $replayed++
+                if ($agrees) { $reproduced++ } else { [void]$missed.Add(('{0}/{1}' -f $case.Name, $family.Name)) }
+                if (Test-SameScale $wasFive $axis.MinimumScale $axis.MaximumScale $axis.MajorUnit) { $wasDivisorFive++ }
+                # The old step 3 read "bar/column/area only", so on this matrix it is the amended
+                # rule for the column family and the withheld one for the other two.
+                $old = if ($family.Name -eq 'column') { $predicted } else { $wasFamily }
+                if (Test-SameScale $old $axis.MinimumScale $axis.MaximumScale $axis.MajorUnit) { $wasFamilyRule++ }
+                Write-Host ('  {0,-20} {1,-8} {2,12} {3,12} {4,12} {5,4}  {6,-34} {7}' -f $case.Name, $family.Name,
+                    $axis.MinimumScale, $axis.MaximumScale, $axis.MajorUnit, [Math]::Round($divisions, 4),
+                    (Format-Scale $predicted), $(if ($agrees) { 'reproduced' } else { 'MISS' }))
+                # §3.5 says a scatter's x axis is a value axis too. It is read here rather than
+                # assumed to follow the y axis, because the section states a rule for BOTH of them.
+                if ($family.Name -eq 'scatter') {
+                    $xAxis = $chart.Axes($XlCategory)
+                    $ordinals = [double[]](1..$case.Values.Count)
+                    [void]$xRows.Add([pscustomobject]@{
+                            Case = $case.Name
+                            Points = $case.Values.Count
+                            Min = $xAxis.MinimumScale
+                            Max = $xAxis.MaximumScale
+                            Unit = $xAxis.MajorUnit
+                            With = Get-Fs05Scale -Values $ordinals
+                            Without = Get-Fs05Scale -Values $ordinals -IncludeZero $false
+                        })
+                }
                 $workbook.Close($false)
             }
         }
+        # Printed, not asserted: a disagreement here is a reading about Excel, and the record's §8
+        # states which rows disagree and why. Assert-Unscaled is this driver's only must-pass.
+        Write-Host ('  => FS-05 §5 steps 1-7 as amended reproduce {0} of {1} readings{2}' -f $reproduced, $replayed,
+            $(if ($missed.Count) { ' — missed: ' + ($missed -join ', ') } else { '' }))
+        Write-Host ('  => the same with step 5 dividing the span by five, as §5 stood: {0} of {1}' -f $wasDivisorFive, $replayed)
+        Write-Host ('  => the same with step 3 confined to bar/column/area, as §5 stood: {0} of {1}' -f $wasFamilyRule, $replayed)
+        Write-Host ('  => step 7''s lower clause (while d < 5) fired on {0} of the {1} cases under the divisor of ten' -f $lowered, $cases.Count)
+
+        Write-Host 'model — §5 on a scatter''s X axis, which §3.5 also scales (ordinal x = 1..n)'
+        Write-Host ('  {0,-20} {1,6} {2,10} {3,10} {4,10}  {5,-26} {6}' -f 'case', 'points', 'min', 'max', 'majorUnit', 'step 3 applied', 'step 3 withheld')
+        foreach ($row in $xRows) {
+            Write-Host ('  {0,-20} {1,6} {2,10} {3,10} {4,10}  {5,-26} {6}' -f $row.Case, $row.Points,
+                $row.Min, $row.Max, $row.Unit,
+                ((Format-Scale $row.With) + $(if (Test-SameScale $row.With $row.Min $row.Max $row.Unit) { ' *' } else { '' })),
+                ((Format-Scale $row.Without) + $(if (Test-SameScale $row.Without $row.Min $row.Max $row.Unit) { ' *' } else { '' })))
+        }
+        Write-Host '    (* = reproduces what Excel chose)'
 
         Write-Host 'model — §4 rectangles, in points, for one ordinary chart'
         $workbook = New-Book -Excel $excel

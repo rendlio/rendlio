@@ -96,4 +96,7 @@ this fixture arrives ahead of: at the time of committing, the relationship type 
 `RelationshipRegistry`, so the part still resolves to `PartRole.Unknown` and the assertions above
 do not pass. That is deliberate and is the ordinary shape for this tree — the discovery run that
 measured the URI is not the change that consumes it. Landing FS-01 §2.1's row in the registry is a
-one-line change plus these assertions, and it is the follow-up RE-1240's own record names.
+one-line change plus these assertions — and it is not the whole of what this fixture needs: the
+record linked above measured a second obstacle, an `mc:AlternateContent` whose winning branch
+requires a namespace the reader discards, so the part is unreachable twice over. **RE-1313** carries
+both halves and is the follow-up that turns this fixture's expectation from owed into met.
