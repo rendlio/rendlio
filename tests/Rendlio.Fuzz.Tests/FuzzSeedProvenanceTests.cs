@@ -169,6 +169,15 @@ public class FuzzSeedProvenanceTests
             "spec/fixtures/CHT/detect-families/input.xlsx",
             "xl/charts/chart2.xml"),
 
+        // The anchor shell of a drawing part, as a real producer writes it: all three anchor kinds,
+        // two pictures carrying an r:embed, an xdr:sp with an empty txBody, and a hidden frame, in
+        // 2 598 bytes. Derived rather than hand-authored because FS-12 §14.2 and the README's own
+        // rule 1 both prefer an extracted part, and this one clears the 4 KB ceiling with room.
+        new(
+            "DrawingXml/extent-drawing1.xml",
+            "spec/fixtures/LAY/drawing-extent/input.xlsx",
+            "xl/drawings/drawing1.xml"),
+
         // The three raster media parts of IMG/raster-transcode. Unlike the PNG the two older image
         // corpora share, these ARE parts of a committed package, so FS-12 §14.2's "extracted
         // parts" rule supplies them the same way it supplies an xl/workbook.xml — and the byte
@@ -193,7 +202,6 @@ public class FuzzSeedProvenanceTests
         "StylesXml/minimal-styles.xml",
         "SharedStrings/minimal-sharedStrings.xml",
         "CalcChainXml/minimal-calcChain.xml",
-        "DrawingXml/minimal-drawing1.xml",
         "DrawingXml/shapes-drawing1.xml",
         "DrawingXml/textbox-drawing1.xml",
         "SvgTranslate/icon-paths.svg",
@@ -740,7 +748,7 @@ public class FuzzSeedProvenanceTests
         FormatCodes.Count(origin => origin.Fixture is null).ShouldBe(
             6,
             "The FS-02 §4 and §15 shapes with no NUM fixture behind them. Keep this number honest: "
-                + "it is the corpus's debt to the fixture tree, in the same sense as the ten "
+                + "it is the corpus's debt to the fixture tree, in the same sense as the nine "
                 + "hand-authored part seeds below. It fell from six when NUM/locale-lcid landed and "
                 + "gave `currency-locale.fmt` a source, and rose to six again when RE-777 corrected "
                 + "id 47 to `mm:ss.0` — `mmss.0` kept its place in the corpus and lost its "
@@ -882,22 +890,32 @@ public class FuzzSeedProvenanceTests
     {
         // The README promises each of these is replaced as soon as a fixture carrying the real
         // part lands. Nothing forces that to happen, but this keeps the debt countable and fails
-        // if an eleventh hand-authored part seed is added quietly. Ten is the number FS-12 §14.2's
+        // if a tenth hand-authored part seed is added quietly. Nine is the number FS-12 §14.2's
         // "seeded from spec/fixtures/**" rule currently cannot deliver, and the three parts of that
-        // number have different reasons. Three are ABSENCE: no committed fixture holds an
-        // xl/styles.xml a target wants or an xl/calcChain.xml, and the only xl/sharedStrings.xml in
-        // the tree is the ratio bomb the seeds README declines to seed. The three DrawingXml seeds
-        // are the SIZE CAP: spec/fixtures/LAY/ has carried five drawing parts since RE-1228 and the
-        // smallest is 6 760 bytes, past the README's own 4 KB ceiling, so extracting one would
-        // trade a provenance for a corpus AFL spends its budget on. The four SvgTranslate seeds
-        // joined the count with FS-01 §2.1.1's translator: its own fixture lands with the pipeline
-        // wiring rather than with the translator, so there was no SVG in spec/fixtures/** to
-        // extract one from.
+        // number have different reasons.
+        //
+        // Three are ABSENCE: no committed fixture holds an xl/styles.xml a target wants or an
+        // xl/calcChain.xml, and the only xl/sharedStrings.xml in the tree is the ratio bomb the
+        // seeds README declines to seed.
+        //
+        // The two DrawingXml seeds are FITNESS, and explicitly NOT size — a claim an earlier
+        // version of this comment made from a five-fixture survey and that the tree contradicts.
+        // The tree holds 54 xl/drawings/drawingN.xml parts and 47 of them are under the 4 096-byte
+        // ceiling above; what none of those 47 carries is the inside of a shape. They are anchors
+        // around an xdr:pic or an xdr:graphicFrame, and the FS-19 §1 constructs DrawingMlReader
+        // walks — geometry, a:xfrm, fills, a:ln, effect blocks, xdr:style, xdr:txBody, group
+        // nesting — live only in RE-1228's five LAY fixtures, whose smallest part is 6 760 bytes.
+        // The anchor shell itself IS derivable and is derived: DrawingXml/extent-drawing1.xml is in
+        // the table above.
+        //
+        // The four SvgTranslate seeds joined the count with FS-01 §2.1.1's translator: its own
+        // fixture lands with the pipeline wiring rather than with the translator, so there was no
+        // SVG in spec/fixtures/** to extract one from.
         //
         // The NumberFormatParser corpus has a debt of the same shape and is counted separately, in
         // Every_format_code_in_the_NUM_fixtures_has_a_seed: its unseeded shapes are format codes
         // FS-02 §4 names, not parts, and no fixture regeneration would supply them.
-        HandAuthored.Length.ShouldBe(10);
+        HandAuthored.Length.ShouldBe(9);
         foreach (string seed in HandAuthored)
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();

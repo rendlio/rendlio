@@ -255,6 +255,51 @@ public sealed class ShapeRecordTests
     }
 
     /// <summary>
+    /// A luminance element that states <b>no <c>@val</c></b> is recorded as dropped rather than
+    /// applied silently — the same answer a <c>a:tint</c> in that state gets.
+    /// </summary>
+    /// <remarks>
+    /// <para>The pair's formula tolerates a null on either side — <c>mod</c> defaults to 1 and
+    /// <c>off</c> to 0 — so the colour is identical either way and this is a claim about the
+    /// <em>trace</em>, not the colour. It matters because <see cref="ShapeColor.DroppedTransforms"/>
+    /// is what the painter spends to say a transform the file asked for was not applied
+    /// (FS-00 §3 R2), and the two spellings reach the reader differently: an unreadable
+    /// <c>@val</c> raises W2010 on the way in, while an absent one raises nothing at all — so
+    /// without this arm a <c>&lt;a:lumMod/&gt;</c> would leave no trace anywhere.</para>
+    /// <para>The second row is the one that would regress quietly: a null <c>lumMod</c> beside a
+    /// stated <c>lumOff</c> must record the first and still apply the second, rather than letting
+    /// the null spend the pair.</para>
+    /// </remarks>
+    [Fact]
+    public void A_luminance_transform_with_no_value_is_recorded_rather_than_applied_silently()
+    {
+        var source = Rgba.FromRgb(0x44_72C4u);
+
+        var both = ShapeColor.Resolved(
+            source,
+            [new ColorTransform("lumMod", null), new ColorTransform("lumOff", null)]);
+
+        both.Color.ShouldBe(source);
+        both.DroppedTransforms.ShouldBe(["lumMod", "lumOff"]);
+
+        var half = ShapeColor.Resolved(
+            source,
+            [new ColorTransform("lumMod", null), new ColorTransform("lumOff", 40_000)]);
+
+        half.DroppedTransforms.ShouldBe(["lumMod"]);
+        half.Color.ShouldBe(DrawingMlColorTransforms.LuminanceModulation(source, null, 40_000));
+
+        // The control: a stated pair is applied and nothing is recorded, so the rows above are
+        // about the absent @val and not about the element.
+        var stated = ShapeColor.Resolved(
+            source,
+            [new ColorTransform("lumMod", 60_000), new ColorTransform("lumOff", 40_000)]);
+
+        stated.DroppedTransforms.ShouldBeEmpty();
+        stated.Color.ShouldBe(DrawingMlColorTransforms.LuminanceModulation(source, 60_000, 40_000));
+    }
+
+    /// <summary>
     /// <c>a:alpha</c> is a channel rather than a step, so where it sits among the other transforms
     /// cannot change the answer.
     /// </summary>
