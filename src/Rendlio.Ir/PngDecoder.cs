@@ -1062,7 +1062,12 @@ public static class PngDecoder
         length = 0;
         type = 0;
 
-        if (at < 0 || at + 8 > png.Length)
+        // 8L rather than 8: the negative case is settled to the left, so an int sum that wrapped —
+        // `at` within eight of int.MaxValue — would come out negative, clear this comparison, and
+        // leave BinaryPrimitives to throw on a span too short for it rather than returning false.
+        // Out of reach of a byte[] and in reach of a span over native memory. The copy in
+        // ImageHeader.TryReadChunkHeader takes the same widening; the two are a pair.
+        if (at < 0 || at + 8L > png.Length)
         {
             return false;
         }

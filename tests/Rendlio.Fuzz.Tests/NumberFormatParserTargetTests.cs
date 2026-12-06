@@ -579,9 +579,11 @@ public class NumberFormatParserTargetTests
         target.Declares(new InvalidOperationException("Unhandled scan kind Literal.")).ShouldBeFalse();
         target.Declares(new ArgumentException("bad palette")).ShouldBeFalse();
 
-        // And the one the other seven targets DO declare, which is the point FuzzTarget's remarks
-        // make about stating the set per target: an XmlException is ordinary behaviour for the six
-        // part-bytes targets and a finding here, because this one parses no XML.
+        // And the one the part-bytes targets DO declare — the only targets in the registry that do
+        // — which is the point FuzzTarget's remarks make about stating the set per target: an
+        // XmlException is ordinary behaviour for a target that reads XML and a finding here,
+        // because this one parses no XML. Stated by what the targets are rather than by how many
+        // there are: the registry grows a row at a time and a count here would go stale silently.
         target.Declares(new System.Xml.XmlException("unexpected end of file")).ShouldBeFalse();
     }
 

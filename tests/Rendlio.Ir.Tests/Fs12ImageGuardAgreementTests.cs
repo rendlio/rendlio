@@ -10,10 +10,19 @@ namespace Rendlio.Ir.Tests;
 /// <b>Why this is a file of its own.</b> §11.2's guard multiplies the dimensions the header reader
 /// returns and admits the image only when the product clears the cap; FS-07 §6's decoder then
 /// allocates a raster from the dimensions <em>it</em> reads. Those are two readings of one
-/// <c>IHDR</c>, in two files, and the two files each carry their own copy of the chunk-header walk
-/// and of the colour-type/bit-depth table. Nothing in either of them fails if the copies drift —
-/// the decoder's own tests would stay green while the guard measured one image and the decoder
-/// built another, which is the shape a cap bypass has.
+/// <c>IHDR</c>, in two files, and the walk that reaches it is duplicated — one private
+/// <c>TryReadChunkHeader</c> per file — as is the field-by-field validation each side then runs
+/// over the payload. Nothing in either of them fails if the copies drift — the decoder's own tests
+/// would stay green while the guard measured one image and the decoder built another, which is the
+/// shape a cap bypass has.
+/// </para>
+/// <para>
+/// <b>One field pair is not duplicated, and the rows about it are not agreement rows.</b> The
+/// colour-type/bit-depth table is single-sourced: <c>PngDecoder.ReadShape</c> calls
+/// <c>ImageHeader.IsPngColorTypeAndDepth</c> rather than restating §11.2.2. So the four
+/// <see cref="Malformed"/> rows naming a colour type or a bit depth cannot come apart across the
+/// two sides — one predicate answers for both — and they are here as refusal rows. The axis this
+/// file is load-bearing on is the walk and the per-side validation around that predicate.
 /// </para>
 /// <para>
 /// <b>The implication runs one way and the assertions say so.</b> A header the reader accepts is
@@ -134,9 +143,20 @@ public class Fs12ImageGuardAgreementTests
     {
         // The guard's failure mode matters as much as its success: a file whose IHDR the reader
         // cannot read is one §11.2 has no dimensions for, and it must not be one the decoder would
-        // have gone on to allocate for. Both sides of every row, so neither table can drift alone.
+        // have gone on to allocate for. Both sides of every row — the reader by a false return, the
+        // decoder by the chunk its refusal names — but at different resolutions: a row's name says
+        // which field the READER rejected, while the decoder is held here only to having refused at
+        // IHDR. PngDecoderHostileTests is where the decoder's individual sentences are pinned.
         Assert.False(ImageHeader.TryRead(png, out ImageHeader header), what);
-        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
+
+        // Named, not merely thrown. Every file in this table is signature + IHDR + IEND and carries
+        // no IDAT, so a decoder that had stopped reading the field a row is named for would throw
+        // anyway — at the walk, for the absent image data — and a bare Assert.Throws would pass on
+        // that. Refuse puts the chunk in front of the sentence, which tells the two apart.
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => PngDecoder.Decode(png, SixtyFourMegapixels));
+
+        Assert.Contains("IHDR", refusal.Message, StringComparison.Ordinal);
 
         // The documented state of the out parameter on a false return: a default ImageHeader,
         // whose codec is Unknown rather than Png, so a caller that ignored the bool still reads
