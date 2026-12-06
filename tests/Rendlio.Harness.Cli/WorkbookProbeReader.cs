@@ -89,11 +89,11 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// The <c>xdr:</c> namespace of <c>xl/drawings/drawing*.xml</c> (ECMA-376 Part 1 §20.5).
     /// </summary>
     /// <remarks>
-    /// Spelled here because it is spelled nowhere else in the repo: <c>OoxmlNamespaces</c> carries
-    /// DrawingML main, which is the <c>a:</c> namespace inside a drawing, and no engine project
-    /// reads a spreadsheet drawing at all. <c>WorkbookProbeReaderTests</c> holds both this and
-    /// <see cref="ChartGraphicUri"/> against the committed fixture bytes rather than against a
-    /// second copy of the string.
+    /// Spelled here rather than shared because this project binds no engine assembly at all — the
+    /// constraint the paragraph above costs — so <c>OoxmlNamespaces.SpreadsheetDrawing</c>, which
+    /// <c>Rendlio.Ooxml.DrawingReader</c> dispatches its whole walk on, is not reachable from here.
+    /// <c>WorkbookProbeReaderTests</c> holds both this and <see cref="ChartGraphicUri"/> against the
+    /// committed fixture bytes rather than against a second copy of the string.
     /// </remarks>
     internal const string SpreadsheetDrawingNamespace =
         "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";

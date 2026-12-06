@@ -1,0 +1,1855 @@
+using System.Globalization;
+using System.Xml;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml;
+
+/// <summary>
+/// The DrawingML half of a drawing part — everything under an <c>a:</c> namespace that FS-19 §1
+/// lists: geometry, transforms, fills, lines, effect flags, the style matrix and text bodies.
+/// </summary>
+/// <remarks>
+/// <para><b>Why it is separate from <see cref="DrawingReader"/>.</b> That reader dispatches on
+/// <c>xdr:</c> — anchors, content elements, <c>xdr:clientData</c> — and its walk is stated over the
+/// spreadsheet drawing schema. This one is stated over the DrawingML one, is reached from a shape,
+/// a connector, a group and (for <c>a:fmtScheme</c>) from <see cref="ThemeReader"/>, and knows
+/// nothing about anchors. Two schemas, two walks.</para>
+/// <para><b>Nothing here is evaluated, converted or drawn.</b> Lengths stay in EMU, angles in
+/// 60000ths of a degree, percentages in thousandths of a percent, geometry formulas in the string
+/// the file wrote — FS-19 §2.3's guide language is RE-1162 phase 3's and FS-00 §6's points are the
+/// layout stage's. The one thing that <em>is</em> resolved here is colour, because FS-00 §6 states
+/// that nothing downstream of MODEL sees a theme reference.</para>
+/// <para><b>It reports W2010 and W2002 and nothing else.</b> A value outside an attribute's stated
+/// set takes W2010 and the attribute's default (FS-01 OPEN-19's reading, applied here); a colour
+/// element that names no colour takes W2002 and contributes none. Every other FS-19 code belongs to
+/// the front that <em>paints</em>, at the moment it decides (FS-00 §3 R2) — this reader paints
+/// nothing, so it has no deviation of its own to state.</para>
+/// <para><b>Unknown elements are consumed whole</b> (FS-01 §2.3), which is what
+/// <see cref="XmlSubtree.Children"/> does for every child a visitor does not claim. The walks are
+/// depth-relative throughout: <c>a:solidFill</c> occurs inside a shape's <c>a:spPr</c>, inside its
+/// <c>a:ln</c>, inside a run's <c>a:rPr</c> and inside every <c>a:fillStyleLst</c> entry, so
+/// matching the name alone would read one of them as another.</para>
+/// </remarks>
+internal sealed class DrawingMlReader
+{
+    // Transform.
+    private const string TransformElement = "xfrm";
+    private const string OffsetElement = "off";
+    private const string ExtentElement = "ext";
+    private const string ChildOffsetElement = "chOff";
+    private const string ChildExtentElement = "chExt";
+
+    // Geometry.
+    private const string PresetGeometryElement = "prstGeom";
+    private const string CustomGeometryElement = "custGeom";
+    private const string AdjustListElement = "avLst";
+    private const string GuideListElement = "gdLst";
+    private const string GuideElement = "gd";
+    private const string TextRectangleElement = "rect";
+    private const string PathListElement = "pathLst";
+    private const string PathElement = "path";
+    private const string PointElement = "pt";
+
+    // Fill.
+    private const string NoFillElement = "noFill";
+    private const string SolidFillElement = "solidFill";
+    private const string GradientFillElement = "gradFill";
+    private const string PatternFillElement = "pattFill";
+    private const string BlipFillElement = "blipFill";
+    private const string GroupFillElement = "grpFill";
+    private const string GradientStopListElement = "gsLst";
+    private const string GradientStopElement = "gs";
+    private const string LinearShadeElement = "lin";
+    private const string FillToRectangleElement = "fillToRect";
+    private const string TileRectangleElement = "tileRect";
+    private const string ForegroundColorElement = "fgClr";
+    private const string BackgroundColorElement = "bgClr";
+    private const string BlipElement = "blip";
+    private const string StretchElement = "stretch";
+    private const string TileElement = "tile";
+
+    // Line.
+    private const string LineElement = "ln";
+    private const string PresetDashElement = "prstDash";
+    private const string CustomDashElement = "custDash";
+    private const string DashStopElement = "ds";
+    private const string RoundJoinElement = "round";
+    private const string BevelJoinElement = "bevel";
+    private const string MiterJoinElement = "miter";
+    private const string HeadEndElement = "headEnd";
+    private const string TailEndElement = "tailEnd";
+
+    // Effects.
+    private const string EffectListElement = "effectLst";
+    private const string Scene3DElement = "scene3d";
+    private const string Shape3DElement = "sp3d";
+
+    // Style matrix.
+    private const string FormatSchemeElement = "fmtScheme";
+    private const string FillStyleListElement = "fillStyleLst";
+    private const string LineStyleListElement = "lnStyleLst";
+    private const string EffectStyleListElement = "effectStyleLst";
+    private const string EffectStyleElement = "effectStyle";
+    private const string BackgroundFillStyleListElement = "bgFillStyleLst";
+    private const string LineReferenceElement = "lnRef";
+    private const string FillReferenceElement = "fillRef";
+    private const string EffectReferenceElement = "effectRef";
+    private const string FontReferenceElement = "fontRef";
+
+    // Text.
+    private const string BodyPropertiesElement = "bodyPr";
+    private const string ParagraphElement = "p";
+    private const string ParagraphPropertiesElement = "pPr";
+    private const string LineSpacingElement = "lnSpc";
+    private const string SpaceBeforeElement = "spcBef";
+    private const string SpaceAfterElement = "spcAft";
+    private const string SpacingPercentElement = "spcPct";
+    private const string SpacingPointsElement = "spcPts";
+    private const string BulletNoneElement = "buNone";
+    private const string BulletCharElement = "buChar";
+    private const string BulletAutoNumberElement = "buAutoNum";
+    private const string RunElement = "r";
+    private const string BreakElement = "br";
+    private const string FieldElement = "fld";
+    private const string RunPropertiesElement = "rPr";
+    private const string EndParagraphPropertiesElement = "endParaRPr";
+    private const string TextElement = "t";
+    private const string LatinElement = "latin";
+    private const string NoAutofitElement = "noAutofit";
+    private const string NormalAutofitElement = "normAutofit";
+    private const string ShapeAutofitElement = "spAutoFit";
+
+    // Colours.
+    private const string SrgbColorElement = "srgbClr";
+    private const string SystemColorElement = "sysClr";
+    private const string SchemeColorElement = "schemeClr";
+    private const string PresetColorElement = "prstClr";
+    private const string ScRgbColorElement = "scrgbClr";
+    private const string HslColorElement = "hslClr";
+
+    // Connections.
+    private const string StartConnectionElement = "stCxn";
+    private const string EndConnectionElement = "endCxn";
+
+    private const string ValueAttribute = "val";
+
+    /// <summary>
+    /// The theme's minor latin face, <see langword="null"/> when the workbook has no usable theme.
+    /// </summary>
+    private readonly string? _minorLatin;
+
+    /// <summary>The theme's major latin face, or null.</summary>
+    private readonly string? _majorLatin;
+
+    /// <summary>
+    /// One <c>a:clrScheme</c> slot's colour, or null when the theme declares nothing usable for it.
+    /// A delegate rather than a <see cref="ResolvedTheme"/> because <see cref="ThemeReader"/>
+    /// reaches this type while it is still <em>building</em> one: <c>a:clrScheme</c> precedes
+    /// <c>a:fmtScheme</c> in <c>a:themeElements</c>, so the slots are known and the theme object is
+    /// not.
+    /// </summary>
+    private readonly Func<ThemeColorSlot, Rgba?> _slot;
+
+    private readonly ReportBuilder _report;
+    private readonly ReportLocation _where;
+    private readonly Func<string, string?> _resolve;
+
+    /// <summary>Creates a reader for one drawing part.</summary>
+    /// <param name="report">The run accumulator; W2002 and W2010 land here.</param>
+    /// <param name="where">Where those entries point — the part being read.</param>
+    /// <param name="theme">
+    /// The workbook's theme, or <see langword="null"/> when it has no usable theme part. Supplies
+    /// the <c>a:schemeClr</c> slots (FS-01 §6.7.2) and the <c>+mn-lt</c>/<c>+mj-lt</c> faces
+    /// (FS-19 §7.3).
+    /// </param>
+    /// <param name="resolve">
+    /// Resolves an <c>r:id</c> declared by this part to the OPC part name it addresses, returning
+    /// <see langword="null"/> for a dangling or external one.
+    /// </param>
+    internal DrawingMlReader(
+        ReportBuilder report,
+        ReportLocation where,
+        ResolvedTheme? theme,
+        Func<string, string?> resolve)
+    {
+        _report = report;
+        _where = where;
+        _resolve = resolve;
+        _slot = theme is null ? static _ => null : theme.Color;
+        _majorLatin = theme?.MajorLatinTypeface;
+        _minorLatin = theme?.MinorLatinTypeface;
+    }
+
+    /// <summary>
+    /// Creates a reader for the <b>theme part's own</b> <c>a:fmtScheme</c>, whose colour scheme is
+    /// still being filled in and which declares no relationships this type follows.
+    /// </summary>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="where">The theme part.</param>
+    /// <param name="slot">Reads a slot out of the in-progress scheme.</param>
+    private DrawingMlReader(ReportBuilder report, ReportLocation where, Func<ThemeColorSlot, Rgba?> slot)
+    {
+        _report = report;
+        _where = where;
+        _slot = slot;
+        _resolve = static _ => null;
+    }
+
+    /// <summary>A reader for a theme part's style matrix.</summary>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="where">The theme part, for the W2002/W2010 entries.</param>
+    /// <param name="slot">Reads a colour-scheme slot out of the scheme read moments earlier.</param>
+    /// <returns>The reader.</returns>
+    internal static DrawingMlReader ForTheme(
+        ReportBuilder report,
+        ReportLocation where,
+        Func<ThemeColorSlot, Rgba?> slot) => new(report, where, slot);
+
+    /// <summary>Whether a DrawingML local name is one of <c>EG_FillProperties</c>' six elements.</summary>
+    /// <param name="localName">The element's local name.</param>
+    /// <returns>Whether it is a fill element.</returns>
+    internal static bool IsFill(string localName) => localName switch
+    {
+        NoFillElement or SolidFillElement or GradientFillElement
+            or PatternFillElement or BlipFillElement or GroupFillElement => true,
+        _ => false,
+    };
+
+    /// <summary>Whether a DrawingML local name is one of <c>EG_Geometry</c>' two elements.</summary>
+    /// <param name="localName">The element's local name.</param>
+    /// <returns>Whether it is a geometry element.</returns>
+    internal static bool IsGeometry(string localName) =>
+        string.Equals(localName, PresetGeometryElement, StringComparison.Ordinal)
+        || string.Equals(localName, CustomGeometryElement, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Reads one <c>a:xfrm</c>, leaving the reader on its end tag (FS-19 §3, §9.1).
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The transform, with every member the element did not state left null.</returns>
+    internal ShapeTransform ReadTransform(XmlReader reader)
+    {
+        int? rotation = Angle(reader, "rot", "xfrm/@rot");
+        bool? flipH = XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("flipH"), "xfrm/@flipH", _report, _where);
+        bool? flipV = XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("flipV"), "xfrm/@flipV", _report, _where);
+
+        EmuVector? offset = null;
+        EmuVector? extent = null;
+        EmuVector? childOffset = null;
+        EmuVector? childExtent = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case OffsetElement:
+                    offset ??= Point(reader, "x", "y", "xfrm/a:off");
+                    return false;
+
+                case ExtentElement:
+                    extent ??= Size(reader, "cx", "cy", "xfrm/a:ext");
+                    return false;
+
+                case ChildOffsetElement:
+                    childOffset ??= Point(reader, "x", "y", "xfrm/a:chOff");
+                    return false;
+
+                case ChildExtentElement:
+                    childExtent ??= Size(reader, "cx", "cy", "xfrm/a:chExt");
+                    return false;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new ShapeTransform(offset, extent, childOffset, childExtent, rotation, flipH, flipV);
+    }
+
+    /// <summary>
+    /// Reads one <c>a:prstGeom</c> or <c>a:custGeom</c>, leaving the reader on its end tag
+    /// (FS-19 §2.1).
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The geometry, unevaluated.</returns>
+    internal ShapeGeometry ReadGeometry(XmlReader reader) =>
+        string.Equals(reader.LocalName, PresetGeometryElement, StringComparison.Ordinal)
+            ? ReadPresetGeometry(reader)
+            : ReadCustomGeometry(reader);
+
+    /// <summary>
+    /// Reads one of <c>EG_FillProperties</c>' six elements, leaving the reader on its end tag
+    /// (FS-19 §4).
+    /// </summary>
+    /// <param name="reader">A reader positioned on a fill element.</param>
+    /// <returns>
+    /// The fill, or <see langword="null"/> when the element is not one of the six — which a caller
+    /// that tested <see cref="IsFill"/> first cannot reach.
+    /// </returns>
+    internal ShapeFill? ReadFill(XmlReader reader) => reader.LocalName switch
+    {
+        NoFillElement => Consume(reader, ShapeFill.Nothing),
+        GroupFillElement => Consume(reader, ShapeFill.FromGroup),
+        SolidFillElement => new ShapeFill.Solid(ReadColorContainer(reader) ?? ShapeColor.Of(Rgba.Black)),
+        GradientFillElement => ReadGradientFill(reader),
+        PatternFillElement => ReadPatternFill(reader),
+        BlipFillElement => ReadBlipFill(reader),
+        _ => null,
+    };
+
+    /// <summary>Reads one <c>a:ln</c>, leaving the reader on its end tag (FS-19 §5).</summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The line, with every member the element did not state left null.</returns>
+    internal ShapeLine ReadLine(XmlReader reader)
+    {
+        long? width = PositiveEmu(reader, "w", "ln/@w");
+        LineCap? cap = Cap(reader.GetAttribute("cap"));
+        LineCompound? compound = Compound(reader.GetAttribute("cmpd"));
+        LineAlignment? alignment = Alignment(reader.GetAttribute("algn"));
+
+        LineDash? dash = null;
+        LineJoinKind? join = null;
+        int? miterLimit = null;
+        LineEnd? head = null;
+        LineEnd? tail = null;
+        ShapeFill? fill = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            string element = reader.LocalName;
+            if (IsFill(element))
+            {
+                fill ??= ReadFill(reader);
+                return true;
+            }
+
+            switch (element)
+            {
+                case PresetDashElement:
+                    dash ??= new LineDash.Preset(reader.GetAttribute(ValueAttribute) ?? string.Empty);
+                    return false;
+
+                case CustomDashElement:
+                    dash ??= ReadCustomDash(reader);
+                    return true;
+
+                case RoundJoinElement:
+                    join ??= LineJoinKind.Round;
+                    return false;
+
+                case BevelJoinElement:
+                    join ??= LineJoinKind.Bevel;
+                    return false;
+
+                case MiterJoinElement:
+                    if (join is null)
+                    {
+                        join = LineJoinKind.Miter;
+                        miterLimit = Percent(reader, "lim", "miter/@lim");
+                    }
+
+                    return false;
+
+                case HeadEndElement:
+                    head ??= ReadLineEnd(reader, HeadEndElement);
+                    return false;
+
+                case TailEndElement:
+                    tail ??= ReadLineEnd(reader, TailEndElement);
+                    return false;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new ShapeLine(width, cap, compound, alignment, dash, join, miterLimit, head, tail, fill);
+    }
+
+    /// <summary>
+    /// Reads one <c>xdr:style</c> block's four references, leaving the reader on its end tag
+    /// (FS-19 §4, §7.3).
+    /// </summary>
+    /// <param name="reader">A reader positioned on the <c>xdr:style</c> element.</param>
+    /// <returns>The references as written; a member is null when the block states none.</returns>
+    /// <remarks>
+    /// The four children are DrawingML even though their parent is not, which is why this walk
+    /// lives here rather than in <see cref="DrawingReader"/>.
+    /// </remarks>
+    internal StyleMatrixReferences ReadStyleReferences(XmlReader reader)
+    {
+        StyleReference? line = null;
+        StyleReference? fill = null;
+        StyleReference? effect = null;
+        FontReference? font = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case LineReferenceElement:
+                    line ??= ReadStyleReference(reader, LineReferenceElement);
+                    return true;
+
+                case FillReferenceElement:
+                    fill ??= ReadStyleReference(reader, FillReferenceElement);
+                    return true;
+
+                case EffectReferenceElement:
+                    effect ??= ReadStyleReference(reader, EffectReferenceElement);
+                    return true;
+
+                case FontReferenceElement:
+                    font ??= ReadFontReference(reader);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new StyleMatrixReferences(line, fill, effect, font);
+    }
+
+    /// <summary>Reads one <c>a:fmtScheme</c>, leaving the reader on its end tag (FS-19 §4, §5).</summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The four style lists, each empty when the scheme declares none.</returns>
+    internal FormatScheme ReadFormatScheme(XmlReader reader)
+    {
+        List<ShapeFill> fills = [];
+        List<ShapeLine> lines = [];
+        List<ShapeEffects> effects = [];
+        List<ShapeFill> backgrounds = [];
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case FillStyleListElement:
+                    ReadFillStyleList(reader, fills);
+                    return true;
+
+                case LineStyleListElement:
+                    ReadLineStyleList(reader, lines);
+                    return true;
+
+                case EffectStyleListElement:
+                    ReadEffectStyleList(reader, effects);
+                    return true;
+
+                case BackgroundFillStyleListElement:
+                    ReadFillStyleList(reader, backgrounds);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new FormatScheme(fills, lines, effects, backgrounds);
+    }
+
+    /// <summary>
+    /// The fill FS-19 §4's last row resolves an <c>a:fillRef</c> to, with <c>phClr</c> substituted.
+    /// </summary>
+    /// <param name="reference">The reference, or null when the frame states none.</param>
+    /// <param name="scheme">The theme's style matrix, or null when it declares none.</param>
+    /// <returns>
+    /// The resolved fill, or <see langword="null"/> when the reference is absent, when its
+    /// <c>@idx</c> is 0 or addresses no entry, or when the theme states no <c>a:fmtScheme</c> —
+    /// §4's "no fill" and "the theme has none" arms, which are the same answer and neither of which
+    /// throws.
+    /// </returns>
+    internal static ShapeFill? ResolveFill(StyleReference? reference, FormatScheme? scheme)
+    {
+        if (reference is null || scheme is null)
+        {
+            return null;
+        }
+
+        // §4's table: 0 is none; 1-3 index a:fillStyleLst; 1001+ index a:bgFillStyleLst.
+        IReadOnlyList<ShapeFill> list = reference.Index >= BackgroundFillIndexBase
+            ? scheme.BackgroundFillStyles
+            : scheme.FillStyles;
+        int at = (reference.Index >= BackgroundFillIndexBase
+            ? reference.Index - BackgroundFillIndexBase
+            : reference.Index - 1);
+
+        return at >= 0 && at < list.Count ? Substitute(list[at], reference.Color) : null;
+    }
+
+    /// <summary>The line FS-19 §5's last row resolves an <c>a:lnRef</c> to, with <c>phClr</c> substituted.</summary>
+    /// <param name="reference">The reference, or null.</param>
+    /// <param name="scheme">The theme's style matrix, or null.</param>
+    /// <returns>The resolved line, or null when the reference addresses no entry (§5's "no line").</returns>
+    internal static ShapeLine? ResolveLine(StyleReference? reference, FormatScheme? scheme)
+    {
+        if (reference is null || scheme is null)
+        {
+            return null;
+        }
+
+        int at = reference.Index - 1;
+        return at >= 0 && at < scheme.LineStyles.Count
+            ? Substitute(scheme.LineStyles[at], reference.Color)
+            : null;
+    }
+
+    /// <summary>The effect flags an <c>a:effectRef</c> resolves to (FS-19 §6).</summary>
+    /// <param name="reference">The reference, or null.</param>
+    /// <param name="scheme">The theme's style matrix, or null.</param>
+    /// <returns>
+    /// The entry's flags, or <see cref="ShapeEffects.None"/> when the reference addresses none. An
+    /// <c>a:effectStyle</c> whose <c>a:effectLst</c> is empty carries nothing to lose, which is
+    /// what §6's "non-empty" qualifier is about — every stock Office theme writes exactly that.
+    /// </returns>
+    internal static ShapeEffects ResolveEffects(StyleReference? reference, FormatScheme? scheme)
+    {
+        if (reference is null || scheme is null)
+        {
+            return ShapeEffects.None;
+        }
+
+        int at = reference.Index - 1;
+        return at >= 0 && at < scheme.EffectStyles.Count ? scheme.EffectStyles[at] : ShapeEffects.None;
+    }
+
+    /// <summary>Reads one <c>xdr:txBody</c>, leaving the reader on its end tag (FS-19 §7).</summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The body. Its paragraph list is empty when the element declares none.</returns>
+    internal TextBody ReadTextBody(XmlReader reader)
+    {
+        BodyProperties properties = BodyProperties.Default;
+        List<TextParagraph> paragraphs = [];
+        bool bodyTaken = false;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case BodyPropertiesElement when !bodyTaken:
+                    bodyTaken = true;
+                    properties = ReadBodyProperties(reader);
+                    return true;
+
+                case ParagraphElement:
+                    paragraphs.Add(ReadParagraph(reader));
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new TextBody(properties, paragraphs);
+    }
+
+    /// <summary>Reads one <c>a:stCxn</c> or <c>a:endCxn</c> (FS-19 §8).</summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <param name="element">The element's local name, for the W2010 path.</param>
+    /// <returns>
+    /// The attachment, or <see langword="null"/> when either attribute is absent or unreadable — an
+    /// end that names half a connection names none, and §8 spends neither half.
+    /// </returns>
+    internal ShapeConnection? ReadConnection(XmlReader reader, string element)
+    {
+        int? id = XmlAttributes.ReadIndex(
+            reader.GetAttribute("id"),
+            string.Concat(element, "/@id"),
+            _report,
+            _where);
+        int? index = XmlAttributes.ReadIndex(
+            reader.GetAttribute("idx"),
+            string.Concat(element, "/@idx"),
+            _report,
+            _where);
+
+        return id is { } shape && index is { } site ? new ShapeConnection(shape, site) : null;
+    }
+
+    /// <summary>
+    /// Reads the colour a <c>CT_Color</c>-shaped container states — its first
+    /// <c>EG_ColorChoice</c> child — leaving the reader on the container's end tag.
+    /// </summary>
+    /// <param name="reader">
+    /// A reader positioned on the container: an <c>a:solidFill</c>, an <c>a:fgClr</c>, an
+    /// <c>a:gs</c>, an <c>a:lnRef</c>, an <c>a:fontRef</c>.
+    /// </param>
+    /// <returns>
+    /// The colour, or <see langword="null"/> when the container states none, or states one this
+    /// module has no rule for — which took its own <b>W2002</b> as it was read.
+    /// </returns>
+    /// <remarks>
+    /// The <b>first</b> child wins. <c>CT_Color</c> declares exactly one, so a second is markup the
+    /// schema forbids and the container is already described by the one that arrived — the
+    /// convention FS-01 §6.5 (b) states for every slot the format admits once.
+    /// </remarks>
+    internal ShapeColor? ReadColorContainer(XmlReader reader)
+    {
+        ShapeColor? color = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (color is not null || !IsDrawingMl(reader) || !IsColorChoice(reader.LocalName))
+            {
+                return false;
+            }
+
+            color = ReadColor(reader);
+            return true;
+        });
+
+        return color;
+    }
+
+    /// <summary>The <c>@idx</c> above which FS-19 §4's table indexes <c>a:bgFillStyleLst</c>.</summary>
+    private const int BackgroundFillIndexBase = 1001;
+
+    private static bool IsColorChoice(string localName) => localName switch
+    {
+        SrgbColorElement or SystemColorElement or SchemeColorElement
+            or PresetColorElement or ScRgbColorElement or HslColorElement => true,
+        _ => false,
+    };
+
+    private static bool IsDrawingMl(XmlReader reader) =>
+        string.Equals(reader.NamespaceURI, OoxmlNamespaces.DrawingMl, StringComparison.Ordinal);
+
+    private static T Consume<T>(XmlReader reader, T value)
+    {
+        XmlSubtree.Skip(reader);
+        return value;
+    }
+
+    /// <summary>
+    /// One <c>EG_ColorChoice</c> element, resolved to sRGB with FS-01 §6.7.2's transforms applied
+    /// (FS-19 §4).
+    /// </summary>
+    /// <remarks>
+    /// <para>Four of the six forms resolve. <c>a:srgbClr</c> is six hex digits; <c>a:sysClr</c>
+    /// goes through §6.7.2's pinned table; <c>a:schemeClr</c> names a colour-scheme slot, or is the
+    /// <c>phClr</c> placeholder FS-19 §4 substitutes into.</para>
+    /// <para><b>Two do not, and neither is approximated</b> (FS-19 <b>OPEN-26</b>).
+    /// <c>a:scrgbClr</c> states three linear-light percentages and <c>a:hslClr</c> three HSL
+    /// components, and neither FS-19 nor FS-01 §6.7.2 states the transfer curve or the conversion
+    /// for them. <c>a:prstClr</c> is a third: its <c>ST_PresetColorVal</c> → sRGB table is the
+    /// standard's, and this tree has no copy of the standard to transcribe it from (FS-19
+    /// <b>OPEN-21</b>). All three take <b>W2002</b> — §6.7 rule 2's code for a colour that names
+    /// nothing — and contribute no colour, rather than a guessed one.</para>
+    /// </remarks>
+    private ShapeColor? ReadColor(XmlReader reader)
+    {
+        string element = reader.LocalName;
+        string? value = reader.GetAttribute(ValueAttribute);
+        string path = string.Concat("a:", element);
+
+        // The child transforms are read first in every arm, so that a form this module cannot
+        // resolve still consumes its own subtree and leaves the reader where the contract says.
+        Rgba? resolved;
+        switch (element)
+        {
+            case SrgbColorElement:
+                resolved = Rgba.TryParseRgb(value ?? string.Empty, out Rgba literal) ? literal : null;
+                break;
+
+            case SystemColorElement:
+                // @val decides; @lastClr is ignored even when present and disagreeing, and an
+                // unknown name is black + W2002 — FS-01 §6.7.2, OPEN-6 resolved.
+                resolved = ThemeColors.TryGetSystemColor(value ?? string.Empty, out Rgba system)
+                    ? system
+                    : null;
+                if (resolved is null)
+                {
+                    resolved = ThemeColors.UnknownSystemColorFallback;
+                    InvalidColor(path);
+                }
+
+                break;
+
+            case SchemeColorElement:
+                if (string.Equals(value, ShapeColor.PlaceholderValue, StringComparison.Ordinal))
+                {
+                    return ShapeColor.Placeholder(ReadColorTransforms(reader));
+                }
+
+                resolved = value is null ? null : SchemeSlot(value) is { } slot ? _slot(slot) : null;
+                break;
+
+            default:
+                resolved = null;
+                break;
+        }
+
+        IReadOnlyList<ColorTransform> transforms = ReadColorTransforms(reader);
+        if (resolved is not { } color)
+        {
+            // The element named nothing this module can resolve: an unparseable @val, a scheme
+            // name outside a:clrScheme's twelve, a slot the theme declares nothing for, or one of
+            // the three forms the remarks above name. W2002 is §6.7 rule 2's code for exactly that
+            // sentence, and the caller contributes no colour.
+            InvalidColor(path);
+            return null;
+        }
+
+        return ShapeColor.Resolved(color, transforms);
+    }
+
+    /// <summary>
+    /// The <c>EG_ColorTransform</c> children of a colour element, in document order, leaving the
+    /// reader on its end tag.
+    /// </summary>
+    /// <remarks>
+    /// Every transform the group admits is collected, not only the five FS-01 §6.7.2 gives a
+    /// formula: <see cref="ShapeColor"/> applies the five and records the rest on
+    /// <see cref="ShapeColor.DroppedTransforms"/>, so the front that spends the colour can report
+    /// the deviation at the moment it paints (FS-00 §3 R2).
+    /// </remarks>
+    private List<ColorTransform> ReadColorTransforms(XmlReader reader)
+    {
+        List<ColorTransform>? transforms = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            string element = reader.LocalName;
+            (transforms ??= []).Add(new ColorTransform(
+                element,
+                Percent(reader, ValueAttribute, string.Concat("a:", element, "/@val"))));
+            return false;
+        });
+
+        return transforms ?? [];
+    }
+
+    /// <summary>
+    /// An <c>a:schemeClr/@val</c> as an <c>a:clrScheme</c> slot — the <b>name-identity</b> mapping
+    /// (FS-19 <b>OPEN-25</b>).
+    /// </summary>
+    /// <remarks>
+    /// <para>FS-19 §4 sends a scheme colour "through FS-01 §6.7.2's theme table", and §6.7.2's
+    /// table is the SpreadsheetML <c>@theme</c> <em>index</em> table — it states no mapping for
+    /// <c>ST_SchemeColorVal</c>'s names at all. So the twelve names that are also
+    /// <c>a:clrScheme</c> element names resolve to the slot they name, and
+    /// <c>bg1</c>/<c>tx1</c>/<c>bg2</c>/<c>tx2</c> — whose whole question is whether they are the
+    /// dk/lt swap — resolve to nothing, take <b>W2002</b>, and are <b>OPEN-25</b>'s row.</para>
+    /// <para>The alternative reading is not baseless and the row says so: FS-01 §6.7.2's
+    /// <c>MsftOfcThm_*</c> rule maps <c>Background1</c>→<c>lt1</c> and <c>Text1</c>→<c>dk1</c> for
+    /// the same four concepts. It is not implemented here because that rule is stated over a CSS
+    /// class name in a VML fallback, not over <c>ST_SchemeColorVal</c>, and CONTRIBUTING.md's answer to
+    /// an unstated rule is the documented fallback plus the row rather than the inference.</para>
+    /// </remarks>
+    private static ThemeColorSlot? SchemeSlot(string value) => value switch
+    {
+        "dk1" => ThemeColorSlot.Dark1,
+        "lt1" => ThemeColorSlot.Light1,
+        "dk2" => ThemeColorSlot.Dark2,
+        "lt2" => ThemeColorSlot.Light2,
+        "accent1" => ThemeColorSlot.Accent1,
+        "accent2" => ThemeColorSlot.Accent2,
+        "accent3" => ThemeColorSlot.Accent3,
+        "accent4" => ThemeColorSlot.Accent4,
+        "accent5" => ThemeColorSlot.Accent5,
+        "accent6" => ThemeColorSlot.Accent6,
+        "hlink" => ThemeColorSlot.Hyperlink,
+        "folHlink" => ThemeColorSlot.FollowedHyperlink,
+        _ => null,
+    };
+
+    private static ShapeGeometry.Preset ReadPresetGeometry(XmlReader reader)
+    {
+        string name = reader.GetAttribute("prst") ?? string.Empty;
+        List<GeometryGuide> adjustments = [];
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, AdjustListElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            ReadGuideList(reader, adjustments);
+            return true;
+        });
+
+        return new ShapeGeometry.Preset(name, adjustments);
+    }
+
+    private ShapeGeometry.Custom ReadCustomGeometry(XmlReader reader)
+    {
+        List<GeometryGuide> adjustments = [];
+        List<GeometryGuide> guides = [];
+        GeometryRectangle? rectangle = null;
+        List<GeometryPath> paths = [];
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case AdjustListElement:
+                    ReadGuideList(reader, adjustments);
+                    return true;
+
+                case GuideListElement:
+                    ReadGuideList(reader, guides);
+                    return true;
+
+                case TextRectangleElement:
+                    rectangle ??= new GeometryRectangle(
+                        reader.GetAttribute("l") ?? string.Empty,
+                        reader.GetAttribute("t") ?? string.Empty,
+                        reader.GetAttribute("r") ?? string.Empty,
+                        reader.GetAttribute("b") ?? string.Empty);
+                    return false;
+
+                case PathListElement:
+                    ReadPathList(reader, paths);
+                    return true;
+
+                default:
+                    // a:ahLst and a:cxnLst among them: §2.1 omits an adjust handle (an editing
+                    // affordance) and a connection site (§8 records the attachment and never
+                    // resolves it), so neither has a model member to land in.
+                    return false;
+            }
+        });
+
+        return new ShapeGeometry.Custom(adjustments, guides, rectangle, paths);
+    }
+
+    private static void ReadGuideList(XmlReader reader, List<GeometryGuide> guides) =>
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, GuideElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            // Both attributes as written. §2.3's language is the evaluator's, so a formula that is
+            // not `val N` is a string here exactly as one that is.
+            guides.Add(new GeometryGuide(
+                reader.GetAttribute("name") ?? string.Empty,
+                reader.GetAttribute("fmla") ?? string.Empty));
+            return false;
+        });
+
+    private void ReadPathList(XmlReader reader, List<GeometryPath> paths) =>
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, PathElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            paths.Add(ReadPath(reader));
+            return true;
+        });
+
+    private GeometryPath ReadPath(XmlReader reader)
+    {
+        long? width = PositiveEmu(reader, "w", "path/@w");
+        long? height = PositiveEmu(reader, "h", "path/@h");
+        PathFillMode fill = PathFill(reader.GetAttribute("fill"));
+        bool stroke = XmlAttributes.ReadBoolean(
+            reader.GetAttribute("stroke"),
+            "path/@stroke",
+            _report,
+            _where,
+            fallback: true);
+        bool extrusion = XmlAttributes.ReadBoolean(
+            reader.GetAttribute("extrusionOk"),
+            "path/@extrusionOk",
+            _report,
+            _where,
+            fallback: true);
+
+        List<PathCommand> commands = [];
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            commands.Add(ReadPathCommand(reader));
+            return true;
+        });
+
+        return new GeometryPath(width, height, fill, stroke, extrusion, commands);
+    }
+
+    private static PathCommand ReadPathCommand(XmlReader reader)
+    {
+        string element = reader.LocalName;
+        PathCommandKind kind = element switch
+        {
+            "moveTo" => PathCommandKind.MoveTo,
+            "lnTo" => PathCommandKind.LineTo,
+            "arcTo" => PathCommandKind.ArcTo,
+            "quadBezTo" => PathCommandKind.QuadraticBezierTo,
+            "cubicBezTo" => PathCommandKind.CubicBezierTo,
+            "close" => PathCommandKind.Close,
+            _ => PathCommandKind.Other,
+        };
+
+        List<string> arguments = [];
+        if (kind == PathCommandKind.ArcTo)
+        {
+            // The four attributes in the order §2.3 rule 4 states them. An omitted one contributes
+            // no entry, so a malformed command arrives short rather than padded with a value
+            // nothing stated.
+            foreach (string attribute in (string[])["wR", "hR", "stAng", "swAng"])
+            {
+                if (reader.GetAttribute(attribute) is { } value)
+                {
+                    arguments.Add(value);
+                }
+            }
+
+            XmlSubtree.Skip(reader);
+            return new PathCommand(kind, element, arguments);
+        }
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, PointElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (reader.GetAttribute("x") is { } x)
+            {
+                arguments.Add(x);
+            }
+
+            if (reader.GetAttribute("y") is { } y)
+            {
+                arguments.Add(y);
+            }
+
+            return false;
+        });
+
+        return new PathCommand(kind, element, arguments);
+    }
+
+    private ShapeFill.Gradient ReadGradientFill(XmlReader reader)
+    {
+        bool rotate = XmlAttributes.ReadBoolean(
+            reader.GetAttribute("rotWithShape"),
+            "gradFill/@rotWithShape",
+            _report,
+            _where,
+            fallback: true);
+
+        List<GradientStopEntry> stops = [];
+        GradientShading? shading = null;
+        GradientRectangle? tile = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case GradientStopListElement:
+                    ReadGradientStops(reader, stops);
+                    return true;
+
+                case LinearShadeElement:
+                    shading ??= new GradientShading.Linear(
+                        Angle(reader, "ang", "lin/@ang") ?? 0,
+                        XmlAttributes.ReadBoolean(reader.GetAttribute("scaled"), "lin/@scaled", _report, _where));
+                    return false;
+
+                case PathElement:
+                    shading ??= ReadPathShading(reader);
+                    return true;
+
+                case TileRectangleElement:
+                    tile ??= Rectangle(reader, TileRectangleElement);
+                    return false;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new ShapeFill.Gradient(stops, shading, rotate, tile);
+    }
+
+    private void ReadGradientStops(XmlReader reader, List<GradientStopEntry> stops) =>
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, GradientStopElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            int position = Percent(reader, "pos", "gs/@pos") ?? 0;
+            stops.Add(new GradientStopEntry(position, ReadColorContainer(reader) ?? ShapeColor.Of(Rgba.Black)));
+            return true;
+        });
+
+    private GradientShading.Path ReadPathShading(XmlReader reader)
+    {
+        string? kind = reader.GetAttribute(PathElement);
+        GradientRectangle? fillTo = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, FillToRectangleElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            fillTo ??= Rectangle(reader, FillToRectangleElement);
+            return false;
+        });
+
+        return new GradientShading.Path(kind, fillTo);
+    }
+
+    private ShapeFill.Pattern ReadPatternFill(XmlReader reader)
+    {
+        string? preset = reader.GetAttribute("prst");
+        ShapeColor? foreground = null;
+        ShapeColor? background = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case ForegroundColorElement:
+                    foreground ??= ReadColorContainer(reader);
+                    return true;
+
+                case BackgroundColorElement:
+                    background ??= ReadColorContainer(reader);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new ShapeFill.Pattern(preset, foreground, background);
+    }
+
+    private ShapeFill.Blip ReadBlipFill(XmlReader reader)
+    {
+        string? image = null;
+        BlipFillMode mode = BlipFillMode.Unspecified;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case BlipElement:
+                    // a:blip/@r:embed. A linked picture states @r:link instead and has no bytes in
+                    // the package, so it resolves to nothing here rather than being invented — the
+                    // reading DrawingReader already takes for an anchored picture.
+                    image ??= reader.GetAttribute("embed", OoxmlNamespaces.OfficeDocumentRelationships)
+                        is { } embed
+                        ? _resolve(embed)
+                        : null;
+                    return false;
+
+                case StretchElement:
+                    if (mode == BlipFillMode.Unspecified)
+                    {
+                        mode = BlipFillMode.Stretch;
+                    }
+
+                    return false;
+
+                case TileElement:
+                    if (mode == BlipFillMode.Unspecified)
+                    {
+                        mode = BlipFillMode.Tile;
+                    }
+
+                    return false;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new ShapeFill.Blip(image, mode);
+    }
+
+    private LineDash.Custom ReadCustomDash(XmlReader reader)
+    {
+        List<DashStop> stops = [];
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, DashStopElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            stops.Add(new DashStop(
+                Percent(reader, "d", "ds/@d") ?? 0,
+                Percent(reader, "sp", "ds/@sp") ?? 0));
+            return false;
+        });
+
+        return new LineDash.Custom(stops);
+    }
+
+    private LineEnd ReadLineEnd(XmlReader reader, string element) => new(
+        LineEndKind(reader.GetAttribute("type"), element),
+        LineEndScale(reader.GetAttribute("w"), element, "w"),
+        LineEndScale(reader.GetAttribute("len"), element, "len"));
+
+    private StyleReference ReadStyleReference(XmlReader reader, string element)
+    {
+        // @idx is ST_StyleMatrixColumnIndex, an unsigned integer; an unreadable one indexes
+        // nothing, which is the same answer §4's table gives 0.
+        int index = XmlAttributes.ReadIndex(
+            reader.GetAttribute("idx"),
+            string.Concat(element, "/@idx"),
+            _report,
+            _where) ?? 0;
+
+        return new StyleReference(index, ReadColorContainer(reader));
+    }
+
+    private FontReference ReadFontReference(XmlReader reader)
+    {
+        FontCollectionIndex index = reader.GetAttribute("idx") switch
+        {
+            "major" => FontCollectionIndex.Major,
+            "minor" => FontCollectionIndex.Minor,
+            "none" or null => FontCollectionIndex.None,
+            { } value => OutOfSet(value, "fontRef/@idx", FontCollectionIndex.None),
+        };
+
+        return new FontReference(index, ReadColorContainer(reader));
+    }
+
+    private void ReadFillStyleList(XmlReader reader, List<ShapeFill> fills) =>
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader) || !IsFill(reader.LocalName))
+            {
+                return false;
+            }
+
+            if (ReadFill(reader) is { } fill)
+            {
+                fills.Add(fill);
+            }
+
+            return true;
+        });
+
+    private void ReadLineStyleList(XmlReader reader, List<ShapeLine> lines) =>
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, LineElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            lines.Add(ReadLine(reader));
+            return true;
+        });
+
+    private static void ReadEffectStyleList(XmlReader reader, List<ShapeEffects> effects) =>
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, EffectStyleElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            ShapeEffects entry = ShapeEffects.None;
+            XmlSubtree.Children(reader, () =>
+            {
+                entry = Effects(reader, entry);
+                return false;
+            });
+
+            effects.Add(entry);
+            return true;
+        });
+
+    /// <summary>
+    /// Folds the element the reader is on into a frame's effect flags (FS-19 §6).
+    /// </summary>
+    /// <param name="reader">A reader positioned on an element.</param>
+    /// <param name="effects">The flags so far.</param>
+    /// <returns>The flags, with this element's contribution.</returns>
+    /// <remarks>
+    /// <b>An empty <c>a:effectLst</c> sets nothing.</b> The theme's own <c>a:effectStyleLst</c>
+    /// entries are written exactly that way, so a flag set by the element's presence alone would
+    /// report a deviation on every themed frame in a real workbook — <see cref="ShapeEffects"/>'
+    /// own remarks state it and this is the one place that decides it.
+    /// </remarks>
+    internal static ShapeEffects Effects(XmlReader reader, ShapeEffects effects)
+    {
+        if (!IsDrawingMl(reader))
+        {
+            return effects;
+        }
+
+        return reader.LocalName switch
+        {
+            EffectListElement when !reader.IsEmptyElement =>
+                effects with { HasEffectList = true },
+            Scene3DElement => effects with { HasScene3D = true },
+            Shape3DElement => effects with { HasShape3D = true },
+            _ => effects,
+        };
+    }
+
+    private BodyProperties ReadBodyProperties(XmlReader reader)
+    {
+        long? left = Emu(reader, "lIns", "bodyPr/@lIns");
+        long? top = Emu(reader, "tIns", "bodyPr/@tIns");
+        long? right = Emu(reader, "rIns", "bodyPr/@rIns");
+        long? bottom = Emu(reader, "bIns", "bodyPr/@bIns");
+        TextWrap? wrap = reader.GetAttribute("wrap") switch
+        {
+            "square" => TextWrap.Square,
+            "none" => TextWrap.None,
+            null => null,
+            { } value => OutOfSet<TextWrap?>(value, "bodyPr/@wrap", null),
+        };
+        TextAnchor? anchor = reader.GetAttribute("anchor") switch
+        {
+            "t" => TextAnchor.Top,
+            "ctr" => TextAnchor.Center,
+            "b" => TextAnchor.Bottom,
+            null => null,
+            { } value => OutOfSet<TextAnchor?>(value, "bodyPr/@anchor", null),
+        };
+        bool? anchorCentre = XmlAttributes.ReadOptionalBoolean(
+            reader.GetAttribute("anchorCtr"),
+            "bodyPr/@anchorCtr",
+            _report,
+            _where);
+        TextVertical? vertical = reader.GetAttribute("vert") switch
+        {
+            "horz" => TextVertical.Horizontal,
+            "vert" => TextVertical.Vertical,
+            "vert270" => TextVertical.Vertical270,
+            "wordArtVert" => TextVertical.WordArtVertical,
+            "eaVert" => TextVertical.EastAsianVertical,
+            "mongolianVert" => TextVertical.MongolianVertical,
+            "wordArtVertRtl" => TextVertical.WordArtVerticalRightToLeft,
+            null => null,
+            { } value => OutOfSet<TextVertical?>(value, "bodyPr/@vert", null),
+        };
+        int? rotation = Angle(reader, "rot", "bodyPr/@rot");
+        bool? upright = XmlAttributes.ReadOptionalBoolean(
+            reader.GetAttribute("upright"),
+            "bodyPr/@upright",
+            _report,
+            _where);
+        TextOverflow? verticalOverflow = reader.GetAttribute("vertOverflow") switch
+        {
+            "overflow" => TextOverflow.Overflow,
+            "clip" => TextOverflow.Clip,
+            "ellipsis" => TextOverflow.Ellipsis,
+            null => null,
+            { } value => OutOfSet<TextOverflow?>(value, "bodyPr/@vertOverflow", null),
+        };
+        TextOverflow? horizontalOverflow = reader.GetAttribute("horzOverflow") switch
+        {
+            "overflow" => TextOverflow.Overflow,
+            "clip" => TextOverflow.Clip,
+            null => null,
+            { } value => OutOfSet<TextOverflow?>(value, "bodyPr/@horzOverflow", null),
+        };
+
+        TextAutofit? autofit = null;
+        XmlSubtree.Children(reader, () =>
+        {
+            if (autofit is not null || !IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            autofit = reader.LocalName switch
+            {
+                NoAutofitElement => new TextAutofit(TextAutofitKind.None, null, null),
+                ShapeAutofitElement => new TextAutofit(TextAutofitKind.Shape, null, null),
+                NormalAutofitElement => new TextAutofit(
+                    TextAutofitKind.Normal,
+                    Percent(reader, "fontScale", "normAutofit/@fontScale"),
+                    Percent(reader, "lnSpcReduction", "normAutofit/@lnSpcReduction")),
+                _ => null,
+            };
+
+            return false;
+        });
+
+        return new BodyProperties(
+            left,
+            top,
+            right,
+            bottom,
+            wrap,
+            anchor,
+            anchorCentre,
+            vertical,
+            rotation,
+            upright,
+            verticalOverflow,
+            horizontalOverflow,
+            autofit);
+    }
+
+    private TextParagraph ReadParagraph(XmlReader reader)
+    {
+        ParagraphProperties? properties = null;
+        List<TextRun> runs = [];
+        TextRunProperties? endProperties = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case ParagraphPropertiesElement when properties is null:
+                    properties = ReadParagraphProperties(reader);
+                    return true;
+
+                case RunElement:
+                    runs.Add(ReadTextRun(reader));
+                    return true;
+
+                case BreakElement:
+                    runs.Add(new TextRun.Break(ReadRunPropertiesChild(reader)));
+                    return true;
+
+                case FieldElement:
+                    runs.Add(ReadFieldRun(reader));
+                    return true;
+
+                case EndParagraphPropertiesElement when endProperties is null:
+                    endProperties = ReadRunProperties(reader);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        // An a:pPr that stated nothing at all collapses to null, so "the paragraph carries
+        // properties" means the file said something — the device RichTextReader uses for an rPr.
+        return new TextParagraph(
+            properties == ParagraphProperties.Inherited ? null : properties,
+            runs,
+            endProperties);
+    }
+
+    private ParagraphProperties ReadParagraphProperties(XmlReader reader)
+    {
+        TextAlignment? alignment = reader.GetAttribute("algn") switch
+        {
+            "l" => TextAlignment.Left,
+            "ctr" => TextAlignment.Center,
+            "r" => TextAlignment.Right,
+            "just" => TextAlignment.Justify,
+            "dist" => TextAlignment.Distributed,
+            null => null,
+            { } value => OutOfSet<TextAlignment?>(value, "pPr/@algn", null),
+        };
+        long? marginLeft = Emu(reader, "marL", "pPr/@marL");
+        long? indent = Emu(reader, "indent", "pPr/@indent");
+
+        TextSpacing? lineSpacing = null;
+        TextSpacing? before = null;
+        TextSpacing? after = null;
+        TextBullet? bullet = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case LineSpacingElement:
+                    lineSpacing ??= ReadSpacing(reader, LineSpacingElement);
+                    return true;
+
+                case SpaceBeforeElement:
+                    before ??= ReadSpacing(reader, SpaceBeforeElement);
+                    return true;
+
+                case SpaceAfterElement:
+                    after ??= ReadSpacing(reader, SpaceAfterElement);
+                    return true;
+
+                case BulletNoneElement:
+                    bullet ??= TextBullet.Nothing;
+                    return false;
+
+                case BulletCharElement:
+                    bullet ??= new TextBullet.Character(reader.GetAttribute("char"));
+                    return false;
+
+                case BulletAutoNumberElement:
+                    bullet ??= new TextBullet.AutoNumber(
+                        reader.GetAttribute("type"),
+                        XmlAttributes.ReadIndex(
+                            reader.GetAttribute("startAt"),
+                            "buAutoNum/@startAt",
+                            _report,
+                            _where));
+                    return false;
+
+                default:
+                    // a:buFont, a:buClr, a:buSzPct, a:tabLst, a:defRPr among them: §7.2 and §7.3
+                    // state the bullet's font as "the paragraph's first run's", so a bullet font
+                    // element has no member to land in.
+                    return false;
+            }
+        });
+
+        return new ParagraphProperties(alignment, marginLeft, indent, lineSpacing, before, after, bullet);
+    }
+
+    private TextSpacing? ReadSpacing(XmlReader reader, string element)
+    {
+        TextSpacing? spacing = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (spacing is not null || !IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            spacing = reader.LocalName switch
+            {
+                SpacingPercentElement => Percent(reader, ValueAttribute, string.Concat(element, "/a:spcPct/@val"))
+                    is { } percent
+                    ? new TextSpacing(TextSpacingUnit.Percent, percent)
+                    : null,
+                SpacingPointsElement => Percent(reader, ValueAttribute, string.Concat(element, "/a:spcPts/@val"))
+                    is { } points
+                    ? new TextSpacing(TextSpacingUnit.Points, points)
+                    : null,
+                _ => null,
+            };
+
+            return false;
+        });
+
+        return spacing;
+    }
+
+    private TextRun.Text ReadTextRun(XmlReader reader)
+    {
+        TextRunProperties? properties = null;
+        string? text = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case RunPropertiesElement when properties is null:
+                    properties = ReadRunProperties(reader);
+                    return true;
+
+                case TextElement when text is null:
+                    text = XmlText.Read(reader);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new TextRun.Text(text ?? string.Empty, properties);
+    }
+
+    private TextRun.Field ReadFieldRun(XmlReader reader)
+    {
+        string? type = reader.GetAttribute("type");
+        TextRunProperties? properties = null;
+        string? text = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case RunPropertiesElement when properties is null:
+                    properties = ReadRunProperties(reader);
+                    return true;
+
+                case TextElement when text is null:
+                    text = XmlText.Read(reader);
+                    return true;
+
+                default:
+                    // a:pPr among them: a field may restate the paragraph's properties, which §7.3
+                    // does not read — the paragraph's own a:pPr is the one that applies.
+                    return false;
+            }
+        });
+
+        // Null rather than "" when the field cached nothing: §7.3 draws nothing for it, which is a
+        // different fact from a field that cached the empty string.
+        return new TextRun.Field(type, text, properties);
+    }
+
+    /// <summary>
+    /// The <c>a:rPr</c> child of a run-like element, or null when it carries none — the shape
+    /// <c>a:br</c> takes, whose properties are its whole content.
+    /// </summary>
+    private TextRunProperties? ReadRunPropertiesChild(XmlReader reader)
+    {
+        TextRunProperties? properties = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (properties is not null
+                || !IsDrawingMl(reader)
+                || !string.Equals(reader.LocalName, RunPropertiesElement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            properties = ReadRunProperties(reader);
+            return true;
+        });
+
+        return properties;
+    }
+
+    private TextRunProperties? ReadRunProperties(XmlReader reader)
+    {
+        int? size = Percent(reader, "sz", "rPr/@sz");
+        bool? bold = XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("b"), "rPr/@b", _report, _where);
+        bool? italic = XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("i"), "rPr/@i", _report, _where);
+        string? underline = reader.GetAttribute("u");
+        string? strike = reader.GetAttribute("strike");
+        int? baseline = Percent(reader, "baseline", "rPr/@baseline");
+
+        ShapeColor? color = null;
+        string? typeface = null;
+        FontScheme? scheme = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case SolidFillElement when color is null:
+                    color = ReadColorContainer(reader);
+                    return true;
+
+                case LatinElement when typeface is null && scheme is null:
+                    (typeface, scheme) = Typeface(reader.GetAttribute("typeface"));
+                    return false;
+
+                default:
+                    // a:ea, a:cs, a:sym, a:highlight, a:hlinkClick, a:effectLst among them. §7.3
+                    // names a:latin and nothing else, and the east-asian and complex-script faces
+                    // are selected by the text module at shaping time (M5) exactly as §6.4's are.
+                    return false;
+            }
+        });
+
+        var properties = new TextRunProperties(
+            size,
+            bold,
+            italic,
+            underline,
+            strike,
+            baseline,
+            color,
+            typeface,
+            scheme);
+
+        return properties == TextRunProperties.Inherited ? null : properties;
+    }
+
+    /// <summary>
+    /// <c>a:latin/@typeface</c>, with FS-19 §7.3's two theme forms resolved here so that nothing
+    /// downstream of MODEL holds a theme reference (FS-00 §6).
+    /// </summary>
+    /// <remarks>
+    /// <para><c>+mn-lt</c> and <c>+mj-lt</c> are the two §7.3 names, and they are the two
+    /// <see cref="ResolvedTheme"/> carries. The other four <c>+mn-ea</c>, <c>+mj-ea</c>,
+    /// <c>+mn-cs</c>, <c>+mj-cs</c> are kept <b>as the raw string</b>: §7.3 states no rule for them
+    /// and the theme reader does not read the faces they name (FS-01 §6.4 — the east-asian and
+    /// complex-script faces are the text module's at shaping time), so there is nothing to resolve
+    /// them against and inventing one would be the guess CONTRIBUTING.md forbids.</para>
+    /// <para>A scheme face the theme does not declare resolves to <see langword="null"/> while the
+    /// scheme is still recorded, so "the run asked for the minor face and the workbook has no
+    /// theme" stays distinguishable from "the run named no face".</para>
+    /// </remarks>
+    private (string? Typeface, FontScheme? Scheme) Typeface(string? typeface) => typeface switch
+    {
+        null => (null, null),
+        "+mn-lt" => (_minorLatin, FontScheme.Minor),
+        "+mj-lt" => (_majorLatin, FontScheme.Major),
+
+        // typeface="" is how DrawingML spells "no face here"; it is not a font name.
+        "" => (null, null),
+        _ => (typeface, null),
+    };
+
+    /// <summary>
+    /// A style-matrix template with FS-19 §4's <c>phClr</c> substitution applied through every
+    /// colour it holds.
+    /// </summary>
+    private static ShapeFill Substitute(ShapeFill fill, ShapeColor? supplied) => fill switch
+    {
+        ShapeFill.Solid solid => new ShapeFill.Solid(solid.Color.Substituted(supplied)),
+        ShapeFill.Gradient gradient => new ShapeFill.Gradient(
+            [.. gradient.Stops.Select(stop => stop with { Color = stop.Color.Substituted(supplied) })],
+            gradient.Shading,
+            gradient.RotateWithShape,
+            gradient.TileRect),
+        ShapeFill.Pattern pattern => new ShapeFill.Pattern(
+            pattern.Preset,
+            pattern.Foreground?.Substituted(supplied),
+            pattern.Background?.Substituted(supplied)),
+        _ => fill,
+    };
+
+    private static ShapeLine Substitute(ShapeLine line, ShapeColor? supplied) =>
+        line.Fill is { } fill ? line with { Fill = Substitute(fill, supplied) } : line;
+
+    private void InvalidColor(string element) => _report.Warn(
+        ParseWarnings.InvalidColour,
+        WarningSeverity.Warn,
+        [element],
+        _where);
+
+    private T OutOfSet<T>(string value, string attribute, T fallback)
+    {
+        _report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [value, attribute], _where);
+        return fallback;
+    }
+
+    private LineCap? Cap(string? value) => value switch
+    {
+        "flat" => LineCap.Flat,
+        "rnd" => LineCap.Round,
+        "sq" => LineCap.Square,
+        null => null,
+        _ => OutOfSet<LineCap?>(value, "ln/@cap", null),
+    };
+
+    private LineCompound? Compound(string? value) => value switch
+    {
+        "sng" => LineCompound.SingleLine,
+        "dbl" => LineCompound.DoubleLine,
+        "thickThin" => LineCompound.ThickThin,
+        "thinThick" => LineCompound.ThinThick,
+        "tri" => LineCompound.Triple,
+        null => null,
+        _ => OutOfSet<LineCompound?>(value, "ln/@cmpd", null),
+    };
+
+    private LineAlignment? Alignment(string? value) => value switch
+    {
+        "ctr" => LineAlignment.Center,
+        "in" => LineAlignment.Inset,
+        null => null,
+        _ => OutOfSet<LineAlignment?>(value, "ln/@algn", null),
+    };
+
+    private PathFillMode PathFill(string? value) => value switch
+    {
+        "norm" or null => PathFillMode.Normal,
+        "none" => PathFillMode.None,
+        "lighten" => PathFillMode.Lighten,
+        "lightenLess" => PathFillMode.LightenLess,
+        "darken" => PathFillMode.Darken,
+        "darkenLess" => PathFillMode.DarkenLess,
+        _ => OutOfSet(value, "path/@fill", PathFillMode.Normal),
+    };
+
+    private LineEndType LineEndKind(string? value, string element) => value switch
+    {
+        "none" or null => LineEndType.None,
+        "triangle" => LineEndType.Triangle,
+        "stealth" => LineEndType.Stealth,
+        "diamond" => LineEndType.Diamond,
+        "oval" => LineEndType.Oval,
+        "arrow" => LineEndType.Arrow,
+        _ => OutOfSet(value, string.Concat(element, "/@type"), LineEndType.None),
+    };
+
+    private LineEndSize? LineEndScale(string? value, string element, string attribute) => value switch
+    {
+        "sm" => LineEndSize.Small,
+        "med" => LineEndSize.Medium,
+        "lg" => LineEndSize.Large,
+        null => null,
+        _ => OutOfSet<LineEndSize?>(value, string.Concat(element, "/@", attribute), null),
+    };
+
+    private GradientRectangle Rectangle(XmlReader reader, string element) => new(
+        Percent(reader, "l", string.Concat(element, "/@l")) ?? 0,
+        Percent(reader, "t", string.Concat(element, "/@t")) ?? 0,
+        Percent(reader, "r", string.Concat(element, "/@r")) ?? 0,
+        Percent(reader, "b", string.Concat(element, "/@b")) ?? 0);
+
+    private EmuVector? Point(XmlReader reader, string x, string y, string element) =>
+        new EmuVector(
+            Emu(reader, x, string.Concat(element, "/@", x)) ?? 0,
+            Emu(reader, y, string.Concat(element, "/@", y)) ?? 0);
+
+    private EmuVector? Size(XmlReader reader, string cx, string cy, string element) =>
+        new EmuVector(
+            PositiveEmu(reader, cx, string.Concat(element, "/@", cx)) ?? 0,
+            PositiveEmu(reader, cy, string.Concat(element, "/@", cy)) ?? 0);
+
+    /// <summary>
+    /// A signed <c>ST_Coordinate</c> attribute in EMU, or <see langword="null"/> when it is absent.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="NumberStyles.AllowLeadingSign"/> and nothing else, in the invariant culture
+    /// (FS-01 §7 forbids locale reads). <b>A negative value is legal here</b> — a member's
+    /// <c>a:off</c> and a paragraph's <c>@indent</c> are both routinely negative — so only a value
+    /// outside the lexical space takes <b>W2010</b>.
+    /// </remarks>
+    private long? Emu(XmlReader reader, string attribute, string path)
+    {
+        if (reader.GetAttribute(attribute) is not { } value)
+        {
+            return null;
+        }
+
+        return long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long emu)
+            ? emu
+            : OutOfSet<long?>(value, path, null);
+    }
+
+    /// <summary>
+    /// A <c>ST_PositiveCoordinate</c> attribute in EMU, or null when absent.
+    /// </summary>
+    /// <remarks>
+    /// The difference from <see cref="Emu"/> is the sign: an extent, a path's own width and a
+    /// line's <c>@w</c> are lengths, and a negative one names no distance. It takes <b>W2010</b>
+    /// and the null every unreadable value takes, so that "the file stated no width" survives
+    /// (FS-19 §5's <b>OPEN-12</b> arm depends on it). <b>No upper bound is checked</b>: the
+    /// standard's own <c>maxInclusive</c> for the type is a number this tree cannot quote (FS-19
+    /// <b>OPEN-21</b>), so the bound applied is the one <see langword="long"/> gives.
+    /// </remarks>
+    private long? PositiveEmu(XmlReader reader, string attribute, string path)
+    {
+        if (reader.GetAttribute(attribute) is not { } value)
+        {
+            return null;
+        }
+
+        return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long emu)
+            ? emu
+            : OutOfSet<long?>(value, path, null);
+    }
+
+    /// <summary>
+    /// A <c>ST_Percentage</c> or <c>ST_Angle</c>-shaped signed integer attribute, or null when
+    /// absent.
+    /// </summary>
+    /// <remarks>
+    /// One reader for every attribute whose lexical space is a signed 32-bit integer — thousandths
+    /// of a percent, hundredths of a point, 60000ths of a degree. <b>The percent-literal form
+    /// (<c>"50%"</c>) is not accepted</b>: it belongs to a later edition's union type, FS-19 quotes
+    /// none of its values in that spelling, and reading it would be this reader deciding which
+    /// edition the file is written to. Such a value takes W2010 and the attribute's default.
+    /// </remarks>
+    private int? Percent(XmlReader reader, string attribute, string path)
+    {
+        if (reader.GetAttribute(attribute) is not { } value)
+        {
+            return null;
+        }
+
+        return int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number)
+            ? number
+            : OutOfSet<int?>(value, path, null);
+    }
+
+    private int? Angle(XmlReader reader, string attribute, string path) => Percent(reader, attribute, path);
+}

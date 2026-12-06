@@ -251,7 +251,7 @@ public static class WorksheetReader
         {
             Sheet = content.Sheet with
             {
-                Drawings = DrawingReader.Read(package, graph, governor, report, sheet.Name, content.Drawing),
+                Drawings = DrawingReader.Read(package, graph, governor, report, sheet.Name, content.Drawing, theme),
             },
         };
     }

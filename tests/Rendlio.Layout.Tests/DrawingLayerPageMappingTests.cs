@@ -223,7 +223,9 @@ public sealed class DrawingLayerPageMappingTests
         Hidden: false,
         ChartPartName: "xl/charts/chart1.xml",
         ImagePartName: null,
-        PictureSource.None);
+        PictureSource.None,
+        Content: null,
+        PrintsWithSheet: true);
 
     /// <summary>One sheet at a stated grid, carrying one frame and one cell to anchor §4.2 on.</summary>
     private static Sheet SheetWith(DrawingFrame frame, double columnWidthChars, int lastColumn) =>

@@ -6,8 +6,8 @@ namespace Rendlio.Ooxml;
 
 /// <summary>
 /// Reads <c>xl/theme/theme1.xml</c> into a <see cref="ResolvedTheme"/>: the twelve
-/// <c>a:clrScheme</c> slots and the <c>a:fontScheme</c> major/minor latin typefaces
-/// (FS-01 §6.7.2, §6.4).
+/// <c>a:clrScheme</c> slots, the <c>a:fontScheme</c> major/minor latin typefaces and the
+/// <c>a:fmtScheme</c> style matrix (FS-01 §6.7.2, §6.4; FS-19 §4).
 /// </summary>
 /// <remarks>
 /// <para>The theme part is <b>optional</b> (§2.1). Absent, this reader returns
@@ -16,21 +16,23 @@ namespace Rendlio.Ooxml;
 /// conversion continues, again with <see langword="null"/>. Either way <b>no default colour scheme
 /// is invented</b> — §6.7.2 states none, so a themed colour then falls to §6.7 rule 5's context
 /// default, which <see cref="ColorResolver"/> does and reports.</para>
-/// <para>Only what §6.7.2 and §6.4 name is read. A slot is one <c>a:srgbClr/@val</c> or one
-/// <c>a:sysClr</c>; a slot holding any other DrawingML colour form — <c>a:scrgbClr</c>,
+/// <para>Only what §6.7.2, §6.4 and FS-19 §4 name is read. A slot is one <c>a:srgbClr/@val</c> or
+/// one <c>a:sysClr</c>; a slot holding any other DrawingML colour form — <c>a:scrgbClr</c>,
 /// <c>a:hslClr</c>, <c>a:prstClr</c>, <c>a:schemeClr</c> — is left unset, and a DrawingML child
 /// transform nested inside a slot's colour (<c>a:tint</c>, <c>a:lumMod</c>) is not applied, because
 /// §6.7.2 gives the slot as the colour's <c>@val</c> and nothing else. Both readings are recorded
-/// as FS-01 <b>OPEN-21</b>. Everything else in the part — <c>a:fmtScheme</c>,
-/// <c>a:objectDefaults</c>, <c>a:extraClrSchemeLst</c> — is skipped, and the depth-relative walk is
-/// what keeps an <c>a:srgbClr</c> buried in a fill style or a spare colour scheme from being
-/// mistaken for a slot.</para>
+/// as FS-01 <b>OPEN-21</b>. <c>a:fmtScheme</c> is read — since RE-1162 phase 2, because FS-19 §4
+/// resolves an <c>xdr:style</c> reference into its four style lists — and
+/// <c>a:objectDefaults</c> and <c>a:extraClrSchemeLst</c> are still skipped whole. The
+/// depth-relative walk is what keeps an <c>a:srgbClr</c> buried in a fill style or a spare colour
+/// scheme from being mistaken for a slot.</para>
 /// </remarks>
 public static class ThemeReader
 {
     private const string ThemeElementsElement = "themeElements";
     private const string ColorSchemeElement = "clrScheme";
     private const string FontSchemeElement = "fontScheme";
+    private const string FormatSchemeElement = "fmtScheme";
     private const string MajorFontElement = "majorFont";
     private const string MinorFontElement = "minorFont";
     private const string LatinElement = "latin";
@@ -123,10 +125,12 @@ public static class ThemeReader
         var slots = new Rgba?[ResolvedTheme.SlotCount];
         string? majorLatin = null;
         string? minorLatin = null;
+        FormatScheme? formatScheme = null;
         int unknownSystemColors = 0;
         int themeElementsDepth = -1;
         bool colorSchemeTaken = false;
         bool fontSchemeTaken = false;
+        bool formatSchemeTaken = false;
 
         while (reader.Read())
         {
@@ -162,12 +166,32 @@ public static class ThemeReader
                     (majorLatin, minorLatin) = ReadFontScheme(reader);
                     break;
 
+                case FormatSchemeElement when !formatSchemeTaken:
+                    // FS-19 §4's style matrix. Read here rather than skipped, and read AFTER the
+                    // colour scheme: a:clrScheme precedes a:fmtScheme in a:themeElements, so the
+                    // slot table below is already filled and a style whose colour is an ordinary
+                    // a:schemeClr (rather than the phClr placeholder) resolves against it.
+                    formatSchemeTaken = true;
+                    formatScheme = DrawingMlReader
+                        .ForTheme(report, ReportLocation.ForObject(null, partName), slot => Slot(slots, slot))
+                        .ReadFormatScheme(reader);
+                    break;
+
                 default:
                     break;
             }
         }
 
-        return new ThemeContent(new ResolvedTheme(slots, majorLatin, minorLatin), unknownSystemColors);
+        return new ThemeContent(
+            new ResolvedTheme(slots, majorLatin, minorLatin, formatScheme),
+            unknownSystemColors);
+    }
+
+    /// <summary>One slot of the scheme being filled in, for the <c>a:fmtScheme</c> walk.</summary>
+    private static Rgba? Slot(Rgba?[] slots, ThemeColorSlot slot)
+    {
+        int index = (int)slot;
+        return index >= 0 && index < slots.Length ? slots[index] : null;
     }
 
     /// <summary>

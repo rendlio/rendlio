@@ -11,21 +11,23 @@ namespace Rendlio.Ooxml;
 /// </summary>
 /// <remarks>
 /// <para><b>What it takes and what it leaves.</b> An anchor's placement — the three anchor
-/// elements, <c>xdr:from</c>/<c>xdr:to</c>, <c>xdr:pos</c>, <c>xdr:ext</c> — plus just enough
-/// identity for the fronts that will draw a frame to attach to it: which content element the
-/// anchor holds, the <c>xdr:cNvPr</c> name and hidden flag, and the two relationships that reach
-/// a chart part and a picture's bytes. Everything else in the part is consumed whole: no
-/// <c>a:xfrm</c>, no fill, no line, no text body, no <c>xdr:clientData</c>. FS-03 §14 states the
-/// anchor maths and nothing beyond it, and FS-00 §15 rule 2 bans reading model shape ahead of the
-/// section that states it.</para>
+/// elements, <c>xdr:from</c>/<c>xdr:to</c>, <c>xdr:pos</c>, <c>xdr:ext</c> — plus the identity the
+/// fronts that draw a frame attach by: which content element the anchor holds, the
+/// <c>xdr:cNvPr</c> name and hidden flag, the two relationships that reach a chart part and a
+/// picture's bytes, and <c>xdr:clientData/@fPrintsWithSheet</c>. For an <c>xdr:sp</c>, an
+/// <c>xdr:cxnSp</c> and an <c>xdr:grpSp</c> it additionally reads the DrawingML FS-19 §1 lists —
+/// <c>xdr:spPr</c>, <c>xdr:style</c>, <c>xdr:txBody</c>, <c>xdr:grpSpPr</c> and a connector's
+/// <c>a:stCxn</c>/<c>a:endCxn</c> — through <see cref="DrawingMlReader"/>, which owns the
+/// <c>a:</c> half of the walk. A picture's, a graphic frame's and a content part's subtrees are
+/// still consumed whole: FS-19's scope table gives each of those to another module.</para>
 /// <para><b><c>@editAs</c> is read by nobody.</b> §14: "<c>@editAs</c> has no print semantics and
-/// is ignored." It is not parsed, so there is no member for a consumer to be tempted by.</para>
+/// is ignored." It is not parsed, so there is no member for a consumer to be tempted by, and FS-19
+/// §1 restates that this module does not widen it.</para>
 /// <para><b>Groups are one frame.</b> <c>xdr:grpSp</c> nests the same content elements this pass
 /// dispatches on, and a picture inside a group is not separately anchored — the group's anchor is
-/// the only one the markup states. So the content element is taken at the anchor's own child
-/// depth and its subtree is then consumed whole; the <c>xdr:cNvPr</c> and the <c>a:blip</c> a
-/// frame carries are read from <em>within</em> that subtree, where the frame's own non-visual
-/// properties come first in every one of these schemas.</para>
+/// the only one the markup states. So the content element is taken at the anchor's own child depth
+/// and a group's members become <see cref="GroupMember"/>s <em>inside</em> its one frame, as deep
+/// as the markup nests them (FS-19 §9.1).</para>
 /// <para><b>The FIRST <c>a:blip</c> of a picture settles where its bytes come from</b>, which
 /// is the rule the first <c>xdr:cNvPr</c> and the first <c>xdr:cNvSpPr</c> already take. It
 /// used to be the first one that <em>resolved</em>: a dangling <c>@r:embed</c> left the frame
@@ -34,14 +36,15 @@ namespace Rendlio.Ooxml;
 /// distinction is FS-01 §2.1's to report (<b>W4106</b>), so it is the frame's own blip —
 /// schema-first inside <c>xdr:pic</c> — that decides, and a second <c>a:blip</c> deeper in the
 /// subtree (a picture fill on <c>xdr:spPr</c>) no longer overwrites it.</para>
-/// <para><b>Document order is the output order</b>, which is the order the file paints in and the
-/// order FS-03 §12's layer 7 will. A frame whose anchor states nothing this pass can resolve is
-/// still emitted: what it contributes to §4.2(e) is the layout module's question, and dropping it
-/// here would make "the file anchors a frame" unanswerable.</para>
-/// <para><b>Namespace-dispatched.</b> Only <c>xdr:</c> elements steer the walk, and only two
-/// <c>a:</c> elements are read inside a frame (<c>a:graphicData</c> and <c>a:blip</c>). The
-/// DrawingML a chart or a shape carries decides nothing here — that is FS-05's part to open, and
-/// <c>Rendlio.Charts.ChartParts</c> already opens it.</para>
+/// <para><b>Document order is the output order</b>, which is the order the file paints in
+/// (FS-19 §9.2) and the order FS-03 §12's layer 7 will. A frame whose anchor states nothing this
+/// pass can resolve is still emitted: what it contributes to §4.2(e) is the layout module's
+/// question, and dropping it here would make "the file anchors a frame" unanswerable.</para>
+/// <para><b>Namespace-dispatched.</b> <c>xdr:</c> elements steer this walk; every <c>a:</c>
+/// element inside a shape is <see cref="DrawingMlReader"/>'s, and the two this file still reads
+/// itself — <c>a:graphicData</c> and <c>a:blip</c> — are the two that belong to a frame kind FS-19
+/// does not model. The DrawingML a <em>chart</em> carries decides nothing here either: that is
+/// FS-05's part to open, and <c>Rendlio.Charts.ChartParts</c> already opens it.</para>
 /// </remarks>
 public static class DrawingReader
 {
@@ -59,6 +62,20 @@ public static class DrawingReader
     private const string RowOffsetElement = "rowOff";
     private const string NonVisualPropertiesElement = "cNvPr";
     private const string ShapeNonVisualPropertiesElement = "cNvSpPr";
+    private const string ConnectorNonVisualPropertiesElement = "cNvCxnSpPr";
+    private const string NonVisualShapePropertiesElement = "nvSpPr";
+    private const string NonVisualConnectorPropertiesElement = "nvCxnSpPr";
+    private const string NonVisualGroupPropertiesElement = "nvGrpSpPr";
+    private const string TransformElement = "xfrm";
+    private const string LineElement = "ln";
+    private const string ShapePropertiesElement = "spPr";
+    private const string GroupShapePropertiesElement = "grpSpPr";
+    private const string StyleElement = "style";
+    private const string TextBodyElement = "txBody";
+    private const string ClientDataElement = "clientData";
+    private const string PrintsWithSheetAttribute = "fPrintsWithSheet";
+    private const string StartConnectionElement = "stCxn";
+    private const string EndConnectionElement = "endCxn";
     private const string PictureElement = "pic";
     private const string ShapeElement = "sp";
     private const string ConnectorElement = "cxnSp";
@@ -97,6 +114,13 @@ public static class DrawingReader
     /// The drawing relationship as the graph recorded it — a sheet's <c>drawing/@r:id</c> resolved
     /// — or <see langword="null"/> when the sheet anchors none.
     /// </param>
+    /// <param name="theme">
+    /// The workbook's theme, or <see langword="null"/> when it has no usable theme part. It
+    /// supplies three things FS-19 resolves at read time: the <c>a:schemeClr</c> slots (§4), the
+    /// <c>a:fmtScheme</c> a style reference resolves into (§4, §5), and the <c>+mn-lt</c>/
+    /// <c>+mj-lt</c> faces (§7.3). A workbook without one still parses — every reference resolves
+    /// to nothing, and nothing throws.
+    /// </param>
     /// <returns>
     /// The frames in document order, or an empty list when the sheet anchors no drawing, when the
     /// relationship is dangling or external, or when the part was malformed and skipped (W1005 —
@@ -118,7 +142,8 @@ public static class DrawingReader
         ResourceGovernor governor,
         ReportBuilder report,
         string sheetName,
-        GraphPart? drawing)
+        GraphPart? drawing,
+        ResolvedTheme? theme = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -154,7 +179,8 @@ public static class DrawingReader
                 where,
                 sheetName,
                 governor,
-                id => graph.Related(source, id)?.Part?.Name))
+                id => graph.Related(source, id)?.Part?.Name,
+                theme))
             ?? [];
     }
 
@@ -172,17 +198,19 @@ public static class DrawingReader
     /// it would be publishing an entry FS-09 §6 sorts ahead of every located one.
     /// </param>
     /// <param name="governor">
-    /// The run's governor. A checkpoint is taken on the anchor cadence, so a part whose anchors
-    /// are all one element cannot run to the deadline without observing cancellation — the same
-    /// reason <c>MergedCellsReader</c> gives for its own.
+    /// The run's governor. A checkpoint is taken on the anchor cadence, and a second on the
+    /// <em>shape</em> cadence inside a group's subtree (FS-19 §12), so neither a part whose anchors
+    /// are all one element nor a part that is one deeply nested group can run to the deadline
+    /// without observing cancellation — the same reason <c>MergedCellsReader</c> gives for its own.
     /// </param>
     /// <param name="sheetName">The sheet this part hangs off — see <see cref="Read"/>.</param>
     /// <param name="resolve">
     /// Resolves an <c>r:id</c> declared by <em>this part</em> to the OPC part name it addresses,
     /// returning <see langword="null"/> for a dangling or external one.
     /// </param>
+    /// <param name="theme">The workbook's theme, or null; see <see cref="Read"/>.</param>
     /// <returns>The frames, in document order.</returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Any argument other than <paramref name="theme"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="sheetName"/> is empty.</exception>
     /// <exception cref="System.Xml.XmlException">The part is not well-formed.</exception>
     /// <exception cref="ResourceLimitException">
@@ -196,7 +224,8 @@ public static class DrawingReader
         ReportLocation where,
         string sheetName,
         ResourceGovernor governor,
-        Func<string, string?> resolve)
+        Func<string, string?> resolve,
+        ResolvedTheme? theme = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(report);
@@ -206,8 +235,12 @@ public static class DrawingReader
         ArgumentNullException.ThrowIfNull(resolve);
 
         // FS-12 §6 names no cadence for a drawing part, so the entry cadence is stated here for
-        // the reason MergedCellsReader states it: an anchor is an entry of exactly that kind.
+        // the reason MergedCellsReader states it: an anchor is an entry of exactly that kind. The
+        // SHAPE counter beside it is FS-19 §12's addition, on the same cadence and for the same
+        // reason one level down — a cadence inside an existing budget, not a budget.
         var checkpoints = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
+        var shapes = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
+        var drawingMl = new DrawingMlReader(report, where, theme, resolve);
 
         List<DrawingFrame> frames = [];
         int rootDepth = -1;
@@ -272,7 +305,7 @@ public static class DrawingReader
             }
 
             checkpoints.Advance();
-            DrawingFrame anchored = ReadAnchor(reader, kind, report, where, resolve);
+            DrawingFrame anchored = ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, shapes);
 
             // FS-12 §11 item 1, "during drawing parse" — and §11 item 1 names this site. The tally
             // is of anchored PICTURES rather than of anchors: §11's cap is on images, a sheet of
@@ -318,7 +351,10 @@ public static class DrawingReader
         DrawingAnchorKind kind,
         ReportBuilder report,
         ReportLocation where,
-        Func<string, string?> resolve)
+        Func<string, string?> resolve,
+        DrawingMlReader drawingMl,
+        ResolvedTheme? theme,
+        CheckpointCounter shapes)
     {
         DrawingAnchorCell? from = null;
         DrawingAnchorCell? to = null;
@@ -331,6 +367,8 @@ public static class DrawingReader
         string? chartPart = null;
         string? imagePart = null;
         PictureSource source = PictureSource.None;
+        DrawingContent? content = null;
+        bool printsWithSheet = true;
 
         if (!reader.IsEmptyElement)
         {
@@ -371,6 +409,17 @@ public static class DrawingReader
                                 Coordinate(reader, CyAttribute, "ext/@cy", report, where));
                             break;
 
+                        case ClientDataElement:
+                            // FS-19 §10.2's first row. The schema's default is true, so an absent
+                            // attribute and an absent element both leave the frame printing.
+                            printsWithSheet = XmlAttributes.ReadBoolean(
+                                reader.GetAttribute(PrintsWithSheetAttribute),
+                                "clientData/@fPrintsWithSheet",
+                                report,
+                                where,
+                                fallback: true);
+                            break;
+
                         case PictureElement:
                         case ShapeElement:
                         case ConnectorElement:
@@ -384,19 +433,28 @@ public static class DrawingReader
                             {
                                 frame = Content(reader.LocalName);
 
-                                bool textBox;
-                                (graphic, name, hidden, chartPart, imagePart, source, textBox) =
-                                    ReadContent(reader, frame, report, where, resolve);
+                                GroupMember member = ReadFrameContent(
+                                    reader,
+                                    frame,
+                                    report,
+                                    where,
+                                    resolve,
+                                    drawingMl,
+                                    theme,
+                                    shapes);
 
                                 // FS-03 §14's table splits `xdr:sp` on `cNvSpPr/@txBox` and on
-                                // nothing else, so the kind is settled here rather than inside the
-                                // walk: the attribute is read while the subtree is open, and which
-                                // of the two ids the frame earns is this one line.
-                                if (frame == DrawingFrameKind.Shape && textBox)
-                                {
-                                    frame = DrawingFrameKind.TextBox;
-                                }
-
+                                // nothing else, and FS-19 §1 restates it. The split is settled
+                                // inside the walk, where the attribute is read, and arrives here on
+                                // the member's own kind.
+                                frame = member.Kind;
+                                graphic = member.Graphic;
+                                name = member.Name;
+                                hidden = member.Hidden;
+                                chartPart = member.ChartPartName;
+                                imagePart = member.ImagePartName;
+                                source = member.Source;
+                                content = member.Content;
                                 continue;
                             }
 
@@ -419,27 +477,459 @@ public static class DrawingReader
             hidden,
             chartPart,
             imagePart,
-            source);
+            source,
+            content,
+            printsWithSheet);
     }
 
     /// <summary>
-    /// Walks a content element's subtree for the six facts a frame carries, leaving the reader on
-    /// its end tag.
+    /// Reads one content element whole — a frame's or a group member's, which are the same markup
+    /// at different depths — leaving the reader on its end tag.
     /// </summary>
+    /// <remarks>
+    /// The three kinds FS-19 models get a walk of their own; a picture, a graphic frame and a
+    /// content part take <see cref="ReadOpaqueContent"/>, which reads the identity and the two
+    /// relationships and consumes the rest. A top-level frame lifts the result onto its own
+    /// members, which is why <see cref="GroupMember"/> is the return type at both depths: the
+    /// record holds exactly the facts that do not depend on having an anchor.
+    /// </remarks>
+    private static GroupMember ReadFrameContent(
+        XmlReader reader,
+        DrawingFrameKind frame,
+        ReportBuilder report,
+        ReportLocation where,
+        Func<string, string?> resolve,
+        DrawingMlReader drawingMl,
+        ResolvedTheme? theme,
+        CheckpointCounter shapes)
+    {
+        // FS-19 §12: one checkpoint per SHAPE, taken as the shape is entered, so a part that is one
+        // deeply nested group still observes cancellation on the way down.
+        shapes.Advance();
+
+        return frame switch
+        {
+            DrawingFrameKind.Shape => ReadShape(reader, report, where, drawingMl, theme),
+            DrawingFrameKind.Connector => ReadConnector(reader, report, where, drawingMl, theme),
+            DrawingFrameKind.GroupShape =>
+                ReadGroup(reader, report, where, resolve, drawingMl, theme, shapes),
+            _ => ReadOpaqueContent(reader, frame, report, where, resolve),
+        };
+    }
+
+    /// <summary>Reads one <c>xdr:sp</c> (FS-19 §2–§7), leaving the reader on its end tag.</summary>
+    private static GroupMember ReadShape(
+        XmlReader reader,
+        ReportBuilder report,
+        ReportLocation where,
+        DrawingMlReader drawingMl,
+        ResolvedTheme? theme)
+    {
+        string? name = null;
+        bool hidden = false;
+        bool textBox = false;
+        ShapeGeometry? geometry = null;
+        ShapeTransform? transform = null;
+        ShapeFill? fill = null;
+        ShapeLine? line = null;
+        ShapeEffects effects = ShapeEffects.None;
+        StyleMatrixReferences? style = null;
+        TextBody? text = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawing(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case NonVisualShapePropertiesElement:
+                    (name, hidden, textBox, _, _) = ReadNonVisual(reader, report, where, drawingMl);
+                    return true;
+
+                case ShapePropertiesElement:
+                    (geometry, transform, fill, line, effects) =
+                        ReadShapeProperties(reader, drawingMl);
+                    return true;
+
+                case StyleElement:
+                    style ??= drawingMl.ReadStyleReferences(reader);
+                    return true;
+
+                case TextBodyElement:
+                    text ??= drawingMl.ReadTextBody(reader);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        (fill, line, effects) = ApplyStyleMatrix(fill, line, effects, style, theme);
+
+        return new GroupMember(
+            textBox ? DrawingFrameKind.TextBox : DrawingFrameKind.Shape,
+            GraphicFrameContent.None,
+            name,
+            hidden,
+            new ShapeContent(geometry, transform, fill, line, effects, style, text),
+            null,
+            null,
+            PictureSource.None);
+    }
+
+    /// <summary>Reads one <c>xdr:cxnSp</c> (FS-19 §8), leaving the reader on its end tag.</summary>
+    private static GroupMember ReadConnector(
+        XmlReader reader,
+        ReportBuilder report,
+        ReportLocation where,
+        DrawingMlReader drawingMl,
+        ResolvedTheme? theme)
+    {
+        string? name = null;
+        bool hidden = false;
+        ShapeConnection? start = null;
+        ShapeConnection? end = null;
+        ShapeGeometry? geometry = null;
+        ShapeTransform? transform = null;
+        ShapeFill? fill = null;
+        ShapeLine? line = null;
+        ShapeEffects effects = ShapeEffects.None;
+        StyleMatrixReferences? style = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawing(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case NonVisualConnectorPropertiesElement:
+                    (name, hidden, _, start, end) = ReadNonVisual(reader, report, where, drawingMl);
+                    return true;
+
+                case ShapePropertiesElement:
+                    (geometry, transform, fill, line, effects) =
+                        ReadShapeProperties(reader, drawingMl);
+                    return true;
+
+                case StyleElement:
+                    style ??= drawingMl.ReadStyleReferences(reader);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        (fill, line, effects) = ApplyStyleMatrix(fill, line, effects, style, theme);
+
+        return new GroupMember(
+            DrawingFrameKind.Connector,
+            GraphicFrameContent.None,
+            name,
+            hidden,
+            new ConnectorContent(geometry, transform, fill, line, effects, style, start, end),
+            null,
+            null,
+            PictureSource.None);
+    }
+
+    /// <summary>Reads one <c>xdr:grpSp</c> (FS-19 §9), leaving the reader on its end tag.</summary>
+    /// <remarks>
+    /// The recursion is here and nowhere else: a member is read by
+    /// <see cref="ReadFrameContent"/>, which reaches this method again for a nested group. The
+    /// per-shape checkpoint is taken on the way in, so the depth a file can reach is FS-12 §4's
+    /// element-depth cap rather than this loop's patience.
+    /// </remarks>
+    private static GroupMember ReadGroup(
+        XmlReader reader,
+        ReportBuilder report,
+        ReportLocation where,
+        Func<string, string?> resolve,
+        DrawingMlReader drawingMl,
+        ResolvedTheme? theme,
+        CheckpointCounter shapes)
+    {
+        string? name = null;
+        bool hidden = false;
+        ShapeTransform? transform = null;
+        ShapeFill? fill = null;
+        ShapeEffects effects = ShapeEffects.None;
+        List<GroupMember> members = [];
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawing(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case NonVisualGroupPropertiesElement:
+                    (name, hidden, _, _, _) = ReadNonVisual(reader, report, where, drawingMl);
+                    return true;
+
+                case GroupShapePropertiesElement:
+                    (_, transform, fill, _, effects) = ReadShapeProperties(reader, drawingMl);
+                    return true;
+
+                case PictureElement:
+                case ShapeElement:
+                case ConnectorElement:
+                case GroupShapeElement:
+                case GraphicFrameElement:
+                case ContentPartElement:
+                    members.Add(ReadFrameContent(
+                        reader,
+                        Content(reader.LocalName),
+                        report,
+                        where,
+                        resolve,
+                        drawingMl,
+                        theme,
+                        shapes));
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        return new GroupMember(
+            DrawingFrameKind.GroupShape,
+            GraphicFrameContent.None,
+            name,
+            hidden,
+            new GroupContent(transform, fill, effects, members),
+            null,
+            null,
+            PictureSource.None);
+    }
+
+    /// <summary>
+    /// The identity a frame of any kind carries, read off its non-visual properties block —
+    /// <c>xdr:nvSpPr</c>, <c>xdr:nvCxnSpPr</c>, <c>xdr:nvGrpSpPr</c> and the two picture-shaped
+    /// ones — leaving the reader on that block's end tag.
+    /// </summary>
+    /// <remarks>
+    /// Read at the block's own depth rather than by name anywhere in the subtree, which is what
+    /// keeps a group's first member from overwriting the group's name: the member's own
+    /// <c>xdr:cNvPr</c> is inside the member's own <c>xdr:nvSpPr</c>, two levels further down, and
+    /// this walk never reaches it.
+    /// </remarks>
     private static (
-        GraphicFrameContent Graphic,
         string? Name,
         bool Hidden,
-        string? Chart,
-        string? Image,
-        PictureSource Source,
-        bool TextBox)
-        ReadContent(
+        bool TextBox,
+        ShapeConnection? Start,
+        ShapeConnection? End)
+        ReadNonVisual(
             XmlReader reader,
-            DrawingFrameKind frame,
             ReportBuilder report,
             ReportLocation where,
-            Func<string, string?> resolve)
+            DrawingMlReader drawingMl)
+    {
+        string? name = null;
+        bool hidden = false;
+        bool textBox = false;
+        ShapeConnection? start = null;
+        ShapeConnection? end = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawing(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case NonVisualPropertiesElement:
+                    name ??= reader.GetAttribute(NameAttribute);
+                    hidden = XmlAttributes.ReadBoolean(
+                        reader.GetAttribute(HiddenAttribute),
+                        "cNvPr/@hidden",
+                        report,
+                        where);
+                    return false;
+
+                case ShapeNonVisualPropertiesElement:
+                    textBox = XmlAttributes.ReadBoolean(
+                        reader.GetAttribute(TextBoxAttribute),
+                        "cNvSpPr/@txBox",
+                        report,
+                        where);
+                    return false;
+
+                case ConnectorNonVisualPropertiesElement:
+                    (start, end) = ReadConnections(reader, drawingMl);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        return (name, hidden, textBox, start, end);
+    }
+
+    /// <summary>Reads an <c>xdr:cNvCxnSpPr</c>'s two attachment elements (FS-19 §8).</summary>
+    private static (ShapeConnection? Start, ShapeConnection? End) ReadConnections(
+        XmlReader reader,
+        DrawingMlReader drawingMl)
+    {
+        ShapeConnection? start = null;
+        ShapeConnection? end = null;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            switch (reader.LocalName)
+            {
+                case StartConnectionElement:
+                    start ??= drawingMl.ReadConnection(reader, StartConnectionElement);
+                    return false;
+
+                case EndConnectionElement:
+                    end ??= drawingMl.ReadConnection(reader, EndConnectionElement);
+                    return false;
+
+                default:
+                    return false;
+            }
+        });
+
+        return (start, end);
+    }
+
+    /// <summary>
+    /// Reads one <c>xdr:spPr</c> or <c>xdr:grpSpPr</c>, leaving the reader on its end tag
+    /// (FS-19 §2–§6).
+    /// </summary>
+    /// <remarks>
+    /// One walk for both, because <c>CT_ShapeProperties</c> and <c>CT_GroupShapeProperties</c>
+    /// differ only in which children they admit — a group states no geometry and no <c>a:ln</c>, so
+    /// those two arrive null from a group's block without the walk needing to know which it is in.
+    /// </remarks>
+    private static (
+        ShapeGeometry? Geometry,
+        ShapeTransform? Transform,
+        ShapeFill? Fill,
+        ShapeLine? Line,
+        ShapeEffects Effects)
+        ReadShapeProperties(XmlReader reader, DrawingMlReader drawingMl)
+    {
+        ShapeGeometry? geometry = null;
+        ShapeTransform? transform = null;
+        ShapeFill? fill = null;
+        ShapeLine? line = null;
+        ShapeEffects effects = ShapeEffects.None;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (!IsDrawingMl(reader))
+            {
+                return false;
+            }
+
+            string element = reader.LocalName;
+
+            if (DrawingMlReader.IsFill(element))
+            {
+                fill ??= drawingMl.ReadFill(reader);
+                return true;
+            }
+
+            if (DrawingMlReader.IsGeometry(element))
+            {
+                geometry ??= drawingMl.ReadGeometry(reader);
+                return true;
+            }
+
+            if (string.Equals(element, TransformElement, StringComparison.Ordinal))
+            {
+                transform ??= drawingMl.ReadTransform(reader);
+                return true;
+            }
+
+            if (string.Equals(element, LineElement, StringComparison.Ordinal))
+            {
+                line ??= drawingMl.ReadLine(reader);
+                return true;
+            }
+
+            effects = DrawingMlReader.Effects(reader, effects);
+            return false;
+        });
+
+        return (geometry, transform, fill, line, effects);
+    }
+
+    /// <summary>
+    /// FS-19 §4's and §5's last rows: a frame that states no fill, or no <c>a:ln</c>, takes the one
+    /// its <c>xdr:style</c> reference resolves to, with <c>phClr</c> substituted.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Resolution happens only where the frame stated nothing.</b> §4's table gives the
+    /// style matrix the <em>absent</em> row and §5's gives <c>lnRef</c> the "with no <c>a:ln</c>"
+    /// row, so a stated <c>a:ln</c> that carries no fill of its own is <b>not</b> merged with the
+    /// reference's line: neither section states that merge, and the model keeps both halves — the
+    /// stated line and, on <c>StyleReferences</c>, the reference it did not spend.</para>
+    /// <para><b>Effects are the union</b>, because §6 counts an <c>a:effectLst</c> on the shape and
+    /// an <c>effectRef</c> resolving to a non-empty entry as the same one deviation: a frame with
+    /// both loses its effects once.</para>
+    /// </remarks>
+    private static (ShapeFill? Fill, ShapeLine? Line, ShapeEffects Effects) ApplyStyleMatrix(
+        ShapeFill? fill,
+        ShapeLine? line,
+        ShapeEffects effects,
+        StyleMatrixReferences? style,
+        ResolvedTheme? theme)
+    {
+        if (style is null)
+        {
+            return (fill, line, effects);
+        }
+
+        FormatScheme? scheme = theme?.FormatScheme;
+        ShapeEffects referenced = DrawingMlReader.ResolveEffects(style.Effect, scheme);
+
+        return (
+            fill ?? DrawingMlReader.ResolveFill(style.Fill, scheme),
+            line ?? DrawingMlReader.ResolveLine(style.Line, scheme),
+            new ShapeEffects(
+                effects.HasEffectList || referenced.HasEffectList,
+                effects.HasScene3D || referenced.HasScene3D,
+                effects.HasShape3D || referenced.HasShape3D));
+    }
+
+    /// <summary>
+    /// Walks a content element FS-19 does not model — a picture, a graphic frame, a content part —
+    /// for the identity and the two relationships a frame carries, leaving the reader on its end
+    /// tag.
+    /// </summary>
+    /// <remarks>
+    /// A flat walk over the whole subtree, which is what it was before RE-1162 phase 2 and is still
+    /// right for these three: none of them nests another content element, so there is no deeper
+    /// <c>xdr:cNvPr</c> to be confused by, and what the walk is looking for — an
+    /// <c>a:graphicData</c>, an <c>a:blip</c> — sits at a depth the schema does not fix.
+    /// </remarks>
+    private static GroupMember ReadOpaqueContent(
+        XmlReader reader,
+        DrawingFrameKind frame,
+        ReportBuilder report,
+        ReportLocation where,
+        Func<string, string?> resolve)
     {
         GraphicFrameContent graphic = frame == DrawingFrameKind.GraphicFrame
             ? GraphicFrameContent.Other
@@ -449,13 +939,11 @@ public static class DrawingReader
         string? chart = null;
         string? image = null;
         PictureSource source = PictureSource.None;
-        bool textBox = false;
         bool named = false;
-        bool shaped = false;
 
         if (reader.IsEmptyElement)
         {
-            return (graphic, name, hidden, chart, image, source, textBox);
+            return new GroupMember(frame, graphic, name, hidden, null, chart, image, source);
         }
 
         int depth = reader.Depth;
@@ -475,30 +963,12 @@ public static class DrawingReader
                 && IsDrawing(reader)
                 && string.Equals(reader.LocalName, NonVisualPropertiesElement, StringComparison.Ordinal))
             {
-                // The FIRST one, which is this frame's own: a group's members carry theirs deeper
-                // and would otherwise overwrite the group's name with a member's.
+                // The FIRST one, which is this frame's own.
                 named = true;
                 name = reader.GetAttribute(NameAttribute);
                 hidden = XmlAttributes.ReadBoolean(
                     reader.GetAttribute(HiddenAttribute),
                     "cNvPr/@hidden",
-                    report,
-                    where);
-                continue;
-            }
-
-            if (!shaped
-                && frame == DrawingFrameKind.Shape
-                && IsDrawing(reader)
-                && string.Equals(reader.LocalName, ShapeNonVisualPropertiesElement, StringComparison.Ordinal))
-            {
-                // The FIRST one, for the reason the name above is taken from the first cNvPr, and
-                // read only for an `xdr:sp`: a group's members carry their own cNvSpPr deeper, and
-                // a group is one frame whose kind the group element already settled.
-                shaped = true;
-                textBox = XmlAttributes.ReadBoolean(
-                    reader.GetAttribute(TextBoxAttribute),
-                    "cNvSpPr/@txBox",
                     report,
                     where);
                 continue;
@@ -548,7 +1018,7 @@ public static class DrawingReader
             }
         }
 
-        return (graphic, name, hidden, chart, image, source, textBox);
+        return new GroupMember(frame, graphic, name, hidden, null, chart, image, source);
     }
 
     /// <summary>

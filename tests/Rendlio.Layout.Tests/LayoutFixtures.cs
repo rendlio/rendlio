@@ -861,7 +861,9 @@ internal static class LayoutFixtures
                 Hidden: false,
                 ChartPartName: null,
                 ImagePartName: DrawingImagePart,
-                PictureSource.Embedded),
+                PictureSource.Embedded,
+                Content: null,
+                PrintsWithSheet: true),
 
             // §14 bullet 1 — oneCellAnchor. J2 plus an ext of 112.5 pt x 60 pt, which is exactly
             // two columns and three rows of this sheet: J2:K4.
@@ -878,7 +880,9 @@ internal static class LayoutFixtures
                 Hidden: false,
                 ChartPartName: null,
                 ImagePartName: null,
-                PictureSource.None),
+                PictureSource.None,
+                Content: null,
+                PrintsWithSheet: true),
 
             // §14 bullet 3 — absoluteAnchor. (0, 280 pt) is the top-left corner of A15, reached by
             // distance rather than by a cell reference, and an ext of 56.25 pt x 40 pt makes it
@@ -896,7 +900,9 @@ internal static class LayoutFixtures
                 Hidden: false,
                 ChartPartName: null,
                 ImagePartName: null,
-                PictureSource.None),
+                PictureSource.None,
+                Content: null,
+                PrintsWithSheet: true),
 
             // cNvPr/@hidden — FS-03 OPEN-50. Anchored Z30:AE40, so counting it would put the
             // printed rectangle at A2:AD39 instead of A2:M16.
@@ -913,7 +919,9 @@ internal static class LayoutFixtures
                 Hidden: true,
                 ChartPartName: null,
                 ImagePartName: DrawingImagePart,
-                PictureSource.Embedded),
+                PictureSource.Embedded,
+                Content: null,
+                PrintsWithSheet: true),
         ]);
 
     /// <summary>
@@ -1114,7 +1122,9 @@ internal static class LayoutFixtures
         hidden,
         ChartPartName: chartPart,
         ImagePartName: null,
-        PictureSource.None);
+        PictureSource.None,
+        Content: null,
+        PrintsWithSheet: true);
 
     private static Sheet PrintAreaWorksheet() => new(
         Index: 0,

@@ -1,0 +1,1279 @@
+using System.Text;
+using System.Xml;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// The DrawingML half of <see cref="DrawingReader"/> — FS-19 §1's list, read out of one
+/// <c>xl/drawings/drawingN.xml</c>: geometry, transforms, fills, lines, effect flags, the style
+/// matrix, text bodies, groups and <c>xdr:clientData/@fPrintsWithSheet</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Through the hardened reader and the §2.3 filter</b>, exactly as <see cref="DrawingReaderTests"/>
+/// does and for the same reason: a row measured on a bare <see cref="XmlReader"/> would be measured
+/// on markup the engine would have refused.
+/// </para>
+/// <para>
+/// <b>What these rows are and what the fixtures are.</b> The five committed workbooks of
+/// <c>spec/fixtures/LAY/</c> carry the constructs a real producer writes, and their frames are
+/// asserted against their own declarations on the layout side. These rows are the shapes a fixture
+/// cannot carry without becoming a second fixture: markup outside an attribute's lexical space, a
+/// body of ten thousand runs, a theme with no <c>a:fmtScheme</c>, a group nested three deep, and
+/// every "the element states none" arm that a workbook Excel would open cannot reach.
+/// </para>
+/// </remarks>
+public sealed class ShapeReaderTests
+{
+    private const string Xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    private const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    /// <summary>
+    /// <c>a:prstGeom</c>'s name and its <c>a:avLst</c> entries arrive as written, unevaluated
+    /// (FS-19 §2.1).
+    /// </summary>
+    /// <remarks>
+    /// The preset is outside §2.2's tier-1 table and one adjust names a guide no preset defines:
+    /// both are kept. §2.1's table is <c>spec/drawing/preset-geometries.json</c>'s, which RE-1162
+    /// phase 3 transcribes, and §2.3 rule 2 makes which overrides survive the evaluator's question
+    /// — a reader that pre-judged either would be holding half of a rule it does not own.
+    /// </remarks>
+    [Fact]
+    public void A_preset_geometry_keeps_its_name_and_every_adjust_as_written()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Odd",
+            spPr: """<a:prstGeom prst="notAPresetAtAll"><a:avLst>"""
+                + """<a:gd name="adj1" fmla="val 16667"/>"""
+                + """<a:gd name="noSuchGuide" fmla="*/ ss a 100000"/>"""
+                + "</a:avLst></a:prstGeom>"))));
+
+        ShapeGeometry.Preset preset = Content<ShapeContent>(read).Geometry.ShouldBeOfType<ShapeGeometry.Preset>();
+        preset.Name.ShouldBe("notAPresetAtAll");
+        preset.Adjustments.ShouldBe(
+        [
+            new GeometryGuide("adj1", "val 16667"),
+            new GeometryGuide("noSuchGuide", "*/ ss a 100000"),
+        ]);
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>An <c>a:prstGeom</c> with no <c>a:avLst</c> states no adjusts, and does not fail.</summary>
+    [Fact]
+    public void A_preset_geometry_with_no_adjust_list_states_no_adjusts()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Bare", spPr: """<a:prstGeom prst="rect"/>"""))));
+
+        ShapeGeometry.Preset preset = Content<ShapeContent>(read).Geometry.ShouldBeOfType<ShapeGeometry.Preset>();
+        preset.Name.ShouldBe("rect");
+        preset.Adjustments.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <c>a:custGeom</c>'s guides, text rectangle and paths arrive unevaluated, with each command's
+    /// arguments in the order §2.3 states them (FS-19 §2.1, §2.3 rule 6).
+    /// </summary>
+    [Fact]
+    public void A_custom_geometry_keeps_its_guides_its_rect_and_every_path_command()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Custom",
+            spPr: "<a:custGeom>"
+                + """<a:avLst><a:gd name="adj" fmla="val 50000"/></a:avLst>"""
+                + """<a:gdLst><a:gd name="x1" fmla="*/ w adj 100000"/></a:gdLst>"""
+                + "<a:ahLst/><a:cxnLst/>"
+                + """<a:rect l="l" t="t" r="x1" b="b"/>"""
+                + """<a:pathLst><a:path w="200" h="100" fill="darken" stroke="0" extrusionOk="1">"""
+                + """<a:moveTo><a:pt x="0" y="0"/></a:moveTo>"""
+                + """<a:lnTo><a:pt x="x1" y="0"/></a:lnTo>"""
+                + """<a:arcTo wR="10" hR="20" stAng="0" swAng="5400000"/>"""
+                + """<a:cubicBezTo><a:pt x="1" y="2"/><a:pt x="3" y="4"/><a:pt x="5" y="6"/></a:cubicBezTo>"""
+                + "<a:close/></a:path></a:pathLst></a:custGeom>"))));
+
+        ShapeGeometry.Custom custom = Content<ShapeContent>(read).Geometry.ShouldBeOfType<ShapeGeometry.Custom>();
+        custom.Adjustments.ShouldBe([new GeometryGuide("adj", "val 50000")]);
+        custom.Guides.ShouldBe([new GeometryGuide("x1", "*/ w adj 100000")]);
+        custom.TextRectangle.ShouldBe(new GeometryRectangle("l", "t", "x1", "b"));
+
+        GeometryPath path = custom.Paths.ShouldHaveSingleItem();
+        path.Width.ShouldBe(200);
+        path.Height.ShouldBe(100);
+        path.Fill.ShouldBe(PathFillMode.Darken);
+        path.Stroke.ShouldBeFalse();
+        path.ExtrusionOk.ShouldBeTrue();
+
+        path.Commands.Select(static command => command.Kind).ShouldBe(
+        [
+            PathCommandKind.MoveTo,
+            PathCommandKind.LineTo,
+            PathCommandKind.ArcTo,
+            PathCommandKind.CubicBezierTo,
+            PathCommandKind.Close,
+        ]);
+
+        path.Commands[1].Arguments.ShouldBe(["x1", "0"]);
+        path.Commands[2].Arguments.ShouldBe(["10", "20", "0", "5400000"]);
+        path.Commands[3].Arguments.ShouldBe(["1", "2", "3", "4", "5", "6"]);
+        path.Commands[4].Arguments.ShouldBeEmpty();
+    }
+
+    /// <summary>An empty <c>a:pathLst</c> is a custom geometry with no paths, not a failure.</summary>
+    [Fact]
+    public void A_custom_geometry_with_an_empty_path_list_states_no_paths()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Empty",
+            spPr: "<a:custGeom><a:avLst/><a:gdLst/><a:pathLst/></a:custGeom>"))));
+
+        ShapeGeometry.Custom custom = Content<ShapeContent>(read).Geometry.ShouldBeOfType<ShapeGeometry.Custom>();
+        custom.Paths.ShouldBeEmpty();
+        custom.TextRectangle.ShouldBeNull();
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <c>a:xfrm</c>'s offset, extent, rotation and both flips arrive in the markup's own units
+    /// (FS-19 §3).
+    /// </summary>
+    [Fact]
+    public void A_transform_carries_its_offset_extent_rotation_and_flips()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Turned",
+            spPr: """<a:xfrm rot="2700000" flipH="1" flipV="0">"""
+                + """<a:off x="-100" y="200"/><a:ext cx="300" cy="400"/></a:xfrm>"""))));
+
+        ShapeTransform transform = Content<ShapeContent>(read).Transform.ShouldNotBeNull();
+        transform.Offset.ShouldBe(new EmuVector(-100, 200));
+        transform.Extent.ShouldBe(new EmuVector(300, 400));
+        transform.Rotation.ShouldBe(2_700_000);
+        transform.FlipHorizontal.ShouldBe(true);
+        transform.FlipVertical.ShouldBe(false);
+        transform.ChildOffset.ShouldBeNull();
+        transform.ChildExtent.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A rotation the file did not state is <see langword="null"/> rather than zero — the
+    /// distinction FS-19 §3's <b>OPEN-2</b> composition rule fires on.
+    /// </summary>
+    [Fact]
+    public void A_transform_that_states_no_rotation_states_null_rather_than_zero()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Level",
+            spPr: """<a:xfrm><a:off x="0" y="0"/><a:ext cx="1" cy="1"/></a:xfrm>"""))));
+
+        ShapeTransform transform = Content<ShapeContent>(read).Transform.ShouldNotBeNull();
+        transform.Rotation.ShouldBeNull();
+        transform.FlipHorizontal.ShouldBeNull();
+        transform.FlipVertical.ShouldBeNull();
+    }
+
+    /// <summary>Each of <c>EG_FillProperties</c>' six elements reaches its own record (FS-19 §4).</summary>
+    [Fact]
+    public void Every_fill_element_reaches_its_own_record()
+    {
+        Fill("""<a:noFill/>""").ShouldBeOfType<ShapeFill.NoFill>();
+        Fill("""<a:grpFill/>""").ShouldBeOfType<ShapeFill.Group>();
+        Fill("""<a:solidFill><a:srgbClr val="4472C4"/></a:solidFill>""")
+            .ShouldBeOfType<ShapeFill.Solid>()
+            .Color.Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
+
+        ShapeFill.Pattern pattern = Fill(
+            """<a:pattFill prst="pct50"><a:fgClr><a:srgbClr val="000000"/></a:fgClr>"""
+            + """<a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>""")
+            .ShouldBeOfType<ShapeFill.Pattern>();
+        pattern.Preset.ShouldBe("pct50");
+        pattern.Foreground.ShouldNotBeNull().Color.ShouldBe(Rgba.Black);
+        pattern.Background.ShouldNotBeNull().Color.ShouldBe(Rgba.White);
+
+        ShapeFill.Blip blip = Fill(
+            $"""<a:blipFill><a:blip xmlns:r="{R}" r:embed="rId1"/><a:tile/></a:blipFill>""")
+            .ShouldBeOfType<ShapeFill.Blip>();
+        blip.ImagePartName.ShouldBe("xl/media/image1.png");
+        blip.Mode.ShouldBe(BlipFillMode.Tile);
+    }
+
+    /// <summary>
+    /// An <c>a:gradFill</c>'s stops keep document order and their own units, and its
+    /// <c>EG_ShadeProperties</c> child arrives as one of the two kinds (FS-19 §4).
+    /// </summary>
+    [Fact]
+    public void A_gradient_fill_keeps_its_stops_in_document_order_with_its_shading()
+    {
+        ShapeFill.Gradient linear = Fill(
+            """<a:gradFill rotWithShape="0"><a:gsLst>"""
+            + """<a:gs pos="100000"><a:srgbClr val="4472C4"/></a:gs>"""
+            + """<a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs>"""
+            + """</a:gsLst><a:lin ang="5400000" scaled="1"/>"""
+            + """<a:tileRect l="1" t="2" r="3" b="4"/></a:gradFill>""")
+            .ShouldBeOfType<ShapeFill.Gradient>();
+
+        // Document order, NOT sorted by position: a producer that wrote them out of order and one
+        // that did not are different files, and §4's banding sorts where it interpolates.
+        linear.Stops.Select(static stop => stop.Position).ShouldBe([100_000, 0]);
+        linear.RotateWithShape.ShouldBeFalse();
+        linear.TileRect.ShouldBe(new GradientRectangle(1, 2, 3, 4));
+
+        GradientShading.Linear axis = linear.Shading.ShouldBeOfType<GradientShading.Linear>();
+        axis.Angle.ShouldBe(5_400_000);
+        axis.Scaled.ShouldBeTrue();
+
+        ShapeFill.Gradient radial = Fill(
+            """<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="000000"/></a:gs></a:gsLst>"""
+            + """<a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/>"""
+            + "</a:path></a:gradFill>")
+            .ShouldBeOfType<ShapeFill.Gradient>();
+
+        GradientShading.Path outward = radial.Shading.ShouldBeOfType<GradientShading.Path>();
+        outward.Kind.ShouldBe("circle");
+        outward.FillToRect.ShouldBe(new GradientRectangle(50_000, 50_000, 50_000, 50_000));
+
+        // rotWithShape is absent here, and the schema's default is true.
+        radial.RotateWithShape.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// <c>a:alpha</c> lands in <see cref="Rgba.A"/>, and the four transforms FS-01 §6.7.2 gives a
+    /// formula are applied while the ones it does not are recorded (FS-19 §4).
+    /// </summary>
+    [Fact]
+    public void An_alpha_transform_lands_in_the_colours_alpha_byte()
+    {
+        ShapeFill.Solid half = Fill("""<a:solidFill><a:srgbClr val="4472C4"><a:alpha val="50000"/></a:srgbClr></a:solidFill>""")
+            .ShouldBeOfType<ShapeFill.Solid>();
+
+        // 255 x 50000 / 100000, rounded half away from zero.
+        half.Color.Color.A.ShouldBe((byte)128);
+        half.Color.Color.ToOpaque().ShouldBe(Rgba.FromRgb(0x44_72C4u));
+        half.Color.DroppedTransforms.ShouldBeEmpty();
+
+        ShapeFill.Solid saturated = Fill(
+            """<a:solidFill><a:srgbClr val="4472C4"><a:satMod val="160000"/><a:inv/></a:srgbClr></a:solidFill>""")
+            .ShouldBeOfType<ShapeFill.Solid>();
+
+        // Nothing is approximated for a transform §6.7.2 gives no formula: the names are recorded
+        // so the front that PAINTS this colour records the deviation (FS-00 §3 R2).
+        saturated.Color.Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
+        saturated.Color.DroppedTransforms.ShouldBe(["satMod", "inv"]);
+    }
+
+    /// <summary>
+    /// An <c>a:schemeClr</c> naming a colour-scheme slot resolves through the theme (FS-19 §4).
+    /// </summary>
+    [Fact]
+    public void A_scheme_colour_resolves_through_the_themes_slot_of_the_same_name()
+    {
+        ReadResult read = Read(
+            Root(Anchor(Shape("Themed", spPr: """<a:solidFill><a:schemeClr val="accent1"/></a:solidFill>"""))),
+            Theme());
+
+        Content<ShapeContent>(read).Fill
+            .ShouldBeOfType<ShapeFill.Solid>()
+            .Color.Color.ShouldBe(Accent1);
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// An <c>a:schemeClr</c> whose <c>@val</c> names no <c>a:clrScheme</c> slot contributes no
+    /// colour and says so — FS-19 <b>OPEN-25</b>.
+    /// </summary>
+    /// <remarks>
+    /// <c>bg1</c> is the row's own case: FS-19 §4 sends a scheme colour through FS-01 §6.7.2's
+    /// table, and that table maps the SpreadsheetML <c>@theme</c> <em>index</em> and states nothing
+    /// about <c>ST_SchemeColorVal</c>'s names. The dk/lt swap is therefore not inferred here; the
+    /// colour names nothing, takes W2002 — §6.7 rule 2's own code — and the row carries the probe.
+    /// </remarks>
+    [Theory]
+    [InlineData("bg1")]
+    [InlineData("tx1")]
+    [InlineData("bg2")]
+    [InlineData("tx2")]
+    public void A_scheme_colour_outside_the_slot_names_contributes_none_and_reports_it(string value)
+    {
+        ReadResult read = Read(
+            Root(Anchor(Shape("Swapped", spPr: $"""<a:solidFill><a:schemeClr val="{value}"/></a:solidFill>"""))),
+            Theme());
+
+        // The solid fill is still a solid fill — the element was there — and the colour it carries
+        // is the carrier value, never a guessed slot.
+        Content<ShapeContent>(read).Fill.ShouldBeOfType<ShapeFill.Solid>();
+        read.Warnings.Select(static warning => warning.Code).ShouldBe(["W2002"]);
+    }
+
+    /// <summary>
+    /// The three colour forms FS-19 states no rule for contribute nothing and report it — FS-19
+    /// <b>OPEN-26</b>.
+    /// </summary>
+    [Theory]
+    [InlineData("""<a:scrgbClr r="50000" g="50000" b="50000"/>""")]
+    [InlineData("""<a:hslClr hue="14400000" sat="50000" lum="50000"/>""")]
+    [InlineData("""<a:prstClr val="cornflowerBlue"/>""")]
+    public void A_colour_form_no_section_states_contributes_none_and_reports_it(string colour)
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Unstated",
+            spPr: $"<a:solidFill>{colour}</a:solidFill>"))));
+
+        read.Warnings.Select(static warning => warning.Code).ShouldBe(["W2002"]);
+    }
+
+    /// <summary>An <c>a:sysClr</c> resolves through FS-01 §6.7.2's pinned table.</summary>
+    [Fact]
+    public void A_system_colour_resolves_through_the_pinned_table()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "System",
+            spPr: """<a:solidFill><a:sysClr val="windowText" lastClr="FF0000"/></a:solidFill>"""))));
+
+        // @val decides and @lastClr is ignored even when it disagrees (FS-01 OPEN-6, resolved).
+        Content<ShapeContent>(read).Fill
+            .ShouldBeOfType<ShapeFill.Solid>()
+            .Color.Color.ShouldBe(Rgba.Black);
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>Every member of <c>a:ln</c> FS-19 §5's table names reaches its own member.</summary>
+    [Fact]
+    public void A_line_carries_its_width_cap_compound_alignment_dash_join_and_ends()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Stroked",
+            spPr: """<a:ln w="19050" cap="rnd" cmpd="dbl" algn="in">"""
+                + """<a:solidFill><a:srgbClr val="1F3864"/></a:solidFill>"""
+                + """<a:custDash><a:ds d="400000" sp="300000"/><a:ds d="100000" sp="300000"/></a:custDash>"""
+                + """<a:miter lim="800000"/>"""
+                + """<a:headEnd type="oval" w="sm" len="lg"/>"""
+                + """<a:tailEnd type="triangle"/></a:ln>"""))));
+
+        ShapeLine line = Content<ShapeContent>(read).Line.ShouldNotBeNull();
+        line.Width.ShouldBe(19_050);
+        line.Cap.ShouldBe(LineCap.Round);
+        line.Compound.ShouldBe(LineCompound.DoubleLine);
+        line.Alignment.ShouldBe(LineAlignment.Inset);
+        line.Join.ShouldBe(LineJoinKind.Miter);
+        line.MiterLimit.ShouldBe(800_000);
+
+        line.Dash.ShouldBeOfType<LineDash.Custom>().Stops
+            .ShouldBe([new DashStop(400_000, 300_000), new DashStop(100_000, 300_000)]);
+
+        // The two sizes are nullable rather than defaulted: OPEN-11's probe measures exactly the
+        // difference between a file that stated `med` and one that stated nothing.
+        line.Head.ShouldBe(new LineEnd(LineEndType.Oval, LineEndSize.Small, LineEndSize.Large));
+        line.Tail.ShouldBe(new LineEnd(LineEndType.Triangle, null, null));
+
+        line.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Rgba.FromRgb(0x1F_3864u));
+    }
+
+    /// <summary>
+    /// <c>a:ln</c> present but empty, <c>a:ln</c> holding an <c>a:noFill</c>, and <c>a:ln</c>
+    /// absent are three different answers (FS-19 §5, <b>OPEN-12</b>).
+    /// </summary>
+    [Fact]
+    public void An_empty_line_a_no_fill_line_and_an_absent_line_are_three_answers()
+    {
+        ReadResult read = Read(Root(
+            Anchor(Shape("Empty", spPr: "<a:ln/>")) +
+            Anchor(Shape("Unstroked", spPr: "<a:ln><a:noFill/></a:ln>")) +
+            Anchor(Shape("Absent", spPr: """<a:prstGeom prst="rect"/>"""))));
+
+        ShapeLine empty = Content<ShapeContent>(read, 0).Line.ShouldNotBeNull();
+        empty.ShouldBe(ShapeLine.Empty);
+        empty.Width.ShouldBeNull();
+
+        Content<ShapeContent>(read, 1).Line.ShouldNotBeNull()
+            .Fill.ShouldBeOfType<ShapeFill.NoFill>();
+
+        Content<ShapeContent>(read, 2).Line.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A frame that states neither a fill element nor an <c>xdr:style</c> carries neither — which
+    /// is a different fact from <c>a:noFill</c> (FS-19 §4's last row).
+    /// </summary>
+    [Fact]
+    public void A_frame_stating_no_fill_and_no_style_carries_a_null_fill_and_null_references()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Plain", spPr: """<a:prstGeom prst="rect"/>"""))));
+
+        ShapeContent content = Content<ShapeContent>(read);
+        content.Fill.ShouldBeNull();
+        content.StyleReferences.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A frame whose only visual properties are <c>xdr:style</c> references resolves them against
+    /// the theme's <c>a:fmtScheme</c>, with <c>phClr</c> substituted (FS-19 §4, §5).
+    /// </summary>
+    /// <remarks>
+    /// The indices are <c>LAY/shapes-basic</c>'s <c>Styled Only</c> frame: <c>fillRef</c> 3 is
+    /// <c>fillStyleLst[2]</c>, <c>lnRef</c> 2 is <c>lnStyleLst[1]</c>, <c>effectRef</c> 0 is no
+    /// effect. Each list entry differs from its neighbours here, so an off-by-one on §4's
+    /// <c>idx − 1</c> cannot pass.
+    /// </remarks>
+    [Fact]
+    public void A_style_only_frame_resolves_its_references_with_the_placeholder_substituted()
+    {
+        ReadResult read = Read(
+            Root(Anchor(Shape(
+                "Styled Only",
+                spPr: """<a:prstGeom prst="rect"/>""",
+                style: StyleBlock(lineIndex: 2, fillIndex: 3, effectIndex: 0)))),
+            Theme());
+
+        ShapeContent content = Content<ShapeContent>(read);
+
+        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Accent1);
+        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.IsPlaceholder.ShouldBeFalse();
+
+        ShapeLine line = content.Line.ShouldNotBeNull();
+        line.Width.ShouldBe(SecondLineWidthEmu);
+        line.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Accent1);
+
+        // effectRef 0 resolves to no entry, and the theme's own entries are empty a:effectLst
+        // elements — which §6's "non-empty" qualifier is about.
+        content.Effects.Any.ShouldBeFalse();
+
+        // The raw references survive beside the resolution: FS-19 §11's `detail` names the rule
+        // that fired, and "styled through fillRef 3" is a sentence only the reference supports.
+        StyleMatrixReferences references = content.StyleReferences.ShouldNotBeNull();
+        references.Fill.ShouldNotBeNull().Index.ShouldBe(3);
+        references.Line.ShouldNotBeNull().Index.ShouldBe(2);
+        references.Effect.ShouldNotBeNull().Index.ShouldBe(0);
+        references.Font.ShouldNotBeNull().Index.ShouldBe(FontCollectionIndex.Minor);
+    }
+
+    /// <summary>
+    /// A theme with no <c>a:fmtScheme</c> resolves every reference to nothing, and does not throw
+    /// (FS-19 §4).
+    /// </summary>
+    [Fact]
+    public void A_theme_with_no_format_scheme_resolves_every_reference_to_nothing()
+    {
+        ReadResult read = Read(
+            Root(Anchor(Shape(
+                "Styled Only",
+                spPr: """<a:prstGeom prst="rect"/>""",
+                style: StyleBlock(lineIndex: 2, fillIndex: 3, effectIndex: 1)))),
+            new ResolvedTheme(new Rgba?[ResolvedTheme.SlotCount], null, null));
+
+        ShapeContent content = Content<ShapeContent>(read);
+        content.Fill.ShouldBeNull();
+        content.Line.ShouldBeNull();
+        content.Effects.Any.ShouldBeFalse();
+        content.StyleReferences.ShouldNotBeNull().Fill.ShouldNotBeNull().Index.ShouldBe(3);
+    }
+
+    /// <summary>A workbook with no theme at all parses, and resolves nothing (FS-19 §4).</summary>
+    [Fact]
+    public void A_workbook_with_no_theme_resolves_every_reference_to_nothing()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Styled Only",
+            spPr: """<a:prstGeom prst="rect"/>""",
+            style: StyleBlock(lineIndex: 2, fillIndex: 3, effectIndex: 1)))));
+
+        ShapeContent content = Content<ShapeContent>(read);
+        content.Fill.ShouldBeNull();
+        content.Line.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A stated <c>a:ln</c> and a stated fill are NOT replaced by the style matrix — §4's and §5's
+    /// rows give the reference the <em>absent</em> case only.
+    /// </summary>
+    [Fact]
+    public void A_stated_fill_and_line_win_over_the_style_matrix()
+    {
+        ReadResult read = Read(
+            Root(Anchor(Shape(
+                "Both",
+                spPr: """<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="12700"/>""",
+                style: StyleBlock(lineIndex: 2, fillIndex: 3, effectIndex: 0)))),
+            Theme());
+
+        ShapeContent content = Content<ShapeContent>(read);
+        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+        content.Line.ShouldNotBeNull().Width.ShouldBe(12_700);
+
+        // The stated a:ln carries no fill of its own, and the lnRef is NOT merged into it: neither
+        // section states that merge, and the reference is still on the model for the painter.
+        content.Line.ShouldNotBeNull().Fill.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// FS-19 §6's three effect blocks are flags, and an <b>empty</b> <c>a:effectLst</c> is not one
+    /// of them.
+    /// </summary>
+    [Fact]
+    public void The_effect_flags_are_set_by_content_and_not_by_presence()
+    {
+        ReadResult read = Read(Root(
+            Anchor(Shape("Shadowed", spPr:
+                """<a:effectLst><a:outerShdw blurRad="50800"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>"""
+                + "<a:scene3d><a:camera prst=\"orthographicFront\"/></a:scene3d><a:sp3d/>")) +
+            Anchor(Shape("Plain", spPr: "<a:effectLst/>"))));
+
+        ShapeEffects shadowed = Content<ShapeContent>(read, 0).Effects;
+        shadowed.HasEffectList.ShouldBeTrue();
+        shadowed.HasScene3D.ShouldBeTrue();
+        shadowed.HasShape3D.ShouldBeTrue();
+        shadowed.Any.ShouldBeTrue();
+
+        Content<ShapeContent>(read, 1).Effects.ShouldBe(ShapeEffects.None);
+    }
+
+    /// <summary>
+    /// A body's four insets stay <see langword="null"/> when the file states none — the ECMA
+    /// defaults are the consumer's to apply (FS-19 §7.1).
+    /// </summary>
+    [Fact]
+    public void A_body_that_states_no_attributes_states_no_insets()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Bare", text: "<a:bodyPr/><a:p/>"))));
+
+        BodyProperties properties = Content<ShapeContent>(read).Text.ShouldNotBeNull().Properties;
+        properties.ShouldBe(BodyProperties.Default);
+        properties.LeftInset.ShouldBeNull();
+        properties.Wrap.ShouldBeNull();
+        properties.Autofit.ShouldBeNull();
+    }
+
+    /// <summary>Every <c>a:bodyPr</c> member FS-19 §7 names reaches its own member.</summary>
+    [Fact]
+    public void A_body_carries_its_insets_wrap_anchor_rotation_and_overflow()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Rich", text:
+            """<a:bodyPr lIns="0" tIns="182880" rIns="274320" bIns="0" wrap="none" anchor="ctr" """
+            + """anchorCtr="1" vert="wordArtVert" rot="5400000" upright="1" vertOverflow="clip" """
+            + """horzOverflow="clip"><a:normAutofit fontScale="70000" lnSpcReduction="20000"/>"""
+            + "</a:bodyPr><a:p/>"))));
+
+        BodyProperties properties = Content<ShapeContent>(read).Text.ShouldNotBeNull().Properties;
+        properties.LeftInset.ShouldBe(0);
+        properties.TopInset.ShouldBe(182_880);
+        properties.RightInset.ShouldBe(274_320);
+        properties.BottomInset.ShouldBe(0);
+        properties.Wrap.ShouldBe(TextWrap.None);
+        properties.Anchor.ShouldBe(TextAnchor.Center);
+        properties.AnchorCenter.ShouldBe(true);
+        properties.Vertical.ShouldBe(TextVertical.WordArtVertical);
+        properties.Rotation.ShouldBe(5_400_000);
+        properties.Upright.ShouldBe(true);
+        properties.VerticalOverflow.ShouldBe(TextOverflow.Clip);
+        properties.HorizontalOverflow.ShouldBe(TextOverflow.Clip);
+        properties.Autofit.ShouldBe(new TextAutofit(TextAutofitKind.Normal, 70_000, 20_000));
+    }
+
+    /// <summary>
+    /// The three autofit elements are three kinds, and a <c>a:normAutofit</c> with no attributes
+    /// states the kind and no scale (FS-19 §7.4).
+    /// </summary>
+    [Fact]
+    public void Each_autofit_element_reaches_its_own_kind()
+    {
+        ReadResult read = Read(Root(
+            Anchor(Shape("None", text: "<a:bodyPr><a:noAutofit/></a:bodyPr><a:p/>")) +
+            Anchor(Shape("Norm", text: "<a:bodyPr><a:normAutofit/></a:bodyPr><a:p/>")) +
+            Anchor(Shape("Shape", text: "<a:bodyPr><a:spAutoFit/></a:bodyPr><a:p/>"))));
+
+        Autofit(read, 0).ShouldBe(new TextAutofit(TextAutofitKind.None, null, null));
+        Autofit(read, 1).ShouldBe(new TextAutofit(TextAutofitKind.Normal, null, null));
+        Autofit(read, 2).ShouldBe(new TextAutofit(TextAutofitKind.Shape, null, null));
+    }
+
+    /// <summary>
+    /// A paragraph's properties, its runs and each run's own properties arrive in document order
+    /// (FS-19 §7.2, §7.3).
+    /// </summary>
+    [Fact]
+    public void A_paragraph_carries_its_properties_and_every_run_in_order()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Mixed", text:
+            "<a:bodyPr/><a:p>"
+            + """<a:pPr algn="ctr" marL="285750" indent="-285750">"""
+            + """<a:lnSpc><a:spcPct val="150000"/></a:lnSpc>"""
+            + """<a:spcBef><a:spcPts val="600"/></a:spcBef>"""
+            + """<a:spcAft><a:spcPts val="300"/></a:spcAft>"""
+            + """<a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>"""
+            + """<a:r><a:rPr lang="en-US" sz="2400" b="1" i="0" u="sng" strike="dblStrike" baseline="30000">"""
+            + """<a:solidFill><a:srgbClr val="C00000"/></a:solidFill>"""
+            + """<a:latin typeface="Consolas"/></a:rPr><a:t>Alpha</a:t></a:r>"""
+            + """<a:br><a:rPr lang="en-US"/></a:br>"""
+            + """<a:r><a:t>Beta</a:t></a:r>"""
+            + """<a:endParaRPr lang="en-US" sz="900"/></a:p>"""))));
+
+        TextBody body = Content<ShapeContent>(read).Text.ShouldNotBeNull();
+        TextParagraph paragraph = body.Paragraphs.ShouldHaveSingleItem();
+
+        ParagraphProperties properties = paragraph.Properties.ShouldNotBeNull();
+        properties.Alignment.ShouldBe(TextAlignment.Center);
+        properties.MarginLeft.ShouldBe(285_750);
+        properties.Indent.ShouldBe(-285_750);
+        properties.LineSpacing.ShouldBe(new TextSpacing(TextSpacingUnit.Percent, 150_000));
+        properties.SpaceBefore.ShouldBe(new TextSpacing(TextSpacingUnit.Points, 600));
+        properties.SpaceAfter.ShouldBe(new TextSpacing(TextSpacingUnit.Points, 300));
+        properties.Bullet.ShouldBeOfType<TextBullet.Character>().Glyph.ShouldBe("•");
+
+        paragraph.Runs.Count.ShouldBe(3);
+
+        TextRun.Text first = paragraph.Runs[0].ShouldBeOfType<TextRun.Text>();
+        first.Characters.ShouldBe("Alpha");
+        TextRunProperties run = first.Properties.ShouldNotBeNull();
+        run.SizeHundredths.ShouldBe(2400);
+        run.Bold.ShouldBe(true);
+        run.Italic.ShouldBe(false);
+        run.Underline.ShouldBe("sng");
+        run.Strike.ShouldBe("dblStrike");
+        run.Baseline.ShouldBe(30_000);
+        run.Color.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0xC0_0000u));
+        run.Typeface.ShouldBe("Consolas");
+        run.TypefaceScheme.ShouldBeNull();
+
+        // An a:rPr that stated nothing collapses to null, so "the run carries properties" means the
+        // file said something.
+        paragraph.Runs[1].ShouldBeOfType<TextRun.Break>().Properties.ShouldBeNull();
+        paragraph.Runs[2].ShouldBeOfType<TextRun.Text>().Properties.ShouldBeNull();
+
+        paragraph.EndProperties.ShouldNotBeNull().SizeHundredths.ShouldBe(900);
+    }
+
+    /// <summary>
+    /// <c>+mn-lt</c> and <c>+mj-lt</c> resolve to the theme's faces here, so nothing downstream of
+    /// MODEL holds a theme reference (FS-00 §6; FS-19 §7.3).
+    /// </summary>
+    [Fact]
+    public void The_two_theme_face_tokens_resolve_to_the_themes_own_faces()
+    {
+        ReadResult read = Read(
+            Root(Anchor(Shape("Faces", text:
+                "<a:bodyPr/>"
+                + """<a:p><a:r><a:rPr><a:latin typeface="+mn-lt"/></a:rPr><a:t>Minor</a:t></a:r></a:p>"""
+                + """<a:p><a:r><a:rPr><a:latin typeface="+mj-lt"/></a:rPr><a:t>Major</a:t></a:r></a:p>"""
+                + """<a:p><a:r><a:rPr><a:latin typeface="+mn-ea"/></a:rPr><a:t>East</a:t></a:r></a:p>"""))),
+            Theme());
+
+        IReadOnlyList<TextParagraph> paragraphs = Content<ShapeContent>(read).Text.ShouldNotBeNull().Paragraphs;
+
+        Face(paragraphs[0]).ShouldBe(("Calibri", FontScheme.Minor));
+        Face(paragraphs[1]).ShouldBe(("Calibri Light", FontScheme.Major));
+
+        // The four east-asian and complex-script tokens are kept as written: §7.3 states no rule
+        // for them and ThemeReader reads no face they could resolve against.
+        Face(paragraphs[2]).ShouldBe(("+mn-ea", null));
+    }
+
+    /// <summary>
+    /// A scheme face a workbook without a theme asks for resolves to no name while the scheme
+    /// itself is still recorded (FS-19 §7.3).
+    /// </summary>
+    [Fact]
+    public void A_theme_face_asked_for_without_a_theme_keeps_the_scheme_and_no_name()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Faces", text:
+            """<a:bodyPr/><a:p><a:r><a:rPr><a:latin typeface="+mn-lt"/></a:rPr><a:t>Minor</a:t></a:r></a:p>"""))));
+
+        Face(Content<ShapeContent>(read).Text.ShouldNotBeNull().Paragraphs[0])
+            .ShouldBe((null, FontScheme.Minor));
+    }
+
+    /// <summary>
+    /// The three bullet elements are three kinds, and an absent one is a fourth answer
+    /// (FS-19 §7.3).
+    /// </summary>
+    [Fact]
+    public void Each_bullet_element_reaches_its_own_kind()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Bullets", text:
+            "<a:bodyPr/>"
+            + "<a:p><a:pPr><a:buNone/></a:pPr><a:r><a:t>None</a:t></a:r></a:p>"
+            + """<a:p><a:pPr><a:buAutoNum type="arabicPeriod" startAt="3"/></a:pPr><a:r><a:t>Num</a:t></a:r></a:p>"""
+            + "<a:p><a:r><a:t>Absent</a:t></a:r></a:p>"))));
+
+        IReadOnlyList<TextParagraph> paragraphs = Content<ShapeContent>(read).Text.ShouldNotBeNull().Paragraphs;
+
+        paragraphs[0].Properties.ShouldNotBeNull().Bullet.ShouldBeOfType<TextBullet.NoBullet>();
+
+        TextBullet.AutoNumber numbered = paragraphs[1].Properties.ShouldNotBeNull()
+            .Bullet.ShouldBeOfType<TextBullet.AutoNumber>();
+        numbered.Scheme.ShouldBe("arabicPeriod");
+        numbered.StartAt.ShouldBe(3);
+
+        // A paragraph whose a:pPr said nothing carries no properties at all, which is a different
+        // fact from one that stated a:buNone.
+        paragraphs[2].Properties.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// An <c>a:fld</c> draws its cached text and is never evaluated; one with no cached
+    /// <c>a:t</c> caches nothing (FS-19 §7.3; ADR-002).
+    /// </summary>
+    [Fact]
+    public void A_field_run_keeps_its_cached_text_and_a_field_without_one_caches_nothing()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Fields", text:
+            "<a:bodyPr/>"
+            + """<a:p><a:fld id="{B7B9}" type="TxLink"><a:t>Cached</a:t></a:fld></a:p>"""
+            + """<a:p><a:fld id="{B7BA}" type="slidenum"><a:rPr lang="en-US"/></a:fld></a:p>"""))));
+
+        IReadOnlyList<TextParagraph> paragraphs = Content<ShapeContent>(read).Text.ShouldNotBeNull().Paragraphs;
+
+        TextRun.Field cached = paragraphs[0].Runs.ShouldHaveSingleItem().ShouldBeOfType<TextRun.Field>();
+        cached.FieldType.ShouldBe("TxLink");
+        cached.Characters.ShouldBe("Cached");
+
+        // Null rather than "": §7.3 draws nothing for a field with no cached text, which is a
+        // different fact from a field that cached the empty string.
+        TextRun.Field empty = paragraphs[1].Runs.ShouldHaveSingleItem().ShouldBeOfType<TextRun.Field>();
+        empty.FieldType.ShouldBe("slidenum");
+        empty.Characters.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A paragraph whose only content is an <c>a:br</c>, and one whose only content is an
+    /// <c>a:endParaRPr</c>, are each read (FS-19 §7.3).
+    /// </summary>
+    [Fact]
+    public void A_break_alone_and_an_end_run_property_alone_are_each_a_paragraph()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Sparse", text:
+            "<a:bodyPr/>"
+            + "<a:p><a:br/></a:p>"
+            + """<a:p><a:endParaRPr lang="en-US" sz="1800"/></a:p>"""
+            + "<a:p/>"))));
+
+        IReadOnlyList<TextParagraph> paragraphs = Content<ShapeContent>(read).Text.ShouldNotBeNull().Paragraphs;
+        paragraphs.Count.ShouldBe(3);
+
+        paragraphs[0].Runs.ShouldHaveSingleItem().ShouldBeOfType<TextRun.Break>();
+        paragraphs[0].EndProperties.ShouldBeNull();
+
+        paragraphs[1].Runs.ShouldBeEmpty();
+        paragraphs[1].EndProperties.ShouldNotBeNull().SizeHundredths.ShouldBe(1800);
+
+        paragraphs[2].Runs.ShouldBeEmpty();
+        paragraphs[2].EndProperties.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A body element with no paragraphs at all is still a body — "the frame states no
+    /// <c>xdr:txBody</c>" is the null (FS-19 §7).
+    /// </summary>
+    [Fact]
+    public void An_empty_body_is_a_body_and_an_absent_one_is_null()
+    {
+        ReadResult read = Read(Root(
+            Anchor(Shape("Empty", text: "<a:bodyPr/><a:lstStyle/>")) +
+            Anchor(Shape("None", spPr: """<a:prstGeom prst="rect"/>"""))));
+
+        Content<ShapeContent>(read, 0).Text.ShouldNotBeNull().Paragraphs.ShouldBeEmpty();
+        Content<ShapeContent>(read, 1).Text.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// <c>xdr:cNvSpPr/@txBox</c> splits <c>xdr:sp</c> into the two kinds FS-03 §14 and FS-19 §1
+    /// state, and nothing else does.
+    /// </summary>
+    [Fact]
+    public void The_text_box_attribute_is_what_splits_a_shape_from_a_text_box()
+    {
+        ReadResult read = Read(Root(
+            Anchor(Shape("Box", textBox: true, text: "<a:bodyPr/><a:p><a:r><a:t>In</a:t></a:r></a:p>")) +
+            Anchor(Shape("Shape", text: "<a:bodyPr/><a:p><a:r><a:t>In</a:t></a:r></a:p>"))));
+
+        // Both carry a body; only the attribute decides the kind.
+        read.Frames[0].Kind.ShouldBe(DrawingFrameKind.TextBox);
+        read.Frames[1].Kind.ShouldBe(DrawingFrameKind.Shape);
+        Content<ShapeContent>(read, 0).Text.ShouldNotBeNull();
+        Content<ShapeContent>(read, 1).Text.ShouldNotBeNull();
+    }
+
+    /// <summary>
+    /// A connector's <c>a:stCxn</c> and <c>a:endCxn</c> are recorded and place nothing
+    /// (FS-19 §8).
+    /// </summary>
+    [Fact]
+    public void A_connector_records_both_attachments_and_carries_no_text_body()
+    {
+        ReadResult read = Read(Root(Anchor(Connector(
+            "Attached",
+            connections: """<a:stCxn id="1" idx="0"/><a:endCxn id="2" idx="2"/>""",
+            spPr: """<a:prstGeom prst="straightConnector1"/><a:ln w="19050"/>"""))));
+
+        read.Frames.ShouldHaveSingleItem().Kind.ShouldBe(DrawingFrameKind.Connector);
+
+        ConnectorContent content = Content<ConnectorContent>(read);
+        content.StartConnection.ShouldBe(new ShapeConnection(1, 0));
+        content.EndConnection.ShouldBe(new ShapeConnection(2, 2));
+        content.Geometry.ShouldBeOfType<ShapeGeometry.Preset>().Name.ShouldBe("straightConnector1");
+        content.Line.ShouldNotBeNull().Width.ShouldBe(19_050);
+    }
+
+    /// <summary>A connector that states no attachment states none.</summary>
+    [Fact]
+    public void A_connector_without_attachments_records_none()
+    {
+        ReadResult read = Read(Root(Anchor(Connector("Plain", spPr: """<a:ln w="19050"/>"""))));
+
+        ConnectorContent content = Content<ConnectorContent>(read);
+        content.StartConnection.ShouldBeNull();
+        content.EndConnection.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A group is one frame carrying its members recursively, three levels deep, in document order
+    /// (FS-19 §9.1, §9.2).
+    /// </summary>
+    [Fact]
+    public void A_group_nested_three_deep_is_one_frame_carrying_every_member()
+    {
+        ReadResult read = Read(Root(Anchor(Group(
+            "Outer",
+            grpSpPr: """<a:xfrm><a:off x="0" y="0"/><a:ext cx="800" cy="400"/>"""
+                + """<a:chOff x="0" y="0"/><a:chExt cx="400" cy="200"/></a:xfrm>"""
+                + """<a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill>""",
+            members: Shape("Leaf One", spPr: """<a:grpFill/>""")
+                + Group(
+                    "Middle",
+                    members: Shape("Leaf Two", hidden: true)
+                        + Group("Inner", members: Connector("Leaf Three", spPr: """<a:ln w="1"/>"""))))))); ;
+
+        DrawingFrame frame = read.Frames.ShouldHaveSingleItem();
+        frame.Kind.ShouldBe(DrawingFrameKind.GroupShape);
+        frame.Name.ShouldBe("Outer");
+
+        GroupContent outer = frame.Content.ShouldBeOfType<GroupContent>();
+        ShapeTransform transform = outer.Transform.ShouldNotBeNull();
+        transform.Extent.ShouldBe(new EmuVector(800, 400));
+        transform.ChildOffset.ShouldBe(new EmuVector(0, 0));
+        transform.ChildExtent.ShouldBe(new EmuVector(400, 200));
+        outer.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Rgba.FromRgb(0xD9_D9D9u));
+
+        outer.Members.Select(static member => member.Name).ShouldBe(["Leaf One", "Middle"]);
+
+        // The member that states a:grpFill keeps saying so: §4's inheritance is NOT resolved into
+        // it, so a member that inherits stays distinguishable from one that restates.
+        outer.Members[0].Content.ShouldBeOfType<ShapeContent>()
+            .Fill.ShouldBeOfType<ShapeFill.Group>();
+
+        GroupContent middle = outer.Members[1].Content.ShouldBeOfType<GroupContent>();
+        middle.Members.Select(static member => member.Name).ShouldBe(["Leaf Two", "Inner"]);
+
+        // A hidden MEMBER carries its flag on the member rather than on the frame — §3's extension
+        // of FS-03 OPEN-50 from a top-level frame to a nested one.
+        middle.Members[0].Hidden.ShouldBeTrue();
+        frame.Hidden.ShouldBeFalse();
+
+        GroupContent inner = middle.Members[1].Content.ShouldBeOfType<GroupContent>();
+        GroupMember deepest = inner.Members.ShouldHaveSingleItem();
+        deepest.Kind.ShouldBe(DrawingFrameKind.Connector);
+        deepest.Content.ShouldBeOfType<ConnectorContent>().Line.ShouldNotBeNull().Width.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// A picture member of a group arrives with no content record and its part name resolved, so
+    /// the pictures front can reach a grouped picture (FS-19 §9.1).
+    /// </summary>
+    [Fact]
+    public void A_picture_member_carries_its_part_name_and_no_content_record()
+    {
+        ReadResult read = Read(Root(Anchor(Group(
+            "Album",
+            members: $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="9" name="Photo"/><xdr:cNvPicPr/>"""
+                + $"""</xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="{R}" r:embed="rId1"/>"""
+                + "</xdr:blipFill></xdr:pic>"))));
+
+        GroupMember member = read.Frames.ShouldHaveSingleItem()
+            .Content.ShouldBeOfType<GroupContent>()
+            .Members.ShouldHaveSingleItem();
+
+        member.Kind.ShouldBe(DrawingFrameKind.Picture);
+        member.Name.ShouldBe("Photo");
+        member.Content.ShouldBeNull();
+        member.ImagePartName.ShouldBe("xl/media/image1.png");
+    }
+
+    /// <summary>
+    /// A group's own <c>xdr:cNvPr</c> is the group's, never its first member's (FS-19 §9.1).
+    /// </summary>
+    [Fact]
+    public void A_groups_name_is_its_own_and_not_its_first_members()
+    {
+        ReadResult read = Read(Root(Anchor(Group("Outer", members: Shape("Leaf")))));
+
+        read.Frames.ShouldHaveSingleItem().Name.ShouldBe("Outer");
+        read.Frames[0].Content.ShouldBeOfType<GroupContent>()
+            .Members.ShouldHaveSingleItem().Name.ShouldBe("Leaf");
+    }
+
+    /// <summary>
+    /// <c>xdr:clientData/@fPrintsWithSheet</c> is read, and an absent attribute or element leaves
+    /// the frame printing (FS-19 §10.2).
+    /// </summary>
+    [Fact]
+    public void The_prints_with_sheet_flag_is_read_and_defaults_to_true()
+    {
+        ReadResult read = Read(Root(
+            Anchor(Shape("Printed")) +
+            Anchor(Shape("Unprinted"), clientData: """<xdr:clientData fPrintsWithSheet="0"/>""") +
+            Anchor(Shape("Stated"), clientData: """<xdr:clientData fPrintsWithSheet="1"/>""") +
+            Anchor(Shape("NoElement"), clientData: string.Empty)));
+
+        read.Frames.Select(static frame => frame.PrintsWithSheet).ShouldBe([true, false, true, true]);
+    }
+
+    /// <summary>
+    /// A frame kind FS-19 does not model carries no content record — the picture, the graphic frame
+    /// and the content part its scope table gives to other modules.
+    /// </summary>
+    [Fact]
+    public void A_frame_kind_this_module_does_not_model_carries_no_content_record()
+    {
+        ReadResult read = Read(Root(
+            Anchor($"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Photo"/></xdr:nvPicPr>"""
+                + $"""<xdr:blipFill><a:blip xmlns:r="{R}" r:embed="rId1"/></xdr:blipFill></xdr:pic>""") +
+            Anchor("""<xdr:contentPart xmlns:r="%R%" r:id="rId9"/>""".Replace("%R%", R, StringComparison.Ordinal))));
+
+        read.Frames[0].Kind.ShouldBe(DrawingFrameKind.Picture);
+        read.Frames[0].Content.ShouldBeNull();
+        read.Frames[0].ImagePartName.ShouldBe("xl/media/image1.png");
+
+        read.Frames[1].Kind.ShouldBe(DrawingFrameKind.ContentPart);
+        read.Frames[1].Content.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// Two content elements under one anchor: the first wins, as it did before FS-19 read any of
+    /// them.
+    /// </summary>
+    [Fact]
+    public void Two_content_elements_under_one_anchor_keep_the_first()
+    {
+        ReadResult read = Read(Root(Anchor(
+            Shape("First", spPr: """<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>""")
+            + Connector("Second", spPr: """<a:ln w="99"/>"""))));
+
+        DrawingFrame frame = read.Frames.ShouldHaveSingleItem();
+        frame.Kind.ShouldBe(DrawingFrameKind.Shape);
+        frame.Name.ShouldBe("First");
+        Content<ShapeContent>(read).Fill.ShouldBeOfType<ShapeFill.Solid>();
+    }
+
+    /// <summary>
+    /// A value outside an attribute's stated set takes W2010 and the attribute's default, and the
+    /// frame still parses (FS-01 OPEN-19's reading, applied to FS-19's attributes).
+    /// </summary>
+    [Theory]
+    [InlineData("""<a:ln cap="slanted" w="1"/>""", "slanted")]
+    [InlineData("""<a:ln cmpd="quad" w="1"/>""", "quad")]
+    [InlineData("""<a:ln algn="out" w="1"/>""", "out")]
+    [InlineData("""<a:ln w="1"><a:headEnd type="chevron"/></a:ln>""", "chevron")]
+    [InlineData("""<a:ln w="1"><a:headEnd type="oval" w="huge"/></a:ln>""", "huge")]
+    public void An_enumerated_value_outside_its_set_takes_W2010_and_the_default(string spPr, string value)
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Odd", spPr: spPr))));
+
+        ReportWarning warning = read.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe("W2010");
+        warning.Message.ShouldContain(value);
+
+        // The line is still read: the attribute took its default and nothing else was lost.
+        Content<ShapeContent>(read).Line.ShouldNotBeNull().Width.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// A length outside its lexical space takes W2010 and leaves the member <see langword="null"/>
+    /// — a negative extent and one past <see cref="long"/> alike.
+    /// </summary>
+    [Fact]
+    public void A_length_outside_its_lexical_space_takes_W2010_and_states_nothing()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Oversized",
+            spPr: """<a:xfrm><a:off x="1" y="2"/><a:ext cx="-5" cy="99999999999999999999"/></a:xfrm>"""
+                + """<a:ln w="-1"/>"""))));
+
+        read.Warnings.Select(static warning => warning.Code).ShouldBe(["W2010", "W2010", "W2010"]);
+
+        ShapeContent content = Content<ShapeContent>(read);
+
+        // The frame is still a frame: a length the reader refused contributes 0 to the vector it
+        // is part of, and the offset beside it is untouched.
+        content.Transform.ShouldNotBeNull().Offset.ShouldBe(new EmuVector(1, 2));
+        content.Transform.ShouldNotBeNull().Extent.ShouldBe(new EmuVector(0, 0));
+
+        // A width the reader refused stays null, so §5's OPEN-12 arm still sees "no width stated".
+        content.Line.ShouldNotBeNull().Width.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A NEGATIVE offset is legal and takes no warning — a group member's <c>a:off</c> and a
+    /// paragraph's <c>@indent</c> are routinely negative.
+    /// </summary>
+    [Fact]
+    public void A_negative_offset_and_indent_are_read_without_a_warning()
+    {
+        ReadResult read = Read(Root(Anchor(Shape(
+            "Negative",
+            spPr: """<a:xfrm><a:off x="-100" y="-200"/></a:xfrm>""",
+            text: """<a:bodyPr/><a:p><a:pPr marL="285750" indent="-285750"/><a:r><a:t>x</a:t></a:r></a:p>"""))));
+
+        read.Warnings.ShouldBeEmpty();
+
+        ShapeContent content = Content<ShapeContent>(read);
+        content.Transform.ShouldNotBeNull().Offset.ShouldBe(new EmuVector(-100, -200));
+        content.Text.ShouldNotBeNull().Paragraphs[0].Properties.ShouldNotBeNull().Indent.ShouldBe(-285_750);
+    }
+
+    /// <summary>
+    /// Two independent parses of the same bytes produce <b>equal records</b> — model equality, not
+    /// a projection of it (FS-00 §3 R4; FS-19 §12).
+    /// </summary>
+    /// <remarks>
+    /// This is what the list-valued records' hand-written <c>Equals</c> exists for: the compiler's
+    /// generated one compares an <c>IReadOnlyList</c> by reference, so two parses of one file would
+    /// be unequal while reading as value types, and a consumer asking "did these two parses agree?"
+    /// would get the wrong answer with <c>==</c>.
+    /// </remarks>
+    [Fact]
+    public void Two_parses_of_the_same_bytes_produce_equal_records()
+    {
+        string markup = Root(
+            Anchor(Shape(
+                "Rich",
+                spPr: """<a:xfrm rot="900000"><a:off x="1" y="2"/><a:ext cx="3" cy="4"/></a:xfrm>"""
+                    + """<a:custGeom><a:gdLst><a:gd name="x" fmla="val 1"/></a:gdLst>"""
+                    + """<a:pathLst><a:path w="1" h="1"><a:moveTo><a:pt x="0" y="0"/></a:moveTo>"""
+                    + "<a:close/></a:path></a:pathLst></a:custGeom>"
+                    + """<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs>"""
+                    + """<a:gs pos="100000"><a:srgbClr val="000000"><a:alpha val="40000"/></a:srgbClr>"""
+                    + """</a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>"""
+                    + """<a:ln w="9525"><a:custDash><a:ds d="1" sp="2"/></a:custDash></a:ln>""",
+                style: StyleBlock(2, 3, 1),
+                text: "<a:bodyPr/><a:p><a:r><a:t>One</a:t></a:r></a:p><a:p><a:r><a:t>Two</a:t></a:r></a:p>")) +
+            Anchor(Group("Grouped", members: Shape("Leaf") + Shape("Leaf Two"))));
+
+        ReadResult first = Read(markup, Theme());
+        ReadResult second = Read(markup, Theme());
+
+        first.Frames.Count.ShouldBe(second.Frames.Count);
+        for (int at = 0; at < first.Frames.Count; at++)
+        {
+            first.Frames[at].ShouldBe(second.Frames[at]);
+            first.Frames[at].GetHashCode().ShouldBe(second.Frames[at].GetHashCode());
+        }
+    }
+
+    /// <summary>
+    /// A body of ten thousand runs parses whole, under FS-12 §5's caps and inside FS-12 §6's
+    /// cadence.
+    /// </summary>
+    [Fact]
+    public void A_body_of_ten_thousand_runs_parses_whole()
+    {
+        var runs = new StringBuilder("<a:bodyPr/><a:p>");
+        for (int at = 0; at < 10_000; at++)
+        {
+            runs.Append("<a:r><a:t>x</a:t></a:r>");
+        }
+
+        runs.Append("</a:p>");
+
+        ReadResult read = Read(Root(Anchor(Shape("Wall", text: runs.ToString()))));
+
+        Content<ShapeContent>(read).Text.ShouldNotBeNull()
+            .Paragraphs.ShouldHaveSingleItem()
+            .Runs.Count.ShouldBe(10_000);
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A cancelled run stops inside a body of ten thousand runs rather than reading it whole
+    /// (FS-12 §9).
+    /// </summary>
+    /// <remarks>
+    /// The token is cancelled before the read begins, so what is measured is that the walk reaches
+    /// a checkpoint at all — the guarded reader's own XML-node cadence inside one very long
+    /// paragraph, which is the cadence that covers a single shape whose content is unbounded. The
+    /// per-shape counter FS-19 §12 adds covers the other shape of the same problem, a part that is
+    /// one deeply nested group.
+    /// </remarks>
+    [Fact]
+    public void A_cancelled_run_stops_inside_a_very_long_body()
+    {
+        var runs = new StringBuilder("<a:bodyPr/><a:p>");
+        for (int at = 0; at < 10_000; at++)
+        {
+            runs.Append("<a:r><a:t>x</a:t></a:r>");
+        }
+
+        runs.Append("</a:p>");
+        string markup = Root(Anchor(Shape("Wall", text: runs.ToString())));
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Should.Throw<OperationCanceledException>(() => Read(markup, theme: null, cancellation.Token));
+    }
+
+    // ---- markup helpers ------------------------------------------------------------------
+
+    private const string DrawingPartName = "xl/drawings/drawing1.xml";
+
+    /// <summary>The sheet this part hangs off, for the one message that names one.</summary>
+    private const string SheetName = "Sheet1";
+
+    /// <summary><c>xdr:cNvPr/@hidden</c>, written out where a frame declares itself hidden.</summary>
+    private const string HiddenMarkup = " hidden=\"1\"";
+
+    /// <summary>The theme's <c>accent1</c>, distinct from every other slot these rows use.</summary>
+    private static readonly Rgba Accent1 = Rgba.FromRgb(0x44_72C4u);
+
+    /// <summary>The width of <c>a:lnStyleLst</c>'s SECOND entry, which <c>lnRef idx="2"</c> takes.</summary>
+    private const long SecondLineWidthEmu = 12_700;
+
+    private static ReportLocation Where => ReportLocation.ForObject(null, DrawingPartName);
+
+    private static string Root(string body) =>
+        $"""<xdr:wsDr xmlns:xdr="{Xdr}" xmlns:a="{A}" xmlns:r="{R}">{body}</xdr:wsDr>""";
+
+    private static string Anchor(string content, string clientData = "<xdr:clientData/>") =>
+        "<xdr:twoCellAnchor>"
+        + "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+        + "<xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
+        + content
+        + clientData
+        + "</xdr:twoCellAnchor>";
+
+    private static string Shape(
+        string name,
+        string? spPr = null,
+        string? style = null,
+        string? text = null,
+        bool textBox = false,
+        bool hidden = false) =>
+        "<xdr:sp>"
+        + $"""<xdr:nvSpPr><xdr:cNvPr id="2" name="{name}"{(hidden ? HiddenMarkup : string.Empty)}/>"""
+        + (textBox ? """<xdr:cNvSpPr txBox="1"/>""" : "<xdr:cNvSpPr/>")
+        + "</xdr:nvSpPr>"
+        + $"<xdr:spPr>{spPr}</xdr:spPr>"
+        + (style ?? string.Empty)
+        + (text is null ? string.Empty : $"<xdr:txBody>{text}</xdr:txBody>")
+        + "</xdr:sp>";
+
+    private static string Connector(string name, string? connections = null, string? spPr = null) =>
+        "<xdr:cxnSp>"
+        + $"""<xdr:nvCxnSpPr><xdr:cNvPr id="3" name="{name}"/>"""
+        + $"<xdr:cNvCxnSpPr>{connections}</xdr:cNvCxnSpPr></xdr:nvCxnSpPr>"
+        + $"<xdr:spPr>{spPr}</xdr:spPr>"
+        + "</xdr:cxnSp>";
+
+    private static string Group(string name, string? grpSpPr = null, string? members = null) =>
+        "<xdr:grpSp>"
+        + $"""<xdr:nvGrpSpPr><xdr:cNvPr id="4" name="{name}"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>"""
+        + $"<xdr:grpSpPr>{grpSpPr}</xdr:grpSpPr>"
+        + (members ?? string.Empty)
+        + "</xdr:grpSp>";
+
+    private static string StyleBlock(int lineIndex, int fillIndex, int effectIndex) =>
+        $"""<xdr:style><a:lnRef idx="{lineIndex}"><a:schemeClr val="accent1"/></a:lnRef>"""
+        + $"""<a:fillRef idx="{fillIndex}"><a:schemeClr val="accent1"/></a:fillRef>"""
+        + $"""<a:effectRef idx="{effectIndex}"><a:schemeClr val="accent1"/></a:effectRef>"""
+        + """<a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></xdr:style>""";
+
+    // ---- reading -------------------------------------------------------------------------
+
+    /// <summary>
+    /// A theme whose <c>a:fmtScheme</c> is read through the real <c>a:fmtScheme</c> walk, so these
+    /// rows exercise the reader rather than a hand-built record.
+    /// </summary>
+    private static ResolvedTheme Theme()
+    {
+        const string scheme =
+            """<a:fmtScheme xmlns:a="%A%" name="Probe"><a:fillStyleLst>"""
+            + """<a:solidFill><a:srgbClr val="111111"/></a:solidFill>"""
+            + """<a:solidFill><a:srgbClr val="222222"/></a:solidFill>"""
+            + """<a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>"""
+            + """<a:lnStyleLst><a:ln w="6350"><a:solidFill><a:srgbClr val="333333"/></a:solidFill></a:ln>"""
+            + """<a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>"""
+            + """<a:ln w="28575"><a:solidFill><a:srgbClr val="444444"/></a:solidFill></a:ln></a:lnStyleLst>"""
+            + """<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle>"""
+            + """<a:effectStyle><a:effectLst/></a:effectStyle>"""
+            + """<a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>"""
+            + """<a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill>"""
+            + """<a:solidFill><a:srgbClr val="555555"/></a:solidFill>"""
+            + """<a:solidFill><a:srgbClr val="666666"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme>""";
+
+        var slots = new Rgba?[ResolvedTheme.SlotCount];
+        slots[(int)ThemeColorSlot.Accent1] = Accent1;
+        slots[(int)ThemeColorSlot.Light1] = Rgba.White;
+
+        using var bytes = new MemoryStream(
+            Encoding.UTF8.GetBytes(scheme.Replace("%A%", A, StringComparison.Ordinal)));
+        using var reader = XmlReader.Create(bytes);
+        reader.MoveToContent();
+
+        FormatScheme matrix = DrawingMlReader
+            .ForTheme(
+                new ReportBuilder(ParseWarnings.Messages),
+                ReportLocation.ForObject(null, "xl/theme/theme1.xml"),
+                slot => slots[(int)slot])
+            .ReadFormatScheme(reader);
+
+        return new ResolvedTheme(slots, "Calibri Light", "Calibri", matrix);
+    }
+
+    private static ShapeFill? Fill(string fill)
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Filled", spPr: fill))));
+        return Content<ShapeContent>(read).Fill;
+    }
+
+    private static TextAutofit? Autofit(ReadResult read, int at) =>
+        Content<ShapeContent>(read, at).Text.ShouldNotBeNull().Properties.Autofit;
+
+    private static (string? Typeface, FontScheme? Scheme) Face(TextParagraph paragraph)
+    {
+        TextRunProperties properties = paragraph.Runs.ShouldHaveSingleItem()
+            .RunProperties.ShouldNotBeNull();
+        return (properties.Typeface, properties.TypefaceScheme);
+    }
+
+    private static T Content<T>(ReadResult read, int at = 0)
+        where T : DrawingContent =>
+        read.Frames[at].Content.ShouldBeOfType<T>();
+
+    private static string? Resolve(string relationship) => relationship switch
+    {
+        "rId1" => "xl/media/image1.png",
+        "rId2" => "xl/charts/chart1.xml",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Reads one part's markup through the hardened reader and the §2.3 filter — the two the stage
+    /// really applies.
+    /// </summary>
+    private static ReadResult Read(string body, ResolvedTheme? theme = null, CancellationToken cancellation = default)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancellation);
+        using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(body));
+
+        var report = new ReportBuilder(ParseWarnings.Messages);
+        using XmlReader hardened = GuardedXml.CreateReader(bytes, governor, DrawingPartName);
+        using XmlReader reader = AlternateContent.CreateReader(hardened, report, DrawingPartName);
+
+        IReadOnlyList<DrawingFrame> frames =
+            DrawingReader.Parse(reader, report, Where, SheetName, governor, Resolve, theme);
+
+        return new ReadResult(frames, GraphRun.Seal(report).Warnings);
+    }
+
+    private sealed record ReadResult(
+        IReadOnlyList<DrawingFrame> Frames,
+        IReadOnlyList<ReportWarning> Warnings);
+}

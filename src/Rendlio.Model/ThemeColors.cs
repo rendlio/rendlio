@@ -52,9 +52,60 @@ public enum ThemeColorSlot
 }
 
 /// <summary>
+/// A theme's <c>a:fmtScheme</c> — the four style lists an <c>xdr:style</c> reference resolves
+/// into (ECMA-376 Part 1 §20.1.4.1.14; FS-19 §4, §5).
+/// </summary>
+/// <param name="FillStyles">
+/// <c>a:fillStyleLst</c>'s entries, in document order. An <c>a:fillRef/@idx</c> of 1–3 takes
+/// <c>[idx − 1]</c>.
+/// </param>
+/// <param name="LineStyles"><c>a:lnStyleLst</c>'s entries. An <c>a:lnRef/@idx</c> of 1–3 takes <c>[idx − 1]</c>.</param>
+/// <param name="EffectStyles">
+/// <c>a:effectStyleLst</c>'s entries, as the flags FS-19 §6 reads — an entry is "has effects" or it
+/// is not, because §6 draws none of it. An <c>a:effectRef/@idx</c> of 1–3 takes <c>[idx − 1]</c>.
+/// </param>
+/// <param name="BackgroundFillStyles">
+/// <c>a:bgFillStyleLst</c>'s entries. An <c>a:fillRef/@idx</c> of 1001 or more takes
+/// <c>[idx − 1001]</c> (FS-19 §4's table).
+/// </param>
+/// <remarks>
+/// <para><b>These are templates, not colours.</b> Every colour inside them is written as
+/// <c>a:schemeClr val="phClr"</c> — a placeholder the reference supplies
+/// (<see cref="ShapeColor.IsPlaceholder"/>). FS-19 §4 substitutes at read time, so no theme
+/// reference survives into a frame's own model (FS-00 §6).</para>
+/// <para><b>A list may be short, and that is not an error.</b> A theme is free to declare fewer
+/// than three entries in any of the four; an index past the end resolves to no style, which FS-19
+/// §4's table reaches the same way an <c>@idx</c> of 0 does.</para>
+/// </remarks>
+public sealed record FormatScheme(
+    IReadOnlyList<ShapeFill> FillStyles,
+    IReadOnlyList<ShapeLine> LineStyles,
+    IReadOnlyList<ShapeEffects> EffectStyles,
+    IReadOnlyList<ShapeFill> BackgroundFillStyles)
+{
+    /// <summary>An <c>a:fmtScheme</c> declaring nothing in any of its four lists.</summary>
+    public static FormatScheme Empty { get; } = new([], [], [], []);
+
+    /// <inheritdoc/>
+    public bool Equals(FormatScheme? other) =>
+        other is not null
+        && ModelSequence.Equal(FillStyles, other.FillStyles)
+        && ModelSequence.Equal(LineStyles, other.LineStyles)
+        && ModelSequence.Equal(EffectStyles, other.EffectStyles)
+        && ModelSequence.Equal(BackgroundFillStyles, other.BackgroundFillStyles);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(
+        ModelSequence.Hash(FillStyles),
+        ModelSequence.Hash(LineStyles),
+        ModelSequence.Hash(EffectStyles),
+        ModelSequence.Hash(BackgroundFillStyles));
+}
+
+/// <summary>
 /// What <c>xl/theme/theme1.xml</c> contributes to the model: the twelve resolved
-/// <c>a:clrScheme</c> slots and the <c>a:fontScheme</c> major/minor latin typefaces
-/// (FS-01 §6.7.2, §6.4).
+/// <c>a:clrScheme</c> slots, the <c>a:fontScheme</c> major/minor latin typefaces and the
+/// <c>a:fmtScheme</c> style matrix (FS-01 §6.7.2, §6.4; FS-19 §4).
 /// </summary>
 /// <remarks>
 /// <para>A slot is <see langword="null"/> when the theme declares nothing for it, or declares it
@@ -85,11 +136,22 @@ public sealed class ResolvedTheme
     /// <param name="minorLatinTypeface">
     /// <c>a:fontScheme/a:minorFont/a:latin/@typeface</c>, or <see langword="null"/> when absent.
     /// </param>
+    /// <param name="formatScheme">
+    /// <c>a:fmtScheme</c>'s four style lists, or <see langword="null"/> when the theme declares no
+    /// format scheme. Null rather than <see cref="FormatScheme.Empty"/>: FS-19 §4 resolves every
+    /// style reference of a theme that declares none to no style, and "the part had no
+    /// <c>a:fmtScheme</c>" is a different fact from "it had one whose lists were empty" — the
+    /// second is what a theme stating <c>&lt;a:fmtScheme/&gt;</c> says.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="slots"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="slots"/> does not hold <see cref="SlotCount"/> entries.
     /// </exception>
-    public ResolvedTheme(IReadOnlyList<Rgba?> slots, string? majorLatinTypeface, string? minorLatinTypeface)
+    public ResolvedTheme(
+        IReadOnlyList<Rgba?> slots,
+        string? majorLatinTypeface,
+        string? minorLatinTypeface,
+        FormatScheme? formatScheme = null)
     {
         ArgumentNullException.ThrowIfNull(slots);
         if (slots.Count != SlotCount)
@@ -105,7 +167,14 @@ public sealed class ResolvedTheme
         _slotsView = _slots;
         MajorLatinTypeface = majorLatinTypeface;
         MinorLatinTypeface = minorLatinTypeface;
+        FormatScheme = formatScheme;
     }
+
+    /// <summary>
+    /// The theme's <c>a:fmtScheme</c>, or <see langword="null"/> when the part declares none — in
+    /// which case FS-19 §4 resolves every <c>xdr:style</c> reference to no style, and does not throw.
+    /// </summary>
+    public FormatScheme? FormatScheme { get; }
 
     /// <summary>
     /// The theme major latin typeface, or <see langword="null"/> when the part declares none. A

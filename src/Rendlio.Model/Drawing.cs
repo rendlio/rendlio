@@ -248,18 +248,33 @@ public sealed record DrawingAnchor(
 /// can give each the sentence it owes. <see cref="PictureSource.None"/> for every frame that is
 /// not a picture.
 /// </param>
+/// <param name="Content">
+/// What the frame's content element states — its geometry, transform, fill, line, effects, style
+/// references and text body (FS-19 §1) — or <see langword="null"/> for a picture, a graphic frame,
+/// a content part and an anchor with no content child at all. FS-19's scope table gives each of
+/// those to another module, so a record here would be model shape landed ahead of the section that
+/// states it (FS-00 §15 rule 2).
+/// </param>
+/// <param name="PrintsWithSheet">
+/// <c>xdr:clientData/@fPrintsWithSheet</c>; <see langword="true"/> when the attribute is absent,
+/// which is the schema's own default. A frame that states <c>0</c> is <b>not drawn</b> and that is
+/// <em>faithful</em> rather than a deviation — the standard says the frame does not print — so
+/// FS-19 §10.2 gives it a <c>rendered</c> occurrence with a <c>detail</c> and no warning.
+/// </param>
 /// <remarks>
 /// <para>
-/// <b>Read at M1S, drawn by nobody yet.</b> This record is what FS-03 §4.2(e) needs and no more:
-/// the anchor, so the frame's rectangle can join the used-range union, and enough identity
-/// (<paramref name="Kind"/>, <paramref name="Name"/>, the two part names) for the modules that
-/// will draw it to attach without re-opening the part. No geometry beyond the anchor — no
-/// rotation, no flip, no <c>a:xfrm</c>, no z-order — because nothing consumes it and FS-00 §15
-/// rule 2 bans landing model shape ahead of the section that states it.
+/// <b>What this record carries.</b> The anchor, so the frame's rectangle can join FS-03 §4.2(e)'s
+/// used-range union; enough identity (<paramref name="Kind"/>, <paramref name="Name"/>, the two
+/// part names) for the modules that draw a picture or a chart to attach without re-opening the
+/// part; and, since RE-1162 phase 2, the DrawingML the frame's own content element states
+/// (<paramref name="Content"/>) — FS-19 §1's list, read into <see cref="DrawingContent"/>.
+/// <b>Nothing here is evaluated or drawn</b>: the geometry is unevaluated (FS-19 §2.3), the
+/// transform places nothing (§3), and the z-order is the list's own order (§9.2).
 /// </para>
 /// <para>
 /// <b><c>@editAs</c> is not carried.</b> FS-03 §14: "<c>@editAs</c> has no print semantics and is
-/// ignored." A member for it would be a fact the model states and no consumer may read.
+/// ignored." A member for it would be a fact the model states and no consumer may read. FS-19 §1
+/// restates that this module does not widen it.
 /// </para>
 /// </remarks>
 public sealed record DrawingFrame(
@@ -270,4 +285,6 @@ public sealed record DrawingFrame(
     bool Hidden,
     string? ChartPartName,
     string? ImagePartName,
-    PictureSource Source);
+    PictureSource Source,
+    DrawingContent? Content,
+    bool PrintsWithSheet);

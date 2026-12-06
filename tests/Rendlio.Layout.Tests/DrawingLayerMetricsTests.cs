@@ -205,7 +205,9 @@ public sealed class DrawingLayerMetricsTests
         Hidden: false,
         ChartPartName: "xl/charts/chart1.xml",
         ImagePartName: null,
-        PictureSource.None);
+        PictureSource.None,
+        Content: null,
+        PrintsWithSheet: true);
 
     /// <summary>A one-column sheet with a stated grid and the frames a test gives it.</summary>
     private static Sheet SheetWith(params DrawingFrame[] frames) => SheetWith(frames, rows: []);

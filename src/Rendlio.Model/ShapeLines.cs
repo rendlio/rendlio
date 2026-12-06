@@ -1,0 +1,268 @@
+namespace Rendlio.Model;
+
+/// <summary><c>a:ln/@cap</c> — <c>ST_LineCap</c> (FS-19 §5).</summary>
+public enum LineCap
+{
+    /// <summary><c>flat</c> — IR <c>butt</c>.</summary>
+    Flat,
+
+    /// <summary><c>rnd</c> — IR <c>round</c>.</summary>
+    Round,
+
+    /// <summary><c>sq</c> — IR <c>square</c>.</summary>
+    Square,
+}
+
+/// <summary><c>a:ln/@cmpd</c> — <c>ST_CompoundLine</c> (FS-19 §5).</summary>
+/// <remarks>
+/// <para><see cref="SingleLine"/> is the only value §5 draws faithfully; the other four are one
+/// centred stroke, <c>approximated</c> with <b>W4215</b>, at the front that draws them.</para>
+/// <para>The two one-word members carry a <c>Line</c> suffix the markup tokens do not. That is
+/// CA1720: a member named <c>Single</c> or <c>Double</c> names a CLR type, and this project takes
+/// no new analyzer suppressions (CONTRIBUTING.md). The suffix is the smallest edit that keeps the
+/// mapping to <c>sng</c> and <c>dbl</c> obvious, and each member's summary carries the token it
+/// reads.</para>
+/// </remarks>
+public enum LineCompound
+{
+    /// <summary><c>sng</c>.</summary>
+    SingleLine,
+
+    /// <summary><c>dbl</c>.</summary>
+    DoubleLine,
+
+    /// <summary><c>thickThin</c>.</summary>
+    ThickThin,
+
+    /// <summary><c>thinThick</c>.</summary>
+    ThinThick,
+
+    /// <summary><c>tri</c>.</summary>
+    Triple,
+}
+
+/// <summary><c>a:ln/@algn</c> — <c>ST_PenAlignment</c> (FS-19 §5).</summary>
+public enum LineAlignment
+{
+    /// <summary><c>ctr</c> — the stroke is centred on the outline.</summary>
+    Center,
+
+    /// <summary><c>in</c> — inside the outline; §5 draws it centred, <c>approximated</c>.</summary>
+    Inset,
+}
+
+/// <summary>Which join element an <c>a:ln</c> carries (FS-19 §5).</summary>
+public enum LineJoinKind
+{
+    /// <summary><c>a:round</c>.</summary>
+    Round,
+
+    /// <summary><c>a:bevel</c>.</summary>
+    Bevel,
+
+    /// <summary><c>a:miter</c>.</summary>
+    Miter,
+}
+
+/// <summary><c>a:headEnd/@type</c> and <c>a:tailEnd/@type</c> — <c>ST_LineEndType</c> (FS-19 §5).</summary>
+public enum LineEndType
+{
+    /// <summary><c>none</c>.</summary>
+    None,
+
+    /// <summary><c>triangle</c>.</summary>
+    Triangle,
+
+    /// <summary><c>stealth</c>.</summary>
+    Stealth,
+
+    /// <summary><c>diamond</c>.</summary>
+    Diamond,
+
+    /// <summary><c>oval</c>.</summary>
+    Oval,
+
+    /// <summary><c>arrow</c>.</summary>
+    Arrow,
+}
+
+/// <summary><c>@w</c> / <c>@len</c> on a line end — <c>ST_LineEndWidth</c> / <c>ST_LineEndLength</c>.</summary>
+public enum LineEndSize
+{
+    /// <summary><c>sm</c>.</summary>
+    Small,
+
+    /// <summary><c>med</c>.</summary>
+    Medium,
+
+    /// <summary><c>lg</c>.</summary>
+    Large,
+}
+
+/// <summary>One <c>a:headEnd</c> or <c>a:tailEnd</c> (FS-19 §5, <b>OPEN-11</b>).</summary>
+/// <param name="Type"><c>@type</c>; <see cref="LineEndType.None"/> when absent.</param>
+/// <param name="Width"><c>@w</c>, or null when the file states none.</param>
+/// <param name="Length"><c>@len</c>, or null when the file states none.</param>
+/// <remarks>
+/// The two sizes are nullable rather than defaulted because §5's provisional size table is indexed
+/// by <c>@type × @w × @len</c> and a defaulted <c>med</c> would make a file that stated it
+/// indistinguishable from one that did not — which is exactly the distinction OPEN-11's probe
+/// measures.
+/// </remarks>
+public readonly record struct LineEnd(LineEndType Type, LineEndSize? Width, LineEndSize? Length);
+
+/// <summary>One <c>a:ds</c> of an <c>a:custDash</c> (FS-19 §5 — exact, not provisional).</summary>
+/// <param name="Dash"><c>@d</c>, in thousandths of a percent of the line width.</param>
+/// <param name="Space"><c>@sp</c>, in thousandths of a percent of the line width.</param>
+public readonly record struct DashStop(int Dash, int Space);
+
+/// <summary>A line's dash, as one of the two kinds <c>EG_LineDashProperties</c> admits (FS-19 §5).</summary>
+public abstract record LineDash
+{
+    private protected LineDash()
+    {
+    }
+
+    /// <summary><c>a:prstDash</c> (FS-19 §5, <b>OPEN-10</b>).</summary>
+    /// <param name="Value">
+    /// <c>@val</c> as written — one of the eleven <c>ST_PresetLineDashVal</c> tokens §5 gives a
+    /// provisional array. A raw token because the array that closes OPEN-10 is per preset and lives
+    /// with the front that strokes it, not here.
+    /// </param>
+    public sealed record Preset(string Value) : LineDash;
+
+    /// <summary><c>a:custDash</c> (FS-19 §5).</summary>
+    /// <param name="Stops">The <c>a:ds</c> entries, in document order.</param>
+    public sealed record Custom(IReadOnlyList<DashStop> Stops) : LineDash
+    {
+        /// <inheritdoc/>
+        public bool Equals(Custom? other) => other is not null && ModelSequence.Equal(Stops, other.Stops);
+
+        /// <inheritdoc/>
+        public override int GetHashCode() => ModelSequence.Hash(Stops);
+    }
+}
+
+/// <summary>A shape's <c>a:ln</c> (ECMA-376 Part 1 §20.1.2.2.24; FS-19 §5).</summary>
+/// <param name="Width">
+/// <c>@w</c> in EMU, or <see langword="null"/> when the element states none — §5's provisional
+/// 9525 EMU arm (<b>OPEN-12</b>), applied by the front that strokes rather than defaulted here, so
+/// that "the file stated no width" survives into the model.
+/// </param>
+/// <param name="Cap"><c>@cap</c>, or null when absent.</param>
+/// <param name="Compound"><c>@cmpd</c>, or null when absent.</param>
+/// <param name="Alignment"><c>@algn</c>, or null when absent.</param>
+/// <param name="Dash"><c>a:prstDash</c> or <c>a:custDash</c>, or null when the line states neither.</param>
+/// <param name="Join"><c>a:round</c> / <c>a:bevel</c> / <c>a:miter</c>, or null when absent.</param>
+/// <param name="MiterLimit">
+/// <c>a:miter/@lim</c> in thousandths of a percent, or null. §5 rule 1 states that FS-08 §3.1's
+/// <c>strokePath</c> has a join and no limit, so this is <b>read and dropped</b> by the stroke —
+/// carried because the model records what the file said and the drop is the front's, and separately
+/// reported by nobody, which §5 rule 1 states outright.
+/// </param>
+/// <param name="Head"><c>a:headEnd</c>, or null.</param>
+/// <param name="Tail"><c>a:tailEnd</c>, or null.</param>
+/// <param name="Fill">
+/// The line's own fill — an <c>a:noFill</c>, an <c>a:solidFill</c> or any other of §4's elements
+/// stated inside the <c>a:ln</c> — or <see langword="null"/> when the element states none, which
+/// defers to <c>a:lnRef</c> exactly as an absent shape fill defers to <c>a:fillRef</c>.
+/// </param>
+/// <remarks>
+/// <b>Every member is nullable and none is defaulted</b>, for the reason
+/// <see cref="DrawingAnchor"/> gives: §5's table is stated over what a file states, and three of its
+/// rows (<c>@w</c> absent, <c>a:ln</c> absent, <c>lnRef/@idx</c> 0) are different answers that a
+/// defaulted model could not tell apart.
+/// </remarks>
+public sealed record ShapeLine(
+    long? Width,
+    LineCap? Cap,
+    LineCompound? Compound,
+    LineAlignment? Alignment,
+    LineDash? Dash,
+    LineJoinKind? Join,
+    int? MiterLimit,
+    LineEnd? Head,
+    LineEnd? Tail,
+    ShapeFill? Fill)
+{
+    /// <summary>An <c>a:ln</c> that states nothing at all — <c>&lt;a:ln/&gt;</c>.</summary>
+    public static ShapeLine Empty { get; } = new(null, null, null, null, null, null, null, null, null, null);
+}
+
+/// <summary>
+/// Which of a frame's effect blocks are present and non-empty (FS-19 §6). <b>Flags, not an effect
+/// model</b>: §6 draws none of it, so the model records that there was something to lose and the
+/// front that paints records the <c>approximated</c>.
+/// </summary>
+/// <param name="HasEffectList"><c>a:effectLst</c> with at least one child.</param>
+/// <param name="HasScene3D"><c>a:scene3d</c>.</param>
+/// <param name="HasShape3D"><c>a:sp3d</c>.</param>
+/// <remarks>
+/// An <em>empty</em> <c>a:effectLst</c> is not an effect — the theme's own
+/// <c>a:effectStyleLst</c> entries are written exactly that way (a shape styled through
+/// <c>a:effectRef</c> loses nothing), so a flag set by the element's presence alone would report a
+/// deviation on every themed frame in a real workbook.
+/// </remarks>
+public readonly record struct ShapeEffects(bool HasEffectList, bool HasScene3D, bool HasShape3D)
+{
+    /// <summary>Nothing to lose.</summary>
+    public static ShapeEffects None => default;
+
+    /// <summary>Whether §6's single per-frame <c>approximated</c> is owed.</summary>
+    public bool Any => HasEffectList || HasScene3D || HasShape3D;
+}
+
+/// <summary><c>a:fontRef/@idx</c> — <c>ST_FontCollectionIndex</c> (FS-19 §7.3).</summary>
+public enum FontCollectionIndex
+{
+    /// <summary><c>none</c>, and an <c>@idx</c> the reader could not read.</summary>
+    None,
+
+    /// <summary><c>major</c> — the theme's major latin face.</summary>
+    Major,
+
+    /// <summary><c>minor</c> — the theme's minor latin face.</summary>
+    Minor,
+}
+
+/// <summary>
+/// One of <c>xdr:style</c>'s three indexed references — <c>a:lnRef</c>, <c>a:fillRef</c>,
+/// <c>a:effectRef</c> (ECMA-376 Part 1 §20.1.4.2; FS-19 §4).
+/// </summary>
+/// <param name="Index">
+/// <c>@idx</c>: <c>0</c> is none, <c>1</c>–<c>3</c> index the style list, <c>1001</c>+ index
+/// <c>a:bgFillStyleLst</c>. Carried raw — the resolution is already on the frame's own
+/// <see cref="ShapeContent.Fill"/> / <see cref="ShapeContent.Line"/>, and this member is what
+/// FS-19 §11's <c>detail</c> can name.
+/// </param>
+/// <param name="Color">
+/// The <c>EG_ColorChoice</c> the reference carries — the colour that substitutes for <c>phClr</c>
+/// — or <see langword="null"/> when it carries none.
+/// </param>
+public sealed record StyleReference(int Index, ShapeColor? Color);
+
+/// <summary><c>xdr:style/a:fontRef</c> (FS-19 §7.3).</summary>
+/// <param name="Index"><c>@idx</c>.</param>
+/// <param name="Color">The colour the reference carries — §7.3's second rung of the run-colour ladder.</param>
+public sealed record FontReference(FontCollectionIndex Index, ShapeColor? Color);
+
+/// <summary>
+/// A frame's <c>xdr:style</c> block, kept raw beside the fill and line it already resolved
+/// (FS-19 §4, §11).
+/// </summary>
+/// <param name="Line"><c>a:lnRef</c>, or null when the block states none.</param>
+/// <param name="Fill"><c>a:fillRef</c>, or null.</param>
+/// <param name="Effect"><c>a:effectRef</c>, or null.</param>
+/// <param name="Font"><c>a:fontRef</c>, or null.</param>
+/// <remarks>
+/// <b>Why both.</b> FS-00 §6 forbids a theme reference downstream of the model, so the fill and the
+/// line a reference resolves to are already resolved records on the content. These four are kept
+/// anyway because FS-19 §11 makes <c>detail</c> name the rule that fired, and "styled through
+/// <c>fillRef</c> 3" is a sentence only the reference can support — the resolved
+/// <see cref="ShapeFill.Solid"/> it produced looks exactly like one the file stated outright.
+/// </remarks>
+public sealed record StyleMatrixReferences(
+    StyleReference? Line,
+    StyleReference? Fill,
+    StyleReference? Effect,
+    FontReference? Font);

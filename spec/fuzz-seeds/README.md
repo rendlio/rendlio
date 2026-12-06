@@ -61,6 +61,8 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `SharedStrings` | `minimal-sharedStrings.xml` | Hand-authored (see below) | A clean read to EOF, including `<r>`/`rPr` rich runs and `xml:space` |
 | `CalcChainXml` | `minimal-calcChain.xml` | Hand-authored (see below) | A clean read to EOF over a `<c>` chain using every attribute the part defines (`r`, `i`, `s`, `l`, `t`, `a`) |
 | `DrawingXml` | `minimal-drawing1.xml` | Hand-authored (see below) | A clean read to EOF over all three anchor kinds (`twoCellAnchor`, `oneCellAnchor`, `absoluteAnchor`) across two namespaces |
+| `DrawingXml` | `shapes-drawing1.xml` | Hand-authored (see below) | FS-19 §1's shape half: an `xdr:sp` with `a:xfrm`, a preset geometry and its `a:avLst`, an `a:gradFill` whose stop carries three colour transforms, an `a:ln` with every enumerated attribute and both line ends, an `a:effectLst` and `a:sp3d`, and an `xdr:style`; an `xdr:cxnSp` with `a:stCxn`/`a:endCxn` and an `a:custDash`; and an `xdr:grpSp` nesting a second group over a member carrying `a:grpFill`, a hidden member and an `a:custGeom` with all five path commands |
+| `DrawingXml` | `textbox-drawing1.xml` | Hand-authored (see below) | FS-19 §7's text half: an `a:bodyPr` stating every attribute and an `a:normAutofit`, paragraphs carrying `a:lnSpc`/`a:spcBef`/`a:spcAft` and all three bullet elements, an `a:br`, two `a:fld` (one with cached text and one without), an `a:endParaRPr`, both `+mn-lt`/`+mj-lt` faces — plus the three colour forms FS-19 states no rule for (`a:scrgbClr`, `a:hslClr`, `a:prstClr`) and two values outside their sets (`@w="-1"`, `@cap="slanted"`), so the seed starts on the W2002/W2010 boundary as well as on the clean one |
 | `ChartXml` | `minimal-chart2.xml` | `spec/fixtures/CHT/detect-families/input.xlsx`, its `xl/charts/chart2.xml` byte-for-byte | FS-05 §12's detection table and §1–§2's model read over a clustered column: a series with both caches, a category axis and a value axis with their ids and crossings, gridlines and an axis number format |
 | `SvgTranslate` | `icon-paths.svg` | Hand-authored (see below) | A clean icon read to EOF: a `<style>` block with two `MsftOfcThm_*` hooks and an `#id` rule, cubics, a smooth-curve shorthand, a relative command and a group transform |
 | `SvgTranslate` | `shapes-transforms.svg` | Hand-authored (see below) | Every basic shape, a rotate-and-skew CTM, a non-default `preserveAspectRatio` and a dash array with an offset — three of FS-01 §2.1.1's `approximated` rows at once |
@@ -273,22 +275,30 @@ python -c "import zipfile,sys; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[
   > spec/fuzz-seeds/WorkbookXml/minimal-workbook.xml
 ```
 
-### The eight hand-authored part seeds
+### The ten hand-authored part seeds
 
-FS-12 §14.2 seeds from `spec/fixtures/**`, and for five targets the tree cannot supply the part:
-no committed fixture contains an `xl/styles.xml` a target wants, an `xl/calcChain.xml`, or any
-`xl/drawings/` part at all, and the only `xl/sharedStrings.xml` in the tree is the ratio bomb this
-README declines to seed. Those four seeds are therefore written by hand: minimal, well-formed
-skeletons using ECMA-376 element names — `styleSheet`/`numFmts`/`fonts`/`cellXfs`,
-`sst`/`si`/`r`/`rPr`/`t`, `calcChain`/`c`, and `xdr:wsDr` with the three anchor kinds — with the
-shapes a parser will eventually look for, so AFL's mutations land somewhere meaningful.
+FS-12 §14.2 seeds from `spec/fixtures/**`, and for five targets the tree cannot supply the part at
+seed size. No committed fixture contains an `xl/styles.xml` a target wants or an
+`xl/calcChain.xml`, and the only `xl/sharedStrings.xml` in the tree is the ratio bomb this README
+declines to seed. **The drawing target's reason is different and is the size cap, not absence:**
+`spec/fixtures/LAY/` carries five drawing parts since RE-1228, and the smallest of them —
+`shape-rotation`'s — is 6 760 bytes, so every one is past rule 1's 4 KB ceiling. Those six seeds
+are therefore written by hand: minimal, well-formed skeletons using ECMA-376 element names —
+`styleSheet`/`numFmts`/`fonts`/`cellXfs`, `sst`/`si`/`r`/`rPr`/`t`, `calcChain`/`c`, and `xdr:wsDr`
+with the three anchor kinds — carrying the shapes the parser behind each one looks for, so AFL's
+mutations land somewhere meaningful. The fifth target's four seeds are `SvgTranslate`'s, two
+paragraphs below.
 
-`minimal-drawing1.xml` is also the only seed carrying two namespaces (`xdr:` and `a:`), which is
-what makes it worth having before its parser exists: prefix handling, `xmlns` resolution and
-qualified attribute names are guard-side work in `GuardedXml`, not parser-side.
+The three `DrawingXml` seeds divide FS-19 §1's own list between them and are deliberately disjoint
+(rule 3): `minimal-drawing1.xml` is the three anchor kinds and nothing inside them,
+`shapes-drawing1.xml` is the geometry/fill/line/effect/style/group half, and
+`textbox-drawing1.xml` is §7's text bodies plus the colour forms and out-of-set values that reach
+W2002 and W2010. They are also the only seeds carrying two namespaces (`xdr:` and `a:`), which is
+guard-side work in `GuardedXml` before it is parser-side work: prefix handling, `xmlns` resolution
+and qualified attribute names.
 
 The four `SvgTranslate` seeds are the fifth target and the same debt in a different shape. Their
-parser **does** exist — FS-01 §2.1.1's translator, ADR-020 — so unlike the four above they are
+parser **does** exist — FS-01 §2.1.1's translator, ADR-020 — so unlike the six above they are
 driving real code rather than the guard in front of it; what the tree cannot supply is the *part*.
 No committed fixture holds an SVG at all, because §2.1.1's own fixture lands with the pipeline
 wiring (RE-1254) rather than with the translator, so the four are written here. Between them they
@@ -301,9 +311,10 @@ icon set; ADR-020 makes the same commitment for the translator itself.
 
 They assert nothing and they are **not spec fixtures** — no Excel behaviour is claimed for them,
 and none is inferred from them. When a `spec/fixtures/**` workbook carrying a real styles,
-shared-strings, calc-chain, drawing or SVG part lands, replace the corresponding seed with its
+shared-strings, calc-chain or SVG part lands, replace the corresponding seed with its
 extracted part, move its row into the derived table in
-`tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that test pins.
+`tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that test pins. The
+drawing seeds move the same way if a drawing part small enough to be a seed ever lands.
 
 ### The two image corpora
 
