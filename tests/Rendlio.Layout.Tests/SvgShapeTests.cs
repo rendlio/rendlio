@@ -78,6 +78,57 @@ public sealed class SvgShapeTests
     }
 
     /// <summary>
+    /// <c>matrix(a b c d e f)</c> — the general affine the other five are special cases of, and the
+    /// one a file written by an application rather than by hand most often carries.
+    /// </summary>
+    /// <remarks>
+    /// SVG 1.1 §7.4 spells it column-major: <c>x' = a·x + c·y + e</c> and <c>y' = b·x + d·y + f</c>,
+    /// so <c>b</c> and <c>c</c> are the pair a reader transposes. The six entries here are distinct
+    /// and the two probe points are the basis vectors, which is what makes the row falsifiable —
+    /// under a symmetric matrix, or with the origin as the only probe, a transposed <c>b</c>/<c>c</c>
+    /// would land on the right answer and the shear would reach every icon in silence.
+    /// </remarks>
+    [Fact]
+    public void A_matrix_transform_is_the_map_the_specification_names()
+    {
+        IReadOnlyList<IrPathSeg> path = SvgHarness.OneFill(SvgHarness.Body(
+            """<g transform="matrix(2 3 5 7 11 13)"><path d="M1 0L0 1Z"/></g>"""));
+
+        // (1,0) -> (2·1 + 5·0 + 11, 3·1 + 7·0 + 13) = (13, 16)
+        // (0,1) -> (2·0 + 5·1 + 11, 3·0 + 7·1 + 13) = (16, 20)
+        SvgGeometry.Endpoints(path).ShouldBe(
+            [(13.0, 16.0), (16.0, 20.0)],
+            "matrix(a b c d e f) is x' = a·x + c·y + e, y' = b·x + d·y + f — SVG 1.1 §7.4.");
+    }
+
+    /// <summary>
+    /// <c>skewY(a)</c> is the other shear, and the one a copy-paste of <c>skewX</c> would satisfy
+    /// with nobody noticing.
+    /// </summary>
+    /// <remarks>
+    /// The two differ on exactly this point: <c>skewY</c> takes (10,0) to (10,10), while
+    /// <c>skewX</c> leaves it where it is. The second half is the control, so the first is an
+    /// assertion about <c>skewY</c> rather than about there being a shear at all.
+    /// </remarks>
+    [Fact]
+    public void SkewY_shears_the_axis_skewX_leaves_alone()
+    {
+        IReadOnlyList<IrPathSeg> sheared = SvgHarness.OneFill(SvgHarness.Body(
+            """<g transform="skewY(45)"><path d="M0 0L10 0Z"/></g>"""));
+
+        (double x, double y) = SvgGeometry.Endpoints(sheared)[1];
+        x.ShouldBe(10.0, tolerance: 1e-12);
+        y.ShouldBe(10.0, tolerance: 1e-12, "skewY(45) is y' = y + tan(45)·x.");
+
+        IReadOnlyList<IrPathSeg> untouched = SvgHarness.OneFill(SvgHarness.Body(
+            """<g transform="skewX(45)"><path d="M0 0L10 0Z"/></g>"""));
+
+        (double cx, double cy) = SvgGeometry.Endpoints(untouched)[1];
+        cx.ShouldBe(10.0, tolerance: 1e-12);
+        cy.ShouldBe(0.0, tolerance: 1e-12, "skewX moves a point off the x axis by tan(a)·y, and y is 0 here.");
+    }
+
+    /// <summary>
     /// A circle's cubics lie on the circle, and its cardinal points are on the curve. At a 20 pt
     /// radius the rule's split is eight equal segments, so every quarter turn lands on one.
     /// </summary>
