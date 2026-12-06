@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 32">
+  <defs>
+    <symbol id="tick" viewBox="0 0 16 16" overflow="hidden">
+      <path d="M2 8l4 4 8-8" fill="none" stroke="#2E7D32" stroke-width="2" stroke-miterlimit="10"/>
+      <rect width="16" height="16" fill="#2E7D32" fill-opacity=".125"/>
+    </symbol>
+    <clipPath id="half" clipPathUnits="userSpaceOnUse"><rect x="0" y="0" width="32" height="32"/></clipPath>
+    <g id="pair"><use xlink:href="#tick" x="0" y="0" width="16" height="16"/></g>
+  </defs>
+  <use xlink:href="#tick" x="0" y="0" width="32" height="32"/>
+  <use xlink:href="#tick" x="32" y="0" width="32" height="32"/>
+  <g clip-path="url(#half)"><use xlink:href="#pair" x="4" y="4"/></g>
+  <svg x="40" y="4" width="20" height="20" viewBox="0 0 10 10">
+    <path d="M0 0h10v10H0z" fill="#888" visibility="visible"/>
+  </svg>
+</svg>

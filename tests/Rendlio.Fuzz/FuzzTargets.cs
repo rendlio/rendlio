@@ -24,9 +24,10 @@ internal static class FuzzTargets
     /// <c>fuzz-numfmt</c> is the one whose input is format code strings, and it went live with
     /// FS-02's compiler.
     /// <c>fuzz-xml-chart</c> was the table's one M1S row until FS-05 §1–§2 gave a chart part a
-    /// parser: a fully parsed part is a parser, and parsers are fuzzed here. <c>fuzz-svg</c> is
-    /// the table's one <c>pending</c> row and has no entry here, so the nightly job's skip path
-    /// is what keeps its absence visible (FS-12 §14.1).
+    /// parser: a fully parsed part is a parser, and parsers are fuzzed here. <c>fuzz-svg</c> was
+    /// the table's one <c>pending</c> row and went live with FS-01 §2.1.1's translator, which is
+    /// the first target whose input is a vector document rather than a container, a part or an
+    /// encoded image.
     /// </summary>
     internal static IReadOnlyList<FuzzTarget> All { get; } =
     [
@@ -104,6 +105,19 @@ internal static class FuzzTargets
         Raster("BmpDecode", "fuzz-bmp-decode", "Windows BMP/DIB", RasterDecode.Bmp),
         Raster("GifDecode", "fuzz-gif-decode", "GIF87a/GIF89a", RasterDecode.Gif),
         Raster("TiffDecode", "fuzz-tiff-decode", "baseline TIFF 6.0", RasterDecode.Tiff),
+
+        new FuzzTarget(
+            name: "SvgTranslate",
+            specName: "fuzz-svg",
+            summary: "FS-01 §2.1.1's SVG-subset → IR translator (ADR-020) over one SVG part's bytes.",
+            exercise: SvgTranslate.Exercise,
+
+            // The guards' alone, and narrower than the six XmlPart targets' on purpose: the
+            // translator catches XmlException itself and answers with §2.1.1's not-carried path, so
+            // one escaping means malformed markup reached a caller the subsection promises will
+            // never see one. What stays declared is the guard's own refusals -- W8009, W8010 and
+            // the 32 767-unit string cap a `path/@d` can reach.
+            isDeclaredRefusal: IsContainerRefusal),
     ];
 
     /// <summary>Looks a target up by its exact command-line name.</summary>

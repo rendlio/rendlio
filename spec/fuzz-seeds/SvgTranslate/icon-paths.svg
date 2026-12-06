@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .MsftOfcThm_Accent1_Fill_v2{fill:#B4B4B4;fill-opacity:1}
+    .MsftOfcThm_Accent2_lumMod_60_lumOff_40_Fill{fill:#6E6E6E}
+    #outline{fill:none;stroke:#1F1F1F;stroke-width:1;stroke-miterlimit:10}
+  </style>
+  <g transform="translate(2,2) scale(0.875)">
+    <path class="MsftOfcThm_Accent1_Fill_v2" d="M8 4C8 4 20 14 20 16S8 28 8 28l4 4 16-16L12 0Z"/>
+    <path class="MsftOfcThm_Accent2_lumMod_60_lumOff_40_Fill"
+          d="M2 2h6v6H2z" fill-rule="evenodd"/>
+    <path id="outline" d="M0 0L32 0L32 32L0 32Z"/>
+  </g>
+</svg>

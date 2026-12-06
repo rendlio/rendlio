@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>A picture that falls back</title>
+  <desc>Every construct here is in FS-01 2.1.1's not-carried table.</desc>
+  <defs>
+    <linearGradient id="g"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <filter id="f"><feGaussianBlur stdDeviation="2"/></filter>
+  </defs>
+  <rect width="24" height="24" fill="url(#g)" filter="url(#f)"/>
+  <text x="2" y="12" font-family="Calibri" font-size="8">hi</text>
+  <image x="0" y="0" width="8" height="8" href="fallback.png"/>
+</svg>

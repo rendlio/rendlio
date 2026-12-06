@@ -31,6 +31,12 @@
          target drives ChartParts.Detect and ChartReader.Parse over one part's bytes, which is a
          parser rather than the guard in front of one. -->
     <ProjectReference Include="..\..\src\Rendlio.Charts\Rendlio.Charts.csproj" />
+    <!-- FS-12 §14.1's fuzz-svg row: the SvgTranslate target drives FS-01 §2.1.1's translator
+         (ADR-020), which lives here. The translator is internal to its own assembly, because
+         FS-14 owns the public surface and this front is not on it, so src/Rendlio.Layout grants
+         this project InternalsVisibleTo in the same shape and for the same reason it grants
+         Rendlio.Layout.Tests. -->
+    <ProjectReference Include="..\..\src\Rendlio.Layout\Rendlio.Layout.csproj" />
   </ItemGroup>
 
   <ItemGroup>

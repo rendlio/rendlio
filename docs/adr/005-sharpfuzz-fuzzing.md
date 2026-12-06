@@ -22,12 +22,27 @@ of anything.
 | SharpFuzz | 2.3.0 | direct, `tests/Rendlio.Fuzz` | MIT | `MIT` | yes |
 | SharpFuzz.Common | 2.2.0 | transitive | MIT | `MIT` | yes |
 | dnlib | 4.4.0 | transitive | MIT | `MIT` | yes |
+| SkiaSharp | 3.119.0 | transitive, via `src/Rendlio.Layout` | MIT | `MIT` | yes |
+| SkiaSharp.NativeAssets.Win32 | 3.119.0 | transitive | MIT | `MIT` | yes |
+| SkiaSharp.NativeAssets.macOS | 3.119.0 | transitive | MIT | `MIT` | yes |
+| HarfBuzzSharp | 8.3.1.1 | transitive, via `src/Rendlio.Layout` | MIT | `MIT` | yes |
+| HarfBuzzSharp.NativeAssets.Win32 | 8.3.1.1 | transitive | MIT | `MIT` | yes |
+| HarfBuzzSharp.NativeAssets.macOS | 8.3.1.1 | transitive | MIT | `MIT` | yes |
 
-All three declare `<license type="expression">MIT</license>` in their `.nuspec`. SharpFuzz's
+The first three declare `<license type="expression">MIT</license>` in their `.nuspec`. SharpFuzz's
 `.NETStandard2.0` dependency group also lists `System.Memory 4.6.0` (MIT); it does **not** appear
 in `tests/Rendlio.Fuzz/packages.lock.json`, because the type is inbox on `net10.0` and the SDK's
-conflict resolution drops the package. The resolved graph for this project is therefore exactly
-the three rows above.
+conflict resolution drops the package.
+
+**The six Skia/HarfBuzz rows are not a new dependency**; they are an existing one entering one more
+project's graph, and they arrived with FS-12 §14.1's `fuzz-svg` target (RE-1238). That target drives
+FS-01 §2.1.1's translator, which lives in `src/Rendlio.Layout`, which references `src/Rendlio.Text`
+for FS-03 §11's shaping — so referencing the one drags in the other two
+packages and their non-mobile native satellites. All six are already recorded unrestricted in
+`spec/dependency-policy.json` and are already in the shipped closure, so `tools/licence-gate` has
+nothing new to clear; what moved is this table, which is the harness's own record of its resolved
+graph. Nothing in the harness calls either package: no fuzz target shapes text or rasterises
+anything, and the SVG translator emits path segments rather than pixels (ADR-020 §B.5).
 
 `dnlib` is the IL reader/writer SharpFuzz uses for instrumentation. It arrives even though the
 harness itself never instruments anything — the `Fuzzer` runtime type and the `Instrument` API

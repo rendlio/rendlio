@@ -194,6 +194,10 @@ public class FuzzSeedProvenanceTests
         "SharedStrings/minimal-sharedStrings.xml",
         "CalcChainXml/minimal-calcChain.xml",
         "DrawingXml/minimal-drawing1.xml",
+        "SvgTranslate/icon-paths.svg",
+        "SvgTranslate/shapes-transforms.svg",
+        "SvgTranslate/use-symbol-clip.svg",
+        "SvgTranslate/not-carried.svg",
     ];
 
     /// <summary>
@@ -876,15 +880,18 @@ public class FuzzSeedProvenanceTests
     {
         // The README promises each of these is replaced as soon as a fixture carrying the real
         // part lands. Nothing forces that to happen, but this keeps the debt countable and fails
-        // if a fifth hand-authored part seed is added quietly. Four is the number FS-12 §14.2's
+        // if a ninth hand-authored part seed is added quietly. Eight is the number FS-12 §14.2's
         // "seeded from spec/fixtures/**" rule currently cannot deliver: no committed fixture holds
-        // an xl/styles.xml a target wants, an xl/calcChain.xml, or any drawing part, and the only
-        // xl/sharedStrings.xml in the tree is the ratio bomb the seeds README declines to seed.
+        // an xl/styles.xml a target wants, an xl/calcChain.xml, any drawing part, or any SVG part
+        // at all, and the only xl/sharedStrings.xml in the tree is the ratio bomb the seeds README
+        // declines to seed. The four SvgTranslate seeds joined the count with FS-01 §2.1.1's
+        // translator: its own fixture lands with the pipeline wiring rather than with the
+        // translator, so there was no SVG in spec/fixtures/** to extract one from.
         //
         // The NumberFormatParser corpus has a debt of the same shape and is counted separately, in
         // Every_format_code_in_the_NUM_fixtures_has_a_seed: its unseeded shapes are format codes
         // FS-02 §4 names, not parts, and no fixture regeneration would supply them.
-        HandAuthored.Length.ShouldBe(4);
+        HandAuthored.Length.ShouldBe(8);
         foreach (string seed in HandAuthored)
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();

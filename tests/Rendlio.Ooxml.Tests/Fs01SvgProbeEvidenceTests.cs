@@ -627,20 +627,21 @@ public sealed class Fs01SvgProbeEvidenceTests
     }
 
     /// <summary>
-    /// FS-12 §14.1 carries <c>fuzz-svg</c> as <c>pending</c>, and the FS's own prose about how many
-    /// M1 targets there are moved with it.
+    /// FS-12 §14.1 carries <c>fuzz-svg</c> as <c>live</c> — RE-1238 landed the translator, its
+    /// entry point and its seeds together — and the FS's own prose about how many M1 targets there
+    /// are moved with it.
     /// </summary>
     /// <remarks>
     /// The matrix invariant itself — that the nightly's <c>target:</c> list equals this column — is
     /// <c>Rendlio.Fuzz.Tests</c>'s and is not restated here. What this holds is the pairing FS-12
-    /// §14.1 makes between the row and the sentence counting the rows, which is prose and which
-    /// nothing else reads.
+    /// §14.1 makes between the row and the prose around it, which nothing else reads: the sentence
+    /// counting the rows, and the paragraph that explains this row's own state.
     /// </remarks>
     [Fact]
-    public void The_SVG_translator_is_a_pending_fuzz_target_FS12_14()
+    public void The_SVG_translator_is_a_live_fuzz_target_FS12_14()
     {
         string fs12 = Doc(Fs12);
-        fs12.ShouldContain("| fuzz-svg | `SvgTranslate` | pending |", Case.Sensitive);
+        fs12.ShouldContain("| fuzz-svg | `SvgTranslate` | live |", Case.Sensitive);
 
         // The sentence counts the table it sits above, so the count comes from the table. Spelling
         // it as a literal here would make an assembly with nothing to do with fuzzing the first
@@ -659,11 +660,17 @@ public sealed class Fs01SvgProbeEvidenceTests
             Case.Sensitive,
             $"{Fs12} §14.1 counts its own table in prose, and the table now carries {m1Targets} "
             + "rows whose State is not `M1S`.");
-        fs12.ShouldNotContain(
-            "**No M1 row is `pending` today.**",
+        // The paragraph beside the table explains the row's state in prose, and the flip to `live`
+        // is exactly the edit that can be made in one place and not the other: a table row is one
+        // word, and the paragraph arguing why the row was pending is a dozen lines further down.
+        // The old reading here — a sentence claiming no M1 row was pending while fuzz-svg was — is
+        // spent now the row is live, and this is the same pairing from the side that can still go
+        // stale.
+        fs12.ShouldContain(
+            "the state is now `live`",
             Case.Sensitive,
-            "FS-12 §14.1 said no M1 row was pending; fuzz-svg is. The sentence and the table cannot "
-            + "both be right.");
+            $"{Fs12} §14.1's table carries `fuzz-svg` as live; the paragraph explaining that row's "
+            + "state has to say so too, or the row and the prose disagree.");
     }
 
     /// <summary>
