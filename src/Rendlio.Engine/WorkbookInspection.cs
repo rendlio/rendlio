@@ -60,12 +60,15 @@ namespace Rendlio.Engine;
 /// with the model when this method returns. The collection above adds no channel to that list, and
 /// the reason is where the characters come from rather than how short the list is: every string
 /// FS-04's templates interpolate is read out of a <c>cfRule</c> — an <c>@iconSet</c> token, a
-/// <c>cellIs</c> operand (W2501, and W2502 when the engine refuses one), an x14 twin key, a
-/// <c>@dxfId</c>, the run's own reference date — and a rule's markup is the class <c>c/@t</c>'s
-/// value is already in, which is the half of §5's sentence
-/// <c>DiagnoseCellContentPrivacyTests</c> pins as permitted. None of them is a cell's value: no
-/// template here reads <c>sheetData</c>, and an <c>expression</c> rule's own condition is not quoted
-/// even by the code that refuses it (W2502 carries the preflight's cause alone at that site).
+/// computed <c>cellIs</c> operand (W2502, when the engine refuses that formula for a cause of its
+/// own), an x14 twin key, a <c>@dxfId</c>, the run's own reference date — and a rule's markup is
+/// the class <c>c/@t</c>'s value is already in, which is the half of §5's sentence
+/// <c>DiagnoseCellContentPrivacyTests</c> pins as permitted. W2501 is not on that list whatever
+/// its template's wording suggests: all four of its sites carry a cfvo's position or a fixed
+/// subject, never an operand. None of them is a cell's value: no template here reads
+/// <c>sheetData</c>, and an <c>expression</c> rule's own condition is not quoted even by the code
+/// that refuses it — FS-04 §5.11 leaves that shape nothing to disambiguate, so W2502 carries the
+/// cause alone at that site, as it does at every site for a cause that belongs to the whole rule.
 /// </para>
 /// <para>
 /// <b>The FS-12 protocol still applies, and the cadence this pipeline keeps is item 1's pair plus
