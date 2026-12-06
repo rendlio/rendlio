@@ -166,8 +166,14 @@ internal static class LayoutFixtureRun
             List<Sheet> sheets = [];
             foreach (Sheet sheet in workbook.Sheets)
             {
+                // The theme goes in, exactly as WorkbookIntake hands it to the same method and as
+                // CfRun does: a sheet's inline strings resolve their @theme colours and `scheme`
+                // typefaces through it (FS-01 §6.7.2, §6.4), and since RE-1162 phase 2 its
+                // a:clrScheme, a:fmtScheme and a:fontScheme are what a drawing part's shapes
+                // resolve against (FS-19 §4, §7.3). A read that omitted it produced a model whose
+                // themed shapes carried no fill and no face, which is not what this engine does.
                 sheets.Add(sheet.Kind == SheetKind.Worksheet && at < parts.Count
-                    ? WorksheetReader.Read(package, graph, governor, parse, budget, sheet, parts[at++])
+                    ? WorksheetReader.Read(package, graph, governor, parse, budget, sheet, parts[at++], theme)
                     : sheet);
             }
 

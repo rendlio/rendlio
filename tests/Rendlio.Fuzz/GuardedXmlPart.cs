@@ -17,13 +17,17 @@ namespace Rendlio.Fuzz;
 /// security boundary FS-12 §4 puts in front of every one of those parsers. That boundary is
 /// worth fuzzing on its own; the part name is not cosmetic either, since it is what every one of
 /// those warnings names in its message.</para>
-/// <para>That applies with particular force to <c>fuzz-xml-drawing</c>, whose FS-12 row names the
-/// DrawingML <em>anchor parser</em> as its module under test. No anchor parser exists (FS-01 /
-/// FS-05), so this target does not fuzz one: it fuzzes the §4 guard over the bytes such a parser
-/// will be handed, on a seed shaped like the part it will be handed. Read the coverage that way
-/// and not as "the anchor parser is fuzzed".</para>
-/// <para>When a real parser lands for a part, its target's <c>exercise</c> becomes
-/// "guarded reader → that parser" and the seeds already collected keep their value.</para>
+/// <para><c>fuzz-xml-drawing</c> is the one row whose parser <em>has</em> landed and whose target
+/// has not moved onto it. <c>Rendlio.Ooxml.DrawingReader</c> reads a drawing part's anchors
+/// (FS-03 §14) and, since RE-1162 phase 2, the DrawingML FS-19 §1 lists. What stands in the way is
+/// <c>Rendlio.Report</c>: every route into that reader takes a <c>ReportBuilder</c>, because a
+/// coordinate outside its lexical space is a W2010, so moving the target means composing a builder
+/// per iteration and declaring what a report-writing read may throw. Until then this target fuzzes
+/// the §4 guard over the bytes that parser is handed, on seeds shaped like the part it is handed —
+/// <c>spec/fuzz-seeds/DrawingXml/</c> carries three, spanning anchors, shapes and text bodies.
+/// Read the coverage that way and not as "the shape parser is fuzzed".</para>
+/// <para>When a target moves onto its parser, its <c>exercise</c> becomes "guarded reader → that
+/// parser" and the seeds already collected keep their value.</para>
 /// </remarks>
 internal static class GuardedXmlPart
 {

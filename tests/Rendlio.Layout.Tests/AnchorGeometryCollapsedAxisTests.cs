@@ -63,7 +63,9 @@ public sealed class AnchorGeometryCollapsedAxisTests
         Hidden: false,
         ChartPartName: null,
         ImagePartName: null,
-        PictureSource.None);
+        PictureSource.None,
+        Content: null,
+        PrintsWithSheet: true);
 
     /// <summary>
     /// A frame at the left edge of a sheet with every column hidden does not begin in the last

@@ -65,10 +65,15 @@ in front of every one of those parsers, and is worth fuzzing on its own. The par
 cosmetic either: it is what each of those warnings names in its message. When a real parser lands,
 its target becomes "guarded reader → that parser" and the seeds keep their value.
 
-Read `DrawingXml` with that caveat sharpened. Its FS-12 row names the DrawingML **anchor parser**
-as the module under test, and there is no anchor parser (FS-01 / FS-05). The target fuzzes the §4
-guard over the bytes such a parser will be handed, on a seed shaped like the part it will be
-handed — not the anchor parser. Do not report it as anchor-parser coverage.
+Read `DrawingXml` with that caveat sharpened, and for the opposite reason from the one it used to
+carry: its parser **exists**. `Rendlio.Ooxml.DrawingReader` reads a drawing part's anchors
+(FS-03 §14) and, since RE-1162 phase 2, the DrawingML FS-19 §1 lists — geometry, transforms, fills,
+lines, effect flags, the style matrix and text bodies. This target has not moved onto it, because
+every route into that reader takes a `ReportBuilder` (a value outside an attribute's lexical space
+is a W2010) and moving it means composing one per iteration and declaring what a report-writing
+read may throw. So the target still fuzzes the §4 guard over the bytes that parser is handed, on
+seeds shaped like the part it is handed — `spec/fuzz-seeds/DrawingXml/` carries three, spanning
+anchors, shapes and text bodies. Do not report it as shape-parser coverage.
 
 ## The contract each target holds
 

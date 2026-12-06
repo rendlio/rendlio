@@ -115,7 +115,9 @@ public sealed class DrawingSourceDetailTests
         Hidden: false,
         ChartPartName: null,
         ImagePartName: imagePart,
-        Source: source);
+        Source: source,
+        Content: null,
+        PrintsWithSheet: true);
 
     private static CompatibilityReport Report(params DrawingFrame[] frames)
     {

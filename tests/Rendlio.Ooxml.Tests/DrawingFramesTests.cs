@@ -377,7 +377,9 @@ public sealed class DrawingFramesTests
         // No a:blip at all, which is what a frame of every other kind also is. A picture with an
         // embedded, a dangling or a linked blip earns a different detail, and those three are
         // driven by DrawingSourceDetailTests rather than from this helper.
-        Source: PictureSource.None);
+        Source: PictureSource.None,
+        Content: null,
+        PrintsWithSheet: true);
 
     private static CompatibilityReport Report(params DrawingFrame[] frames)
     {

@@ -194,6 +194,8 @@ public class FuzzSeedProvenanceTests
         "SharedStrings/minimal-sharedStrings.xml",
         "CalcChainXml/minimal-calcChain.xml",
         "DrawingXml/minimal-drawing1.xml",
+        "DrawingXml/shapes-drawing1.xml",
+        "DrawingXml/textbox-drawing1.xml",
         "SvgTranslate/icon-paths.svg",
         "SvgTranslate/shapes-transforms.svg",
         "SvgTranslate/use-symbol-clip.svg",
@@ -738,7 +740,7 @@ public class FuzzSeedProvenanceTests
         FormatCodes.Count(origin => origin.Fixture is null).ShouldBe(
             6,
             "The FS-02 §4 and §15 shapes with no NUM fixture behind them. Keep this number honest: "
-                + "it is the corpus's debt to the fixture tree, in the same sense as the four "
+                + "it is the corpus's debt to the fixture tree, in the same sense as the ten "
                 + "hand-authored part seeds below. It fell from six when NUM/locale-lcid landed and "
                 + "gave `currency-locale.fmt` a source, and rose to six again when RE-777 corrected "
                 + "id 47 to `mm:ss.0` — `mmss.0` kept its place in the corpus and lost its "
@@ -880,18 +882,22 @@ public class FuzzSeedProvenanceTests
     {
         // The README promises each of these is replaced as soon as a fixture carrying the real
         // part lands. Nothing forces that to happen, but this keeps the debt countable and fails
-        // if a ninth hand-authored part seed is added quietly. Eight is the number FS-12 §14.2's
-        // "seeded from spec/fixtures/**" rule currently cannot deliver: no committed fixture holds
-        // an xl/styles.xml a target wants, an xl/calcChain.xml, any drawing part, or any SVG part
-        // at all, and the only xl/sharedStrings.xml in the tree is the ratio bomb the seeds README
-        // declines to seed. The four SvgTranslate seeds joined the count with FS-01 §2.1.1's
-        // translator: its own fixture lands with the pipeline wiring rather than with the
-        // translator, so there was no SVG in spec/fixtures/** to extract one from.
+        // if an eleventh hand-authored part seed is added quietly. Ten is the number FS-12 §14.2's
+        // "seeded from spec/fixtures/**" rule currently cannot deliver, and the three parts of that
+        // number have different reasons. Three are ABSENCE: no committed fixture holds an
+        // xl/styles.xml a target wants or an xl/calcChain.xml, and the only xl/sharedStrings.xml in
+        // the tree is the ratio bomb the seeds README declines to seed. The three DrawingXml seeds
+        // are the SIZE CAP: spec/fixtures/LAY/ has carried five drawing parts since RE-1228 and the
+        // smallest is 6 760 bytes, past the README's own 4 KB ceiling, so extracting one would
+        // trade a provenance for a corpus AFL spends its budget on. The four SvgTranslate seeds
+        // joined the count with FS-01 §2.1.1's translator: its own fixture lands with the pipeline
+        // wiring rather than with the translator, so there was no SVG in spec/fixtures/** to
+        // extract one from.
         //
         // The NumberFormatParser corpus has a debt of the same shape and is counted separately, in
         // Every_format_code_in_the_NUM_fixtures_has_a_seed: its unseeded shapes are format codes
         // FS-02 §4 names, not parts, and no fixture regeneration would supply them.
-        HandAuthored.Length.ShouldBe(8);
+        HandAuthored.Length.ShouldBe(10);
         foreach (string seed in HandAuthored)
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();
