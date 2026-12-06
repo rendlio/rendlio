@@ -779,10 +779,10 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// wraps a chartEx graphic frame in an <c>mc:Choice Requires="cx1"</c> with an
     /// <c>mc:Fallback</c> holding a placeholder <c>xdr:sp</c>, one per chart
     /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §13). So "no real producer wraps a
-    /// drawing" no longer holds: of the seven drawing parts here desktop Excel itself wrote —
-    /// RE-1163's six chart probes and this one — six carry no wrapper and the seventh carries one
-    /// with a Fallback, which §2.3 <em>resolves</em> rather than drops. The drop census is
-    /// unmoved, and that is the half this row is about.
+    /// drawing" no longer holds: of the seven <em>packages</em> here whose drawing parts desktop
+    /// Excel itself wrote — RE-1163's six chart probes and this one — six carry no wrapper and the
+    /// seventh carries one with a Fallback, which §2.3 <em>resolves</em> rather than drops. The
+    /// drop census is unmoved, and that is the half this row is about.
     /// The eighth package arrived with <c>LAY/drawing-extent</c> (RE-1147), the ninth through
     /// twelfth with RE-1157's four drawing-flagging packages, the thirteenth with RE-1163's
     /// <c>LAY/drawing-frame-pages</c>, the fourteenth through eighteenth with RE-1228's five,
