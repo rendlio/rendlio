@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48" preserveAspectRatio="xMinYMax slice">
+  <g transform="rotate(12,32,24) skewX(4)" opacity="0.6" color="#FFC000">
+    <rect x="1" y="1" width="30" height="20" rx="4" ry="3" fill="#1F4E79" fill-opacity="0.8"/>
+    <circle cx="12" cy="30" r="7.5" fill="currentColor"/>
+    <ellipse cx="44" cy="12" rx="12.5" ry="6" fill="rgb(50%,25%,0%)"/>
+    <polygon points="34,26 48,26 41,44"/>
+    <polyline points="2,44 10,38 18,44" fill="none" stroke="lime" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="bevel" stroke-miterlimit="10"
+              stroke-dasharray="1 2 3 4" stroke-dashoffset="3"/>
+    <line x1="0" y1="0" x2="64" y2="48" stroke="#000" stroke-miterlimit="4"/>
+  </g>
+</svg>

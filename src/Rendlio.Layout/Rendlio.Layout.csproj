@@ -118,6 +118,14 @@
          asset must fail loudly at the parse, and there is no public path to a rejected path
          string. -->
     <InternalsVisibleTo Include="Rendlio.Layout.Tests" />
+
+    <!-- FS-01 §2.1.1's SVG translator is internal for the same reason LayoutConstants is: FS-14
+         owns the public surface and this front is not on it. FS-12 §14.1's fuzz-svg target has to
+         reach it anyway: a target that could only drive a public entry point would be fuzzing the
+         pipeline wiring rather than the parser, which is the thing reading attacker-controlled
+         markup. tests/Rendlio.Fuzz is a harness project under tests/, so FS-12 §13's analyzer
+         exemption already covers it. -->
+    <InternalsVisibleTo Include="Rendlio.Fuzz" />
   </ItemGroup>
 
 </Project>

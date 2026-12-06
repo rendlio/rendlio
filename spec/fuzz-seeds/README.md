@@ -62,6 +62,10 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `CalcChainXml` | `minimal-calcChain.xml` | Hand-authored (see below) | A clean read to EOF over a `<c>` chain using every attribute the part defines (`r`, `i`, `s`, `l`, `t`, `a`) |
 | `DrawingXml` | `minimal-drawing1.xml` | Hand-authored (see below) | A clean read to EOF over all three anchor kinds (`twoCellAnchor`, `oneCellAnchor`, `absoluteAnchor`) across two namespaces |
 | `ChartXml` | `minimal-chart2.xml` | `spec/fixtures/CHT/detect-families/input.xlsx`, its `xl/charts/chart2.xml` byte-for-byte | FS-05 §12's detection table and §1–§2's model read over a clustered column: a series with both caches, a category axis and a value axis with their ids and crossings, gridlines and an axis number format |
+| `SvgTranslate` | `icon-paths.svg` | Hand-authored (see below) | A clean icon read to EOF: a `<style>` block with two `MsftOfcThm_*` hooks and an `#id` rule, cubics, a smooth-curve shorthand, a relative command and a group transform |
+| `SvgTranslate` | `shapes-transforms.svg` | Hand-authored (see below) | Every basic shape, a rotate-and-skew CTM, a non-default `preserveAspectRatio` and a dash array with an offset — three of FS-01 §2.1.1's `approximated` rows at once |
+| `SvgTranslate` | `use-symbol-clip.svg` | Hand-authored (see below) | `defs`/`symbol`/`use` with a nested viewport, a `clipPath` of one axis-aligned rect, and a nested `svg` — the three constructs that need random access to an element the reader has passed |
+| `SvgTranslate` | `not-carried.svg` | Hand-authored (see below) | §2.1.1's not-carried path: a gradient, a `filter`, `text` and `image` in one part, so the fallback branch and its single-entry rule are reached |
 | `NumberFormatParser` | `literal-c0.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | A clean compile and a completed `Format`: literal-only section, no diagnostic |
 | `NumberFormatParser` | `literal-c5000.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | As above; the fixture's three codes differ only in their literal |
 | `NumberFormatParser` | `literal-c10000.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | As above |
@@ -269,9 +273,9 @@ python -c "import zipfile,sys; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[
   > spec/fuzz-seeds/WorkbookXml/minimal-workbook.xml
 ```
 
-### The four hand-authored part seeds
+### The eight hand-authored part seeds
 
-FS-12 §14.2 seeds from `spec/fixtures/**`, and for four targets the tree cannot supply the part:
+FS-12 §14.2 seeds from `spec/fixtures/**`, and for five targets the tree cannot supply the part:
 no committed fixture contains an `xl/styles.xml` a target wants, an `xl/calcChain.xml`, or any
 `xl/drawings/` part at all, and the only `xl/sharedStrings.xml` in the tree is the ratio bomb this
 README declines to seed. Those four seeds are therefore written by hand: minimal, well-formed
@@ -283,9 +287,21 @@ shapes a parser will eventually look for, so AFL's mutations land somewhere mean
 what makes it worth having before its parser exists: prefix handling, `xmlns` resolution and
 qualified attribute names are guard-side work in `GuardedXml`, not parser-side.
 
+The four `SvgTranslate` seeds are the fifth target and the same debt in a different shape. Their
+parser **does** exist — FS-01 §2.1.1's translator, ADR-020 — so unlike the four above they are
+driving real code rather than the guard in front of it; what the tree cannot supply is the *part*.
+No committed fixture holds an SVG at all, because §2.1.1's own fixture lands with the pipeline
+wiring (RE-1254) rather than with the translator, so the four are written here. Between them they
+reach each of the subsection's three construct tables — `icon-paths.svg` is carried whole,
+`shapes-transforms.svg` collects three `approximated` rows, `use-symbol-clip.svg` exercises the
+three constructs that need random access to an element the reader has already passed, and
+`not-carried.svg` takes the whole-picture fallback — so AFL starts from one input per outcome
+rather than from four spellings of the same one. They are **ours**, not extracts from anybody's
+icon set; ADR-020 makes the same commitment for the translator itself.
+
 They assert nothing and they are **not spec fixtures** — no Excel behaviour is claimed for them,
 and none is inferred from them. When a `spec/fixtures/**` workbook carrying a real styles,
-shared-strings, calc-chain or drawing part lands, replace the corresponding seed with its
+shared-strings, calc-chain, drawing or SVG part lands, replace the corresponding seed with its
 extracted part, move its row into the derived table in
 `tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that test pins.
 
@@ -302,7 +318,7 @@ here a real encoder wrote, which is worth a slot in each. Reproduce it with:
 python -c "import base64,json,sys; sys.stdout.buffer.write(base64.b64decode(json.load(open(sys.argv[1]))['images'][0]['bytes']))"   spec/fixtures/IR/zorder-standard/expected.ir.json   > spec/fuzz-seeds/PngDecode/zorder-1x1-truecolour.png
 ```
 
-The rest are **generated**, and are a debt of the same kind as the four hand-authored part seeds
+The rest are **generated**, and are a debt of the same kind as the hand-authored part seeds
 above: a fixture carrying a 16-bit interlaced PNG, a 4-bit palette or a CMYK JPEG would replace
 them, and none exists. They are assembled from the format specifications — PNG 1.2's chunk
 framing with **stored** deflate blocks (so the bytes are a function of the pixels and of nothing
@@ -325,7 +341,7 @@ and `xl/media/image3.tif`. They are the only rasters in the fixture tree, they a
 rather than produced by an encoder (that fixture's README says why), and desktop Excel was measured
 opening the workbook they sit in.
 
-The other six are **generated**, and are the same countable debt the four hand-authored part seeds
+The other six are **generated**, and are the same countable debt the hand-authored part seeds
 are: each fixture part carries exactly one shape — 24-bit uncompressed, a two-colour LZW frame, an
 uncompressed greyscale strip — so the compressions, the run-length escapes, the interlace passes,
 the channel masks, the transparency index and the second byte order have no fixture behind them at
@@ -365,7 +381,7 @@ byte comparison would be comparing an encoding against a JSON string literal.
 fixture that later carries a code with no seed fails the build, which is the moment someone decides
 whether the corpus should follow.
 
-**Five have no fixture behind them**, and are the same kind of debt as the four hand-authored part
+**Five have no fixture behind them**, and are the same kind of debt as the hand-authored part
 seeds above: FS-02 §4 and §15 name shapes the twenty-three committed NUM fixtures do not carry — an
 LCID no culture has, a bare `B2`, an unpaired surrogate — and two clean multi-section codes, which
 were the whole of this corpus's reach into the §4 token grammar until §7's rendering fixtures landed
