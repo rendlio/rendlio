@@ -93,11 +93,14 @@ one of those instead and the report would read differently for the same file.
 ### `dialect.xlsx` — §12's chartEx row, without guessing a URI
 
 One chart part whose root is `cx:chartSpace` in the namespace `urn:rendlio-tests:chart-dialect`. §12
-decides `F-CHT-other` from **"the root is not ChartML"** rather than from the chartEx URI, because no
-in-tree artefact states that URI and CONTRIBUTING.md's hard rule forbids inferring one — FS-05 **Open 13**
-carries the question of which relationship type actually reaches a chartEx part and what
-`[Content_Types].xml` calls it. A `urn:` namespace rather than a plausible `http:` one so the fixture
-can never be mistaken for a record of the real thing.
+decides `F-CHT-other` from **"the root is not ChartML"** rather than from the chartEx URI. When this
+fixture was written no in-tree artefact stated that URI and CONTRIBUTING.md's hard rule forbids inferring
+one, so FS-05 **Open 13** carried the question of which relationship type actually reaches a chartEx
+part and what `[Content_Types].xml` calls it. RE-1240 settled it on the rig and committed the answer
+as `CHT/chartex`, an Excel save that states both. **The decision here is unaffected and stands**: §12
+keys `F-CHT-other` on the root, which is what makes it reach a dialect no registry knows as well as
+the real thing. A `urn:` namespace rather than a plausible `http:` one so the fixture can never be
+mistaken for a record of the real thing.
 
 The dialect part carries a `c:pieChart` **inside** it, in the real ChartML namespace. That is
 deliberate: a pass that kept walking a dialect it does not read would report a pie chart that is not
