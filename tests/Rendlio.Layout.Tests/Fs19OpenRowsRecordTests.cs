@@ -67,23 +67,24 @@ public sealed class Fs19OpenRowsRecordTests
     /// words. <see cref="OpenRowsWord"/> is that spelling; declared as a pair for the reason
     /// <see cref="AuthoredInputs"/> and <see cref="AuthoredWord"/> are.
     /// </summary>
-    private const int OpenRows = 23;
+    private const int OpenRows = 26;
 
     /// <inheritdoc cref="OpenRows"/>
-    private const string OpenRowsWord = "twenty-three";
+    private const string OpenRowsWord = "twenty-six";
 
     /// <summary>How <see cref="MeasuredRows"/>'s length is spelt in both documents' prose.</summary>
     private const string MeasuredWord = "eighteen";
 
     /// <summary>
-    /// The rows of <see cref="OpenRows"/> this phase did not measure — OPEN-6, 7, 21, 22 and 23.
-    /// Held as a number rather than a list because what the record's header claims about them is a
-    /// count, and the count is what closes its arithmetic.
+    /// The rows of <see cref="OpenRows"/> this phase did not measure — OPEN-6, 7, 21, 22, 23, 24,
+    /// 25 and 26. Held as a number rather than a list because what the record's header claims about
+    /// them is a count, and the count is what closes its arithmetic. The last three were filed
+    /// after this run, so this phase could not have measured them; RE-1236 is where they enter.
     /// </summary>
-    private const int UnmeasuredRows = 5;
+    private const int UnmeasuredRows = 8;
 
     /// <inheritdoc cref="UnmeasuredRows"/>
-    private const string UnmeasuredWord = "five";
+    private const string UnmeasuredWord = "eight";
 
     /// <summary>A row of §2.1's digest table: the input, its route, its frames, and its two digests.</summary>
     private static readonly Regex DigestRow = new(
