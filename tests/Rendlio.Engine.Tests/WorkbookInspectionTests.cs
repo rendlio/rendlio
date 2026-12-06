@@ -183,7 +183,7 @@ public sealed class WorkbookInspectionTests
     [Fact]
     public void A_rule_that_asked_the_engine_moves_the_diagnose_report_to_schema_1_2()
     {
-        // FS-09 §5's fourth consequence, and the only one of the four a consumer's parser can see.
+        // FS-09 §5's first consequence, and the only one of the four a consumer's parser can see.
         // Before the collection ran here no diagnose report could carry formulas.expressionEvaluator
         // at all, so none could emit 1.2 — a consumer that pinned the minor for mode:"diagnose" on
         // that basis is the one thing this change can break. Both directions, because the claim is
@@ -205,6 +205,28 @@ public sealed class WorkbookInspectionTests
 
         CompatibilityReportSerializer.ToJson(silent)
             .ShouldContain($"\"schemaVersion\": \"{CompatibilityReport.SchemaVersion}\"");
+    }
+
+    [Fact]
+    public void Cf_that_needs_no_engine_keeps_the_minor_while_the_report_still_gains_the_collection()
+    {
+        // The second half of that same consequence, and the half a consumer is likeliest to read as
+        // "then nothing changed for me". The minor does stay 1.1 — nothing asked the engine — and the
+        // document does not stay what it was, because the collection is what puts F-CF-* occurrences
+        // on this path at all. It is their CONJUNCTION that FS-09 §5 states, and either half alone
+        // reads as the opposite claim, which is why this is one test and not an assertion added to
+        // the two that already hold each half apart:
+        // A_rule_this_build_renders_is_classified_rather_than_left_out has the occurrence without the
+        // minor, and the test above has the minor without a workbook that states any CF.
+        CompatibilityReport report = Inspect(FixtureInput(RenderedCf)).Report;
+
+        report.Formulas.ExpressionEvaluator.ShouldBeNull(
+            "CF/above-average states no rule that needs FS-11 §2.7's evaluator, so nothing asked it.");
+
+        CompatibilityReportSerializer.ToJson(report)
+            .ShouldContain($"\"schemaVersion\": \"{CompatibilityReport.SchemaVersion}\"");
+
+        report.Features.ShouldContain(entry => entry.Id == Features.F_CF_AboveAvg);
     }
 
     [Fact]
