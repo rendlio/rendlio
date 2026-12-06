@@ -7,8 +7,12 @@ namespace Rendlio.Model;
 /// the file's own unit rather than as a fraction, because §4's banding is stated over the stops
 /// and a conversion here would round before the arithmetic that needs the precision.
 /// </param>
-/// <param name="Color">The stop's colour.</param>
-public readonly record struct GradientStopEntry(int Position, ShapeColor Color);
+/// <param name="Color">
+/// The stop's colour, or <see langword="null"/> when the stop states none and when the one it
+/// states names nothing this module can resolve — the same distinction
+/// <see cref="ShapeFill.Solid.Color"/> keeps, and for the same reason.
+/// </param>
+public readonly record struct GradientStopEntry(int Position, ShapeColor? Color);
 
 /// <summary>
 /// A rectangle stated as four percentage insets — an <c>a:fillToRect</c> or an <c>a:tileRect</c>
@@ -95,8 +99,26 @@ public abstract record ShapeFill
     public sealed record NoFill : ShapeFill;
 
     /// <summary><c>a:solidFill</c> (FS-19 §4).</summary>
-    /// <param name="Color">The colour, resolved; <c>a:alpha</c> is already in <see cref="Rgba.A"/>.</param>
-    public sealed record Solid(ShapeColor Color) : ShapeFill;
+    /// <param name="Color">
+    /// The colour, resolved; <c>a:alpha</c> is already in <see cref="Rgba.A"/>. <b>Nullable, and
+    /// the null is load-bearing</b>: it means the element was <em>there</em> and its colour named
+    /// nothing this module can resolve — an <c>a:scrgbClr</c>, an <c>a:hslClr</c> or an
+    /// <c>a:prstClr</c> (FS-19 <b>OPEN-26</b>), an <c>a:schemeClr</c> whose <c>@val</c> names no
+    /// slot (<b>OPEN-25</b>) or one the theme leaves unset, or a malformed <c>a:srgbClr/@val</c>.
+    /// Each of those took its own <b>W2002</b> as it was read and contributed no colour, and
+    /// OPEN-26 states the consequence outright: "a shape whose only fill is one of them is drawn
+    /// with no fill". A substituted black would be the one answer no document states, and would be
+    /// byte-identical to the record a file spelling <c>&lt;a:srgbClr val="000000"/&gt;</c> produces
+    /// — so the painter could not tell them apart and FS-19's own row would be unimplementable.
+    /// </param>
+    /// <remarks>
+    /// <b>Three states, not two.</b> A frame that states no fill element at all carries a null
+    /// <see cref="ShapeContent.Fill"/>; one that states <c>a:noFill</c> carries
+    /// <see cref="NoFill"/>; one that states <c>a:solidFill</c> over an unresolvable colour carries
+    /// this record with a null <paramref name="Color"/>. The three reach FS-19 §4's table by
+    /// different rows and only the last one owes a report entry.
+    /// </remarks>
+    public sealed record Solid(ShapeColor? Color) : ShapeFill;
 
     /// <summary><c>a:gradFill</c> (FS-19 §4).</summary>
     /// <param name="Stops"><c>a:gsLst</c>'s stops, in document order — <b>not</b> sorted by position.</param>

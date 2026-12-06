@@ -122,8 +122,9 @@ public sealed class ShapeContentFixtureTests
     {
         ShapeContent content = Content<ShapeContent>("Styled Only");
 
-        content.Fill.ShouldBeOfType<ModelFill.Solid>().Color.Color.ShouldBe(Accent1);
-        content.Fill.ShouldBeOfType<ModelFill.Solid>().Color.IsPlaceholder.ShouldBeFalse();
+        ShapeColor filled = content.Fill.ShouldBeOfType<ModelFill.Solid>().Color.ShouldNotBeNull();
+        filled.Color.ShouldBe(Accent1);
+        filled.IsPlaceholder.ShouldBeFalse();
 
         ModelLine line = content.Line.ShouldNotBeNull();
         line.Width.ShouldBe(ThemeLineWidthEmu);
@@ -131,7 +132,7 @@ public sealed class ShapeContentFixtureTests
         line.Compound.ShouldBe(LineCompound.SingleLine);
         line.Alignment.ShouldBe(LineAlignment.Center);
         line.Dash.ShouldBeOfType<LineDash.Preset>().Value.ShouldBe("solid");
-        line.Fill.ShouldBeOfType<ModelFill.Solid>().Color.Color.ShouldBe(Accent1);
+        line.Fill.ShouldBeOfType<ModelFill.Solid>().Color.ShouldNotBeNull().Color.ShouldBe(Accent1);
 
         // effectRef 0 resolves to nothing, and the theme's own entries are empty a:effectLst
         // elements — §6's "non-empty" qualifier, which is why a themed frame reports no deviation.
@@ -150,7 +151,7 @@ public sealed class ShapeContentFixtureTests
     public void The_alpha_frames_fill_carries_its_alpha_in_the_colour()
     {
         ShapeColor colour = Content<ShapeContent>("Alpha Rect")
-            .Fill.ShouldBeOfType<ModelFill.Solid>().Color;
+            .Fill.ShouldBeOfType<ModelFill.Solid>().Color.ShouldNotBeNull();
 
         // 255 x 50000 / 100000, rounded half away from zero, over an unchanged RGB triple.
         colour.Color.A.ShouldBe((byte)128);
@@ -358,7 +359,8 @@ public sealed class ShapeContentFixtureTests
                 // theme declares, and nothing at all for a frame that states no xdr:style.
                 if (declared.Style is { FillIndex: >= 1 and <= 3 })
                 {
-                    fill.ShouldBeOfType<ModelFill.Solid>(where).Color.Color.ShouldBe(Accent1, where);
+                    fill.ShouldBeOfType<ModelFill.Solid>(where).Color.ShouldNotBeNull(where)
+                        .Color.ShouldBe(Accent1, where);
                 }
                 else
                 {
@@ -378,7 +380,9 @@ public sealed class ShapeContentFixtureTests
                 return;
 
             case ShapeFillKind.Solid:
-                ShapeColor solid = fill.ShouldBeOfType<ModelFill.Solid>(where).Color;
+                // Every declared solid fill states a colour this module resolves, so a null
+                // here would be the reader having refused one the fixture spells in hex.
+                ShapeColor solid = fill.ShouldBeOfType<ModelFill.Solid>(where).Color.ShouldNotBeNull(where);
                 solid.Color.ToOpaque().ShouldBe(Rgb(declared.Fill.Rgb!), where);
                 solid.Color.A.ShouldBe(
                     declared.Fill.AlphaPercentThousandths is int alpha ? Channel(alpha) : (byte)0xFF,
@@ -388,8 +392,8 @@ public sealed class ShapeContentFixtureTests
             case ShapeFillKind.Gradient:
                 ModelFill.Gradient gradient = fill.ShouldBeOfType<ModelFill.Gradient>(where);
                 gradient.Stops.Select(static stop => stop.Position).ShouldBe([0, 100_000], where);
-                gradient.Stops[0].Color.Color.ShouldBe(Rgb(declared.Fill.Rgb!), where);
-                gradient.Stops[1].Color.Color.ShouldBe(Rgb(declared.Fill.SecondRgb!), where);
+                gradient.Stops[0].Color.ShouldNotBeNull(where).Color.ShouldBe(Rgb(declared.Fill.Rgb!), where);
+                gradient.Stops[1].Color.ShouldNotBeNull(where).Color.ShouldBe(Rgb(declared.Fill.SecondRgb!), where);
                 gradient.Shading.ShouldBeOfType<GradientShading.Linear>(where)
                     .Angle.ShouldBe(declared.Fill.AngleUnits, where);
                 return;
@@ -424,7 +428,9 @@ public sealed class ShapeContentFixtureTests
         }
         else if (declared.Rgb is not null)
         {
-            actual.Fill.ShouldBeOfType<ModelFill.Solid>(where).Color.Color.ShouldBe(Rgb(declared.Rgb), where);
+            actual.Fill.ShouldBeOfType<ModelFill.Solid>(where)
+                .Color.ShouldNotBeNull(where)
+                .Color.ShouldBe(Rgb(declared.Rgb), where);
         }
         else
         {

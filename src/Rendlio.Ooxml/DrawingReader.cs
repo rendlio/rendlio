@@ -868,8 +868,9 @@ public static class DrawingReader
                 return true;
             }
 
-            effects = DrawingMlReader.Effects(reader, effects);
-            return false;
+            bool consumed;
+            (effects, consumed) = DrawingMlReader.Effects(reader, effects);
+            return consumed;
         });
 
         return (geometry, transform, fill, line, effects);

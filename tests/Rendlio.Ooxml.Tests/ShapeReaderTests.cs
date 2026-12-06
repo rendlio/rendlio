@@ -181,7 +181,7 @@ public sealed class ShapeReaderTests
         Fill("""<a:grpFill/>""").ShouldBeOfType<ShapeFill.Group>();
         Fill("""<a:solidFill><a:srgbClr val="4472C4"/></a:solidFill>""")
             .ShouldBeOfType<ShapeFill.Solid>()
-            .Color.Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
+            .Color.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
 
         ShapeFill.Pattern pattern = Fill(
             """<a:pattFill prst="pct50"><a:fgClr><a:srgbClr val="000000"/></a:fgClr>"""
@@ -248,9 +248,9 @@ public sealed class ShapeReaderTests
             .ShouldBeOfType<ShapeFill.Solid>();
 
         // 255 x 50000 / 100000, rounded half away from zero.
-        half.Color.Color.A.ShouldBe((byte)128);
-        half.Color.Color.ToOpaque().ShouldBe(Rgba.FromRgb(0x44_72C4u));
-        half.Color.DroppedTransforms.ShouldBeEmpty();
+        half.Color.ShouldNotBeNull().Color.A.ShouldBe((byte)128);
+        half.Color.ShouldNotBeNull().Color.ToOpaque().ShouldBe(Rgba.FromRgb(0x44_72C4u));
+        half.Color.ShouldNotBeNull().DroppedTransforms.ShouldBeEmpty();
 
         ShapeFill.Solid saturated = Fill(
             """<a:solidFill><a:srgbClr val="4472C4"><a:satMod val="160000"/><a:inv/></a:srgbClr></a:solidFill>""")
@@ -258,8 +258,8 @@ public sealed class ShapeReaderTests
 
         // Nothing is approximated for a transform §6.7.2 gives no formula: the names are recorded
         // so the front that PAINTS this colour records the deviation (FS-00 §3 R2).
-        saturated.Color.Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
-        saturated.Color.DroppedTransforms.ShouldBe(["satMod", "inv"]);
+        saturated.Color.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
+        saturated.Color.ShouldNotBeNull().DroppedTransforms.ShouldBe(["satMod", "inv"]);
     }
 
     /// <summary>
@@ -274,7 +274,7 @@ public sealed class ShapeReaderTests
 
         Content<ShapeContent>(read).Fill
             .ShouldBeOfType<ShapeFill.Solid>()
-            .Color.Color.ShouldBe(Accent1);
+            .Color.ShouldNotBeNull().Color.ShouldBe(Accent1);
         read.Warnings.ShouldBeEmpty();
     }
 
@@ -299,9 +299,74 @@ public sealed class ShapeReaderTests
             Root(Anchor(Shape("Swapped", spPr: $"""<a:solidFill><a:schemeClr val="{value}"/></a:solidFill>"""))),
             Theme());
 
-        // The solid fill is still a solid fill — the element was there — and the colour it carries
-        // is the carrier value, never a guessed slot.
-        Content<ShapeContent>(read).Fill.ShouldBeOfType<ShapeFill.Solid>();
+        // The solid fill is still a solid fill — the element WAS there — and it carries NO colour.
+        // Both halves are asserted: a record that substituted one would be byte-identical to the
+        // one a file spelling that colour outright produces, and OPEN-26's "drawn with no fill"
+        // would have nothing in the model to stand on.
+        Content<ShapeContent>(read).Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldBeNull();
+        read.Warnings.Select(static warning => warning.Code).ShouldBe(["W2002"]);
+    }
+
+    /// <summary>
+    /// An <c>a:schemeClr</c> naming a slot the theme leaves unset reaches the same answer — the
+    /// mapping resolved and the theme had nothing there (FS-19 §4).
+    /// </summary>
+    [Fact]
+    public void A_scheme_colour_naming_an_undeclared_slot_contributes_none_and_reports_it()
+    {
+        ReadResult read = Read(
+            Root(Anchor(Shape("Unset", spPr: """<a:solidFill><a:schemeClr val="accent6"/></a:solidFill>"""))),
+            Theme());
+
+        // The fixture theme declares accent1 and lt1 and nothing else, so accent6 is a slot this
+        // theme leaves unset — a different route to the same null, and one a real workbook reaches.
+        Content<ShapeContent>(read).Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldBeNull();
+        read.Warnings.Select(static warning => warning.Code).ShouldBe(["W2002"]);
+    }
+
+    /// <summary>
+    /// A gradient stop whose colour names nothing keeps its position and carries no colour — the
+    /// second site of the same rule (FS-19 §4).
+    /// </summary>
+    [Fact]
+    public void A_gradient_stop_whose_colour_names_nothing_carries_none()
+    {
+        ShapeFill.Gradient gradient = Fill(
+            """<a:gradFill><a:gsLst>"""
+            + """<a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs>"""
+            + """<a:gs pos="100000"><a:prstClr val="cornflowerBlue"/></a:gs>"""
+            + "</a:gsLst></a:gradFill>")
+            .ShouldBeOfType<ShapeFill.Gradient>();
+
+        gradient.Stops.Select(static stop => stop.Position).ShouldBe([0, 100_000]);
+        gradient.Stops[0].Color.ShouldNotBeNull().Color.ShouldBe(Rgba.White);
+
+        // A substituted black here would be a band the file never asked for, at a position it did.
+        gradient.Stops[1].Color.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A frame that states <b>no fill element</b>, one that states <c>a:noFill</c>, and one that
+    /// states <c>a:solidFill</c> over an unresolvable colour are three different records.
+    /// </summary>
+    /// <remarks>
+    /// The distinction is what FS-19 §4's table is stated over: the first defers to the style
+    /// matrix, the second paints nothing and reports nothing, and only the third owes a W2002. A
+    /// model that collapsed any two of them would make one of those three rows unreachable.
+    /// </remarks>
+    [Fact]
+    public void An_absent_fill_a_no_fill_and_an_unresolvable_colour_are_three_records()
+    {
+        ReadResult read = Read(Root(
+            Anchor(Shape("Absent", spPr: """<a:prstGeom prst="rect"/>""")) +
+            Anchor(Shape("Nothing", spPr: "<a:noFill/>")) +
+            Anchor(Shape("Unresolvable", spPr: """<a:solidFill><a:prstClr val="cornflowerBlue"/></a:solidFill>"""))));
+
+        Content<ShapeContent>(read, 0).Fill.ShouldBeNull();
+        Content<ShapeContent>(read, 1).Fill.ShouldBeOfType<ShapeFill.NoFill>();
+        Content<ShapeContent>(read, 2).Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldBeNull();
+
+        // Exactly one of the three owes a report entry, and it is the third.
         read.Warnings.Select(static warning => warning.Code).ShouldBe(["W2002"]);
     }
 
@@ -319,6 +384,10 @@ public sealed class ShapeReaderTests
             "Unstated",
             spPr: $"<a:solidFill>{colour}</a:solidFill>"))));
 
+        // "Contributes none" is the method's own name, so it is what the method asserts: no curve,
+        // no HSL conversion and no preset table is invented, and no colour is substituted for the
+        // one that was not read.
+        Content<ShapeContent>(read).Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldBeNull();
         read.Warnings.Select(static warning => warning.Code).ShouldBe(["W2002"]);
     }
 
@@ -333,7 +402,7 @@ public sealed class ShapeReaderTests
         // @val decides and @lastClr is ignored even when it disagrees (FS-01 OPEN-6, resolved).
         Content<ShapeContent>(read).Fill
             .ShouldBeOfType<ShapeFill.Solid>()
-            .Color.Color.ShouldBe(Rgba.Black);
+            .Color.ShouldNotBeNull().Color.ShouldBe(Rgba.Black);
         read.Warnings.ShouldBeEmpty();
     }
 
@@ -366,7 +435,7 @@ public sealed class ShapeReaderTests
         line.Head.ShouldBe(new LineEnd(LineEndType.Oval, LineEndSize.Small, LineEndSize.Large));
         line.Tail.ShouldBe(new LineEnd(LineEndType.Triangle, null, null));
 
-        line.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Rgba.FromRgb(0x1F_3864u));
+        line.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0x1F_3864u));
     }
 
     /// <summary>
@@ -427,12 +496,12 @@ public sealed class ShapeReaderTests
 
         ShapeContent content = Content<ShapeContent>(read);
 
-        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Accent1);
-        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.IsPlaceholder.ShouldBeFalse();
+        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldNotBeNull().Color.ShouldBe(Accent1);
+        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldNotBeNull().IsPlaceholder.ShouldBeFalse();
 
         ShapeLine line = content.Line.ShouldNotBeNull();
         line.Width.ShouldBe(SecondLineWidthEmu);
-        line.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Accent1);
+        line.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldNotBeNull().Color.ShouldBe(Accent1);
 
         // effectRef 0 resolves to no entry, and the theme's own entries are empty a:effectLst
         // elements — which §6's "non-empty" qualifier is about.
@@ -497,7 +566,7 @@ public sealed class ShapeReaderTests
             Theme());
 
         ShapeContent content = Content<ShapeContent>(read);
-        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+        content.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
         content.Line.ShouldNotBeNull().Width.ShouldBe(12_700);
 
         // The stated a:ln carries no fill of its own, and the lnRef is NOT merged into it: neither
@@ -525,6 +594,58 @@ public sealed class ShapeReaderTests
         shadowed.Any.ShouldBeTrue();
 
         Content<ShapeContent>(read, 1).Effects.ShouldBe(ShapeEffects.None);
+    }
+
+    /// <summary>
+    /// An <c>a:effectLst</c> with <b>no element child</b> sets no flag, whichever of the three
+    /// ways a producer writes it (FS-19 §6).
+    /// </summary>
+    /// <remarks>
+    /// <para><see cref="XmlReader.IsEmptyElement"/> separates only the first of these three from
+    /// the other two, so a reader that tested the tag form would set the flag for the long form and
+    /// for the pretty-printed one — and the pretty-printed one is the likelier producer. The cost
+    /// is stated in §6: a flag here is an <c>approximated</c> occurrence and a <b>W4205</b> at paint
+    /// time, so a theme whose <c>a:effectStyleLst</c> entries are written long-form would put a
+    /// report entry on every themed frame in the workbook for a deviation that did not happen.</para>
+    /// <para>The fourth row is the control: the same element with one child really does set it, so
+    /// a reader that answered "never" would fail here rather than pass three rows quietly.</para>
+    /// </remarks>
+    /// <param name="markup">The <c>a:effectLst</c> as the file writes it.</param>
+    /// <param name="expected">Whether §6's flag is owed.</param>
+    [Theory]
+    [InlineData("<a:effectLst/>", false)]
+    [InlineData("<a:effectLst></a:effectLst>", false)]
+    [InlineData("<a:effectLst>\n  </a:effectLst>", false)]
+    [InlineData("""<a:effectLst><a:outerShdw blurRad="50800"/></a:effectLst>""", true)]
+    public void An_effect_list_with_no_element_child_sets_no_flag(string markup, bool expected)
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Effects", spPr: markup))));
+
+        Content<ShapeContent>(read).Effects.HasEffectList.ShouldBe(expected);
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A theme whose <c>a:effectStyleLst</c> entries are written long-form gives a frame styled
+    /// through an <c>effectRef</c> no flag either — the same rule, reached through the style matrix
+    /// (FS-19 §6).
+    /// </summary>
+    /// <remarks>
+    /// This is the shape the rule exists for. A stock theme's three effect styles are empty, and
+    /// every themed shape in a real workbook carries an <c>a:effectRef</c> of 1–3; a flag set by
+    /// the element's presence would cost each of them a report entry.
+    /// </remarks>
+    [Fact]
+    public void A_long_form_empty_theme_effect_style_gives_a_styled_frame_no_flag()
+    {
+        ReadResult read = Read(
+            Root(Anchor(Shape(
+                "Styled",
+                spPr: """<a:prstGeom prst="rect"/>""",
+                style: StyleBlock(lineIndex: 2, fillIndex: 3, effectIndex: 2)))),
+            Theme(longFormEffects: true));
+
+        Content<ShapeContent>(read).Effects.ShouldBe(ShapeEffects.None);
     }
 
     /// <summary>
@@ -851,7 +972,7 @@ public sealed class ShapeReaderTests
         transform.Extent.ShouldBe(new EmuVector(800, 400));
         transform.ChildOffset.ShouldBe(new EmuVector(0, 0));
         transform.ChildExtent.ShouldBe(new EmuVector(400, 200));
-        outer.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.Color.ShouldBe(Rgba.FromRgb(0xD9_D9D9u));
+        outer.Fill.ShouldBeOfType<ShapeFill.Solid>().Color.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0xD9_D9D9u));
 
         outer.Members.Select(static member => member.Name).ShouldBe(["Leaf One", "Middle"]);
 
@@ -1191,9 +1312,15 @@ public sealed class ShapeReaderTests
     /// A theme whose <c>a:fmtScheme</c> is read through the real <c>a:fmtScheme</c> walk, so these
     /// rows exercise the reader rather than a hand-built record.
     /// </summary>
-    private static ResolvedTheme Theme()
+    /// <param name="longFormEffects">
+    /// Write the three <c>a:effectStyle</c> entries' empty <c>a:effectLst</c> in long form
+    /// (<c>&lt;a:effectLst&gt;\n&lt;/a:effectLst&gt;</c>) rather than self-closing — the shape a
+    /// pretty-printing producer writes, and the one FS-19 §6's flag must still read as empty.
+    /// </param>
+    private static ResolvedTheme Theme(bool longFormEffects = false)
     {
-        const string scheme =
+        string empty = longFormEffects ? "<a:effectLst>\n  </a:effectLst>" : "<a:effectLst/>";
+        string scheme =
             """<a:fmtScheme xmlns:a="%A%" name="Probe"><a:fillStyleLst>"""
             + """<a:solidFill><a:srgbClr val="111111"/></a:solidFill>"""
             + """<a:solidFill><a:srgbClr val="222222"/></a:solidFill>"""
@@ -1201,9 +1328,9 @@ public sealed class ShapeReaderTests
             + """<a:lnStyleLst><a:ln w="6350"><a:solidFill><a:srgbClr val="333333"/></a:solidFill></a:ln>"""
             + """<a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>"""
             + """<a:ln w="28575"><a:solidFill><a:srgbClr val="444444"/></a:solidFill></a:ln></a:lnStyleLst>"""
-            + """<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle>"""
-            + """<a:effectStyle><a:effectLst/></a:effectStyle>"""
-            + """<a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>"""
+            + $"<a:effectStyleLst><a:effectStyle>{empty}</a:effectStyle>"
+            + $"<a:effectStyle>{empty}</a:effectStyle>"
+            + $"<a:effectStyle>{empty}</a:effectStyle></a:effectStyleLst>"
             + """<a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill>"""
             + """<a:solidFill><a:srgbClr val="555555"/></a:solidFill>"""
             + """<a:solidFill><a:srgbClr val="666666"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme>""";

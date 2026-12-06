@@ -59,6 +59,29 @@ public sealed class ShapeRecordTests
     }
 
     /// <summary>
+    /// An <c>a:solidFill</c> whose colour named nothing is a <b>different record</b> from one over
+    /// a stated black — the distinction FS-19 <b>OPEN-26</b>'s "drawn with no fill" is stated over.
+    /// </summary>
+    /// <remarks>
+    /// Without it the two are byte-identical: <see cref="ShapeColor.Of"/> sets
+    /// <see cref="ShapeColor.IsPlaceholder"/> false and an empty
+    /// <see cref="ShapeColor.DroppedTransforms"/>, so a substituted black would produce exactly the
+    /// record a file spelling <c>&lt;a:srgbClr val="000000"/&gt;</c> produces and no consumer could
+    /// separate them. The same holds one level down, for a gradient stop.
+    /// </remarks>
+    [Fact]
+    public void A_fill_whose_colour_named_nothing_is_not_a_fill_of_black()
+    {
+        new ShapeFill.Solid(null).ShouldNotBe(new ShapeFill.Solid(ShapeColor.Of(Rgba.Black)));
+
+        new GradientStopEntry(0, null).ShouldNotBe(new GradientStopEntry(0, ShapeColor.Of(Rgba.Black)));
+
+        // And it is not ShapeFill.NoFill either: "the element was there and named nothing" and
+        // "the element said paint nothing" are two of FS-19 §4's rows, not one.
+        new ShapeFill.Solid(null).ShouldNotBe((ShapeFill)ShapeFill.Nothing);
+    }
+
+    /// <summary>
     /// Every closed hierarchy FS-19 §1 lands is closed, and its vocabulary is the one the section
     /// states — both halves, because either alone leaks: a further kind inside this assembly needs
     /// no accessible constructor, and an accessible one lets a consumer's own assembly add another.
@@ -165,6 +188,46 @@ public sealed class ShapeRecordTests
 
         colour.Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
         colour.DroppedTransforms.ShouldBe(["satMod", "gray"]);
+    }
+
+    /// <summary>
+    /// Several transforms on one colour compose in <b>document order</b> — FS-19 <b>OPEN-24</b>'s
+    /// implemented reading, and the one case in which it is observable.
+    /// </summary>
+    /// <remarks>
+    /// <para>OPEN-24 states the fallback as "document order … implemented in
+    /// <c>Rendlio.Model.ShapeColor</c>" and names this case itself: "the orders differ for any
+    /// colour carrying both a tint and a shade". The two neighbouring rows assert the two
+    /// <em>exceptions</em> — the luminance pair and the alpha channel — and both of those say order
+    /// does <b>not</b> matter, so without this row the only order-relevant case is unpinned and a
+    /// refactor that grouped the switch by element kind would change the rendered colour of every
+    /// shape whose fill states two RGB transforms while the whole suite stayed green. Stock theme
+    /// fill styles routinely state two on one <c>phClr</c>.</para>
+    /// <para>Both halves matter: that the two orders <em>differ</em> is what makes the claim
+    /// falsifiable at all, and that the first equals <c>Shade(Tint(source))</c> is what says
+    /// <em>which</em> order was taken.</para>
+    /// </remarks>
+    [Fact]
+    public void Several_transforms_compose_in_document_order()
+    {
+        var source = Rgba.FromRgb(0x44_72C4u);
+
+        var tintFirst = ShapeColor.Resolved(
+            source,
+            [new ColorTransform("tint", 40_000), new ColorTransform("shade", 60_000)]);
+        var shadeFirst = ShapeColor.Resolved(
+            source,
+            [new ColorTransform("shade", 60_000), new ColorTransform("tint", 40_000)]);
+
+        tintFirst.Color.ShouldNotBe(shadeFirst.Color);
+
+        tintFirst.Color.ShouldBe(
+            DrawingMlColorTransforms.Shade(DrawingMlColorTransforms.Tint(source, 40_000), 60_000));
+        shadeFirst.Color.ShouldBe(
+            DrawingMlColorTransforms.Tint(DrawingMlColorTransforms.Shade(source, 60_000), 40_000));
+
+        tintFirst.DroppedTransforms.ShouldBeEmpty();
+        shadeFirst.DroppedTransforms.ShouldBeEmpty();
     }
 
     /// <summary>
