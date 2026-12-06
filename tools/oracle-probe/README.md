@@ -103,7 +103,7 @@ not the frame: Excel prints a chart **larger** than the shape it reports (360 ×
 pens are identical across five distinct drawn frame widths, and that **every text size on every page
 is carried by a page at a different width** — which is what says the pages were laid out at their own
 size rather than scaled, and is the property an absolute constant actually rests on. Both halves are
-per page on purpose, because the constants are read off ONE page and seven others share its width:
+per page on purpose, because the constants are read off ONE page and eighteen others share its width:
 anything that grouped the pages first could let an unscaled page cover a rescaled neighbour. Nor is
 the text half a set comparison — pages here legitimately carry different SETS of sizes, since a pie
 page draws no chart text and a rotated axis draws outlines rather than spans, and there is no size

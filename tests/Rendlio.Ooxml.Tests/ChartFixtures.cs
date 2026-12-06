@@ -81,8 +81,10 @@ internal static class ChartFixtures
     /// <summary>
     /// The namespace <see cref="DialectWorkbook"/>'s chart part is written in — a
     /// <c>urn:</c> name, so it can never be mistaken for a real chartEx URI. FS-05 <b>Open 13</b>
-    /// records that no in-tree artefact states the real one, and §12 decides the row from "the root
-    /// is not ChartML" rather than from a URI, so the fixture does not need it either.
+    /// recorded that no in-tree artefact stated the real one; RE-1240 has since settled that row on
+    /// the rig and committed <c>spec/fixtures/CHT/chartex</c>, which states it. §12 still decides
+    /// the row from "the root is not ChartML" rather than from a URI — which is what reaches a
+    /// dialect no registry knows — so this fixture does not need one either.
     /// </summary>
     internal const string DialectNamespace = "urn:rendlio-tests:chart-dialect";
 

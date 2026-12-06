@@ -1,8 +1,9 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-    FS-05 oracle probe — the thirteen Open rows of `docs/FS/FS-05-charts.md`, and the §4/§7/§8
-    constants that section states without a measurement behind them.
+    FS-05 oracle probe — Open rows 1–13 of `docs/FS/FS-05-charts.md`, and the §4/§7/§8 constants
+    that section states without a measurement behind them. (The table has more rows than that and
+    gains them over time; this driver answers those thirteen and is named for them.)
 
 .DESCRIPTION
     Drives licensed desktop Excel over COM and produces the read-out paths recorded in
@@ -113,8 +114,11 @@ function New-Excel {
     $script:PreexistingExcel = @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue |
         Select-Object -ExpandProperty Id)
     if ($script:PreexistingExcel.Count -gt 0) {
-        Write-Warning ('EXCEL was already running (PIDs {0}). FS-13 §2.2 settings are pinned per ' +
-            'Application instance, so a pre-existing one is a hazard to these readings.' -f ($script:PreexistingExcel -join ','))
+        # Parenthesised whole, and every other concatenated format string here likewise: `-f` binds
+        # TIGHTER than `+`, so `('a {0} ' + 'b.' -f $x)` formats the second fragment alone, discards
+        # the argument and prints `{0}` literally. Measured in a bare pwsh, three ways.
+        Write-Warning (('EXCEL was already running (PIDs {0}). FS-13 §2.2 settings are pinned per ' +
+                'Application instance, so a pre-existing one is a hazard to these readings.') -f ($script:PreexistingExcel -join ','))
     }
 
     $excel = New-Object -ComObject Excel.Application
@@ -532,8 +536,8 @@ function Assert-Unscaled {
     }
     $pens = @($rows | ForEach-Object { $_.Border } | Select-Object -Unique)
     if ($pens.Count -ne 1) {
-        throw ("the chart-area pens are not one set across the pages measured -- {0}. A page was " +
-            'rescaled; nothing measured on it is a constant.' -f ($pens -join ' | '))
+        throw (("the chart-area pens are not one set across the pages measured -- {0}. A page was " +
+                'rescaled; nothing measured on it is a constant.') -f ($pens -join ' | '))
     }
     # The text half, asserted rather than merely printed: §7's 9 pt is read straight off one of these
     # pages. Two weaker tests were tried and neither is this one. Set equality page to page fails on
@@ -559,8 +563,8 @@ function Assert-Unscaled {
         }
     }
     if ($orphans.Count -gt 0) {
-        throw ('a page carries a text size no OTHER frame width carries -- {0}. That page was ' +
-            'rescaled; nothing measured on it is a constant.' -f ($orphans -join ' | '))
+        throw (('a page carries a text size no OTHER frame width carries -- {0}. That page was ' +
+                'rescaled; nothing measured on it is a constant.') -f ($orphans -join ' | '))
     }
     $vocabulary = @($rows | ForEach-Object { $_.Sizes -split '/' } | Where-Object { $_ } |
             Select-Object -Unique | Sort-Object -Property { [double]$_ })
@@ -614,8 +618,8 @@ function Set-Grid {
     $widths = @()
     foreach ($row in $Rows) {
         if ($row -is [string] -or $row -isnot [Collections.IEnumerable]) {
-            throw ("Set-Grid: row is a scalar ('{0}'), not a row. The caller built a flat array; " +
-                'wrap each row as `, (@(..) + @(..))`.' -f $row)
+            throw (("Set-Grid: row is a scalar ('{0}'), not a row. The caller built a flat array; " +
+                    'wrap each row as `, (@(..) + @(..))`.') -f $row)
         }
         $widths += @($row).Count
     }
@@ -1699,8 +1703,8 @@ function Invoke-Measure {
         if (-not (Test-Path $dumpPath)) { Write-Warning "missing dump $dumpPath"; continue }
         $dump = Get-Content -Raw -Path $dumpPath | ConvertFrom-Json
         if ($dump.pages.Count -ne $plan.Pages.Count) {
-            throw ("{0}: the export has {1} page(s) and the plan {2}. A chart spilled onto a " +
-                "second page; the print area no longer frames one chart per page." -f $plan.Name,
+            throw (("{0}: the export has {1} page(s) and the plan {2}. A chart spilled onto a " +
+                    "second page; the print area no longer frames one chart per page.") -f $plan.Name,
                 $dump.pages.Count, $plan.Pages.Count)
         }
         $index = 0
