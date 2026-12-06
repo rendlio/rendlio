@@ -100,12 +100,14 @@ element's ABSENCE means by removing it from a part Excel saved and handing the p
 elements Excel always writes, so no authored file can answer for their default. And its control is
 not the frame: Excel prints a chart **larger** than the shape it reports (360 × 216 pt draws as
 364.56 × 225.84, and the two axis ratios differ), so the driver asserts instead that the chart-area
-pens are identical across five distinct drawn frame widths, and that some text size is carried at
-every one of them — which is what says the pages were laid out at their own size rather than scaled,
-and is the property an absolute constant actually rests on. The text half is deliberately the weaker
-of the two: pages here legitimately carry different SETS of sizes — a pie page draws no chart text,
-a rotated axis draws outlines rather than spans — so asserting set equality would fail on pages
-nothing scaled, while a rescaled page is caught by carrying no size any other width carries.
+pens are identical across five distinct drawn frame widths, and that **every text size on every page
+is carried by a page at a different width** — which is what says the pages were laid out at their own
+size rather than scaled, and is the property an absolute constant actually rests on. Both halves are
+per page on purpose, because the constants are read off ONE page and seven others share its width:
+anything that grouped the pages first could let an unscaled page cover a rescaled neighbour. Nor is
+the text half a set comparison — pages here legitimately carry different SETS of sizes, since a pie
+page draws no chart text and a rotated axis draws outlines rather than spans, and there is no size
+all of them share. A rescaled page is caught by carrying a size no other width carries.
 
 FS-03 **§14**'s picture constructs, FS-01 **§2.1**'s raster metadata and FS-07 **§6** row 3's
 reduction rule (measured 2026-11-28, RE-1241) — record:

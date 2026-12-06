@@ -1048,7 +1048,7 @@ public sealed class WorkbookProbeReaderTests
             save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, save.Path);
             save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, save.Path);
 
-            // One build, not four. `Dropped`'s remarks say these twenty-four are four authoring runs
+            // One build, not five. `Dropped`'s remarks say these twenty-five are five authoring runs
             // on a SINGLE Excel build — the weaker of the two readings, and the one the bytes carry
             // — so it is held here rather than left as a memory of who authored what.
             // `fileVersion/@rupBuild` is the stamp the saving build writes into this very part.
