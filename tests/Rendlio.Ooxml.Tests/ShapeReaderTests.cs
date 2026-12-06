@@ -1461,10 +1461,6 @@ public sealed class ShapeReaderTests
     };
 
     /// <summary>
-    /// Reads one part's markup through the hardened reader and the §2.3 filter — the two the stage
-    /// really applies.
-    /// </summary>
-    /// <summary>
     /// FS-12 §5's registry with <c>MaxImagesPerSheet</c> at one, for the cap rows above. One rather
     /// than zero so the cap has a value to be *under*: a zero cap refuses the first picture and
     /// cannot tell "not charged" from "charged and refused".
@@ -1472,6 +1468,15 @@ public sealed class ShapeReaderTests
     private static ResourceLimits OneImagePerSheet { get; } =
         ResourceLimits.Defaults with { MaxImagesPerSheet = 1 };
 
+    /// <summary>
+    /// Reads one part's markup through the hardened reader and the §2.3 filter — the two the stage
+    /// really applies.
+    /// </summary>
+    /// <param name="body">The part's markup.</param>
+    /// <param name="theme">The workbook's theme, or null when the rows under test need none.</param>
+    /// <param name="limits">The FS-12 §5 registry, or null for <c>ResourceLimits.Defaults</c>.</param>
+    /// <param name="cancellation">The host's token, for the rows that assert §9's cancellation.</param>
+    /// <returns>The frames and the warnings the read produced.</returns>
     private static ReadResult Read(
         string body,
         ResolvedTheme? theme = null,

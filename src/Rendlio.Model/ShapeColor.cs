@@ -191,6 +191,18 @@ public sealed record ShapeColor(
                     result = DrawingMlColorTransforms.Shade(result, transform.Value!.Value);
                     break;
 
+                // A luminance element states no factor this helper can apply when its own @val is
+                // absent or unreadable, exactly as a tint's does — and it is recorded for the same
+                // reason. The pair's formula tolerates a null on either side (mod defaults to 1,
+                // off to 0), so the COLOUR is right either way; what would otherwise be lost is the
+                // trace, and DroppedTransforms is what the painter spends to say a transform the
+                // file asked for was not applied (FS-00 §3 R2). The chart-side reader of these same
+                // elements records its equivalent, so recording here is also what stops two readers
+                // of one element disagreeing.
+                case LuminanceModulation or LuminanceOffset when transform.Value is null:
+                    (dropped ??= []).Add(transform.Element);
+                    break;
+
                 case LuminanceModulation or LuminanceOffset when !luminanceApplied:
                     luminanceApplied = true;
                     result = DrawingMlColorTransforms.LuminanceModulation(result, modulation, offset);
