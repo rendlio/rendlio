@@ -68,10 +68,22 @@ namespace Rendlio.Engine;
 /// even by the code that refuses it (W2502 carries the preflight's cause alone at that site).
 /// </para>
 /// <para>
-/// <b>The FS-12 protocol still applies.</b> This runs inside
-/// <see cref="ConversionEngine.Convert"/>, so the governor's deadline, memory cap and checkpoints
-/// are in force, a hostile container is refused by the same guards a conversion uses, and the
-/// report is emitted exactly once whatever the outcome (FS-12 §10.4).
+/// <b>The FS-12 protocol still applies, and the cadence this pipeline keeps is item 1's pair plus
+/// one checkpoint per sheet.</b> This runs inside <see cref="ConversionEngine.Convert"/>, so the
+/// governor's deadline and memory cap are in force, a hostile container is refused by the same
+/// guards a conversion uses, and the report is emitted exactly once whatever the outcome (FS-12
+/// §10.4). The two passes this pipeline had before the collection take no checkpoint of their own
+/// and still need none — <c>UnrenderedSheets.Report</c> and the <c>AddSheet</c> loop are both
+/// O(sheets). The collection is the first input-scaled work on this path, so it is bracketed by
+/// <see cref="ResourceGovernor.RunStage(PipelineStage, Action)"/> — FS-12 §6 item 1's entry and
+/// exit — and takes a further checkpoint per sheet inside. One sheet's collection is not
+/// interruptible below that: <c>CfRuleCollection.Collect</c> takes no governor, which is the
+/// granularity a conversion has for the same call too, since its whole LAYOUT stage sits between
+/// that stage's own two checkpoints. The stage label is <see cref="PipelineStage.Layout"/> because
+/// FS-12 §6 pins the enum at six members with none for FS-00 §3's stage 4, and because a conversion
+/// meters this same call under it; the label names a stage in a limit's message and never changes
+/// what a checkpoint enforces, so it decides nothing here, least of all a timing (see the envelope
+/// below, where <c>layoutMs</c> is 0 because stage 5 did not run).
 /// </para>
 /// </remarks>
 public static class WorkbookInspection
@@ -166,6 +178,7 @@ public static class WorkbookInspection
             loaded = WorkbookLoading.Load(package, governor, report);
         }
 
+        TimeSpan parsedAt = governor.Elapsed;
         WorkbookModel workbook = loaded.Workbook;
 
         // ---- FS-04 §3's collection, which is stage 4's whole contribution to a diagnose. ----
@@ -190,24 +203,42 @@ public static class WorkbookInspection
 
         var cfContext = new CfEvaluationContext(cfReferenceDate, workbook.DateSystem);
 
-        foreach (Sheet sheet in workbook.Sheets)
+        // Bracketed, because this is the first input-scaled work this pipeline does after PARSE and
+        // FS-12 §6 item 1 wants a checkpoint on either side of it — through RunStage rather than two
+        // bare calls, for the reason §6's implementation paragraph gives: the cadence is a primitive
+        // and not a habit each site is trusted to keep. PipelineStage.Layout is the label for the
+        // reason the class remarks set out — §6 pins the enum at six members and none of them is
+        // FS-00 §3's stage 4, and a conversion meters this same call under Layout because it runs
+        // inside LayoutEngine — so it is the existing tree's answer to "which stage is this metered
+        // under", not a claim that a LAYOUT stage ran here.
+        governor.RunStage(PipelineStage.Layout, () =>
         {
-            // Every sheet, for UnrenderedSheets.Report's reason below: the command takes no
-            // `--sheets`, so nothing was excluded and there is no selection for a rule to fall
-            // outside of. The evaluator is discarded because the collection's whole product for this
-            // run is what it put in the report on the way — FS-04's per-rule codes and the F-CF-*
-            // occurrences — and the rules it holds are the input to a walk this pipeline does not
-            // run. A sheet stating no CF costs the construction and nothing else: CfDomain derives
-            // its used range lazily, so no cell is touched on its account.
-            _ = CfEvaluator.Create(
-                sheet,
-                loaded.Styles,
-                report,
-                cfContext,
-                request.Limits,
-                twinMerge: null,
-                expressions);
-        }
+            foreach (Sheet sheet in workbook.Sheets)
+            {
+                // Per sheet, so a workbook at FS-12 §5's permitted shape — many sheets each stating
+                // rules toward MaxCfRulesPerSheet — unwinds at the deadline rather than at the end
+                // of the pass. A function of sheets counted and never of elapsed time, so where a
+                // run checkpoints does not vary between runs (FS-00 §3 R4, FS-12 §6's own rule for
+                // the counted cadences).
+                governor.Checkpoint(PipelineStage.Layout);
+
+                // Every sheet, for UnrenderedSheets.Report's reason below: the command takes no
+                // `--sheets`, so nothing was excluded and there is no selection for a rule to fall
+                // outside of. The evaluator is discarded because the collection's whole product for
+                // this run is what it put in the report on the way — FS-04's per-rule codes and the
+                // F-CF-* occurrences — and the rules it holds are the input to a walk this pipeline
+                // does not run. A sheet stating no CF costs the construction and nothing else:
+                // CfDomain derives its used range lazily, so no cell is touched on its account.
+                _ = CfEvaluator.Create(
+                    sheet,
+                    loaded.Styles,
+                    report,
+                    cfContext,
+                    request.Limits,
+                    twinMerge: null,
+                    expressions);
+            }
+        });
 
         // FS-01 §4.9, with the selection a diagnose run means by it: every sheet. The command takes
         // no `--sheets`, so nothing was excluded, and FS-09 §4 makes diagnose's exit 2 "this file
@@ -246,10 +277,15 @@ public static class WorkbookInspection
             Formulas = loaded.Formulas with { ExpressionEvaluator = expressions.ExpressionEvaluator },
 
             // Read off the governor's monotonic counter rather than a second clock — FS-12 §8.1's
-            // is the only elapsed time this run measures. Layout and render are zero because
-            // neither stage ran, which is the honest value for a run that has none.
+            // is the only elapsed time this run measures — and bucketed by WorkbookConversion's own
+            // rule: each named field brackets one stage and nothing else, so they sum to less than
+            // the total by exactly what runs between them. Here parseMs is stages 1-2 alone, and the
+            // collection is outside every bucket: layoutMs and renderMs are 0 because FS-00 §3's
+            // stages 5 and 7 did not run, and putting stage 4's cost in either — or in parseMs,
+            // which is documented as the parse stage — would name a stage this run has none of.
+            // FS-09 §5 states the two zeroes as a property of the mode.
             Timings = new Timings(
-                (total - started).TotalMilliseconds,
+                (parsedAt - started).TotalMilliseconds,
                 LayoutMs: 0,
                 RenderMs: 0,
                 total.TotalMilliseconds),

@@ -742,7 +742,8 @@ public sealed class WorksheetReaderTests
     public void No_part_of_the_report_carries_a_cells_own_text()
     {
         // FS-09 §5: a diagnose report "must not include cell contents — detail strings and
-        // message templates are static text + counts + locations only". One sentinel is driven
+        // message templates are static text + counts + locations, plus the markup tokens a
+        // producer wrote", and a cell's value is never one of them. One sentinel is driven
         // through every §4.3 branch that holds the cell's own characters at the moment it reports
         // (the five FS-01 §Warning codes names), and the *sealed* report is read back — so a call
         // site that reaches for the value again fails here whatever it puts it in, not only if it
