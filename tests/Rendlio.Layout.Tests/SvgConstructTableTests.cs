@@ -644,7 +644,7 @@ public sealed class SvgConstructTableTests
 
         translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
         translation.Ops.ShouldBeEmpty();
-        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.NonFiniteCoordinate);
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.NonFiniteValue);
 
         // Two controls, so the row above is about the PRODUCT and not about either factor. The
         // denormal viewBox alone is exact when the coordinates under it stay in range...
@@ -654,6 +654,72 @@ public sealed class SvgConstructTableTests
         // ...and so is the large coordinate on its own, at a scale that does not magnify it.
         SvgHarness.Body("""<rect width="1e7" height="1e7"/>""", viewBox: "0 0 1e7 1e7")
             .Outcome.ShouldBe(SvgOutcome.Rendered, "1e7 user units at a unit scale is 100 pt");
+    }
+
+    /// <summary>
+    /// A stroke <b>length</b> the CTM sends out of range is not carried either — the third route a
+    /// mapped number reaches the IR by, and the one no coordinate guard can see.
+    /// </summary>
+    /// <remarks>
+    /// Every coordinate in this markup is finite: the scale is 1e10 and the two endpoints map to
+    /// <c>(0,0)</c> and <c>(100,0)</c>, so the path builder's guard never fires. But FS-08 §3.1's
+    /// <c>WidthPt</c> and dash entries are <em>lengths</em>, and <c>IrValidator.CheckLength</c>
+    /// calls <c>CheckFinite</c> on them exactly as <c>CheckPath</c> does on a coordinate — so
+    /// either one would have travelled as <c>Rendered</c> with an empty findings list and been
+    /// rejected at document level, far from the picture that produced it.
+    /// </remarks>
+    [Theory]
+    [InlineData("""stroke-dasharray="1e300" """, "a dash entry")]
+    [InlineData("""stroke-width="1e300" """, "the stroke width")]
+    public void A_stroke_length_that_overflows_under_the_ctm_is_not_carried(string attribute, string which)
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            $"""<line x1="0" y1="0" x2="1e-8" y2="0" stroke="#000" stroke-miterlimit="10" {attribute}/>""",
+            viewBox: "0 0 1e-8 1e-8");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Unsupported, which);
+        translation.Ops.ShouldBeEmpty(which);
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.NonFiniteValue, which);
+    }
+
+    /// <summary>
+    /// The control for the two rows above: the same line, at the same 1e10 scale, with lengths
+    /// whose products stay in range.
+    /// </summary>
+    [Fact]
+    public void A_stroke_length_that_stays_in_range_is_exact()
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            """<line x1="0" y1="0" x2="1e-8" y2="0" stroke="#000" stroke-miterlimit="10" stroke-width="1e-9" stroke-dasharray="1e-9"/>""",
+            viewBox: "0 0 1e-8 1e-8");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered, "the scale is the same; only the lengths differ");
+        translation.Ops.OfType<IrStrokePathOp>().ShouldHaveSingleItem();
+    }
+
+    /// <summary>
+    /// A CTM too large for its singular values to be representable is not carried, rather than
+    /// reported as a <c>stroke-width</c> deviation the file does not have.
+    /// </summary>
+    /// <remarks>
+    /// At a scale near 1e302 the sums of squares inside <c>SvgAffine.SingularValues</c> overflow,
+    /// so the difference of two infinities is NaN and every comparison in <c>IsUniformScale</c>
+    /// answers <see langword="false"/>. This map is <em>exactly</em> uniform — a viewBox fit with
+    /// no rotation or skew — so classifying it as non-uniform would emit a W4105 that is not true
+    /// of the picture, and <c>MeanScale</c> would then hand <c>√∞</c> to the width. Refused before
+    /// the classification, so neither can happen.
+    /// </remarks>
+    [Fact]
+    public void A_scale_too_large_to_classify_is_refused_rather_than_misreported()
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            """<line x1="0" y1="0" x2="1e-300" y2="0" stroke="#000" stroke-miterlimit="10"/>""",
+            viewBox: "0 0 1e-300 1e-300");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(
+            SvgConstructs.NonFiniteValue,
+            "the map is uniform; the scale is simply not representable, which is not a stroke-width deviation");
     }
 
     /// <summary>
@@ -671,6 +737,13 @@ public sealed class SvgConstructTableTests
     [InlineData("""<text display="none">hi</text>""")]
     [InlineData("""<linearGradient display="none"/>""")]
     [InlineData("""<filter style="display:none"/>""")]
+
+    // The rows that matter most, because they are what a REAL hidden element looks like: one that
+    // also carries presentation properties the subset does not know. Resolving the whole cascade
+    // to find `display` would refuse on `font-family` before ever reading it.
+    [InlineData("""<text display="none" font-family="Arial">hi</text>""")]
+    [InlineData("""<filter display="none" mix-blend-mode="multiply"/>""")]
+    [InlineData("""<mask style="display:none" paint-order="stroke"/>""")]
     public void A_hidden_not_carried_element_is_skipped_in_silence(string hidden)
     {
         SvgTranslation translation = SvgHarness.Body($"""{hidden}<rect width="10" height="10"/>""");
@@ -683,6 +756,33 @@ public sealed class SvgConstructTableTests
         // above would pass just as well if the element were never graded at all.
         SvgHarness.Body($"""{hidden.Replace("none", "inline", StringComparison.Ordinal)}<rect width="10" height="10"/>""")
             .Outcome.ShouldBe(SvgOutcome.Unsupported);
+    }
+
+    /// <summary>
+    /// A not-carried element reports <b>its own name</b>, even when it carries presentation
+    /// properties the subset does not know — which every real one does.
+    /// </summary>
+    /// <remarks>
+    /// §2.1.1's not-carried table names the element, and W4105's <c>{construct}</c> carries what
+    /// the table names. A `<c>text</c>` in a real icon is never bare: it has a <c>font-family</c>,
+    /// a <c>font-size</c>, a <c>text-anchor</c>. If the element's grade were decided by running the
+    /// cascade first, the closing rule would fire on whichever of those came first and the report
+    /// would name a <em>property</em> — telling a reader to look at the font when the picture fell
+    /// back because the IR has no text op at all.
+    /// </remarks>
+    [Theory]
+    [InlineData("""<text font-family="Arial" font-size="12">hi</text>""", "text")]
+    [InlineData("""<filter mix-blend-mode="multiply"/>""", "filter")]
+    [InlineData("""<mask paint-order="stroke"/>""", "mask")]
+    [InlineData("""<linearGradient vector-effect="non-scaling-stroke"/>""", "linearGradient")]
+    public void A_not_carried_element_reports_its_own_name_not_a_property(string body, string construct)
+    {
+        SvgTranslation translation = SvgHarness.Body($"""{body}<rect width="10" height="10"/>""");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(
+            construct,
+            "the table names the element, not whichever property the cascade would have reached first");
     }
 
     /// <summary>

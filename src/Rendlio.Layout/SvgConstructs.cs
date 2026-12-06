@@ -77,14 +77,20 @@ internal static class SvgConstructs
     internal const string StyleAttribute = "style/@style";
 
     /// <summary>
-    /// A coordinate that is not finite once the CTM has been applied — ±∞ or NaN produced by the
+    /// A number that is not finite once the CTM has been applied — ±∞ or NaN produced by the
     /// mapping rather than written in the file, which a denormal <c>viewBox</c> reaches.
     /// </summary>
     /// <remarks>
-    /// Not one of the limits below, though it is abandoned by the same mechanism: a limit is a cap
-    /// the host chose and can move, and this is arithmetic no cap governs.
+    /// <para><b>A value and not specifically a coordinate</b>, because three different kinds of
+    /// number reach the IR through the CTM and <c>IrValidator</c> treats them alike: a path
+    /// segment's coordinates, a <c>clipRect</c>'s corners, and a stroke's <c>WidthPt</c> and dash
+    /// entries, which are lengths rather than points and go through <c>CheckLength</c>. One name
+    /// for one defect; splitting it by the kind of number would make a consumer grep for three
+    /// strings to find one class of broken picture.</para>
+    /// <para>Not one of the limits below, though it is abandoned by the same mechanism: a limit is
+    /// a cap the host chose and can move, and this is arithmetic no cap governs.</para>
     /// </remarks>
-    internal const string NonFiniteCoordinate = "coordinate:non-finite";
+    internal const string NonFiniteValue = "value:non-finite";
 
     /// <summary><see cref="SvgLimits.MaxElements"/>.</summary>
     internal const string ElementLimit = "limit:elements";
