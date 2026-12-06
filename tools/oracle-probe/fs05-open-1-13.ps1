@@ -515,11 +515,11 @@ function Assert-Unscaled {
         asserted, and they are asserted DIFFERENTLY, because only the pens are the same set on every
         page. The text sizes are not, for reasons that have nothing to do with scaling: a pie page
         here draws no chart text at all, a page whose date labels are rotated carries them as
-        outlines rather than as spans, and the 11.04 pt black text present on every page is the
-        worksheet's own cells rather than the chart's. What a rescaled page WOULD break is the
-        vocabulary -- the same logical text would come back proportional to its frame, so no size
-        would survive at more than one frame width. The assertion is that one does: some size is
-        carried, to the hundredth of a point, at EVERY distinct frame width measured.
+        outlines rather than as spans, and the 11.04 pt black text most pages carry is the
+        worksheet's own cells rather than the chart's -- the two date pages do not carry it. What a
+        rescaled page WOULD break is the vocabulary: the same logical text would come back
+        proportional to ITS frame, and so would appear at no other frame width. That is asserted per
+        PAGE -- every size a page carries is carried by some page at a different frame width.
     #>
     $rows = @($script:Controls | Where-Object { $_.Border })
     if ($rows.Count -lt 2) { throw 'fewer than two pages carried a chart-area border; there is no control' }
@@ -535,30 +535,37 @@ function Assert-Unscaled {
         throw ("the chart-area pens are not one set across the pages measured -- {0}. A page was " +
             'rescaled; nothing measured on it is a constant.' -f ($pens -join ' | '))
     }
-    # The text half, asserted rather than merely printed: §7's 9 pt is read straight off one of
-    # these pages. Set equality page to page would be the wrong test and fails here on pages nothing
-    # scaled -- see the note above -- so what is asserted is that the frame widths SHARE a size
-    # rather than each carrying its own.
-    $byWidth = @($rows | Group-Object -Property { [Math]::Round($_.FrameWidth, 0) })
-    if ($byWidth.Count -lt 2) { throw 'every page carried the same frame width; the control is vacuous' }
-    $shared = $null
-    foreach ($group in $byWidth) {
-        $sizes = @($group.Group | ForEach-Object { $_.Sizes -split '/' } | Where-Object { $_ } | Select-Object -Unique)
-        # Assigned in statements rather than from an `if` expression: a one-member result flows out
-        # of an expression unwrapped, and `.Count` on the bare string is an error under StrictMode.
-        if ($null -eq $shared) {
-            $shared = $sizes
-        }
-        else {
-            $shared = @($shared | Where-Object { $sizes -contains $_ })
+    # The text half, asserted rather than merely printed: §7's 9 pt is read straight off one of these
+    # pages. Two weaker tests were tried and neither is this one. Set equality page to page fails on
+    # pages nothing scaled (see the note above). Grouping by frame width and intersecting across the
+    # groups -- which this assertion did until now -- tests the GROUPS and not the pages: the union
+    # taken inside a group lets an unscaled page cover a rescaled sibling at its own width, and every
+    # §12 constant is read off one page, `geom-bars`, whose width eighteen others share. Nor does
+    # the obvious repair work: intersecting over the pages directly is EMPTY here, because the two
+    # date pages carry no 11.04 pt and the pie pages carry nothing else. So the test is per page and
+    # in the other direction -- no page may carry a size that is its own frame's alone.
+    $widths = @($rows | ForEach-Object { [Math]::Round($_.FrameWidth, 0) } | Select-Object -Unique)
+    if ($widths.Count -lt 2) { throw 'every page carried the same frame width; the control is vacuous' }
+    $orphans = [Collections.ArrayList]::new()
+    foreach ($row in $rows) {
+        $width = [Math]::Round($row.FrameWidth, 0)
+        $elsewhere = @($rows |
+                Where-Object { [Math]::Round($_.FrameWidth, 0) -ne $width } |
+                ForEach-Object { $_.Sizes -split '/' } | Where-Object { $_ } | Select-Object -Unique)
+        foreach ($size in @($row.Sizes -split '/' | Where-Object { $_ })) {
+            if ($elsewhere -notcontains $size) {
+                [void]$orphans.Add(('{0} at {1} pt wide: {2} pt' -f $row.Name, (Format-Number $row.FrameWidth), $size))
+            }
         }
     }
-    if ($shared.Count -eq 0) {
-        throw ('no text size is carried at every one of the {0} distinct frame widths measured. A ' +
-            'page was rescaled; no text size read off one of them is a constant.' -f $byWidth.Count)
+    if ($orphans.Count -gt 0) {
+        throw ('a page carries a text size no OTHER frame width carries -- {0}. That page was ' +
+            'rescaled; nothing measured on it is a constant.' -f ($orphans -join ' | '))
     }
-    Write-Host ('    => pens {0}, and text at {1} pt, over {2} distinct frame widths: the pages are laid out at their own size, not scaled.' -f
-        $pens[0], ($shared -join '/'), $byWidth.Count)
+    $vocabulary = @($rows | ForEach-Object { $_.Sizes -split '/' } | Where-Object { $_ } |
+            Select-Object -Unique | Sort-Object -Property { [double]$_ })
+    Write-Host ('    => pens {0} on all {1} pages, and every text size on every page ({2} pt) recurs at another of the {3} frame widths: the pages are laid out at their own size, not scaled.' -f
+        $pens[0], $rows.Count, ($vocabulary -join '/'), $widths.Count)
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1764,6 +1771,10 @@ function Get-Fs05Scale {
           -IncludeZero:$false   step 3 withheld, which for the line and scatter families is §5 as it
                             stood ("bar/column/area only"). Passing $true for every family is the
                             amendment.
+          -PadOverRawSpan   step 4's fraction taken over the span BEFORE step 3 pulled an end to
+                            zero. The steps are numbered, so this is not a reading §5 offers — but
+                            step 4's own worked example was written from it, and the only way to say
+                            which order the rig measured is to run both.
 
         Step 7's lower clause is transcribed as it stood, and `Lowered` reports whether it fired:
         the section drops it on the ground that the divisor of ten makes it unreachable, and that is
@@ -1772,7 +1783,8 @@ function Get-Fs05Scale {
     param(
         [double[]] $Values,
         [double] $Divisor = 10.0,
-        [bool] $IncludeZero = $true)
+        [bool] $IncludeZero = $true,
+        [switch] $PadOverRawSpan)
 
     $dataMin = ($Values | Measure-Object -Minimum).Minimum
     $dataMax = ($Values | Measure-Object -Maximum).Maximum
@@ -1787,13 +1799,14 @@ function Get-Fs05Scale {
         $dataMin = [Math]::Min(0.0, $only)
         $dataMax = [Math]::Max(0.0, $only)
     }
+    $preZeroSpan = $dataMax - $dataMin
     # 3 — include zero.
     if ($IncludeZero) {
         if ($dataMin -gt 0) { $dataMin = 0.0 }
         if ($dataMax -lt 0) { $dataMax = 0.0 }
     }
     # 4 — 5% pad on whichever end is not zero.
-    $pad = 0.05 * ($dataMax - $dataMin)
+    $pad = 0.05 * $(if ($PadOverRawSpan) { $preZeroSpan } else { $dataMax - $dataMin })
     if ($dataMin -ne 0) { $dataMin -= $pad }
     if ($dataMax -ne 0) { $dataMax += $pad }
     # 5 — the smallest ladder unit that divides the padded span into $Divisor parts or fewer.
@@ -1880,6 +1893,8 @@ function Invoke-Model {
     $lowered = 0
     $wasDivisorFive = 0
     $wasFamilyRule = 0
+    $wasRawPad = 0
+    $rawPadMissed = [Collections.ArrayList]::new()
     $missed = [Collections.ArrayList]::new()
     $xRows = [Collections.ArrayList]::new()
     try {
@@ -1894,6 +1909,7 @@ function Invoke-Model {
             # families the old step 3 excluded.
             $wasFive = Get-Fs05Scale -Values ([double[]]$case.Values) -Divisor 5.0
             $wasFamily = Get-Fs05Scale -Values ([double[]]$case.Values) -IncludeZero $false
+            $rawPad = Get-Fs05Scale -Values ([double[]]$case.Values) -PadOverRawSpan
             foreach ($family in $families) {
                 $workbook = New-Book -Excel $excel
                 $sheet = $workbook.Worksheets.Item(1)
@@ -1917,6 +1933,8 @@ function Invoke-Model {
                 # rule for the column family and the withheld one for the other two.
                 $old = if ($family.Name -eq 'column') { $predicted } else { $wasFamily }
                 if (Test-SameScale $old $axis.MinimumScale $axis.MaximumScale $axis.MajorUnit) { $wasFamilyRule++ }
+                if (Test-SameScale $rawPad $axis.MinimumScale $axis.MaximumScale $axis.MajorUnit) { $wasRawPad++ }
+                elseif ($agrees) { [void]$rawPadMissed.Add(('{0}/{1}' -f $case.Name, $family.Name)) }
                 Write-Host ('  {0,-20} {1,-8} {2,12} {3,12} {4,12} {5,4}  {6,-34} {7}' -f $case.Name, $family.Name,
                     $axis.MinimumScale, $axis.MaximumScale, $axis.MajorUnit, [Math]::Round($divisions, 4),
                     (Format-Scale $predicted), $(if ($agrees) { 'reproduced' } else { 'MISS' }))
@@ -1944,6 +1962,8 @@ function Invoke-Model {
             $(if ($missed.Count) { ' — missed: ' + ($missed -join ', ') } else { '' }))
         Write-Host ('  => the same with step 5 dividing the span by five, as §5 stood: {0} of {1}' -f $wasDivisorFive, $replayed)
         Write-Host ('  => the same with step 3 confined to bar/column/area, as §5 stood: {0} of {1}' -f $wasFamilyRule, $replayed)
+        Write-Host ('  => the same with step 4''s pad taken over the span BEFORE step 3: {0} of {1}{2}' -f $wasRawPad, $replayed,
+            $(if ($rawPadMissed.Count) { ' — loses: ' + ($rawPadMissed -join ', ') } else { '' }))
         Write-Host ('  => step 7''s lower clause (while d < 5) fired on {0} of the {1} cases under the divisor of ten' -f $lowered, $cases.Count)
 
         Write-Host 'model — §5 on a scatter''s X axis, which §3.5 also scales (ordinal x = 1..n)'
