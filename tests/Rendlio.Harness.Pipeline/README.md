@@ -535,8 +535,8 @@ graphic frame in an `mc:Choice Requires="cx1"` with an `mc:Fallback` holding a p
 `xdr:sp`, one per chart (`docs/internal/oracle-probes/FS-05-open-1-13.md` §13). That wrapper has a
 Fallback, so §2.3 **resolves** it rather than dropping it, and the drop census this paragraph rests
 on is unmoved; what has moved is the claim that no real producer wraps a drawing — six of the seven
-producer-written drawing parts here carry none, and the seventh carries one with a Fallback. The
-cardinal counts packages
+*packages* here whose drawing parts a producer wrote carry none, and the seventh carries one with a
+Fallback. The cardinal counts packages
 holding a drawing part rather than drawing parts, and since RE-1163 the two differ:
 `LAY/drawing-frame-pages` holds two and each chart probe holds between three and eighteen, and every
 part of each is read for the wrapper.

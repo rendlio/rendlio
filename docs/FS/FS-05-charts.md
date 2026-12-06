@@ -252,7 +252,7 @@ Every constant below is measured on the rig at build 16.0.20326 over eight legen
 | sample → text gap | **2.15 pt** (2.11–2.18 observed across positions) |
 | entry line height (row pitch) | **16.875 pt** at 9 pt text — `Legend.Height` for one row |
 | entry box height | **10.985 pt** |
-| entry → entry gap in a row (pos t/b) | **2.87 pt** (stride 21.98 pt over an entry of 19.12 pt) |
+| entry → entry gap in a row (pos t/b) | **2.87 pt** (stride 21.984 pt over an entry of 19.116 pt) |
 | legend box → chart-area edge | **10 pt** |
 
 Layout: pos r/l/tr → single column, entries top-down; **an entry too wide for the reserve wraps onto further lines rather than being truncated** (measured: a 39-character name doubles the row pitch to 27.75 pt and no ellipsis is drawn); column taller than available height → additional columns while total width ≤ reserve cap, then remaining entries clipped + W4012. pos t/b → rows filled left→right with 2.87 pt gaps, wrapping; rows beyond the 0.30 height cap clipped + W4012. The **0.30 cap of §4.3 is confirmed**: the long-name legend measured 107.55 pt against a 364.56 pt chart area, 0.295 of it, with the plot narrowing to make room. Legend box: no fill/border by default.

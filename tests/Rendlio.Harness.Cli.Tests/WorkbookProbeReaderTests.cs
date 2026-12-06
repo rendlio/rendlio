@@ -1102,8 +1102,8 @@ public sealed class WorkbookProbeReaderTests
         // wrote carries the wrapper" was a statement about our own writers. RE-1163's six are
         // desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not one
         // carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES carry
-        // one — so the sentence OPEN-26 rests on survives six producer-written drawing parts and
-        // stops at the seventh, which is what the allow-list below is for.
+        // one — so the sentence OPEN-26 rests on survives six packages whose drawing parts a
+        // producer wrote and stops at the seventh, which is what the allow-list below is for.
         census.DrawingParts.ShouldBe(27, RefreshTheProse);
 
         // **The tree now holds two wrapped drawing parts, and they are not the same evidence.**
