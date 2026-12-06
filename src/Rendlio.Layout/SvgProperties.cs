@@ -125,16 +125,43 @@ internal static class SvgProperties
         // or a fragment id, and a fragment id is case-SENSITIVE in XML.
         string keyword = value.ToLowerInvariant();
 
-        // `inherit` is the one value every property in the subset accepts, and for an inherited one
-        // it is already what `current` holds — Inherit() copied it down before this ran.
+        // `inherit` is the one value every property in the subset accepts, and it always means the
+        // PARENT's computed value -- never "whatever `current` already holds". The two coincide
+        // only when nothing earlier in the cascade set the property, and when something did,
+        // reading `current` lets that earlier level win:
+        //
+        //     <g fill="#00ff00"><rect fill="#ff0000" style="fill:inherit" .../></g>
+        //
+        // has to paint GREEN (SVG 1.1 section 6.4, and section 2.1.1's cascade row), and taking
+        // `current` paints red -- a wrong colour with no entry, which is the silent deviation
+        // FS-09 section 3 forbids. So every name IsCarried lists copies its own field from
+        // `parent`, the four non-inherited ones included: for those, `inherit` is the only route by
+        // which the parent's value reaches the child at all.
         if (value.Equals("inherit", StringComparison.OrdinalIgnoreCase))
         {
             result = name switch
             {
+                "fill" => current with { Fill = parent.Fill },
+                "fill-opacity" => current with { FillOpacity = parent.FillOpacity },
+                "fill-rule" => current with { FillRule = parent.FillRule },
+                "clip-rule" => current with { ClipRule = parent.ClipRule },
+                "stroke" => current with { Stroke = parent.Stroke },
+                "stroke-opacity" => current with { StrokeOpacity = parent.StrokeOpacity },
+                "stroke-width" => current with { StrokeWidth = parent.StrokeWidth },
+                "stroke-linecap" => current with { StrokeLineCap = parent.StrokeLineCap },
+                "stroke-linejoin" => current with { StrokeLineJoin = parent.StrokeLineJoin },
+                "stroke-miterlimit" => current with { StrokeMiterLimit = parent.StrokeMiterLimit },
+                "stroke-dasharray" => current with { StrokeDashArray = parent.StrokeDashArray },
+                "stroke-dashoffset" => current with { StrokeDashOffset = parent.StrokeDashOffset },
+                "color" => current with { Color = parent.Color },
+                "visibility" => current with { Visible = parent.Visible },
                 "opacity" => current with { Opacity = parent.Opacity },
                 "clip-path" => current with { ClipPath = parent.ClipPath },
                 "overflow" => current with { OverflowVisible = parent.OverflowVisible },
                 "display" => current with { DisplayNone = parent.DisplayNone },
+
+                // A presentation property the subset does not carry. The outcome below is
+                // PropertyNotCarried and `result` is not read.
                 _ => current,
             };
 

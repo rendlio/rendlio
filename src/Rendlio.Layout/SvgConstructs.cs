@@ -76,6 +76,16 @@ internal static class SvgConstructs
     /// <summary>The <c>style</c> attribute, when its declarations are not well-formed.</summary>
     internal const string StyleAttribute = "style/@style";
 
+    /// <summary>
+    /// A coordinate that is not finite once the CTM has been applied — ±∞ or NaN produced by the
+    /// mapping rather than written in the file, which a denormal <c>viewBox</c> reaches.
+    /// </summary>
+    /// <remarks>
+    /// Not one of the limits below, though it is abandoned by the same mechanism: a limit is a cap
+    /// the host chose and can move, and this is arithmetic no cap governs.
+    /// </remarks>
+    internal const string NonFiniteCoordinate = "coordinate:non-finite";
+
     /// <summary><see cref="SvgLimits.MaxElements"/>.</summary>
     internal const string ElementLimit = "limit:elements";
 

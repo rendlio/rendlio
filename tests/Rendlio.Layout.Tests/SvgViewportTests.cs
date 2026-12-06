@@ -218,4 +218,57 @@ public sealed class SvgViewportTests
         translation.Outcome.ShouldBe(SvgOutcome.Rendered);
         translation.Ops.OfType<IrClipRectOp>().Count().ShouldBe(2, "the frame's, and the nested viewport's");
     }
+
+    /// <summary>
+    /// <c>preserveAspectRatio</c>'s keywords are <b>case-sensitive</b>, so a re-cased spelling is a
+    /// value no table names rather than the nearest legal one.
+    /// </summary>
+    /// <remarks>
+    /// SVG 1.1 §7.8's grammar spells `xMidYMid`, `meet` and `slice` exactly, and §2.1.1's closing
+    /// rule puts a spelling none of its tables names on the not-carried path. This is the one value
+    /// in the subset that is not a CSS keyword, so the ASCII-insensitive fold that makes `MITER`
+    /// and `miter` one value deliberately does not reach it — which is what these rows pin.
+    /// </remarks>
+    [Theory]
+    [InlineData("XMIDYMID SLICE")]
+    [InlineData("xmidymid slice")]
+    [InlineData("xMidYmid meet")]
+    [InlineData("xMidYMid MEET")]
+    [InlineData("XMinYMax")]
+    public void An_aspect_ratio_keyword_in_the_wrong_case_is_not_carried(string value)
+    {
+        SvgTranslation translation = SvgHarness.Translate(
+            SvgHarness.Document(
+                """<rect width="10" height="10"/>""",
+                rootAttributes: $""" preserveAspectRatio="{value}" """));
+
+        translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(
+            SvgConstructs.PreserveAspectRatio,
+            "the attribute names itself, per §2.1.1's closing rule");
+    }
+
+    /// <summary>The nine align keywords in their own spelling, so the rows above are not vacuous.</summary>
+    [Theory]
+    [InlineData("xMinYMin")]
+    [InlineData("xMidYMin")]
+    [InlineData("xMaxYMin")]
+    [InlineData("xMinYMid")]
+    [InlineData("xMidYMid")]
+    [InlineData("xMaxYMid")]
+    [InlineData("xMinYMax")]
+    [InlineData("xMidYMax")]
+    [InlineData("xMaxYMax")]
+    public void Every_align_keyword_is_read_in_the_specs_own_case(string align)
+    {
+        foreach (string value in new[] { align, $"{align} meet", $"{align} slice" })
+        {
+            SvgTranslation translation = SvgHarness.Translate(
+                SvgHarness.Document(
+                    """<rect width="10" height="10"/>""",
+                    rootAttributes: $""" preserveAspectRatio="{value}" """));
+
+            translation.Outcome.ShouldNotBe(SvgOutcome.Unsupported, value);
+        }
+    }
 }

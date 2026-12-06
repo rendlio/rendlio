@@ -33,6 +33,16 @@ internal sealed record SvgComputedStyle
     internal IrFillRule FillRule { get; init; } = IrFillRule.Nonzero;
 
     /// <summary><c>clip-rule</c>. Initial: <c>nonzero</c>.</summary>
+    /// <remarks>
+    /// <b>Cascaded and inherited, and deliberately read by nothing.</b> The only clip FS-08 §3.1
+    /// gives is an axis-aligned <c>clipRect</c>, which has no interior rule to carry, so there is
+    /// nowhere for this value to go. It is kept rather than dropped because dropping it would make
+    /// <c>clip-rule</c> fall to <c>PropertyNotCarried</c> and refuse the whole picture under
+    /// §2.1.1's closing rule — and a declaration that cannot change what is drawn is not a
+    /// fidelity gap. That is what this shape buys: a part that states <c>clip-rule</c> beside a
+    /// rectangular clip stays exact instead of falling back to its PNG blip. Should the IR ever
+    /// gain a path clip, this is the field it reads.
+    /// </remarks>
     internal IrFillRule ClipRule { get; init; } = IrFillRule.Nonzero;
 
     /// <summary><c>stroke</c>. Initial: <c>none</c> — an unstroked shape is the SVG default.</summary>

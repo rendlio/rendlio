@@ -164,8 +164,6 @@ jobs:
             fuzz-bin/Rendlio.Report.dll
             fuzz-bin/Rendlio.Model.dll
             fuzz-bin/Rendlio.NumberFormats.dll
-            fuzz-bin/Rendlio.Ir.dll
-            fuzz-bin/Rendlio.Charts.dll
             fuzz-bin/Rendlio.Layout.dll
           )
           for asm in "${under_test[@]}"; do

@@ -305,7 +305,20 @@ internal static class SvgThemeHook
             return false;
         }
 
-        thousandthsOfPercent = percent * PercentToDrawingMl;
+        // The multiply is what needs the bound, not the parse: MaximumTransformDigits admits more
+        // digits than `int` survives once scaled by a thousand, so an adversarial
+        // `..._lumMod_999999999_...` used to wrap to a garbage ST_Percentage in this unchecked
+        // context. Nothing threw -- DrawingMlColorTransforms clamps luminance -- so the hook
+        // resolved a WRONG COLOUR with no entry, which is the silent arm FS-09 section 3 forbids.
+        // Refusing instead sends the slot down the fall-through the unrecognised cases already
+        // take. Checked in `long` so the test itself cannot overflow.
+        long scaled = (long)percent * PercentToDrawingMl;
+        if (scaled > int.MaxValue)
+        {
+            return false;
+        }
+
+        thousandthsOfPercent = (int)scaled;
         return true;
     }
 }

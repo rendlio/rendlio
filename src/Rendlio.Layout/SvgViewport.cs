@@ -65,7 +65,13 @@ internal static class SvgViewport
 
         ratio = SvgAspectRatio.Default;
 
-        string[] tokens = text.ToLowerInvariant().Split(
+        // Split as written, NOT lower-cased. SVG 1.1 §7.8's keywords are case-sensitive — the
+        // grammar spells `xMidYMid` and `slice` exactly — and folding the value first would read
+        // `XMIDYMID SLICE` as the nearest legal spelling. §2.1.1's closing rule puts a spelling no
+        // table names on the not-carried path instead, which is what every token below now takes.
+        // This is the one value in the subset that is not a CSS keyword, so the ASCII-insensitive
+        // fold SvgProperties.Apply does for `MITER` deliberately does not reach here.
+        string[] tokens = text.Split(
             (char[]?)null,
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
@@ -98,26 +104,29 @@ internal static class SvgViewport
             return true;
         }
 
+        // SVG 1.1 §7.8 spells the nine align keywords `xMinYMin` … `xMaxYMax`: a lower-case `x`,
+        // an upper-case `Y` at index 4, and a capitalised triple on each axis. Matched exactly, so
+        // `xmidymid` and `XMIDYMID` are both values no table names rather than near misses.
         if (tokens[0].Length != 8
             || tokens[0][0] != 'x'
-            || tokens[0][4] != 'y')
+            || tokens[0][4] != 'Y')
         {
             return false;
         }
 
         int alignX = tokens[0].AsSpan(1, 3) switch
         {
-            "min" => 0,
-            "mid" => 1,
-            "max" => 2,
+            "Min" => 0,
+            "Mid" => 1,
+            "Max" => 2,
             _ => -1,
         };
 
         int alignY = tokens[0].AsSpan(5, 3) switch
         {
-            "min" => 0,
-            "mid" => 1,
-            "max" => 2,
+            "Min" => 0,
+            "Mid" => 1,
+            "Max" => 2,
             _ => -1,
         };
 
