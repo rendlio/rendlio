@@ -139,24 +139,27 @@ public class Fs12ImageGuardAgreementTests
 
     [Theory]
     [MemberData(nameof(Malformed))]
-    public void A_header_the_reader_cannot_measure_is_a_file_the_decoder_refuses(string what, byte[] png)
+    public void A_header_the_reader_cannot_measure_is_a_file_the_decoder_refuses(string what, byte[] png, string clause)
     {
         // The guard's failure mode matters as much as its success: a file whose IHDR the reader
         // cannot read is one §11.2 has no dimensions for, and it must not be one the decoder would
-        // have gone on to allocate for. Both sides of every row — the reader by a false return, the
-        // decoder by the chunk its refusal names — but at different resolutions: a row's name says
-        // which field the READER rejected, while the decoder is held here only to having refused at
-        // IHDR. PngDecoderHostileTests is where the decoder's individual sentences are pinned.
+        // have gone on to allocate for. Both sides of every row, at the same resolution: the reader
+        // by a false return, the decoder by a refusal that names IHDR and then the same thing the
+        // row is named for.
         Assert.False(ImageHeader.TryRead(png, out ImageHeader header), what);
 
-        // Named, not merely thrown. Every file in this table is signature + IHDR + IEND and carries
-        // no IDAT, so a decoder that had stopped reading the field a row is named for would throw
-        // anyway — at the walk, for the absent image data — and a bare Assert.Throws would pass on
-        // that. Refuse puts the chunk in front of the sentence, which tells the two apart.
+        // Named, not merely thrown, and named twice. No file in this table carries an IDAT —
+        // eleven are signature + IHDR + IEND, and the twelfth puts an ancillary chunk in front —
+        // so a decoder that had stopped reading the field a row is named for would throw anyway,
+        // at the walk, for the absent image data, and a bare Assert.Throws would pass on that. The
+        // chunk Refuse puts in front of the sentence tells those two apart. The clause tells this
+        // row's check apart from the other eleven: without it a row passes on any IHDR-level
+        // refusal, including one raised by the field a different row is named for.
         InvalidDataException refusal = Assert.Throws<InvalidDataException>(
             () => PngDecoder.Decode(png, SixtyFourMegapixels));
 
         Assert.Contains("IHDR", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(clause, refusal.Message, StringComparison.Ordinal);
 
         // The documented state of the out parameter on a false return: a default ImageHeader,
         // whose codec is Unknown rather than Png, so a caller that ignored the bool still reads
@@ -207,24 +210,27 @@ public class Fs12ImageGuardAgreementTests
         Assert.Equal(first.Alpha, second.Alpha);
     }
 
-    /// <summary>Files whose <c>IHDR</c> neither reader may accept.</summary>
-    public static TheoryData<string, byte[]> Malformed
+    /// <summary>
+    /// Files whose <c>IHDR</c> neither reader may accept: what the row is about, the file, and the
+    /// clause of the decoder's refusal that names the same thing.
+    /// </summary>
+    public static TheoryData<string, byte[], string> Malformed
     {
         get
         {
-            var data = new TheoryData<string, byte[]>();
-            data.Add("a width of zero", Malform(width: 0));
-            data.Add("a height of zero", Malform(height: 0));
-            data.Add("a width past the format's limit", Malform(width: unchecked((int)0x80000000)));
-            data.Add("colour type 2 at one bit", Malform(colorType: 2, bitDepth: 1));
-            data.Add("colour type 3 at sixteen bits", Malform(colorType: 3, bitDepth: 16));
-            data.Add("a colour type the format does not define", Malform(colorType: 5));
-            data.Add("a bit depth the format does not define", Malform(bitDepth: 3));
-            data.Add("an interlace method the format does not define", Malform(interlace: 2));
-            data.Add("a compression method the format does not define", Malform(compression: 1));
-            data.Add("a filter method the format does not define", Malform(filterMethod: 1));
-            data.Add("an IHDR payload of the wrong length", Short());
-            data.Add("a first chunk that is not IHDR", NotFirst());
+            var data = new TheoryData<string, byte[], string>();
+            data.Add("a width of zero", Malform(width: 0), "dimensions are 0 x 4");
+            data.Add("a height of zero", Malform(height: 0), "dimensions are 4 x 0");
+            data.Add("a width past the format's limit", Malform(width: unchecked((int)0x80000000)), "dimensions are 2147483648 x 4");
+            data.Add("colour type 2 at one bit", Malform(colorType: 2, bitDepth: 1), "colour type 2 with bit depth 1");
+            data.Add("colour type 3 at sixteen bits", Malform(colorType: 3, bitDepth: 16), "colour type 3 with bit depth 16");
+            data.Add("a colour type the format does not define", Malform(colorType: 5), "colour type 5 with bit depth 8");
+            data.Add("a bit depth the format does not define", Malform(bitDepth: 3), "colour type 2 with bit depth 3");
+            data.Add("an interlace method the format does not define", Malform(interlace: 2), "interlace method 2");
+            data.Add("a compression method the format does not define", Malform(compression: 1), "compression method 1");
+            data.Add("a filter method the format does not define", Malform(filterMethod: 1), "filter method 1");
+            data.Add("an IHDR payload of the wrong length", Short(), "payload is 12 bytes");
+            data.Add("a first chunk that is not IHDR", NotFirst(), "first chunk is 'gAMA'");
             return data;
         }
     }
