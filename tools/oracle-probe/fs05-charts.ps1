@@ -11,16 +11,15 @@
     is about committing keep-worthy tooling in the turn it is built, not about how many drivers a
     module may have. §3 is "Rules a driver here must follow" and says nothing on the subject.)
 
-    COLLISION — read before resolving a merge at this path. RE-1240 carries a SECOND, independently
-    written `fs05-charts.ps1` here, with verbs `markup`, `geometry`, `model`, `chartex` and its own
-    `measure`. The two scripts share a path and a name and almost no content, so a rebase that
-    brings them together is an add/add over some three thousand lines with no common ancestor and
-    nothing to resolve mechanically: the two verb sets are to be UNIONED, not chosen between, and a
-    verb dropped in the merge leaves a committed record with no way to re-derive it. This driver's
-    read-out verb is named `measure-m4` for exactly that reason — RE-1240's `measure` means
-    something else (it re-derives geometry tables from primitive dumps; this one walks a PDF
-    content stream), and the two records' re-derivation instructions have to stay distinguishable
-    whichever side of the merge survives.
+    TWO DRIVERS, TWO PATHS. RE-1240's FS-05 driver — verbs `markup`, `geometry`, `model`,
+    `chartex` and its own `measure` — was written independently of this one and landed beside it
+    as `fs05-open-1-13.ps1`, named for the Open rows it settles as this directory names its
+    drivers. The two share almost no content and neither subsumes the other, so neither verb set
+    was chosen over the other and no verb was dropped: a verb lost here would leave a committed
+    record with no way to re-derive it. This driver's read-out verb is named `measure-m4` for that
+    same reason — RE-1240's `measure` means something else (it re-derives geometry tables from
+    primitive dumps; this one walks a PDF content stream), and the two records' re-derivation
+    instructions have to stay distinguishable.
 
     Verbs:
 

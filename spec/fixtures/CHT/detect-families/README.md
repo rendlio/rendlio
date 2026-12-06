@@ -189,7 +189,11 @@ resolution itself is `tests/Rendlio.Ooxml.Tests/DrawingMlColorsTests.cs`'.
 **Met, and this fixture arrives with its implementation rather than ahead of it.** CONTRIBUTING.md's hard
 rule puts fixtures before implementation and `spec/fixtures/CHT/` was empty for several milestones —
 FS-05's fixture table names fifteen render fixtures and not one of them is on disk, because rendering
-charts is M1-stretch and none of it exists. What did exist was a measured honest-flagging failure
+charts is M1-stretch and none of it exists. (The table's other eight rows are not render fixtures.
+Two are detection fixtures and both are on disk: this package, and `CHT/chartex`, which RE-1240
+added when the oracle rig measured the `chartEx` relationship type. The other six are RE-1163's M4
+measurement workbooks, and the paragraph below says why they are not render fixtures either.)
+What did exist was a measured honest-flagging failure
 (`docs/internal/corpus-intake/gap-batch-2-flagging.json`: 214 chart file-tag pairs, every one
 `absent`), which RUBRIC §8 calls "a release blocker at every gate, regardless of visual scores". This
 package is the detection half of that, and the fifteen render fixtures are still owed.

@@ -314,6 +314,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/chartex/input.xlsx",
+      "sha256": "0ffc22853adc80e7bf3ace7afd47176f4623434202f8bf498d5c2c542f8c0f6f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-open-1-13.md §13 and spec/fixtures/CHT/chartex/README.md §\"Desktop Excel verdict\" — the one workbook in the CHT area that desktop Excel itself authored, saved by the chartex verb of tools/oracle-probe/fs05-open-1-13.ps1 while measuring FS-05 Open 13. It carries two chartEx parts (a treemap and a sunburst), both reached by http://schemas.microsoft.com/office/2014/relationships/chartEx and declared application/vnd.ms-office.chartex+xml, which is the URI no in-tree artefact stated before this run. Nothing in it is meant to be refused: Excel wrote it minutes before the probe opened it, and docProps/app.xml (Microsoft Excel, AppVersion 16.0300) is the marker that it is Excel's output rather than a generated package.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CHT/data-labels-defaults/input.xlsx",
       "sha256": "07f06746d0ebafcf45bbe95f61418463419c512fdbe022e4dd461550a101727f",
       "verdict": "opens",

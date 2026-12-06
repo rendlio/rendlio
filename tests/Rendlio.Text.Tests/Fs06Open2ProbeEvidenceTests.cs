@@ -435,6 +435,22 @@ public sealed class Fs06Open2ProbeEvidenceTests
         "CHT/smooth-curves/input.xlsx",
     ];
 
+    /// <summary>
+    /// The fifth Excel-authored run in the tree: FS-05 Open 13's chartEx probe, added
+    /// 2026-11-29 by RE-1240.
+    /// </summary>
+    /// <remarks>
+    /// Listed for the same reason the MDW eight above are — to keep this set CLOSED rather than
+    /// loosen the assertion to "at least these twenty-four". It is a different question again and
+    /// says nothing about a row height or a column width: it is the one package in the tree that
+    /// carries a <c>chartEx</c> part, and what it witnesses is the relationship type and content
+    /// type Excel writes for one (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §13). It has
+    /// to be an Excel save for the same reason the other twenty-four do — a hand-written package
+    /// could only show that a reader reads back what we wrote, and the question is what Excel's
+    /// writer emits.
+    /// </remarks>
+    private static readonly string[] Fs05Open13ChartEx = ["CHT/chartex/input.xlsx"];
+
     [Fact]
     public void Every_Excel_authored_workbook_under_spec_fixtures_is_declared_and_eight_are_this_sweeps_FS06_OPEN2()
     {
@@ -473,19 +489,21 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(Fs03Open1MdwProbes)
                     .Concat(ExcelAuthoredElsewhere)
                     .Concat(Fs05M4ChartProbes)
+                    .Concat(Fs05Open13ChartEx)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
-                + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere or Fs05M4ChartProbes with the reason "
+                + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes or "
+                + "Fs05Open13ChartEx with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "
                 + "168 dpi — which is why the record says FS-06 §5's anchor is PREDICTED by §7's "
                 + "device-pixel model rather than observed. A ninth row-height workbook may well be "
                 + "the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, the record §7, FS-06 §5 "
-                + "and FS-03 §3.1 all change with it. The LAY/mdw-probes eight, the CF/ two and the "
-                + "CHT/ six are different measurements and say nothing about row height; they are "
-                + "listed so this set stays closed rather than open.");
+                + "and FS-03 §3.1 all change with it. The LAY/mdw-probes eight, the CF/ two, the "
+                + "CHT/ six and CHT/chartex are different measurements and say nothing about row "
+                + "height; they are listed so this set stays closed rather than open.");
 
         // And the two in ExcelAuthoredElsewhere are still there, and still Excel's. A name that
         // stopped matching anything would let the equality above read as clean while covering less
@@ -498,6 +516,18 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     + "carries no `docProps/app.xml` naming Microsoft Excel. Its helper block is only "
                     + "evidence while Excel wrote it: re-author with "
                     + "tools/oracle-probe/fs04-expression-fixtures.ps1 -Verb author.");
+        }
+
+        // And so is the chartEx probe, for the same reason: its provenance is the whole of its
+        // evidence for what Excel's writer emits.
+        foreach (string workbook in Fs05Open13ChartEx)
+        {
+            IsExcelAuthored(Path.Combine(fixtures, workbook.Replace('/', Path.DirectorySeparatorChar)))
+                .ShouldBeTrue(
+                    $"spec/fixtures/{workbook} is declared here as an Excel-authored workbook and "
+                    + "carries no `docProps/app.xml` naming Microsoft Excel. It is only evidence of "
+                    + "the chartEx relationship and content type while Excel wrote it: re-author with "
+                    + "tools/oracle-probe/fs05-open-1-13.ps1 -Verb chartex -FixturePath <this file>.");
         }
 
         // The one declaration in this tree that says so in as many words, bound to its own row so a

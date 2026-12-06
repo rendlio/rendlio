@@ -501,25 +501,26 @@ resolved case and one per walk for the drop, for exactly the reason the decorato
 four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves, RE-1180 two — one
 directory, `CF/expression-refused`, holding two generator-authored workbooks — RE-1157 four
 generator-authored drawing-flagging packages, RE-1179 three more generator-authored ones under
-`CF/`, RE-1153 two more, RE-1163 one, RE-1228 five, and RE-1163 six desktop-Excel saves under
-`CHT/` — the second landing to move all three cardinals — and RE-1233 two generator-authored
-image fixtures under `IMG/` and `SEC/`), and it is why `OPEN-26` is
+`CF/`, RE-1153 two more, RE-1163 one, RE-1228 five, RE-1163 six desktop-Excel saves under
+`CHT/`, RE-1233 two generator-authored image fixtures under `IMG/` and `SEC/`, and RE-1240 one more
+desktop-Excel save under `CHT/chartex` — the second and third landings to move all three
+cardinals), and it is why `OPEN-26` is
 narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 239 workbooks under `spec/fixtures/`, 231 open as packages and **twenty-four** are desktop-Excel
-saves — the third cardinal has moved twice since the measurement, when RE-1158's eight and
-RE-1153's two landed and again when RE-1163's six did, and not one of those sixteen is the
-counter-example the row is waiting for; all twenty-four carry
+Of 240 workbooks under `spec/fixtures/`, 232 open as packages and **twenty-five** are desktop-Excel
+saves — the third cardinal has moved three times since the measurement, when RE-1158's eight and
+RE-1153's two landed, again when RE-1163's six did and again when RE-1240's one did, and not one of
+those seventeen is the counter-example the row is waiting for; all twenty-five carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
-So every workbook desktop Excel saves lands on the drop branch, at the first walk. **One of the
-twenty-six** packages in the tree that hold a drawing part carries the wrapper, and it does not
-move what the count is evidence for: `LAY/shapes-basic` carries it because RE-1228 wrote it in on
-purpose — FS-03 §14's form-control recognition row records Excel writing a control's shape inside
-an `mc:AlternateContent`, so FS-19's fixture carries one for the resolver to be asserted against —
-and it is generator-authored. The claim was always about a *producer's* save, and the tree still
-holds none that carry one — which has stopped being an inference from generators alone. The eighth
+So every workbook desktop Excel saves lands on the drop branch, at the first walk. **Two of the
+twenty-seven** packages in the tree that hold a drawing part carry the wrapper, and only one of them
+leaves what the count is evidence for where it was: `LAY/shapes-basic` carries it because RE-1228
+wrote it in on purpose — FS-03 §14's form-control recognition row records Excel writing a control's
+shape inside an `mc:AlternateContent`, so FS-19's fixture carries one for the resolver to be
+asserted against — and it is generator-authored, so it says nothing about a *producer's* save. The
+eighth
 package arrived with `LAY/drawing-extent` (RE-1147), the ninth through twelfth with RE-1157's four
 drawing-flagging packages, the thirteenth with RE-1163's `LAY/drawing-frame-pages` and the
 fourteenth through eighteenth with RE-1228's five, every one of them generator-authored rather than
@@ -528,7 +529,14 @@ nineteenth through twenty-fourth are RE-1163's six chart probes, and those *are*
 the first drawing parts here Excel itself wrote. None carries the wrapper, so the count now says
 something it could not say while every drawing part was a generator's. The twenty-fifth and
 twenty-sixth are RE-1233's `IMG/dangling-blip` and `SEC/image-100mp`, generator-authored again and
-carrying one unwrapped drawing part each. The cardinal counts packages
+carrying one unwrapped drawing part each. The twenty-seventh is
+RE-1240's `CHT/chartex`, a producer's save too, and it **does** carry one: Excel wraps a chartEx
+graphic frame in an `mc:Choice Requires="cx1"` with an `mc:Fallback` holding a placeholder
+`xdr:sp`, one per chart (`docs/internal/oracle-probes/FS-05-open-1-13.md` §13). That wrapper has a
+Fallback, so §2.3 **resolves** it rather than dropping it, and the drop census this paragraph rests
+on is unmoved; what has moved is the claim that no real producer wraps a drawing — six of the seven
+producer-written drawing parts here carry none, and the seventh carries one with a Fallback. The
+cardinal counts packages
 holding a drawing part rather than drawing parts, and since RE-1163 the two differ:
 `LAY/drawing-frame-pages` holds two and each chart probe holds between three and eighteen, and every
 part of each is read for the wrapper.
