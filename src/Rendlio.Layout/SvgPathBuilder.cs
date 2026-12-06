@@ -31,6 +31,7 @@ internal sealed class SvgPathBuilder
     private double _maxX = double.NegativeInfinity;
     private double _maxY = double.NegativeInfinity;
     private bool _overflowed;
+    private bool _nonFinite;
 
     /// <summary>Creates a builder for one element.</summary>
     /// <param name="ctm">The map from this element's user space to points.</param>
@@ -46,6 +47,22 @@ internal sealed class SvgPathBuilder
 
     /// <summary>Whether the segment budget ran out. A builder that overflowed emits nothing more.</summary>
     internal bool Overflowed => _overflowed;
+
+    /// <summary>
+    /// Whether a coordinate came out non-finite once the CTM was applied, so the path was
+    /// abandoned.
+    /// </summary>
+    /// <remarks>
+    /// Kept apart from <see cref="Overflowed"/> because the two are different sentences about the
+    /// picture and take different construct names: a segment budget is a cap the host chose, and
+    /// this is arithmetic the document forced. Reporting a denormal <c>viewBox</c> as
+    /// <c>limit:path-segments</c> would send a reader to <see cref="SvgLimits"/> for a value no
+    /// limit produced.
+    /// </remarks>
+    internal bool NonFinite => _nonFinite;
+
+    /// <summary>Whether the path has been abandoned, for either reason. Emits nothing more.</summary>
+    private bool Abandoned => _overflowed || _nonFinite;
 
     /// <summary>Whether anything has been emitted.</summary>
     internal bool IsEmpty => _segments.Count == 0;
@@ -198,7 +215,7 @@ internal sealed class SvgPathBuilder
 
         for (int i = 0; i < segmentCount; i++)
         {
-            if (_overflowed)
+            if (Abandoned)
             {
                 return;
             }
@@ -217,7 +234,7 @@ internal sealed class SvgPathBuilder
 
     private void Emit(char command, params double[] userCoordinates)
     {
-        if (_overflowed)
+        if (Abandoned)
         {
             return;
         }
@@ -233,6 +250,22 @@ internal sealed class SvgPathBuilder
         for (int i = 0; i < userCoordinates.Length; i += 2)
         {
             (double x, double y) = _ctm.Apply(userCoordinates[i], userCoordinates[i + 1]);
+
+            // SvgNumbers.TryReadNumber refuses a non-finite LITERAL, for the reason its remarks
+            // give; the same value is reachable by ARITHMETIC, and this is that path. A denormal
+            // viewBox in a point-sized frame gives a viewport scale around 1e302, after which an
+            // ordinary coordinate maps to +/-infinity, and infinity times a zero shear term is
+            // NaN. Either would reach IrFillPathOp/IrStrokePathOp with outcome Rendered and an
+            // empty findings list, leaving IrValidator.CheckPath to reject the whole document far
+            // from the cause -- so the picture takes section 2.1.1's not-carried path here, where
+            // the element that produced it can still be named.
+            if (!double.IsFinite(x) || !double.IsFinite(y))
+            {
+                _nonFinite = true;
+                _segments.Clear();
+                return;
+            }
+
             points[i] = x;
             points[i + 1] = y;
 

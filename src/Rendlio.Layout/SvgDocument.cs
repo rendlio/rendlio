@@ -158,6 +158,13 @@ internal static class SvgDocumentReader
             {
                 case XmlNodeType.Text:
                 case XmlNodeType.CDATA:
+
+                // Whitespace is character content too, and dropping it CONCATENATES the tokens
+                // either side: `<![CDATA[.a]]> <![CDATA[.b{…}]]>` would arrive as `.a.b{…}`, a
+                // descendant selector read as a compound one -- a different rule, silently. The
+                // ordinary `<style>\n.a{…}\n</style>` does not care, which is why it went unseen.
+                case XmlNodeType.Whitespace:
+                case XmlNodeType.SignificantWhitespace:
                     {
                         // Collected for <style> and discarded everywhere else: no other element in the
                         // subset has character content that draws, and section 2.1.1's not-carried

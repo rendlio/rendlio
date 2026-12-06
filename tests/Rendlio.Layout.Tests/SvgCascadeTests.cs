@@ -102,6 +102,43 @@ public sealed class SvgCascadeTests
     }
 
     /// <summary>
+    /// <c>inherit</c> beats a declaration that came EARLIER in the cascade for the same element —
+    /// the case that separates "take the parent's value" from "leave what is already there".
+    /// </summary>
+    /// <remarks>
+    /// Both assertions above have <c>inherit</c> as the element's only declaration, where the two
+    /// readings agree: the parent's value is already sitting in the element's style because
+    /// <c>Inherit()</c> copied it down. They part company as soon as a lower level of the cascade
+    /// has set the property, and then only the parent's value is right — SVG 1.1 §6.4, and the
+    /// cascade row of §2.1.1's table. Taking what was already there would paint the *presentation
+    /// attribute's* colour and report nothing.
+    /// </remarks>
+    [Fact]
+    public void Inherit_beats_an_earlier_declaration_on_the_same_element()
+    {
+        // presentation attribute (lowest) then `inherit` in the style attribute (highest).
+        Fill("""<g fill="#00ff00"><rect fill="#ff0000" style="fill:inherit" width="10" height="10"/></g>""")
+            .ShouldBe(Green, "the style attribute's `inherit` outranks the presentation attribute");
+
+        // A style-sheet rule is the middle level, and loses to `inherit` in the style attribute too.
+        Fill("""<style>.c{fill:#ff0000}</style><g fill="#00ff00"><rect class="c" style="fill:inherit" width="10" height="10"/></g>""")
+            .ShouldBe(Green, "the style attribute's `inherit` outranks a class rule");
+
+        // Not just `fill`: every inherited property in the subset has the same shape. `visibility`
+        // is the one whose wrong answer is an invisible shape rather than a wrong colour.
+        SvgHarness.Body(
+            """<g visibility="visible"><rect visibility="hidden" style="visibility:inherit" fill="#00ff00" width="10" height="10"/></g>""")
+            .Ops.OfType<IrFillPathOp>()
+            .ShouldHaveSingleItem();
+
+        // And the inverse, so the assertion above cannot pass by the property being ignored.
+        SvgHarness.Body(
+            """<g visibility="hidden"><rect visibility="visible" style="visibility:inherit" fill="#00ff00" width="10" height="10"/></g>""")
+            .Ops.OfType<IrFillPathOp>()
+            .ShouldBeEmpty();
+    }
+
+    /// <summary>
     /// The 147 colour keywords, the two hex spellings and both <c>rgb()</c> forms — the five
     /// spellings §2.1.1's paint row names.
     /// </summary>
@@ -191,6 +228,47 @@ public sealed class SvgCascadeTests
             Red,
             "outside the grammar it is an ordinary CSS class, painted the colour the file declares, "
                 + "in silence.");
+    }
+
+    /// <summary>
+    /// A transform percentage too large to scale into a <c>ST_Percentage</c> is not a hook, rather
+    /// than a silently wrong colour.
+    /// </summary>
+    /// <remarks>
+    /// <para>The digit cap admits more digits than <c>int</c> survives once multiplied by a
+    /// thousand, so this used to wrap in an unchecked context. Nothing threw — the luminance helper
+    /// clamps — so the hook resolved a <em>wrong colour with no entry</em>, which §2.1.1 and FS-09
+    /// §3 both forbid. It is only reachable adversarially, and the <c>SvgTranslate</c> fuzz target
+    /// now supplies a theme, which puts it in reach.</para>
+    /// <para>A percentage that cannot be scaled makes the segment <b>unresolved</b> rather than
+    /// the name a non-hook, so it lands on the arm
+    /// <see cref="An_unresolved_transform_paints_the_declared_value_with_an_entry"/> already pins:
+    /// the declared value is painted <em>with</em> an entry naming the class. Reported, which is
+    /// the whole point — not silently wrong, and not a refusal of an otherwise exact picture.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData("MsftOfcThm_Accent1_lumMod_999999999_Fill")]
+    [InlineData("MsftOfcThm_Accent1_lumMod_2147484_Fill")]
+    [InlineData("MsftOfcThm_Accent1_lumMod_60_lumOff_999999999_Fill")]
+    public void A_transform_percentage_that_cannot_be_scaled_is_reported(string className)
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            $$"""<style>.{{className}}{fill:#ff0000}</style><rect class="{{className}}" width="10" height="10"/>""",
+            theme: SvgHarness.Theme());
+
+        translation.Outcome.ShouldBe(SvgOutcome.Approximated);
+        translation.Ops.OfType<IrFillPathOp>().Single().Rgba.ShouldBe(
+            Red,
+            "the declared value, not a wrapped percentage applied to the slot");
+
+        SvgFinding finding = SvgHarness.OnlyFinding(translation);
+        finding.Construct.ShouldBe(className, "§2.1.1: `detail` names the class");
+        finding.Grade.ShouldBe(Rendlio.Report.FeatureStatus.Approximated);
+
+        // The control: one digit fewer is inside range and resolves against the slot, so the rows
+        // above are about the SCALING and not about long class names being rejected.
+        Themed("MsftOfcThm_Accent1_lumMod_214748_Fill")
+            .ShouldNotBe(Red, "a percentage that still scales is applied to the theme slot");
     }
 
     /// <summary><c>lumMod</c>/<c>lumOff</c> reproduce §6.7.2's <c>L' = L·mod + off</c>.</summary>
@@ -309,6 +387,39 @@ public sealed class SvgCascadeTests
     public void Comments_are_stripped_rather_than_refused()
     {
         Fill("""<style>/* the accent */.c{fill:#00ff00}</style><rect class="c" width="10" height="10"/>""")
+            .ShouldBe(Green);
+    }
+
+    /// <summary>
+    /// Whitespace between two character-data nodes inside <c>&lt;style&gt;</c> survives, so the
+    /// tokens either side of it are not concatenated into one selector.
+    /// </summary>
+    /// <remarks>
+    /// The reader collects <c>Text</c> and <c>CDATA</c>; a whitespace-only node is a third node
+    /// type, and dropping it turns <c>.a</c> + <c>" "</c> + <c>.b{…}</c> into <c>.a.b{…}</c>. That
+    /// is not a harmless difference in this subset, it inverts the verdict: a <b>descendant
+    /// combinator</b> is outside the selector subset and has to fall the whole picture back
+    /// (§2.1.1's <c>&lt;style&gt;</c> row), while <c>.a.b</c> is an ordinary compound that is accepted and
+    /// <em>matched</em>. So the concatenation silently paints a picture where the FS says fall
+    /// back, and the element it paints is one the author's selector never named. The ordinary
+    /// one-node <c>&lt;style&gt;</c> cannot show this, which is why it is pinned with two.
+    /// </remarks>
+    [Fact]
+    public void Whitespace_between_two_style_nodes_is_not_dropped()
+    {
+        // `.a` + whitespace + `.b{…}` is a DESCENDANT combinator, which the subset refuses.
+        // Concatenated to `.a.b{…}` it would instead match this rect and paint it red.
+        SvgTranslation translation = SvgHarness.Body(
+            """<style><![CDATA[.a]]> <![CDATA[.b{fill:#ff0000}]]></style><rect class="a b" width="10" height="10"/>""");
+
+        translation.Outcome.ShouldBe(
+            SvgOutcome.Unsupported,
+            "two nodes either side of whitespace are a descendant combinator, not a compound");
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.Style);
+
+        // The control, and what makes the assertion above about the WHITESPACE rather than about
+        // CDATA: the same compound written as one token is inside the subset and is matched.
+        Fill("""<style><![CDATA[.a.b{fill:#00ff00}]]></style><rect class="a b" width="10" height="10"/>""")
             .ShouldBe(Green);
     }
 

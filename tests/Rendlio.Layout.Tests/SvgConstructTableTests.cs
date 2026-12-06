@@ -566,6 +566,146 @@ public sealed class SvgConstructTableTests
         SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.PathSegmentLimit);
     }
 
+    /// <summary>
+    /// <c>clip-path</c> is graded the same way wherever it sits, including on the two elements the
+    /// walk reaches without passing through the ordinary element visit.
+    /// </summary>
+    /// <remarks>
+    /// The cases above all put the property on a child <c>rect</c>. The root <c>svg</c> goes
+    /// straight to its children and a <c>use</c>-referenced <c>symbol</c> goes straight to its
+    /// viewport, so while the property was handled only inside the element visit both of those
+    /// resolved it and then dropped it: content drawn unclipped, no entry, which is the spill
+    /// §2.1.1's not-carried table exists to prevent. Both halves of the row are asserted on both
+    /// elements, because a fix that refused everything would satisfy the second half alone.
+    /// </remarks>
+    [Fact]
+    public void A_clip_path_is_graded_on_the_root_and_on_a_symbol_too()
+    {
+        const string rectClip = """<defs><clipPath id="c"><rect x="10" y="20" width="30" height="40"/></clipPath></defs>""";
+        const string circleClip = """<defs><clipPath id="c"><circle cx="5" cy="5" r="5"/></clipPath></defs>""";
+
+        // On the root: carried as a clipRect, and the picture stays exact.
+        SvgTranslation root = SvgHarness.Translate(
+            SvgHarness.Document(
+                $"""{rectClip}<rect width="100" height="100"/>""",
+                rootAttributes: """ clip-path="url(#c)" """));
+
+        root.Outcome.ShouldBe(SvgOutcome.Rendered);
+        root.Ops.OfType<IrClipRectOp>().Select(op => op.Rect)
+            .ShouldContain(new IrRect(10, 20, 30, 40), "the root's clip-path reaches the ops");
+
+        // On the root, not carried: one entry, no ops -- never silence.
+        SvgTranslation rootRefused = SvgHarness.Translate(
+            SvgHarness.Document(
+                $"""{circleClip}<rect width="100" height="100"/>""",
+                rootAttributes: """ clip-path="url(#c)" """));
+
+        rootRefused.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        rootRefused.Ops.ShouldBeEmpty();
+        SvgHarness.OnlyFinding(rootRefused).Construct.ShouldBe(SvgConstructs.ClipPath);
+
+        // On a symbol a `use` instantiates: the same two arms.
+        SvgTranslation symbol = SvgHarness.Body(
+            $"""{rectClip}<defs><symbol id="s" viewBox="0 0 100 100" clip-path="url(#c)"><rect width="100" height="100"/></symbol></defs><use href="#s"/>""");
+
+        symbol.Outcome.ShouldBe(SvgOutcome.Rendered);
+        symbol.Ops.OfType<IrClipRectOp>().Select(op => op.Rect)
+            .ShouldContain(new IrRect(10, 20, 30, 40), "the symbol's clip-path reaches the ops");
+
+        SvgTranslation symbolRefused = SvgHarness.Body(
+            $"""{circleClip}<defs><symbol id="s" viewBox="0 0 100 100" clip-path="url(#c)"><rect width="100" height="100"/></symbol></defs><use href="#s"/>""");
+
+        symbolRefused.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        symbolRefused.Ops.ShouldBeEmpty();
+        SvgHarness.OnlyFinding(symbolRefused).Construct.ShouldBe(SvgConstructs.ClipPath);
+    }
+
+    /// <summary>
+    /// A coordinate the CTM sends to ±∞ or NaN is not carried, rather than reaching the IR and
+    /// being caught by <c>IrValidator</c> far from its cause.
+    /// </summary>
+    /// <remarks>
+    /// <para><c>SvgNumbers.TryReadNumber</c> refuses a non-finite <em>literal</em>; this is the
+    /// same value arriving by arithmetic, which nothing was checking. A denormal <c>viewBox</c> in
+    /// the 100 pt frame is a viewport scale of 1e302, so a user coordinate of 1e7 maps to 1e309 —
+    /// <c>+∞</c> — and a shear term then multiplies an infinity by zero to <c>NaN</c>. Either
+    /// would otherwise travel inside <c>IrFillPathOp</c> with outcome <c>Rendered</c> and an empty
+    /// findings list, leaving <c>IrValidator.CheckPath</c> to reject the whole document far from
+    /// the cause.</para>
+    /// <para>The finding names the arithmetic rather than a limit, because no cap of
+    /// <see cref="SvgLimits"/> produced it and a reader sent to the limits would find nothing.</para>
+    /// </remarks>
+    [Fact]
+    public void A_coordinate_that_overflows_under_the_ctm_is_not_carried()
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            """<rect width="1e7" height="1e7"/>""",
+            viewBox: "0 0 1e-300 1e-300");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        translation.Ops.ShouldBeEmpty();
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.NonFiniteCoordinate);
+
+        // Two controls, so the row above is about the PRODUCT and not about either factor. The
+        // denormal viewBox alone is exact when the coordinates under it stay in range...
+        SvgHarness.Body("""<rect width="1e-300" height="1e-300"/>""", viewBox: "0 0 1e-300 1e-300")
+            .Outcome.ShouldBe(SvgOutcome.Rendered, "1e-300 user units at 1e302 is ~100 pt, finite");
+
+        // ...and so is the large coordinate on its own, at a scale that does not magnify it.
+        SvgHarness.Body("""<rect width="1e7" height="1e7"/>""", viewBox: "0 0 1e7 1e7")
+            .Outcome.ShouldBe(SvgOutcome.Rendered, "1e7 user units at a unit scale is 100 pt");
+    }
+
+    /// <summary>
+    /// A not-carried element that is itself <c>display:none</c> is skipped in silence, exactly as
+    /// one inside a hidden group already is.
+    /// </summary>
+    /// <remarks>
+    /// §2.1.1's <c>display:none</c> row says the subtree "is not drawn and is not reported", and
+    /// two spellings of one author intent cannot mean a PNG fallback and an exact picture:
+    /// <c>&lt;g display="none"&gt;&lt;filter/&gt;&lt;/g&gt;</c> is skipped because the group never
+    /// descends, so <c>&lt;filter display="none"/&gt;</c> has to be skipped too.
+    /// </remarks>
+    [Theory]
+    [InlineData("""<filter display="none"/>""")]
+    [InlineData("""<text display="none">hi</text>""")]
+    [InlineData("""<linearGradient display="none"/>""")]
+    [InlineData("""<filter style="display:none"/>""")]
+    public void A_hidden_not_carried_element_is_skipped_in_silence(string hidden)
+    {
+        SvgTranslation translation = SvgHarness.Body($"""{hidden}<rect width="10" height="10"/>""");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+        translation.Findings.ShouldBeEmpty();
+        translation.Ops.OfType<IrFillPathOp>().ShouldHaveSingleItem();
+
+        // The control: visible, the same element refuses the picture. Without this the assertion
+        // above would pass just as well if the element were never graded at all.
+        SvgHarness.Body($"""{hidden.Replace("none", "inline", StringComparison.Ordinal)}<rect width="10" height="10"/>""")
+            .Outcome.ShouldBe(SvgOutcome.Unsupported);
+    }
+
+    /// <summary>
+    /// <c>clip-rule</c> is carried rather than refused, though nothing reads it: a declaration that
+    /// cannot change what is drawn is not a fidelity gap.
+    /// </summary>
+    /// <remarks>
+    /// The IR's only clip is an axis-aligned <c>clipRect</c>, which has no interior rule, so
+    /// <c>SvgComputedStyle.ClipRule</c> is cascaded and read by nothing. Pinned because the
+    /// alternative — dropping the field and letting the property fall to the closing rule — would
+    /// fall an otherwise exact picture back to its PNG blip, and that difference is invisible in
+    /// the production code.
+    /// </remarks>
+    [Fact]
+    public void Clip_rule_is_carried_and_changes_nothing()
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            """<defs><clipPath id="c"><rect width="30" height="40"/></clipPath></defs><rect width="100" height="100" clip-path="url(#c)" clip-rule="evenodd"/>""");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+        translation.Findings.ShouldBeEmpty();
+    }
+
     private static SvgTranslation Dashed(string attributes) => SvgHarness.Body(
         $"""<path d="M0 0L50 0" fill="none" stroke="#000" stroke-miterlimit="10" {attributes}/>""");
 }

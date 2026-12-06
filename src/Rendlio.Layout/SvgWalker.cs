@@ -119,10 +119,23 @@ internal sealed partial class SvgWalker
         _ops.Add(new IrSaveOp());
         _ops.Add(new IrClipRectOp(clip));
 
+        // The root carries `clip-path` like any other container, and it does not pass through
+        // Visit -- see TryPushClipPath's remarks, and FS-01 OPEN-45 for the space it resolves in.
+        bool rootClipped = TryPushClipPath(_document.Root, root, ctm);
+        if (Refused)
+        {
+            return Fallback();
+        }
+
         VisitChildren(_document.Root, ctm, root, root.Opacity, 1, null, viewportWidth, viewportHeight);
         if (Refused)
         {
             return Fallback();
+        }
+
+        if (rootClipped)
+        {
+            _ops.Add(new IrRestoreOp());
         }
 
         _ops.Add(new IrRestoreOp());
@@ -368,8 +381,30 @@ internal sealed partial class SvgWalker
             case "marker":
             case "foreignObject":
             case "switch":
-                Refuse(element.Name, element.Path);
-                return null;
+                {
+                    // ...unless the author has hidden it. Section 2.1.1's display:none row says the
+                    // subtree "is not drawn and is not reported", and that has to read the same way
+                    // for `<filter display="none"/>` as it already does for
+                    // `<g display="none"><filter/></g>`, where the group is skipped one level up
+                    // before this switch ever sees the child. Two spellings of one author intent
+                    // cannot mean a fallback and an exact picture.
+                    //
+                    // ComputeStyle rather than the attribute alone, because a <style> rule or the
+                    // style attribute sets `display` just as well -- and it runs here rather than
+                    // before the switch so the cheap skips above still cost nothing.
+                    SvgComputedStyle hidden = ComputeStyle(element, parentStyle);
+                    if (Refused)
+                    {
+                        return null;
+                    }
+
+                    if (!hidden.DisplayNone)
+                    {
+                        Refuse(element.Name, element.Path);
+                    }
+
+                    return null;
+                }
 
             default:
                 break;
@@ -387,18 +422,10 @@ internal sealed partial class SvgWalker
             return null;
         }
 
-        bool clipped = false;
-        if (style.ClipPath is string fragment)
+        bool clipped = TryPushClipPath(element, style, ctm);
+        if (Refused)
         {
-            if (!TryClipRect(fragment, ctm, out IrRect clipRect))
-            {
-                Refuse(SvgConstructs.ClipPath, element.Path);
-                return null;
-            }
-
-            _ops.Add(new IrSaveOp());
-            _ops.Add(new IrClipRectOp(clipRect));
-            clipped = true;
+            return null;
         }
 
         double opacity = groupOpacity * style.Opacity;
@@ -427,6 +454,54 @@ internal sealed partial class SvgWalker
         // half-drawn". Everything that is safe to skip has already been skipped above.
         Refuse(element.Name, element.Path);
         return null;
+    }
+
+    /// <summary>
+    /// Applies §2.1.1's <c>clip-path</c> row to one element, pushing a <c>save</c> +
+    /// <c>clipRect</c> pair when the reference resolves to a single axis-aligned rectangle.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A helper rather than one inline block, because the walk reaches a
+    /// <c>clip-path</c>-carrying element by three routes and only one of them is
+    /// <see cref="Visit"/>:</b> <c>Run</c> takes the root <c>svg</c> straight to
+    /// <c>VisitChildren</c>, and <see cref="Instantiate"/> takes a <c>symbol</c> or <c>svg</c>
+    /// straight to <see cref="Viewport"/>. While this lived inline, both of those resolved the
+    /// property and then dropped it — content drawn unclipped with no entry, which is the "spill"
+    /// §2.1.1's not-carried table exists to prevent and the silent deviation FS-09 §3 forbids.
+    /// </para>
+    /// <para><b>The CTM is the caller's, and it is deliberately not the same one on every
+    /// route.</b> <c>clipPathUnits="userSpaceOnUse"</c> is the user space "for the element
+    /// referencing the clipPath" (SVG 1.1 §14.3.5), so an ordinary element — and a nested
+    /// <c>svg</c> or a <c>symbol</c>, whose own <c>viewBox</c> establishes a space for its
+    /// *children* rather than for itself — resolves it in the space it sits in, before that
+    /// viewBox. The root <c>svg</c> is the one case with no enclosing user space to name, and
+    /// which space it resolves in is FS-01 <b>OPEN-45</b>.</para>
+    /// </remarks>
+    /// <param name="element">The element carrying the property; names the finding.</param>
+    /// <param name="style">Its computed style, whose <c>ClipPath</c> is the resolved reference.</param>
+    /// <param name="ctm">The user space the clip rectangle is resolved in — see the remarks.</param>
+    /// <returns>
+    /// <see langword="true"/> when a clip was pushed and the caller owes a matching
+    /// <c>restore</c>. <see langword="false"/> both when the element declares no <c>clip-path</c>
+    /// and when it declares one the row does not carry; the caller separates those two by testing
+    /// <see cref="Refused"/>, exactly as it already does after <c>ComputeStyle</c>.
+    /// </returns>
+    private bool TryPushClipPath(SvgElement element, SvgComputedStyle style, SvgAffine ctm)
+    {
+        if (style.ClipPath is not string fragment)
+        {
+            return false;
+        }
+
+        if (!TryClipRect(fragment, ctm, out IrRect clipRect))
+        {
+            Refuse(SvgConstructs.ClipPath, element.Path);
+            return false;
+        }
+
+        _ops.Add(new IrSaveOp());
+        _ops.Add(new IrClipRectOp(clipRect));
+        return true;
     }
 
     /// <summary>
@@ -638,7 +713,16 @@ internal sealed partial class SvgWalker
                 return null;
             }
 
-            return Viewport(
+            // The referenced symbol/svg carries `clip-path` like any other container, and this arm
+            // does not pass through Visit either. `placed` rather than the viewBox-composed CTM:
+            // the element's own viewBox establishes a space for its children, not for itself.
+            bool symbolClipped = TryPushClipPath(target, symbolStyle, placed);
+            if (Refused)
+            {
+                return null;
+            }
+
+            IrRect? instantiated = Viewport(
                 target,
                 placed,
                 symbolStyle,
@@ -649,6 +733,13 @@ internal sealed partial class SvgWalker
                 0,
                 width,
                 height);
+
+            if (symbolClipped)
+            {
+                _ops.Add(new IrRestoreOp());
+            }
+
+            return instantiated;
         }
 
         return Visit(target, placed, style, opacity, depth + 1, inner, viewportWidth, viewportHeight);
@@ -713,6 +804,12 @@ internal sealed partial class SvgWalker
                 }
 
                 break;
+        }
+
+        if (builder.NonFinite)
+        {
+            Refuse(SvgConstructs.NonFiniteCoordinate, element.Path);
+            return null;
         }
 
         if (builder.Overflowed)
