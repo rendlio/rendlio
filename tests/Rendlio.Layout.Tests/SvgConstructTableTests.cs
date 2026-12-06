@@ -806,6 +806,89 @@ public sealed class SvgConstructTableTests
         translation.Findings.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// <c>stroke-linecap</c> — one IR enum member per value, rather than the nearest neighbour.
+    /// </summary>
+    /// <remarks>
+    /// <para>The row's claim is "all six values exist on the IR", and it is the whole of the row: a
+    /// mapping that folded <c>square</c> onto <c>butt</c> would draw a different line end on every
+    /// stroke carrying it and report <em>nothing</em>, because an enum that is merely wrong is not a
+    /// deviation the translator can see. That makes these the rows where a silent mapping error
+    /// lives, and only two of the six were pinned — <c>round</c>/<c>round</c> by the goldens, and
+    /// one upper-case <c>MITER</c> by the culture suite.</para>
+    /// <para>The refusal half is pinned beside each: a value outside the three SVG 1.1 names is a
+    /// value no table names, so §2.1.1's closing rule falls the picture back rather than letting the
+    /// initial value stand in for something the author asked for and did not get.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData("butt", IrLineCap.Butt)]
+    [InlineData("round", IrLineCap.Round)]
+    [InlineData("square", IrLineCap.Square)]
+    public void Every_line_cap_the_row_names_reaches_the_IR(string value, IrLineCap cap)
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            $"""<path d="M0 0L50 0" fill="none" stroke="#000" stroke-miterlimit="10" stroke-linecap="{value}"/>""");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+        translation.Findings.ShouldBeEmpty();
+        translation.Ops.OfType<IrStrokePathOp>().Single().Cap.ShouldBe(cap);
+    }
+
+    /// <summary><c>stroke-linejoin</c> — the same, for the three join values.</summary>
+    [Theory]
+    [InlineData("miter", IrLineJoin.Miter)]
+    [InlineData("round", IrLineJoin.Round)]
+    [InlineData("bevel", IrLineJoin.Bevel)]
+    public void Every_line_join_the_row_names_reaches_the_IR(string value, IrLineJoin join)
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            $"""<path d="M0 0L50 0" fill="none" stroke="#000" stroke-miterlimit="10" stroke-linejoin="{value}"/>""");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+        translation.Findings.ShouldBeEmpty();
+        translation.Ops.OfType<IrStrokePathOp>().Single().Join.ShouldBe(join);
+    }
+
+    /// <summary>
+    /// A stroke that declares neither takes SVG 1.1's initial values — <c>butt</c> and
+    /// <c>miter</c> — which §2.1.1's initial-values paragraph states rather than leaves to be
+    /// inferred.
+    /// </summary>
+    [Fact]
+    public void A_stroke_that_declares_no_cap_or_join_takes_the_initial_values()
+    {
+        IrStrokePathOp stroke = SvgHarness.Body(
+            """<path d="M0 0L50 0" fill="none" stroke="#000" stroke-miterlimit="10"/>""")
+            .Ops.OfType<IrStrokePathOp>().Single();
+
+        stroke.Cap.ShouldBe(IrLineCap.Butt);
+        stroke.Join.ShouldBe(IrLineJoin.Miter);
+    }
+
+    /// <summary>
+    /// A cap or join value outside the three SVG 1.1 names each — SVG 2's <c>arcs</c> and
+    /// <c>miter-clip</c> among them — is a value no table names and falls the picture back.
+    /// </summary>
+    /// <remarks>
+    /// The property is named by the report because it names itself (<c>SvgConstructs</c>'s "an
+    /// element or property that names itself takes its own name"), so a reader is sent to the
+    /// declaration that was refused rather than to the element.
+    /// </remarks>
+    [Theory]
+    [InlineData("stroke-linecap", "arcs")]
+    [InlineData("stroke-linecap", "flat")]
+    [InlineData("stroke-linejoin", "arcs")]
+    [InlineData("stroke-linejoin", "miter-clip")]
+    public void A_cap_or_join_value_outside_the_subset_is_not_carried(string property, string value)
+    {
+        SvgTranslation translation = SvgHarness.Body(
+            $"""<path d="M0 0L50 0" fill="none" stroke="#000" stroke-miterlimit="10" {property}="{value}"/>""");
+
+        translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        translation.Ops.ShouldBeEmpty();
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(property);
+    }
+
     private static SvgTranslation Dashed(string attributes) => SvgHarness.Body(
         $"""<path d="M0 0L50 0" fill="none" stroke="#000" stroke-miterlimit="10" {attributes}/>""");
 }

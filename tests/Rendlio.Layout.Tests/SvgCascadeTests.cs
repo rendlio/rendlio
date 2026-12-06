@@ -1,3 +1,4 @@
+using System.Reflection;
 using Rendlio.Ir;
 
 namespace Rendlio.Layout.Tests;
@@ -183,6 +184,63 @@ public sealed class SvgCascadeTests
         translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
         translation.Ops.ShouldBeEmpty();
         SvgHarness.OnlyFinding(translation).Construct.ShouldBe("fill");
+    }
+
+    /// <summary>
+    /// The colour table carries as many keywords as it claims — <see cref="SvgColors.KeywordCount"/>,
+    /// whose own remark says it is "stated so the table can be held to it".
+    /// </summary>
+    /// <remarks>
+    /// <para>Nothing was holding it. The table is built with <b>indexer assignment</b>, which
+    /// silently overwrites a repeated name where <c>Add</c> would throw, so a transcription slip
+    /// that spelled one keyword twice leaves 146 colours and no symptom at all until a file uses the
+    /// one that went missing — at which point the picture falls back to its PNG blip and W4105 names
+    /// <c>fill</c>, pointing a reader at the declaration rather than at the gap in the table. A
+    /// count is the only thing that sees it, and 147 is §2.1.1's own cardinal.</para>
+    /// <para>The literal is written out beside the constant rather than only compared to it: an
+    /// assertion that read the constant alone would move with a typo in the constant, and then the
+    /// FS row and the code would disagree with nothing to say so.</para>
+    /// </remarks>
+    [Fact]
+    public void The_colour_table_carries_every_keyword_it_claims()
+    {
+        FieldInfo field = typeof(SvgColors)
+            .GetField("Keywords", BindingFlags.Static | BindingFlags.NonPublic)
+            .ShouldNotBeNull();
+
+        IReadOnlyDictionary<string, uint> keywords = field.GetValue(null)
+            .ShouldNotBeNull()
+            .ShouldBeAssignableTo<IReadOnlyDictionary<string, uint>>();
+
+        SvgColors.KeywordCount.ShouldBe(147, "FS-01 §2.1.1's paint row says 'the 147 CSS named colours'.");
+        keywords.Count.ShouldBe(
+            SvgColors.KeywordCount,
+            "a keyword spelled twice overwrites rather than throwing, so only the count sees it.");
+    }
+
+    /// <summary>
+    /// The nine keyword pairs that are two names for one colour each resolve, and to the same
+    /// colour — which is what makes the count 147 rather than 138.
+    /// </summary>
+    /// <remarks>
+    /// The <c>gray</c>/<c>grey</c> spellings are the ones a table written from one source and
+    /// checked against another loses, and an icon that names the missing spelling falls back whole.
+    /// Both halves are asserted: each resolves, and the pair agrees.
+    /// </remarks>
+    [Theory]
+    [InlineData("aqua", "cyan", 0x00FFFFFFu)]
+    [InlineData("fuchsia", "magenta", 0xFF00FFFFu)]
+    [InlineData("gray", "grey", 0x808080FFu)]
+    [InlineData("darkgray", "darkgrey", 0xA9A9A9FFu)]
+    [InlineData("dimgray", "dimgrey", 0x696969FFu)]
+    [InlineData("lightgray", "lightgrey", 0xD3D3D3FFu)]
+    [InlineData("slategray", "slategrey", 0x708090FFu)]
+    [InlineData("darkslategray", "darkslategrey", 0x2F4F4FFFu)]
+    [InlineData("lightslategray", "lightslategrey", 0x778899FFu)]
+    public void The_keyword_pairs_that_name_one_colour_twice_both_resolve(string one, string other, uint expected)
+    {
+        Fill($"""<rect fill="{one}" width="10" height="10"/>""").ShouldBe(expected);
+        Fill($"""<rect fill="{other}" width="10" height="10"/>""").ShouldBe(expected);
     }
 
     /// <summary>
