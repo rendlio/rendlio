@@ -4,11 +4,6 @@
 # milestone: M1 | M1S (stretch) | M2 | M4 | M5 | M6 | OUT
 # CI validates: every id referenced anywhere exists here; every entry has ≥1 fixture before its milestone gate.
 #
-# Changing a milestone is not a one-word diff: promoting an id TO M1 takes it out of the corpus
-# flagging probe's population and obliges a re-take of the three committed readings under
-# docs/internal/corpus-intake/. Read docs/FEATURE-REGISTRY-TOOLING.md §9a before you do it — REG017
-# names the readings if you forget.
-#
 # Family scope: this registry belongs to the grid engine. A future Rendlio engine gets its own
 # sibling registry file sharing the AREA vocabulary; F-* ids are unique family-wide.
 #
@@ -78,7 +73,7 @@ features:
   - { id: F-NUM-fraction,       area: NUM, title: "variable and fixed-denominator fractions",           milestone: M1,  fs: FS-02, fixtures: [NUM/fractions] }
   - { id: F-NUM-general,        area: NUM, title: "exact General algorithm",                            milestone: M1,  fs: FS-02, fixtures: [NUM/general-11char, NUM/invalid-formats] }
   - { id: F-NUM-grouping,       area: NUM, title: "thousands grouping incl. culture group sizes",       milestone: M1,  fs: FS-02, fixtures: [NUM/grouping-scaling] }
-  - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02, fixtures: [NUM/hash-fill, LAY/hash-hinting-budget] }
+  - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02, fixtures: [NUM/hash-fill] }
   - { id: F-NUM-lang-modifier,  area: NUM, title: "[ENG]-style and other unrecognised bracketed modifiers (detected, dropped)", milestone: OUT, fs: FS-02, fixtures: [NUM/cjk-era-detect, NUM/invalid-formats] }
   - { id: F-NUM-locale,         area: NUM, title: "[$cur-LCID] culture + currency literal",             milestone: M1,  fs: FS-02, fixtures: [NUM/locale-lcid] }
   - { id: F-NUM-percent,        area: NUM, title: "% scaling and literal",                              milestone: M1,  fs: FS-02, fixtures: [NUM/percent] }
@@ -183,7 +178,7 @@ features:
   - { id: F-CHT-pie-explosion,     area: CHT, title: "exploded pie slices",                             milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/pie-explosion] }
   - { id: F-CHT-scatter,           area: CHT, title: "XY scatter charts",                               milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
   - { id: F-CHT-secondary-axis,    area: CHT, title: "secondary value axes",                            milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/secondary-axis] }
-  - { id: F-CHT-series-colors,     area: CHT, title: "how a series is coloured (accent cycle + luminance variants)", milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
+  - { id: F-CHT-series-colors,     area: CHT, title: "how a series is coloured (accent cycle + luminance variants)",              milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
   - { id: F-CHT-smooth,            area: CHT, title: "smoothed line/scatter curves",                    milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/smooth-curves] }
   - { id: F-CHT-stacked,           area: CHT, title: "stacked/percentStacked groupings",                milestone: M6,  fs: FS-05, fixtures: [CHT/detect-families] }
   - { id: F-CHT-title,             area: CHT, title: "chart and axis titles",                           milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }

@@ -131,7 +131,7 @@ public static class Features
     /// <summary>secondary value axes (FS-05, milestone M4).</summary>
     public const string F_CHT_SecondaryAxis = "F-CHT-secondary-axis";
 
-    /// <summary>accent cycle + tint/shade variants (FS-05, milestone M1S).</summary>
+    /// <summary>how a series is coloured (accent cycle + luminance variants) (FS-05, milestone M1S).</summary>
     public const string F_CHT_SeriesColors = "F-CHT-series-colors";
 
     /// <summary>smoothed line/scatter curves (FS-05, milestone M4).</summary>

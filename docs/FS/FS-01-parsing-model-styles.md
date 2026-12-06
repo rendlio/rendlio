@@ -100,8 +100,21 @@ Parsing starts at `[Content_Types].xml` and `_rels/.rels`, follows the `officeDo
 | `xl/worksheets/_rels/…` hyperlink targets | `hyperlink` (TargetMode External) | metadata only |
 | `xl/drawings/drawingN.xml` | `drawing` | parsed, handed to the charts, images and **drawing-shapes** modules (M1S) — FS-05 owns a chart frame, RE-1161's picture pipeline an `xdr:pic`, and **FS-19** an `xdr:sp`, an `xdr:cxnSp` and an `xdr:grpSp`; the anchor → rectangle maths all three are stated on top of is FS-03 §14's |
 | `xl/charts/chartN.xml` | `chart` | fully parsed into the charts module's model (FS-05 §1–§2) and detected per FS-05 §12 |
+| `xl/charts/chartExN.xml` | **full URI** `http://schemas.microsoft.com/office/2014/relationships/chartEx` — an MS type, not an `officeDocument/2006` one | streamed for detection only, to FS-05 §12, whose "root outside ChartML" arm is what it fires |
 | `xl/media/*` | `image` | bytes exposed by id, admitted to `WorkbookModel.Media` by the images module (`Rendlio.Images`) — the JPEG/PNG pass-through half verbatim, under FS-12 §11.2's pre-decode bounds guard; the transcode half is M1S |
 | `docProps/core.xml` | package `metadata/core-properties` | `dc:title`, `dc:creator` only, offered to the PDF emitter |
+
+**The `chartEx` row is a full URI, and it has to be.** Every other row in the table names a suffix
+after `…/officeDocument/2006/relationships/`, because that is the namespace ECMA-376 puts its
+relationship types in. A `chartEx` part is reached by a Microsoft type of its own — measured on the
+FS-13 §2 rig at Excel build 16.0.20326 over all six chartEx kinds (treemap, sunburst, histogram,
+waterfall, box & whisker, funnel), each identical:
+`http://schemas.microsoft.com/office/2014/relationships/chartEx`, content type
+`application/vnd.ms-office.chartex+xml`, root element `cx:chartSpace`
+(`docs/internal/oracle-probes/FS-05-open-1-13.md` §13; fixture `spec/fixtures/CHT/chartex`). Without
+the row the part resolves to `PartRole.Unknown`, raises W1009 and is never opened, so a treemap
+workbook reports an unrecognised part instead of the unsupported chart it is — FS-05 §12's arm for
+a root outside ChartML can only fire on a part something put in front of it.
 
 **Image codec normalisation (M1S).** The IR admits only `jpeg` and `png` payloads (FS-08 §3). At the model stage: JPEG and PNG bytes from `xl/media/*` pass through verbatim; any other raster format (BMP, GIF, TIFF) is decoded by `Rendlio.Ir`'s first-party decoders and re-encoded as PNG with stored deflate — **W4101** (info), feature `F-IMG-transcode`, status `rendered` (lossless re-encode). EMF/WMF vector metafiles are unsupported: nothing is drawn in their anchor rectangle, **W4102** (warn), feature `F-IMG-metafile`, status `unsupported` (exit 2). Anchor geometry for images is resolved per FS-03 §14 (drawing anchors).
 
