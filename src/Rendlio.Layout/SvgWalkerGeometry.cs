@@ -301,6 +301,89 @@ internal sealed partial class SvgWalker
         return ApplyThemeHooks(element, style);
     }
 
+    /// <summary>
+    /// Resolves <c>display</c> alone, in cascade order, <b>without refusing anything</b> — for the
+    /// one caller that has to know whether an element is hidden before it decides that the element
+    /// is not carried.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why not <see cref="ComputeStyle"/>.</b> The full cascade takes §2.1.1's closing
+    /// rule on the first presentation property outside the subset, and the elements this is called
+    /// for — <c>text</c>, <c>filter</c>, a gradient — are precisely the ones that carry such
+    /// properties. Running it first would answer a different question and answer it wrongly twice:
+    /// <c>&lt;text font-size="12"&gt;</c> would name <c>font-size</c> as the not-carried construct
+    /// where the table names <c>text</c>, and <c>&lt;text display="none" font-size="12"&gt;</c>
+    /// would fall the picture back even though the author hid it.</para>
+    /// <para><b>The three levels are SVG 1.1 §6.4's, in its order</b> — presentation attribute,
+    /// then matching rules by specificity and then source order, then the <c>style</c> attribute —
+    /// so a <c>display</c> set by any of them is seen. A <c>style</c> attribute this front cannot
+    /// parse is simply not consulted here; <see cref="ComputeStyle"/> still refuses it for every
+    /// element that reaches the cascade, so nothing is swallowed.</para>
+    /// <para><c>display</c> is <b>not</b> inherited, so the element's own initial value is
+    /// <c>inline</c> whatever the parent holds; <c>inherit</c> is the one spelling that reaches for
+    /// the parent's, which is why <paramref name="parent"/> is taken at all.</para>
+    /// </remarks>
+    /// <param name="element">The element.</param>
+    /// <param name="parent">The parent's computed style, which <c>display: inherit</c> reads.</param>
+    /// <returns>Whether the element computes to <c>display: none</c>.</returns>
+    private bool DeclaresDisplayNone(SvgElement element, SvgComputedStyle parent)
+    {
+        bool hidden = false;
+
+        foreach (SvgAttribute attribute in element.Attributes)
+        {
+            if (attribute.Name.Equals(DisplayProperty, StringComparison.Ordinal))
+            {
+                hidden = IsDisplayNone(attribute.Value.Trim(), parent);
+            }
+        }
+
+        if (_rules.Count > 0)
+        {
+            IOrderedEnumerable<SvgRule> matched = _rules
+                .Where(rule => SvgCss.Matches(rule.Selector, element.Name, element.Id, element.Classes))
+                .OrderBy(rule => rule.Selector.Specificity)
+                .ThenBy(rule => rule.Order);
+
+            foreach (SvgRule rule in matched)
+            {
+                foreach (SvgDeclaration declaration in rule.Declarations)
+                {
+                    if (declaration.Name.Equals(DisplayProperty, StringComparison.Ordinal))
+                    {
+                        hidden = IsDisplayNone(declaration.Value, parent);
+                    }
+                }
+            }
+        }
+
+        if (element.Attribute("style") is string inline
+            && SvgCss.TryParseDeclarations(inline, out List<SvgDeclaration> declarations))
+        {
+            foreach (SvgDeclaration declaration in declarations)
+            {
+                if (declaration.Name.Equals(DisplayProperty, StringComparison.Ordinal))
+                {
+                    hidden = IsDisplayNone(declaration.Value, parent);
+                }
+            }
+        }
+
+        return hidden;
+    }
+
+    /// <summary>The <c>display</c> property name, as both levels of the cascade spell it.</summary>
+    private const string DisplayProperty = "display";
+
+    /// <summary>One <c>display</c> value, resolved the way <c>SvgProperties</c> resolves it.</summary>
+    /// <param name="value">The declaration value, trimmed.</param>
+    /// <param name="parent">The parent's style, for <c>inherit</c>.</param>
+    /// <returns>Whether it computes to <c>none</c>.</returns>
+    private static bool IsDisplayNone(string value, SvgComputedStyle parent) =>
+        value.Equals("inherit", StringComparison.OrdinalIgnoreCase)
+            ? parent.DisplayNone
+            : value.Equals("none", StringComparison.OrdinalIgnoreCase);
+
     private bool ApplyRules(SvgElement element, SvgComputedStyle parent, ref SvgComputedStyle style)
     {
         // Ordered by specificity and then by source position, which is SVG 1.1 section 6.4's

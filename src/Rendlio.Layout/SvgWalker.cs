@@ -389,16 +389,14 @@ internal sealed partial class SvgWalker
                     // before this switch ever sees the child. Two spellings of one author intent
                     // cannot mean a fallback and an exact picture.
                     //
-                    // ComputeStyle rather than the attribute alone, because a <style> rule or the
-                    // style attribute sets `display` just as well -- and it runs here rather than
-                    // before the switch so the cheap skips above still cost nothing.
-                    SvgComputedStyle hidden = ComputeStyle(element, parentStyle);
-                    if (Refused)
-                    {
-                        return null;
-                    }
-
-                    if (!hidden.DisplayNone)
+                    // DeclaresDisplayNone rather than ComputeStyle, and the difference is not
+                    // tidiness. The full cascade REFUSES on the first presentation property outside
+                    // the subset, and these elements are exactly the ones that carry such
+                    // properties: `<text font-size="12">` would report construct `font-size` where
+                    // it should report `text`, and `<text display="none" font-size="12">` would
+                    // fall the picture back although the author hid it -- the very case this arm
+                    // exists for. Resolving `display` alone cannot refuse, so it answers both.
+                    if (!DeclaresDisplayNone(element, parentStyle))
                     {
                         Refuse(element.Name, element.Path);
                     }
@@ -808,7 +806,7 @@ internal sealed partial class SvgWalker
 
         if (builder.NonFinite)
         {
-            Refuse(SvgConstructs.NonFiniteCoordinate, element.Path);
+            Refuse(SvgConstructs.NonFiniteValue, element.Path);
             return null;
         }
 
@@ -851,8 +849,39 @@ internal sealed partial class SvgWalker
         IrPathSeg[] path)
     {
         (double maxScale, _) = ctm.SingularValues();
+
+        // The scale is tested BEFORE it is classified, and that ordering is the point. At a CTM
+        // near 1e302 the sums of squares inside SingularValues overflow, so `difference` becomes
+        // Inf - Inf = NaN and every comparison in IsUniformScale is false: an exactly uniform map
+        // would be called non-uniform and earn a stroke-width W4105 that is not true of the file,
+        // after which MeanScale returns sqrt(Inf). Refusing here means the spurious entry cannot
+        // be emitted at all, rather than being emitted and then discarded by the fallback.
+        if (!double.IsFinite(maxScale))
+        {
+            Refuse(SvgConstructs.NonFiniteValue, element.Path);
+            return;
+        }
+
         bool uniform = ctm.IsUniformScale();
         double scale = uniform ? maxScale : ctm.MeanScale();
+
+        if (!double.IsFinite(scale))
+        {
+            Refuse(SvgConstructs.NonFiniteValue, element.Path);
+            return;
+        }
+
+        // The THIRD route a mapped number reaches the IR by, beside a path segment and a clipRect:
+        // FS-08's WidthPt is a length, and IrValidator.CheckLength calls CheckFinite on it exactly
+        // as CheckPath does on a coordinate. A finite scale is not enough on its own -- the file's
+        // own stroke-width can be large enough that only the PRODUCT overflows, which is why this
+        // is tested rather than inferred from the two guards above.
+        double widthPt = style.StrokeWidth * scale;
+        if (!double.IsFinite(widthPt))
+        {
+            Refuse(SvgConstructs.NonFiniteValue, element.Path);
+            return;
+        }
 
         if (!uniform)
         {
@@ -867,11 +896,17 @@ internal sealed partial class SvgWalker
             Approximate(SvgConstructs.StrokeMiterLimit, element.Path);
         }
 
+        double[]? dash = ResolveDash(element, style, scale);
+        if (Refused)
+        {
+            return;
+        }
+
         _ops.Add(new IrStrokePathOp(
             path,
             SvgColors.WithAlpha(Resolve(style.Stroke, style), style.StrokeOpacity * opacity),
-            style.StrokeWidth * scale,
-            ResolveDash(element, style, scale),
+            widthPt,
+            dash,
             style.StrokeLineCap,
             style.StrokeLineJoin));
     }
@@ -952,6 +987,16 @@ internal sealed partial class SvgWalker
         for (int i = 0; i < rotated.Length; i++)
         {
             points[i] = rotated[i] * scale;
+
+            // The same third route as WidthPt above: a dash entry is an FS-08 length and reaches
+            // IrValidator.CheckLength's CheckFinite. The caller has already proved `scale` finite,
+            // so what is caught here is an entry the FILE wrote large enough that the product is
+            // not -- reachable with every coordinate of the path perfectly in range.
+            if (!double.IsFinite(points[i]))
+            {
+                Refuse(SvgConstructs.NonFiniteValue, element.Path);
+                return null;
+            }
         }
 
         return points;
