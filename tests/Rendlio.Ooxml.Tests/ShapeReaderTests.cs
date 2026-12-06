@@ -1016,6 +1016,84 @@ public sealed class ShapeReaderTests
         member.Name.ShouldBe("Photo");
         member.Content.ShouldBeNull();
         member.ImagePartName.ShouldBe("xl/media/image1.png");
+        member.Source.ShouldBe(PictureSource.Embedded);
+    }
+
+    /// <summary>
+    /// A grouped picture carries the same <see cref="PictureSource"/> a top-level one would — all
+    /// three arms, decided by its own first <c>a:blip</c> (FS-19 §9.1).
+    /// </summary>
+    /// <remarks>
+    /// <para>The rule is the one a top-level <c>xdr:pic</c> takes, reached through the group walk:
+    /// <c>@r:embed</c> first, <c>@r:link</c> only when there is no embed, and <c>Dangling</c> when
+    /// an embed resolves to nothing. The member is read by the same <c>ReadOpaqueContent</c>, so
+    /// what this row really holds is that the group walk did not lose the classification on the way
+    /// down — and it is the only place in the tree where that is asserted, because no committed
+    /// fixture nests a picture in a group.</para>
+    /// <para><b>Why the dangling arm is worth its own case.</b> It is the arm whose evidence a
+    /// warning spends: a picture the package promises and does not carry is W4106's, and a grouped
+    /// one that arrived as <see cref="PictureSource.None"/> would be indistinguishable from a
+    /// <c>xdr:blipFill</c> carrying no <c>a:blip</c> at all.</para>
+    /// </remarks>
+    /// <param name="blip">The member's <c>a:blip</c>, as the file writes it.</param>
+    /// <param name="expected">The source that blip states.</param>
+    /// <param name="part">The part name it resolves to, or null.</param>
+    [Theory]
+    [InlineData("""<a:blip r:embed="rId1"/>""", PictureSource.Embedded, "xl/media/image1.png")]
+    [InlineData("""<a:blip r:link="rId1"/>""", PictureSource.Linked, null)]
+    [InlineData("""<a:blip r:embed="rId404"/>""", PictureSource.Dangling, null)]
+    [InlineData("<a:blip/>", PictureSource.None, null)]
+    public void A_grouped_picture_carries_its_own_source(string blip, PictureSource expected, string? part)
+    {
+        ReadResult read = Read(Root(Anchor(Group(
+            "Album",
+            members: """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="9" name="Photo"/><xdr:cNvPicPr/>"""
+                + $"""</xdr:nvPicPr><xdr:blipFill xmlns:r="{R}">{blip}</xdr:blipFill></xdr:pic>"""))));
+
+        GroupMember member = read.Frames.ShouldHaveSingleItem()
+            .Content.ShouldBeOfType<GroupContent>()
+            .Members.ShouldHaveSingleItem();
+
+        member.Kind.ShouldBe(DrawingFrameKind.Picture);
+        member.Source.ShouldBe(expected);
+        member.ImagePartName.ShouldBe(part);
+    }
+
+    /// <summary>
+    /// A grouped picture is <b>not</b> charged against FS-12 §11 item 1's per-sheet image cap, and
+    /// a top-level one is — which is the coincidence FS-12 <b>OPEN-18</b> is filed over.
+    /// </summary>
+    /// <remarks>
+    /// §11 item 1 tallies anchored pictures, and its own reason for excluding a grouped one — "the
+    /// reader does not descend into a group frame" — stopped being true at RE-1162 phase 2. What
+    /// keeps the exclusion correct is that <c>Rendlio.Images.MediaNormalisation</c> walks
+    /// <c>Sheet.Drawings</c> and nothing below it, so a grouped picture is never decoded and a cap
+    /// on decodes has nothing to charge it for. This row pins the half that lives in this assembly:
+    /// a cap of one admits any number of grouped pictures and refuses the second top-level one.
+    /// OPEN-18's discovery task (a) is the test that would pair the two populations directly, and
+    /// it needs the images front, which this assembly does not reference.
+    /// </remarks>
+    [Fact]
+    public void A_grouped_picture_is_not_charged_against_the_per_sheet_image_cap()
+    {
+        string picture(string name) =>
+            $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="9" name="{name}"/><xdr:cNvPicPr/></xdr:nvPicPr>"""
+            + $"""<xdr:blipFill xmlns:r="{R}"><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic>""";
+
+        // Four pictures, all of them inside groups, against a cap of one.
+        string grouped = Root(
+            Anchor(Group("A", members: picture("One") + picture("Two"))) +
+            Anchor(Group("B", members: picture("Three") + picture("Four"))));
+
+        ReadResult read = Read(grouped, limits: OneImagePerSheet);
+
+        read.Frames.Count.ShouldBe(2);
+        read.Frames.ShouldAllBe(frame => frame.Kind == DrawingFrameKind.GroupShape);
+
+        // The control, without which the row above would pass against a cap that does not work:
+        // two TOP-LEVEL pictures against the same cap are refused.
+        Should.Throw<ResourceLimitException>(
+            () => Read(Root(Anchor(picture("One")) + Anchor(picture("Two"))), limits: OneImagePerSheet));
     }
 
     /// <summary>
@@ -1238,7 +1316,8 @@ public sealed class ShapeReaderTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        Should.Throw<OperationCanceledException>(() => Read(markup, theme: null, cancellation.Token));
+        Should.Throw<OperationCanceledException>(
+            () => Read(markup, theme: null, cancellation: cancellation.Token));
     }
 
     // ---- markup helpers ------------------------------------------------------------------
@@ -1385,9 +1464,21 @@ public sealed class ShapeReaderTests
     /// Reads one part's markup through the hardened reader and the §2.3 filter — the two the stage
     /// really applies.
     /// </summary>
-    private static ReadResult Read(string body, ResolvedTheme? theme = null, CancellationToken cancellation = default)
+    /// <summary>
+    /// FS-12 §5's registry with <c>MaxImagesPerSheet</c> at one, for the cap rows above. One rather
+    /// than zero so the cap has a value to be *under*: a zero cap refuses the first picture and
+    /// cannot tell "not charged" from "charged and refused".
+    /// </summary>
+    private static ResourceLimits OneImagePerSheet { get; } =
+        ResourceLimits.Defaults with { MaxImagesPerSheet = 1 };
+
+    private static ReadResult Read(
+        string body,
+        ResolvedTheme? theme = null,
+        ResourceLimits? limits = null,
+        CancellationToken cancellation = default)
     {
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancellation);
+        using var governor = new ResourceGovernor(limits ?? ResourceLimits.Defaults, cancellation);
         using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(body));
 
         var report = new ReportBuilder(ParseWarnings.Messages);

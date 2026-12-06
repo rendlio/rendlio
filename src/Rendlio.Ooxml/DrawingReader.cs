@@ -308,13 +308,23 @@ public static class DrawingReader
             DrawingFrame anchored = ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, shapes);
 
             // FS-12 §11 item 1, "during drawing parse" — and §11 item 1 names this site. The tally
-            // is of anchored PICTURES rather than of anchors: §11's cap is on images, a sheet of
-            // shapes costs no decode, and a picture inside an xdr:grpSp is a member of a group
-            // frame this reader does not descend into (see this type's remarks) and so is not one
-            // of them. A HIDDEN picture counts: T11's cost is the decode, @hidden is a display
-            // property the producer wrote, and a file that hid a thousand bombs would otherwise
-            // walk through the cap. That the images module then declines to OPEN a hidden frame's
-            // part (FS-03 OPEN-50) is a different question from how many this file declares.
+            // is of anchored PICTURES rather than of anchors: §11's cap is on images and a sheet of
+            // shapes costs no decode.
+            //
+            // A picture inside an xdr:grpSp is NOT one of them, and since RE-1162 phase 2 that is
+            // true for a different reason than §11 first gave. This reader now descends into a
+            // group (FS-19 §9.1) and a grouped picture reaches the model as a GroupMember carrying
+            // its own part name — so "the reader does not descend into a group frame" is no longer
+            // the reason. The reason is that the tally and the DECODE SET still name the same
+            // population: Rendlio.Images.MediaNormalisation walks Sheet.Drawings and nothing below
+            // it, so a grouped picture is never opened, never header-read and never decoded, and a
+            // cap on decodes has nothing to charge it for. The two must move together — FS-12
+            // OPEN-18 is the row, and it fires the day the pictures front learns to descend.
+            //
+            // A HIDDEN picture counts: §11's cost is the decode, @hidden is a display property the
+            // producer wrote, and a file that hid a thousand bombs would otherwise walk through the
+            // cap. That the images module then declines to OPEN a hidden frame's part (FS-03
+            // OPEN-50) is a different question from how many this file declares.
             //
             // Charged as each frame arrives rather than over the finished list, so a part
             // declaring a million pictures is refused after a thousand and one instead of after a
