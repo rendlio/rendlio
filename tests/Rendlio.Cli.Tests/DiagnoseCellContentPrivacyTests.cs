@@ -114,7 +114,8 @@ public sealed class DiagnoseCellContentPrivacyTests : IDisposable
     /// <para>
     /// So they are swept over <c>message</c> and <c>detail</c> instead — which is no weaker than it
     /// looks, because those two are exactly the nouns FS-09 §5's sentence uses: "<c>detail</c>
-    /// strings and <c>message</c> templates are static text + counts + locations only". What the
+    /// strings and <c>message</c> templates are static text + counts + locations, plus the markup
+    /// tokens a producer wrote". What the
     /// narrower sweep gives up is a leak through some third field, and
     /// <see cref="Distinctive"/> covers that channel with the values that can state it.
     /// </para>

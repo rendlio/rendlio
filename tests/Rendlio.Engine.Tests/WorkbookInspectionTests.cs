@@ -181,6 +181,33 @@ public sealed class WorkbookInspectionTests
     }
 
     [Fact]
+    public void A_rule_that_asked_the_engine_moves_the_diagnose_report_to_schema_1_2()
+    {
+        // FS-09 §5's fourth consequence, and the only one of the four a consumer's parser can see.
+        // Before the collection ran here no diagnose report could carry formulas.expressionEvaluator
+        // at all, so none could emit 1.2 — a consumer that pinned the minor for mode:"diagnose" on
+        // that basis is the one thing this change can break. Both directions, because the claim is
+        // that the object is present exactly when a rule asked the engine: the CF-free fixture has
+        // to stay at 1.1 for "byte for byte what it was" to mean anything.
+        CompatibilityReport asked = Inspect(FixtureInput(RefusedCf)).Report;
+
+        asked.Formulas.ExpressionEvaluator.ShouldNotBeNull(
+            "FS-11 §2.7 (h): the object is present whenever the engine was asked for something, and "
+            + "an expression rule asks — even on a build that answers 'unavailable'.");
+
+        CompatibilityReportSerializer.ToJson(asked)
+            .ShouldContain($"\"schemaVersion\": \"{CompatibilityReport.SchemaVersionWithExpressionEvaluator}\"");
+
+        CompatibilityReport silent = Inspect().Report;
+
+        silent.Formulas.ExpressionEvaluator.ShouldBeNull(
+            "PARSE/cli-diagnose states no conditional formatting, so nothing asked the engine.");
+
+        CompatibilityReportSerializer.ToJson(silent)
+            .ShouldContain($"\"schemaVersion\": \"{CompatibilityReport.SchemaVersion}\"");
+    }
+
+    [Fact]
     public void The_rule_cap_is_metered_here_and_the_two_evaluation_caps_are_not()
     {
         // FS-04 §8's three caps, and the line RE-1360 draws through them. The rule count is metered
