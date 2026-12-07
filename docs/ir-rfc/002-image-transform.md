@@ -137,8 +137,9 @@ and what is left is the other two arguments, both untouched: the construct is re
 (above, and §2), and the decision gets more expensive from here whichever way it goes. **That second
 one is the part this HEAD strengthens rather than erodes**, which is why the expiry subtracts an
 argument without reversing the direction: the rest of the tree keeps growing (§6 — 278 fixture
-directories against RFC-001's 83, two of them added by RE-1231 with byte-exact PDF goldens inside
-them), so waiting buys nothing and costs a wider blast radius.
+directories on `c94c2d132` against RFC-001's 83, two of them added by RE-1231 with byte-exact PDF
+goldens inside them, and 279 forty-seven commits later), so waiting buys nothing and costs a wider
+blast radius.
 
 ---
 
@@ -661,7 +662,7 @@ edited by this change window.
 
 ## 6. Effect on golden fixtures and corpus baselines — with counts
 
-| Artifact class | Path | Count today | Invalidated | Needing regeneration |
+| Artifact class | Path | Count on `c94c2d132` | Invalidated | Needing regeneration |
 |---|---|---|---|---|
 | IR goldens (`expected.ir.json`) | `spec/fixtures/*/` | **49** | **0** | 0 |
 | — documents carrying an `image` op, of all classes | `IR/zorder-standard/expected.ir.json` (1 op), `PNG/image-resample/input.ir.json` (5), `PDF/image-jpeg-passthrough/input.ir.json` (3), `PDF/image-png-alpha/input.ir.json` (2) | **4** | **0** | 0 |
@@ -672,7 +673,7 @@ edited by this change window.
 | Corpus baseline | `spec/corpus-baseline.json` | 1 file, **0 entries** | **0** | 0 |
 | New goldens the accept branch owes | `spec/fixtures/IR/image-matrix/` | 0 | — | **1 new** |
 
-Commands, not just the numbers:
+Commands, not just the numbers — every one re-run verbatim on `c94c2d132`:
 
 ```bash
 git ls-files 'spec/fixtures/*/*/expected.ir.json' | wc -l            # -> 49
@@ -684,11 +685,20 @@ git ls-files spec/fixtures | awk -F/ 'NF>=5 {d=$3"/"$4; if(!(d in s)){s[d]=1;n++
 python -c "import json;print(len(json.load(open('spec/corpus-baseline.json'))['entries']))"        # -> 0
 ```
 
-Re-taken on this HEAD after the branch was rebased across RE-1232 and then RE-1231 (§1): `image`
-reached a fixture tree that had none when this RFC was first drafted, and reached it twice. Three of
-those six numbers moved with the first replay and the same three moved again with the second, which
-is the strongest single argument in §6 for the direction-of-travel claim below — the counts under an
-un-accepted proposal moved twice while it was in review.
+Re-taken after the branch was rebased across RE-1232 and then RE-1231 (§1): `image` reached a
+fixture tree that had none when this RFC was first drafted, and reached it twice. Three of those six
+numbers moved with the first replay and the same three moved again with the second.
+
+**Every count in this section is stamped with the commit it was read on rather than written as
+"today", and that is a deliberate correction to how it was first drafted.** A count written in the
+present tense is a claim this document cannot keep: it went false three times while this RFC was in
+review, once per replay, each time reported as a defect and fixed as one. Stamped, the same numbers
+are provenance — a fact about `c94c2d132` that no later commit can falsify — and the section loses
+nothing, because **what §6 actually argues is a rate, and a rate needs two dated points rather than
+one current one.** Here are two: RFC-001 counted **83** fixture directories; `c94c2d132` has **278**;
+and `74f31f7e0`, **47 commits and 58 minutes later**, has **279**. The blast radius of an
+IR change is not merely large, it is measurably still growing — which is an argument for deciding
+this now either way, and is not an argument for deciding it *yes*.
 
 **"Invalidated" is 0 in every row, and that is the claim rung (c) has to make.** For the
 canonical-JSON rows it holds for a mechanical reason rather than by luck: a document that carries no
@@ -717,11 +727,10 @@ one that could move a *byte-exact document digest*, which is a second artifact c
 no row for until RE-1231 landed it.
 
 **What has changed since RFC-001, because the charter's §1.4 timing argument is about exactly this.**
-That RFC counted **2** IR goldens out of 83 fixture directories, and no baseline tree at all. Today
-it is **49 goldens out of 278 directories**, plus 16 emitter inputs and 5 text-front goldens, and
-`spec/corpus-baseline.json` exists (empty). The blast radius of an IR change is growing at roughly
-the rate the charter predicted. That is an argument for deciding this now either way, and it is not
-an argument for deciding it *yes*.
+That RFC counted **2** IR goldens out of 83 fixture directories, and no baseline tree at all. On
+`c94c2d132` it is **49 goldens out of 278 directories**, plus 16 emitter inputs and 5 text-front
+goldens, and `spec/corpus-baseline.json` exists (empty). The blast radius of an IR change has grown
+at roughly the rate the charter predicted, and the third dated point above shows it still growing.
 
 ---
 
