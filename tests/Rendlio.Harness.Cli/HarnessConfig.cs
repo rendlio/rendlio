@@ -20,16 +20,16 @@ namespace Rendlio.Harness.Cli;
 /// <remarks>
 /// All three are nullable because a repository may legitimately have no rig; this one had none until
 /// 2026-11-27, when RE-1143 registered the operator's own machine and set all three together —
-/// <c>spec/harness-config.yaml</c> pins build <c>16.0.20326.20144</c>, channel <c>CC</c> and
-/// review reference <c>RB-0002</c> of <c>docs/ops/rebaseline-log.md</c>. §2.1
-/// sets the first two at rig registration and §2.4 step 5 moves them only after a reviewed
-/// re-baseline — which is not hypothetical: the commissioning pin was <c>16.0.20326.20132</c> /
-/// <c>RB-0001</c>, and Current Channel moved the rig off it four days later, so all three moved
-/// together on 2026-12-03 (RE-1341) and none of them could have moved alone. While they were null they stayed null deliberately: writing FS-13 §2.3's worked
-/// example into the file as though it were the pin would have made a fabricated build number look
-/// like a measurement — and §2.3 makes scoring against an unpinned build HRN003, which is exactly
-/// the failure a plausible wrong value would hide. That argument is why the null shape is still
-/// modelled rather than removed.
+/// <c>spec/harness-config.yaml</c> pins build <c>16.0.20326.20144</c>, channel <c>CC</c> and review
+/// reference <c>RB-0002</c> of <c>docs/ops/rebaseline-log.md</c>. §2.1 sets the first two at rig
+/// registration and §2.4 step 5 moves them only after a reviewed re-baseline — which is not
+/// hypothetical: the commissioning pin was <c>16.0.20326.20132</c> / <c>RB-0001</c>, and Current
+/// Channel moved the rig off it four days later, so all three moved together on 2026-12-03
+/// (RE-1341) and none of them could have moved alone. While they were null they stayed null
+/// deliberately: writing FS-13 §2.3's worked example into the file as though it were the pin would
+/// have made a fabricated build number look like a measurement — and §2.3 makes scoring against an
+/// unpinned build HRN003, which is exactly the failure a plausible wrong value would hide. That
+/// argument is why the null shape is still modelled rather than removed.
 /// </remarks>
 internal sealed record OraclePin(string? Build, string? Channel, string? ReviewRef = null)
 {
