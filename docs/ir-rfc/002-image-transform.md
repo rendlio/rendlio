@@ -41,7 +41,7 @@ Six things in it have effect beyond the question asked:
 | §2.7 | **Payload permutation reproduces flips and quarter-turns** — exactly in exact arithmetic, to within a last-bit accumulation tie in the arithmetic FS-07 §11 specifies — and that subgroup is 11 of 11 of the measured real-file population | It is the workaround this RFC writes down whatever the decision is, and it is why the proposal is narrower than the construct |
 | §4.1 / §4.2 | **A field on `image` is rung (c); a general `transform` op is rung (d) twice over** | The shape of the delta, not its subject, decides which rung the ladder puts it on — and therefore whether this process may decide it at all |
 | §8 | Charter §9 finding 2's debt (the validator hard-pins `"1.0"`) falls due **here**, re-measured on today's tree | This is the first RFC that proposes a version bump; RFC-001 §8 recorded the debt and named its successor |
-| §6 | **A shipped byte-exact content-stream golden pins an operand *spelling*, not a rendering.** RE-1231's two `expected.content.txt` / `expected.pdf.sha256` pairs go green or red on the characters `72 0 0 -72 18 96`, so "additive" for a field that composes into an existing operator means the identity must compose to the same characters — which here it does, by a property `PdfOperands.Coordinate` already has | Every future IR addition that lands on an operand of an *already emitted* operator inherits this test, and it is a stricter one than "no golden is invalidated": a pure reformatting with identical pixels still reds it. The charter's blast-radius row 9 asks for byte-identity and does not say what it is a property of; this RFC says |
+| §6 | **A shipped byte-exact content-stream golden pins an operand *spelling*, not a rendering.** RE-1231's two `expected.content.txt` / `expected.pdf.sha256` pairs go green or red on the characters of the **four** placement matrices they pin between them — `72 0 0 -72 18 96` and `36 0 0 -36 108 60` in one file, `84 0 0 -84 18 108` and `84 0 0 -84 114 108` in the other — so "additive" for a field that composes into an existing operator means the identity must compose to the same characters at all four, which here it does, by a property `PdfOperands.Coordinate` already has | Every future IR addition that lands on an operand of an *already emitted* operator inherits this test, and it is a stricter one than "no golden is invalidated": a pure reformatting with identical pixels still reds it. The charter's blast-radius row 9 asks for byte-identity and does not say what it is a property of; this RFC says |
 | §9.1 | **A first-party deterministic resampler cannot be rotated from outside** — FS-07 §11 hands Skia an identity 1:1 blit precisely so no CPU-dispatched float sampling reaches the output bytes | Any future proposal that puts a transform near a raster back-end inherits this: the transform has to go inside the filter, and separability does not survive it |
 
 It changes no code. No file under `src/`, no serializer behaviour, no fixture, no validator rule, no
@@ -117,11 +117,15 @@ what expired is one of this RFC's three arguments for filing rather than the who
   placement matrix `w 0 0 -h x (y+h) cm`, `/Im<id> Do`, `Q`; `PdfImageXObject.cs` (459 lines) and
   `PdfImageReport.cs` (136) decide FS-07 §6's rows once per `images[]` entry inside `RegisterImage`;
   and `spec/fixtures/PDF/image-jpeg-passthrough` and `PDF/image-png-alpha` pin the result with a
-  byte-exact `expected.pdf.sha256` **and** an `expected.content.txt` carrying that `cm` as a literal
-  string (`72 0 0 -72 18 96 cm`). So §4.1's composed matrix is an edit to **one operand expression
-  in a written operator** — `PlacementMatrix(rect)` becomes a composition — rather than the first
-  writing of the operator. That is cheap, and it is no longer free: the change is to shipped code
-  with two byte-exact goldens over it, which §6 and §9 row 7 now price instead of waving at.
+  byte-exact `expected.pdf.sha256` **and** an `expected.content.txt` carrying every `cm` it writes
+  as a literal string: **four** placement matrices across the pair, because each file draws twice —
+  `72 0 0 -72 18 96` and `36 0 0 -36 108 60` in the first, `84 0 0 -84 18 108` and
+  `84 0 0 -84 114 108` in the second, which §6 lists by file and line. So §4.1's composed matrix is
+  an edit to **one operand expression in a written operator** — `PlacementMatrix(rect)` becomes a
+  composition, one expression in the source with four pinned emissions of it over the pair — rather
+  than the first writing of the operator. That is cheap, and it is no longer free: the change is to
+  shipped code with two byte-exact goldens over it, which §6 and §9 row 7 now price instead of
+  waving at.
 - **The raster half is no longer free, and this is a migration question.** RE-1232 landed §11's
   `Image` row, `MitchellResampler.cs`, `PngImageDraw.cs`, `PngImageTable.cs`, `PngImageReport.cs`,
   `PngWarnings.cs` and `spec/fixtures/PNG/image-resample/`, whose `input.ir.json` carries five
@@ -694,11 +698,24 @@ numbers moved with the first replay and the same three moved again with the seco
 present tense is a claim this document cannot keep: it went false three times while this RFC was in
 review, once per replay, each time reported as a defect and fixed as one. Stamped, the same numbers
 are provenance — a fact about `c94c2d132` that no later commit can falsify — and the section loses
-nothing, because **what §6 actually argues is a rate, and a rate needs two dated points rather than
-one current one.** Here are two: RFC-001 counted **83** fixture directories; `c94c2d132` has **278**;
-and `74f31f7e0`, **47 commits and 58 minutes later**, has **279**. The blast radius of an
-IR change is not merely large, it is measurably still growing — which is an argument for deciding
-this now either way, and is not an argument for deciding it *yes*.
+nothing, because **what §6 actually argues is a rate, and a rate needs dated points rather than one
+current one.** Here are five, and the four read off this tree are each stamped with the commit they
+were read on, each of them an ancestor of this branch: RFC-001 counted **83** fixture directories;
+`5170aecd6` — the tree this RFC was drafted against, identified independently by §7's drafting
+figures (`Rendlio.Ir` 21 `.cs`, `Rendlio.Render.Pdf` 26, no `Rendlio.Images` at all), which are that
+commit's exactly — had **272**; `ceb8f0db4`, **276**; `c94c2d132`, **278**, the two added in that
+step being `PDF/image-jpeg-passthrough` and `PDF/image-png-alpha` themselves, which is the row
+above; and `74f31f7e0`, **47 commits and 58 minutes later**, **279** (`CHT/chartex`).
+
+Between the first and the last of those four stamps the tree gained **seven** fixture directories
+and lost none, and **six of the seven are picture fixtures**, each quoted from its own README:
+`IMG/dangling-blip` (FS-01 §2.1's byteless picture), `PDF/image-jpeg-passthrough` and
+`PDF/image-png-alpha` (FS-07 §6's rows, the byte-exact pair of the row above),
+`PNG/image-resample` (FS-07 §11's `Image` row) and `SEC/image-100mp` / `SEC/images-count`
+(FS-12 §11's two image caps) — against one `CHT/chartex`. The blast radius of an IR change is not
+merely large, it is measurably still growing, and across this document's own review it grew
+almost entirely on pictures — which is an argument for deciding this now either way, and is not
+an argument for deciding it *yes*.
 
 **"Invalidated" is 0 in every row, and that is the claim rung (c) has to make.** For the
 canonical-JSON rows it holds for a mechanical reason rather than by luck: a document that carries no
@@ -709,16 +726,29 @@ identity, and §4.1's write-only-when-non-default rule means none is written.
 
 **For the byte-exact PDF pair the 0 is a *condition on the accept branch*, not a mechanical fact,
 and that distinction is new with RE-1231.** Those two fixtures pin an emitted content stream as a
-string — `72 0 0 -72 18 96 cm`, `/Im0 Do` — and its whole file as a SHA-256. The accept branch
-replaces `PdfContentWriter.PlacementMatrix(rect)` with a composition, so the 0 holds if and only if
-composing the identity reproduces those six operands **in the same spelling**. It does, and the
-mechanism is already in the tree rather than owed: `PdfOperands.Coordinate` rounds half to even at
-`CoordinateDecimals = IrJson.CanonicalDecimalPlaces` — **the same 1e-4 grid §4.1 puts on the field
-itself** — returns the shortest round-trip form, and normalises `-0` to `0`. So `72.0` stays `"72"`
-and a composed zero shear stays `"0"` where `PlacementMatrix` writes the literal today. **The row is
-stated as a condition anyway, because a blast-radius table that records a green outcome without its
-premise is how a later branch loses it**: an accept branch that formatted the composed matrix any
-other way would move two shipped digests while drawing exactly the same pixels.
+string and its whole file as a SHA-256 — and between them they pin **four** placement matrices and
+**two** XObject names rather than one shared spelling, because each file draws twice:
+
+| `expected.content.txt` | `:5` | `:9` |
+|---|---|---|
+| `PDF/image-jpeg-passthrough` | `72 0 0 -72 18 96 cm` + `/Im0 Do` | `36 0 0 -36 108 60 cm` + `/Im0 Do` |
+| `PDF/image-png-alpha` | `84 0 0 -84 18 108 cm` + `/Im0 Do` | `84 0 0 -84 114 108 cm` + `/Im1 Do` |
+
+`:1` of each file is the FS-07 §3 page flip `1 0 0 -1 0 144 cm`, written by
+`PdfContentWriter.cs:187`, whose doc comment at `:156` calls that member *"the only place it is
+written"* — a different member from the one §4.1 changes, though the digest covers its bytes with
+everything else. The accept branch replaces `PdfContentWriter.PlacementMatrix(rect)` with a
+composition, so the 0 holds if and only if composing the identity reproduces **all four matrices —
+twenty-four operands at four emission sites across two files — in the same spelling**. It does, and
+the mechanism is already in the tree rather than owed: `PdfOperands.Coordinate` rounds half to even
+at `CoordinateDecimals = IrJson.CanonicalDecimalPlaces` — **the same 1e-4 grid §4.1 puts on the
+field itself** — returns the shortest round-trip form, and normalises `-0` to `0`. Every operand
+the pair pins is integral on that grid, so `72.0` stays `"72"` and `-84.0` stays `"-84"`; and the
+**eight** composed zero shears — two per matrix — stay `"0"` where `PlacementMatrix`
+(`PdfContentWriter.cs:1316`) writes that literal today. **The row is stated as a condition anyway,
+because a blast-radius table that records a green outcome without its premise is how a later branch
+loses it**: an accept branch that formatted the composed matrix any other way would move two
+shipped digests while drawing exactly the same pixels.
 
 Two rows are worth watching on the accept branch even so. `PNG/image-resample` is the fixture
 RE-1232 pinned the raster `Image` row with, and §9 row 8's rewrite of that row is the one change in
@@ -730,7 +760,8 @@ no row for until RE-1231 landed it.
 That RFC counted **2** IR goldens out of 83 fixture directories, and no baseline tree at all. On
 `c94c2d132` it is **49 goldens out of 278 directories**, plus 16 emitter inputs and 5 text-front
 goldens, and `spec/corpus-baseline.json` exists (empty). The blast radius of an IR change has grown
-at roughly the rate the charter predicted, and the third dated point above shows it still growing.
+at roughly the rate the charter predicted, and the last of the dated points above shows it still
+growing.
 
 ---
 
@@ -992,10 +1023,10 @@ So the "file it before the consumers ship" argument is not weaker — it is **go
 fade but was overtaken twice in one review cycle, which is a fact about the rate at which this tree
 moves rather than about this proposal. The two arguments that remain are untouched, and the second
 is the one that same fact reinforces: the construct is real and measured, and the blast radius grows
-monotonically (§6 — 276 to 278 fixture directories inside this document's own review, the two new
-ones carrying byte-exact PDF goldens over the very operator §4.1 would change). **None of that
-reverses the direction of the recommendation. All of it raises the price of acting on it, and none
-of it lowers the price of waiting.**
+monotonically (§6 — **272 to 279** fixture directories across this document's own review, six of the
+seven new ones picture fixtures and two of those six the byte-exact PDF golden pairs sitting over
+the very operator §4.1 would change). **None of that reverses the direction of the recommendation.
+All of it raises the price of acting on it, and none of it lowers the price of waiting.**
 
 **The strongest argument against this recommendation, stated by the proposer so the decision is not
 made without it.** The population the field is *needed* for is one deliberately authored probe sheet
