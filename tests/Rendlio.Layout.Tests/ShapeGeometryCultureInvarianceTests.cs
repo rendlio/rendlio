@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using Rendlio.Ir;
+using Rendlio.Model;
 
 namespace Rendlio.Layout.Tests;
 

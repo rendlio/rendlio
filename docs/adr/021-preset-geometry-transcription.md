@@ -170,7 +170,10 @@ defects in the source that a later reader will otherwise re-discover.
 1. **OPEN-6 is answered and the fill-mode rule excludes nothing.** 27 of the attachment's 186
    distinct definitions use a shading path fill (`lighten`, `lightenLess`, `darken`, `darkenLess`)
    and none is in FS-19 §2.2's tier-1 list. Tier 1 keeps all 1187 observed occurrences, so the
-   ≥ 95 % coverage claim needed no re-taking. The excluded names are `bevel`, `can`, `cube`,
+   ≥ 95 % coverage claim needed no re-taking. Nothing is excluded by the rule and the twenty-seven
+   are listed because the census is the evidence, not because they are shut out — a further reason
+   being that OPEN-5's measurement has since given the four modes exact factors, so a shading fill
+   no longer costs a preset anything at all. They are `bevel`, `can`, `cube`,
    `foldedCorner`, `smileyFace`, `curvedDownArrow`, `curvedLeftArrow`, `curvedRightArrow`,
    `curvedUpArrow`, `ribbon`, `ribbon2`, `ellipseRibbon`, `ellipseRibbon2`, `leftRightRibbon`,
    `horizontalScroll`, `verticalScroll`, `actionButtonBackPrevious`, `actionButtonBeginning`,

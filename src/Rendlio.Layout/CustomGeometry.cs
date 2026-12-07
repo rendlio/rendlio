@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Rendlio.Model;
 
 namespace Rendlio.Layout;
 
@@ -61,7 +62,7 @@ internal static class CustomGeometry
     /// <c>minOccurs="0" maxOccurs="unbounded"</c> over the six commands, so a path with no commands
     /// and a path whose first command is not a <c>moveTo</c> are both writable by a conformant
     /// producer. The empty one draws nothing and yields no subpath; the other refuses the shape
-    /// under <b>FS-19 OPEN-30</b>, because what Excel draws without a current point is not known
+    /// under <b>FS-19 OPEN-33</b>, because what Excel draws without a current point is not known
     /// here and is not invented.
     /// </para>
     /// <para>
