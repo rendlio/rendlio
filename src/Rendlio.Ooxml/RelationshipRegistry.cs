@@ -76,8 +76,14 @@ public static class RelationshipRegistry
         //
         // Streamed, not FullyParsed: FS-05 §12's detection pass opens the part and its root
         // being outside ChartML is what puts it in F-CHT-other, but §1–§2's model read — the
-        // second open that makes the `chart` row above fully parsed — produces nothing from a
-        // part it cannot read, so there is no second read to account for here.
+        // second open that makes the `chart` row above fully parsed — comes back with no model
+        // from a part it cannot read, so nothing here is fully parsed.
+        //
+        // The second open still happens, and it is not free: this row puts a chartEx part on
+        // the same PartRole.Chart walk ChartReader.Read takes, so the part is decompressed a
+        // second time and its bytes are charged a second time against FS-12 §5's
+        // total-uncompressed counter (W8003) before Parse reaches its root test and returns
+        // null. FS-05 Open 15 already records that consequence for any chart part.
         new(
             MicrosoftOfficePrefix + "2014/relationships/chartEx",
             PartRole.Chart,

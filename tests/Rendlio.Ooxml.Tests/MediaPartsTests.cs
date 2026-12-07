@@ -246,9 +246,11 @@ public sealed class MediaPartsTests
     public void A_chart_sourced_image_is_left_to_FS_05()
     {
         // The second arm of the source filter, and the one a reader would assume is theoretical: a
-        // chart's picture fill. It is not theoretical. PartRole.Chart is PartReadMode.FullyParsed
-        // and OpcPartGraph.Walk skips only Detected and Unknown, so a chart part's own .rels ARE read
-        // and its media does arrive as a PartRole.Image node whose Source is the chart.
+        // chart's picture fill. It is not theoretical. PartRole.Chart is never
+        // PartReadMode.Detected — fully parsed when the ECMA chart type conferred the role,
+        // streamed when the Microsoft chartEx type did — and OpcPartGraph.Walk skips only
+        // Detected and Unknown, so a chart part's own .rels ARE read and its media does arrive
+        // as a PartRole.Image node whose Source is the chart.
         //
         // FS-05 owns everything reached from a chart part, so reporting it here would put two
         // sentences about one object in the report — F-IMG-transcode beside the F-CHT-* entries
