@@ -61,7 +61,6 @@ public sealed class CommittedWorkbookCompressionTests
     /// type and content type Excel writes for one, so only Excel's own save can carry it;
     /// <c>tools/oracle-probe/fs05-open-1-13.ps1 -Verb chartex</c> is the driver that wrote
     /// it.</para>
- the defect this class exists for: nothing in this
     /// <para><c>spec/fixtures/LAY/hash-hinting-budget/input.xlsx</c> (RE-1368) is the sixth CHT
     /// probe's bytes exactly — same SHA-256, one Excel save, two committed paths — promoted to a
     /// LAY fixture for FS-03 §8.1's hinting budget, which needs the <c>@bestFit</c> column width
