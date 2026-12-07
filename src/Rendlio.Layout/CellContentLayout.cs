@@ -456,6 +456,18 @@ internal sealed class CellContentLayout
     private readonly ReportBuilder _report;
     private readonly RotatedRunLedger _rotatedRuns = new();
 
+    /// <summary>
+    /// The cells §8.1's hinting budget has already recorded, by sheet then A1 reference — the key
+    /// that makes a second page's drawing of one cell idempotent (see <see cref="ReportHintingBudget"/>).
+    /// </summary>
+    /// <remarks>
+    /// A set rather than <see cref="RotatedRunLedger"/>'s tally, because W3022 is a row per cell and
+    /// W3017 is a count per sheet: there is nothing to add up here, only a repeat to drop. The sheet's
+    /// bucket goes when <see cref="ReportSheet"/> flushes it, so the memory is one sheet's rescued
+    /// cells rather than a conversion's.
+    /// </remarks>
+    private readonly Dictionary<string, HashSet<string>> _budgetRescued = new(StringComparer.Ordinal);
+
     /// <summary>Binds the pass to one conversion's shaper, fonts, formatter, styles and report.</summary>
     /// <param name="shaper">FS-06 §6's shaper for the conversion.</param>
     /// <param name="fonts">The cell-font resolution over the conversion's resolver.</param>
@@ -512,8 +524,20 @@ internal sealed class CellContentLayout
     /// Called once per sheet, from the engine, beside §7's, §9's and §8.9's layers — for the same
     /// reason those are: a page is not the cadence any of these four rows is worded at.
     /// </para>
+    /// <para>
+    /// <b>It also drops the sheet's §8.1 budget ledger</b>, which is bookkeeping rather than a
+    /// record: W3022 is written at the cell (guarded — see <see cref="ReportHintingBudget"/>), so
+    /// there is nothing to flush here, only the sheet's set of rescued references to forget. A sheet
+    /// whose pages have all been drawn cannot present one of its cells again.
+    /// </para>
     /// </remarks>
-    internal void ReportSheet(string sheetName) => _rotatedRuns.Report(_report, sheetName);
+    internal void ReportSheet(string sheetName)
+    {
+        ArgumentNullException.ThrowIfNull(sheetName);
+
+        _rotatedRuns.Report(_report, sheetName);
+        _budgetRescued.Remove(sheetName);
+    }
 
     /// <summary>
     /// §8.1's hash-rule precondition: "not wrapped, no shrink-that-fits".
@@ -733,13 +757,17 @@ internal sealed class CellContentLayout
         bool hashes = false;
         if (display.NumericHashEligible && !alignment.WrapText)
         {
-            Func<double, double> fixedWidth = FixedWidth(segments, cell.Value, display, font, advances, location);
-            double formattedWidth = fixedWidth(font.SizePt);
+            Func<double, LineMeasure> fixedWidth = FixedWidth(segments, cell.Value, display, font, advances, location);
+            LineMeasure measured = fixedWidth(font.SizePt);
+            double formattedWidth = measured.AdvancePt;
             if (formattedWidth > innerWidth + LayoutConstants.Eps)
             {
                 hashes = HashRuleApplies(
                     alignment,
-                    shrinks && ShrinkFit.AnyFittingSize(font.SizePt, innerWidth - indentPt, fixedWidth));
+                    shrinks && ShrinkFit.AnyFittingSize(
+                        font.SizePt,
+                        innerWidth - indentPt,
+                        sizePt => fixedWidth(sizePt).AdvancePt));
 
                 // §8.1's hinting budget (OPEN-57), asked of the cells the trigger actually chose and
                 // of no others: a shrink that fits has already answered, and a cell §8.7 can size
@@ -747,11 +775,15 @@ internal sealed class CellContentLayout
                 // sides of the comparison stop being the same measurement — see
                 // LayoutConstants.HintingBudgetPtPerAdvance — so a cell inside it is drawn, §8.10
                 // clips it, and the deviation from FS-02 §17 rule 4 is recorded where it is decided.
+                //
+                // `measured.Advances` and not a count over `segments`: the budget bounds the width
+                // this very call produced, and that width is the WIDEST LINE's, shaped. See
+                // HintingBudgetPt's remarks for the two ways the segment count diverged from it.
                 if (hashes
-                    && formattedWidth <= innerWidth + HintingBudgetPt(segments) + LayoutConstants.Eps)
+                    && formattedWidth <= innerWidth + HintingBudgetPt(measured.Advances) + LayoutConstants.Eps)
                 {
                     hashes = false;
-                    ReportHintingBudget(formattedWidth, innerWidth, cellRef, location);
+                    ReportHintingBudget(formattedWidth, innerWidth, site.Sheet.Name, cellRef, location);
                 }
             }
         }
@@ -2024,7 +2056,7 @@ internal sealed class CellContentLayout
     /// remarks say its signature exists to prevent — an FS-06 change, not this section's.
     /// </para>
     /// </remarks>
-    private Func<double, double> FixedWidth(
+    private Func<double, LineMeasure> FixedWidth(
         IReadOnlyList<OutSegment> segments,
         ModelValue value,
         CellDisplay display,
@@ -2037,72 +2069,141 @@ internal sealed class CellContentLayout
         // Handing §8.5's fill to the probe would answer a different question: how wide the widest
         // line of a *filled* block is, which is never above `wIn` and so would make the trigger
         // unreachable for exactly the numeric cells §8.1 wrote it for.
+        //
+        // `fill: null` does NOT mean one line: CellLines step 1 divides on a hard LF whatever the
+        // fill is, so a numeric display carrying one is measured as the widest of its lines. That is
+        // why the probe answers with a LineMeasure — §8.1's budget has to be the won line's `n` and
+        // not the display's, or it bounds a width nobody measured (see WidestMeasureAt).
         var pieces = Pieces.Of(WithoutFill(segments), value, display, font, advances, fill: null);
-        Func<IReadOnlyList<StyledRun>, double> measure = Measurer(location);
+        Func<IReadOnlyList<StyledRun>, SegmentMeasure> measure = ProbeMeasurer(location);
 
-        return sizePt => pieces.WidestAt(sizePt, measure);
+        return sizePt => pieces.WidestMeasureAt(sizePt, measure);
     }
 
     /// <summary>
-    /// §8.1's hinting budget for one display: <c>n × 0.75 pt</c>, where <c>n</c> is the number of
-    /// advances FS-02 §17 rule 2's <c>W</c> is summed over.
+    /// <see cref="Measurer"/>'s answer with the glyph count beside it — the shape §8.1's budget needs
+    /// and the one §8.7's search does not.
     /// </summary>
-    /// <param name="segments">The display rule 2 measures — the one the trigger measured.</param>
-    /// <returns>The budget in points; <c>0</c> for a display that measures nothing.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="segments"/> is <see langword="null"/>.</exception>
+    /// <param name="location">The cell, for the entries <see cref="TextShaper.Measure"/> may record.</param>
+    /// <returns>A measurer over one segment's styled runs.</returns>
+    /// <remarks>
+    /// The glyph count is read off the ops the measurement already produced
+    /// (<c>ShapedLine.Ops</c> → <c>IrTextOp.Glyphs</c>), so it costs a walk of a list this call has in
+    /// hand and no second shaping. It is the number of advances <c>ShapedLine.AdvancePt</c> is the sum
+    /// of, which is the only count §8.1's derivation is about.
+    /// </remarks>
+    private Func<IReadOnlyList<StyledRun>, SegmentMeasure> ProbeMeasurer(ReportLocation location) =>
+        runs =>
+        {
+            ShapedLine line = _shaper.Measure(runs, location);
+            int glyphs = 0;
+            foreach (IrTextOp op in line.Ops)
+            {
+                glyphs += op.Glyphs.Count;
+            }
+
+            return new SegmentMeasure(line.AdvancePt, glyphs);
+        };
+
+    /// <summary>
+    /// §8.1's hinting budget: <c>n × 0.75 pt</c>, where <c>n</c> is the number of advances the
+    /// <c>W</c> the trigger compared was summed from.
+    /// </summary>
+    /// <param name="advances">
+    /// §8.1's <c>n</c> — <see cref="Pieces.WidestMeasureAt"/>'s count for the line whose width is
+    /// <c>W</c>, which is one per shaped glyph plus one per FS-02 §17 skip.
+    /// </param>
+    /// <returns>The budget in points; <c>0</c> for a measurement summed from no advances.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="advances"/> is negative.</exception>
     /// <remarks>
     /// <para>
-    /// <b>Counted over rule 2's own subjects and not over the string.</b> The resolver sums one
-    /// advance per <see cref="OutText"/> <see langword="char"/> and one per <see cref="OutSkip"/>,
-    /// and counts a <see cref="OutFill"/> at zero (<c>SegmentFillResolver.FixedWidth</c>); this walks
-    /// the same three arms, so the budget is exactly one pixel for each advance the width it bounds
-    /// was built from. A surrogate pair contributes two advances to that sum and two here, which is
-    /// the consistency that matters — not the grapheme count, which the width never used.
+    /// <b>The count is the measured one, and it has to be.</b> §8.1's derivation is that a
+    /// whole-pixel advance differs from the unhinted one by under 1 px, so <c>n</c> advances differ
+    /// by under <c>n</c> px — an argument about the advances the compared width is <em>made of</em>.
+    /// Any other <c>n</c> yields a number with no derivation behind it, so this takes its count from
+    /// the same walk that produced <c>W</c> (<see cref="FixedWidth"/> → <see cref="ProbeMeasurer"/>)
+    /// rather than from the segment list.
     /// </para>
     /// <para>
-    /// The unresolved display, deliberately: rule 2's <c>W</c> counts fills at 0 and the trigger
-    /// measures the same fill-less display (see <see cref="FixedWidth"/>), so a <c>*</c> that
-    /// <see cref="WidthRules"/> has not expanded yet contributes nothing to either side.
+    /// <b>That is a correction, and both halves of it mattered.</b> Counting <c>OutText.Text.Length</c>
+    /// over every segment — what this did until RE-1368 review round 1 — diverged from <c>W</c> twice,
+    /// each time in the direction that rescues a cell that should hash: a display divided by a hard
+    /// LF got a budget for every line while <c>W</c> was one line's, and a ligature, combining cluster
+    /// or surrogate pair counted two or three <see langword="char"/>s where the shaped run carries one
+    /// advance. Neither reaches the digits, hyphens and separators OPEN-57 is about — which is
+    /// precisely why the invariant had to be made true rather than left to the fixture to catch.
+    /// </para>
+    /// <para>
+    /// A fill contributes nothing on either side: rule 2's <c>W</c> counts fills at 0 and the trigger
+    /// measures the fill-less display (<see cref="FixedWidth"/>), so a <c>*</c> that
+    /// <see cref="WidthRules"/> has not expanded yet is in neither the width nor the count.
     /// </para>
     /// </remarks>
-    internal static double HintingBudgetPt(IReadOnlyList<OutSegment> segments)
+    internal static double HintingBudgetPt(int advances)
     {
-        ArgumentNullException.ThrowIfNull(segments);
-
-        int advances = 0;
-        foreach (OutSegment segment in segments)
-        {
-            advances += segment switch
-            {
-                OutText text => text.Text.Length,
-                OutSkip => 1,
-                _ => 0,
-            };
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(advances);
 
         return advances * LayoutConstants.HintingBudgetPtPerAdvance;
     }
 
     /// <summary>
-    /// The entry and the warning §8.1's budget owes the cell it rescued, at the moment the decision
-    /// is made (FS-00 §3 R2).
+    /// The entry and the warning §8.1's budget owes the cell it rescued — <b>once per cell</b>,
+    /// however many pages draw it (FS-00 §3 R2, FS-03 §16's W3022 row).
     /// </summary>
     /// <param name="formattedWidth">Rule 2's <c>W</c> — the display's width at the cell font's size.</param>
     /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
-    /// <param name="cellRef">The cell's A1 reference — W3022's <c>{ref}</c>.</param>
+    /// <param name="sheetName">The sheet the cell is on — half of the key that makes a repeat idempotent.</param>
+    /// <param name="cellRef">The cell's A1 reference — W3022's <c>{ref}</c>, and the other half.</param>
     /// <param name="location">The cell.</param>
     /// <remarks>
+    /// <para>
+    /// <b>Guarded, because this site is reached once per <em>(cell × page that draws it)</em>.</b>
+    /// §6.1's repeated title band lays one sheet row out again on every page that repeats it, and
+    /// §8.9's merged range is drawn by every page its union reaches — so an unguarded write here
+    /// would make the <c>F-NUM-hash-fill</c> count and the number of W3022 rows a function of how
+    /// the sheet paginated, and the same workbook at another paper size or <c>@scale</c> would carry
+    /// a different report for identical ink. That is the reading <see cref="PageContent.Report"/> and
+    /// <see cref="RotatedRunLedger"/> already carry for W3017, and the one FS-03's W3022 row states
+    /// ("once per cell it rescues"). RE-1368 review round 1 found this written per page.
+    /// </para>
+    /// <para>
+    /// <b>The repeat is genuinely the same decision, so dropping it loses nothing.</b> The pass is
+    /// pure over its <see cref="CellSite"/>, and the site a second page hands it is the same one: a
+    /// repeated title row's cells carry their own column's §2 width, and §8.9's
+    /// <c>MergePlacement.WidthPt</c> is the union's member columns whatever slice a page draws
+    /// (<c>PaintLimit</c> is what narrows per page, and it reaches §8.10's clip, not the trigger). So
+    /// the first page's answer is every page's answer.
+    /// </para>
+    /// <para>
     /// Both widths ride in the message because the reader's question is how close the call was: the
     /// difference against <see cref="LayoutConstants.HintingBudgetPtPerAdvance"/> is what says
     /// whether this cell was a pixel over or most of the budget over, and a one-sided message would
     /// leave that to be re-derived from the workbook.
+    /// </para>
+    /// <para>
+    /// <b>Scope.</b> Only this record is guarded. <c>F-LAY-halign</c>, <c>F-LAY-valign</c>,
+    /// <c>F-LAY-print-errors</c> and W3011 share this site and this property today; that is a
+    /// pre-existing class, it is not RE-1368's, and it is filed on its own.
+    /// </para>
     /// </remarks>
     private void ReportHintingBudget(
         double formattedWidth,
         double innerWidth,
+        string sheetName,
         string cellRef,
         ReportLocation location)
     {
+        if (!_budgetRescued.TryGetValue(sheetName, out HashSet<string>? cells))
+        {
+            cells = new HashSet<string>(StringComparer.Ordinal);
+            _budgetRescued.Add(sheetName, cells);
+        }
+
+        if (!cells.Add(cellRef))
+        {
+            return;
+        }
+
         _report.Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, location, HashBudgetApproximatedDetail);
         _report.Warn(
             LayoutWarnings.NumericDrawnInsideHintingBudget,
@@ -2479,6 +2580,23 @@ internal sealed class CellContentLayout
             return advance;
         }
     }
+
+    /// <summary>
+    /// One shaped segment as §8.1's budget has to see it: its advance width, and how many glyph
+    /// advances that width is the sum of.
+    /// </summary>
+    /// <param name="AdvancePt">The segment's advance width in points — <c>ShapedLine.AdvancePt</c>.</param>
+    /// <param name="Advances">
+    /// How many glyph advances were summed to reach it. <b>Shaped</b>, so a ligature, a combining
+    /// cluster or a surrogate pair is the one advance the width actually carries rather than the two
+    /// or three <see langword="char"/>s behind it.
+    /// </param>
+    private readonly record struct SegmentMeasure(double AdvancePt, int Advances);
+
+    /// <summary>One line's measurement: its advance width, and the number of advances it is summed from.</summary>
+    /// <param name="AdvancePt">The line's advance width in points — FS-02 §17 rule 2's <c>W</c> when it is the widest.</param>
+    /// <param name="Advances">§8.1's <c>n</c> for that same line.</param>
+    private readonly record struct LineMeasure(double AdvancePt, int Advances);
 
     /// <summary>
     /// The display divided the way FS-06 §6 shapes it: one segment of styled runs per stretch of
@@ -2947,20 +3065,61 @@ internal sealed class CellContentLayout
         /// </remarks>
         internal double WidestAt(double sizePt, Func<IReadOnlyList<StyledRun>, double> measure)
         {
+            ArgumentNullException.ThrowIfNull(measure);
+            return WidestMeasureAt(sizePt, runs => new SegmentMeasure(measure(runs), Advances: 0)).AdvancePt;
+        }
+
+        /// <summary>
+        /// <see cref="WidestAt"/>'s walk, answering with the widest line's advance <em>and</em> with
+        /// how many advances that one line's width was summed from — §8.1's <c>n</c>.
+        /// </summary>
+        /// <param name="sizePt">The size to measure at, in points.</param>
+        /// <param name="measure">One segment's advance width and glyph count.</param>
+        /// <returns>The widest line's measurement; <c>(0, 0)</c> for a display with no lines that draw.</returns>
+        /// <remarks>
+        /// <para>
+        /// <b>The count belongs to the line that won, not to the display.</b> A display divided by a
+        /// hard LF (<c>CellLines</c> step 1, which runs whatever <c>fill</c> the probe passed) has a
+        /// <c>W</c> that is <em>one</em> line's, so a budget counted over every line would bound a
+        /// width nobody measured — over-generously, and in the direction that rescues a cell that
+        /// should hash. The two numbers are returned together for that reason: they cannot be taken
+        /// from different lines.
+        /// </para>
+        /// <para>
+        /// <b>A skip is one advance</b> — FS-02 §17 "Skip" moves the pen by one character's width and
+        /// draws no glyph, and <see cref="SkipWidth"/> is that one advance, so it contributes one to
+        /// the count exactly as it contributes its width to the sum.
+        /// </para>
+        /// </remarks>
+        internal LineMeasure WidestMeasureAt(double sizePt, Func<IReadOnlyList<StyledRun>, SegmentMeasure> measure)
+        {
+            ArgumentNullException.ThrowIfNull(measure);
+
             double scale = sizePt / _sizePt;
-            double widest = 0.0;
+            var widest = new LineMeasure(0.0, 0);
 
             foreach (List<Piece> line in _lines)
             {
                 double width = 0.0;
+                int advances = 0;
                 foreach (Piece piece in line)
                 {
-                    width += piece.Segment < 0
-                        ? SkipWidth(piece, sizePt)
-                        : measure(Scaled(Segments[piece.Segment], scale));
+                    if (piece.Segment < 0)
+                    {
+                        width += SkipWidth(piece, sizePt);
+                        advances++;
+                        continue;
+                    }
+
+                    SegmentMeasure segment = measure(Scaled(Segments[piece.Segment], scale));
+                    width += segment.AdvancePt;
+                    advances += segment.Advances;
                 }
 
-                widest = Math.Max(widest, width);
+                if (width > widest.AdvancePt)
+                {
+                    widest = new LineMeasure(width, advances);
+                }
             }
 
             return widest;

@@ -1,6 +1,6 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
-using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using static Rendlio.Layout.Tests.TestSheets;
@@ -59,6 +59,37 @@ public sealed class HashHintingBudgetFixtureTests
     /// <summary>A second id, for the control whose display is past the budget.</summary>
     private const int DateTimeFormatId = 165;
 
+    /// <summary>A code whose literal carries a hard LF, so its display divides into two lines.</summary>
+    /// <remarks>
+    /// Rendered over the value <c>0</c>: line 1 is <c>1234567890</c> (ten advances) and line 2 is
+    /// <c>12345678900</c> — the literal's second stretch plus the <c>0</c> placeholder, eleven
+    /// advances and 61.32 pt, which is the one <c>W</c> the trigger compares. Twenty-two characters
+    /// over the whole display, which is what the pre-review count would have budgeted for.
+    /// </remarks>
+    private const int LinesFormatId = 166;
+
+    /// <summary>Its code. The <c>\n</c> is a literal newline inside a quoted literal, which FS-02 passes through.</summary>
+    private const string LinesCode = "\"1234567890\n1234567890\"0";
+
+    /// <summary>A code whose literal is a non-BMP codepoint — two <c>char</c>s, one shaped advance.</summary>
+    private const int NonBmpFormatId = 167;
+
+    /// <summary>Its code: U+1D7E0 MATHEMATICAL MONOSPACE DIGIT ZERO, then the placeholder.</summary>
+    private const string NonBmpCode = "\"\U0001D7E0\"0";
+
+    /// <summary>
+    /// A 52.5 pt column (70 px at MDW 7) — <c>wIn</c> 49.5 pt, so <see cref="LinesFormatId"/>'s
+    /// widest line overhangs by 11.82 pt: past its own 8.25 pt budget, inside the 16.5 pt a count
+    /// over the display would have given.
+    /// </summary>
+    private const double TwoLineNarrowChars = 10.0;
+
+    /// <summary>
+    /// A 57.75 pt column (77 px) — <c>wIn</c> 54.75 pt, overhang 6.57 pt, inside the same 8.25 pt
+    /// budget. The control that says the fix narrowed the budget rather than disabling it.
+    /// </summary>
+    private const double TwoLineWideChars = 11.0;
+
     /// <summary>Its code — the same date and nine advances more, in the same column.</summary>
     private const string DateTimeCode = @"yyyy\-mm\-dd hh:mm:ss";
 
@@ -67,6 +98,16 @@ public sealed class HashHintingBudgetFixtureTests
 
     /// <summary>The cells the AutoFitted column holds: six per sheet, three sheets.</summary>
     private const int DateCells = 18;
+
+    /// <summary>The advances a <c>yyyy-mm-dd</c> date is summed from: eight digits and two hyphens.</summary>
+    private const int DateAdvances = 10;
+
+    /// <summary>
+    /// Rows enough that the title-band sheet paginates — a default-height row is 15 pt against a
+    /// body of about 700, so this is comfortably over two pages and the test asserts the count
+    /// rather than assuming it.
+    /// </summary>
+    private const int BodyRows = 120;
 
     /// <summary>The dates the two <c>gap-days</c> sheets carry, in row order.</summary>
     private static readonly string[] GapDays =
@@ -179,9 +220,13 @@ public sealed class HashHintingBudgetFixtureTests
         // The budget is ten advances wide — eight digits and two hyphens — and the overhang is a
         // seventh of it. That gap is the whole reason this arm exists: a column Excel fitted to the
         // string is over by about a pixel and a half, not by a glyph.
-        double budget = CellContentLayout.HintingBudgetPt(Display(GapDays[0]));
+        double budget = CellContentLayout.HintingBudgetPt(DateAdvances);
         budget.ShouldBe(10 * LayoutConstants.HintingBudgetPtPerAdvance);
         overhang.ShouldBeLessThan(budget);
+
+        // And the count is the drawn op's own, so the budget is bounding this width and not a number
+        // arrived at some other way (RE-1368 review round 1's Medium).
+        date.Glyphs.Count.ShouldBe(DateAdvances);
     }
 
     [Fact]
@@ -224,25 +269,133 @@ public sealed class HashHintingBudgetFixtureTests
     }
 
     [Fact]
-    public void The_budget_counts_the_advances_FS02_rule_2_sums_and_no_others()
+    public void A_rescued_cell_a_repeated_title_band_draws_on_every_page_is_recorded_once()
     {
-        // §8.1: `n` counts exactly what rule 2's `W` sums — one per OutText character and one per
-        // OutSkip, a fill contributing none — which is `SegmentFillResolver.FixedWidth`'s three
-        // arms. A budget counted over segments, or over a display with its fill expanded, would be a
-        // different number from the width it bounds.
-        CellContentLayout.HintingBudgetPt([]).ShouldBe(0.0);
-        CellContentLayout.HintingBudgetPt([new OutText("12")])
-            .ShouldBe(2 * LayoutConstants.HintingBudgetPtPerAdvance);
-        CellContentLayout.HintingBudgetPt([new OutText("12"), new OutSkip(' '), new OutText("3")])
-            .ShouldBe(4 * LayoutConstants.HintingBudgetPtPerAdvance);
-        CellContentLayout.HintingBudgetPt([new OutText("12"), new OutFill('*')])
-            .ShouldBe(2 * LayoutConstants.HintingBudgetPtPerAdvance);
+        // RE-1368 review round 1's High. `CellContentLayout.Layout` is reached once per
+        // (cell × page that draws it): §6.1's repeated title band lays one sheet row out again on
+        // every page that repeats it, and §8.9's merged range is drawn by every page its union
+        // reaches. `ReportBuilder` de-duplicates neither `Add` nor `Warn`, so writing §8.1's rescue
+        // at that site made the F-NUM-hash-fill count and the number of W3022 rows a function of how
+        // the sheet paginated — the same workbook at another paper size carrying a different report
+        // for identical ink. FS-03's W3022 row says "once per cell it rescues", which is what this
+        // pins.
+        //
+        // Row 1 is the print title and holds the rescued date; the body is long enough to paginate.
+        // The body cells are TEXT — a second numeric cell would be a second rescued cell and would
+        // make the count below a count of cells rather than of drawings, which is the thing under
+        // test. Text is never hashed (FS-02 §17 rule 1) and never reaches §8.1's budget.
+        var rows = new List<Row>
+        {
+            PlainRow(1, new Cell(Ref("A1"), new ModelValue.Number(FirstDateSerial), XfIndex: 0, Formula: null)),
+        };
+        for (int row = 2; row <= BodyRows; row++)
+        {
+            rows.Add(PlainRow(row, TestSheets.Text("A" + row.ToString(CultureInfo.InvariantCulture), "x")));
+        }
 
-        Should.Throw<ArgumentNullException>(static () => CellContentLayout.HintingBudgetPt(null!));
+        Sheet sheet = Of(rows, columns: [Column(AutoFitChars)]);
+        (LayoutResult result, CompatibilityReport report) = Run(sheet, DateFormatId, [TitleRows(1, 1)]);
+
+        // The premise: more than one page, and the title band really did draw the rescued cell on
+        // each of them. Without this the assertions below would hold on a one-page sheet by default.
+        result.Ir.Pages.Count.ShouldBeGreaterThan(1);
+        result.Ir.Pages
+            .Count(static page => page.Ops.OfType<IrTextOp>()
+                .Any(static op => string.Equals(op.Unicode, "2024-01-01", StringComparison.Ordinal)))
+            .ShouldBe(result.Ir.Pages.Count, "the title row repeats on every page, so every page draws A1");
+
+        // …and the record is one, not one per page.
+        FeatureEntry entry = report.Features
+            .Where(static feature =>
+                string.Equals(feature.Id, Features.F_NUM_HashFill, StringComparison.Ordinal)
+                && feature.Status == FeatureStatus.Approximated)
+            .ToList()
+            .ShouldHaveSingleItem();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
+
+        Codes(report)
+            .Count(static code =>
+                string.Equals(code, LayoutWarnings.NumericDrawnInsideHintingBudget, StringComparison.Ordinal))
+            .ShouldBe(1);
     }
 
-    /// <summary>The display §8.1 measures for a date string — one <c>OutText</c>, as FS-02 renders it.</summary>
-    private static IReadOnlyList<OutSegment> Display(string date) => [new OutText(date)];
+    [Fact]
+    public void The_budget_is_one_pixel_at_96_dpi_for_each_advance_it_is_given()
+    {
+        // §8.1's arithmetic and nothing else — the count is the measurement's (see the two tests
+        // below), so what is left here is that the rate is 1 px at 96 dpi and that a negative count
+        // is refused rather than quietly yielding a negative budget that would rescue nothing.
+        CellContentLayout.HintingBudgetPt(0).ShouldBe(0.0);
+        CellContentLayout.HintingBudgetPt(1).ShouldBe(0.75);
+        CellContentLayout.HintingBudgetPt(10).ShouldBe(7.5);
+        CellContentLayout.HintingBudgetPt(10).ShouldBe(10 * LayoutConstants.HintingBudgetPtPerAdvance);
+
+        Should.Throw<ArgumentOutOfRangeException>(static () => CellContentLayout.HintingBudgetPt(-1));
+    }
+
+    [Fact]
+    public void A_display_divided_by_a_hard_LF_is_budgeted_for_the_line_the_trigger_measured()
+    {
+        // RE-1368 review round 1's Medium, as behaviour. `W` is the WIDEST LINE's advance
+        // (`Pieces.WidestMeasureAt`), and until that round the budget was counted over every segment
+        // of the display — so a numeric display carrying a hard LF got a budget for both its lines
+        // while the width it was bounding was one line's.
+        //
+        // This code renders eleven advances on its widest line (`12345678900`, 61.32 pt) and
+        // twenty-two characters over the display. In a 52.5 pt column — `wIn` 49.5 pt — the overhang
+        // is 11.82 pt: past the widest line's 8.25 pt budget, and inside the 16.5 pt a count over the
+        // display would have given. So this cell hashes, and hashed only after the fix.
+        (IReadOnlyList<IrTextOp> hashed, CompatibilityReport report) = SyntheticOps(
+            new ModelValue.Number(0.0),
+            LinesFormatId,
+            TwoLineNarrowChars);
+
+        hashed.ShouldNotBeEmpty();
+        hashed.ShouldAllBe(static op => op.Unicode.All(static character => character == '#'));
+        Codes(report).ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
+
+        // The control, and it is the half that says the fix did not simply disable the budget for an
+        // LF display: the same display in a 57.75 pt column — `wIn` 54.75 pt, overhang 6.57 pt — is
+        // inside that same 8.25 pt budget and is drawn. Both lines of it.
+        (IReadOnlyList<IrTextOp> drawn, CompatibilityReport rescued) = SyntheticOps(
+            new ModelValue.Number(0.0),
+            LinesFormatId,
+            TwoLineWideChars);
+
+        drawn.Count.ShouldBe(2);
+        drawn.Select(static op => op.Unicode).ShouldBe(["1234567890", "12345678900"]);
+        Codes(rescued).Count(static code =>
+                string.Equals(code, LayoutWarnings.NumericDrawnInsideHintingBudget, StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_surrogate_pair_is_one_advance_of_the_width_and_so_one_of_the_budget()
+    {
+        // The other half of the same Medium, at the premise rather than at a tuned width. The budget
+        // reads its count off the ops the trigger's own measurement produced
+        // (`CellContentLayout.ProbeMeasurer`: `ShapedLine.Ops` → `IrTextOp.Glyphs`), so what has to
+        // be true is that a shaped non-BMP codepoint is ONE advance where the string is two `char`s —
+        // which is exactly what the old count over `OutText.Text.Length` got wrong, and in the
+        // direction that over-budgets.
+        //
+        // Through the engine rather than the shaper, so the op asserted is the one the page draws and
+        // the one the trigger measured. A wide column, because what is under test is the count.
+        (IReadOnlyList<IrTextOp> drawn, _) = SyntheticOps(
+            new ModelValue.Number(0.0),
+            NonBmpFormatId,
+            TwoLineWideChars);
+
+        IrTextOp op = drawn.ShouldHaveSingleItem();
+        op.Unicode.ShouldBe("\U0001D7E00");
+        op.Unicode.Length.ShouldBe(3, "two UTF-16 units for the pair and one for the placeholder");
+        op.Glyphs.Count.ShouldBe(
+            2,
+            "one advance for the surrogate pair — present or .notdef — and one for the '0'. The "
+            + "budget counts these, so it is 1.5 pt here; a count over the three chars would have "
+            + "been 2.25 pt, bounding a width that was never measured.");
+    }
 
     /// <summary>A shaped run's width: the sum of its glyph advances, which is rule 2's <c>W</c>.</summary>
     private static double Advance(IrTextOp op) => op.Glyphs.Sum(static glyph => glyph.AdvPt);
@@ -251,30 +404,72 @@ public sealed class HashHintingBudgetFixtureTests
     private static IReadOnlyList<IrTextOp> TextOps(LayoutEngineRunResult run) =>
         [.. run.Result.Ir.Pages.SelectMany(static page => page.Ops).OfType<IrTextOp>()];
 
+    /// <summary>Every warning code one conversion recorded, in the report's own order.</summary>
+    private static IReadOnlyList<string> Codes(CompatibilityReport report) =>
+        [.. report.Warnings.Select(static warning => warning.Code)];
+
     /// <summary>
-    /// One date cell in a column of the fixture's own AutoFitted width, under a Calibri Normal.
+    /// One cell in a column of the fixture's own AutoFitted width, under a Calibri Normal — the one
+    /// text op its single page drew, and the sealed report.
     /// </summary>
     /// <param name="value">The cell's value.</param>
     /// <param name="numberFormatId">The <c>@numFmtId</c> its xf states.</param>
-    /// <returns>The one text op the page drew, and the sealed report.</returns>
+    /// <returns>The op and the report.</returns>
     private static (IrTextOp Op, CompatibilityReport Report) Synthetic(
         ModelValue value,
         int numberFormatId = DateFormatId)
     {
+        (IReadOnlyList<IrTextOp> ops, CompatibilityReport report) = SyntheticOps(value, numberFormatId, AutoFitChars);
+        return (ops.ShouldHaveSingleItem(), report);
+    }
+
+    /// <summary>The same, for a display that may draw more than one op.</summary>
+    /// <param name="value">The cell's value.</param>
+    /// <param name="numberFormatId">The <c>@numFmtId</c> its xf states.</param>
+    /// <param name="chars">The column's stated <c>@width</c> in character units.</param>
+    /// <returns>Every text op the page drew, in paint order, and the report.</returns>
+    private static (IReadOnlyList<IrTextOp> Ops, CompatibilityReport Report) SyntheticOps(
+        ModelValue value,
+        int numberFormatId,
+        double chars)
+    {
         Sheet sheet = Of(
             [PlainRow(1, new Cell(Ref("A1"), value, XfIndex: 0, Formula: null))],
-            columns:
-            [
-                new ColumnSpan(
-                    1,
-                    1,
-                    AutoFitChars,
-                    Hidden: false,
-                    CustomWidth: true,
-                    StyleXf: null,
-                    OutlineLevel: 0),
-            ]);
+            columns: [Column(chars)]);
 
+        (LayoutResult result, CompatibilityReport report) = Run(sheet, numberFormatId, definedNames: []);
+        return ([.. result.Ir.Pages.ShouldHaveSingleItem().Ops.OfType<IrTextOp>()], report);
+    }
+
+    /// <summary>A stated-width column span over column A.</summary>
+    private static ColumnSpan Column(double chars) =>
+        new(1, 1, chars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0);
+
+    /// <summary>
+    /// A sheet-scoped <c>_xlnm.Print_Titles</c> over rows <paramref name="first"/>..<paramref name="last"/>,
+    /// already resolved the way FS-01 §4.6 resolves a row range — every column of those rows.
+    /// </summary>
+    private static DefinedName TitleRows(int first, int last) => new(
+        DefinedName.PrintTitles,
+        LocalSheetId: 0,
+        string.Create(CultureInfo.InvariantCulture, $"Sheet1!${first}:${last}"),
+        [
+            new NameArea(
+                "Sheet1",
+                NameAreaKind.RowRange,
+                new CellRange(new CellRef(first, 1), new CellRef(last, CellRef.MaxColumn))),
+        ]);
+
+    /// <summary>Lays a sheet out through the real engine, under the fixture's Calibri Normal.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="numberFormatId">The <c>@numFmtId</c> every cell's xf states.</param>
+    /// <param name="definedNames">The workbook's <c>definedNames</c>.</param>
+    /// <returns>The layout and the sealed report.</returns>
+    private static (LayoutResult Result, CompatibilityReport Report) Run(
+        Sheet sheet,
+        int numberFormatId,
+        IReadOnlyList<DefinedName> definedNames)
+    {
         var styles = new StyleTable(
             [Xf(numberFormatId: numberFormatId)],
             namedFormats: [CellFormat.Default],
@@ -283,6 +478,8 @@ public sealed class HashHintingBudgetFixtureTests
             {
                 [DateFormatId] = DateCode,
                 [DateTimeFormatId] = DateTimeCode,
+                [LinesFormatId] = LinesCode,
+                [NonBmpFormatId] = NonBmpCode,
             },
             fonts: [FontRecord.Default],
             fills: [Fill.None],
@@ -308,13 +505,12 @@ public sealed class HashHintingBudgetFixtureTests
                 new WorkbookModel(
                     DateSystem.Date1900,
                     [sheet],
-                    DefinedNames: [],
+                    definedNames,
                     DocProps: null,
                     WorkbookDetections.None),
                 LayoutEngineRun.Options,
                 report);
 
-        IrTextOp op = result.Ir.Pages.ShouldHaveSingleItem().Ops.OfType<IrTextOp>().ToList().ShouldHaveSingleItem();
-        return (op, LayoutReport.Seal(report));
+        return (result, LayoutReport.Seal(report));
     }
 }
