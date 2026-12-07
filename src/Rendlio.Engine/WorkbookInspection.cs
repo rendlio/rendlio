@@ -25,10 +25,15 @@ namespace Rendlio.Engine;
 /// would not fully render", so a workbook whose only unsupported construct is a CF rule has to reach
 /// that rung from <c>diagnose</c> as it does from <c>convert</c> — two verbs disagreeing about one
 /// file is the silence FS-00 §7 calls a defect. FS-04 §3's collection is what answers it: every
-/// refusal code the module owns except W2512 is raised there, "before a cell is looked at"
+/// code the module owns is raised there, "before a cell is looked at"
 /// (<c>docs/internal/cf-stage-placement.md</c>), because each is a fact about a <em>rule</em> — which
 /// range it names, which <c>@dxfId</c> it claims, whether its condition needs an engine this build
-/// has not got. None of that needs a page. So the collection runs and the two passes after it do
+/// has not got. None of that needs a page. <b>W2512 is not an exception to that</b>, whatever its
+/// place among §8's caps suggests: the first cap counts the rules a sheet states, so
+/// <c>CfCaps.Bind</c> meters it inside <c>CfRuleCollection.Collect</c> and a sheet over
+/// <c>RENDLIO_MAX_CF_RULES</c> raises it on this path — the code is merely the only one a walk can
+/// raise <em>again</em>, for the two caps the paragraph below says this pipeline never spends. So the
+/// collection runs and the two passes after it do
 /// not: no <c>RunFormattingPass</c>, no <c>Walk</c>, no <see cref="CfEvaluator.Evaluate(CellRef)"/>,
 /// and therefore no painted facet and no <c>RenderedCells</c> — a diagnose has none to offer, since
 /// which cells render is FS-03 §4's answer and there is no LAYOUT stage here to ask.
