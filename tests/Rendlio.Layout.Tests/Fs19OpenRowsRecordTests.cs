@@ -44,10 +44,22 @@ public sealed class Fs19OpenRowsRecordTests
         [1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 
     /// <summary>
-    /// The build this run observed. It is NOT <c>spec/harness-config.yaml</c>'s pin, which is the
-    /// whole of why every reading is labelled — see the record's §1.
+    /// The build this run observed, and the pin it was measured against on the day. Both are dated
+    /// facts about 2026-12-03 and neither can move again, which is why they are constants; the
+    /// LIVE pin is read out of <c>spec/harness-config.yaml</c> instead, because that one moves.
+    /// See the record's §1 — it was <see cref="PinAtRunTime"/> when every reading below was taken,
+    /// and it is <see cref="ObservedBuild"/> now.
     /// </summary>
     private const string ObservedBuild = "16.0.20326.20144";
+
+    /// <inheritdoc cref="ObservedBuild"/>
+    private const string PinAtRunTime = "16.0.20326.20132";
+
+    /// <summary>
+    /// What the record owes once the live pin is no longer <see cref="PinAtRunTime"/>. Held as a
+    /// fragment rather than a whole sentence so the record may punctuate and emphasise it freely.
+    /// </summary>
+    private const string PinMoved = "pin has since moved onto this run's build";
 
     /// <summary>The number of probe inputs §2.1's digest table states.</summary>
     private const int ProbeInputs = 23;
@@ -203,31 +215,65 @@ public sealed class Fs19OpenRowsRecordTests
     }
 
     [Fact]
-    public void The_record_states_the_build_it_observed_and_does_not_claim_the_pin()
+    public void The_record_states_the_build_it_observed_and_accounts_for_the_live_pin()
     {
-        // HRN003, held to the record rather than to a memory of it. The pin is read out of
-        // spec/harness-config.yaml on every run so that a re-baseline which moved it would red here
-        // and force the record's §1 to be re-taken, instead of leaving a stale "not the pinned
-        // build" sentence that is no longer true.
+        // HRN003, held to the record rather than to a memory of it.
+        //
+        // This asserted `pin != ObservedBuild` outright until RE-1341, on the reasoning that a
+        // re-baseline moving the pin onto this run's build should red here and force §1 to be
+        // re-taken. The forcing was right; the invariant was not. RE-1341 moved the pin onto
+        // 16.0.20326.20144 lawfully — FS-13 §2.4's five steps, `docs/ops/rebaseline-log.md`
+        // `RB-0002` behind it — and an assertion a legitimate re-baseline can never satisfy is one
+        // a later author deletes rather than answers.
+        //
+        // WHAT REPLACES IT keeps the tripwire and drops the prohibition. What this run observed and
+        // what the pin was ON THE DAY are dated facts that cannot move again, so they are constants
+        // here and are asserted unconditionally. Whether the pin still stands where this run found
+        // it is not a dated fact, so it is read out of spec/harness-config.yaml on every run: the
+        // moment it differs, §1 owes a sentence saying the pin moved, because without one a reader
+        // takes §1's HRN003 at face value and concludes these readings could not be scored — which
+        // stopped being true of the BUILD on 2026-12-03. The opposite conclusion is the one that
+        // must not be reachable either, and §1 states that too: a pin catching up with a run does
+        // not turn the run into a rig baseline, and §1.1's five non-build deviations are what still
+        // say so. That half is prose and is not held here; what is held is that the record cannot
+        // stay silent about a pin that moved under it.
         string record = RepoPaths.Text(Record);
         string config = RepoPaths.Text("spec/harness-config.yaml");
 
         record.ShouldContain(
             ObservedBuild, Case.Sensitive, $"{Record} must state the build every reading was taken on.");
         record.ShouldContain("HRN003", Case.Sensitive, $"{Record} must name the drift by its harness code.");
+        record.ShouldContain(
+            PinAtRunTime,
+            Case.Sensitive,
+            $"{Record} §1 must state the pin this run deviated from, which was {PinAtRunTime} on "
+            + "2026-12-03 whatever the pin has become since.");
 
         Match pin = Regex.Match(config, @"^\s*build:\s*(?<build>[\d.]+)", RegexOptions.Multiline);
         pin.Success.ShouldBeTrue("spec/harness-config.yaml states no oracle.build.");
-        pin.Groups["build"].Value.ShouldNotBe(
-            ObservedBuild,
-            $"The pin now equals the build {Record} calls drifted. Re-take that record's §1: either "
-            + "the readings are rig baselines now, or they were taken on yet another build.");
 
+        // Kept from the original, and honestly weaker than it looks WHILE the pin and the observed
+        // build are the same string: today every "observed on Excel 16.0.20326.20144" sentence
+        // satisfies it. It does its own work again the moment the pin moves off .20144, and the
+        // branch below is what does the work in the meantime.
         record.ShouldContain(
             pin.Groups["build"].Value,
             Case.Sensitive,
-            $"{Record} §1 must state the pin it deviates from, and the pin is now "
+            $"{Record} §1 must state the pin it is read against, and the pin is now "
             + $"{pin.Groups["build"].Value}.");
+
+        if (!string.Equals(pin.Groups["build"].Value, PinAtRunTime, StringComparison.Ordinal))
+        {
+            record.ShouldContain(
+                PinMoved,
+                Case.Sensitive,
+                $"spec/harness-config.yaml pins {pin.Groups["build"].Value} and this run was "
+                + $"measured against {PinAtRunTime}, so the pin has moved since. Re-take "
+                + $"{Record} §1: as written it reads as though the pin it deviates from were the "
+                + "live one, which leaves a reader either believing these readings cannot be "
+                + "scored at all or believing a moved pin made them rig baselines. Neither is "
+                + "what happened.");
+        }
     }
 
     [Fact]

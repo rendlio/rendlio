@@ -36,12 +36,22 @@
     git-ignored, which is why `author` is idempotent and re-derives rather than reads.
 
 .NOTES
-    Deviates from FS-13 §2 as every driver in this directory does, and by one more: this machine's
-    Excel is **16.0.20326.20144** against the `16.0.20326.20132-CC` pinned in
-    `spec/harness-config.yaml`, so FS-13 §2.3's build cross-check is HRN003 and every reading is a
-    dev-workstation observation at a build that is not the pinned one. `-Verb export` prints the
-    two build readings (file metadata and `Application.Build`) before it exports anything, and the
-    record's §1 carries both. Do NOT move the pin from this box (FS-13 §2.4 step 5).
+    Deviates from FS-13 §2 as every driver in this directory does, and by one more on the day it
+    was run: this machine's Excel was **16.0.20326.20144** against the `16.0.20326.20132-CC` then
+    pinned in `spec/harness-config.yaml`, so FS-13 §2.3's build cross-check was HRN003 and every
+    reading in the record is a dev-workstation observation at a build that was not the pinned one.
+    The pin moved onto `16.0.20326.20144-CC` later the same day under FS-13 §2.4 (RE-1341,
+    `docs/ops/rebaseline-log.md` `RB-0002`). That closes the build deviation and no other: this is
+    still a PowerShell driver rather than the §2.2 runner, it writes no `<id>.oracle.json` sidecar
+    and takes no `excel-oracle-rig` lock, so what it produces is an observation and never a rig
+    baseline. `-Verb export` prints the two build readings (file metadata and `Application.Build`)
+    and the pin it reads live out of `spec/harness-config.yaml` before it exports anything; the
+    record's §1 carries all three.
+
+    Do NOT move the pin from this box AGAIN without FS-13 §2.4's five steps and an entry of its
+    own. Step 5 is the whole of what makes a published score attributable to a build, and `RB-0002`
+    is what that looks like done properly — including saying, in terms, which of the five steps had
+    nothing to do.
 
     Not a member of `rendlio.sln`: it is a COM driver, and the numbers in the record were produced
     by this script rather than by a C# port of it.
@@ -93,6 +103,33 @@ $EmuPerPoint = 12700.0          # EMU per point (FS-00 §6)
 
 $XdrNs = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'
 $ANs = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+
+function Get-PinnedBuild {
+    <#
+    .SYNOPSIS
+        spec/harness-config.yaml's oracle.build / oracle.channel, read live.
+    .DESCRIPTION
+        The banner -Verb export prints has to be a reading of the repository rather than a constant
+        typed into this file, and the reason is this driver's own history: it shipped printing
+        "spec/harness-config.yaml pins 16.0.20326.20132-CC" and that sentence was false about the
+        file next to it within a day, when RE-1341 re-baselined the rig onto 16.0.20326.20144-CC
+        (FS-13 §2.4, rebaseline-log RB-0002). An operator reading a stale banner is told the export
+        they are about to take is HRN003 when it is not, or the reverse. Nothing here compares
+        anything — the comparison FS-13 §2.3 requires is Rendlio.Harness.OracleRunner's and this
+        driver is not it — so an unreadable config prints as an unreadable config and does not stop
+        an export that was never gated on it.
+    #>
+    $path = Join-Path $RepoRoot 'spec/harness-config.yaml'
+    if (-not (Test-Path -LiteralPath $path)) { return '<no spec/harness-config.yaml>' }
+
+    $yaml = Get-Content -LiteralPath $path -Raw
+    $build = [regex]::Match($yaml, '(?m)^\s*build:\s*([\d.]+)')
+    if (-not $build.Success) { return '<spec/harness-config.yaml states no oracle.build>' }
+
+    $channel = [regex]::Match($yaml, '(?m)^\s*channel:\s*([A-Za-z]+)')
+    if ($channel.Success) { "$($build.Groups[1].Value)-$($channel.Groups[1].Value)" }
+    else { $build.Groups[1].Value }
+}
 
 # ------------------------------------------------------------------------------------------------
 # Excel lifecycle. Same asymmetry as fs04-open-1-8.ps1: only a process this driver started may be
@@ -1907,8 +1944,13 @@ function Invoke-Export {
         '=== export (FS-13 section 2.2 pinned settings) ==='
         "Excel file metadata : $($build.FileMetadata)"
         "Application.Build   : $($build.ApplicationBuild)"
-        'spec/harness-config.yaml pins 16.0.20326.20132-CC. A reading taken at any other build is'
-        'HRN003 under FS-13 section 2.3 and is a dev-workstation observation, not a rig baseline.'
+        "Pinned (live read)  : $(Get-PinnedBuild)"
+        'The pin is read out of spec/harness-config.yaml on every run rather than printed from a'
+        'constant, because it moves: it was 16.0.20326.20132-CC when this record was taken and'
+        'moved to 16.0.20326.20144-CC the same day (RE-1341, rebaseline-log RB-0002).'
+        'A reading taken at any build but the pinned one is HRN003 under FS-13 section 2.3. A'
+        'reading taken AT the pinned one is still not a rig baseline: this driver is not the'
+        'section 2.2 runner, writes no provenance sidecar and takes no rig lock.'
         ''
 
         foreach ($package in $inputs) {

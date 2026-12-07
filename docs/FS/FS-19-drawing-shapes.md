@@ -979,9 +979,14 @@ below. The record is
 [`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md) and
 the driver is `tools/oracle-probe/fs19-open-rows.ps1`, which re-runs end to end.
 
-**Every one of those readings is an observation on Excel 16.0.20326.20144, which is NOT the build
-`spec/harness-config.yaml` pins** (`16.0.20326.20132-CC`), so FS-13 §2.3's build cross-check is
-**HRN003** on all of them and none is a rig baseline. Neither pin was touched. What that costs is
+**Every one of those readings is an observation on Excel 16.0.20326.20144, and none of them is a rig
+baseline.** On the day they were taken that was not the build `spec/harness-config.yaml` pinned
+(`16.0.20326.20132-CC`), so FS-13 §2.3's build cross-check was **HRN003** on all of them. The pin
+has since moved onto `16.0.20326.20144-CC` under FS-13 §2.4 — 2026-12-03, RE-1341,
+`docs/ops/rebaseline-log.md` `RB-0002` — which closes the build mismatch and closes nothing else:
+what keeps these readings off the baseline shelf now is the other five rows of the record's §1.1 —
+the operator's own workstation, a PowerShell driver rather than `Rendlio.Harness.OracleRunner`, no
+provenance sidecar, no rig lock, and no font-list or palette cross-check. What that costs is
 build-stability and nothing else: the readings are real desktop-Excel behaviour, and the record's §1
 states the deviation in full. A row below saying "Resolved 2026-12-03" means resolved against that
 build.

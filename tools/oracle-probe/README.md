@@ -137,12 +137,15 @@ Twelve confirmed what FS-19 shipped and six moved; **OPEN-14's default run size 
 title-band rule were refuted outright**, and OPEN-8 refuted its own row's premise that a `pctN`
 pattern covers `N/100`. Three things here are worth borrowing.
 
-**It was run under HRN003 and says so on every reading.** This box reports Excel `16.0.20326.20144`
-against `spec/harness-config.yaml`'s `16.0.20326.20132-CC`, so `oracle-runner export` refuses every
-queue (the paragraph above, RE-922). A `tools/oracle-probe` driver is not behind that gate, and the
-answer was to measure and label rather than to refuse: §1 of the record states the drift, the driver
-prints both build readings before it exports anything, and every sentence the FS gained is written
-"observed on Excel 16.0.20326.20144". Neither pin was touched.
+**It was run under HRN003 and says so on every reading.** On 2026-12-03 this box reported Excel
+`16.0.20326.20144` against a `spec/harness-config.yaml` pin of `16.0.20326.20132-CC`, so
+`oracle-runner export` refused every queue — the paragraph above, RE-922. A `tools/oracle-probe`
+driver is not behind that gate, and the answer was to measure and label rather than to refuse: §1 of
+the record states the drift, the driver prints the build readings and the live pin before it exports
+anything, and every sentence the FS gained is written "observed on Excel 16.0.20326.20144". **The
+pin moved onto that same build later the same day** (RE-1341, `RB-0002`), which is why the paragraph
+above ends where it does. It changes nothing here: a pin catching up with a run does not make the
+run a rig baseline, and the record's §1.1 lists the five deviations that still say so.
 
 **Its reader tracks the clipping path, and the first version that did not got an answer backwards.**
 Excel emits `<the frame's full box> re W* n` before each frame, so a reader that watches painted
