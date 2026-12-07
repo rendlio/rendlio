@@ -208,7 +208,8 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     public void Every_document_that_cites_the_probe_states_the_build_it_was_read_at()
     {
         // These were taken with no pinned rig in the tree, and the rig registered on 2026-11-27
-        // (RE-1143) pins 16.0.20326.20132-CC — a different build from the one below — so the
+        // (RE-1143), re-baselined 2026-12-03 (RE-1341), pins 16.0.20326.20144-CC — a different
+        // build from the one below, as its predecessor pin was — so the
         // build is still the ONLY thing identifying what produced these numbers. A citation
         // without it is a claim about Excel in general, which is exactly what the record declines
         // to make. This bites in practice: the FS-01 OPEN-1/6/7/9 record states 16.0.20228.20190

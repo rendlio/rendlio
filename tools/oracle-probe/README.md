@@ -29,12 +29,18 @@ dependency edge whose premise was that a pinned rig existed by then, and refused
 reason, with no driver written because a read-out path that has never been executed cannot be
 claimed to work. **Both refusals are dated records rather than live blockers in the shape they were
 written:** FS-13 §2.1's rig was commissioned on 2026-11-27 (RE-1143),
-`spec/harness-config.yaml` pins `16.0.20326.20132-CC`, and each record carries a banner above its §1
-saying so. The rows are still unrun. **But as of 2026-12-02 that is once again for want of a
-rig, and not only of a run:** this machine reports Excel `16.0.20326.20144` against that pin, so
-`oracle-runner export` refuses every queue with **HRN003** and nothing queued at the rig can be read
-until the build is put back or the pin is moved under FS-13 §2.4. Measured on RE-922, and written up
-in §8 of the FS-02 §18 record linked below — read that section before queuing anything here. Record:
+`spec/harness-config.yaml` pins `16.0.20326.20144-CC`, and each record carries a banner above its §1
+saying so. The rows are still unrun — **for want of a run, not of a rig.** Between 2026-12-02 and
+2026-12-03 that was not true: the machine had taken an unrequested Current Channel update to
+`16.0.20326.20144` against a pin of `…20132`, so `oracle-runner export` refused every queue with
+**HRN003** and nothing queued at the rig could be read at all. That is settled — RE-1341 moved the
+pin onto the machine under FS-13 §2.4 (`docs/ops/rebaseline-log.md` `RB-0002`) and re-took the
+export smoke under the new build (`docs/ops/oracle-rig.md` §7.4), so `export` reaches Excel again.
+**It will recur:** neither of FS-13 §2.1's update-suppression mechanisms is in force on the rig
+(`docs/ops/oracle-rig.md` §3 item 2), so the next Current Channel build drifts it off the pin the
+same way, and the first symptom is the same HRN003 line. The refusal was measured on RE-922 and
+written up in §8 of the FS-02 §18 record linked below — read that section before queuing anything
+here. Record:
 [`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`](../../docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md).
 Their **inputs** exist since 2026-11-12 (RE-925): OPEN-7's is the committed fixture
 `spec/fixtures/NUM/ampm-case/`, and the other seven are probe-tier workbooks under the git-ignored

@@ -24,26 +24,53 @@ public sealed class RebaselineLogTests
     private const string Pinned = Build + "-" + Channel;
 
     [Fact]
-    public void The_committed_log_declares_the_commissioning_entry_and_nothing_before_it()
+    public void The_committed_log_opens_with_the_commissioning_entry_and_chains_from_it()
     {
-        // The state of this repository. FS-13 §2.1's rig was commissioned on 2026-11-27 (RE-1143),
-        // so the register holds exactly one row: the commissioning entry of §3, which is not a §2.4
-        // re-baseline and says so by writing `—` in `From build`. This is the assertion that says
-        // which state the repo is in — the counterpart of ConfigTests' pinned-oracle row — and it
-        // was the empty-register form of the same test until that day.
+        // The state of this repository. FS-13 §2.1's rig was commissioned on 2026-11-27 (RE-1143)
+        // and re-baselined onto 16.0.20326.20144-CC on 2026-12-03 (RE-1341), so the register holds
+        // two rows. This is the assertion that says which state the repo is in — the counterpart of
+        // ConfigTests' pinned-oracle row — and it was the empty-register form of the same test
+        // until commissioning, and the single-row form until the re-baseline.
+        //
+        // What it asserts is the register's SHAPE rather than its length, so a third entry does not
+        // have to come back here: exactly one commissioning row, first, and every row after it a
+        // §2.4 move that starts where the previous row ended. That chain is the property a reader
+        // of a published score needs — it is what makes "which build produced this" answerable by
+        // walking the register — and it is the one a row appended in the wrong place breaks.
         RebaselineLog.Result log = RebaselineLog.Load(TestCorpus.RepoRoot);
 
         log.Findings.ShouldBeEmpty();
 
-        RebaselineLogEntry entry = log.Entries.ShouldNotBeNull().ShouldHaveSingleItem(
-            RebaselineLog.RelativePath + " declares other than the one commissioning entry. A "
-                + "second row means a build was re-baselined — move the pin in "
-                + RepoLocator.ConfigRelativePath + " onto it and update this assertion.");
+        IReadOnlyList<RebaselineLogEntry> entries = log.Entries.ShouldNotBeNull();
+        entries.ShouldNotBeEmpty(
+            RebaselineLog.RelativePath + " declares no entry, so no pin can be authorised at all.");
 
-        entry.FromBuild.ShouldBeNull(
+        entries[0].FromBuild.ShouldBeNull(
             "the first row a register ever has is the commissioning entry, and nothing precedes it, "
                 + "so its `From build` is the em dash this reader parses as null.");
-        entry.Outcome.ShouldBe(RebaselineLog.Accepted);
+
+        foreach (RebaselineLogEntry entry in entries)
+        {
+            entry.Outcome.ShouldBe(RebaselineLog.Accepted);
+        }
+
+        // Every row after the first is a §2.4 re-baseline: it names the build it left, and that
+        // build is the one the row above arrived at. A `—` here would claim a second commissioning,
+        // and a `From build` naming anything else would mean a pin moved between the two rows with
+        // no entry for the move — which is exactly the silence FS-13 §2.4 step 5's gate exists to
+        // make impossible.
+        foreach ((RebaselineLogEntry previous, RebaselineLogEntry entry) in entries.Zip(entries.Skip(1)))
+        {
+            entry.FromBuild.ShouldNotBeNull(
+                    $"{RebaselineLog.RelativePath} entry '{entry.Id}' is not the first row, so it is "
+                        + "a §2.4 re-baseline and the pin's previous value is known. `—` is the "
+                        + "commissioning row's cell and says nothing precedes.")
+                .Directory.ShouldBe(
+                    previous.ToBuild.Directory,
+                    $"{RebaselineLog.RelativePath} entry '{entry.Id}' leaves a build that '"
+                        + previous.Id + "' did not arrive at, so the register has a gap: some pin "
+                        + "stood between them with no entry authorising it.");
+        }
     }
 
     [Fact]

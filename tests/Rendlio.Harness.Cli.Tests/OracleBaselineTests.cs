@@ -13,10 +13,11 @@ public sealed class OracleBaselineTests
 {
     /// <summary>
     /// The build the committed config pins — the rig registered in <c>docs/ops/oracle-rig.md</c> §1
-    /// on 2026-11-27. Held here only so the negative cases below have a line to break; what the pin
-    /// IS, and that it agrees with the registration record, is <c>ConfigTests</c>' assertion.
+    /// on 2026-11-27, re-baselined onto this build on 2026-12-03 (RE-1341, <c>RB-0002</c>). Held here
+    /// only so the negative cases below have a line to break; what the pin IS, and that it agrees
+    /// with the registration record, is <c>ConfigTests</c>' assertion.
     /// </summary>
-    private const string PinnedBuild = "16.0.20326.20132";
+    private const string PinnedBuild = "16.0.20326.20144";
 
     /// <summary>The channel code the committed config pins, for the same reason.</summary>
     private const string PinnedChannel = "CC";

@@ -15,8 +15,9 @@ namespace Rendlio.Harness.Cli.Tests;
 /// it. The deviation is stated in the README rather than papered over.</para>
 /// <para>A temp repo rather than the committed one for everything except the last test, which is
 /// the one that reads what an operator meets in the committed tree. What they meet changed on
-/// 2026-11-27: RE-1143 registered FS-13 §2.1's rig, so <c>spec/harness-config.yaml</c> pins
-/// <c>16.0.20326.20132-CC</c> and the run stops at the absent corpus rather than at the pin.</para>
+/// 2026-11-27: RE-1143 registered FS-13 §2.1's rig, so <c>spec/harness-config.yaml</c> pins a build —
+/// <c>16.0.20326.20144-CC</c> since the RE-1341 re-baseline, <c>16.0.20326.20132-CC</c> before it —
+/// and the run stops at the absent corpus rather than at the pin.</para>
 /// </remarks>
 public sealed class OracleExportTests
 {
