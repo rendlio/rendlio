@@ -898,15 +898,23 @@ public class FuzzSeedProvenanceTests
         // xl/calcChain.xml, and the only xl/sharedStrings.xml in the tree is the ratio bomb the
         // seeds README declines to seed.
         //
-        // The two DrawingXml seeds are FITNESS, and explicitly NOT size — a claim an earlier
-        // version of this comment made from a five-fixture survey and that the tree contradicts.
-        // The tree holds 54 xl/drawings/drawingN.xml parts and 47 of them are under the 4 096-byte
-        // ceiling above; what none of those 47 carries is the inside of a shape. They are anchors
-        // around an xdr:pic or an xdr:graphicFrame, and the FS-19 §1 constructs DrawingMlReader
-        // walks — geometry, a:xfrm, fills, a:ln, effect blocks, xdr:style, xdr:txBody, group
-        // nesting — live only in RE-1228's five LAY fixtures, whose smallest part is 6 760 bytes.
-        // The anchor shell itself IS derivable and is derived: DrawingXml/extent-drawing1.xml is in
-        // the table above.
+        // The two DrawingXml seeds are FITNESS, and explicitly NOT size: xl/drawings/drawingN.xml
+        // parts are plentiful and plenty of them are under the ceiling above. What those small
+        // parts do not carry is the inside of a shape — they are anchors around an xdr:pic or an
+        // xdr:graphicFrame, and of the FS-19 §1 constructs DrawingMlReader walks (geometry,
+        // a:xfrm, fills, a:ln, effect blocks, xdr:style, xdr:txBody, group nesting) the ones
+        // deciding how a shape is painted are the ones an anchor shell has no reason to hold. The
+        // narrowest misses are two of RE-1157's LAY fixtures, shapes-flagged and
+        // form-control-flagged: both carry an a:xfrm, a preset geometry and an xdr:txBody, neither
+        // carries a fill, an a:ln, an effect block or an xdr:style, and the first is over the
+        // ceiling besides. The anchor shell itself IS derivable and is derived:
+        // DrawingXml/extent-drawing1.xml is in the table above.
+        //
+        // This comment used to count the tree — "54 parts, 47 under the ceiling" — and the seeds
+        // README used to as well. Both were measured when written and both were false before the
+        // branch that wrote them was merged: every fixture that lands moves that census, and no
+        // test reads a comment. Nine, below, is the only cardinal here an assertion defends, and
+        // that is the form any number about the tree has to take before it is written down again.
         //
         // The four SvgTranslate seeds joined the count with FS-01 §2.1.1's translator: its own
         // fixture lands with the pipeline wiring rather than with the translator, so there was no
