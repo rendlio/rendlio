@@ -61,10 +61,11 @@
     absent, and four tests across `Rendlio.Harness.OracleRunner.Tests` and
     `Rendlio.Harness.Cli.Tests` asserted the message a repo with *no* `corpus` directory produces
     ("no corpus at") while reading this checkout's own root for it — a tree state nothing
-    guarantees, since the rig fetches a corpus and every driver in this directory writes one. Each
-    of the four now runs over a copy of the committed configuration rooted where there is no corpus,
-    so it reads the same message and the probe tier no longer decides it. Measured 2026-12-03 both
-    ways. `fs02-probe-inputs.ps1` writes to the same tier and is equally free of the workaround.
+    guarantees, since the rig fetches a corpus and the drivers here that write at that tier — this
+    one and `fs02-probe-inputs.ps1` — leave one behind. Each of the four now runs over a copy of the
+    committed configuration rooted where there is no corpus, so it reads the same message and the
+    probe tier no longer decides it. Measured 2026-12-03 both ways. `fs02-probe-inputs.ps1` is
+    equally free of the workaround.
 
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs19-open-rows.ps1 -Verb all

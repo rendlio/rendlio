@@ -331,8 +331,9 @@ public sealed class RunnerCliTests
         //
         // Over a copy of that configuration rather than this checkout's own root, because the
         // corpus absence is the other half of the claim and the live root does not guarantee it —
-        // the rig fetches a corpus and every tools/oracle-probe driver writes one at FS-13 §1.2's
-        // probe tier. See TestRepo.WithCommittedConfig.
+        // the rig fetches a corpus, and the tools/oracle-probe drivers that write at FS-13 §1.2's
+        // probe tier leave one behind: fs02-probe-inputs.ps1 and fs19-open-rows.ps1 today.
+        // See TestRepo.WithCommittedConfig.
         using var repo = TestRepo.WithCommittedConfig();
 
         RunnerRun run = repo.Run(UnusedRig, null, "plan");

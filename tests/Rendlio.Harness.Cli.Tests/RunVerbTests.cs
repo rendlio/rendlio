@@ -756,10 +756,11 @@ public sealed class RunVerbTests
         // developer's box and a PR runner are both in. Exit 2 and not 1: the corpus said nothing.
         //
         // A copy of that configuration rather than this checkout's own root: the absence is half of
-        // what this row asserts, and the live root does not guarantee it. The rig fetches a corpus
-        // and every tools/oracle-probe driver writes one at FS-13 §1.2's probe tier; against either
-        // of those both modes route exactly as this row says they do and then report the emptiness
-        // one step further on, so the row went red for a reason outside its own subject.
+        // what this row asserts, and the live root does not guarantee it. The rig fetches a corpus,
+        // and the tools/oracle-probe drivers that write at FS-13 §1.2's probe tier leave one behind
+        // — fs02-probe-inputs.ps1 and fs19-open-rows.ps1 today. Against either of those both modes
+        // route exactly as this row says they do and then report the emptiness one step further on,
+        // so the row went red for a reason outside its own subject.
         using var repo = new CommittedConfigRepo();
 
         ToolRun run = TestCorpus.Run("run", mode, "--repo-root", repo.Root);
