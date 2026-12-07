@@ -294,7 +294,7 @@ an RFC that did not say so plainly would be arguing rather than deliberating.
 
 | cost | measured or named |
 |---|---|
-| **A second payload per (source, transform) pair.** The permuted raster is a different `IrImage` with a different `sha256`, so content-addressed reuse is defeated once per transform | measured: a 6 144-byte payload's document grows from 8 867 to 17 399 bytes when a second copy is added (+8 532, which is base64's 4/3 of 6 144) |
+| **A second payload per (source, transform) pair.** The permuted raster is a different `IrImage` with a different `sha256`, so content-addressed reuse is defeated once per transform | measured: a 6 144-byte payload's document grows from 8 867 to 17 399 bytes when a second copy is added (+8 532 — base64 of 6 144 bytes is 8 192, and the remaining 340 are the second `images[]` entry's own JSON) |
 | **A JPEG source loses `DCTDecode` passthrough.** FS-07 §6 row 1 copies JPEG bytes verbatim; a permuted JPEG is not those bytes, so it must be decoded and re-encoded as Flate — by a decoder the producer stage does not have, which is the row below | named, not measured. The size cost is unbounded in principle; the fidelity cost is that **our** IDCT's samples are substituted for the consumer's, which differ by up to an LSB per component. Small, real, and against the oracle rather than between our own back-ends |
 | **A producer-stage decode/re-encode pair. It exists for PNG; for JPEG the half that is missing is the decoder.** This row said the encoder did not exist, and the tree falsified it while this RFC was in review: RE-1234 landed `Rendlio.Ir.PngEncoder.Encode(DecodedImage)` — RFC 1951 **stored** deflate blocks, no ancillary chunks, no timestamp — and FS-01 §2.1 now names it normatively, retiring in as many words the *"decoded via SkiaSharp"* clause this row first cited. A PNG source therefore needs no new component: `PngDecoder.Decode`, then the permutation over `DecodedImage`'s flat `Rgb`/`Alpha` planes, then `PngEncoder.Encode` — all three in `Rendlio.Ir`, whose csproj carries no project or package reference of its own and which `Rendlio.Images` already references. A JPEG source needs a first-party **decoder** instead, and `src/` has none: FS-12 §14.3 item 3 keeps JPEG pixel decoding SkiaSharp's *"in the PNG back-end and nowhere else"* (`PngImageDraw.DecodeJpeg` is an `SKCodec` call), and FS-00 §4 does not let the model stage reach it — which is the argument FS-01 §2.1 makes for its own three decoders | **measured on `5a5111d3c`, and it moved in the workaround's favour.** Determinism is satisfied rather than owed: a stored block involves no compressor, so every byte is an integer function of the samples — ADR-015 §A's answer to the class that bit this front before (FS-07 §11's RE-679 note, where one shaped run hashed differently on two platforms). Two things are still owed on the PNG arm and neither is a component: `PngEncoder` has **no caller in `src/`** yet — FS-01 §2.1's transcode arm is M1S — and the permutation itself is unwritten |
 | **Which of the two it costs is unmeasured.** The census counts markup, not media types, so whether the 10 flipped pictures are PNG — in which case both halves of the workaround already ship — or JPEG, which costs the two rows above, is not known | **discovery task**, named in §10's trigger list. `tools/corpus-mirror/picture-transform-census.ps1` takes any directory and would need one column |
@@ -335,16 +335,14 @@ Four facts this RFC deliberately does not assert, because nobody has taken them:
    compose in is not stated anywhere"* — and this RFC does not assume it. A matrix field is neutral
    on the question: the producer composes whatever order OPEN-55 settles into the six numbers, and
    the IR never learns there was an order. FS-19 §3 has already chosen **flip, then rotate** for a
-   *shape*, and while this RFC was in review that choice stopped being a disposition and became a
-   measurement: RE-1242 records it observed on Excel for a flip composed with **a multiple of 90
-   degrees**, on two arms that fail differently under the wrong order, leaving `approximated` +
-   **W4216** to cover only the non-right-angle case (FS-19 **OPEN-2**, resolved in that band alone).
-   *That work is on `main` and is not yet under this branch, so FS-19 §3 still reads the older way
-   in this tree.* Two things follow, and they pull opposite ways. The measured band is exactly the
-   census's — the single `@rot` is 270 degrees — but it was measured on a **shape** and not on a
-   **picture**, so FS-03 OPEN-55 still governs here and this RFC continues not to assume the order.
-   What has fallen is the cost of settling it: the probe that settled the shape exists, and one more
-   sheet carries it to a picture.
+   *shape*, and it now records that as **measured rather than disposed**: RE-1242 observed it on
+   Excel for a flip composed with **a multiple of 90 degrees**, on two arms that fail differently
+   under the wrong order, and FS-19 **OPEN-2** is resolved in that band alone — `approximated` +
+   **W4216** now covers only the non-right-angle case. Two things follow, and they pull opposite
+   ways. The measured band is exactly the census's — the single `@rot` is 270 degrees — but it was
+   measured on a **shape** and not on a **picture**, so FS-03 OPEN-55 still governs here and this
+   RFC continues not to assume the order. What has fallen is the cost of settling it: the probe that
+   settled the shape exists, and one more sheet carries it to a picture.
 4. **A group's `a:xfrm` composing with a member picture's** — FS-03 OPEN-55 again, and 82 of the
    census's 150 pictures sit inside an `xdr:grpSp`. Also neutral on the delta, for the same reason.
 
