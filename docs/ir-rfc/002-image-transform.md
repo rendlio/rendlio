@@ -33,14 +33,15 @@ both be honoured, and §14.1 already says so in its own words: *"Rotation and fl
 faithfully against the IR as frozen (FS-08 §3.2 has no transform op)."* This document is the RFC
 that sentence points at.
 
-Four things in it have effect beyond the question asked:
+Five things in it have effect beyond the question asked:
 
 | § | What | Why it matters outside this construct |
 |---|---|---|
 | §2.4 | The per-pixel-quadrilateral decomposition, **measured**: it works, validates and round-trips, and costs 2 012x to 29 452x the `image` route | It is the general answer to "can a raster be composed into the frozen nine?", and the next lane that asks inherits the numbers instead of re-taking them |
-| §2.7 | **Payload permutation is exact for flips and quarter-turns** — and that subgroup is 11 of 11 of the measured real-file population | It is the workaround this RFC writes down whatever the decision is, and it is why the proposal is narrower than the construct |
+| §2.7 | **Payload permutation reproduces flips and quarter-turns** — exactly in exact arithmetic, to within a last-bit accumulation tie in the arithmetic FS-07 §11 specifies — and that subgroup is 11 of 11 of the measured real-file population | It is the workaround this RFC writes down whatever the decision is, and it is why the proposal is narrower than the construct |
 | §4.1 / §4.2 | **A field on `image` is rung (c); a general `transform` op is rung (d) twice over** | The shape of the delta, not its subject, decides which rung the ladder puts it on — and therefore whether this process may decide it at all |
 | §8 | Charter §9 finding 2's debt (the validator hard-pins `"1.0"`) falls due **here**, re-measured on today's tree | This is the first RFC that proposes a version bump; RFC-001 §8 recorded the debt and named its successor |
+| §9.1 | **A first-party deterministic resampler cannot be rotated from outside** — FS-07 §11 hands Skia an identity 1:1 blit precisely so no CPU-dispatched float sampling reaches the output bytes | Any future proposal that puts a transform near a raster back-end inherits this: the transform has to go inside the filter, and separability does not survive it |
 
 It changes no code. No file under `src/`, no serializer behaviour, no fixture, no validator rule, no
 `irVersion`. The only artifact of its change window is this file.
@@ -54,8 +55,11 @@ It changes no code. No file under `src/`, no serializer behaviour, no fixture, n
 over the 35 staged Microsoft templates, counted **150 anchored pictures in 15 of 35 workbooks**, of
 which **10 carry `@flipH`** and **1 carries `@rot` (`16200000`, a 270 degree turn)** —
 `03-Basic-customer-contact-list1.xlsx` has six flipped graphics, `13-Formula-tutorial1.xlsx` four
-flips and a crop, and `14-Four-week-project-timeline1.xlsx` five crops and the one rotation. One
-workbook in six off the vendor's own gallery carries a construct FS-08 cannot express.
+flips and a crop, and `14-Four-week-project-timeline1.xlsx` five crops and the one rotation.
+**Those three workbooks are the whole of it: 3 of 35, one in twelve**, and the arithmetic closes —
+six flips plus four is the census's 10 `@flipH`, and the `@rot` is the one. The record's own
+"6 of 35 with a transform or flag" row counts **crop as well**, and crop is expressible today
+(§2.5, §4.3), so it is the wrong figure for this RFC's claim and is not used for it.
 
 **What Excel does with it was measured rather than assumed** (FS-03 §14.1, from §4.1 of the record;
 FS-13 §2.1 rig, Excel 16.0 build 20326, 2026-11-28). Excel's exporter emits **one image XObject per
@@ -76,27 +80,45 @@ name a mirror and cannot name a turn.
 **So layer 7 can only report them.** FS-03 §14.1's documented fallback is in force: the
 untransformed picture in its anchor rectangle, plus one `F-IMG-picture` occurrence at
 `approximated` naming the attribute (FS-01 §2.1, FS-09). That is honest, and it is a deviation on
-one picture in six real workbooks.
+22 of 150 pictures in 6 of 35 real workbooks, of which the flips and the rotation — the part this
+RFC is about — are 11 pictures in 3 workbooks.
 
-**One fact frames the timing, and it is a fact about the source tree rather than about the plan
-(charter §9 finding 7).** The `image` op has **no emitter implementation at all today**, on either
-back-end, and FS-07 owns that as an open row:
+**The timing is the fact about the source tree that frames this (charter §9 finding 7), and it is
+now a fact with two halves rather than one.** The `image` op is implemented on **one** back-end and
+not on the other, and FS-07's own open row says exactly that:
 
 ```
 src/Rendlio.Render.Pdf/PdfSharpEmitter.cs:750
     public void Image(int imageId, IrRect rect) =>
         throw Unimplemented("Image", "F-PDF-images (FS-07 §6, OPEN-7)");
 
-src/Rendlio.Render.Png/PngRasteriser.cs:381
-    case IrImageOp:            // refused; FS-07 §6's M1 fallback
+src/Rendlio.Render.Png/PngRasteriser.cs:465
+    case IrImageOp image: pictures.Draw(canvas, image);
 ```
 
-FS-07 **OPEN-7** carries the M1 behaviour — *"the op is not drawn, and it is not silently skipped"*
-— until `F-PDF-images` lands at M1S. **Whatever this RFC decides is implemented by the child that
-first implements `image` at all**, so on the accept branch there is no rework, no migration, and no
-shipped construct to keep reading. That is the cheapest week this particular decision will ever
-have, and unlike the same claim in charter §1.4 it is specific rather than general: the rest of the
-tree has grown by an order of magnitude since RFC-001 (§6), and this one seam has not moved.
+FS-07 **OPEN-7**: *"Open for the PDF back-end, **resolved for the raster one** — the row is half its
+original size and says which half. The raster back-end draws the op (§11's `Image` row) and takes
+the fallback below only for the five causes W7005 names."* Those five are `Unresolved`,
+`UnsupportedCodec`, `Undecodable`, `SubPixelRect` and `BudgetExceeded`
+(`src/Rendlio.Render.Png/PngImageTable.cs`).
+
+**What that does to the argument for filing now, stated as the two halves it has become:**
+
+- **The PDF half is still free.** Nothing draws an image into a content stream yet, so the
+  composed `cm` (§4.1, §9 row 7) is written by the child that first writes any `cm` for an image at
+  all — no rework, no migration, no shipped construct to keep reading.
+- **The raster half is no longer free, and this is a migration question.** RE-1232 landed §11's
+  `Image` row, `MitchellResampler.cs`, `PngImageDraw.cs`, `PngImageTable.cs`, `PngImageReport.cs`,
+  `PngWarnings.cs` and `spec/fixtures/PNG/image-resample/`, whose `input.ir.json` carries five
+  `image` ops. §9 row 8 is where that cost is priced, and it is **not** the `canvas.Concat` an
+  earlier draft of this RFC assumed: §11 deliberately evaluates the filter first-party and hands
+  Skia an identity 1:1 blit, on FS-00 §3 R4 determinism grounds, so a rotation has to go *inside*
+  the resampler rather than around it.
+
+So the "cheapest week" claim survives only for the PDF side. For the raster side the cheapest week
+was three weeks ago, which §10 trigger 4 anticipated and §11 now weighs. What has not changed is
+the direction of travel: the rest of the tree keeps growing (§6 — 276 fixture directories against
+RFC-001's 83), so the decision gets more expensive from here whichever way it goes.
 
 ---
 
@@ -179,13 +201,14 @@ Three observations, none of which was obvious before the numbers:
    replace a payload of a few kilobytes. A photograph costs more in absolute terms and less in
    ratio. There is no input for which this is cheap.
 3. **It is not the same picture, and that is the stronger objection.** FS-07 §11 pins the `image`
-   op's resampler — `SKSamplingOptions(SKCubicResampler.Mitchell)` — and FS-07 §4 hands the PDF
-   side's resampling to the consumer under a `cm`. A lattice of filled quadrilaterals is
-   nearest-neighbour by construction: it discards the pinned filter, and each quadrilateral is
-   anti-aliased against its neighbours rather than with them. So the composed form is a *different
-   rendering rule*, not a cheaper spelling of the same one. **This was not measured in pixels** —
-   no rasteriser run was taken, because the two contracts above already say the filter is gone — and
-   the RFC does not claim a seam width it has not seen.
+   op's filter — a **first-party** separable Mitchell-Netravali resample at `B = C = 1/3`
+   (`src/Rendlio.Render.Png/MitchellResampler.cs`, RE-1232), evaluated onto the device grid and
+   blitted 1:1 — and FS-07 §4 hands the PDF side's resampling to the consumer under a `cm`. A
+   lattice of filled quadrilaterals is nearest-neighbour by construction: it discards that filter
+   on both sides, and each quadrilateral is anti-aliased against its neighbours rather than with
+   them. So the composed form is a *different rendering rule*, not a cheaper spelling of the same
+   one. **This was not measured in pixels** — no rasteriser run was taken, because the two contracts
+   above already say the filter is gone — and the RFC does not claim a seam width it has not seen.
 
 ### 2.5 Decomposition into existing ops — **fails, and the obvious encoding is a validation error**
 
@@ -215,10 +238,10 @@ FS-03 §14.1's fallback is not hypothetical: the untransformed picture in its an
 one `F-IMG-picture` occurrence at `approximated` naming the attribute. Recorded here so the ladder
 is complete — if every route below were unaffordable, the documented answer is to keep reporting the
 deviation, and no IR change in that direction either. What it costs is stated rather than implied:
-one picture in six real workbooks renders mirrored the wrong way round or upright when it should be
-turned, and the report says so.
+eleven pictures across three of the census's 35 workbooks render mirrored the wrong way round, or
+upright where they should be turned, and the report says so.
 
-### 2.7 Payload permutation — **works EXACTLY, for flips and quarter-turns, and that is the whole measured population**
+### 2.7 Payload permutation — **works for flips and quarter-turns, to a stated bound, and that is the whole measured population**
 
 This is the finding that makes this RFC narrower than the construct, and it is stated before the
 recommendation because it is the strongest argument against it.
@@ -230,14 +253,35 @@ axis-aligned `rect` therefore draws **the same picture**, in the frozen nine, wi
 all — and producer-side workarounds are explicitly outside change control (charter §3.2: *"These
 are the intended answers to 'the IR lacks X', and they need no permission."*).
 
-The commutation is exact rather than approximate, and the reason is in FS-07's own text: §11 pins a
-**separable, symmetric** resampler with the same kernel on both axes (Mitchell cubic), and mirroring
-and transposition commute with such a kernel — resampling a mirrored raster and mirroring a
-resampled one are the same samples, and for a quarter turn the same holds once the destination
-rectangle's sides are swapped, which is the rectangle §14.1's rotation about the frame centre
-already produces. **This is derived from the two contracts rather than measured in pixels**, and it
-is stated that way: no rasteriser run was taken, and what would falsify it is a back-end whose
-kernels differ per axis.
+**The commutation has to be derived against the raster back-end as it now stands, not against the
+Skia call it used to make** (RE-1232 replaced the one with the other; §9 row 8). FS-07 §11's filter
+is a first-party separable Mitchell-Netravali at `B = C = 1/3`, evaluated *onto the device grid* —
+each of the rect's four edges times `dpi/72` rounded half to even, the sides being the differences
+(OPEN-24) — one pass per axis, weights normalised per destination index, clamp-to-edge outside the
+source, accumulation in binary64 **in ascending tap order**, then round half to even and clamp to 8
+bits. Four of those five properties are symmetric under a mirror and the fifth is not:
+
+- **The destination rect does not move at all.** The permutation lives in the payload; the `image`
+  op's `rect` is the same rect it would have been. So the four-edge rounding, the device sides and
+  the `SubPixelRect` test are bit-for-bit the same computation in both routes, and OPEN-24's
+  provisional rule is not being asked a new question. (For a quarter turn the rect's sides *are*
+  swapped — that is the rectangle §14.1's rotation about the frame centre produces, and it is the
+  rectangle the matrix route would paint into as well, so again the two routes agree on it.)
+- **The window mapping is symmetric.** A centre-aligned mapping sends destination index `j` of a
+  mirrored source to the source coordinate that index `W - 1 - j` of the unmirrored source is sent
+  to; the kernel is even and clamp-to-edge is symmetric, so the tap *set* and the tap *weights* are
+  the mirror image of each other exactly.
+- **The accumulation order is not symmetric, and this is the one qualification.** Summing the same
+  taps in ascending order on the mirrored grid is summing them in *descending* order on the original
+  — and binary64 addition is not associative, so the two sums may differ in the last bit. After
+  "round half to even, clamp to 8 bits" that can move one 8-bit sample by one level, at a tie.
+
+**So the honest statement is narrower than "exact".** The permutation route reproduces the mirrored
+picture exactly in exact arithmetic, and to within a last-bit accumulation tie in the arithmetic
+FS-07 §11 actually specifies. That is a bounded deviation of a kind this project reports rather than
+ignores, and the accept branch would not have it (a matrix consumed by one resample has one
+accumulation order). It is also **not measured in pixels** — no rasteriser run was taken, on either
+route — and §10's trigger list carries it.
 
 **And the census has nothing else in it.** All 10 transforms in the 35-template census are `@flipH`;
 the single `@rot` is `16200000` — 270 degrees, `16200000 / 60000`. **Eleven of eleven** transformed
@@ -297,7 +341,9 @@ Four facts this RFC deliberately does not assert, because nobody has taken them:
 
 **Split, and the split is the whole of this RFC's difficulty.**
 
-- For **flips and quarter-turns** composition **succeeds**, exactly, at the cost of §2.7's table.
+- For **flips and quarter-turns** composition **succeeds** — exactly in exact arithmetic, and to
+  within §2.7's last-bit accumulation tie in the arithmetic FS-07 §11 specifies — at the cost of
+  §2.7's table.
   Hard rule 7 closes the op proposal for that subgroup by rule, and this RFC writes the workaround
   down (§11) whichever way the decision goes.
 - For **any other angle** composition **fails**: per-pixel quadrilaterals are expressible but cost
@@ -406,17 +452,33 @@ already an array of numbers and six key strings per op would be paid on every tr
 for nothing. Written **only when it is not the identity** (§6.1 rule 2), which is what makes the
 change additive in the sense rung (c) requires.
 
-**Validator rules added (FS-08 §7):**
+**The identity test is applied to the ROUNDED entries, after §6.1 rule 6 — and this has to be
+pinned, because `matrix` is the first optional field whose default is a value rather than an absence
+or an enum token.** `dash`, `cap` and `join` cannot raise the question: a null, a `butt` and a
+`miter` are not arithmetic. A matrix is, and the two readings differ on a document a producer can
+actually meet. `a:xfrm/@rot="1"` is a legal OOXML value — one sixtieth-thousandth of a degree — and
+its matrix is not the identity before rounding (`sin` is about 1.7e-8, and the centre-rotation
+translations are of order 1e-6 pt) and is exactly `[1, 0, 0, 1, 0, 0]` after it. A producer testing
+before rounding writes the member; one testing after omits it; the two canonical documents differ in
+bytes for one picture, which is precisely what §6.1's "Exactly one form per document" forbids. The
+rule is therefore: **round first, then compare against the identity, then write or omit** — the same
+ordering §5 item 4 pins for the half-turn's `-0`, and for the same reason.
+
+**Validator rules added (FS-08 §7) — two, not three:**
 
 | Check | Finding |
 |---|---|
-| a present `matrix` has exactly 6 entries | `InvalidMatrixLength` (reader-level for the JSON form; see below) |
 | all 6 entries finite, non-NaN | `NonFiniteValue` — the existing code, with the new fields added to the walk |
 | `a*d - b*c` is non-zero | `SingularMatrix` — a degenerate matrix collapses the picture to a segment, which no anchor Excel writes can produce (a zero-extent shape is refused by its own object model, FS-03 OPEN-49) and which an emitter would have to decide what to do with |
 | `irVersion` accept-set widened from `{1.0}` to `{1.0, 1.1}` | replaces the current hard pin; charter §9 finding 2, measured in §8 |
 
+**Arity is the reader's, and cannot be the validator's.** An earlier draft of this section listed an
+`InvalidMatrixLength` validator finding; with `IrMatrix` a `readonly record struct` of six doubles,
+the in-memory form has six entries by construction and the validator could never raise it. A wrong
+length exists only in the JSON, so it is a reader failure — below.
+
 **Reader strictness (FS-08 §6.1 rule 5).** `matrix` is a known member from 1.1 onward; a six-element
-array of numbers is the only accepted form, and a wrong length, a non-number element or a nested
+array of numbers is the only accepted form, and a **wrong length**, a non-number element or a nested
 container is a hard failure (`IrFormatException`), exactly as every other closed shape in the reader
 is. An **absent** `matrix` takes its documented default, the identity, which is the rule §6.1 rule 5
 already states for `title`, `dash`, `cap` and `join`.
@@ -472,11 +534,15 @@ The other shape the record names. It is rejected, and the grounds are the ladder
    stateful transform makes both of them carry a matrix, which is charter hard rule 4's *"changing
    the canonical serialization of an existing shape"* territory and not additive under any reading.
 3. **It costs a tenth arm in every exhaustive switch.** The `IrOp` hierarchy is deliberately closed
-   (`private protected` constructor), and four switches over it handle `IrImageOp` today —
+   (`private protected` constructor), and **five** sites switch over it naming `IrImageOp` today —
    `IrCanonicalJsonWriter.cs:180`, `IrValidator.cs:191`, `IrPlayback.cs:161`,
-   `PngRasteriser.cs:381` — each with a fail-fast `default:` arm that exists precisely to catch a
-   tenth op. A field adds a branch inside one arm; an op adds an arm to all four plus the parser's
-   token table.
+   `PngRasteriser.cs:465` and `PdfExtGStateTable.cs:213` (`AlphaOf`, a switch *expression* whose
+   `_ =>` arm carries the same "outside the frozen nine" message as the other four, and which
+   `PdfExtGStateTableTests.Collect_reads_the_alpha_of_every_colour_bearing_op_of_the_closed_hierarchy`
+   guards by counting the hierarchy by reflection). Each has a fail-fast arm that exists precisely
+   to catch a tenth op. A field adds a branch inside one arm and leaves the reflection guard
+   untouched, because it adds no record; an op adds an arm to all five plus the parser's token
+   table, and moves the guard's count.
 4. **It widens the language past the problem.** A stateful matrix would let a producer transform
    text and paths, which §3.2 forbids and §4.1's last paragraph explains is unnecessary. Nothing in
    this construct asks for it.
@@ -499,7 +565,7 @@ edited by this change window.
 |---|---|
 | **§2 rule 4** | `irVersion` is `1.1`; the freeze sentence keeps its force and gains the one accepted additive field, with the pointer to this RFC. The rule's own arithmetic is unchanged — this is the additive-field path it already describes |
 | **§3** | `IrImage`/`DocumentIr` unchanged; the `IrVersion` comment moves from `"1.0"` to `"1.1"` |
-| **§3.1** | the `image` row's **Fields** and **Semantics** cells (§4.1's table row); the supporting-shapes block gains `IrMatrix`; the closed-hierarchy paragraph gains the new constructor parameter and keeps its "exactly nine sealed records" sentence, which this change does not touch |
+| **§3.1** | the `image` row's **Fields** and **Semantics** cells (§4.1's table row); the supporting-shapes block gains `IrMatrix`; the closed-hierarchy paragraph gains the new constructor parameter and keeps its sentence that *"only these nine sealed records exist and consumers can switch over them exhaustively"*, which this change does not touch |
 | **§3.2** | *"No transforms/rotation matrices"* is narrowed: no transforms **except the `image` matrix**, with the reason (a raster's geometry is a sampling grid, a path's is a coordinate list) and the two sentences about rotated text and pre-flattened charts left standing unchanged |
 | **§4** | unchanged — colour is untouched |
 | **§5** | unchanged — z-order is untouched; a transformed picture is still one frame inside its own `save`/`clipRect`/`restore` at layer 7 |
@@ -507,9 +573,9 @@ edited by this change window.
 | **§6.1 rule 2** | `matrix` joins `dash`, `cap` and `join` in the write-only-when-non-default list, with the identity named as its documented default |
 | **§6.1 rule 5** | `matrix` joins the absent-member default list |
 | **§6.1 rule 6** | one sentence: the six entries round by the same algorithm, and `a`/`b`/`c`/`d` are dimensionless, so the quantum is angular rather than metric (§4.1's bound) |
-| **§7** | three rows added to the checks table (`InvalidMatrixLength`, `SingularMatrix`, and the existing finiteness check's extension); the `irVersion` row's accept-set changes from the frozen `1.0` to `{1.0, 1.1}` |
+| **§7** | **two** rows added to the checks table — `SingularMatrix`, and the existing finiteness check extended over the six new numbers; the `irVersion` row's accept-set changes from the frozen `1.0` to `{1.0, 1.1}`. Arity is not a validator rule (§4.1: a `readonly record struct` of six doubles cannot have five), it is a reader failure and belongs in §6.1 rule 5's strictness sentence |
 | **§8** | unchanged — `--emit-ir` describes a surface whose shape does not move |
-| **Fixtures** | one new row, `IR/image-matrix`, carrying the identity-absent case, a flip, a quarter turn and an arbitrary angle |
+| **Fixtures** | one new row, `IR/image-matrix`, carrying the identity-absent case, a flip, a quarter turn, an arbitrary angle, the half-turn's `-0` spelling (§5 item 4), and **a matrix that is the identity only after rounding** — the `@rot="1"` case of §4.1, which is the fixture that makes the round-then-compare ordering assertable rather than merely written down |
 | **Open decisions** | nothing to open; nothing to close (FS-08 has never carried a row for this — the construct's open rows are FS-03's) |
 
 **Other modules a reader arrives from (FS-00 §15 rule 3):**
@@ -520,7 +586,9 @@ edited by this change window.
 | **FS-07 §3** | the Image compensation line — `cm = [w 0 0 -h x (y+h)]` — becomes that matrix **composed with** the op's, in a stated order, under the page's own `1 0 0 -1 0 H cm` |
 | **FS-07 §4** | the Image row's operator sequence `q  w 0 0 -h x y+h cm  /Im<id> Do  Q` becomes the composed `cm` |
 | **FS-07 §6** | unchanged for encodings; one sentence that a transform does not re-encode, which is what makes DCT passthrough survive a rotation |
-| **FS-07 §11** | the Skia row gains the matrix — a `canvas.Save`/`Concat`/`DrawImage`/`Restore` around the existing call, with the resampler unchanged |
+| **FS-07 §11** | **the largest of these, and not a wrapper around the existing call.** Since RE-1232 the row evaluates its own separable Mitchell-Netravali onto the device grid and hands Skia an identity 1:1 blit at `SKFilterMode.Nearest`, deliberately, so that no float sampling stage Skia dispatches by CPU feature can reach the output bytes (FS-00 §3 R4). A rotation therefore goes **inside** `MitchellResampler`, not around it: the row states a general-affine resample, and the separability the two-pass band rests on does not survive one. §9 row 8 is where that is priced |
+| **FS-07 OPEN-24** | gains a rotated arm, or is superseded. The rule in force is "each of the rect's four edges times `dpi/72` rounded half to even, and the sides are the differences" — an axis-aligned sentence with no meaning for a rotated destination, and the row is provisional already |
+| **FS-07 OPEN-25 / FS-12 §11.2** | `MitchellResampler.BudgetBytes` holds the band and the two tap tables against `RENDLIO_MAX_IMAGE_PIXELS x 4`. A rotation's destination is the bounding box of the turned quadrilateral, which FS-03 §14.1 says "may exceed `frameRect` on both axes", and a non-separable resample's working set is not a band — both halves of that arithmetic are restated by the accept branch |
 | **FS-19 §3** | one sentence that shapes keep their pre-transformed points and do **not** use the field, so a reader of FS-19 does not infer a second mechanism |
 | **FS-01 §2.1** | unchanged — the payload rule is untouched, which is the point of the matrix route |
 | **`spec/features.yaml` + FS-09** | a feature row for the transformed picture, because the construct can be **partial** (charter blast-radius row 11): a matrix-capable emitter still owes an `approximated` entry while FS-03 OPEN-55 leaves the flip-and-rotate composition order unstated. The id and the `W`-code are the implementing change's to allocate against FS-01 §2.1's `F-IMG-picture`, not this RFC's to invent |
@@ -537,10 +605,15 @@ edited by this change window.
    states, and it passes.
 2. **Key order / declaration position.** `matrix` follows `rect` in `IrImageOp`'s declaration, so it
    is written after `rect` — §6's *"object keys in the exact order defined by the records"*.
-3. **Optional field, documented default, write-only-when-non-default.** The default is the identity
-   `[1, 0, 0, 1, 0, 0]`; a producer that computes the identity must omit the member, and a writer
-   that emitted it would produce a second spelling of one document. That is the rule §6.1 rule 2
-   already enforces for three fields, and it is why this delta is additive rather than merely small.
+3. **Optional field, documented default, write-only-when-non-default — and the test is applied
+   AFTER rounding.** The default is the identity `[1, 0, 0, 1, 0, 0]`; a producer that computes the
+   identity must omit the member, and a writer that emitted it would produce a second spelling of
+   one document. That is the rule §6.1 rule 2 already enforces for three fields, and it is why this
+   delta is additive rather than merely small. What those three fields cannot settle, because their
+   defaults are an absence and two enum tokens, is **when** the comparison happens: §4.1 pins it to
+   the rounded entries, because `@rot="1"` produces a matrix that is not the identity before §6.1
+   rule 6's 1e-4 half-to-even and is exactly the identity after it, and the two orderings would
+   write two byte-different documents for one picture.
 4. **Interaction with the number rules.** The six entries round half-to-even at 1e-4 on the binary64
    value, are written positionally, and normalize `-0` to `0` — the same algorithm as every other
    double, with §4.1's consequence: the quantum is angular on four of the six and metric on two.
@@ -558,8 +631,8 @@ edited by this change window.
 | Artifact class | Path | Count today | Invalidated | Needing regeneration |
 |---|---|---|---|---|
 | IR goldens (`expected.ir.json`) | `spec/fixtures/*/` | **49** | **0** | 0 |
-| — of those, documents carrying an `image` op | `spec/fixtures/IR/zorder-standard/` | **1** | **0** | 0 |
-| Emitter fixture inputs (`input.ir.json`) | `spec/fixtures/PDF/`, `spec/fixtures/PNG/` | **13** | **0** | 0 |
+| — documents carrying an `image` op, of all classes | `IR/zorder-standard/expected.ir.json` (1 op), `PNG/image-resample/input.ir.json` (5 ops) | **2** | **0** | 0 |
+| Emitter fixture inputs (`input.ir.json`) | `spec/fixtures/PDF/`, `spec/fixtures/PNG/` | **14** | **0** | 0 |
 | Non-canonical IR inputs | `spec/fixtures/IR/roundtrip-minimal/` | 1 | **0** | 0 |
 | Text-front IR goldens (`*.runs.ir.json`, `*.decorations.ir.json`) | `spec/fixtures/TXT/` | **5** | **0** | 0 |
 | Corpus baseline | `spec/corpus-baseline.json` | 1 file, **0 entries** | **0** | 0 |
@@ -569,21 +642,28 @@ Commands, not just the numbers:
 
 ```bash
 git ls-files 'spec/fixtures/*/*/expected.ir.json' | wc -l            # -> 49
-grep -rl '"op": "image"' spec/fixtures/                              # -> 1 file: IR/zorder-standard
-git ls-files 'spec/fixtures/*/*/input.ir.json' | wc -l               # -> 13
+grep -rl '"op": "image"' spec/fixtures/                              # -> 2 files (see the table)
+grep -c '"op": "image"' spec/fixtures/PNG/image-resample/input.ir.json               # -> 5
+git ls-files 'spec/fixtures/*/*/input.ir.json' | wc -l               # -> 14
 git ls-files 'spec/fixtures/TXT/*/*.ir.json' | wc -l                 # -> 5
-git ls-files spec/fixtures | awk -F/ 'NF>=5 {d=$3"/"$4; if(!(d in s)){s[d]=1;n++}} END{print n}'   # -> 272 fixture dirs
+git ls-files spec/fixtures | awk -F/ 'NF>=5 {d=$3"/"$4; if(!(d in s)){s[d]=1;n++}} END{print n}'   # -> 276 fixture dirs
 python -c "import json;print(len(json.load(open('spec/corpus-baseline.json'))['entries']))"        # -> 0
 ```
 
+Re-taken on this HEAD after the branch was rebased across RE-1232 (§1): `image` reached a fixture
+tree that had none when this RFC was first drafted, which is why three of those six numbers moved.
+
 **"Invalidated" is 0 in every row, and that is the claim rung (c) has to make.** It holds for a
-mechanical reason rather than by luck: every golden that carries no `image` op cannot be touched by
-a field on `image`, and the one that does carries no transform, so its `matrix` is the identity and
-is not written.
+mechanical reason rather than by luck: a document that carries no `image` op cannot be touched by a
+field on `image`, and **both** documents that do — `IR/zorder-standard`'s one op and
+`PNG/image-resample`'s five — carry no transform, so every one of those six matrices is the identity
+and none is written. `PNG/image-resample` is the row to watch on the accept branch even so: it is
+the fixture RE-1232 pinned the raster `Image` row with, and §9 row 8's rewrite of that row is the
+one change in this proposal that could move a *pixel* golden rather than a canonical-JSON one.
 
 **What has changed since RFC-001, because the charter's §1.4 timing argument is about exactly this.**
 That RFC counted **2** IR goldens out of 83 fixture directories, and no baseline tree at all. Today
-it is **49 goldens out of 272 directories**, plus 13 emitter inputs and 5 text-front goldens, and
+it is **49 goldens out of 276 directories**, plus 14 emitter inputs and 5 text-front goldens, and
 `spec/corpus-baseline.json` exists (empty). The blast radius of an IR change is growing at roughly
 the rate the charter predicted. That is an argument for deciding this now either way, and it is not
 an argument for deciding it *yes*.
@@ -597,16 +677,17 @@ it emit a picture turned or mirrored the way the source states it?
 
 | Engine | Status (evidence, 2026-12-03) | Can it produce this construct today? | Must it change? | Impact |
 |---|---|---|---|---|
-| P1 Rendlio Sheets | the only lane with code. `src/Rendlio.Ir/` 21 `.cs`, `Rendlio.Layout/` 111, `Rendlio.Render.Pdf/` 26, `Rendlio.Render.Png/` 7 — the emitters that were empty scaffolds at RFC-001 are written, and `image` is the one op **neither** of them implements (`PdfSharpEmitter.cs:750` throws, `PngRasteriser.cs:381` refuses; FS-07 OPEN-7) | **No.** FS-03 §14.1's fallback reports it | **Yes, on accept** — and by the same child that first implements `image` at all, so the marginal cost is a composed matrix on a `cm` the PDF side already writes (FS-07 §3) and a `Concat` on the Skia side (§11) | the whole of §9's table |
+| P1 Rendlio Sheets | the only lane with code. `src/Rendlio.Ir/` 21 `.cs`, `Rendlio.Layout/` 115, `Rendlio.Render.Pdf/` 26, `Rendlio.Render.Png/` 12, and a `Rendlio.Images/` that did not exist when this RFC was drafted — the emitters that were empty scaffolds at RFC-001 are written, and `image` is now implemented on **one** of them: `PngRasteriser.cs:465` draws it, `PdfSharpEmitter.cs:750` still throws. FS-07 **OPEN-7** says so in its own words — *"Open for the PDF back-end, resolved for the raster one"* | **Half.** The raster back-end draws an untransformed `image` faithfully; neither back-end draws a transformed one, and FS-03 §14.1's fallback reports it | **Yes, on accept, and asymmetrically** — the PDF side gains a composed matrix on a `cm` it already writes (FS-07 §3) and is still unwritten, so it costs nothing twice; the raster side has shipped, and §11's first-party resampler means the rotation goes *inside* the filter rather than around it | the whole of §9's table, and row 8 is where the asymmetry is priced |
 | P3 Rendlio Words | spec-now, **no assigned team**; `docs/FS-WORDS/` = `FSW-00-scope.md` + `README.md`. Chapters 6 (floating objects) and 9 (DrawingML/theme, *shared with Slides*) are reserved and **not authored** | n/a — no code | **No, and this is the asymmetric row.** On accept it inherits the field and its chapter 6 can state a faithful rotation; on reject its chapter 6 inherits §2.7's workaround and §2.6's fallback | a rotated picture in a `.docx` is the same `a:xfrm` markup. The lane cannot sign for itself, which is §3's and §11's problem, not a technical one |
 | P4 Rendlio ODS | spec-now, **no assigned team**, blocked on a counsel precondition; `docs/FS-ODS/` = `FSO-00-scope.md` + `README.md` | n/a — no code | No | ODF's `draw:frame` carries its own rotation; the same reasoning reaches it, unwritten |
 | P6 Rendlio Slides | **DORMANT** (ops `docs/PROJECTS.md` §8), spec-blocked on P3's DrawingML chapters | n/a — no code | No | a rotated picture on a slide is not an edge case of PresentationML; it is ordinary. Recorded because the DrawingML module is explicitly shared, so this decision reaches a format whose lane cannot attend |
 
 FS-08 §2 rule 4 requires parity across all implementations *"present and planned"*. **On the accept
 branch that demonstration is possible but not complete today**: the one present implementation can
-emit and read the field, and the three planned ones inherit it with no code to migrate — but
-"inherit" is a statement about empty directories, which is exactly the structural bar RFC-001 §4.1
-ground 3 identified for the op path and which applies, more weakly, to a field. It is weaker because
+emit and read the field — on one of its two back-ends by writing new code and on the other by
+generalising shipped code (§9.1) — and the three planned ones inherit it with no code to migrate,
+but "inherit" is a statement about empty directories, which is exactly the structural bar RFC-001
+§4.1 ground 3 identified for the op path and which applies, more weakly, to a field. It is weaker because
 a field costs an absent lane nothing to implement later (it is a parameter on an op it must
 implement anyway) where an op costs it a new construct; it is not zero, because hard rule 5 —
 *"every consumer, or no one"* — is a promise those lanes will inherit without having made it.
@@ -649,17 +730,24 @@ every row has either a merged change or an open tracked task with a named lane a
 reviewer."* **The rows marked "tasked on acceptance" have no task id, and that is why this document
 does not claim to be accepted.** The two rows this change window does discharge carry `RE-1299`.
 
+Charter §6.1's sixteen rows are all present and all answered. **Rows 8a and 8b are additions, not
+substitutions**: row 8 grew two consequences that are neither optional nor foldable into it once the
+raster back-end shipped (§9.1), and §6.1's rule that "not needed" must be argued rather than left
+blank cuts the same way for a consequence that *is* needed and would otherwise have no row.
+
 | # | Consequence | Where | Task id | Lane | Reviewer | Status |
 |---|---|---|---|---|---|---|
 | 1 | FS-08 spec text: op table §3.1 + semantics + §2 version table updated | engine `docs/FS/FS-08` | tasked on acceptance | P1 | the change window's review gate (§6.2: not the author) | **planned** — the exact section list is §4.4, so the task is written rather than scoped later |
 | 2 | `IrOp.cs` model: new sealed record; closed-hierarchy note updated | `src/Rendlio.Ir/` | tasked on acceptance | P1 | review gate | **planned, and smaller than the row assumes** — no new record. One optional constructor parameter on `IrImageOp` and one new `readonly record struct IrMatrix` in `IrShapes.cs`. The closed hierarchy is untouched and stays nine |
-| 3 | Canonical writer taught (key order, defaults-omitted, rounding for every new field) | `IrCanonicalJsonWriter` | tasked on acceptance | P1 | review gate | **planned** — one branch inside the existing `case IrImageOp` arm (`IrCanonicalJsonWriter.cs:180`), plus the write-only-when-non-default test against the identity |
+| 3 | Canonical writer taught (key order, defaults-omitted, rounding for every new field) | `IrCanonicalJsonWriter` | tasked on acceptance | P1 | review gate | **planned** — one branch inside the existing `case IrImageOp` arm (`IrCanonicalJsonWriter.cs:180`), plus the write-only-when-non-default test against the identity, applied to the **rounded** entries (§4.1, §5 item 3) |
 | 4 | Reader taught; strictness for the new token/fields defined | `IrJsonParser` | tasked on acceptance | P1 | review gate | **planned** — `matrix` added to the `image` member set; wrong length, non-number element and nested container are hard failures; absent takes the identity |
-| 5 | Validator: new rules + error codes; **version accept-set updated** (finding 2) | `IrValidator.cs` | tasked on acceptance | P1 | review gate | **planned, and it is this RFC's own debt** — §8. Two new codes (`InvalidMatrixLength`, `SingularMatrix`), the finiteness walk extended, and the `1.0` hard pin replaced by `{1.0, 1.1}` |
+| 5 | Validator: new rules + error codes; **version accept-set updated** (finding 2) | `IrValidator.cs` | tasked on acceptance | P1 | review gate | **planned, and it is this RFC's own debt** — §8. **One** new code (`SingularMatrix`), the finiteness walk extended over the six new numbers, and the `1.0` hard pin replaced by `{1.0, 1.1}`. Arity is the reader's (row 4), not this row's — a six-double struct cannot be short |
 | 6 | `irVersion` bump recorded; accept-set decision for every tool (CLI, harness, tests) | FS-08 §2 + code | tasked on acceptance | P1 | review gate | **planned** — `IrJson.IrVersion`, the CLI's `--emit-ir` surface, the harness's golden reader, and every fixture that states a version. The 49 goldens keep `1.0` unless their producer opts in (§6) |
-| 7 | PDF emitter implements the op; PDF/A implications checked; watermark + Signed Renditions unaffected | `Rendlio.Render.Pdf` | tasked on acceptance | P1 | review gate | **planned, and it is the same task as implementing `image` at all** (FS-07 OPEN-7). FS-07 §3 already writes `cm = [w 0 0 -h x (y+h)]` for an image, so the change is composing two matrices instead of building one. **PDF/A-2b is unaffected**: a `cm` is not a transparency group, a blend mode or an optional-content marker, and the watermark and Signed Renditions draw their own content |
-| 8 | PNG emitter implements the op; rasterization/anti-aliasing rule specified for determinism | `Rendlio.Render.Png` | tasked on acceptance | P1 | review gate | **planned, and this is the row with real content.** FS-07 §11's row is `canvas.DrawImage(img, destRect, SKSamplingOptions(SKCubicResampler.Mitchell))`; the change is a `Save`/`Concat`/`DrawImage`/`Restore`. The resampler is already pinned, so the **rule** exists — what the row still owes is the measurement that a rotated draw agrees with the rasterised PDF within `PNG/pdf-raster-agreement`'s threshold, which is a *threshold* rather than byte equality (FS-07 Fixtures: *"pixel diff below harness threshold"*) and is where two consumers of one matrix can legitimately differ |
-| 9 | New golden fixtures covering the construct (incl. edge values); all existing goldens re-run byte-identical | `spec/fixtures/IR/` | tasked on acceptance | P1 | review gate | **planned** — one new `IR/image-matrix` (identity-absent, flip, quarter turn, arbitrary angle, and the `-0` spelling of §5 item 4). The 49 existing goldens must re-run byte-identical, which is §6's additivity proof rather than a formality |
+| 7 | PDF emitter implements the op; PDF/A implications checked; watermark + Signed Renditions unaffected | `Rendlio.Render.Pdf` | tasked on acceptance | P1 | review gate | **planned, and on this side it is still the same task as implementing `image` at all** — FS-07 OPEN-7 is open for the PDF back-end and `PdfSharpEmitter.cs:750` still throws. FS-07 §3 already writes `cm = [w 0 0 -h x (y+h)]` for an image, so the change is composing two matrices instead of building one, and the order of composition is what §4.4's FS-07 §3 row has to state. **PDF/A-2b is unaffected**: a `cm` is not a transparency group, a blend mode or an optional-content marker, and the watermark and Signed Renditions draw their own content |
+| 8 | PNG emitter implements the op; rasterization/anti-aliasing rule specified for determinism | `Rendlio.Render.Png` | tasked on acceptance | P1 | review gate | **planned, and it is by some distance the most expensive row — see below, where it is priced on its own.** It is also the row that moved most between this RFC's drafting and its filing: RE-1232 landed §11's `Image` row, and the change is *not* a `canvas.Concat` around the existing call |
+| 8a | The rotated-destination rule OPEN-24 has no arm for | FS-07 §11 / `PngImageDraw.TryDeviceRect` | tasked on acceptance | P1 | review gate | **planned, and it is new work rather than an edit.** The rule in force is axis-aligned by construction: four edges times `dpi/72` rounded half to even, sides as the differences. A rotated destination has no four edges to round |
+| 8b | FS-12 §11.2's image budget re-derived for a non-separable resample | `MitchellResampler.BudgetBytes`, FS-12 §11.2, FS-07 OPEN-25 | tasked on acceptance | P1 | review gate | **planned.** The ceiling holds "the band and the two tap tables" against `RENDLIO_MAX_IMAGE_PIXELS x 4`; a rotation has no band and no two tap tables, and its destination is the bounding box of a turned quadrilateral, which FS-03 §14.1 says may exceed `frameRect` on both axes. Charter §6.1 makes a complete table the merge gate, so this row exists rather than being folded into 8 |
+| 9 | New golden fixtures covering the construct (incl. edge values); all existing goldens re-run byte-identical | `spec/fixtures/IR/` | tasked on acceptance | P1 | review gate | **planned** — one new `IR/image-matrix` (identity-absent, flip, quarter turn, arbitrary angle, the `-0` spelling of §5 item 4, and the `@rot="1"` matrix that is the identity only *after* rounding — §4.1). The 49 existing goldens must re-run byte-identical, which is §6's additivity proof rather than a formality. `PNG/image-resample`'s pixel digests belong to row 8, not here (§9.1) |
 | 10 | Corpus baselines re-run; zero drift confirmed | harness | tasked on acceptance | P1 | review gate | **planned, and trivially satisfiable today** — `spec/corpus-baseline.json` carries 0 entries (§6), so the row is a real obligation whose current cost is zero. It will not stay zero |
 | 11 | Feature registry / compat-report: feature ids + W-codes if the construct can be partial | `spec/features.yaml`, FS-09 | tasked on acceptance | P1 | review gate | **planned, and the construct IS partial** — FS-03 OPEN-55 leaves the flip-and-rotate composition order unstated, so a matrix-capable emitter still owes an `approximated` entry for a frame carrying both. The row is owed against FS-01 §2.1's `F-IMG-picture`; inventing the id here would be the guess CONTRIBUTING.md's first rule forbids |
 | 12 | Analyzers still pass on all new code paths (determinism + banned APIs) | `Rendlio.Analyzers` | tasked on acceptance | P1 | review gate | **planned** — RENDLIO001/002 forbid clock, network and randomness; a matrix is arithmetic on doubles and reaches none of them. Named rather than blank because the *producer* side of the accept branch computes cosines, and `Math.Cos` is deterministic per IEEE-754 binary64 but its last-bit agreement across platforms is the class RE-679 belongs to — the row's real content is that the producer must round into the canonical 1e-4 before the value is compared, not after |
@@ -670,6 +758,61 @@ does not claim to be accepted.** The two rows this change window does discharge 
 
 Per §6.2 the reviewer on row 16 is not its author: it is carried by the review gate on
 `RE-1299`, a different pass than the one that wrote it.
+
+### 9.1 Row 8, priced on its own — because the raster back-end shipped between drafting and filing
+
+**What the row used to say, and why it is wrong now.** An earlier draft read: *"FS-07 §11's row is
+`canvas.DrawImage(img, destRect, SKSamplingOptions(SKCubicResampler.Mitchell))`; the change is a
+`Save`/`Concat`/`DrawImage`/`Restore`."* That was true of the row as written when this RFC was
+drafted. **RE-1232 replaced it**, and §11 now reads: the payload decoded to 8-bit sRGB RGBA, then a
+**first-party** separable Mitchell-Netravali (`B = C = 1/3`) resample onto the whole device pixels
+the rect covers, then `canvas.DrawImage(resampled, devicePoint, SKSamplingOptions(SKFilterMode.Nearest))`
+**under the identity matrix** — *"a 1:1 blit, SrcOver, no sample interpolated by Skia"*.
+
+**Wrapping that in `Save`/`Concat`/`Restore` is not merely suboptimal; both ways of doing it are
+refused by contracts already in force.**
+
+1. **Concat around the existing call rotates an already-device-resolution buffer at
+   `SKFilterMode.Nearest`** — a nearest-neighbour rotation, which is the artefact class §2.4
+   observation 3 charges against the per-pixel-quad route. The RFC cannot reject one route for
+   discarding the filter and prescribe another that discards it.
+2. **Concat plus any non-`Nearest` filter reintroduces exactly what §11 removed.** Its own words:
+   *"Skia's raster pipeline dispatches its float sampling stages by CPU feature, so the same display
+   list on the same build can reach the scan converter through different code on two machines —
+   which FS-00 §3 R4 does not admit for output bytes, and which §8's cross-platform identity would
+   catch as a failure with no local repro and no tolerance to add."* That is the third application
+   of an argument this front has already made twice (`Rendlio.Ir.PngDecoder`; the `glyf` reading of
+   OPEN-14). A blast-radius row that undoes it is not a row, it is a second RFC.
+
+**So the rotation goes inside `MitchellResampler`, and the cost is stated rather than waved at:**
+
+- **Separability does not survive a rotation.** §11's two-pass structure — one pass per axis,
+  weights normalised per destination index, a **band** of `min(taps, sourceHeight)` rows between the
+  passes — is a property of an axis-aligned map. A general affine needs either a 2-D kernel
+  (taps-squared accumulations per destination sample) or a decomposition into shears, and the second
+  is three resamples where there was one.
+- **The accumulation contract has to be restated, not inherited.** §11 pins *"accumulation in
+  binary64 in ascending tap order"*, which is what makes two hosts agree by construction. A 2-D or
+  sheared traversal has its own order, and it has to be written down with the same specificity or
+  FS-00 §3 R4 is met by hope.
+- **Two open rows move with it**, which is what rows 8a and 8b are.
+- **A pixel golden is at risk where nothing else in this proposal touches one.**
+  `spec/fixtures/PNG/image-resample/` is RE-1232's, carries five `image` ops, and is the fixture
+  that would have to keep its digests across the resampler's generalisation. §6's "Invalidated: 0"
+  is a claim about *canonical JSON*; this row is the one place the accept branch could move bytes
+  that §6 does not count.
+- **The PDF side stays cheap, and the asymmetry is itself a finding.** After this change the two
+  back-ends no longer read one matrix the same way: the PDF side hands it to the consumer in a `cm`,
+  the raster side must evaluate it first-party to stay deterministic. `PNG/pdf-raster-agreement` is
+  a *threshold* rather than byte equality (FS-07 Fixtures: *"pixel diff below harness threshold"*),
+  so that is legal — but it is a wider gap than the axis-aligned case, where §11 notes Skia's own
+  implementation short-circuits an identity draw to a copy and so does this one.
+
+**None of this changes the recommendation, and all of it changes its price.** The alternatives are
+unmoved — per-pixel quads still cost 2 012x to 29 452x and still discard the filter, pre-resampling
+still substitutes two filters for the oracle's zero — so the ladder still points where §11 points.
+What has changed is that the raster half is now a **migration** rather than a greenfield, and §11
+weighs it as one.
 
 ---
 
@@ -702,9 +845,15 @@ the answer rather than re-arguing it:**
 3. **A second lane is staffed and writes its floating-objects chapter.** `FSW-06` and `FSW-09` are
    reserved and unauthored (§7); a chapter that has to state what a rotated picture does will ask
    this question again, with a lane in the room that can sign.
-4. **`F-PDF-images` lands without the field.** The timing argument in §1 expires the moment the
-   images child ships: after it, adding the field is a change to shipped behaviour rather than a
-   parameter on a seam nobody has crossed yet.
+4. **`F-PDF-images` lands without the field. Half of this has already fired.** The timing argument
+   expires per back-end as each ships, and the raster half shipped in RE-1232 while this RFC was
+   being written (§1, §9.1) — so on that side the question is already a migration. The PDF half is
+   still ahead of its child, and that is the half of the trigger still worth watching.
+5. **§2.7's accumulation-order tie is measured and turns out to be visible.** The workaround's
+   exactness is bounded by a last-bit binary64 tie under §11's ascending-tap-order rule, derived and
+   not rasterised. If a measurement showed it moving an 8-bit sample on a real picture rather than
+   at a constructed tie, "(b) is free" would be false in the way that matters and the residual
+   argument would widen from arbitrary angles to every mirror.
 
 ---
 
@@ -720,7 +869,7 @@ content. It does not accept itself, and no lane is bound by it.
 **Rationale (the durable artifact).**
 
 The construct is real and measured: 10 flips and one 270 degree turn among 150 anchored pictures in
-35 vendor templates, in one workbook in six; and Excel expresses every one of them as a matrix over
+35 vendor templates, in three workbooks of the 35; and Excel expresses every one of them as a matrix over
 the original raster, on five probe pages where the transformed picture and the untouched control
 name the identical XObject byte for byte (FS-03 §14.1).
 
@@ -737,19 +886,31 @@ oracle's zero, at a DPI the oracle never chooses.
 **The recommendation is therefore for the residual, and it is shaped by the ladder rather than by
 the construct.** One additive optional `matrix` on the existing `image` op is rung (c); a general
 `transform` op is rung (d) twice over — a new op by RFC-001 §4.1's binding resolution, and a change
-to `save`/`restore`'s stated semantics on top. The field costs a branch in four switch arms; the op
+to `save`/`restore`'s stated semantics on top. The field costs a branch in one of five switch arms; the op
 costs a tenth arm in all of them and widens the language to text and paths, which FS-19 §2 and
 FS-08 §3.2 have already solved exactly by pre-transforming coordinates. **Only a raster cannot be
 pre-transformed at an arbitrary angle without resampling, because its geometry is a sampling grid
 rather than a coordinate list** — that one sentence is the whole justification for the field, and it
 is also why it must not be any wider.
 
-**Three facts make the timing unusually favourable and are the reason this is filed now rather than
-with the images child.** Neither back-end implements `image` at all yet (FS-07 OPEN-7), so on the
-accept branch there is no rework and no shipped construct to migrate. Of 49 IR goldens exactly one
-carries an `image` op and none carries a transform, so §6's "Invalidated: 0" is mechanical rather
-than lucky. And the PDF side already writes a matrix for every image (FS-07 §3), so the emitter
-change is composing two matrices rather than inventing one.
+**The timing was the third argument for filing now, and it has half expired since this document was
+drafted — which the document reports rather than quietly keeping.** Three facts, re-measured on the
+HEAD this RFC is filed at:
+
+- **The PDF back-end still has no `image` implementation** (`PdfSharpEmitter.cs:750` throws; FS-07
+  OPEN-7 is open for it), so on that side there is still no rework and no shipped construct to
+  migrate, and the change is composing two matrices into a `cm` FS-07 §3 already writes.
+- **The raster back-end does.** RE-1232 landed FS-07 §11's `Image` row, five new files and
+  `spec/fixtures/PNG/image-resample/`. On that side the accept branch is a **migration**, and
+  §9.1 prices it: the rotation goes inside `MitchellResampler` rather than around it, separability
+  does not survive, and two provisional FS-07 rows (OPEN-24, OPEN-25) move with it.
+- **No golden is invalidated either way.** All 49 canonical goldens, and both documents that carry
+  an `image` op at all, carry no transform, so §6's "Invalidated: 0" is mechanical rather than
+  lucky. The one artifact class the accept branch could still move is `PNG/image-resample`'s
+  *pixels*, which §9.1 names.
+
+So the argument for filing now is weaker than it was and is not gone: the expensive side of the
+change is the one that has shipped, and it gets no cheaper by waiting.
 
 **The strongest argument against this recommendation, stated by the proposer so the decision is not
 made without it.** The population the field is *needed* for is one deliberately authored probe sheet
@@ -761,9 +922,23 @@ on §10's trigger 1. Three things are offered against that reading and none of t
 its own — the subgroup is a property of a 35-file sample rather than of the format, and `@rot`
 admits any angle (`rot30` was authored in one line of the object model); a field that covers the
 general case costs no more than one that covers the subgroup; and the workaround's own cost is
-partly unmeasured (§2.7's last row), so "(b) is free" is not yet a measured claim either. **The
-choice between (b) and (c) here is a judgement about a sample size, and it belongs to the escalation
-rather than to the proposer.**
+partly unmeasured (§2.7's last row) and no longer claimed as exact (§2.7's accumulation-order tie),
+so "(b) is free" is not a measured claim either.
+
+**And the case for (b) has grown a second limb since this document was drafted, which the proposer
+records rather than leaves for the reader to find.** When the first draft was written the field cost
+one branch in a writer, one in a reader, one in a validator and one call site per back-end, none of
+which existed yet. RE-1232 has since shipped the raster `Image` row, so on that back-end the field
+now costs the generalisation of a first-party resampler whose separable two-pass structure does not
+survive a rotation, a rotated arm for FS-07 OPEN-24's device-rect rule, a re-derivation of FS-12
+§11.2's budget arithmetic, and a pixel fixture to keep green (§9.1). That is a materially larger
+number against a residual population that is still zero census workbooks.
+
+**The choice between (b) and (c) is therefore a judgement about a sample size weighed against a cost
+that has risen, and it belongs to the escalation rather than to the proposer.** The proposer's
+recommendation stands at (c) — the ladder reasoning of §4.1/§4.2 is untouched by any of this, and the
+alternatives are as bad as they were — but it is offered with the price re-measured rather than as
+it was first written.
 
 **Workaround — written down under hard rule 10 whatever the decision is, because the next lane
 should inherit it rather than re-derive it.** For `@flipH`, `@flipV` and `@rot` at a multiple of 90
