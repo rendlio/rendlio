@@ -13,11 +13,14 @@ namespace Rendlio.Harness.Cli.Tests;
 /// machine with an interactive desktop session (§2.1). The half that IS a pure function of the corpus
 /// and the pin is here; <c>oracle-runner export</c> does the rest, and the last line of stdout names
 /// it. The deviation is stated in the README rather than papered over.</para>
-/// <para>A temp repo rather than the committed one for everything except the last test, which is
-/// the one that reads what an operator meets in the committed tree. What they meet changed on
-/// 2026-11-27: RE-1143 registered FS-13 §2.1's rig, so <c>spec/harness-config.yaml</c> pins a build —
-/// <c>16.0.20326.20144-CC</c> since the RE-1341 re-baseline, <c>16.0.20326.20132-CC</c> before it —
-/// and the run stops at the absent corpus rather than at the pin.</para>
+/// <para>A temp repo throughout, in two kinds. Every row but the last runs over a synthetic one;
+/// the last runs over a temp root carrying the COMMITTED configuration, which is what
+/// <see cref="CommittedConfigRepo"/> is for. That row reads what an operator meets, out of a copy
+/// rather than out of this checkout, so the corpus absence it asserts in the same breath is a tree
+/// state the test owns. What an operator meets changed on 2026-11-27: RE-1143 registered FS-13
+/// §2.1's rig, so <c>spec/harness-config.yaml</c> pins a build — <c>16.0.20326.20144-CC</c> since
+/// the RE-1341 re-baseline, <c>16.0.20326.20132-CC</c> before it — and the run stops at the absent
+/// corpus rather than at the pin.</para>
 /// </remarks>
 public sealed class OracleExportTests
 {
