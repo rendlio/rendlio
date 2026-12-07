@@ -1,6 +1,7 @@
 using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using static Rendlio.Layout.Tests.TestSheets;
@@ -108,6 +109,12 @@ public sealed class HashHintingBudgetFixtureTests
     /// rather than assuming it.
     /// </summary>
     private const int BodyRows = 120;
+
+    /// <summary>The height of the merged row in the OPEN-43 seam tests — one default-height row.</summary>
+    private const double MergeRowHeightPt = 15.0;
+
+    /// <summary>§2.1's MDW for this workbook's Calibri 11 <c>Normal</c>, which §2.2 measures columns in.</summary>
+    private const int MdwPx = 7;
 
     /// <summary>The dates the two <c>gap-days</c> sheets carry, in row order.</summary>
     private static readonly string[] GapDays =
@@ -321,6 +328,100 @@ public sealed class HashHintingBudgetFixtureTests
     }
 
     [Fact]
+    public void Two_pages_that_measure_one_anchor_differently_record_the_first_drawings_widths()
+    {
+        // RE-1368 review round 2's Medium. §8.1's record is once per cell, and for every shape but
+        // one that is a distinction without a difference, because each page hands the pass the same
+        // `wIn`: a repeated title ROW's cells carry their own column's §2 width, and a merged range
+        // carries its union's. FS-03 OPEN-43's shape is the exception — a range spanning a repeated
+        // title COLUMN seam has no rect that is both its sheet-space union and the box its drawn
+        // members occupy, and `PageAxis.TryProject` answers with the second — so one anchor cell is
+        // compared against a different `wIn` on each page. WHICH drawing the one record is taken
+        // from is then a choice, and §8.1 now states it: the first in §12's walk order.
+        //
+        // Title columns A:B and a merged B3:F3 whose anchor is a date. C, D and E are narrow enough
+        // that the page drawing only B and F still leaves the cell inside the budget, so BOTH
+        // drawings rescue and it is the ledger under test here rather than the trigger.
+        double[] widths = [10.5, 24.0, 1.5, 1.5, 1.5, 24.75];
+        (double union, double seam) = SeamWidths(widths);
+
+        // The premise, read off the projector rather than transcribed: two pages, two widths.
+        union.ShouldBe(ColumnWidthPt, LayoutConstants.Eps);
+        seam.ShouldBe(48.75, LayoutConstants.Eps);
+        seam.ShouldBeLessThan(union);
+
+        (IReadOnlyList<IrTextOp> first, IReadOnlyList<IrTextOp> second, CompatibilityReport report) =
+            TwoDrawings(widths, union, seam);
+
+        // Both pages drew the date, so both reached §8.1's rescue and the ledger really did have two
+        // writes to collapse. Without this the assertions below could hold by the second never
+        // arriving.
+        first.ShouldHaveSingleItem().Unicode.ShouldBe(GapDays[0]);
+        second.ShouldHaveSingleItem().Unicode.ShouldBe(GapDays[0]);
+
+        FeatureEntry entry = report.Features
+            .Where(static feature =>
+                string.Equals(feature.Id, Features.F_NUM_HashFill, StringComparison.Ordinal)
+                && feature.Status == FeatureStatus.Approximated)
+            .ToList()
+            .ShouldHaveSingleItem();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe("B3");
+
+        // …and the tie-break: the widths in the message are the FIRST drawing's. The second's `wIn`
+        // is a different number and appears nowhere, which is what makes this an assertion about
+        // which drawing was kept rather than about how many.
+        ReportWarning warning = report.Warnings
+            .Where(static raised => string.Equals(
+                raised.Code,
+                LayoutWarnings.NumericDrawnInsideHintingBudget,
+                StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        warning.Message.ShouldContain(Points(ContentGeometry.InnerWidth(union)));
+        warning.Message.ShouldNotContain(Points(ContentGeometry.InnerWidth(seam)));
+    }
+
+    [Fact]
+    public void A_page_that_hashes_across_the_same_seam_leaves_the_rescue_as_the_only_record()
+    {
+        // The consequence FS-03 OPEN-43's row and §8.1 now name, as behaviour rather than as prose.
+        // The same shape with the gap widened: the page that draws only B and F is past the budget,
+        // so it hashes where the other page drew the date. The cell still carries exactly one
+        // rescue — once per cell is the cadence, and it is the right one — and nothing in the report
+        // says a page drew `#########`.
+        //
+        // This is pinned as the implemented fallback, not as the wanted end state: what differs
+        // between the two pages is the RECT the seam gives, which is OPEN-43's question and not
+        // OPEN-57's, and a ruling that gives the range one rect per sheet removes this with it.
+        double[] widths = [10.5, 10.5, 10.5, 10.5, 11.25, 10.5];
+        (double union, double seam) = SeamWidths(widths);
+
+        union.ShouldBe(ColumnWidthPt, LayoutConstants.Eps);
+        seam.ShouldBe(21.0, LayoutConstants.Eps);
+
+        (IReadOnlyList<IrTextOp> first, IReadOnlyList<IrTextOp> second, CompatibilityReport report) =
+            TwoDrawings(widths, union, seam);
+
+        first.ShouldHaveSingleItem().Unicode.ShouldBe(GapDays[0]);
+        second.ShouldHaveSingleItem().Unicode.ShouldAllBe(static character => character == '#');
+
+        report.Features
+            .Where(static feature =>
+                string.Equals(feature.Id, Features.F_NUM_HashFill, StringComparison.Ordinal)
+                && feature.Status == FeatureStatus.Approximated)
+            .ToList()
+            .ShouldHaveSingleItem()
+            .Count.ShouldBe(1);
+
+        Codes(report)
+            .Count(static code =>
+                string.Equals(code, LayoutWarnings.NumericDrawnInsideHintingBudget, StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
     public void The_budget_is_one_pixel_at_96_dpi_for_each_advance_it_is_given()
     {
         // §8.1's arithmetic and nothing else — the count is the measurement's (see the two tests
@@ -470,23 +571,7 @@ public sealed class HashHintingBudgetFixtureTests
         int numberFormatId,
         IReadOnlyList<DefinedName> definedNames)
     {
-        var styles = new StyleTable(
-            [Xf(numberFormatId: numberFormatId)],
-            namedFormats: [CellFormat.Default],
-            namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
-            numberFormats: new Dictionary<int, string>
-            {
-                [DateFormatId] = DateCode,
-                [DateTimeFormatId] = DateTimeCode,
-                [LinesFormatId] = LinesCode,
-                [NonBmpFormatId] = NonBmpCode,
-            },
-            fonts: [FontRecord.Default],
-            fills: [Fill.None],
-            borders: [BorderRecord.None],
-            differentialFormats: [],
-            tableStyleCount: 0,
-            IndexedPalette.Default);
+        StyleTable styles = Styles(Xf(numberFormatId: numberFormatId));
 
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
@@ -513,4 +598,133 @@ public sealed class HashHintingBudgetFixtureTests
 
         return (result, LayoutReport.Seal(report));
     }
+
+    /// <summary>A width in points as W3022's holes print it — <c>CellContentLayout.Points</c>' spelling.</summary>
+    /// <param name="value">The width.</param>
+    /// <returns>The rendered number.</returns>
+    private static string Points(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The two widths §8.9 hands one anchor cell across FS-03 OPEN-43's seam, taken from
+    /// <c>PageAxis.TryProject</c> itself: the page that draws the range's middle members, and the
+    /// page that draws only its two ends.
+    /// </summary>
+    /// <param name="widths">Column widths in points, ascending from column A.</param>
+    /// <returns>The union-width drawing's and the seam drawing's <c>WidthPt</c>.</returns>
+    /// <remarks>
+    /// Columns A:B are §6.1's repeated titles on both pages and the range is <c>B..(last)</c>, so the
+    /// first page's drawn run is contiguous — B through the body's end, with the last column summed
+    /// back over the grid, which is the sheet-space union — while the second page draws B and the
+    /// last column with a gap between them, and extrapolates nothing because the members outside the
+    /// drawn run are the ones the gap holds. The divergence itself is
+    /// <c>MergeLayoutTests.A_page_that_repeats_titles_projects_from_the_band_the_range_reaches</c>;
+    /// what these two numbers are for is what §8.1 then does with them.
+    /// </remarks>
+    private static (double Union, double Seam) SeamWidths(double[] widths)
+    {
+        int last = widths.Length;
+        double Extent(int index) => index >= 1 && index <= last ? widths[index - 1] : 0.0;
+        var grid = new PageBand(1, last);
+        var titles = new PageBand(1, 2);
+
+        PageAxis.Of(titles, new PageBand(3, last - 1), Extent, grid)
+            .TryProject(2, last, out PageSpan whole)
+            .ShouldBeTrue();
+        PageAxis.Of(titles, new PageBand(last, last), Extent, grid)
+            .TryProject(2, last, out PageSpan ends)
+            .ShouldBeTrue();
+
+        return (whole.ExtentPt, ends.ExtentPt);
+    }
+
+    /// <summary>
+    /// One merged anchor laid out twice through one pass, as §12's walk reaches it on two pages —
+    /// the ops of each drawing, and the one report both wrote into.
+    /// </summary>
+    /// <param name="widths">Column widths in points, ascending from column A.</param>
+    /// <param name="first">The <c>WidthPt</c> of the drawing the walk reaches first.</param>
+    /// <param name="second">The second drawing's.</param>
+    /// <returns>Each drawing's text ops, in paint order, and the sealed report.</returns>
+    /// <remarks>
+    /// Through <see cref="CellContentLayout"/> directly rather than through the engine, because what
+    /// has to differ between the two calls is <c>CellSite.WidthPt</c> and nothing else: driving it
+    /// from a paginating workbook would need a paper size chosen to cut the seam, and would then be
+    /// asserting the pagination as much as the record. The site is <c>PageContent.PaintMerge</c>'s —
+    /// the anchor, the range as <c>Merge</c>, and the projected width — so the only thing synthesised
+    /// here is which page is which.
+    /// </remarks>
+    private static (IReadOnlyList<IrTextOp> First, IReadOnlyList<IrTextOp> Second, CompatibilityReport Report)
+        TwoDrawings(double[] widths, double first, double second)
+    {
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
+
+        CellFormat format = Xf(numberFormatId: DateFormatId);
+        StyleTable styles = Styles(format);
+        var pass = new CellContentLayout(
+            text.Shaper,
+            new CellFonts(styles, text.Fonts, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt),
+            new CellDisplayFormatter(styles, CultureSpec.EnUs, DateSystem.Date1900, builder),
+            styles,
+            builder);
+
+        var anchor = new Cell(Ref("B3"), new ModelValue.Number(FirstDateSerial), XfIndex: 0, Formula: null);
+        var merge = new CellRange(new CellRef(3, 2), new CellRef(3, widths.Length));
+        Sheet sheet = Of([PlainRow(3, anchor)], merges: [merge]);
+        var grid = new SheetGrid(
+            [.. widths.Select(static (width, at) => new ColMetric(at + 1, width, Hidden: false))],
+            [new RowMetric(3, MergeRowHeightPt, false, false)],
+            ColumnWidthPt,
+            MergeRowHeightPt,
+            MdwPx);
+
+        CellSite Site(double widthPt) => new(
+            sheet,
+            sheet.Rows[0],
+            anchor,
+            format,
+            widthPt,
+            MergeRowHeightPt,
+            FirstColumn: 2,
+            LastColumn: widths.Length,
+            grid,
+            new MergeIndex(sheet.Merges),
+            ErrorDisplay.Displayed,
+            Merge: merge);
+
+        IReadOnlyList<IrTextOp> Ops(double widthPt) =>
+            [.. pass.Layout(Site(widthPt)).ShouldNotBeNull().Ops.OfType<IrTextOp>()];
+
+        // In walk order, and the order is the whole point: the record the ledger keeps is the first
+        // of these two.
+        IReadOnlyList<IrTextOp> drawn = Ops(first);
+        IReadOnlyList<IrTextOp> redrawn = Ops(second);
+
+        return (drawn, redrawn, LayoutReport.Seal(builder));
+    }
+
+    /// <summary>
+    /// This class's workbook styles around one <c>cellXfs</c> entry — the fixture's Calibri
+    /// <c>Normal</c> and the four number formats its tests state.
+    /// </summary>
+    /// <param name="cellXf">The single <c>cellXfs</c> entry, which every cell here addresses as 0.</param>
+    /// <returns>The table.</returns>
+    private static StyleTable Styles(CellFormat cellXf) =>
+        new(
+            [cellXf],
+            namedFormats: [CellFormat.Default],
+            namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
+            numberFormats: new Dictionary<int, string>
+            {
+                [DateFormatId] = DateCode,
+                [DateTimeFormatId] = DateTimeCode,
+                [LinesFormatId] = LinesCode,
+                [NonBmpFormatId] = NonBmpCode,
+            },
+            fonts: [FontRecord.Default],
+            fills: [Fill.None],
+            borders: [BorderRecord.None],
+            differentialFormats: [],
+            tableStyleCount: 0,
+            IndexedPalette.Default);
 }

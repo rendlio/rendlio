@@ -2167,12 +2167,26 @@ internal sealed class CellContentLayout
     /// ("once per cell it rescues"). RE-1368 review round 1 found this written per page.
     /// </para>
     /// <para>
-    /// <b>The repeat is genuinely the same decision, so dropping it loses nothing.</b> The pass is
-    /// pure over its <see cref="CellSite"/>, and the site a second page hands it is the same one: a
-    /// repeated title row's cells carry their own column's §2 width, and §8.9's
-    /// <c>MergePlacement.WidthPt</c> is the union's member columns whatever slice a page draws
-    /// (<c>PaintLimit</c> is what narrows per page, and it reaches §8.10's clip, not the trigger). So
-    /// the first page's answer is every page's answer.
+    /// <b>Where the repeat is the same decision, dropping it loses nothing.</b> The pass is pure
+    /// over its <see cref="CellSite"/>, so the only question is whether a second page hands it the
+    /// same site. A repeated title row's cells do: <c>PageContent.PaintCell</c> takes the width from
+    /// the column, which is a §2 sheet property and not a page one. A merged range that does not
+    /// span §6.1's title seam does too: <c>MergePlacement.WidthPt</c> is its union's member columns,
+    /// and what narrows per page is <c>PaintLimit</c>, which reaches §8.10's clip rather than the
+    /// trigger.
+    /// </para>
+    /// <para>
+    /// <b>One shape is the exception, and FS-03 OPEN-43 owns it.</b> A merged range spanning
+    /// the seam — §6.1 repeating <em>columns</em>, with members of the range on both sides of them —
+    /// has no rect that is both its sheet-space union and the box its drawn members occupy, and
+    /// <see cref="PageAxis.TryProject"/> answers with the second (<see cref="MergeLayout"/>'s class
+    /// remarks state that reading and name the row). That width reaches <c>wIn</c> unbroken, through
+    /// <c>MergePlacement.WidthPt</c> and <c>CellSite.WidthPt</c>, so two pages of one anchor cell can
+    /// land on opposite sides of <c>wIn + budget + EPS</c>: one draws the number and the other hashes
+    /// it. The one record is then the <b>first drawing in §12's walk order</b>, and both the widths in
+    /// its message are that drawing's — FS-03 §8.1 states that tie-break and this guard is what
+    /// implements it, since a ruling on OPEN-43's rect is what would remove the tie rather than
+    /// anything here. RE-1368 review round 2 found this paragraph claiming no such page existed.
     /// </para>
     /// <para>
     /// Both widths ride in the message because the reader's question is how close the call was: the
@@ -3084,6 +3098,16 @@ internal sealed class CellContentLayout
         /// width nobody measured — over-generously, and in the direction that rescues a cell that
         /// should hash. The two numbers are returned together for that reason: they cannot be taken
         /// from different lines.
+        /// </para>
+        /// <para>
+        /// <b>A tie keeps the earlier line.</b> The comparison is a strict <c>&gt;</c>, so two lines
+        /// of <em>exactly</em> equal advance leave the first one's count in place. <c>W</c> is
+        /// unaffected — the widths are equal, which is what makes it a tie — but the budget is not,
+        /// since equal-width lines may be built from different numbers of advances (three wide glyphs
+        /// against five narrow ones), and then <c>n</c> is decided by <see cref="CellLines"/>' order
+        /// rather than by the width. That order is the display's own and is deterministic, so this is
+        /// a stated tie-break and not a race; FS-03 §8.1's <c>n</c> bullet states the same one.
+        /// RE-1368 review round 2 raised it as unstated.
         /// </para>
         /// <para>
         /// <b>A skip is one advance</b> — FS-02 §17 "Skip" moves the pen by one character's width and
