@@ -22,7 +22,7 @@ internal sealed record LayoutWarning(string Code, WarningSeverity Severity, stri
 /// FS-03 owns <b>W3xxx</b>, the layout/print range (FS-00 §8).
 /// </summary>
 /// <remarks>
-/// <para><b>Registered exactly once, and complete.</b> All twenty-one of FS-03's rows are here, not
+/// <para><b>Registered exactly once, and complete.</b> All twenty-two of FS-03's rows are here, not
 /// only the five §5 raises, for the reason <c>Rendlio.Ooxml.ParseWarnings</c> states from the same
 /// position: <see cref="WarningMessageTable.Create"/> throws on a duplicate code and
 /// <see cref="WarningMessageTable.Combine"/> throws rather than picking a winner, so a second FS-03
@@ -105,6 +105,9 @@ public static class LayoutWarnings
     /// <summary>§4.2: a sheet with nothing to print; skipped.</summary>
     public const string SheetHasNoPrintableContent = "W3021";
 
+    /// <summary>§8.1: a numeric cell inside the hinting budget, drawn clipped rather than hashed.</summary>
+    public const string NumericDrawnInsideHintingBudget = "W3022";
+
     /// <summary>
     /// FS-03's Warning-codes table, in FS order. Compose <see cref="Messages"/> with the other
     /// modules' tables through <see cref="WarningMessageTable.Combine"/> before handing the result to
@@ -163,6 +166,11 @@ public static class LayoutWarnings
             "Unparseable header/footer sequence '{0}' rendered literally"),
         new(PathFieldEmpty, WarningSeverity.Warn, "&Z path field rendered empty until M4"),
         new(SheetHasNoPrintableContent, WarningSeverity.Info, "Sheet '{0}' has no printable content; skipped"),
+        new(
+            NumericDrawnInsideHintingBudget,
+            WarningSeverity.Warn,
+            "Numeric cell {0} measures {1} pt in a {2} pt inner box; drawn clipped inside the hinting "
+                + "budget rather than hashed (OPEN-57)"),
     ];
 
     /// <summary>The FS-03 warning-code table (W3xxx), built from the rows FS-03 publishes.</summary>

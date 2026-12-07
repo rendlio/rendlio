@@ -73,7 +73,7 @@ features:
   - { id: F-NUM-fraction,       area: NUM, title: "variable and fixed-denominator fractions",           milestone: M1,  fs: FS-02, fixtures: [NUM/fractions] }
   - { id: F-NUM-general,        area: NUM, title: "exact General algorithm",                            milestone: M1,  fs: FS-02, fixtures: [NUM/general-11char, NUM/invalid-formats] }
   - { id: F-NUM-grouping,       area: NUM, title: "thousands grouping incl. culture group sizes",       milestone: M1,  fs: FS-02, fixtures: [NUM/grouping-scaling] }
-  - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02, fixtures: [NUM/hash-fill] }
+  - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02, fixtures: [NUM/hash-fill, LAY/hash-hinting-budget] }
   - { id: F-NUM-lang-modifier,  area: NUM, title: "[ENG]-style and other unrecognised bracketed modifiers (detected, dropped)", milestone: OUT, fs: FS-02, fixtures: [NUM/cjk-era-detect, NUM/invalid-formats] }
   - { id: F-NUM-locale,         area: NUM, title: "[$cur-LCID] culture + currency literal",             milestone: M1,  fs: FS-02, fixtures: [NUM/locale-lcid] }
   - { id: F-NUM-percent,        area: NUM, title: "% scaling and literal",                              milestone: M1,  fs: FS-02, fixtures: [NUM/percent] }

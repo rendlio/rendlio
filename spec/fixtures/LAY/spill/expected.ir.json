@@ -1106,70 +1106,97 @@
           ]
         },
         {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.9,
+            "y": 144,
+            "w": 53.25,
+            "h": 15
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 55.8434,
+          "xPt": 46.922,
           "yBaselinePt": 155.2959,
           "dir": "ltr",
-          "unicode": "#########",
+          "unicode": "1.23457E+14",
           "glyphs": [
             {
-              "gid": 370,
+              "gid": 400,
+              "advPt": 5.5752,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 314,
+              "advPt": 2.7769,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 401,
+              "advPt": 5.5752,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 402,
+              "advPt": 5.5752,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 403,
+              "advPt": 5.5752,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 404,
+              "advPt": 5.5752,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 405,
+              "advPt": 5.5752,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 11,
+              "advPt": 5.3711,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 435,
               "advPt": 5.4785,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 370,
-              "advPt": 5.4785,
+              "gid": 400,
+              "advPt": 5.5752,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 370,
-              "advPt": 5.4785,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 370,
-              "advPt": 5.4785,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 370,
-              "advPt": 5.4785,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 370,
-              "advPt": 5.4785,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 370,
-              "advPt": 5.4785,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 370,
-              "advPt": 5.4785,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 370,
-              "advPt": 5.4785,
+              "gid": 403,
+              "advPt": 5.5752,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
+        },
+        {
+          "op": "restore"
         },
         {
           "op": "restore"

@@ -88,6 +88,7 @@ public sealed class FixtureWorksheetOrderTests
         "CHT/pie-explosion/input.xlsx",
         "CHT/secondary-axis/input.xlsx",
         "CHT/smooth-curves/input.xlsx",
+        "LAY/hash-hinting-budget/input.xlsx",
     ];
 
     /// <summary>The namespace a <c>&lt;sheet&gt;</c> spells its <c>r:id</c> in.</summary>

@@ -451,6 +451,25 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// </remarks>
     private static readonly string[] Fs05Open13ChartEx = ["CHT/chartex/input.xlsx"];
 
+    /// <summary>
+    /// FS-03 §8.1's hinting-budget fixture, added 2026-12-03 (RE-1368) — and the one entry here that
+    /// is not a new Excel save at all.
+    /// </summary>
+    /// <remarks>
+    /// <c>spec/fixtures/LAY/hash-hinting-budget/input.xlsx</c> is <b>byte-for-byte</b>
+    /// <c>CHT/date-axis/input.xlsx</c> above: the same SHA-256, two rows in
+    /// <c>spec/excel-verdicts.json</c> pointing at one hash, and no second reading of Excel behind
+    /// it. It is committed twice because a fixture <em>directory</em> is the unit FS-03's Fixtures
+    /// table and <c>LayGoldenTests</c> enumerate, and because what FS-03 §8.1 needs from it — a
+    /// <c>cols/col</c> width Excel itself chose by AutoFit, written with <c>@bestFit="1"</c> — is
+    /// destroyed by re-packing the package through anything but Excel. It measures a column width,
+    /// not a row height, so it takes nothing from the claim below either.
+    /// </remarks>
+    private static readonly string[] Fs03Open57AutoFitColumn =
+    [
+        "LAY/hash-hinting-budget/input.xlsx",
+    ];
+
     [Fact]
     public void Every_Excel_authored_workbook_under_spec_fixtures_is_declared_and_eight_are_this_sweeps_FS06_OPEN2()
     {
@@ -490,11 +509,12 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(ExcelAuthoredElsewhere)
                     .Concat(Fs05M4ChartProbes)
                     .Concat(Fs05Open13ChartEx)
+                    .Concat(Fs03Open57AutoFitColumn)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
-                + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes or "
-                + "Fs05Open13ChartEx with the reason "
+                + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes, "
+                + "Fs05Open13ChartEx or Fs03Open57AutoFitColumn with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "
@@ -502,8 +522,14 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 + "device-pixel model rather than observed. A ninth row-height workbook may well be "
                 + "the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, the record §7, FS-06 §5 "
                 + "and FS-03 §3.1 all change with it. The LAY/mdw-probes eight, the CF/ two, the "
-                + "CHT/ six and CHT/chartex are different measurements and say nothing about row "
-                + "height; they are listed so this set stays closed rather than open.");
+                + "CHT/ six, CHT/chartex and the LAY/hash-hinting-budget copy of one of those six "
+                + "are different measurements and say nothing about row height; they are "
+                + "listed so this set stays closed rather than open.");
+
+        // The copy is still a copy. If LAY/hash-hinting-budget ever stopped hashing to the same
+        // bytes as the CHT probe it was taken from, it would be an Excel reading nobody took — the
+        // one shape this list's entry is not allowed to become.
+        SameBytes("CHT/date-axis/input.xlsx", Fs03Open57AutoFitColumn.ShouldHaveSingleItem());
 
         // And the two in ExcelAuthoredElsewhere are still there, and still Excel's. A name that
         // stopped matching anything would let the equality above read as clean while covering less
@@ -549,6 +575,24 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 "spec/excel-verdicts.json no longer declares CF/data-bar-classic-defaults "
                 + "hand-authored. The probe record §7 cites that declaration as one of the "
                 + "four reasons the 20 px = 15.0 pt anchor has no Excel witness in this tree.");
+    }
+
+    /// <summary>Asserts two fixture workbooks are the same bytes, by digest.</summary>
+    /// <param name="original">The <c>AREA/name/file.xlsx</c> id the bytes were taken from.</param>
+    /// <param name="copy">The id they were copied to.</param>
+    private static void SameBytes(string original, string copy)
+    {
+        string fixtures = Path.Combine(TextRepoPaths.Root, "spec", "fixtures");
+        string Digest(string id) => Convert.ToHexString(
+            SHA256.HashData(File.ReadAllBytes(
+                Path.Combine(fixtures, id.Replace('/', Path.DirectorySeparatorChar)))));
+
+        Digest(copy).ShouldBe(
+            Digest(original),
+            $"spec/fixtures/{copy} is declared here as a byte-for-byte copy of spec/fixtures/"
+            + $"{original} and no longer hashes to the same bytes. Either restore the copy or give "
+            + "it its own Excel probe and its own row in this census — a workbook that drifted from "
+            + "the save it was taken from is an Excel reading nobody took.");
     }
 
     /// <summary>

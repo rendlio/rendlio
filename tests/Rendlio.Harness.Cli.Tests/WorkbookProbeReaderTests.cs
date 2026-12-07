@@ -1023,8 +1023,17 @@ public sealed class WorkbookProbeReaderTests
         // and it is also the first save in the tree whose DRAWING part is wrapped, which is the
         // sibling test's subject rather than this one's.
         //
-        // So the first two totals stand forty-nine above the 2026-11-22 measurement and the third
-        // stands seventeen above it, at twenty-five.
+        // The seventeenth is RE-1368's LAY/hash-hinting-budget, and it is the one landing here that
+        // moves all three totals WITHOUT being an authoring run: it is CHT/date-axis's bytes
+        // committed a second time — same SHA-256, one Excel save, two paths — because FS-03 §8.1's
+        // hinting budget needs the @bestFit column width Excel itself chose and re-packing the
+        // package through this tree's generators would replace it. So the third cardinal moves by
+        // one and OPEN-26 gains no chance at a counter-example from it, which is a different kind of
+        // move from the six above and is why the comment says so rather than only the number.
+        //
+        // So the first two totals stand fifty above the 2026-11-22 measurement and the third
+        // stands eighteen above it, at twenty-six — of which seventeen are new saves and one is a
+        // copy.
         //
         // Seventeen more real Excel saves is seventeen more chances for OPEN-26's counter-example,
         // and not one of them is one: every one carries the same x15ac:absPath wrapper, one mc:Choice
@@ -1032,9 +1041,9 @@ public sealed class WorkbookProbeReaderTests
         // per-file assertions below walk. The OPEN-26 argument survives the tripling rather than
         // assuming it. That is why the three cardinals are asserted separately rather than as one
         // tuple: which of them moved says what kind of change happened.
-        census.Workbooks.ShouldBe(240, RefreshTheProse);
-        census.Packages.ShouldBe(232, RefreshTheProse);
-        census.ExcelSaves.Count.ShouldBe(25, RefreshTheProse);
+        census.Workbooks.ShouldBe(241, RefreshTheProse);
+        census.Packages.ShouldBe(233, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBe(26, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
         // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather
@@ -1097,14 +1106,17 @@ public sealed class WorkbookProbeReaderTests
         // and still count once apiece — the largest single move this cardinal has taken, and the
         // one that changes what the claim below is worth; twenty-six since RE-1233's
         // IMG/dangling-blip and SEC/image-100mp, one drawing part each and neither of them
-        // wrapped, so the claim below is unchanged by them; and twenty-seven since RE-1240's
-        // CHT/chartex. The first eighteen were generator-authored, so "no drawing part a producer
-        // wrote carries the wrapper" was a statement about our own writers. RE-1163's six are
-        // desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not one
-        // carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES carry
-        // one — so the sentence OPEN-26 rests on survives six packages whose drawing parts a
+        // wrapped, so the claim below is unchanged by them; twenty-seven since RE-1240's
+        // CHT/chartex; and twenty-eight since RE-1368's LAY/hash-hinting-budget, which is the last
+        // of RE-1163's six committed a second time under a LAY README for FS-03 §8.1 — the same
+        // bytes, so the same answer, and the only increment this cardinal has taken that adds no
+        // evidence either way. The first eighteen were generator-authored, so "no drawing part a
+        // producer wrote carries the wrapper" was a statement about our own writers. RE-1163's six
+        // are desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not
+        // one carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES
+        // carry one — so the sentence OPEN-26 rests on survives six packages whose drawing parts a
         // producer wrote and stops at the seventh, which is what the allow-list below is for.
-        census.DrawingParts.ShouldBe(27, RefreshTheProse);
+        census.DrawingParts.ShouldBe(28, RefreshTheProse);
 
         // **The tree now holds two wrapped drawing parts, and they are not the same evidence.**
         //

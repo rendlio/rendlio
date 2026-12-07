@@ -602,6 +602,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/hash-hinting-budget/input.xlsx",
+      "sha256": "6ac449f4cc0977ef5d2483e5ba48c8afb5e147febb42af2f272ce929ae40fa83",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/hash-hinting-budget/README.md §\"Excel verdict\" — byte-for-byte the workbook committed at spec/fixtures/CHT/date-axis/input.xlsx, whose own row records the probe: the two files hash to the same SHA-256, so the observation that settled that row is an observation of these bytes. Copied rather than re-authored precisely so no second Excel reading is claimed for it — what FS-03 §8.1 needs from it is the AutoFitted `<col width=\"10.07421875\" bestFit=\"1\">` Excel wrote, and re-packing the package through anything but Excel would destroy exactly that. Three sheets of ordinary date-formatted cells; nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/hf-align-margins/input.xlsx",
       "sha256": "d536e1918c1de9a094ae73e5b8c7f9525c3dded5939f8e510e4ccef3d4feb2e5",
       "verdict": "opens",

@@ -36,13 +36,13 @@ public sealed class CommittedWorkbookCompressionTests
     private const ushort Stored = 0;
 
     /// <summary>
-    /// The twenty-five workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
+    /// The twenty-six workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
     /// </summary>
     /// <remarks>
-    /// <para>Five groups, and in all five each file is a reading whose evidence is the bytes Excel
-    /// produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes the row-height eight against
+    /// <para>Five groups and one copy of a file in one of them, and in all five each file is a
+    /// reading whose evidence is the bytes Excel produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes the row-height eight against
     /// <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c>, and that class also holds the
-    /// whole of this list against the tree — these twenty-five are the only Excel-authored workbooks
+    /// whole of this list against the tree — these twenty-six are the only Excel-authored workbooks
     /// in it. Re-packing one would destroy the thing it is for.</para>
     /// <para>FS-06 OPEN-2's row-height sweep is the eight under
     /// <c>spec/fixtures/TXT/default-row-height-excel-sweep/</c>; FS-03 OPEN-1's MDW sweep
@@ -61,7 +61,13 @@ public sealed class CommittedWorkbookCompressionTests
     /// type and content type Excel writes for one, so only Excel's own save can carry it;
     /// <c>tools/oracle-probe/fs05-open-1-13.ps1 -Verb chartex</c> is the driver that wrote
     /// it.</para>
-    /// <para>All twenty-five are outside the defect this class exists for: nothing in this
+ the defect this class exists for: nothing in this
+    /// <para><c>spec/fixtures/LAY/hash-hinting-budget/input.xlsx</c> (RE-1368) is the sixth CHT
+    /// probe's bytes exactly — same SHA-256, one Excel save, two committed paths — promoted to a
+    /// LAY fixture for FS-03 §8.1's hinting budget, which needs the <c>@bestFit</c> column width
+    /// Excel chose and which re-packing would destroy. Declared here for that reason and not
+    /// because a second reading was taken.</para>
+    /// <para>All twenty-six are outside the defect this class exists for: nothing in this
     /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
     /// </remarks>
     private static readonly string[] ExcelAuthored =
@@ -75,6 +81,7 @@ public sealed class CommittedWorkbookCompressionTests
         "spec/fixtures/CHT/pie-explosion/input.xlsx",
         "spec/fixtures/CHT/secondary-axis/input.xlsx",
         "spec/fixtures/CHT/smooth-curves/input.xlsx",
+        "spec/fixtures/LAY/hash-hinting-budget/input.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-arial-10-bold.xlsx",
