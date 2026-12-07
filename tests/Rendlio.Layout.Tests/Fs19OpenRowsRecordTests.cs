@@ -274,6 +274,33 @@ public sealed class Fs19OpenRowsRecordTests
                 + "scored at all or believing a moved pin made them rig baselines. Neither is "
                 + "what happened.");
         }
+        else
+        {
+            // The other direction, and not symmetry for its own sake. §2.4 step 4 (b) leaves a pin
+            // where it was, and a roll-back onto PinAtRunTime is the act FS-13 §2 rule 7 and
+            // `docs/ops/oracle-rig.md` §3 item 2 keep on the table for as long as that item stays
+            // unticked — RE-1341 chose re-pinning over rolling back, it did not close the option.
+            // Either route would put the live pin back at PinAtRunTime with §1's move sentence
+            // still committed, and §1 would then assert a move the config does not show: the same
+            // staleness the branch above exists to prevent, told the other way round, and pointing
+            // a reader at a config that does not carry the build the record promises it does.
+            //
+            // Nothing above catches that. Every assertion up to here is satisfied by a record that
+            // OVER-claims — `ObservedBuild` and `PinAtRunTime` are both still stated, and the live
+            // pin, being PinAtRunTime, is stated too — so the over-claim passes on all three.
+            //
+            // DORMANT TODAY, deliberately: the live pin is ObservedBuild, so the branch above is
+            // the one that runs on every execution. It was proven capable of failing by rolling the
+            // committed pin back to PinAtRunTime, which reds this line and nothing else.
+            record.ShouldNotContain(
+                PinMoved,
+                Case.Sensitive,
+                $"spec/harness-config.yaml pins {pin.Groups["build"].Value}, which is the pin this "
+                + $"run was measured against, so no move stands — and {Record} §1 says one does. "
+                + "Re-take that §1: it sends a reader to a config that does not carry the build it "
+                + "promises, and it reports this run's HRN003 build deviation as closed while the "
+                + "pin has it open again.");
+        }
     }
 
     [Fact]
