@@ -729,10 +729,10 @@ and that distinction is new with RE-1231.** Those two fixtures pin an emitted co
 string and its whole file as a SHA-256 — and between them they pin **four** placement matrices and
 **two** XObject names rather than one shared spelling, because each file draws twice:
 
-| `expected.content.txt` | `:5` | `:9` |
+| `expected.content.txt` | first draw | second draw |
 |---|---|---|
-| `PDF/image-jpeg-passthrough` | `72 0 0 -72 18 96 cm` + `/Im0 Do` | `36 0 0 -36 108 60 cm` + `/Im0 Do` |
-| `PDF/image-png-alpha` | `84 0 0 -84 18 108 cm` + `/Im0 Do` | `84 0 0 -84 114 108 cm` + `/Im1 Do` |
+| `PDF/image-jpeg-passthrough` | `:5` `72 0 0 -72 18 96 cm`, `:6` `/Im0 Do` | `:9` `36 0 0 -36 108 60 cm`, `:10` `/Im0 Do` |
+| `PDF/image-png-alpha` | `:5` `84 0 0 -84 18 108 cm`, `:6` `/Im0 Do` | `:9` `84 0 0 -84 114 108 cm`, `:10` `/Im1 Do` |
 
 `:1` of each file is the FS-07 §3 page flip `1 0 0 -1 0 144 cm`, written by
 `PdfContentWriter.cs:187`, whose doc comment at `:156` calls that member *"the only place it is
