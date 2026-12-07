@@ -50,50 +50,33 @@ internal static class CustomGeometry
     /// <param name="textRect"><c>a:rect</c>, or <see langword="null"/> when the markup states none.</param>
     /// <param name="paths"><c>a:pathLst</c>'s paths, in paint order.</param>
     /// <returns>The definition, ready for <see cref="ShapeOutline.TryBuild"/>.</returns>
-    /// <exception cref="ArgumentException">
-    /// A path's command carries the wrong number of arguments for the command it names, or a path
-    /// does not begin with a <c>moveTo</c>. Both are shapes the markup cannot have — the schema
-    /// fixes each command's <c>pt</c> count and §20.1.9.14 gives a path no current point until a
-    /// <c>moveTo</c> — so a caller that produced one has mis-adapted its reader rather than met a
-    /// file this module has a disposition for. FS-19 §2.3 rule 7's refusals are for the file's
-    /// content; this is about the call.
-    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Nothing here screens the paths, deliberately.</b> An <c>a:pathLst</c> is the file's own
+    /// content, and FS-19 §2.3 rule 7 gives this module one disposition for content it cannot walk:
+    /// a <see cref="GeometryRefusal"/> from <see cref="ShapeOutline.TryBuild"/> at the command it
+    /// stops on, not an exception a hostile file could reach at will (FS-12 §4). The two shapes a
+    /// screen here would have rejected are both shapes the markup admits, which is the reason:
+    /// §20.1.9.15's schema fragment declares <c>CT_Path2D</c> as an <c>xsd:choice</c> with
+    /// <c>minOccurs="0" maxOccurs="unbounded"</c> over the six commands, so a path with no commands
+    /// and a path whose first command is not a <c>moveTo</c> are both writable by a conformant
+    /// producer. The empty one draws nothing and yields no subpath; the other refuses the shape
+    /// under <b>FS-19 OPEN-30</b>, because what Excel draws without a current point is not known
+    /// here and is not invented.
+    /// </para>
+    /// <para>
+    /// <b><see cref="PresetGeometryAsset"/> keeps the opposite disposition for the same two shapes</b>,
+    /// and its own remarks say why: that table ships inside the assembly that reads it, so a
+    /// malformed asset is a defect in this repository and is thrown at load rather than reported.
+    /// The asymmetry is the input, not the check.
+    /// </para>
+    /// </remarks>
     internal static PresetGeometryDefinition ToDefinition(
         ImmutableArray<GeometryGuide> adjustValues,
         ImmutableArray<GeometryGuide> guides,
         GeometryTextRect? textRect,
         ImmutableArray<GeometryPath> paths)
     {
-        foreach (GeometryPath path in paths)
-        {
-            if (path.Commands.IsDefaultOrEmpty)
-            {
-                throw new ArgumentException(
-                    "A custGeom path with no command draws nothing; omit the path instead.",
-                    nameof(paths));
-            }
-
-            if (path.Commands[0].Command != GeometryCommand.MoveTo)
-            {
-                throw new ArgumentException(
-                    $"A custGeom path begins with '{path.Commands[0].Command}'; there is no current "
-                        + "point until a moveTo gives it one (§20.1.9.14, FS-08 §3.1).",
-                    nameof(paths));
-            }
-
-            foreach (GeometryPathCommand command in path.Commands)
-            {
-                int arity = GeometryPathCommand.Arity(command.Command);
-                if (command.Args.Length != arity)
-                {
-                    throw new ArgumentException(
-                        FormattableString.Invariant(
-                            $"A custGeom '{command.Command}' has {command.Args.Length} argument(s) and takes {arity}."),
-                        nameof(paths));
-                }
-            }
-        }
-
         return new PresetGeometryDefinition(
             Name,
             adjustValues.IsDefault ? [] : adjustValues,

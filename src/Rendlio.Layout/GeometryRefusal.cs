@@ -31,8 +31,17 @@ internal enum GeometryRefusalKind
     MalformedFormula,
 
     /// <summary>
-    /// The box the geometry was asked for is degenerate or not finite — a non-positive side, or a
-    /// corner that is not a number.
+    /// A path whose commands cannot be walked: its first command is not a <c>moveTo</c>, so it has
+    /// no current point to start from (FS-19 OPEN-30), or a command carries a different number of
+    /// arguments than its element admits. Only an <c>a:custGeom</c> reaches this — the preset table
+    /// is screened at load, where a malformed asset throws instead.
+    /// </summary>
+    MalformedPath,
+
+    /// <summary>
+    /// The box the geometry was asked for is unusable — a negative side, or a corner that is not a
+    /// number. A side of exactly zero is not refused: every length guide collapses to zero and the
+    /// definition evaluates, so only a guide that divides by one of them refuses (FS-19 OPEN-31).
     /// </summary>
     DegenerateBox,
 }
@@ -104,6 +113,14 @@ internal sealed record GeometryRefusal(GeometryRefusalKind Kind, string Detail)
     internal static GeometryRefusal Malformed(string formula, string why) => new(
         GeometryRefusalKind.MalformedFormula,
         $"§2.3: '{formula}' is not a guide formula — {why}");
+
+    /// <summary>A path this module cannot walk.</summary>
+    /// <param name="where">The path command the walk stopped at.</param>
+    /// <param name="why">What is wrong with it.</param>
+    /// <returns>The refusal.</returns>
+    internal static GeometryRefusal MalformedPath(string where, string why) => new(
+        GeometryRefusalKind.MalformedPath,
+        $"§2.3 rule 7: '{where}' cannot be walked — {why}");
 
     /// <summary>The box is degenerate or not finite.</summary>
     /// <param name="why">What is wrong with it.</param>

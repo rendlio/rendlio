@@ -22,9 +22,11 @@ namespace Rendlio.Layout;
 /// whose *relative winding* is the geometry. <c>donut</c> is the case: one path, an outer ring and
 /// an inner ring wound the other way, and the hole exists only if both runs reach the fill rule in
 /// one operation. Split into two ops the second would paint over the first instead of punching
-/// through it. Eight tier-1 presets are in that position — <c>donut</c>, <c>frame</c>,
-/// <c>noSmoking</c>, <c>mathDivide</c>, <c>mathEqual</c>, <c>stripedRightArrow</c>,
-/// <c>flowChartMultidocument</c> and <c>cloudCallout</c>.
+/// through it. <b>Fourteen</b> tier-1 presets hold a path with more than one <c>M</c>-delimited run,
+/// and <b>seven</b> of those state commands after a <c>close</c> — <c>donut</c>, <c>frame</c>,
+/// <c>noSmoking</c>, <c>mathDivide</c>, <c>mathEqual</c>, <c>stripedRightArrow</c> and
+/// <c>flowChartMultidocument</c>. <c>PresetGeometryAssetTests</c> measures both sets over the
+/// asset, so neither count can quietly stop being true.
 /// </para>
 /// <para>
 /// <b>Which fill rule those runs are read under is <see cref="ShapeOutline.FillRule"/>'s</b>, not
@@ -69,7 +71,7 @@ internal sealed record ShapeSubpath(
 /// <b><c>close</c> ends a subpath, not the path.</b> §20.1.9.6 says "any further lines or curves
 /// that follow this element should be ignored", and read as ending the whole <c>a:path</c> it would
 /// drop <c>donut</c>'s hole, <c>frame</c>'s inner rectangle and <c>mathEqual</c>'s second bar —
-/// eight tier-1 presets state commands after a <c>close</c>, and in every one of them the next
+/// seven tier-1 presets state commands after a <c>close</c>, and in every one of them the next
 /// command is a <c>moveTo</c>. A <c>moveTo</c> is neither a line nor a curve, so it is not one of
 /// the things that sentence ignores; it starts the next subpath. That is the reading the
 /// attachment requires and the only one under which its own definitions draw.
@@ -219,6 +221,15 @@ internal static class ShapeOutline
         subpath = null;
         refusal = null;
 
+        // A path with no commands draws nothing and yields no subpath — the same rule a lone moveTo
+        // takes. The markup admits one: §20.1.9.15's fragment gives CT_Path2D an xsd:choice with
+        // minOccurs="0". IsDefaultOrEmpty rather than IsEmpty, because the DTO a custGeom arrives in
+        // can carry an uninitialised array.
+        if (path.Commands.IsDefaultOrEmpty)
+        {
+            return true;
+        }
+
         // OPEN-29: a declared grid scales onto the box; no declared grid is the shape system, which
         // the guides are already in, so the factor is 1.
         double sx = path.Width > 0 ? boxWidth / path.Width : 1.0;
@@ -233,6 +244,36 @@ internal static class ShapeOutline
         {
             GeometryPathCommand command = path.Commands[i];
             string where = FormattableString.Invariant($"{preset} path command {i} ({command.Command})");
+
+            // FS-19 §2.3 rule 7's malformed-path cases, screened here rather than at the seam that
+            // built the definition: a custGeom's pathLst is the file's own content, so they are
+            // refusals rather than exceptions (FS-12 §4). Both run before the walk below, which
+            // indexes the arguments the command declares. TryArity rather than Arity, because a
+            // command outside the six leaves by the same door as everything else here.
+            if (!GeometryPathCommand.TryArity(command.Command, out int declared))
+            {
+                refusal = GeometryRefusal.MalformedPath(
+                    where,
+                    FormattableString.Invariant($"'{command.Command}' is not one of the six path commands"));
+                return false;
+            }
+
+            if (command.Args.Length != declared)
+            {
+                refusal = GeometryRefusal.MalformedPath(
+                    where,
+                    FormattableString.Invariant(
+                        $"it carries {command.Args.Length} argument(s) and its element admits {declared}"));
+                return false;
+            }
+
+            if (i == 0 && command.Command != GeometryCommand.MoveTo)
+            {
+                refusal = GeometryRefusal.MalformedPath(
+                    where,
+                    "a path has no current point until a moveTo gives it one (§20.1.9.14); OPEN-30");
+                return false;
+            }
 
             switch (command.Command)
             {
@@ -299,12 +340,18 @@ internal static class ShapeOutline
 
                 case GeometryCommand.ArcTo:
                     {
+                        int before = segments.Count;
                         if (!TryArc(command.Args, guides, where, sx, sy, ref x, ref y, segments, out refusal))
                         {
                             return false;
                         }
 
-                        drew = true;
+                        // A degenerate arc — zero sweep, or both radii zero — appends nothing and
+                        // leaves the pen where it was, so it is not ink and must not turn a lone M
+                        // into a subpath. No tier-1 preset reaches it at any swept adjust value (the
+                        // arc family rewrites a zero sweep to a full turn through `?: sw11 sw11
+                        // sw12`), but a custGeom can state one outright.
+                        drew |= segments.Count > before;
                         break;
                     }
 
@@ -313,15 +360,21 @@ internal static class ShapeOutline
                         // FS-06 §13 rule 4 and §20.1.9.6's own note: Z draws the closing edge, so no
                         // line back to the start is emitted. An explicit L would double the edge for a
                         // stroke and change nothing for a fill.
+                        //
+                        // It is not ink of its own, so it does not set `drew`: a moveTo and a close
+                        // enclose nothing, and a path whose only commands are those two draws as
+                        // little as a lone moveTo does.
                         segments.Add(new IrPathSeg('Z', []));
-                        drew = true;
                         break;
                     }
 
                 default:
-                    refusal = GeometryRefusal.Malformed(
+                    // Unreachable: TryArity above admits exactly the six cases enumerated here.
+                    // Kept so a seventh command added to the enum refuses rather than falling
+                    // through the walk.
+                    refusal = GeometryRefusal.MalformedPath(
                         where,
-                        FormattableString.Invariant($"'{command.Command}' is not a path command"));
+                        FormattableString.Invariant($"'{command.Command}' is not one of the six path commands"));
                     return false;
             }
         }
