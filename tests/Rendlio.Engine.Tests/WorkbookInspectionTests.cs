@@ -181,8 +181,8 @@ public sealed class WorkbookInspectionTests
         // different rungs depending on which verb was asked, which is the silence FS-00 §7 calls a
         // defect. So the equality is what is asserted, and both verbs are run here rather than one
         // of them being taken on trust from a neighbouring suite: CfExpressionConversionTests pins
-        // this fixture's convert side, but that is a fact about convert alone, and a change moving
-        // either verb's classification of this rule would leave both suites green.
+        // this fixture's convert side and the tests above pin diagnose on other fixtures, but what
+        // nothing tied was the two together — and that tie is the whole of RE-1360's claim.
         string input = FixtureInput(DetectedCf);
 
         using ConversionRunResult converted = ConversionRun.Run(path: input);
