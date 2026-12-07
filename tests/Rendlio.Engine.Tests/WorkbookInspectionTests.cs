@@ -33,6 +33,12 @@ public sealed class WorkbookInspectionTests
     /// <summary>A workbook whose rules are all <c>timePeriod</c>, so §5.7's date decides them.</summary>
     private const string TimePeriodCf = "CF/time-period";
 
+    /// <summary>
+    /// FS-04 §5.11's own fixture, and the one whose <em>conversion</em> a committed suite
+    /// already pins at exit 2 — <see cref="CfExpressionConversionTests"/>.
+    /// </summary>
+    private const string DetectedCf = "CF/expression-detect";
+
     [Fact]
     public void A_diagnose_run_writes_no_document_and_reports_no_pages()
     {
@@ -164,6 +170,47 @@ public sealed class WorkbookInspectionTests
 
         outcome.Status.ShouldBe(ReportStatus.UnsupportedContent);
         outcome.ExitCode.ShouldBe(ReportStatus.UnsupportedContent.ToExitCode());
+    }
+
+    [Fact]
+    public void One_files_bytes_reach_the_same_rung_from_diagnose_and_from_convert()
+    {
+        // RE-1360's thesis, and the one claim none of the assertions around it can make on its
+        // own: they measure `diagnose` against FS-09 §4's ladder, and the defect this closes was
+        // never that diagnose read the ladder wrongly — it was that the same BYTES came out at two
+        // different rungs depending on which verb was asked, which is the silence FS-00 §7 calls a
+        // defect. So the equality is what is asserted, and both verbs are run here rather than one
+        // of them being taken on trust from a neighbouring suite: CfExpressionConversionTests pins
+        // this fixture's convert side, but that is a fact about convert alone, and a change moving
+        // either verb's classification of this rule would leave both suites green.
+        string input = FixtureInput(DetectedCf);
+
+        using ConversionRunResult converted = ConversionRun.Run(path: input);
+        ConversionOutcome diagnosed = Inspect(input);
+
+        // The same construct carries both rungs, so the equalities below cannot be satisfied by two
+        // unrelated causes that happen to land on one number.
+        Refusal(diagnosed.Report).Status.ShouldBe(
+            Refusal(converted.Report).Status,
+            "FS-04 §5.11's disposition is a fact about the rule, which the verb that read it does "
+            + "not get to change.");
+
+        diagnosed.Status.ShouldBe(
+            converted.Outcome.Status,
+            "FS-09 §4's exit 2 is 'this file contains content Rendlio Sheets would not fully "
+            + "render' — a property of the file, not of the command that asked about it.");
+
+        diagnosed.ExitCode.ShouldBe(converted.Outcome.ExitCode);
+
+        // Stated outright, so neither equality can be satisfied by both verbs sliding to some other
+        // rung together.
+        diagnosed.Status.ShouldBe(ReportStatus.UnsupportedContent);
+
+        static FeatureEntry Refusal(CompatibilityReport report) => report.Features
+            .Where(static feature =>
+                string.Equals(feature.Id, Features.F_CF_Expression, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
     }
 
     [Fact]
