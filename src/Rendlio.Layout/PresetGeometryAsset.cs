@@ -99,14 +99,37 @@ internal sealed record GeometryPathCommand(GeometryCommand Command, ImmutableArr
     /// <summary>How many arguments each command takes.</summary>
     /// <param name="command">The command.</param>
     /// <returns>The arity.</returns>
-    internal static int Arity(GeometryCommand command) => command switch
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="command"/> is not one of the six. The asset reader is the caller that wants
+    /// this: the table ships inside the assembly that reads it, so a command it cannot name is a
+    /// defect here rather than a file's content.
+    /// </exception>
+    internal static int Arity(GeometryCommand command) =>
+        TryArity(command, out int arity)
+            ? arity
+            : throw new ArgumentOutOfRangeException(nameof(command), command, "not a path command");
+
+    /// <summary>How many arguments a command takes, without throwing on one outside the six.</summary>
+    /// <param name="command">The command.</param>
+    /// <param name="arity">The arity, or <c>-1</c> when the command is not one of the six.</param>
+    /// <returns><see langword="true"/> when the command is one of the six.</returns>
+    /// <remarks>
+    /// What <see cref="ShapeOutline"/>'s walk asks, because a command outside the six is one of
+    /// FS-19 §2.3 rule 7's malformed-path refusals there rather than a throw (FS-12 §4).
+    /// </remarks>
+    internal static bool TryArity(GeometryCommand command, out int arity)
     {
-        GeometryCommand.MoveTo or GeometryCommand.LnTo => 2,
-        GeometryCommand.ArcTo or GeometryCommand.QuadBezTo => 4,
-        GeometryCommand.CubicBezTo => 6,
-        GeometryCommand.Close => 0,
-        _ => throw new ArgumentOutOfRangeException(nameof(command), command, "not a path command"),
-    };
+        arity = command switch
+        {
+            GeometryCommand.MoveTo or GeometryCommand.LnTo => 2,
+            GeometryCommand.ArcTo or GeometryCommand.QuadBezTo => 4,
+            GeometryCommand.CubicBezTo => 6,
+            GeometryCommand.Close => 0,
+            _ => -1,
+        };
+
+        return arity >= 0;
+    }
 }
 
 /// <summary>

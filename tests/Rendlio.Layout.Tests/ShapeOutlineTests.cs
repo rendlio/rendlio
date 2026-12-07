@@ -426,6 +426,163 @@ public sealed class ShapeOutlineTests
     }
 
     [Fact]
+    public void A_path_with_no_commands_yields_no_subpath_and_is_not_a_refusal()
+    {
+        // §20.1.9.15's fragment gives CT_Path2D an xsd:choice with minOccurs="0", so `<a:path/>` is
+        // markup a conformant producer can write. It draws nothing, which is the bare moveTo's own
+        // outcome — and not a refusal, because there is nothing in it this module cannot walk.
+        PresetGeometryDefinition definition = Custom(guides: [], commands: []);
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeTrue();
+        outline.ShouldBeEmpty();
+        refusal.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_moveTo_and_a_close_enclose_nothing_so_they_yield_no_subpath_either()
+    {
+        // A Z is not ink of its own: it draws the closing edge of a run, and a run of one point has
+        // no edge to close. An IR op over M,Z would be a fill of nothing and a stroke of nothing.
+        PresetGeometryDefinition definition = Custom(guides: [], commands: [Move("l", "t"), Close()]);
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out _)
+            .ShouldBeTrue();
+        outline.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("5", "5", "0", "0", "a zero sweep")]
+    [InlineData("0", "0", "0", "5400000", "both radii zero")]
+    public void A_degenerate_arc_draws_nothing_so_the_path_it_is_alone_in_yields_no_subpath(
+        string wr,
+        string hr,
+        string start,
+        string sweep,
+        string why)
+    {
+        // The two shapes TryArc correctly appends nothing for. Neither is reachable from tier 1 at
+        // any swept adjust value — the arc family rewrites a zero sweep to a full turn through
+        // `?: sw11 sw11 sw12` — but a custGeom states one outright, and a custGeom is what RE-1162
+        // phase 4a reads. Before RE-1239's review the arc set `drew` unconditionally and this
+        // yielded a subpath holding a single M.
+        PresetGeometryDefinition definition = Custom(
+            guides: [],
+            commands: [Move("hc", "vc"), Arc(wr, hr, start, sweep)]);
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeTrue(refusal?.Detail);
+        outline.ShouldBeEmpty(why);
+    }
+
+    [Fact]
+    public void The_custGeom_seam_screens_nothing_and_leaves_every_path_shape_to_the_walk()
+    {
+        // The disposition RE-1239's review settled, and the reason FS-19 §2.3 rule 7 now names the
+        // malformed-path cases: an a:pathLst is the file's own content, so a shape this module
+        // cannot walk is a refusal the painter reports and not an exception a hostile file reaches
+        // at will (FS-12 §4). ToDefinition is a carrier, not a validator.
+        Should.NotThrow(() => Custom(guides: [], commands: []));
+        Should.NotThrow(() => Custom(guides: [], commands: [Line("r", "b")]));
+        Should.NotThrow(() => Custom(
+            guides: [],
+            commands: [new GeometryPathCommand(GeometryCommand.LnTo, ["r"])]));
+    }
+
+    [Fact]
+    public void A_path_whose_first_command_is_not_a_moveTo_refuses_the_shape()
+    {
+        // FS-19 OPEN-30. The markup admits it — CT_Path2D's choice is unordered and repeating — and
+        // §20.1.9.14 gives the path no current point, so the shape refuses rather than starting
+        // from an origin no text in front of this engine states.
+        PresetGeometryDefinition definition = Custom(guides: [], commands: [Line("r", "b"), Close()]);
+
+        Should.NotThrow(() => ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out _, out _));
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeFalse();
+        outline.ShouldBeEmpty("a refusal drops the whole outline (FS-19 §2.3 rule 7)");
+        refusal!.Kind.ShouldBe(GeometryRefusalKind.MalformedPath);
+        refusal.Detail.ShouldContain("moveTo");
+        refusal.Detail.ShouldContain("OPEN-30");
+    }
+
+    [Theory]
+    [InlineData(nameof(GeometryCommand.LnTo), "r", 1, 2)]
+    [InlineData(nameof(GeometryCommand.CubicBezTo), "0 0 1 1", 4, 6)]
+    [InlineData(nameof(GeometryCommand.ArcTo), "1 1 0", 3, 4)]
+    [InlineData(nameof(GeometryCommand.Close), "0", 1, 0)]
+    public void A_command_carrying_the_wrong_number_of_arguments_refuses_the_shape(
+        string command,
+        string args,
+        int given,
+        int admitted)
+    {
+        // Schema-valid markup cannot carry one — CT_Path2DLineTo declares exactly one a:pt,
+        // CT_Path2DCubicBezierTo three, CT_Path2DArcTo four required attributes — but an invalid
+        // file can, and nothing obliges the reader in front of this module to validate. Same rule 7
+        // disposition, for the same FS-12 §4 reason. The command arrives as a name because
+        // GeometryCommand is internal and a theory method has to be public.
+        PresetGeometryDefinition definition = Custom(
+            guides: [],
+            commands:
+            [
+                Move("l", "t"),
+                new GeometryPathCommand(
+                    Enum.Parse<GeometryCommand>(command),
+                    [.. args.Split(' ', StringSplitOptions.RemoveEmptyEntries)]),
+            ]);
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeFalse(command);
+        outline.ShouldBeEmpty();
+        refusal!.Kind.ShouldBe(GeometryRefusalKind.MalformedPath);
+        refusal.Detail.ShouldContain(given.ToString(CultureInfo.InvariantCulture));
+        refusal.Detail.ShouldContain(admitted.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void A_command_outside_the_six_refuses_rather_than_throwing_on_its_arity()
+    {
+        // GeometryPathCommand.Arity throws ArgumentOutOfRangeException for a value outside the enum,
+        // so the walk screens the command before asking for its arity. Nothing in the markup
+        // produces this — it is the caller's, and it still leaves by rule 7's door rather than by
+        // an unwind.
+        PresetGeometryDefinition definition = Custom(
+            guides: [],
+            commands: [Move("l", "t"), new GeometryPathCommand((GeometryCommand)99, [])]);
+
+        Should.NotThrow(() => ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out _, out _));
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeFalse();
+        outline.ShouldBeEmpty();
+        refusal!.Kind.ShouldBe(GeometryRefusalKind.MalformedPath);
+    }
+
+    [Fact]
+    public void A_box_with_a_zero_side_evaluates_and_a_negative_one_refuses()
+    {
+        // FS-19 §2.3 rule 7's box arm and OPEN-31. ST_PositiveCoordinate admits 0, so a zero-extent
+        // frame is a shape a file can state: every length guide collapses to zero and the outline is
+        // a degenerate figure whose points coincide. Refusing it would report `unsupported` for a
+        // shape whose own extent says it shows nothing. A negative side is not a rectangle at all.
+        ShapeOutline.TryBuildPreset("rect", 0.0, 0.0, null, out ImmutableArray<ShapeSubpath> collapsed, out GeometryRefusal? refusal)
+            .ShouldBeTrue(refusal?.Detail);
+        collapsed.ShouldNotBeEmpty();
+        foreach (double arg in collapsed.SelectMany(static subpath => subpath.Segments).SelectMany(static segment => segment.Args))
+        {
+            arg.ShouldBe(0.0);
+        }
+
+        ShapeOutline.TryBuildPreset("rect", -1.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out refusal)
+            .ShouldBeFalse();
+        outline.ShouldBeEmpty();
+        refusal!.Kind.ShouldBe(GeometryRefusalKind.DegenerateBox);
+        refusal.Detail.ShouldContain("negative");
+    }
+
+    [Fact]
     public void QuadBezTo_is_raised_by_the_exact_identity_FS_19_2_3_rule_5_states()
     {
         // P0 = (0,0), P1 = (6,9), P2 = (12,0) — chosen so every expected control coordinate is a

@@ -370,13 +370,36 @@ Rules:
    `C1 = P0 + ⅔(P1 − P0)`, `C2 = P2 + ⅔(P1 − P2)`. An identity is not an approximation and owes no
    report entry.
 6. **`custGeom` is evaluated by the same machinery** and reported under `F-LAY-shape`. Its `pathLst`
-   is the shape's own; its `gdLst` and `avLst` are read the same way.
+   is the shape's own; its `gdLst` and `avLst` are read the same way. Its paths are screened at the
+   walk and not at the seam that reads them, under rule 7: they are the file's content, and this
+   module has one disposition for content it cannot walk.
 7. **A guide that cannot be evaluated refuses the shape.** A reference to an undefined name, a
    division by zero, a square root of a negative, or a result that is not finite: nothing is drawn in
    the outline, **W4210** (warn) names the frame and the rule, and the occurrence is `unsupported`.
    Nothing is invented for it, and the frame's text body still draws. A refusal drops the whole
    outline rather than the offending subpath — a half-evaluated shape would be a deviation whose size
    nothing in the report could state.
+
+   **A path this module cannot walk is one of rule 7's cases too**, and only a `custGeom` can state
+   one. §20.1.9.15's schema fragment declares `CT_Path2D` as an `xsd:choice` with `minOccurs="0"
+   maxOccurs="unbounded"` over the six commands, so the markup admits a path with no commands at all
+   and a path whose first command is not a `moveTo` — while §20.1.9.14 gives a path no current point
+   until a `moveTo` gives it one. The empty path draws nothing and yields no subpath, which is the
+   rule §2.4 already takes for a run that lays down no ink. A path that starts anywhere else
+   **refuses the shape**, and what Excel draws for one is not known here and is not invented:
+   **OPEN-33** is the row. A command carrying a different number of arguments than its own element
+   admits (`a:moveTo` and `a:lnTo` one `a:pt`, `a:quadBezTo` two, `a:cubicBezTo` three, `a:arcTo` its
+   four attributes) refuses on the same rule — schema-valid markup cannot carry one, but an invalid
+   file can and nothing obliges the reader in front of this module to validate. Neither is thrown:
+   FS-12 §4 keeps a hostile file off an exception path. The preset table is the other side of the
+   same rule and throws at load instead, because it ships inside the assembly that reads it.
+
+   **A box with a negative or non-finite side refuses the shape; a side of exactly zero does not.**
+   A negative extent is not a rectangle and a corner that is not a number is not a place, so neither
+   can be evaluated into. A zero extent can: `ST_PositiveCoordinate` admits `0`, every length guide
+   collapses to `0`, and what comes out is a degenerate figure whose points coincide — refusing it
+   would report `unsupported` for a shape whose own extent says it shows nothing. That is the
+   implemented fallback and **OPEN-34** is the row.
 
    **`at2` with both arguments zero is one of rule 7's cases.** §20.1.9.11 spells the operator
    `arctan(y / x)` and `0 / 0` is not a number; the two-argument convention of returning zero there
@@ -406,10 +429,13 @@ Rules:
    runs with no `close` at all, which nonzero unions into one cloud and even-odd cancels into a
    lattice. **A single `a:path`'s runs therefore reach the fill rule in one operation**: `close` ends
    a subpath and not the path (§20.1.9.6's "any further lines or curves that follow" does not cover a
-   `moveTo`), and eight tier-1 presets state commands after a `close` — `donut`, `frame`,
-   `noSmoking`, `mathDivide`, `mathEqual`, `stripedRightArrow`, `flowChartMultidocument` and
-   `cloudCallout`. Split into two ops, `donut`'s hole would be painted over rather than punched
-   through.
+   `moveTo`), and **seven** tier-1 presets state commands after a `close` — `donut`, `frame`,
+   `noSmoking`, `mathDivide`, `mathEqual`, `stripedRightArrow` and `flowChartMultidocument`, the next
+   command a `moveTo` in every one of them. `cloudCallout` is not among the seven: each `close` it
+   states is the last command of its own path, and the path that separates the two fill rules is its
+   fifth, which states none. Fourteen presets hold a path with more than one run, and
+   `PresetGeometryAssetTests` measures both sets over the asset. Split into two ops, `donut`'s hole
+   would be painted over rather than punched through.
 
 ### 2.4 What the geometry produces
 
@@ -1222,3 +1248,5 @@ build.
 | OPEN-30 | §2.3 rule 4: `arcTo`'s `stAng` on a non-circular ellipse — the parametric angle, or the polar one? The element's prose calls the figure a "supposed circle" while giving it two radii, and for `wR ≠ hR` the two are different points. | **The parametric angle**, `(wR·cos θ, hR·sin θ)`, because it is the reading under which §20.1.9.4's "locked to the last known pen position" is satisfiable for every `stAng`: it inverts to exactly one centre and the polar reading does not. The two agree wherever `wR = hR`. `LAY/shapes-basic`'s `ellipse` is on a 100×50 box and so is a non-circular case, but its goldens carry no ink yet | Author one `arc` in a box twice as wide as it is tall with `adj1` at 45°, export, and read whether the arc's start sits at the parametric point or on the ray. One shape settles it. |
 | OPEN-31 | §2.3 rule 7: `at2` with both arguments zero. §20.1.9.11 spells the operator `arctan(y / x)`, and `0 / 0` is not a number. | **A refusal**, under rule 7's non-finite arm — the two-argument convention of returning zero there is a value no text in front of this engine states. This is reached: `cloudCallout` and `wedgeEllipseCallout` hit it at an adjust value of zero, which their own `pin` guides admit, so a real file can land on it. No fixture: `LAY/shapes-basic` carries neither preset at a zero adjust | Author a `cloudCallout` with `adj1="0" adj2="0"`, export, and read whether Excel draws an outline at all. If it does, the value it used for `at2 0 0` is what the probe reports. |
 | OPEN-32 | §2.4: which fill rule the subpaths of one `a:path` are read under. FS-08 §3.1 offers nonzero and even-odd and §2.4 says only that a path "contributes to the fill". | **Nonzero**, argued from the attachment. Both rules honour an opposite-wound hole, so `donut`, `frame` and `noSmoking` cannot separate them; `cloudCallout`'s fifth path can — eleven same-wound `moveTo` runs with no `close`, which nonzero unions into one cloud and even-odd cancels into a lattice. `LAY/shapes-basic` carries no `cloudCallout` and its goldens carry no ink yet | Author a `cloudCallout` and a `donut` side by side, export, and read whether the cloud's puffs are solid. One shape settles it, and the `donut` beside it is the control. |
+| OPEN-33 | §2.3 rule 7: an `a:custGeom` whose `a:path` does not begin with a `moveTo`. §20.1.9.15's schema fragment gives `CT_Path2D` an `xsd:choice` with `minOccurs="0" maxOccurs="unbounded"` over the six commands, so a conformant producer can write one, and §20.1.9.14 gives the path no current point to draw from. | **A refusal under rule 7** — the whole outline is dropped, W4210 names the rule, the occurrence is `unsupported` and the frame's text body still draws. Not an assumed origin: reading the missing current point as `(0,0)` would put ink where no text in front of this engine puts it. Not an exception either, which is the disposition this case was moved off at RE-1239's review — a `pathLst` is the file's content (FS-12 §4), and `CustomGeometry`'s remarks carry the reasoning. `ShapeOutlineTests` drives it through `ShapeOutline.TryBuild`. No fixture: no committed workbook carries a `custGeom` at all, and RE-1162 phase 4a is what first reads one | Author a `custGeom` whose single path begins with `a:lnTo`, export from Excel, and read whether any ink appears — and if it does, whether the line starts at the shape's origin. One shape settles whether this is a refusal or an implied `moveTo 0 0`. Author a second with an empty `a:path` beside it; this engine draws nothing for that one and the probe says whether Excel agrees. |
+| OPEN-34 | §2.3: a frame box with a side of exactly zero. `ST_PositiveCoordinate` admits `0`, so `a:ext cx="0"` is a shape a file can state, and neither this module nor the standard says what it renders. | **Evaluated, not refused** — the negative and non-finite boxes are what `GeometryRefusalKind.DegenerateBox` covers. Every length guide collapses to zero, the definition evaluates, and the outline is a degenerate figure whose points coincide; a guide that divides by one of the collapsed lengths refuses on rule 7 like any other division by zero. The alternative — refusing the box outright — would report `unsupported` for a shape whose own extent says it shows nothing, which is a claim about the file this engine cannot make. No fixture: `LAY/shapes-basic` states no zero-extent frame | Author a shape with `a:ext cx="0" cy="0"` and a second with `cx="0"` alone, export, and read whether either leaves ink — a degenerate stroke with a round cap can paint a dot, which is the case that would make the refusal the better arm. |

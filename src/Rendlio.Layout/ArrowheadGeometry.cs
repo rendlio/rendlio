@@ -163,8 +163,9 @@ internal static class ArrowheadGeometry
                 Filled: true,
                 InsetPt: len),
 
-            // A triangle whose back is notched forward to 40 % of the length — the shape the name
-            // describes, and the one thing that distinguishes it from `triangle` at the same size.
+            // A triangle whose back is notched forward to 0.6 · len — FS-19 §5.1's own wording, and
+            // the one thing that distinguishes it from `triangle` at the same size. The notch is
+            // also the inset, because the back is what the stroke would otherwise run past.
             ArrowheadType.Stealth => new Arrowhead(
                 [
                     new IrPathSeg('M', [0.0, 0.0]),
@@ -176,7 +177,9 @@ internal static class ArrowheadGeometry
                 Filled: true,
                 InsetPt: 0.6 * len),
 
-            // A rhombus, widest at its midpoint, so the stroke may run to there.
+            // A rhombus: tip, the two flanks at −len/2, the tail at −len. Its tail is the far end,
+            // so the inset is the whole length — FS-19 §5.1's "a filled head insets the stroke by
+            // its own length", `stealth` being the one type whose back reaches forward of it.
             ArrowheadType.Diamond => new Arrowhead(
                 [
                     new IrPathSeg('M', [0.0, 0.0]),

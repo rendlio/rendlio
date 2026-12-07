@@ -358,18 +358,17 @@ internal sealed class GeometryGuideEvaluator
         double a0 = 0.0;
         double a1 = 0.0;
         double a2 = 0.0;
-        string where = $"{guide.Name}=\"{formula}\"";
-        if (arity >= 1 && !TryResolve(parts[1], where, values, out a0, out refusal))
+        if (arity >= 1 && !TryArgument(parts[1], guide, values, out a0, out refusal))
         {
             return false;
         }
 
-        if (arity >= 2 && !TryResolve(parts[2], where, values, out a1, out refusal))
+        if (arity >= 2 && !TryArgument(parts[2], guide, values, out a1, out refusal))
         {
             return false;
         }
 
-        if (arity >= 3 && !TryResolve(parts[3], where, values, out a2, out refusal))
+        if (arity >= 3 && !TryArgument(parts[3], guide, values, out a2, out refusal))
         {
             return false;
         }
@@ -514,11 +513,59 @@ internal sealed class GeometryGuideEvaluator
         out double value,
         [NotNullWhen(false)] out GeometryRefusal? refusal)
     {
-        refusal = null;
+        TokenFailure failure = ResolveToken(token, values, out value);
+        if (failure == TokenFailure.None)
+        {
+            refusal = null;
+            return true;
+        }
 
+        refusal = Refusal(failure, token, where);
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves one operand of a guide formula, composing the refusal's <c>where</c> text only if it
+    /// refuses.
+    /// </summary>
+    /// <remarks>
+    /// The text names the guide and its formula, and nothing but a refusal reads it — so it is built
+    /// in the failure arm rather than once per operand, for the reason the three locals above are
+    /// locals: this pass runs once per guide of every shape on the page.
+    /// </remarks>
+    private static bool TryArgument(
+        string token,
+        GeometryGuide guide,
+        Dictionary<string, double> values,
+        out double value,
+        [NotNullWhen(false)] out GeometryRefusal? refusal)
+    {
+        TokenFailure failure = ResolveToken(token, values, out value);
+        if (failure == TokenFailure.None)
+        {
+            refusal = null;
+            return true;
+        }
+
+        refusal = Refusal(failure, token, $"{guide.Name}=\"{guide.Formula}\"");
+        return false;
+    }
+
+    /// <summary>Turns a resolution failure into rule 7's refusal.</summary>
+    private static GeometryRefusal Refusal(TokenFailure failure, string token, string where) =>
+        failure == TokenFailure.NotFinite
+            ? GeometryRefusal.NotFinite($"the literal '{token}' in {where}")
+            : GeometryRefusal.Undefined(token, where);
+
+    /// <summary>
+    /// Resolves a token to a number, reporting how it failed rather than why — the refusal's text is
+    /// the caller's, and only the caller knows what referenced the token.
+    /// </summary>
+    private static TokenFailure ResolveToken(string token, Dictionary<string, double> values, out double value)
+    {
         if (values.TryGetValue(token, out value))
         {
-            return true;
+            return TokenFailure.None;
         }
 
         // A literal. Invariant culture and a fixed style set: the same text must parse to the same
@@ -534,16 +581,27 @@ internal sealed class GeometryGuideEvaluator
         {
             if (double.IsFinite(value))
             {
-                return true;
+                return TokenFailure.None;
             }
 
             value = 0.0;
-            refusal = GeometryRefusal.NotFinite($"the literal '{token}' in {where}");
-            return false;
+            return TokenFailure.NotFinite;
         }
 
         value = 0.0;
-        refusal = GeometryRefusal.Undefined(token, where);
-        return false;
+        return TokenFailure.Undefined;
+    }
+
+    /// <summary>How a token failed to resolve, before a refusal has been worded for it.</summary>
+    private enum TokenFailure
+    {
+        /// <summary>It resolved.</summary>
+        None,
+
+        /// <summary>It is neither a defined name nor a number.</summary>
+        Undefined,
+
+        /// <summary>It parsed as a number that is not finite.</summary>
+        NotFinite,
     }
 }

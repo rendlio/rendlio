@@ -155,19 +155,86 @@ public sealed class PresetGeometryAssetTests
     public void Every_preset_the_census_observed_is_in_the_table_so_coverage_is_still_one_hundred_percent()
     {
         int total = Fs19Tier1.Observed.Sum(static row => row.Occurrences);
-        int covered = 0;
 
-        foreach ((string preset, int occurrences) in Fs19Tier1.Observed)
+        (string Preset, int Occurrences)[] absent =
+        [
+            .. Fs19Tier1.Observed.Where(static row =>
+                !PresetGeometryTable.TryGet(row.Preset, out PresetGeometryDefinition? _)),
+        ];
+
+        // One assertion, in the units OPEN-6 states its claim in: a preset the table drops subtracts
+        // its own occurrences from the covered total, and the message names what went missing. The
+        // count is built from the misses rather than accumulated over the loop, so it can differ
+        // from `total` — the earlier form added every row unconditionally and could not.
+        int covered = total - absent.Sum(static row => row.Occurrences);
+
+        covered.ShouldBe(
+            total,
+            "FS-19 §2.1's OPEN-6 forbids excluding any of the twelve presets the census observed "
+            + "without re-taking the ≥ 95 % coverage claim. Absent from the table: "
+            + (absent.Length == 0
+                ? "none"
+                : string.Join(
+                    ", ",
+                    absent.Select(static row => FormattableString.Invariant(
+                        $"{row.Preset} ({row.Occurrences} occurrences)")))));
+
+        total.ShouldBe(1187, "docs/internal/corpus-intake/shape-census.md's own total");
+    }
+
+    [Fact]
+    public void Seven_presets_state_commands_after_a_close_and_fourteen_hold_a_path_of_several_runs()
+    {
+        // FS-19 §2.3 rule 9's two cardinals, measured over the committed asset rather than asserted
+        // about it. Rule 9 rests on both: `close` ends a subpath and not the path, which only
+        // matters because commands follow one in seven definitions; and a ShapeSubpath is per
+        // a:path and not per M, which only matters because fourteen definitions put more than one
+        // M-delimited run inside one path. `ShapeOutline`'s remarks state the same two numbers.
+        string[] afterClose =
+        [
+            .. Asset.Presets
+                .Where(static definition => definition.Paths.Any(static path => path.Commands
+                    .Take(path.Commands.Length - 1)
+                    .Any(static command => command.Command == GeometryCommand.Close)))
+                .Select(static definition => definition.Name)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        afterClose.ShouldBe(
+            (string[])
+            [
+                "donut", "flowChartMultidocument", "frame", "mathDivide", "mathEqual", "noSmoking",
+                "stripedRightArrow",
+            ],
+            "FS-19 §2.3 rule 9 and ShapeOutline's remarks name exactly these seven. cloudCallout is "
+            + "not one of them — every close it states is the last command of its own path — and it "
+            + "separates the two fill rules through its fifth path, which states none (OPEN-29)");
+
+        foreach (PresetGeometryDefinition definition in Asset.Presets)
         {
-            PresetGeometryTable.TryGet(preset, out PresetGeometryDefinition? _).ShouldBeTrue(
-                $"the census counted {occurrences.ToString(CultureInfo.InvariantCulture)} "
-                + $"occurrences of '{preset}'; FS-19 §2.1's OPEN-6 forbids excluding any of the "
-                + "twelve without re-taking the coverage claim");
-            covered += occurrences;
+            foreach (GeometryPath path in definition.Paths)
+            {
+                for (int i = 0; i < path.Commands.Length - 1; i++)
+                {
+                    if (path.Commands[i].Command == GeometryCommand.Close)
+                    {
+                        // The other half of rule 9: what follows a close is always a moveTo, which
+                        // §20.1.9.6's "any further lines or curves that follow" does not cover.
+                        path.Commands[i + 1].Command.ShouldBe(
+                            GeometryCommand.MoveTo,
+                            $"{definition.Name} states a {path.Commands[i + 1].Command} after a close");
+                    }
+                }
+            }
         }
 
-        covered.ShouldBe(total, "all twelve, so the observed-occurrence coverage is 100 %");
-        total.ShouldBe(1187, "docs/internal/corpus-intake/shape-census.md's own total");
+        Asset.Presets
+            .Count(static definition => definition.Paths.Any(static path =>
+                path.Commands.Count(static command => command.Command == GeometryCommand.MoveTo) > 1))
+            .ShouldBe(
+                14,
+                "the presets whose relative run winding is the geometry — the reason @fill and "
+                + "@stroke are carried per a:path rather than per subpath");
     }
 
     [Fact]
