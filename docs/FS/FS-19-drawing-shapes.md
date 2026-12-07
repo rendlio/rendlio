@@ -23,22 +23,33 @@ It states three kinds of rule and nothing else:
 There is no third category. "As Excel does" is banned here as everywhere (CONTRIBUTING.md), and a rule
 this document cannot source to one of the first two is a rule it does not state.
 
-### A note on the ECMA-376 citations in this document
+### The edition this document cites
 
-**The section numbers below are inherited, not verified.** RE-1228 — the change that wrote this
-module, its registry rows and its five fixtures — had **no copy of ECMA-376 in hand**, so every
-`§20.x` / `§21.x` reference here is carried forward from a citation already in force in this
-repository (FS-03 §14's `§20.5.2.1`, `§20.5.2.16`, `§20.5.2.33`; `Rendlio.Model.Drawing`'s remarks;
-`Rendlio.Ooxml.DrawingReader`'s) or from RE-1162's own decomposition. The **rules** those citations
-sit beside are stated from the markup this tree has measured (`docs/internal/corpus-intake/shape-census.md`)
-and from the schema shapes the reader already walks; what is unverified is the *numbering*, and
-which edition of the standard it belongs to.
+**ECMA-376 Part 1, 5th edition.** The download page at
+`https://ecma-international.org/publications-and-standards/standards/ecma-376/` names it
+*"5th edition, December 2016"*; the PDF's own title page reads *"ECMA-376-1:2016 Office Open XML
+File Formats — Fundamentals and Markup Language Reference, October 2016"*. Both spellings are
+recorded because they disagree and neither is wrong. The archive is
+`ECMA-376-1_5th_edition_december_2016.zip`, SHA-256
+`9d0bcad9cf06054785b03762fcfadbf6bab7e54a5f9d69434e34b7fd464d4129`; §2.1's transcription comes from
+its `OfficeOpenXML-DrawingMLGeometries.zip` attachment, and
+`docs/adr/021-preset-geometry-transcription.md` records the provenance and the licence footing.
 
-**RE-1162 phase 3 is the child that opens the standard**, because §2's `spec/drawing/preset-geometries.json`
-is a transcription of `presetShapeDefinitions` and cannot be written without it. That phase re-verifies
-every citation in this document against the edition it reads, records the edition by name and date,
-and corrects any that has moved. **OPEN-21** is the row. Until it closes, a citation here is a
-pointer for a reader rather than a claim about a page number.
+**Every `§20.x` / `§21.x` reference below was verified against that edition by RE-1162 phase 3**,
+which closed **OPEN-21**. RE-1228 wrote this module with no copy of the standard in hand and carried
+its numbering forward from citations already in force in this repository; phase 3 read the standard
+and **one number had moved**: `ST_ShapeType` is **§20.1.10.56**, not §20.1.10.55, which is
+`ST_ShapeID`. The standard's own cross-reference under `prstGeom/@prst` (§20.1.9.18) says the same.
+Two citations this document left un-numbered now have numbers — `a:rect` is **§20.1.9.22** and
+`xdr:txBody` is **§20.5.2.34**, the latter beside §21.1.2, which stays as the pointer to the
+paragraph and run markup §7 is actually about. Everything else resolved to the element or type it
+was cited for.
+
+**Three citations are new at this phase** and are where §2's rules now come from rather than from
+the schema alone: **§20.1.9.15** (`path`, and its `@fill`/`@stroke`/`@extrusionOk` defaults),
+**§20.1.10.76** (`ST_TextShapeType`, which is where the standard tabulates the built-in guides —
+`ST_ShapeType` carries the same table), and **Annex H**, which declares the geometry attachment and
+declares it *informative*.
 
 ## Scope
 
@@ -119,39 +130,67 @@ per-**shape** checkpoint §12 asks for is taken as each shape is entered, beside
 
 ### 2.1 The preset table and where it lives
 
-A preset geometry is `a:prstGeom/@prst`, one of `ST_ShapeType` (ECMA-376 Part 1 §20.1.10.55; the
+A preset geometry is `a:prstGeom/@prst`, one of `ST_ShapeType` (ECMA-376 Part 1 §20.1.10.56; the
 element is §20.1.9.18). The definitions — `avLst` defaults, `gdLst`, `pathLst` — are the standard's
 own `presetShapeDefinitions`, transcribed into **`spec/drawing/preset-geometries.json`**. That file
-and the ADR recording its provenance are **RE-1162 phase 3's**; this section fixes its shape so the
-transcription has a target:
+and the ADR recording its provenance are **RE-1162 phase 3's**, and both exist:
+`docs/adr/021-preset-geometry-transcription.md`, with `spec/drawing/README.md` beside the asset.
+The shape:
 
 ```
-{ "<prst>": {
-    "avLst": [ { "name": "adj", "fmla": "val 16667" }, … ],
-    "gdLst": [ { "name": "x1",  "fmla": "*/ ss a 100000" }, … ],
-    "rect": { "l": "l", "t": "t", "r": "r", "b": "b" },
-    "pathLst": [ { "w": 21600, "h": 21600, "fill": "norm", "stroke": true, "extrusionOk": false,
-                   "cmds": [ { "c": "moveTo", "pts": [ … ] }, … ] }, … ] } }
+{ "assetVersion": 1,
+  "provenance": { "sourceFile": …, "sourceSha256": …, "edition": …, "derivation": …, … },
+  "presets": {
+    "<prst>": {
+      "avLst": [ { "name": "adj", "fmla": "val 16667" }, … ],
+      "gdLst": [ { "name": "x1",  "fmla": "*/ ss a 100000" }, … ],
+      "rect": { "l": "l", "t": "t", "r": "r", "b": "b" },
+      "pathLst": [ { "w": 21600, "h": 21600, "fill": "norm", "stroke": true, "extrusionOk": false,
+                     "cmds": [ { "c": "moveTo", "pts": [ … ] }, … ] }, … ] } } }
 ```
 
 Per path: `w`, `h`, `fill`, `stroke`, `extrusionOk`, and a command list drawn from
 `moveTo lnTo arcTo quadBezTo cubicBezTo close` (ECMA-376 Part 1 §20.1.9.16 and the elements around
-it). `ahLst` and `cxnLst` are the **only two children omitted**: an adjust handle is an editing
-affordance and a connection site is §8's, read off the shape rather than off the preset.
+it — `arcTo` §20.1.9.4, `close` §20.1.9.6, `cubicBezTo` §20.1.9.7, `lnTo` §20.1.9.13, `moveTo`
+§20.1.9.14, `quadBezTo` §20.1.9.21, the `path` element itself §20.1.9.15). `ahLst` and `cxnLst` are
+the **only two children omitted**: an adjust handle is an editing affordance and a connection site
+is §8's, read off the shape rather than off the preset.
+
+**An attribute the attachment omits is omitted from the asset**, and §20.1.9.15's own defaults are
+applied by the reader: `@fill` "a value of `norm` is assumed", `@stroke` "a value of true is
+assumed", `@extrusionOk` "a value of 0, or false is assumed". That keeps the file a function of the
+attachment alone, which is what makes the digest `PresetGeometryAssetTests` holds it to mean
+anything. `@extrusionOk` is the one attribute whose default the standard's prose and its own
+`CT_Path2D` schema disagree about — the schema says `true` — and it is read by nothing here (§6
+draws no 3-D), so the prose's value is taken and the disagreement is recorded in ADR-021 rather than
+resolved.
+
+**What is implemented.** RE-1162 phase 3 built the whole of this section as a pure library in
+`Rendlio.Layout`: the asset and its strict reader (`PresetGeometryAsset`, `PresetGeometryTable`),
+§2.3's evaluator (`GeometryGuideEvaluator`, `GeometryRefusal`), the outline builder
+(`ShapeOutline`, `CustomGeometry`) and the helpers §4's banding and §10's page pass will consume
+(`BezierFlattening`, `PathBounds`). **Nothing is drawn yet**: the outputs are `IrPathSeg` lists in a
+shape's own box, layer 7 is still empty, and no `ReportBuilder` is touched — a refusal is returned
+as a value for the painter to record at the moment of decision. RE-1162 phase 4a is the first
+consumer.
 
 **`rect` is carried, and it is carried because §7.1 reads it.** A `presetShapeDefinition` may state
-an `a:rect` — the *text* rectangle, a sibling of `pathLst` (ECMA-376 Part 1 §20.1.9; the element is
-named here rather than numbered, because a number for it is one thing this phase could not inherit
-from a citation already in force in this tree) — whose four edges are guide expressions like any
-other, evaluated by §2.3's machinery against the same `avLst`/`gdLst` and in the same coordinate
-space as a path. Transcribe it verbatim where the definition states one and **omit the key where it
-does not**; §7.1 then insets the frame box for a preset with no `rect` and that rectangle for a
-preset with one. Whether the standard states that same fallback for an absent `a:rect` is
-**OPEN-22**: this phase could not read the element's own prose (see the note on citations above), so
-the frame-box arm is the documented reading rather than a quoted one, and phase 3 — which opens the
-standard to transcribe these definitions — closes the row with what it finds. A transcription that silently dropped the key would make §7.1's second arm unreachable for
-every preset and inset the frame box everywhere, which is the kind of deviation nothing in the
-report would state.
+an `a:rect` — the *text* rectangle, a sibling of `pathLst` (ECMA-376 Part 1 §20.1.9.22) — whose four
+edges are guide expressions like any other, evaluated by §2.3's machinery against the same
+`avLst`/`gdLst` and in the same coordinate space as a path. It is transcribed verbatim where the
+definition states one and **the key is omitted where it does not**; §7.1 then insets the frame box
+for a preset with no `rect` and that rectangle for a preset with one. A transcription that silently
+dropped the key would make §7.1's second arm unreachable for every preset and inset the frame box
+everywhere, which is the kind of deviation nothing in the report would state.
+
+**OPEN-22 is closed by a quotation.** §20.1.9.22 states the absent case outright: *"This element
+specifies the rectangular bounding box for text within a `custGeom` shape. **The default for this
+rectangle is the bounding box for the shape.** This can be modified using this elements four
+attributes to inset or extend the text bounding box."* So §7.1's first arm is the standard's own rule
+rather than a documented fallback, and it is `rendered` with no report entry. `CT_GeomRect` makes all
+four attributes `use="required"`, so a definition that states the element states all four and there
+is no partial case. **Two tier-1 presets state none** — `line` and `lineInv` — and the census counted
+71 occurrences of `line`, so the arm is exercised by real files rather than only by the schema.
 
 **Tier 1 is the set this module draws.** A preset in the table is drawn from its definition; one
 outside it draws nothing in its outline and records `F-LAY-shape-geometry-other` `unsupported` with
@@ -179,13 +218,16 @@ rather than a rounding, because Excel writes three decimals and `0.8` would prin
 
 So a preset whose paths use a shading mode is **no longer tier 2 for that reason**, and the sentence
 this paragraph used to carry — that inventing the factor is the guess CONTRIBUTING.md forbids — is
-satisfied by measuring it instead. **Which candidates the rule still excludes is not evaluated here**
-— it is a fact about `presetShapeDefinitions`, which phase 3 transcribes, and the probe measured what
-the modes *do* rather than which presets use them. **OPEN-6** carries it, and the check it names is
-the census: none of the twelve presets that census observed may be excluded without the ≥ 95 %
-coverage claim being re-taken. What the probe adds to that row is a lower bound and nothing more —
-`bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll` and `horizontalScroll` each use at least one
-mode, observed on one probe sheet.
+satisfied by measuring it instead.
+
+**OPEN-6 is closed, and the rule excludes nothing.** Reading the attachment at phase 3 finds
+**27 of its 186 definitions** using a shading mode, and **not one of them is in §2.2's candidate
+list**: `bevel`, `can`, `cube`, `foldedCorner`, `smileyFace`, the four `curved*Arrow`s, the two
+`ribbon`s, the two `ellipseRibbon`s, `leftRightRibbon`, `horizontalScroll`, `verticalScroll` and the
+eleven `actionButton*`s. So tier 1 stands whole on this account and the ≥ 95 % coverage claim needs
+no re-taking. `cube` being among them is worth naming: it is the preset `LAY/shapes-basic` carries
+for `F-LAY-shape-geometry-other`, so that fixture's tier-2 occurrence is tier 2 for this rule's own
+reason rather than by assumption.
 
 ### 2.2 The tier-1 candidate set
 
@@ -216,8 +258,21 @@ curvedConnector4 curvedConnector5 leftBracket rightBracket leftBrace rightBrace 
 bracePair mathPlus mathMinus mathMultiply mathDivide mathEqual mathNotEqual
 ```
 
-Phase 3 removes from this list any preset **OPEN-6**'s reading of `presetShapeDefinitions` excludes,
-and re-reads the census to confirm the coverage claim survives.
+**Phase 3 read the definitions, and the list loses exactly one name — `upArrow`.** Not to OPEN-6's
+fill-mode rule, which excludes nothing (§2.1), but because **the standard's own attachment has no
+definition for it at all**: `upArrow` is a member of `ST_ShapeType` (§20.1.10.56) and
+`presetShapeDefinitions.xml` declares 187 children for 187 enumeration members while omitting it and
+declaring **`upDownArrow` twice**, the two blocks byte-identical. The duplicate is therefore a
+duplicate and not a mis-tagged `upArrow` — the geometry in it is a double-headed vertical arrow,
+which is what `upDownArrow` is — so there is nothing to transcribe and nothing may be invented.
+**OPEN-27** is the row. A `prst="upArrow"` shape takes §2.1's already-specified second arm:
+`F-LAY-shape-geometry-other`, `unsupported`, W4201 with the preset named, and the text body still
+draws.
+
+**The coverage claim survives, re-read rather than assumed.** `upArrow` is not among the twelve
+presets `docs/internal/corpus-intake/shape-census.md` observed, so the table still covers
+**1187 of 1187** observed preset occurrences — 100 %, against the ≥ 95 % RE-1162 requires.
+**121 presets** are transcribed, out of the 122 this list names.
 
 ### 2.3 The guide language
 
@@ -243,9 +298,35 @@ over already-evaluated guides:
 | `tan` | 2 | `a × tan(b)` |
 | `val` | 1 | a literal |
 
+**The table above was verified against §20.1.9.11's own "Usage" lines at phase 3** and every row
+held, including the two whose wording is a decision rather than arithmetic: `?:` is
+*"if (x > 0), then y … else z"* — strictly greater, so zero takes `z` — and `pin` is
+*"if (y < x), then x … else if (y > z), then z … else y"*. Two notes on the standard's own text.
+It writes `at2` as `arctan(y / x)` and `cat2`/`sat2` around the same expression; a one-argument
+arctangent cannot distinguish `(1, 1)` from `(−1, −1)`, and the operator is named for taking two
+arguments, so the two-argument form is what this table states and what is implemented. And
+§20.1.9.11's `mod` line reads `sqrt(x^2 + b^2 + c^2)` — a typo for `y` and `z`; the arity is 3 and
+the figure is the Euclidean norm.
+
 Built-in guides, available to every formula without being declared:
 `l t r b w h hc vc ss ls wd2 wd3 wd4 wd5 wd6 wd8 wd10 wd12 wd32 hd2 hd3 hd4 hd5 hd6 hd8 hd10 hd12
 ssd2 ssd4 ssd6 ssd8 ssd16 ssd32 cd2 cd4 cd8 3cd4 3cd8 5cd8 7cd8`.
+
+**Their values are the standard's**, tabulated at §20.1.10.76 (`ST_TextShapeType`, which carries the
+list; `ST_ShapeType` repeats it): `l` and `t` are `0`, `r` is `w` and `b` is `h`, `hc` is `*/ w 1.0
+2.0` and `vc` the same of `h`, `ss` is `min w h` and `ls` is `max w h`, `wdN`/`hdN`/`ssdN` are the
+stated fraction of the width, the height and the shortest side, and the circle fractions are
+constants in 60000ths of a degree — `cd2` 10800000, `cd4` 5400000, `cd8` 2700000, `3cd4` 16200000,
+`3cd8` 8100000, `5cd8` 13500000, `7cd8` 18900000.
+
+**Four of the list's names are not in that table, and they are used by the attachment anyway.**
+§20.1.10.76 tabulates `wd2 wd3 wd4 wd5 wd6 wd8 wd10` and `hd2 hd3 hd4 hd5 hd6 hd8` and stops; the
+definitions it accompanies reference `wd32` 51 times, `hd10` twice and `wd12` once, and `hd12`
+nowhere. Those four keep their place in this list — a table that could not evaluate `rtTriangle`
+would be no table — and each takes the value the stated naming scheme gives it, `wdN = w/N` and
+`hdN = h/N`. That is an extrapolation and not a quotation: **OPEN-28** is the row. Only one tier-1
+preset is affected, `rtTriangle` through `wd12`; the other three are reachable only from a
+`custGeom`.
 
 Rules:
 
@@ -253,22 +334,82 @@ Rules:
 2. **`avLst` overrides are applied before `gdLst` is evaluated.** A shape's `a:avLst` replaces the
    preset's defaults by name; a name the preset does not define is ignored.
 3. **The path coordinate space is `w` × `h`, scaled to the frame box.** A path's points are in its own
-   `w`/`h` units and map linearly onto the box §3 gives the frame.
+   `w`/`h` units and map linearly onto the box §3 gives the frame. This is the second of two spaces
+   and the standard says so: §20.1.9.9's note reads *"the transform coordinate system is different
+   from a path coordinate system as it is per shape instead of per path within the shape"*. The
+   guides live in the first; `@w`/`@h` declare the second.
+
+   **A path that states neither `@w` nor `@h` is read in the shape coordinate space** — the identity
+   map. §20.1.9.15 states no default for the two attributes and `CT_Path2D` declares `default="0"`,
+   which taken literally is a division by zero, so this is a documented fallback: **OPEN-29**. The
+   attachment settles which reading it was written for, one-sidedly: on its 50 paths that state the
+   attributes, 808 of 838 command arguments are numeric literals in that grid, and on the 457 that
+   state neither, 5156 of 5322 are guide names — every one of the remaining 166 an angle rather than
+   a coordinate. A path with no declared grid is written in guides, and guides are the shape space's.
 4. **`arcTo` sweeps an ellipse.** From the current point, on the ellipse of radii `wR`/`hR`, starting
    at `stAng` and sweeping `swAng`, flattened to cubic Béziers of **≤ 90° each** with
    `k = 4/3 · tan(θ/4)` — FS-05 §3.3's rule, used here rather than restated, so one arc flattening
-   exists in this engine.
+   exists in this engine. The centre is **derived from the current point** rather than stated, which
+   is §20.1.9.4's own rule: *"This start angle is locked to the last known pen position in the shape
+   path. Thus guaranteeing a continuos shape path."* So
+   `centre = P − (wR·cos stAng, hR·sin stAng)`, and a sweep is positive clockwise like every other
+   angle (§20.1.10.3).
+
+   **`stAng` is the parametric angle, not the polar one** — `(wR·cos θ, hR·sin θ)` rather than the
+   point where a ray at θ meets the ellipse. The element's prose calls the figure a "supposed
+   circle" throughout while giving it two radii, and for `wR ≠ hR` the two readings are different
+   points, so this is a documented fallback: **OPEN-30**. The parametric reading is taken because it
+   is the one under which the sentence above is satisfiable for every `stAng` — it inverts to exactly
+   one centre, while the polar reading leaves the radius at θ to be solved for and does not. The two
+   agree wherever `wR = hR`, which is most of the table.
+
+   A sweep outside `ST_Angle`'s own `xsd:int` range refuses the shape under rule 7 rather than being
+   clamped: `ST_AdjAngle` is a union of that type and a guide name (§20.1.10.1), so a guide that
+   computed a wider sweep computed something the markup could not have stated.
 5. **`quadBezTo` is raised to a cubic by the exact identity** FS-06 §13 rule 3 uses:
    `C1 = P0 + ⅔(P1 − P0)`, `C2 = P2 + ⅔(P1 − P2)`. An identity is not an approximation and owes no
    report entry.
 6. **`custGeom` is evaluated by the same machinery** and reported under `F-LAY-shape`. Its `pathLst`
    is the shape's own; its `gdLst` and `avLst` are read the same way.
 7. **A guide that cannot be evaluated refuses the shape.** A reference to an undefined name, a
-   division by zero, or a result that is not finite: nothing is drawn in the outline, **W4210**
-   (warn) names the frame and the rule, and the occurrence is `unsupported`. Nothing is invented for
-   it, and the frame's text body still draws.
+   division by zero, a square root of a negative, or a result that is not finite: nothing is drawn in
+   the outline, **W4210** (warn) names the frame and the rule, and the occurrence is `unsupported`.
+   Nothing is invented for it, and the frame's text body still draws. A refusal drops the whole
+   outline rather than the offending subpath — a half-evaluated shape would be a deviation whose size
+   nothing in the report could state.
+
+   **`at2` with both arguments zero is one of rule 7's cases.** §20.1.9.11 spells the operator
+   `arctan(y / x)` and `0 / 0` is not a number; the two-argument convention of returning zero there
+   is a value no text in front of this engine states, so it is not invented. **OPEN-31** is the row.
+   This is reached: `cloudCallout` and `wedgeEllipseCallout` hit it at an adjust value of zero, which
+   their own `pin` guides admit.
+
+   **Nine tier-1 presets refuse at an adjust value a real file may state**, and that is the standard's
+   own arithmetic rather than a gap here: `parallelogram` at `adj="0"` computes `a = pin 0 adj 100000`
+   = 0, then `x2` = 0, then `*/ h hc x2`. The nine are `blockArc`, `cloudCallout`,
+   `leftRightUpArrow`, `leftUpArrow`, `noSmoking`, `parallelogram`, `pentagon`, `quadArrow` and
+   `wedgeEllipseCallout`; every one of them draws at its own defaults, at every box.
+   `ShapeOutlineTests` names the list, so a tenth is a red test rather than a quiet change in what
+   the engine draws.
 8. **All angle arithmetic goes through `Rendlio.Layout.DegreeTrig`** (FS-00 §3 R4). `libm` differs
-   across platforms and a preset's outline must not.
+   across platforms and a preset's outline must not. `DegreeTrig` answers a whole number of degrees
+   from its table and a fractional angle from a fixed Taylor polynomial after an exact symmetry
+   reduction, so an integer-degree angle gives the same `double` it gave before this module existed;
+   `Math.Sqrt` is the one library call admitted, IEEE-754 requiring it to be correctly rounded.
+   `ShapeGeometryCensusTests` reads this front's sources and holds the rule.
+9. **The fill rule the subpaths of one `a:path` are read under is nonzero.** §2.4 says a path with
+   `fill` other than `none` contributes to the fill and stops there, and FS-08 §3.1 offers both of the
+   IR's two, so this is a documented fallback: **OPEN-32**. Nonzero is argued from the attachment
+   rather than guessed. The presets that punch a hole do it by winding the inner run the other way —
+   `donut`'s two rings sweep `cd4` from opposite starts — and both rules honour an opposite-wound
+   hole; what separates them is `cloudCallout`, whose fifth path holds eleven same-wound `moveTo`
+   runs with no `close` at all, which nonzero unions into one cloud and even-odd cancels into a
+   lattice. **A single `a:path`'s runs therefore reach the fill rule in one operation**: `close` ends
+   a subpath and not the path (§20.1.9.6's "any further lines or curves that follow" does not cover a
+   `moveTo`), and eight tier-1 presets state commands after a `close` — `donut`, `frame`,
+   `noSmoking`, `mathDivide`, `mathEqual`, `stripedRightArrow`, `flowChartMultidocument` and
+   `cloudCallout`. Split into two ops, `donut`'s hole would be painted over rather than punched
+   through.
 
 ### 2.4 What the geometry produces
 
@@ -312,6 +453,19 @@ nothing and were never a deviation.
 **A group maps its members' space before its own transform.** §9 states the recursion; what belongs
 here is that the two are applied in that order — child space → group box, then the group's own flip
 and rotation — and that the composition is recursive through nested groups.
+
+**What is implemented.** RE-1162 phase 3 built this section as `Rendlio.Layout.ShapeTransform`: a
+2×3 affine in binary64, with `Flip`, `Rotate`, `TryChildSpace` and a `Compose` that is applied once
+per group level, and `PathTransform` to bake it into coordinates — which is the only way the IR can
+carry a transform at all (FS-08 §3.2). `ForFrame` is the flip-then-rotate composition this section
+states. **Nothing is placed on a page yet**: the frame rectangle comes from FS-03 §14 and reaching
+for it is RE-1162 phase 4a's.
+
+**Phase 3 re-read §20.1.7.6 and OPEN-2's premise held.** The element states a flip *"about the center
+of its bounding box"* and a rotation in `ST_Angle`'s units, and states no order for their
+composition — that absence was inherited by RE-1228 rather than read, and reading it confirmed it.
+§20.1.10.3 also confirms the sign convention this section and FS-00 §6 assert: *"Positive angles are
+clockwise (i.e., towards the positive y axis)."*
 
 **A hidden member is not drawn.** `xdr:cNvPr/@hidden` on a member of a group keeps it off the page
 and records `skipped` (§11), which extends FS-03 OPEN-50's reading from a top-level frame to a
@@ -511,6 +665,34 @@ a clean function of it; it is also the one type whose 0.5 pt readings differ fro
 so the clamp does not hold for it either. Its 36 measured cells are in the record's §3.4 and a rule
 for it must be fitted from them. Until one is, an `arrow` head is `approximated` with **W4207** on
 the size as well as on the shape.
+
+### 5.3 Arrowhead outlines
+
+§5.2 states how big a head is and how far it insets the line end. What it does not state is the
+outline itself, which is here. `len` and `w` below are §5.2's measured head length and head width.
+
+The two attributes are independent, so a `w="lg" len="sm"` head is stubby and wide. Shapes, in a
+frame whose tip is at the line end and whose `+x` points the way the head points:
+
+| `@type` | outline | drawn as |
+|---|---|---|
+| `none` | nothing | — |
+| `triangle` | tip, then the two back corners at `−len` | filled |
+| `stealth` | the same, with the back notched forward to `0.6 · len` | filled |
+| `diamond` | tip, the two flanks at `−len/2`, the tail at `−len` | filled |
+| `oval` | an ellipse `len` × `w`, its rightmost point at the tip | filled |
+| `arrow` | an open chevron: the two back corners and the tip, no back edge | **stroked** |
+
+**Only `arrow` is stroked**, which is what makes rule 2's inset a per-type question; §5.2's
+measured rule states the inset each type earns.
+
+**The orientation is the path tangent** (rule 2), read off the **control polygon** rather than off a
+flattened chord: for a cubic the last leg is `C₂ → P₃`, and `P′(1) = 3·(P₃ − C₂)` is that leg times a
+positive scalar, so the two point the same way and nothing is differentiated. A degenerate leg falls
+back to the previous vertex, walking through as many coincident ones as it meets.
+
+**What is implemented.** `Rendlio.Layout.ArrowheadGeometry`, as a pure library — the outline and the
+placement frame, with nothing emitted. RE-1162 phase 4b draws them.
 
 ## 6. Effects
 
@@ -1013,7 +1195,7 @@ build.
 | OPEN-3 | §7.5: a `@flipH` shape's text body — mirrored or not? | **Resolved 2026-12-03 — not mirrored, and never mirrored.** Record §3.10 / §4.3; probe `flip-rot`. Every text matrix measured across `flipH`, `flipV`, `flipH` + `rot` and no flip has determinant **+1**, so none is a reflection; `flipH` alone leaves the matrix at the identity. **New, and not what the row asked:** a `flipV` frame's text prints under `[-1 0 0 -1]`, a 180° rotation — §7.5 now states it. `LAY/shape-rotation` | Done. |
 | OPEN-4 | §5: does a group's scaling (§9.1) scale its members' line widths, or only their geometry? | **Resolved 2026-12-03 — only the geometry; widths are unscaled.** Record §3.12 / §4.4; probe `group-scale`. A stated 3 pt printed as 3 pt inside a 2×, a 0.5×, a 1× and a 2×-across-1×-down group while the geometry scaled in each. The non-uniform group is what rules out a factor that averages the two axes: √2 × 3 pt would have printed 4.24. `LAY/group-shapes`' `Scaled Group` | Done. |
 | OPEN-5 | §2.1: a path `fill` of `lighten`/`lightenLess`/`darken`/`darkenLess` — what factor? | **Resolved 2026-12-03 — four exact per-channel rules; §2.1 states them.** Record §3.6 / §4.5; probes `lighten-darken`, `lighten-darken-bases`. Per sRGB channel: `lighten` = `0.6c + 0.4×255`, `lightenLess` = `0.804c + 0.196×255`, `darken` = `0.6c`, `darkenLess` = `0.804c`, each rounded. Twenty-four channel readings over six bases, residual zero. **Per channel and not on HSL luminance** — the two saturated non-primary bases are what establish that, and no grey or primary can. `k = 0.804` is a reading, not a rounding of 0.8: Excel writes `0.804 0 0 rg`, and `round(0.8 × 128)` is 102 against a measured 103. So a shading mode no longer makes a preset tier 2 | Done for the modes. **Which presets use them is OPEN-6's**, and the probe gives only a lower bound: `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll`, `horizontalScroll`. |
-| OPEN-6 | §2.1: which of §2.2's candidates does the fill-mode rule exclude? **Not evaluated at this phase** — RE-1228 had no copy of `presetShapeDefinitions`. | **The list stands whole until phase 3 reads the definitions.** `docs/internal/corpus-intake/shape-census.md` §2 is the check | Phase 3, at transcription: **the exclusion this task names no longer follows**, because OPEN-5 measured the four shading factors on 2026-12-03 and §2.1 now states them — a shading path fill is drawable and is not a reason to exclude a preset. What phase 3 still owes is the transcription itself and the ≥ 95 % re-read. Phase 7 adds a lower bound and nothing more (record §5.2): `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll` and `horizontalScroll` each use at least one mode, observed on one probe sheet. |
+| ~~OPEN-6~~ | §2.1: which of §2.2's candidates does the fill-mode rule exclude? | **CLOSED at RE-1162 phase 3: none of them.** 27 of the attachment's 186 definitions use a shading fill and not one is in §2.2's list — §2.1 names all 27. Tier 1 stands whole and the ≥ 95 % claim needs no re-taking; `PresetGeometryAssetTests` holds both halves. The probe's lower bound — `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll` and `horizontalScroll` each use at least one mode (record §5.2) — is consistent with the census. | Done. |
 | OPEN-7 | §4: the flattening tolerance the gradient strips are polygon-clipped at, and whether 32 strips is enough for a large shape. | **32 strips, FS-08 §3.2's cap; tolerance stated with the helper.** `LAY/shapes-basic`'s `Gradient Rect` | Render a full-page gradient rect at 32 and 64 strips and score both against Excel's export by the RE-1162 SSIM acceptance. **Not runnable at phase 7 and deliberately not attempted** (record §5.1): half the task is a render of *ours*, and layer 7 paints nothing yet. It becomes a scoring run once RE-1162's gradient rendering lands. |
 | OPEN-8 | §4: the foreground coverage of every `ST_PresetPatternVal` that is not a `pctN`. | **Resolved 2026-12-03 — all fifty-four measured exactly; §4.1 states them.** Record §3.5 / §4.6; probe `patterns`. Excel emits one PDF tiling pattern per preset over a 16 × 16 image, so the tile is counted rather than sampled. **The row's own premise is refuted:** a `pctN` preset is *not* exact at `N/100` — the twelve are the classic 8 × 8 dither ladder (2, 4, 8, 16, 24, 30, 32, 40, 48, 56, 60, 62 sixty-fourths), so `pct5` is 3.125 % and `pct75` is 87.5 %, and only `pct25` and `pct50` are nominal. Three presets are anti-aliased and are stated as decimals. `LAY/shapes-basic`'s `Pattern Rect` pins an arm the FS no longer states, and its README needs the new table | Done. The fixture's `pctN` claim is the thing to re-take. |
 | OPEN-9 | §5: a frame with no `a:ln` and an `lnRef/@idx` of 0 — no line, or the theme's first line style? | **Resolved 2026-12-03 — no line, on both arms.** Record §3.2 / §4.7; probe `line-defaults`. `lnRef idx="0"` painted no stroke while `idx="1"` on the same sheet painted one, so the absence is the index. The row's second arm — **no `xdr:style` at all** — also painted nothing, and no committed fixture separated it. `LAY/shapes-basic`'s `Styled Only` states `lnRef idx="2"` | Done. |
@@ -1028,9 +1210,15 @@ build.
 | OPEN-18 | §10.1: a frame hanging past an explicit `Print_Area`. | **Resolved 2026-12-03 — drawn, clipped to the content block. Confirmed.** Record §3.16 / §4.16; probe `print-area`. The clip in force was `50.4 54 207.36 418.56` pt — exactly `$A$1:$D$20` — and the overhanging frames' painted paths ran well past it on both axes. **New:** a frame **wholly** outside the area is not emitted at all. **This is the row a first pass of the driver got backwards** (record §2.3): the painted `re` is the frame's full box and only the clipping path says where the ink stops | Done. |
 | OPEN-19 | §10.1: the page-edge clip — the content block, or the body rect? | **Resolved 2026-12-03 — the content block. Confirmed.** Record §3.15 / §4.17; probe `page-edge`. The clip was `50.4 54 465.36 669.12` pt: nine whole columns by thirty-three whole rows, 45.8 pt narrower than the printable page, so it is the content block and not the paper. **New:** a frame straddling a vertical break is drawn on **both** pages, each at full size and each clipped to that page's own content block. `LAY/shape-rotation`'s break case pins the column-strip half | Done. |
 | OPEN-20 | §5: does the line width scale with the sheet's page-scale factor? | **Resolved 2026-12-03 — yes, with the page scale and nothing else.** Record §3.13 / §4.18; probes `page-scale-100`, `page-scale-50`, which share a drawing part byte for byte so the only difference between them is `pageSetup`. At `@scale="50"` a stated 3 pt printed 1.5 and a stated 1 pt printed 0.5, with geometry, sheet-relative origin and the dash array halving and the page margin not. OPEN-4 is the "and nothing else" half | Done. |
-| OPEN-21 | The ECMA-376 section numbers in this document are **inherited from citations already in force in this repository** and were not verified against a copy of the standard — RE-1228 had none. | **Cited as pointers rather than as page numbers.** No fixture; this is a documentation row | RE-1162 phase 3, which must open the standard to transcribe `presetShapeDefinitions`: re-verify every citation here against the edition it reads, record the edition by name and date at the head of this document, and correct any that has moved. |
-| OPEN-22 | §2.1/§7.1: a preset definition that states no `a:rect` — does the standard put the text rectangle at the shape's own bounding box, or somewhere else? | **The frame box**, and `rendered`: the same rectangle a shape with no preset text rectangle already gets, so the fallback deviates from nothing a file states. `LAY/textbox-rich`'s boxes are all `rect`, whose definition does state one, so no committed fixture separates the arms yet | RE-1162 phase 3, at the same reading as OPEN-6 and OPEN-21: transcribe `a:rect` where `presetShapeDefinitions` states one, record which tier-1 presets state none, and quote the element's own prose for the absent case. If the standard leaves it open, phase 7 probes it — author one text body in a preset that states no `a:rect` and one in `rect`, same box and same string, and compare the first baseline. **Phase 7 ran on 2026-12-03 and did NOT probe this**, because the condition that would have released it is phase 3's to evaluate and phase 3 has not run: with no reading of the standard there is no way to know whether it leaves the case open (record §5.2). The probe is still the second half of this task, unchanged. |
+| ~~OPEN-21~~ | The ECMA-376 section numbers in this document were inherited rather than verified — RE-1228 had no copy of the standard. | **CLOSED at RE-1162 phase 3.** The edition is recorded at the head of this document with the archive's SHA-256; every citation was checked and **one had moved** (`ST_ShapeType` §20.1.10.56, not §20.1.10.55, which is `ST_ShapeID`). Two un-numbered citations gained numbers, `a:rect` §20.1.9.22 and `xdr:txBody` §20.5.2.34. | Done. |
+| ~~OPEN-22~~ | §2.1/§7.1: a preset definition that states no `a:rect` — where does the text rectangle go? | **CLOSED at RE-1162 phase 3 by a quotation.** §20.1.9.22: *"The default for this rectangle is the bounding box for the shape."* So §7.1's first arm is the standard's own rule rather than a fallback, `rendered`, no report entry. The two tier-1 presets that state none are `line` and `lineInv`; the census counted 71 occurrences of `line`, so the arm is exercised by real files. | Done. |
 | OPEN-23 | §10.1 and FS-03 §14's fourth bullet state the same page mapping in two modules, which FS-00 §15 rule 3 allows one home for. RE-1163 landed §14's while this module was being written, so neither is a reading of the other, and they differ where it matters: §14 clips to `pageRect ∩ the page's slice ∩ §5.4's printable body` and settles the title band under FS-03 **OPEN-30**, while §10.1 clips to the content block (**OPEN-19**) and holds the title band open (**OPEN-17**). | **FS-03 §14's is the implemented one** — `Rendlio.Layout.DrawingLayer` is what fills layer 7 — and §10.1's *mapping* is still left unchanged pending the ruling. **What has changed since this row was written: OPEN-17, 18 and 19 are no longer open.** RE-1162 phase 7 measured all three on 2026-12-03 (record §3.14–§3.16, §4.15–§4.17), and one of them moved §10.1's text — a frame over a repeated title band repeats on every page clipped to the band, where §10.1 used to say body-slice-only. So the two modules now differ by *more* than this row records, and on a point where one of them is measured. Still no fixture: layer 7 paints nothing at this phase, so no golden can separate the two. | Not a rig task, and the measurements do not pre-empt it. The front steward rules which module is this mapping's normative home (`docs/DEVELOPMENT.md` §7); if it is FS-03 §14, §10.1 becomes a pointer and FS-03 OPEN-30 and §5.4 inherit the measured title-band rule rather than the provisional one. |
 | OPEN-24 | §4: a colour element carrying **several** child transforms — a `a:tint` and a `a:shade`, a `a:lumMod` beside a `a:alpha` — and FS-01 §6.7.2 gives each a formula and no order for composing them. The orders differ for any colour carrying both a tint and a shade. | **Document order**, which is the one order the file itself states, implemented in `Rendlio.Model.ShapeColor`. Two exceptions, neither an ordering decision: `a:lumMod`/`a:lumOff` are one formula (`L' = L·mod + off`) applied once at the position of whichever the file wrote first, and `a:alpha` is a channel rather than a step, so where it sits cannot change the answer. No fixture separates the arms — `LAY/shapes-basic` carries one transform per colour | Author one shape whose fill is `accent1` with `<a:tint val="40000"/><a:shade val="60000"/>` and a second with the two reversed; export from Excel and sample both fills. If they differ, the order is document order or its opposite and the sample says which; if they agree, the row closes as "order is not observable" and this reading is exact. |
 | OPEN-25 | §4 resolves an `a:schemeClr` "through FS-01 §6.7.2's theme table", and **that table maps the SpreadsheetML `@theme` *index*** — it states nothing about `ST_SchemeColorVal`'s own names. Four of them, `bg1`/`tx1`/`bg2`/`tx2`, name no `a:clrScheme` element, and whether they are the dk/lt swap of `lt1`/`dk1`/`lt2`/`dk2` is exactly what no section here says. | **The name-identity mapping**: the twelve names that are also `a:clrScheme` element names resolve to that slot, `phClr` is §4's placeholder, and `bg1`/`tx1`/`bg2`/`tx2` resolve to **nothing** — **W2002**, FS-01 §6.7 rule 2's own code for a colour that names nothing, and no colour contributed. CONTRIBUTING.md's answer to an unstated rule is the documented fallback plus this row rather than the inference. **The swap is not baseless and is the row's leading candidate**: FS-01 §6.7.2's `MsftOfcThm_*` rule already maps `Background1`→`lt1` and `Text1`→`dk1` for the same four concepts, but it is stated over a CSS class name in a VML fallback rather than over `ST_SchemeColorVal`. No fixture — `LAY/shapes-basic`'s style refs carry `accent1` and `lt1` | Not a rig task in the first instance: open ECMA-376's `ST_SchemeColorVal` and read whether it states the mapping, which RE-1162 phase 3 is doing anyway for **OPEN-21**. If it does, state it in §4 and the row closes. If it does not, author one shape filled `bg1` and one filled `tx1` over a theme whose `lt1` and `dk1` differ from every other slot, export from Excel and sample both. |
 | OPEN-26 | §4 names `a:solidFill`'s colour and sends it to FS-01 §6.7 — which gives `a:srgbClr`, `a:sysClr` and (through **OPEN-25**) `a:schemeClr` a rule and gives **`a:scrgbClr`, `a:hslClr` and `a:prstClr` none**. The first states three linear-light percentages, the second three HSL components, and the third a `ST_PresetColorVal` name whose sRGB table is the standard's — which this tree has no copy of (**OPEN-21**). | **None of the three is approximated.** Each takes **W2002** and contributes no colour, so a shape whose only fill is one of them is drawn with no fill and the report says why. Inventing a transfer curve, an HSL conversion or 140 preset values would be the guess CONTRIBUTING.md forbids. No fixture — the census observed none of the three, and `spec/fuzz-seeds/DrawingXml/textbox-drawing1.xml` carries all three so the arm is at least exercised | Two halves. `a:prstClr` is a transcription, and RE-1162 phase 3 already opens the standard for **OPEN-6**/**OPEN-21**: transcribe `ST_PresetColorVal`'s table beside `presetShapeDefinitions` and the row's third arm closes with no probe. `a:scrgbClr` and `a:hslClr` want the formulas stated in FS-01 §6.7.2 beside the ones already there — author one shape per form at a value no other form can reach, export, and sample the fill to check whichever curve that section then states. |
+| OPEN-27 | §2.2: `upArrow` is a member of `ST_ShapeType` (§20.1.10.56) and the 5th edition's electronic attachment states **no `presetShapeDefinition` for it at all**, declaring `upDownArrow` twice instead — the two blocks byte-identical. Is the duplicate a mis-tagged `upArrow`, or a defect in an informative annex? | **Neither is assumed. Nothing is invented for `upArrow`:** it is absent from `spec/drawing/preset-geometries.json` and takes §2.1's already-specified second arm — `F-LAY-shape-geometry-other`, `unsupported`, W4201, the text body still drawing. The duplicate's geometry is a double-headed vertical arrow, which is what `upDownArrow` is, so reading it as `upArrow` would draw the wrong shape. No fixture: `LAY/shapes-basic`'s tier-2 occurrence is `cube`, and a second one would pin nothing new | Two parts. (a) Check a later edition or the ISO/IEC 29500 text for an `upArrow` definition and transcribe it if one exists. (b) Until then, author one `prst="upArrow"` shape, export from Excel, and read whether the ink is an up arrow or a double-headed one — which settles whether Excel reads the duplicate as we do. |
+| OPEN-28 | §2.3: the built-in guides `wd12`, `wd32`, `hd10` and `hd12` are referenced by the standard's own definitions (`wd32` 51 times, `hd10` twice, `wd12` once) and are **not in §20.1.10.76's table**, which stops at `wd10` and `hd8`. What are their values? | **`wdN = w/N` and `hdN = h/N`, extending the naming scheme the table states for its own members.** An extrapolation, not a quotation. One tier-1 preset is affected — `rtTriangle`, through `wd12` — and it is pinned by `ShapeOutlineTests`' defaults sweep; the other three are reachable only from a `custGeom`, which no committed fixture carries | Author a `rtTriangle` at a width whose twelfth is a whole number of points, export, and measure where the right-angle vertex lands: `wd12 = w/12` and any other divisor put it at different x. The same probe for `wd32` needs a `custGeom`. |
+| OPEN-29 | §2.3 rule 3: an `a:path` that states neither `@w` nor `@h`. §20.1.9.15 states no default and `CT_Path2D` declares `default="0"`, which taken literally is a division by zero. | **The shape coordinate space — the identity map.** The attachment settles which reading it was written for: on its 50 paths that state the attributes, 808 of 838 command arguments are numeric literals in that grid; on the 457 that state neither, 5156 of 5322 are guide names and every one of the remaining 166 is an angle. No fixture separates the arms yet — `LAY/shapes-basic`'s presets include both kinds, but layer 7 paints nothing at this phase | Author one `custGeom` whose path states `w="2" h="2"` with literal points and one whose path states neither with the same points as guides, in the same box, and compare the two exports. |
+| OPEN-30 | §2.3 rule 4: `arcTo`'s `stAng` on a non-circular ellipse — the parametric angle, or the polar one? The element's prose calls the figure a "supposed circle" while giving it two radii, and for `wR ≠ hR` the two are different points. | **The parametric angle**, `(wR·cos θ, hR·sin θ)`, because it is the reading under which §20.1.9.4's "locked to the last known pen position" is satisfiable for every `stAng`: it inverts to exactly one centre and the polar reading does not. The two agree wherever `wR = hR`. `LAY/shapes-basic`'s `ellipse` is on a 100×50 box and so is a non-circular case, but its goldens carry no ink yet | Author one `arc` in a box twice as wide as it is tall with `adj1` at 45°, export, and read whether the arc's start sits at the parametric point or on the ray. One shape settles it. |
+| OPEN-31 | §2.3 rule 7: `at2` with both arguments zero. §20.1.9.11 spells the operator `arctan(y / x)`, and `0 / 0` is not a number. | **A refusal**, under rule 7's non-finite arm — the two-argument convention of returning zero there is a value no text in front of this engine states. This is reached: `cloudCallout` and `wedgeEllipseCallout` hit it at an adjust value of zero, which their own `pin` guides admit, so a real file can land on it. No fixture: `LAY/shapes-basic` carries neither preset at a zero adjust | Author a `cloudCallout` with `adj1="0" adj2="0"`, export, and read whether Excel draws an outline at all. If it does, the value it used for `at2 0 0` is what the probe reports. |
+| OPEN-32 | §2.4: which fill rule the subpaths of one `a:path` are read under. FS-08 §3.1 offers nonzero and even-odd and §2.4 says only that a path "contributes to the fill". | **Nonzero**, argued from the attachment. Both rules honour an opposite-wound hole, so `donut`, `frame` and `noSmoking` cannot separate them; `cloudCallout`'s fifth path can — eleven same-wound `moveTo` runs with no `close`, which nonzero unions into one cloud and even-odd cancels into a lattice. `LAY/shapes-basic` carries no `cloudCallout` and its goldens carry no ink yet | Author a `cloudCallout` and a `donut` side by side, export, and read whether the cloud's puffs are solid. One shape settles it, and the `donut` beside it is the control. |

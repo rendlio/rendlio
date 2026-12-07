@@ -50,6 +50,14 @@ public sealed class Fs04FixtureWiringTests
         "src/Rendlio.Layout/LayoutEngine.cs",
         "src/Rendlio.Layout/RenderOptions.cs",
         "tests/Rendlio.Layout.Tests/LayoutSeamRecordTests.cs",
+
+        // The fourth module, and the entrant this assertion was written to catch — caught, read
+        // and admitted rather than absorbed. FS-19 gained an OPEN row of the same number at
+        // RE-1239: `upArrow` is a member of ST_ShapeType and ECMA-376's own electronic attachment
+        // states no definition for it, so nothing is invented for that preset. This file is the
+        // one that carries the fact, and it names FS-19 beside the citation, so a reader is not
+        // sent to FS-04's table by it either.
+        "tests/Rendlio.Layout.Tests/Fs19Tier1.cs",
     ];
 
     [Theory]

@@ -1,0 +1,710 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Rendlio.Ir;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-19 §2's geometry engine: every tier-1 preset evaluated over four boxes and every adjust
+/// extreme, the arithmetic of the presets whose numbers the FS or the standard states, and the
+/// refusals §2.3 rule 7 specifies.
+/// </summary>
+public sealed class ShapeOutlineTests
+{
+    /// <summary>
+    /// The boxes every preset is evaluated over: a unit square, two rectangles the other way up
+    /// from each other, and a half-point square.
+    /// </summary>
+    /// <remarks>
+    /// The two rectangles are what separate <c>ss</c> from <c>ls</c> in both directions, and the
+    /// half-point one is the smallest box a 96-dpi page can carry less than one pixel of — a
+    /// guide chain that underflows does it there first.
+    /// </remarks>
+    public static TheoryData<string> Tier1Presets
+    {
+        get
+        {
+            TheoryData<string> data = [];
+            foreach (string preset in Fs19Tier1.Transcribed)
+            {
+                data.Add(preset);
+            }
+
+            return data;
+        }
+    }
+
+    private static readonly (double W, double H)[] Boxes =
+    [
+        (1.0, 1.0),
+        (100.0, 50.0),
+        (50.0, 100.0),
+        (0.5, 0.5),
+    ];
+
+    [Theory]
+    [MemberData(nameof(Tier1Presets))]
+    public void Every_tier_1_preset_evaluates_to_valid_finite_IR_at_its_own_defaults(string preset)
+    {
+        // The load-bearing claim: a preset at the adjust values its own definition states has to
+        // draw, at every box, with no refusal. This is what a file that says
+        // `<a:prstGeom prst="star5"/>` and nothing else gets.
+        PresetGeometryDefinition definition = Definition(preset);
+
+        foreach ((double w, double h) in Boxes)
+        {
+            ShapeOutline.TryBuild(definition, w, h, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+                .ShouldBeTrue(Describe(preset, w, h, null, refusal));
+            refusal.ShouldBeNull();
+            outline.ShouldNotBeEmpty($"{preset} draws nothing at its defaults");
+
+            AssertValidIr(outline, Describe(preset, w, h, null, null));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Tier1Presets))]
+    public void Every_tier_1_preset_either_draws_or_refuses_cleanly_at_every_adjust_extreme(string preset)
+    {
+        // FS-19 §2.3 rule 7's contract at the edges of the adjust domain, which is where the
+        // standard's own guide chains go degenerate: `parallelogram` at `adj="0"` computes
+        // `a = pin 0 adj 100000` = 0, then `x2` = 0, then divides by it. That is a value a real file
+        // may state — the pin admits it — so the refusal is the specified behaviour and not a hole.
+        // What has to hold at EVERY adjust value is the shape of the outcome: valid finite IR, or a
+        // typed refusal with an empty outline, and in neither case a throw or a half-built path.
+        PresetGeometryDefinition definition = Definition(preset);
+
+        foreach ((double w, double h) in Boxes)
+        {
+            foreach (IReadOnlyDictionary<string, double> adjusts in AdjustExtremes(definition))
+            {
+                string where = Describe(preset, w, h, adjusts, null);
+
+                ImmutableArray<ShapeSubpath> outline = default;
+                GeometryRefusal? refusal = null;
+                bool built = Should.NotThrow(
+                    () => ShapeOutline.TryBuild(definition, w, h, adjusts, out outline, out refusal),
+                    where);
+
+                if (built)
+                {
+                    refusal.ShouldBeNull(where);
+                    AssertValidIr(outline, where);
+                }
+                else
+                {
+                    refusal.ShouldNotBeNull(where);
+                    outline.ShouldBeEmpty(
+                        $"{where}: rule 7 draws nothing in the outline, so a refusal may not leave "
+                        + "a partial path behind");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_presets_that_refuse_at_an_adjust_extreme_are_these_nine_and_no_others()
+    {
+        // The census the theory above cannot take, because each of its rows sees one preset. Named
+        // rather than counted: a change that made a TENTH preset refuse, or made one of these nine
+        // stop refusing, is a change in what the engine draws for a real file and has to be looked
+        // at rather than absorbed. Every entry here is a division by zero or an `at2 0 0` inside
+        // the standard's OWN definition at an adjust value its own `pin` admits — nothing in this
+        // list is a decision of ours except the disposition, which is FS-19 §2.3 rule 7's.
+        List<string> refusing = [];
+        foreach (string preset in Fs19Tier1.Transcribed)
+        {
+            PresetGeometryDefinition definition = Definition(preset);
+            bool refused = false;
+            foreach ((double w, double h) in Boxes)
+            {
+                foreach (IReadOnlyDictionary<string, double> adjusts in AdjustExtremes(definition))
+                {
+                    if (!ShapeOutline.TryBuild(definition, w, h, adjusts, out _, out _))
+                    {
+                        refused = true;
+                    }
+                }
+            }
+
+            if (refused)
+            {
+                refusing.Add(preset);
+            }
+        }
+
+        refusing.Order(StringComparer.Ordinal).ShouldBe(
+            (string[])
+            [
+                "blockArc", "cloudCallout", "leftRightUpArrow", "leftUpArrow", "noSmoking",
+                "parallelogram", "pentagon", "quadArrow", "wedgeEllipseCallout",
+            ],
+            Case.Sensitive);
+    }
+
+    [Theory]
+    [MemberData(nameof(Tier1Presets))]
+    public void Every_tier_1_preset_evaluates_twice_to_identical_coordinates(string preset)
+    {
+        // FS-00 §3 R4, at this front's own seam: the whole table, twice, compared through the
+        // canonical spelling of every coordinate. A run that read the clock, a hash seed or a
+        // culture would differ here.
+        PresetGeometryTable.TryGet(preset, out PresetGeometryDefinition? definition).ShouldBeTrue();
+
+        string first = Canonical(definition!, 100.0, 50.0);
+        string second = Canonical(definition!, 100.0, 50.0);
+
+        second.ShouldBe(first);
+    }
+
+    [Fact]
+    public void The_whole_tier_1_table_serialises_identically_across_two_evaluations()
+    {
+        // The same claim once more over the table as a whole rather than per preset, so an
+        // ordering that depended on a dictionary's iteration would be visible: the per-preset
+        // theory above cannot see it, because each row builds one preset.
+        string first = WholeTable();
+        string second = WholeTable();
+
+        second.ShouldBe(first);
+
+        // A floor on the comparison's own substance: an equality between two empty strings would
+        // pass the line above. 121 presets at one box is 38 947 characters on the tree this was
+        // written on, so the floor is set below that and above anything a broken table could give.
+        first.Length.ShouldBeGreaterThan(30_000, "121 presets' worth of coordinates");
+        first.Split('\n').Length.ShouldBe(Fs19Tier1.Transcribed.Count(), "one line per preset");
+    }
+
+    // ---- the presets whose numbers the FS or the standard states -------------------------
+
+    [Fact]
+    public void Rect_at_100_by_50_is_the_box_corners_exactly()
+    {
+        ImmutableArray<ShapeSubpath> outline = Build("rect", 100.0, 50.0);
+        outline.Length.ShouldBe(1);
+
+        ShapeSubpath path = outline[0];
+        path.Fill.ShouldBe(GeometryPathFill.Norm, "@fill is absent, and §20.1.9.15 defaults it to norm");
+        path.Stroke.ShouldBeTrue("@stroke is absent, and §20.1.9.15 defaults it to true");
+
+        Corners(path.Segments).ShouldBe(
+            (double[])[0.0, 0.0, 100.0, 0.0, 100.0, 50.0, 0.0, 50.0],
+            "l t r t r b l b, exactly — rect's definition is four lnTo over the built-in edges, so "
+            + "no rounding is in the path at all");
+
+        path.Segments[^1].Cmd.ShouldBe('Z');
+        path.Segments.Count(static s => s.Cmd == 'L').ShouldBe(
+            3,
+            "Z draws the closing edge, so the fourth side is not an explicit L (FS-06 §13 rule 4)");
+    }
+
+    [Fact]
+    public void Ellipse_is_four_arcs_that_stay_within_the_flattening_tolerance_of_the_true_ellipse()
+    {
+        ImmutableArray<ShapeSubpath> outline = Build("ellipse", 100.0, 50.0);
+        outline.Length.ShouldBe(1);
+
+        ImmutableArray<IrPathSeg> path = outline[0].Segments;
+        path.Count(static s => s.Cmd == 'C').ShouldBe(
+            4,
+            "one arcTo of cd4 per quadrant, each a quarter turn and so exactly one cubic");
+
+        // Sampled against the algebraic ellipse. The test's reference is the ellipse equation, not
+        // another flattening: ((x − a)/a)² + ((y − b)/b)² = 1 for the box's own semi-axes.
+        //
+        // What dominates the figure is the FOUR-CUBIC CONSTRUCTION, not the flattening: FS-05 §3.3's
+        // k = 4/3·tan(θ/4) leaves a quarter-turn cubic about 2.7e-4 of the radius away from the true
+        // arc, and the flattening below is taken ten times finer than the stated tolerance so it
+        // contributes almost nothing. So this is a test of FS-19 §2.3 rule 4's arc rule at the box
+        // size §2.2's own fixtures use — and it scales: at a semi-axis past about 185 pt the same
+        // construction would exceed the tolerance, which is why BezierFlatteningTests measures the
+        // chord-vs-curve sagitta separately rather than through a circle.
+        const double a = 50.0;
+        const double b = 25.0;
+        double worst = 0.0;
+        foreach (ImmutableArray<(double X, double Y)> run in BezierFlattening.Flatten(path, 0.005))
+        {
+            foreach ((double x, double y) in run)
+            {
+                double dx = (x - a) / a;
+                double dy = (y - b) / b;
+
+                // The radial error in points: how far the sampled point is from the curve, scaled
+                // back through the smaller semi-axis so the figure is a distance and not a ratio.
+                worst = Math.Max(worst, Math.Abs(Math.Sqrt((dx * dx) + (dy * dy)) - 1.0) * b);
+            }
+        }
+
+        // The four-cubic approximation's own error, which is a property of the k = 4/3·tan(θ/4)
+        // construction and not of the flattening: about 2.7e-4 of the radius for a quarter turn.
+        worst.ShouldBeLessThan(
+            BezierFlattening.TolerancePt,
+            FormattableString.Invariant(
+                $"the arc flattening deviates from the true ellipse by {worst} pt, which has to stay under the stated tolerance"));
+    }
+
+    [Fact]
+    public void Donut_is_one_path_whose_inner_run_winds_against_its_outer_one()
+    {
+        ImmutableArray<ShapeSubpath> outline = Build("donut", 100.0, 100.0);
+
+        outline.Length.ShouldBe(
+            1,
+            "donut is a single a:path — its hole is a second M-delimited run inside it, and the two "
+            + "have to reach the fill rule in one operation for the hole to be a hole");
+
+        ImmutableArray<ImmutableArray<(double X, double Y)>> runs =
+            BezierFlattening.Flatten(outline[0].Segments, 0.01);
+        runs.Length.ShouldBe(2, "an outer ring and an inner one");
+
+        double outer = SignedArea(runs[0]);
+        double inner = SignedArea(runs[1]);
+
+        Math.Sign(outer).ShouldNotBe(
+            Math.Sign(inner),
+            "the two rings wind opposite ways, which is how the definition punches the hole; "
+            + $"ShapeOutline.FillRule is {ShapeOutline.FillRule} and honours it");
+        Math.Abs(inner).ShouldBeLessThan(Math.Abs(outer), "the hole is inside the ring");
+    }
+
+    [Fact]
+    public void RoundRect_at_adj_30000_puts_its_corner_radius_where_the_guide_arithmetic_says()
+    {
+        // roundRect's gdLst: a = pin 0 adj 50000; x1 = */ ss a 100000. At a 200×100 box ss is 100,
+        // so adj 30000 gives x1 = 30 and the first arcTo's radii are both 30.
+        ImmutableArray<ShapeSubpath> outline =
+            Build("roundRect", 200.0, 100.0, new Dictionary<string, double> { ["adj"] = 30_000.0 });
+
+        ImmutableArray<IrPathSeg> path = outline[0].Segments;
+        path[0].Cmd.ShouldBe('M');
+        path[0].Args[0].ShouldBe(0.0, "the path opens at l");
+        path[0].Args[1].ShouldBe(30.0, "and x1 below the top: */ ss a 100000 = 100 × 30000 / 100000");
+
+        // The first arc sweeps cd4 from cd2, so it ends at the top edge, x1 in from the left.
+        IrPathSeg firstArc = path[1];
+        firstArc.Cmd.ShouldBe('C');
+        firstArc.Args[4].ShouldBe(30.0, 1e-12);
+        firstArc.Args[5].ShouldBe(0.0, 1e-12);
+
+        // And the adjust is pinned at 50000, so a larger one gives the same shape as the cap.
+        string capped = Canonical(Definition("roundRect"), 200.0, 100.0, new Dictionary<string, double> { ["adj"] = 50_000.0 });
+        string beyond = Canonical(Definition("roundRect"), 200.0, 100.0, new Dictionary<string, double> { ["adj"] = 90_000.0 });
+        beyond.ShouldBe(capped, "a = pin 0 adj 50000 clamps it, per §20.1.9.11's pin");
+    }
+
+    [Fact]
+    public void RightArrow_honours_both_of_its_adjust_values()
+    {
+        // rightArrow: adj1 is the shaft's half-thickness as a fraction, adj2 the head's length.
+        // Three distinct adjust settings have to give three distinct outlines, or the adjusts are
+        // being read past.
+        PresetGeometryDefinition definition = Definition("rightArrow");
+        definition.AdjustValues.Select(static a => a.Name).ShouldBe((string[])["adj1", "adj2"]);
+
+        string a = Canonical(definition, 100.0, 50.0, new Dictionary<string, double> { ["adj1"] = 20_000.0, ["adj2"] = 30_000.0 });
+        string b = Canonical(definition, 100.0, 50.0, new Dictionary<string, double> { ["adj1"] = 80_000.0, ["adj2"] = 30_000.0 });
+        string c = Canonical(definition, 100.0, 50.0, new Dictionary<string, double> { ["adj1"] = 20_000.0, ["adj2"] = 90_000.0 });
+
+        b.ShouldNotBe(a, "adj1 moves the shaft");
+        c.ShouldNotBe(a, "adj2 moves the head");
+        c.ShouldNotBe(b);
+
+        // And the arrow still spans its box: the tip reaches r and the shaft starts at l.
+        ImmutableArray<ShapeSubpath> outline = Build("rightArrow", 100.0, 50.0);
+        PathBounds.TryMeasure(outline, out IrRect bounds).ShouldBeTrue();
+        bounds.X.ShouldBe(0.0, 1e-9);
+        bounds.W.ShouldBe(100.0, 1e-9);
+        bounds.H.ShouldBe(50.0, 1e-9);
+    }
+
+    [Fact]
+    public void Star5_is_symmetric_about_its_vertical_centre_line()
+    {
+        // A five-pointed star has one mirror axis and it is the vertical one, so the multiset of
+        // x-offsets from the centre has to be symmetric while the y-offsets are not.
+        ImmutableArray<ShapeSubpath> outline = Build("star5", 100.0, 100.0);
+        ImmutableArray<ImmutableArray<(double X, double Y)>> runs =
+            BezierFlattening.Flatten(outline[0].Segments, 0.01);
+        runs.Length.ShouldBe(1);
+
+        List<double> offsets = [.. runs[0].Select(static p => p.X - 50.0)];
+        offsets.Count.ShouldBe(10, "ten vertices: five points and five valleys");
+
+        foreach (double offset in offsets)
+        {
+            offsets.ShouldContain(
+                candidate => Math.Abs(candidate + offset) < 1e-9,
+                $"every vertex at x = 50 + {offset.ToString("R", CultureInfo.InvariantCulture)} "
+                + "needs its mirror at 50 − the same");
+        }
+
+        // Not symmetric the other way, or the assertion above would hold of a circle.
+        offsets.ShouldContain(static candidate => Math.Abs(candidate) > 1e-9);
+        runs[0].Select(static p => p.Y).Distinct().Count().ShouldBeGreaterThan(2);
+    }
+
+    // ---- FS-19 §2.3 rule 7's refusals ---------------------------------------------------
+
+    [Fact]
+    public void An_undefined_guide_refuses_the_shape_without_throwing()
+    {
+        PresetGeometryDefinition definition = Custom(
+            guides: [new GeometryGuide("x", "*/ nosuchguide 1 2")],
+            commands: [Move("x", "t"), Line("r", "b")]);
+
+        Should.NotThrow(() => ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out _, out _));
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeFalse();
+        outline.ShouldBeEmpty("nothing is drawn in the outline (FS-19 §2.3 rule 7)");
+        refusal!.Kind.ShouldBe(GeometryRefusalKind.UndefinedGuide);
+        refusal.Detail.ShouldContain("nosuchguide");
+        refusal.Detail.ShouldContain("rule 7");
+    }
+
+    [Theory]
+    [InlineData("*/ 1 1 0", nameof(GeometryRefusalKind.DivisionByZero))]
+    [InlineData("+/ 1 1 0", nameof(GeometryRefusalKind.DivisionByZero))]
+    [InlineData("sqrt -1", nameof(GeometryRefusalKind.NegativeSquareRoot))]
+    [InlineData("tan 1 5400000", nameof(GeometryRefusalKind.NonFiniteResult))]
+    [InlineData("at2 0 0", nameof(GeometryRefusalKind.NonFiniteResult))]
+    [InlineData("nosuchop 1 2 3", nameof(GeometryRefusalKind.MalformedFormula))]
+    [InlineData("pin 1 2", nameof(GeometryRefusalKind.MalformedFormula))]
+    public void Each_of_rule_7s_cases_yields_its_typed_refusal(string formula, string expected)
+    {
+        // The expectation arrives as a name rather than as the enum, because GeometryRefusalKind is
+        // internal and an xUnit theory method has to be public. `nameof` keeps it typed where it
+        // matters: a renamed member is a compile error in the attribute, not a silent miss.
+        PresetGeometryDefinition definition = Custom(
+            guides: [new GeometryGuide("g", formula)],
+            commands: [Move("g", "t"), Line("r", "b")]);
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeFalse(formula);
+        outline.ShouldBeEmpty();
+        refusal!.Kind.ShouldBe(Enum.Parse<GeometryRefusalKind>(expected), formula);
+    }
+
+    [Fact]
+    public void A_guide_that_references_a_later_one_refuses_rather_than_being_solved_for()
+    {
+        // §20.1.9.11: "it is not possible to specify a guide that uses another guides result when
+        // that guide has not yet been calculated". A second pass would draw a shape the standard
+        // says cannot be drawn.
+        PresetGeometryDefinition definition = Custom(
+            guides: [new GeometryGuide("early", "val later"), new GeometryGuide("later", "val 5")],
+            commands: [Move("early", "t"), Line("r", "b")]);
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out _, out GeometryRefusal? refusal)
+            .ShouldBeFalse();
+        refusal!.Kind.ShouldBe(GeometryRefusalKind.UndefinedGuide);
+    }
+
+    [Fact]
+    public void A_preset_outside_the_table_is_a_miss_and_not_a_refusal()
+    {
+        // FS-19 §2.1's second arm. `cube` is the one LAY/shapes-basic carries for
+        // F-LAY-shape-geometry-other, and it is tier 2 because two of its paths use a shading fill.
+        ShapeOutline.TryBuildPreset("cube", 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeFalse();
+        outline.ShouldBeEmpty();
+        refusal.ShouldBeNull(
+            "the honest flag is the specified behaviour there, not an evaluation failure — the "
+            + "painter records F-LAY-shape-geometry-other with W4201 and the preset named");
+    }
+
+    [Fact]
+    public void A_path_that_draws_nothing_yields_no_subpath()
+    {
+        PresetGeometryDefinition definition = Custom(
+            guides: [],
+            commands: [Move("l", "t")]);
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out _)
+            .ShouldBeTrue();
+        outline.ShouldBeEmpty("a bare moveTo establishes a current point and draws no ink");
+    }
+
+    [Fact]
+    public void QuadBezTo_is_raised_by_the_exact_identity_FS_19_2_3_rule_5_states()
+    {
+        // P0 = (0,0), P1 = (6,9), P2 = (12,0) — chosen so every expected control coordinate is a
+        // whole number and the identity is checkable by eye: C1 = P0 + ⅔(P1 − P0) = (4, 6),
+        // C2 = P2 + ⅔(P1 − P2) = (8, 6).
+        PresetGeometryDefinition definition = Custom(
+            guides: [],
+            commands:
+            [
+                Move("0", "0"),
+                new GeometryPathCommand(GeometryCommand.QuadBezTo, ["6", "9", "12", "0"]),
+            ]);
+
+        ShapeOutline.TryBuild(definition, 100.0, 100.0, null, out ImmutableArray<ShapeSubpath> outline, out _)
+            .ShouldBeTrue();
+
+        IrPathSeg raised = outline[0].Segments[1];
+        raised.Cmd.ShouldBe('C');
+        raised.Args.ShouldBe((double[])[4.0, 6.0, 8.0, 6.0, 12.0, 0.0]);
+    }
+
+    [Fact]
+    public void A_declared_path_grid_scales_onto_the_box_and_an_absent_one_does_not()
+    {
+        // OPEN-29's two arms, side by side. The same four corner literals under a 21600 grid land
+        // on the box; with no grid they are read as points and stay where they are.
+        PresetGeometryDefinition gridded = Custom(
+            guides: [],
+            commands: [Move("0", "0"), Line("21600", "0"), Line("21600", "21600"), Close()],
+            width: 21_600,
+            height: 21_600);
+
+        ShapeOutline.TryBuild(gridded, 100.0, 50.0, null, out ImmutableArray<ShapeSubpath> scaled, out _)
+            .ShouldBeTrue();
+        Corners(scaled[0].Segments).ShouldBe((double[])[0.0, 0.0, 100.0, 0.0, 100.0, 50.0]);
+
+        PresetGeometryDefinition ungridded = Custom(
+            guides: [],
+            commands: [Move("0", "0"), Line("21600", "0"), Line("21600", "21600"), Close()]);
+
+        ShapeOutline.TryBuild(ungridded, 100.0, 50.0, null, out ImmutableArray<ShapeSubpath> asPoints, out _)
+            .ShouldBeTrue();
+        Corners(asPoints[0].Segments).ShouldBe((double[])[0.0, 0.0, 21600.0, 0.0, 21600.0, 21600.0]);
+    }
+
+    [Fact]
+    public void An_adjust_name_the_definition_does_not_declare_is_ignored()
+    {
+        // FS-19 §2.3 rule 2's second half, stated as a negative and therefore worth a test: an
+        // override for a name the preset never declared must not become a value, and above all
+        // must not shadow a built-in.
+        PresetGeometryDefinition definition = Definition("rect");
+        definition.AdjustValues.ShouldBeEmpty("rect declares no adjust at all");
+
+        string plain = Canonical(definition, 100.0, 50.0);
+        string meddled = Canonical(
+            definition,
+            100.0,
+            50.0,
+            new Dictionary<string, double> { ["adj"] = 1.0, ["r"] = 7.0, ["hc"] = -3.0 });
+
+        meddled.ShouldBe(plain);
+    }
+
+    [Fact]
+    public void The_text_rectangle_is_the_guide_expressions_evaluated_in_the_shape_space()
+    {
+        // rect's own a:rect is l t r b, so at a 100×50 box it is the whole box.
+        ShapeOutline.TryTextRect(Definition("rect"), 100.0, 50.0, null, out IrRect box, out GeometryRefusal? refusal)
+            .ShouldBeTrue();
+        refusal.ShouldBeNull();
+        box.ShouldBe(new IrRect(0.0, 0.0, 100.0, 50.0));
+
+        // roundRect insets it to the rounded corners' inner square: il = */ x1 29289 100000.
+        ShapeOutline.TryTextRect(
+            Definition("roundRect"),
+            200.0,
+            100.0,
+            new Dictionary<string, double> { ["adj"] = 30_000.0 },
+            out IrRect inset,
+            out _).ShouldBeTrue();
+        inset.X.ShouldBe(30.0 * 29_289.0 / 100_000.0, 1e-12);
+        inset.W.ShouldBe(200.0 - (2.0 * 30.0 * 29_289.0 / 100_000.0), 1e-12);
+
+        // And the two presets that state none say so, which is §20.1.9.22's own default rather than
+        // a refusal — FS-19 §7.1's first arm.
+        ShapeOutline.TryTextRect(Definition("line"), 100.0, 50.0, null, out _, out GeometryRefusal? none)
+            .ShouldBeFalse();
+        none.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(0.0, 0)]
+    [InlineData(5_400_000.0, 1)]
+    [InlineData(-5_400_000.0, 1)]
+    [InlineData(5_400_001.0, 2)]
+    [InlineData(10_800_000.0, 2)]
+    [InlineData(21_600_000.0, 4)]
+    [InlineData(-21_600_000.0, 4)]
+    [InlineData(60_000.0, 1)]
+    public void An_arc_is_flattened_into_pieces_of_at_most_a_quarter_turn(double sweep, int expected)
+        => ShapeOutline.PieceCount(sweep).ShouldBe(expected);
+
+    [Fact]
+    public void An_arc_sweep_outside_ST_Angles_own_range_refuses_rather_than_narrowing()
+    {
+        PresetGeometryDefinition definition = Custom(
+            guides: [new GeometryGuide("huge", "val 999999999999")],
+            commands: [Move("l", "t"), Arc("ssd2", "ssd2", "0", "huge")]);
+
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out _, out GeometryRefusal? refusal)
+            .ShouldBeFalse();
+        refusal!.Detail.ShouldContain("xsd:int");
+    }
+
+    // ---- helpers -------------------------------------------------------------------------
+
+    /// <summary>Holds an outline to FS-08 §3.1 through the IR's own validator.</summary>
+    private static void AssertValidIr(ImmutableArray<ShapeSubpath> outline, string where)
+    {
+        foreach (ShapeSubpath subpath in outline)
+        {
+            // FS-08 §3.1's grammar, proved by the IR's own validator over the smallest valid
+            // document that can carry the path, rather than by a second opinion about the same
+            // rules. A fill op rather than a stroke one because fillPath is the op with a fill
+            // rule, which is the member ShapeOutline.FillRule feeds.
+            IrProbe.Validate(new IrFillPathOp([.. subpath.Segments], 0xFF000000u, ShapeOutline.FillRule))
+                .Select(static error => error.ToString())
+                .ShouldBeEmpty(where);
+
+            foreach (IrPathSeg segment in subpath.Segments)
+            {
+                foreach (double arg in segment.Args)
+                {
+                    double.IsFinite(arg).ShouldBeTrue($"{where}: '{segment.Cmd}' carries {arg}");
+                }
+            }
+        }
+    }
+
+    private static PresetGeometryDefinition Definition(string preset)
+    {
+        PresetGeometryTable.TryGet(preset, out PresetGeometryDefinition? definition).ShouldBeTrue(preset);
+        return definition!;
+    }
+
+    private static ImmutableArray<ShapeSubpath> Build(
+        string preset,
+        double w,
+        double h,
+        IReadOnlyDictionary<string, double>? adjusts = null)
+    {
+        ShapeOutline.TryBuildPreset(preset, w, h, adjusts, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeTrue($"{preset} refused: {refusal?.Detail}");
+        return outline;
+    }
+
+    private static GeometryPathCommand Move(string x, string y) =>
+        new(GeometryCommand.MoveTo, [x, y]);
+
+    private static GeometryPathCommand Line(string x, string y) =>
+        new(GeometryCommand.LnTo, [x, y]);
+
+    private static GeometryPathCommand Close() =>
+        new(GeometryCommand.Close, []);
+
+    private static GeometryPathCommand Arc(string wr, string hr, string start, string sweep) =>
+        new(GeometryCommand.ArcTo, [wr, hr, start, sweep]);
+
+    private static PresetGeometryDefinition Custom(
+        ImmutableArray<GeometryGuide> guides,
+        ImmutableArray<GeometryPathCommand> commands,
+        int width = 0,
+        int height = 0)
+        => CustomGeometry.ToDefinition(
+            [],
+            guides,
+            null,
+            [new GeometryPath(width, height, GeometryPathFill.Norm, Stroke: true, ExtrusionOk: false, commands)]);
+
+    /// <summary>
+    /// Every adjust configuration the extreme sweep visits: each end of the hundred-thousandth
+    /// domain, and each end of <c>ST_Angle</c>'s, applied to all of a preset's adjusts at once.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A preset's adjusts are <c>ST_AdjCoordinate</c>, whose value a <c>pin</c> guide in the
+    /// definition is what clamps — so the extremes worth reaching are the ends of what a file may
+    /// <em>state</em>, not the ends of what the pin admits: a preset with no pin has to survive the
+    /// raw value all the same. Zero and the hundred-thousandth ends cover the fractional adjusts,
+    /// and <c>ST_Angle</c>'s ends the few that are angles rather than fractions (<c>arc</c>,
+    /// <c>pie</c>, <c>blockArc</c>).
+    /// </para>
+    /// <para>
+    /// All of a preset's adjusts move together rather than one at a time. That is what makes
+    /// <c>pin a b c</c> with both bounds derived reachable, and it is why nine of the presets refuse
+    /// here at all — a single adjust at an end usually leaves the others holding the chain up.
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<IReadOnlyDictionary<string, double>> AdjustExtremes(
+        PresetGeometryDefinition definition)
+    {
+        if (definition.AdjustValues.IsDefaultOrEmpty)
+        {
+            yield break;
+        }
+
+        foreach (double extreme in (double[])[0.0, -100_000.0, 100_000.0, 21_599_999.0, -21_600_000.0])
+        {
+            Dictionary<string, double> all = new(StringComparer.Ordinal);
+            foreach (GeometryGuide adjust in definition.AdjustValues)
+            {
+                all[adjust.Name] = extreme;
+            }
+
+            yield return all;
+        }
+    }
+
+    private static string Describe(
+        string preset,
+        double w,
+        double h,
+        IReadOnlyDictionary<string, double>? adjusts,
+        GeometryRefusal? refusal)
+    {
+        string set = adjusts is null
+            ? "defaults"
+            : string.Join(
+                ",",
+                adjusts.OrderBy(static kv => kv.Key, StringComparer.Ordinal)
+                    .Select(static kv => $"{kv.Key}={kv.Value.ToString("R", CultureInfo.InvariantCulture)}"));
+
+        return FormattableString.Invariant($"{preset} at {w}×{h} pt, adjusts {set}")
+            + (refusal is null ? string.Empty : $" — refused: {refusal.Detail}");
+    }
+
+    /// <summary>One preset's whole outline as text, for the determinism comparisons.</summary>
+    private static string Canonical(
+        PresetGeometryDefinition definition,
+        double w,
+        double h,
+        IReadOnlyDictionary<string, double>? adjusts = null)
+    {
+        ShapeOutline.TryBuild(definition, w, h, adjusts, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeTrue(refusal?.Detail);
+
+        return string.Join(
+            "|",
+            outline.Select(static subpath => FormattableString.Invariant(
+                $"{subpath.Fill}/{subpath.Stroke}:")
+                + string.Join(
+                    " ",
+                    subpath.Segments.Select(static segment =>
+                        segment.Cmd + string.Concat(
+                            segment.Args.Select(static arg =>
+                                " " + arg.ToString("R", CultureInfo.InvariantCulture)))))));
+    }
+
+    private static string WholeTable() => string.Join(
+        "\n",
+        PresetGeometryTable.Asset.Presets.Select(static definition =>
+            definition.Name + "=" + Canonical(definition, 100.0, 50.0)));
+
+    /// <summary>The x,y pairs of a path's <c>M</c> and <c>L</c> segments, flattened.</summary>
+    private static double[] Corners(ImmutableArray<IrPathSeg> segments) =>
+        [.. segments.Where(static s => s.Cmd is 'M' or 'L').SelectMany(static s => s.Args)];
+
+    /// <summary>Twice the signed area of a closed polyline — the shoelace sum. Sign is the winding.</summary>
+    private static double SignedArea(ImmutableArray<(double X, double Y)> run)
+    {
+        double sum = 0.0;
+        for (int i = 0; i < run.Length; i++)
+        {
+            (double x0, double y0) = run[i];
+            (double x1, double y1) = run[(i + 1) % run.Length];
+            sum += (x0 * y1) - (x1 * y0);
+        }
+
+        return sum;
+    }
+}
