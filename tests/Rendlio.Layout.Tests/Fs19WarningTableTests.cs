@@ -40,6 +40,12 @@ public sealed partial class Fs19WarningTableTests
     private const string Fs19 = "docs/FS/FS-19-drawing-shapes.md";
     private const string WarningCodesHeading = "## Warning codes";
 
+    /// <summary>What every member of §11's <c>approximated: {detail}</c> family ends with.</summary>
+    private const string FamilyTail = "approximated: {detail}";
+
+    /// <summary>The sentence that opens the paragraph arguing that family, as §11 writes it.</summary>
+    private const string FamilyArgument = "` codes are split by";
+
     /// <summary>The first code of FS-19's sub-range (FS-00 §8).</summary>
     private const int RangeStart = 4201;
 
@@ -208,6 +214,59 @@ public sealed partial class Fs19WarningTableTests
         }
     }
 
+    /// <summary>
+    /// The paragraph under the table argues its <c>approximated: {detail}</c> family by counting
+    /// it. Counted here off the rows themselves, in both documents, rather than read and believed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The cardinal moved from <em>three</em> to <em>four</em> when RE-1384 rewrote W4207 into the
+    /// family, and nothing in the tree noticed either value. That is the ordinary way this
+    /// paragraph goes false: it is not edited when a row is, because the row and the sentence are
+    /// twelve lines apart and only the row is pinned. The sentence is load-bearing — it is the
+    /// argument for why this module spends four codes on one shape of deviation instead of one, so
+    /// a reader who finds it disagreeing with the table cannot tell which of the two is the
+    /// mistake.
+    /// </para>
+    /// <para>
+    /// <b>Both cardinals in it are checked, because the half-edit is the likely one</b> — a fifth
+    /// code joins, the opening sentence moves and the restatement two lines down does not. And both
+    /// documents are counted, for the reason
+    /// <see cref="No_template_calls_a_value_provisional_in_either_document"/> gives: the theory
+    /// above makes FS-19's cell and <see cref="ShapeWarnings.Messages"/> equal, which is not the
+    /// same as either agreeing with the prose that describes them.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_paragraph_that_splits_the_approximated_detail_family_counts_the_rows_it_argues_over()
+    {
+        string paragraph = FamilyParagraph();
+
+        string[] familyInFs =
+        [
+            .. WarningTable()
+                .Where(static row => row.Message.Contains(FamilyTail, StringComparison.Ordinal))
+                .Select(static row => row.Code),
+        ];
+
+        // The registered side, found by its own shape rather than by transcribing the list above:
+        // the FS writes a named hole and ShapeWarnings a positional one, so the family is the
+        // templates whose last thing is a detail hole behind that word.
+        string[] familyInCode =
+            [.. RegisteredCodes().Where(static code => DetailTail().IsMatch(Template(code)))];
+
+        familyInFs.Length.ShouldBeGreaterThan(1, $"{Fs19} states a family of more than one row");
+        familyInFs.ShouldBe(familyInCode, $"{Fs19}'s family and ShapeWarnings' have parted");
+
+        // In FS order, so a fifth code inserted in the middle is visible as one. The paragraph
+        // walks the family in the table's order and gives each its own first word.
+        string[] named = [.. CodeMention().Matches(paragraph).Select(static hit => hit.Value).Distinct(StringComparer.Ordinal)];
+        named.ShouldBe(familyInFs, $"{Fs19}'s paragraph names a different set than its table holds");
+
+        Cardinal(FamilyOpeningCardinal(), paragraph).ShouldBe(familyInFs.Length, Fs19);
+        Cardinal(FamilyRestatedCardinal(), paragraph).ShouldBe(familyInFs.Length, Fs19);
+    }
+
     [Fact]
     public void The_severity_column_uses_only_the_names_FS_09_defines()
     {
@@ -255,6 +314,65 @@ public sealed partial class Fs19WarningTableTests
 
         return end < 0 ? document[start..] : document[start..end];
     }
+
+    /// <summary>
+    /// The one paragraph of §11 that argues the <c>approximated: {detail}</c> family, sliced out of
+    /// the section by the phrase it opens with.
+    /// </summary>
+    /// <remarks>
+    /// Found by its own words rather than by position, because it has already moved once — RE-1384
+    /// pushed a second paragraph in beneath it. The single-match assertion is what keeps this
+    /// honest: a paragraph that was re-worded past recognition fails here rather than leaving the
+    /// counts below with nothing to disagree with.
+    /// </remarks>
+    private static string FamilyParagraph()
+    {
+        // Newlines normalised first: the paragraph break is the unit being sliced on, and a
+        // checkout that delivered CRLF would otherwise hand back the whole section as one.
+        string[] paragraphs = WarningCodesSection()
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+
+        string[] arguing =
+            [.. paragraphs.Where(static text => text.Contains(FamilyTail + FamilyArgument, StringComparison.Ordinal))];
+
+        arguing.Length.ShouldBe(
+            1,
+            $"{Fs19}'s Warning-codes section should hold exactly one '{FamilyTail}{FamilyArgument}' paragraph");
+
+        return arguing[0];
+    }
+
+    /// <summary>The integer one of §11's spelled-out cardinals names.</summary>
+    private static int Cardinal(Regex phrasing, string paragraph)
+    {
+        Match hit = phrasing.Match(paragraph);
+        hit.Success.ShouldBeTrue($"{Fs19}'s family paragraph no longer states '{phrasing}'");
+
+        string word = hit.Groups["count"].Value;
+        int value = Array.IndexOf(NumberWords, word);
+        value.ShouldBeGreaterThanOrEqualTo(0, $"{Fs19} spells a cardinal '{word}' this test cannot read");
+
+        return value;
+    }
+
+    /// <summary>
+    /// Cardinals as §11 writes them. The document argues in words and the table counts in rows, so
+    /// one of the two has to be translated to compare them; doing it here keeps every number in the
+    /// assertion read out of the document rather than typed into it.
+    /// </summary>
+    /// <remarks>
+    /// The list runs well past the four this family currently holds, and that headroom is the
+    /// point — the same argument, and the same list, as <see cref="Rfc0003PointerTests"/>'s. A list
+    /// ending at the present value would red on the very edit the guard invites, a fifth code added
+    /// with the sentence moved to match. Ending it here reds on a count the translation genuinely
+    /// cannot express instead.
+    /// </remarks>
+    private static readonly string[] NumberWords =
+    [
+        "zero", "one", "two", "three", "four", "five", "six",
+        "seven", "eight", "nine", "ten", "eleven", "twelve",
+    ];
 
     private static (string Code, string Severity, string Message)[] WarningTable() =>
     [
@@ -335,4 +453,24 @@ public sealed partial class Fs19WarningTableTests
     /// <summary>A named or positional <c>string.Format</c> hole.</summary>
     [GeneratedRegex(@"\{[A-Za-z0-9][A-Za-z0-9]*\}", RegexOptions.CultureInvariant)]
     private static partial Regex Placeholder();
+
+    /// <summary>A registered template whose last thing is the family's detail hole.</summary>
+    [GeneratedRegex(@"approximated: \{[0-9]+\}$", RegexOptions.CultureInvariant)]
+    private static partial Regex DetailTail();
+
+    /// <summary>Any warning code the family paragraph names.</summary>
+    [GeneratedRegex(@"\bW[0-9]{4}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex CodeMention();
+
+    /// <summary>§11's cardinal where the family paragraph opens on it.</summary>
+    [GeneratedRegex(
+        @"\*\*The (?<count>[a-z]+) `approximated: \{detail\}` codes\b",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex FamilyOpeningCardinal();
+
+    /// <summary>The same cardinal where the paragraph restates it two sentences later.</summary>
+    [GeneratedRegex(
+        @"\bany of the (?<count>[a-z]+) without taking the others\b",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex FamilyRestatedCardinal();
 }
