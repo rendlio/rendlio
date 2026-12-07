@@ -49,8 +49,8 @@ public static class ShapeWarnings
     /// <summary>§4: a gradient fill banded into strips.</summary>
     public const string GradientBanded = "W4202";
 
-    /// <summary>§4: a pattern fill drawn at a provisional coverage (OPEN-8).</summary>
-    public const string PatternCoverageProvisional = "W4203";
+    /// <summary>§4.1: a pattern fill blended flat at its measured coverage; no texture drawn.</summary>
+    public const string PatternTextureNotDrawn = "W4203";
 
     /// <summary>§4: an <c>a:blipFill</c>; nothing painted at M1.</summary>
     public const string PictureFillNotRendered = "W4204";
@@ -58,11 +58,17 @@ public static class ShapeWarnings
     /// <summary>§6: <c>a:effectLst</c>, <c>a:scene3d</c>, <c>a:sp3d</c>; not drawn.</summary>
     public const string EffectsNotRendered = "W4205";
 
-    /// <summary>§5: an <c>a:prstDash</c> drawn with a provisional array (OPEN-10).</summary>
-    public const string DashPresetProvisional = "W4206";
+    /// <summary>§5.1: an <c>a:prstDash</c> drawn with its measured array; phase and cap are the residual.</summary>
+    public const string DashPhaseNotDerived = "W4206";
 
-    /// <summary>§5: an arrowhead drawn at a provisional size (OPEN-11).</summary>
-    public const string ArrowheadSizeProvisional = "W4207";
+    /// <summary>§5.2: an arrowhead approximation the section names in the detail.</summary>
+    /// <remarks>
+    /// The detail carries the arm because one sentence cannot cover both. §5.2 fits
+    /// <c>triangle</c>, <c>stealth</c>, <c>diamond</c> and <c>oval</c> exactly — residual zero over
+    /// 144 cells — so for those four the deviation is the head's outline and not its size; it
+    /// deliberately gives <c>arrow</c> no rule, so that one is approximated on the size as well.
+    /// </remarks>
+    public const string ArrowheadApproximated = "W4207";
 
     /// <summary>§7.5: shape text emitted as glyph outlines, once per sheet with a count.</summary>
     public const string ShapeRunsOutlined = "W4208";
@@ -79,10 +85,10 @@ public static class ShapeWarnings
     /// <summary>§10.1: frames cut by a page break, once per sheet with a count.</summary>
     public const string FrameCutByPageBreak = "W4212";
 
-    /// <summary>§10.1: a frame over a repeated title band, drawn per the provisional rule (OPEN-17).</summary>
+    /// <summary>§10.1: a frame the title band repeats, drawn once per page it reaches.</summary>
     public const string FrameOverTitleBand = "W4213";
 
-    /// <summary>§10.1: a frame past the print area, drawn per the provisional rule (OPEN-18).</summary>
+    /// <summary>§10.1: a frame past the print area, clipped to the page's content block.</summary>
     public const string FramePastPrintArea = "W4214";
 
     /// <summary>
@@ -109,22 +115,19 @@ public static class ShapeWarnings
             "Shape preset '{0}' not implemented; outline not drawn"),
         new(GradientBanded, WarningSeverity.Info, "Gradient fill banded into {0} strips"),
         new(
-            PatternCoverageProvisional,
+            PatternTextureNotDrawn,
             WarningSeverity.Info,
-            "Pattern '{0}' drawn at a provisional coverage of {1}"),
+            "Pattern '{0}' blended flat at its measured coverage of {1}; the texture is not drawn"),
         new(
             PictureFillNotRendered,
             WarningSeverity.Warn,
             "Picture fill not rendered; shape drawn without it"),
         new(EffectsNotRendered, WarningSeverity.Info, "Shape effects and 3-D not rendered"),
         new(
-            DashPresetProvisional,
+            DashPhaseNotDerived,
             WarningSeverity.Info,
-            "Dash preset '{0}' drawn with a provisional array"),
-        new(
-            ArrowheadSizeProvisional,
-            WarningSeverity.Info,
-            "Arrowhead '{0}' drawn at a provisional size"),
+            "Dash preset '{0}' drawn with its measured array; phase and cap not re-derived"),
+        new(ArrowheadApproximated, WarningSeverity.Info, "Arrowhead '{0}' approximated: {1}"),
         new(
             ShapeRunsOutlined,
             WarningSeverity.Info,
@@ -142,11 +145,11 @@ public static class ShapeWarnings
         new(
             FrameOverTitleBand,
             WarningSeverity.Info,
-            "Drawing frame '{0}' over a repeated title band drawn per the provisional rule"),
+            "Drawing frame '{0}' repeated with its title band; drawn once per page it reaches"),
         new(
             FramePastPrintArea,
             WarningSeverity.Info,
-            "Drawing frame '{0}' past the print area drawn per the provisional rule"),
+            "Drawing frame '{0}' past the print area drawn clipped to the page's content block"),
         new(LineApproximated, WarningSeverity.Info, "Line of '{0}' approximated: {1}"),
         new(TransformApproximated, WarningSeverity.Info, "Transform of '{0}' approximated: {1}"),
     ];

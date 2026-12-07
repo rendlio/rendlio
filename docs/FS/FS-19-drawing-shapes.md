@@ -761,11 +761,12 @@ seven.
 **W4213 therefore reports a different thing than it did.** The frame is not *omitted* from the band;
 it is repeated there, clipped. What the code reports is that a single authored frame became several
 pieces of ink whose cardinality depends on the pagination — which is a deviation a reader of the
-report needs, and is the same shape as W4212's. **Its template does not still fit**: it names a
-provisional rule this section has stopped stating. Correcting it needs §11's table and
-`Rendlio.Layout.ShapeWarnings` to move in one commit, because §11's message cell is pinned
-byte-for-byte to `ShapeWarnings.Messages`, so it is filed as **RE-1384** and is RE-1162 phase 5's to
-take if phase 5 lands first. The code's registration in §11 is unchanged by this edit.
+report needs, and is the same shape as W4212's. **Its template no longer names the provisional rule
+this section stopped stating**: RE-1384 rewrote it to say what is measured here instead — one
+authored frame, one piece of ink per page it reaches — in a single commit across this document and
+`Rendlio.Layout.ShapeWarnings`, because the Warning-codes table's message cell is pinned
+byte-for-byte to `ShapeWarnings.Messages`. The code, its severity and its per-frame cadence are
+unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
 
 ### 10.2 Two flags that keep a frame off the page
 
@@ -866,41 +867,57 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 |---|---|---|---|
 | W4201 | warn | `Shape preset '{preset}' not implemented; outline not drawn` | §2.1, per frame |
 | W4202 | info | `Gradient fill banded into {count} strips` | §4, per frame |
-| W4203 | info | `Pattern '{pattern}' drawn at a provisional coverage of {coverage}` | §4, per frame |
+| W4203 | info | `Pattern '{pattern}' blended flat at its measured coverage of {coverage}; the texture is not drawn` | §4.1, per frame |
 | W4204 | warn | `Picture fill not rendered; shape drawn without it` | §4, per frame |
 | W4205 | info | `Shape effects and 3-D not rendered` | §6, per frame |
-| W4206 | info | `Dash preset '{preset}' drawn with a provisional array` | §5, per frame |
-| W4207 | info | `Arrowhead '{type}' drawn at a provisional size` | §5, per frame |
+| W4206 | info | `Dash preset '{preset}' drawn with its measured array; phase and cap not re-derived` | §5.1, per frame |
+| W4207 | info | `Arrowhead '{type}' approximated: {detail}` | §5.2, per frame |
 | W4208 | info | `{count} shape text runs emitted as outlines; not text-extractable` | §7.5, once per sheet |
 | W4209 | info | `Text in '{objectId}' approximated: {detail}` | §7.2, §7.3, §7.4, §7.5 |
 | W4210 | warn | `Custom geometry in '{objectId}' could not be evaluated: {detail}` | §2.3 rule 7 |
 | W4211 | warn | `Drawing frame '{objectId}' skipped: {detail}` | §9.1 |
 | W4212 | info | `{count} drawing frames cut by a page break; drawn clipped per page` | §10.1, once per sheet |
-| W4213 | info | `Drawing frame '{objectId}' over a repeated title band drawn per the provisional rule` | §10.1, per frame |
-| W4214 | info | `Drawing frame '{objectId}' past the print area drawn per the provisional rule` | §10.1, per frame |
+| W4213 | info | `Drawing frame '{objectId}' repeated with its title band; drawn once per page it reaches` | §10.1, per frame |
+| W4214 | info | `Drawing frame '{objectId}' past the print area drawn clipped to the page's content block` | §10.1, per frame |
 | W4215 | info | `Line of '{objectId}' approximated: {detail}` | §5 |
 | W4216 | info | `Transform of '{objectId}' approximated: {detail}` | §3, OPEN-2 |
 
-**The three `approximated: {detail}` codes are split by *what* they are about, not by convenience.**
-W4209 is a text-body deviation, W4215 a stroke one and W4216 a transform one, and each says so in its
-own first word. A frame can take any of the three without taking the others — a compound-line
-rectangle need carry no text at all, and the census counts 280 `@cmpd` attributes against 713 text
-bodies — so one shared template would put a sentence about text in the report for a shape that has
-none. FS-00 §3 R2 makes the report the place a deviation is
+**The four `approximated: {detail}` codes are split by *what* they are about, not by convenience.**
+W4207 is a line-end deviation, W4209 a text-body one, W4215 a stroke one and W4216 a transform one,
+and each says so in its own first word. A frame can take any of the four without taking the others —
+a compound-line rectangle need carry no text at all, and the census counts 280 `@cmpd` attributes
+against 713 text bodies — so one shared template would put a sentence about text in the report for a
+shape that has none. FS-00 §3 R2 makes the report the place a deviation is
 stated; a true code with a vague detail is a smaller failure than a precise detail under a false
 sentence, and here neither is necessary.
 
-**Five templates above are known to be false, and are filed rather than fixed in this edit —
-W4203, W4206, W4207, W4213 and W4214.** Each says *provisional* for a value RE-1162 phase 7 measured
-on 2026-12-03: §4.1's fifty-four coverages, §5.1's eleven dash arrays, §5.2's arrowhead rule, and
-§10.1's title-band and print-area rules — and W4213's and W4214's name a provisional rule §10.1 no
-longer states. The measured text is §4.1, §5.1, §5.2 and §10.1; the table above is the stale copy.
-They are not corrected here because the message cell is pinned byte-for-byte to
-`ShapeWarnings.Messages` (next paragraph), which makes the correction a `src/` change:
-**RE-1384**. For W4203, W4206 and W4213 the sections above already defer the wording to RE-1162
-phases 4b and 5; W4207 and W4214 are deferred to nothing and are RE-1384's own — and W4207 is the
-awkward one, since §5.2 leaves `arrow` unfitted, so *provisional size* stays true for `arrow` and is
-false for the other four.
+**W4207 joined them in the correction below, and its detail carries an *arm* rather than a nuance.**
+§5.2
+fits `triangle`, `stealth`, `diamond` and `oval` with residual zero over 144 cells and deliberately
+gives `arrow` no rule, so what is approximated differs between the two arms: the head's outline for
+the four, its outline **and** its size for `arrow`. Any single template carrying the word *size* is
+true for one arm and false for the other — which is the false sentence the paragraph above forbids,
+reached from the opposite direction — so the arm moved into the detail, where §5.2's own closing
+paragraph already puts it.
+
+**Five templates above said *provisional* for a value this document states as measured, and RE-1384
+corrected all five — W4203, W4206, W4207, W4213 and W4214.** RE-1162 phase 7 measured §4.1's
+fifty-four coverages, §5.1's eleven dash arrays, §5.2's arrowhead rule and §10.1's title-band and
+print-area rules on 2026-12-03; W4213's and W4214's templates additionally named a provisional rule
+§10.1 had by then stopped stating. **What each reports now is the deviation its measured section
+leaves standing**, and each is that section's own sentence rather than a new claim: a flat blend
+standing in for a tile (§4.1); an exact array whose dash phase and cap interaction are not
+re-derived (§5.1); an approximated head outline, and for `arrow` alone an approximated size too
+(§5.2); one authored frame becoming one piece of ink per page the title band reaches (§10.1); and a
+clip to the page's content block (§10.1). **No code, severity or cadence moved with the wording.**
+The one other
+cell that changed is the *When* column's section reference for W4203, W4206 and W4207, which now
+names the subsection that holds the measurement rather than the section above it.
+
+The correction had to be one commit across two files, because the message cell above is pinned
+byte-for-byte to `ShapeWarnings.Messages` (next paragraph). The same test now also refuses the word
+*provisional* in any message cell of this table, in both documents at once — a template that reaches
+for it again has to argue the row's value back to unmeasured first.
 
 Severity `warn` rows whose feature occurrence is `unsupported` participate in exit code 2 per
 FS-10 §4; `approximated` + warn → exit 1.
