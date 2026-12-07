@@ -248,6 +248,89 @@ public sealed class ShapeTransformTests
         outline[0].Segments[1].Args[0].ShouldBe(before);
     }
 
+    [Fact]
+    public void A_cubics_two_control_points_are_carried_by_the_transform_with_its_endpoints()
+    {
+        // Every other assertion in this file transforms `rect` or `rightArrow`, and NEITHER states
+        // a single curve — both are moveTo/lnTo/close throughout. So nothing yet says that
+        // PathTransform maps all THREE points of a `C`, where an `M` or an `L` carries one, and the
+        // failure that leaves admitted is not a subtle one: an implementation that mapped the
+        // leading pair alone would leave every curved preset's control points in the shape's local
+        // box while its endpoints moved to the frame. That is every rounded corner and every arc on
+        // the sheet drawn wrong, with this suite still green.
+        //
+        // roundRect states arcTo, which FS-19 §2.3 rule 4 flattens into cubics, so its outline is
+        // the mixture: M, L and C in one subpath.
+        ShapeOutline.TryBuildPreset("roundRect", 100.0, 50.0, null, out ImmutableArray<ShapeSubpath> outline, out _)
+            .ShouldBeTrue();
+
+        // The guard that stops the loop below from holding vacuously of a curve-free outline, and
+        // FS-08 §3.1's arity for the one command that carries more than a single point.
+        int cubics = 0;
+        foreach (ShapeSubpath subpath in outline)
+        {
+            foreach (IrPathSeg segment in subpath.Segments)
+            {
+                if (segment.Cmd == 'C')
+                {
+                    segment.Args.Length.ShouldBe(6);
+                    cubics++;
+                }
+            }
+        }
+
+        cubics.ShouldBe(4, "roundRect's four corners are one quarter-turn arc each");
+
+        ImmutableArray<ShapeSubpath> turned = PathTransform.Apply(
+            outline,
+            EngineTransform.Rotate(90.0 * 60_000.0, new IrRect(0.0, 0.0, 100.0, 50.0)));
+
+        turned.Length.ShouldBe(outline.Length);
+        for (int s = 0; s < outline.Length; s++)
+        {
+            // The fill mode and the stroke flag ride along. PathTransform rebuilds the segments and
+            // has to keep the rest of the record, or a transformed shape would lose the per-path
+            // `@fill` FS-19 §2.1 carries — which nothing else here would notice.
+            turned[s].Fill.ShouldBe(outline[s].Fill);
+            turned[s].Stroke.ShouldBe(outline[s].Stroke);
+            turned[s].Segments.Length.ShouldBe(outline[s].Segments.Length);
+
+            for (int g = 0; g < outline[s].Segments.Length; g++)
+            {
+                IrPathSeg before = outline[s].Segments[g];
+                IrPathSeg after = turned[s].Segments[g];
+                after.Cmd.ShouldBe(before.Cmd);
+                after.Args.Length.ShouldBe(before.Args.Length);
+
+                // The expected image is the geometric definition written out rather than a second
+                // call to the thing under test: a quarter turn clockwise about the box centre
+                // (50, 25) on a top-left origin takes (x, y) to (cx + (cy − y), cy + (x − cx)).
+                // Exactly, with no tolerance — 90° is a whole number of degrees, so DegreeTrig
+                // answers from the table with cos = 0 and sin = 1. The formula is also its own
+                // non-vacuity guard: it disagrees with the identity everywhere but the centre, so
+                // a transform that did nothing could not pass it.
+                for (int a = 0; a + 1 < before.Args.Length; a += 2)
+                {
+                    after.Args[a].ShouldBe(
+                        50.0 + (25.0 - before.Args[a + 1]),
+                        $"x of point {a / 2} of '{before.Cmd}' in subpath {s}, segment {g}");
+                    after.Args[a + 1].ShouldBe(
+                        25.0 + (before.Args[a] - 50.0),
+                        $"y of point {a / 2} of '{before.Cmd}' in subpath {s}, segment {g}");
+                }
+            }
+        }
+
+        // And what comes out is still something the emitter would take: a mapping that dropped an
+        // argument or wrote a NaN into one satisfies none of FS-08 §3.1's grammar.
+        foreach (ShapeSubpath subpath in turned)
+        {
+            IrProbe.Validate(new IrFillPathOp([.. subpath.Segments], 0xFF000000u, ShapeOutline.FillRule))
+                .Select(static error => error.ToString())
+                .ShouldBeEmpty();
+        }
+    }
+
     // ---- the test's own reference implementation ----------------------------------------
 
     /// <summary>Degrees to radians, in <see cref="decimal"/>, to 28 significant digits.</summary>
