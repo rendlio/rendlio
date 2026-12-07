@@ -150,14 +150,20 @@ COPY src/ ./src/
 # consecutive landing pushes built no converter-worker at all between 2026-12-02 14:08Z and this
 # fix, and apps-ci's static reader of this COPY set was red on every one of them.
 #
-# So: four `EmbeddedResource` items reaching out of a project cone, across fifteen projects — not
-# the one this comment used to claim, and not the three that replaced it. Each is copied at the
-# granularity its own include needs and no wider: the two globbed directories whole, the schema and
-# the profile by name, because `spec/` whole would bring the fixture corpus and `schemas/` whole
-# would bring FS-09's compat-report schema, and no build here reads either. The ignore file
-# re-includes exactly these four paths, and WorkerImageTests derives this COPY set from the .csproj
-# files — a wildcard include by the directory it globs — rather than trusting the two to stay in
-# step, which is the same argument the ProjectReference closure above makes.
+# So: four `EmbeddedResource` items reaching out of a project cone, across the sixteen projects
+# under `src/` — not the one this comment used to claim, and not the three that replaced it. That
+# project count is the WIDTH OF THE SWEEP rather than a property of the enumeration beside it, and
+# nothing re-reads it: RE-1255 wrote fifteen when fifteen was right, RE-1233 made it sixteen by
+# adding src/Rendlio.Images, and it stayed false through RE-1357's rewrite of the other cardinal in
+# this very sentence. Re-count `src/*/*.csproj` rather than trust it — an understated width is a
+# project nobody re-sweeps, and an out-of-cone include there is the break this block exists to have
+# caught. Each is copied at the granularity its own include needs and no wider: the two globbed
+# directories whole, the schema and the profile by name, because `spec/` whole would bring the
+# fixture corpus and `schemas/` whole would bring FS-09's compat-report schema, and no build here
+# reads either. The ignore file re-includes exactly these four paths, and WorkerImageTests derives
+# this COPY set from the .csproj files — a wildcard include by the directory it globs — rather than
+# trusting the two to stay in step, which is the same argument the ProjectReference closure above
+# makes.
 COPY spec/icons/ ./spec/icons/
 COPY spec/regional-profiles/ ./spec/regional-profiles/
 COPY schemas/regional-profile.v1.schema.json ./schemas/regional-profile.v1.schema.json
