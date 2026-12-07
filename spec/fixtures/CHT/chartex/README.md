@@ -84,19 +84,34 @@ by `tools/fixture-verdicts -- probe` on the same run that authored it.
    `http://schemas.microsoft.com/office/2014/relationships/chartEx` to a chart part rather than to
    `PartRole.Unknown`, so neither raises FS-01 W1009.
 2. **Two `F-CHT-other` occurrences, both `unsupported`**, and one **W4021** per part naming it —
-   `{types}` is `unknown`, since neither part has a chart-type child in the ChartML namespace for
-   §12's pass to recognise.
+   `{types}` is **`chartSpace`**, the root element §12's pass stopped at. Neither part has a
+   chart-type child in the ChartML namespace, so FS-05 §12's definition of `{types}` ("the
+   chart-type children the pass recognised … or `unknown` when it recognises none") reads
+   `unknown` — but §12's evidence table gives "a root element outside the ChartML namespace" as
+   the evidence for `F-CHT-other`, and the pass names the element it took the reading from. This
+   line said `unknown` until RE-1313 ran it; the two readings are FS-05 **Open 26**, and what is
+   written here is what the engine does.
 3. **Exit 2**, per FS-01 §7's status policy: a chart that would change the printed page and is not
    rendered is `unsupported`.
 
 ## Expectation at this milestone
 
-**Owed, not met.** FS-01 §2.1's `chartEx` row and the second arm of FS-05 §12 are documentation
-this fixture arrives ahead of: at the time of committing, the relationship type is not in
-`RelationshipRegistry`, so the part still resolves to `PartRole.Unknown` and the assertions above
-do not pass. That is deliberate and is the ordinary shape for this tree — the discovery run that
-measured the URI is not the change that consumes it. Landing FS-01 §2.1's row in the registry is a
-one-line change plus these assertions — and it is not the whole of what this fixture needs: the
-record linked above measured a second obstacle, an `mc:AlternateContent` whose winning branch
-requires a namespace the reader discards, so the part is unreachable twice over. **RE-1313** carries
-both halves and is the follow-up that turns this fixture's expectation from owed into met.
+**Met.** RE-1313 landed FS-01 §2.1's `chartEx` row in `RelationshipRegistry`, and all three
+assertions above are gated by `tests/Rendlio.Charts.Tests/ChartExFixtureTests.cs`. The fixture was
+committed one change ahead of the code that consumes it — the ordinary shape for this tree, since
+the discovery run that measured the URI is not the change that uses it — and the gap is now closed.
+
+**The registry row is the whole of what the assertions needed**, which is not what this section
+said while the expectation was owed. It claimed the part was "unreachable twice over", the second
+obstacle being the `mc:AlternateContent` whose `mc:Choice` requires a namespace FS-01 §2.3 discards.
+That wrapper is real and is pinned by
+`tests/Rendlio.Charts.Tests/Fs05Open13ChartExFixtureTests.cs`, but it sits in the **drawing**, and
+none of the three assertions above passes through it: FS-01 §2 builds the OPC part graph from
+`.rels` parts, `xl/drawings/_rels/drawing1.xml.rels` declares both chartEx arrows in the open, and
+§12 reports from that graph. Measured, not argued — removing the registry row reddens all four rows
+of `ChartExFixtureTests` and nothing else.
+
+What the `cx1` gate does govern is linking a **frame** to its part, and that needs a third change
+nobody had recorded: `DrawingReader.Graphic()` maps only the ChartML and diagram graphic-data URIs,
+so a chartEx frame is `GraphicFrameContent.Other` whatever §2.3 understands. Both halves of that are
+**RE-1321**, and neither is owed by this fixture's assertions.

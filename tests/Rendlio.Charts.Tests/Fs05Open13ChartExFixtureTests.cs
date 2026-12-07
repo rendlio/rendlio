@@ -12,15 +12,17 @@ namespace Rendlio.Charts.Tests;
 /// and wrote the answer into FS-01 §2.1 as a normative row — the one row in that table that is a
 /// full Microsoft URI rather than an <c>officeDocument/2006</c> suffix. The whole of that row's
 /// evidence is this one package's bytes (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c>
-/// §13): the rig does not re-run in this suite, and no code here reads the part yet, because the
-/// relationship type is not in <c>RelationshipRegistry</c> and the frame sits behind an
-/// <c>mc:Choice</c> FS-01 §2.3 discards — the two halves RE-1313 carries. Until something reads
-/// it, the fixture is named only by censuses that ask about the <em>container</em>: a package
-/// count, an Excel-save count, a compression list. A workbook re-authored with its charts changed
-/// satisfies every one of those and leaves FS-01's row stating a URI no longer in the tree, which
-/// is the failure this class exists to make loud. It is the same argument
+/// §13): the rig does not re-run in this suite. A workbook re-authored with its charts changed
+/// satisfies every census that asks about the <em>container</em> — a package count, an Excel-save
+/// count, a compression list — and would leave FS-01's row stating a URI no longer in the tree,
+/// which is the failure this class exists to make loud. It is the same argument
 /// <see cref="Fs05M4ProbeFixtureTests"/> makes for RE-1163's six probe workbooks, applied to the
 /// seventh.</para>
+/// <para><b>These are claims about the bytes only.</b> What this engine does with the package is
+/// <see cref="ChartExFixtureTests"/>, which RE-1313 added when it landed the
+/// <c>RelationshipRegistry</c> row: the two halves fail for different reasons — a re-authored
+/// workbook here, a changed reader there — and keeping them apart is what says which one
+/// moved.</para>
 /// <para><b>The document is checked against the bytes and not against a constant.</b> A test that
 /// compared FS-01's row to a URI transcribed here would pass with both of them wrong. So the
 /// relationship type and the content type are read out of the package first and the FS text is
@@ -28,9 +30,9 @@ namespace Rendlio.Charts.Tests;
 /// silent re-author cannot move all three at once.</para>
 /// <para><b>What is deliberately not here.</b> The fixture's README states three assertions — the
 /// part resolves rather than raising W1009, two <c>F-CHT-other</c> occurrences <c>unsupported</c>,
-/// exit 2 — and all three are <em>owed, not met</em> at this milestone. They belong to the change
-/// that consumes the measurement rather than to the one that took it; written here they would be
-/// red by design instead of a test.</para>
+/// exit 2. They were <em>owed, not met</em> while this class was the fixture's only test, and they
+/// are now met in <see cref="ChartExFixtureTests"/> rather than here, because running the engine
+/// is the other kind of claim.</para>
 /// </remarks>
 public sealed class Fs05Open13ChartExFixtureTests
 {
@@ -102,9 +104,11 @@ public sealed class Fs05Open13ChartExFixtureTests
     /// The negative is the half that makes FS-01 §2.1's row load-bearing rather than decorative. A
     /// reader that resolves <c>PartRole</c> from the relationship type alone finds no arrow it
     /// knows anywhere in this workbook: not one relationship in any <c>.rels</c> part carries the
-    /// type the other fifteen chart fixtures are reached by. That is why the part resolves to
-    /// <c>PartRole.Unknown</c> and raises W1009 today, and why registering the row is the first of
-    /// RE-1313's two halves.
+    /// type the other fifteen chart fixtures are reached by. That is why the part resolved to
+    /// <c>PartRole.Unknown</c> and raised W1009 before FS-01 §2.1's row was registered, and why
+    /// that row on its own is what
+    /// <c>ChartExFixtureTests.Both_chartEx_parts_are_reached_by_relationship_and_neither_raises_W1009</c>
+    /// measures.
     /// </remarks>
     [Fact]
     public void Both_parts_are_reached_by_the_Microsoft_type_and_no_relationship_uses_the_ECMA_chart_one()
@@ -240,13 +244,17 @@ public sealed class Fs05Open13ChartExFixtureTests
     /// <c>xdr:sp</c> in its <c>mc:Fallback</c>.
     /// </summary>
     /// <remarks>
-    /// <para>The second gate, and the reason the record says registering the relationship type is
-    /// <em>necessary and not sufficient</em>. The only reference to a chartEx part lives inside an
-    /// <c>mc:Choice</c> whose required namespace is the 2015 one, while the frame's
-    /// <c>a:graphicData/@uri</c> and the part's own root are the 2014 one — two different URIs,
-    /// both needed. A reader that registers the type and leaves FS-01 §2.3's understood set alone
-    /// takes the <c>mc:Fallback</c>, gets a placeholder shape, and never follows the relationship
-    /// at all.</para>
+    /// <para>The second gate — which gates the <em>drawing</em>, and not the report. Every
+    /// reference to a chartEx part <b>inside the drawing part</b> lives in an <c>mc:Choice</c>
+    /// whose required namespace is the 2015 one, while the frame's <c>a:graphicData/@uri</c> and
+    /// the part's own root are the 2014 one — two different URIs, both needed. A reader that
+    /// leaves FS-01 §2.3's understood set alone takes the <c>mc:Fallback</c> and gets a
+    /// placeholder shape where the frame was. What it does <em>not</em> lose is the part: the
+    /// arrows live in <c>xl/drawings/_rels/drawing1.xml.rels</c>, which no <c>mc:</c> wrapper
+    /// touches, so FS-01 §2's graph reaches both parts and §12 reports them either way
+    /// (<see cref="ChartExFixtureTests"/>, measured by RE-1313). The record's "necessary and not
+    /// sufficient" was written about this markup and is true of frame-to-part linking, which is
+    /// RE-1321's; FS-05 §1 now says which of the two it governs.</para>
     /// <para>This is also the drawing part <c>WorkbookProbeReaderTests</c>'s wrapped-drawing
     /// allow-list carries: that census sees a wrapper, and this says which wrapper it is. The
     /// <c>mc:Fallback</c> is the half that matters to FS-13 OPEN-26 — a wrapper with one is
@@ -288,8 +296,9 @@ public sealed class Fs05Open13ChartExFixtureTests
                 "the Fallback holds one placeholder shape, which is what a reader that discards "
                 + "the Choice renders instead of the chart");
             fallback.Descendants(Xdr + "graphicFrame").ShouldBeEmpty(
-                "a frame in the Fallback would make the relationship reachable without §2.3, and "
-                + "the record's 'necessary and not sufficient' would not hold");
+                "a frame in the Fallback would make the frame reachable without §2.3, and the "
+                + "gate RE-1321 exists for would not be a gate. The report is reached without it "
+                + "either way — that is ChartExFixtureTests, not this class");
         }
 
         relationshipIds

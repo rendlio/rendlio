@@ -332,11 +332,7 @@ public static class ChartParts
         private bool _labelsOpen;
         private bool _labelsDeleted;
 
-        /// <summary>
-        /// Axis elements seen in the <c>c:plotArea</c> currently open — the count §12's
-        /// secondary-axis row is keyed on, and keeps
-        /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §11).
-        /// </summary>
+        /// <summary>Axis elements seen in the <c>c:plotArea</c> currently open (§12's Open 9 proxy).</summary>
         private int _axes;
         private bool _rooted;
         private string? _failure;
@@ -500,9 +496,7 @@ public static class ChartParts
                 case "symbol":
                     // §8's vocabulary: a symbol that is not `none` draws a marker. `<c:marker
                     // val="1"/>` under c:lineChart is a different element — a show-markers flag —
-                    // and the auto arm (a c:marker under c:ser with no c:symbol at all) is §12's
-                    // measured second arm (docs/internal/oracle-probes/FS-05-open-1-13.md §5),
-                    // which this pass does not key on yet; RE-1163 lands it.
+                    // and the auto arm (a c:marker with no c:symbol at all) is FS-05 Open 10.
                     if (!string.Equals(reader.GetAttribute("val"), "none", StringComparison.Ordinal))
                     {
                         Record(ChartConstruct.Markers);
@@ -663,12 +657,8 @@ public static class ChartParts
         {
             Record(construct);
 
-            // §12's secondary-axis proxy: a plot area needs two axes (one category and one value,
-            // or two value axes for scatter), so a third is a secondary pair. The count stands —
-            // both shapes Excel authors for a secondary axis declare exactly four axis elements,
-            // Excel writing the unused one as `c:delete val="1"` rather than omitting it, so the
-            // count catches the scatter pair an extra-valAx test would miss
-            // (docs/internal/oracle-probes/FS-05-open-1-13.md §11).
+            // §12's Open 9 proxy: a plot area needs two axes (one category and one value, or two
+            // value axes for scatter), so a third is a secondary pair.
             if (++_axes > 2)
             {
                 Record(ChartConstruct.SecondaryAxis);
