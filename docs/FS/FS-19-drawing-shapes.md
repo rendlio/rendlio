@@ -887,18 +887,17 @@ W4207 is a line-end deviation, W4209 a text-body one, W4215 a stroke one and W42
 and each says so in its own first word. A frame can take any of the four without taking the others —
 a compound-line rectangle need carry no text at all, and the census counts 280 `@cmpd` attributes
 against 713 text bodies — so one shared template would put a sentence about text in the report for a
-shape that has none. FS-00 §3 R2 makes the report the place a deviation is
-stated; a true code with a vague detail is a smaller failure than a precise detail under a false
-sentence, and here neither is necessary.
+shape that has none. FS-00 §3 R2 makes the report the place a deviation is stated; a true code with
+a vague detail is a smaller failure than a precise detail under a false sentence, and here neither
+is necessary.
 
 **W4207 joined them in the correction below, and its detail carries an *arm* rather than a nuance.**
-§5.2
-fits `triangle`, `stealth`, `diamond` and `oval` with residual zero over 144 cells and deliberately
-gives `arrow` no rule, so what is approximated differs between the two arms: the head's outline for
-the four, its outline **and** its size for `arrow`. Any single template carrying the word *size* is
-true for one arm and false for the other — which is the false sentence the paragraph above forbids,
-reached from the opposite direction — so the arm moved into the detail, where §5.2's own closing
-paragraph already puts it.
+§5.2 fits `triangle`, `stealth`, `diamond` and `oval` with residual zero over 144 cells and
+deliberately gives `arrow` no rule, so what is approximated differs between the two arms: the head's
+outline for the four, its outline **and** its size for `arrow`. Any single template carrying the
+word *size* is true for one arm and false for the other — which is the false sentence the paragraph
+above forbids, reached from the opposite direction — so the arm moved into the detail, where §5.2's
+own closing paragraph already puts it.
 
 **Five templates above said *provisional* for a value this document states as measured, and RE-1384
 corrected all five — W4203, W4206, W4207, W4213 and W4214.** RE-1162 phase 7 measured §4.1's
@@ -910,9 +909,8 @@ standing in for a tile (§4.1); an exact array whose dash phase and cap interact
 re-derived (§5.1); an approximated head outline, and for `arrow` alone an approximated size too
 (§5.2); one authored frame becoming one piece of ink per page the title band reaches (§10.1); and a
 clip to the page's content block (§10.1). **No code, severity or cadence moved with the wording.**
-The one other
-cell that changed is the *When* column's section reference for W4203, W4206 and W4207, which now
-names the subsection that holds the measurement rather than the section above it.
+The one other cell that changed is the *When* column's section reference for W4203, W4206 and W4207,
+which now names the subsection that holds the measurement rather than the section above it.
 
 The correction had to be one commit across two files, because the message cell above is pinned
 byte-for-byte to `ShapeWarnings.Messages` (next paragraph). The same test now also refuses the word
@@ -1026,7 +1024,7 @@ build.
 | OPEN-14 | §7.3: a run with no `@sz`. | **Resolved 2026-12-03 — 1100, and the 1800 this row shipped is REFUTED.** Record §3.7, §3.8 / §4.12; probes `text-defaults`, `text-defaults-normal14`. A run stating no `@sz` printed at the size of a `sz="1100"` control on the same sheet. **And it is a constant, not the workbook's `Normal` size**: on a workbook whose `Normal` font is 14 pt the same run still printed at 11.04 pt while a `sz="1400"` control printed 14.04. Without that second workbook the reading would have been a coincidence written up as a rule — 1100 is also Calibri 11's size. `LAY/textbox-rich`'s `Single Run` | Done. |
 | OPEN-15 | §7.2: `a:lnSpc/a:spcPct` multiplies *what* — the shaped line's own height, or the paragraph's largest run's? | **Resolved as asked 2026-12-03 — per line, NOT the paragraph's largest run — and NARROWED to the per-line arithmetic, which stays open.** Record §3.9 / §4.13; probe `line-spacing`. One paragraph at 150 % whose middle line alone carries a 24 pt run gave baseline gaps of 37.11 pt in and 23.40 pt out; a paragraph-wide base would have given 43.92 for both, and the two gaps also differ from each other. `a:spcPts` is exact — `val="1800"` printed 18.00 pt. What is **not** settled: 150 %/100 % measures 1.5000 at 24 pt and 1.4891 at 9 pt, and the mixed line's gaps match neither pure value. `LAY/textbox-rich`'s `Mixed Runs` | Narrowed: sweep one paragraph at five percentages over three sizes, and decompose the boundary — whose ascent, whose descent, and whether the font's line gap is inside the multiplier. FS-06 §5's arithmetic. |
 | OPEN-16 | §7.4: `a:spAutoFit` — honour the saved geometry, or re-grow the frame to the text? | **Resolved 2026-12-03 — honour the saved geometry; do not re-grow.** Record §3.17 / §4.14; probes `autofit`, `autofit-shrunk`. A box Excel sized to five lines, made half as tall outside Excel with `a:spAutoFit` left in place, printed at the stated height with three lines gone. **A methodological note the task's own wording needs:** halving `a:ext` alone does nothing, because Excel writes `twoCellAnchor`s and OPEN-1's answer makes the anchor authoritative — the anchor is what has to shrink. `LAY/textbox-rich`'s `Clipped Body` holds the `noAutofit` control | Done. |
-| OPEN-17 | §10.1: a frame whose rectangle overlaps a repeated title band. | **Resolved 2026-12-03, and the shipped reading is OVERTURNED.** Record §3.14 / §4.15; probe `title-band`. A frame spanning rows 1–6 of a sheet with `titlesRows` `$1:$3` printed on **all seven pages** at full size, clipped on pages 2–7 to `50.4 54 417.6 63.6` pt — the three title rows and nothing else — while a body control appeared on page 1 alone. So: drawn once in the body on its own page, **and repeated on every later page clipped to the band**. "Drawn in the body slice only" would lose the frame from six pages of seven. §10.1 states the measured rule; W4213 stays registered and reports a different thing | Done. What W4213's message should now say is RE-1162 phase 5's. |
+| OPEN-17 | §10.1: a frame whose rectangle overlaps a repeated title band. | **Resolved 2026-12-03, and the shipped reading is OVERTURNED.** Record §3.14 / §4.15; probe `title-band`. A frame spanning rows 1–6 of a sheet with `titlesRows` `$1:$3` printed on **all seven pages** at full size, clipped on pages 2–7 to `50.4 54 417.6 63.6` pt — the three title rows and nothing else — while a body control appeared on page 1 alone. So: drawn once in the body on its own page, **and repeated on every later page clipped to the band**. "Drawn in the body slice only" would lose the frame from six pages of seven. §10.1 states the measured rule; W4213 stays registered and reports a different thing | Done. **RE-1384 wrote W4213's message** (§11), and §10.1 states what it now reports; RE-1162 phase 5 inherits the emitter, not the wording. |
 | OPEN-18 | §10.1: a frame hanging past an explicit `Print_Area`. | **Resolved 2026-12-03 — drawn, clipped to the content block. Confirmed.** Record §3.16 / §4.16; probe `print-area`. The clip in force was `50.4 54 207.36 418.56` pt — exactly `$A$1:$D$20` — and the overhanging frames' painted paths ran well past it on both axes. **New:** a frame **wholly** outside the area is not emitted at all. **This is the row a first pass of the driver got backwards** (record §2.3): the painted `re` is the frame's full box and only the clipping path says where the ink stops | Done. |
 | OPEN-19 | §10.1: the page-edge clip — the content block, or the body rect? | **Resolved 2026-12-03 — the content block. Confirmed.** Record §3.15 / §4.17; probe `page-edge`. The clip was `50.4 54 465.36 669.12` pt: nine whole columns by thirty-three whole rows, 45.8 pt narrower than the printable page, so it is the content block and not the paper. **New:** a frame straddling a vertical break is drawn on **both** pages, each at full size and each clipped to that page's own content block. `LAY/shape-rotation`'s break case pins the column-strip half | Done. |
 | OPEN-20 | §5: does the line width scale with the sheet's page-scale factor? | **Resolved 2026-12-03 — yes, with the page scale and nothing else.** Record §3.13 / §4.18; probes `page-scale-100`, `page-scale-50`, which share a drawing part byte for byte so the only difference between them is `pageSetup`. At `@scale="50"` a stated 3 pt printed 1.5 and a stated 1 pt printed 0.5, with geometry, sheet-relative origin and the dash array halving and the page margin not. OPEN-4 is the "and nothing else" half | Done. |
