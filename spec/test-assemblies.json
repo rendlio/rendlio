@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "assemblies": [
     { "assembly": "Rendlio.Analyzers.Tests", "framework": "net10.0", "minimumExecuted": 152 },
-    { "assembly": "Rendlio.Charts.Tests", "framework": "net10.0", "minimumExecuted": 130 },
+    { "assembly": "Rendlio.Charts.Tests", "framework": "net10.0", "minimumExecuted": 134 },
     { "assembly": "Rendlio.Cli.Tests", "framework": "net10.0", "minimumExecuted": 1150 },
     { "assembly": "Rendlio.Engine.Tests", "framework": "net10.0", "minimumExecuted": 376 },
     { "assembly": "Rendlio.Fuzz.Tests", "framework": "net10.0", "minimumExecuted": 503 },
@@ -12,7 +12,7 @@
     { "assembly": "Rendlio.Images.Tests", "framework": "net10.0", "minimumExecuted": 41 },
     { "assembly": "Rendlio.Ir.Tests", "framework": "net10.0", "minimumExecuted": 918 },
     { "assembly": "Rendlio.Ir.Tests", "framework": "net8.0", "minimumExecuted": 918 },
-    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 6443 },
+    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 6465 },
     { "assembly": "Rendlio.Model.Tests", "framework": "net10.0", "minimumExecuted": 526 },
     { "assembly": "Rendlio.NumberFormats.Tests", "framework": "net10.0", "minimumExecuted": 2129 },
     { "assembly": "Rendlio.Ooxml.Tests", "framework": "net10.0", "minimumExecuted": 3779 },
