@@ -155,6 +155,59 @@ public sealed partial class Fs19WarningTableTests
         }
     }
 
+    /// <summary>
+    /// The word five of these rows carried until RE-1384, and the reason it may not come back.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// W4203, W4206, W4207, W4213 and W4214 each said <em>provisional</em> of a value FS-19 states
+    /// as measured — §4.1's fifty-four coverages, §5.1's eleven dash arrays, §5.2's arrowhead rule,
+    /// §10.1's title-band and print-area rules — and W4213's named a rule §10.1 had stopped stating
+    /// at all. <b>Not one of them was falsified by a change to this table.</b> The measurement
+    /// landed in four other sections of the same document, in a phase that touched no
+    /// <c>src/</c> file, and the templates went false where they stood. That is the failure mode
+    /// this guard exists for, and it is the one a row-by-row transcription check cannot see: the
+    /// theory above compares FS-19's cell to <see cref="ShapeWarnings.Messages"/> and passes
+    /// happily while both say the same false thing.
+    /// </para>
+    /// <para>
+    /// The word is refused outright rather than per row, because the argument for refusing it is
+    /// not row-specific: FS-19's own Warning-codes section holds that "a true code with a vague
+    /// detail is a smaller failure than a precise detail under a false sentence", and a template
+    /// that calls a value provisional makes the sharpest precise claim available about it. A future
+    /// row with a genuinely unmeasured value has <c>{detail}</c> to carry the arm — which is what
+    /// W4207 does for <c>arrow</c>, the one value §5.2 leaves unfitted — or an FS edit that argues
+    /// the exception before the template takes it. Same shape, and the same reason, as
+    /// <see cref="CfUnevaluatedDetailTests"/>'s outlived claims.
+    /// </para>
+    /// </remarks>
+    private static readonly string[] OutlivedClaims = ["provisional"];
+
+    [Fact]
+    public void No_template_calls_a_value_provisional_in_either_document()
+    {
+        (string Code, string Severity, string Message)[] rows = WarningTable();
+        rows.Length.ShouldBeGreaterThan(10);
+
+        foreach ((string code, string _, string message) in rows)
+        {
+            foreach (string claim in OutlivedClaims)
+            {
+                // Both documents, because either one alone can carry the word: the FS cell is what
+                // a reader of the spec meets, and the registered template is what a reader of the
+                // compatibility report meets. The transcription theory makes them equal; it does
+                // not make either true.
+                message.Contains(claim, StringComparison.OrdinalIgnoreCase).ShouldBeFalse(
+                    $"{Fs19}'s {code} row says '{claim}'. FS-19 measured what these rows describe "
+                        + "on 2026-12-03; RE-1384 took the word out of all five.");
+
+                Template(code).Contains(claim, StringComparison.OrdinalIgnoreCase).ShouldBeFalse(
+                    $"ShapeWarnings' {code} template says '{claim}'. See {Fs19}'s Warning-codes "
+                        + "section, which forbids a precise detail under a false sentence.");
+            }
+        }
+    }
+
     [Fact]
     public void The_severity_column_uses_only_the_names_FS_09_defines()
     {
