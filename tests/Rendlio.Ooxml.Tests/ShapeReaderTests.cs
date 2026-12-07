@@ -1320,6 +1320,75 @@ public sealed class ShapeReaderTests
             () => Read(markup, theme: null, cancellation: cancellation.Token));
     }
 
+    /// <summary>
+    /// The deepest group nest FS-12 §4.2's guard admits is read whole, and every level of it
+    /// reaches the model (FS-19 §9.1, §9.2).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why this row and the one below it exist.</b> Reading a group is the only walk in this
+    /// reader that calls itself — <c>ReadFrameContent</c> → <c>ReadGroup</c> →
+    /// <c>ReadFrameContent</c>, once per <c>xdr:grpSp</c> level — and it carries no depth cap of
+    /// its own. The only thing that bounds it is <see cref="ResourceLimits.MaxXmlDepth"/>, counted
+    /// by the hardened reader this part is read through. That is the right arrangement: FS-12 §5
+    /// owns the limit registry and a second cap inside one reader would be a second answer. It was
+    /// also undefended, and the failure if it ever stopped holding is not a red test — a
+    /// <c>StackOverflowException</c> is uncatchable and takes the process with it, which on this
+    /// suite means a test host that dies mid-run.
+    /// </para>
+    /// <para>
+    /// <b>The two rows are the whole argument:</b> what the guard admits, the recursion survives;
+    /// what it refuses never reaches the recursion. They straddle the boundary exactly, one level
+    /// apart, so a change to either side moves one of them.
+    /// </para>
+    /// <para>
+    /// <b>The arithmetic behind <c>DeepestAdmittedNest</c>.</b> Depth is the ancestor count:
+    /// <c>xdr:wsDr</c> is 0, <c>xdr:twoCellAnchor</c> 1, and the <em>n</em>th nested
+    /// <c>xdr:grpSp</c> is <c>n+1</c>. The deepest element in the part is the innermost group's
+    /// <c>xdr:cNvPr</c>, two below its own group, at <c>n+3</c> — so <c>n</c> nests reach
+    /// <c>n+3</c> and the guard admits every one of them up to
+    /// <see cref="ResourceLimits.MaxXmlDepth"/>.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_deepest_group_nest_the_guard_admits_is_read_whole()
+    {
+        ReadResult read = Read(Root(Anchor(NestedGroups(DeepestAdmittedNest))));
+
+        GroupContent group = read.Frames.ShouldHaveSingleItem().Content.ShouldBeOfType<GroupContent>();
+
+        int measured = 1;
+        while (group.Members.Count == 1 && group.Members[0].Content is GroupContent inner)
+        {
+            group = inner;
+            measured++;
+        }
+
+        // Not a tautology against the markup: a reader that stopped descending at some depth of its
+        // own, or that dropped a level, lands here with a smaller number and no other symptom.
+        measured.ShouldBe(DeepestAdmittedNest);
+        group.Members.ShouldBeEmpty();
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// One level deeper is refused by FS-12 §4.2's guard rather than by the stack — the shape walk
+    /// is reached by the depth counter like every other part's (FS-12 §4.2, §5).
+    /// </summary>
+    [Fact]
+    public void A_group_nested_past_the_depth_limit_is_refused_by_the_guard()
+    {
+        ResourceLimitException fault = Should.Throw<ResourceLimitException>(
+            () => Read(Root(Anchor(NestedGroups(DeepestAdmittedNest + 1)))));
+
+        fault.Kind.ShouldBe(LimitKind.XmlDepth);
+        fault.Fault.Code.ShouldBe(SecurityWarnings.XmlDepthExceeded);
+
+        // The part the guard names is this drawing, so the row cannot be satisfied by a depth
+        // breach raised anywhere else on the way in.
+        fault.Message.ShouldContain(DrawingPartName);
+    }
+
     // ---- markup helpers ------------------------------------------------------------------
 
     private const string DrawingPartName = "xl/drawings/drawing1.xml";
@@ -1378,6 +1447,28 @@ public sealed class ShapeReaderTests
         + $"<xdr:grpSpPr>{grpSpPr}</xdr:grpSpPr>"
         + (members ?? string.Empty)
         + "</xdr:grpSp>";
+
+    /// <summary>
+    /// The deepest <c>xdr:grpSp</c> nest FS-12 §4.2's depth guard admits under
+    /// <see cref="ResourceLimits.Defaults"/> — the two rows above straddle it. The three is the
+    /// distance from the innermost group to the deepest element inside it, derived in their
+    /// remarks; a nest one deeper puts that element past the cap.
+    /// </summary>
+    private static int DeepestAdmittedNest => ResourceLimits.Defaults.MaxXmlDepth - 3;
+
+    /// <summary>Builds <paramref name="levels"/> groups, each the sole member of the one above.</summary>
+    /// <param name="levels">How many <c>xdr:grpSp</c> elements to nest.</param>
+    /// <returns>The markup, outermost group first.</returns>
+    private static string NestedGroups(int levels)
+    {
+        string markup = Group($"Level {levels - 1}");
+        for (int level = levels - 2; level >= 0; level--)
+        {
+            markup = Group($"Level {level}", members: markup);
+        }
+
+        return markup;
+    }
 
     private static string StyleBlock(int lineIndex, int fillIndex, int effectIndex) =>
         $"""<xdr:style><a:lnRef idx="{lineIndex}"><a:schemeClr val="accent1"/></a:lnRef>"""
