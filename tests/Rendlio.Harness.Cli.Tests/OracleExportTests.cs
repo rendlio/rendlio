@@ -349,9 +349,10 @@ public sealed class OracleExportTests
         //
         // Over a copy of the committed config rather than this checkout's own root, because the
         // corpus absence in the name is the OTHER half of the claim and the live root does not
-        // guarantee it: the rig fetches a corpus and every tools/oracle-probe driver writes one at
-        // FS-13 §1.2's probe tier, and against either of those this read the "holds no public/<id>/
-        // entry" message from one step further on. See CommittedConfigRepo.
+        // guarantee it: the rig fetches a corpus, and the tools/oracle-probe drivers that write at
+        // FS-13 §1.2's probe tier leave one behind — fs02-probe-inputs.ps1 and fs19-open-rows.ps1
+        // today. Against either of those this read the "holds no public/<id>/ entry" message from
+        // one step further on. See CommittedConfigRepo.
         using var repo = new CommittedConfigRepo();
 
         ToolRun run = TestCorpus.Run("oracle-export", "--repo-root", repo.Root);

@@ -253,8 +253,9 @@ internal sealed class TestRepo : IDisposable
     /// synthetic config above cannot serve it — a pin this suite wrote is a pin this suite would
     /// still resolve after the committed one was dropped — and this checkout's own root cannot
     /// either, because the row's other half is that there is no corpus, and nothing guarantees that:
-    /// the rig fetches one (FS-13 §1.1) and every <c>tools/oracle-probe</c> driver writes one at
-    /// §1.2's probe tier. A copy holds both halves at once.</para>
+    /// the rig fetches one (FS-13 §1.1) and the <c>tools/oracle-probe</c> drivers that write at
+    /// §1.2's probe tier leave one behind — <c>fs02-probe-inputs.ps1</c> and
+    /// <c>fs19-open-rows.ps1</c> today. A copy holds both halves at once.</para>
     /// <para>Only those two files, because <c>HarnessConfigReader.Load</c> is the whole of what the
     /// runner reads from a repo root. A runner that came to read more would stop with a different
     /// message, which is a visible failure rather than a quiet one.</para>
@@ -265,10 +266,20 @@ internal sealed class TestRepo : IDisposable
         // committed files then arrive together and neither is a blend of the two sources.
         var repo = new TestRepo(build: null, channel: null);
 
-        File.Copy(
-            Path.Combine(CommittedRepoRoot, "spec", "harness-config.yaml"),
-            Path.Combine(repo.Root, "spec", "harness-config.yaml"),
-            overwrite: true);
+        string committed = File.ReadAllText(
+            Path.Combine(CommittedRepoRoot, "spec", "harness-config.yaml"));
+
+        // Self-check, the twin of CommittedConfigRepo's. This copies the config unchanged, so the
+        // temp root means "no corpus" only while paths.corpus stays relative: an absolute value
+        // would resolve back out at whatever this box has, and the half of the row that says there
+        // is no corpus would stop being this repo's to hold — the very coupling the row was moved
+        // off the live root to break.
+        committed.ShouldContain(
+            "  corpus: corpus",
+            customMessage: "spec/harness-config.yaml no longer sets paths.corpus to a relative "
+                + "path, so a temp root no longer guarantees the absence this row asserts.");
+
+        File.WriteAllText(Path.Combine(repo.Root, "spec", "harness-config.yaml"), committed);
 
         // The log travels with the config: the committed pin cites the entry that reviewed it and
         // the reader resolves that citation on every run (FS-13 §2.4 step 5), so a repo carrying the

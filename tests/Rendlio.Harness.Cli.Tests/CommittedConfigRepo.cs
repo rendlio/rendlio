@@ -5,15 +5,17 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <summary>
 /// A temporary repo root carrying the COMMITTED configuration — <c>spec/harness-config.yaml</c> with
 /// <c>paths.corpus</c> rewritten, plus the real <c>spec/features.yaml</c> and the real
-/// <c>docs/ops/rebaseline-log.md</c> beside it — and no corpus at the path it names.
+/// <c>docs/ops/rebaseline-log.md</c> beside it. What stands at the corpus path is the caller's to
+/// choose; the default leaves nothing there.
 /// </summary>
 /// <remarks>
 /// <para><strong>Why a copy rather than this checkout.</strong> Passing <c>--repo-root</c> the real
 /// repo root makes the outcome depend on whether the machine happens to have a <c>corpus/</c>
 /// directory, and the absence that a fresh checkout shows is not a tree state anything guarantees:
-/// the oracle rig fetches one (FS-13 §1.1), and every <c>tools/oracle-probe</c> driver writes one at
-/// §1.2's probe tier. A test that read the real root passed on one box and failed on the next for a
-/// reason outside its own subject. A temp tree carries the committed config with one value replaced,
+/// the oracle rig fetches one (FS-13 §1.1), and the <c>tools/oracle-probe</c> drivers that write at
+/// §1.2's probe tier leave one behind — <c>fs02-probe-inputs.ps1</c> and <c>fs19-open-rows.ps1</c>
+/// today. A test that read the real root passed on one box and failed on the next for a reason
+/// outside its own subject. A temp tree carries the committed config with one value replaced,
 /// so the pin, the registry and the §2.4 step 5 citation are still the committed ones and the schema
 /// cannot drift out from under the test, while the corpus is a tree state the test owns.</para>
 /// <para><strong>What the default gives you.</strong> <see cref="CommittedCorpusPath"/> makes the
