@@ -1,0 +1,111 @@
+# LAY/hash-hinting-budget — a column Excel fitted to its dates, measured a second way
+
+**Exercises:** FS-03 **§8.1**'s hinting budget and FS-03 **OPEN-57**, over FS-02 §17 rule 4.
+
+**Registered under:** `F-NUM-hash-fill` (FS-02, **M1**). The id is FS-02's because the behaviour under
+test is rule 4's — the cell that would hash and does not.
+
+**Expectations are targeted assertions, not a golden** (FS-03 §Fixtures marks the row
+*(assertions)*). The workbook's three charts are `F-CHT-date-axis` at `unsupported` until FS-05 §5.2
+lands, so a committed `expected.ir.json` here would be re-baselined by that section rather than by
+this one. `HashHintingBudgetFixtureTests` in `tests/Rendlio.Layout.Tests` holds the expectations.
+
+## Provenance: these bytes are `CHT/date-axis`'s, copied
+
+`spec/fixtures/LAY/hash-hinting-budget/input.xlsx` and `spec/fixtures/CHT/date-axis/input.xlsx` are
+**byte-for-byte the same file** — both hash to
+`6ac449f4cc0977ef5d2483e5ba48c8afb5e147febb42af2f272ce929ae40fa83`, and `spec/excel-verdicts.json`
+carries a row for each pointing at that one hash. The original was **authored by desktop Excel**
+through its own object model and saved by Excel, by `tools/oracle-probe/fs05-charts.ps1 -Verb m4`,
+Excel 16.0.20326.20144, 2026-11-29 (RE-1163).
+
+**Copied rather than re-authored, deliberately.** What FS-03 §8.1 needs from this workbook is the one
+thing no generator in this repository can produce: a `cols/col` width **Excel itself chose** by
+AutoFit, written with `@bestFit="1"`. Re-packing the package — through the harness's `ZipBuilder`,
+through a trimmed-down copy, through anything but Excel — would replace that width with one this
+project computed, and the fixture would then be measuring its own arithmetic against itself. Copying
+the bytes also means no second Excel observation is claimed for them: the probe that settled the
+`CHT/date-axis` row is a probe of exactly these bytes.
+
+**Do not re-pack this file**, for the same reason `CHT/date-axis`'s README gives, and do not "fix"
+the duplication by making one of the two a link: a fixture directory is the unit FS-03's Fixtures
+table and `LayGoldenTests` enumerate.
+
+## Intent
+
+Three sheets — `gap-days`, `gap-days-auto`, `months` — each with a `Date` column Excel auto-fitted to
+its six `yyyy\-mm\-dd` cells:
+
+```xml
+<cols><col min="1" max="1" width="10.07421875" bestFit="1" customWidth="1"/></cols>
+```
+
+The Normal cell style is **Aptos Narrow 11 regular**; the format is the workbook's own
+`numFmtId="164"`, `yyyy\-mm\-dd`. Eighteen date cells in all (`A2:A7` on each sheet).
+
+## Ground truth
+
+**FS-03's own arithmetic at FS-03 §2.1's own calibrated MDW, and one observation of Excel: that Excel
+sized this column to these dates.** The `@bestFit="1"` is the observation — it is what Excel writes
+for a column it fitted to the cells — and the rest follows by arithmetic a reader can check by hand.
+
+Column, by §2.1 step 2 (Aptos Narrow, 11 pt, regular → **MDW 7**) and §2.2:
+
+```
+256 × 10.07421875  = 2579
+Truncate(128 / 7)  = 18
+(2579 + 18) / 256  = 10.14453125
+10.14453125 × 7    = 71.01…        → Truncate → 71 px
+71 × 0.75          = 53.25 pt      → §8.1: wIn = 53.25 − 3 = 50.25 pt
+```
+
+Text, by §8.1's `W` — FS-02 §17 rule 2's sum over the display, in the resolved face (FS-06 §3 maps
+Aptos Narrow onto **Carlito**, whose digit and hyphen advances are the same):
+
+```
+"2024-01-01"  = 8 digits × 5.5748 pt + 2 hyphens × 3.3675 pt = 51.3369 pt
+```
+
+So `W − wIn` = **1.0869 pt** = 1.45 px, and rule 4's trigger fires — on a column Excel fitted to this
+very string. The two sides are not the same measurement: Excel fitted the column with GDI-hinted,
+whole-pixel advances (7 px per digit — exactly the MDW §2.1's table records), and `W` is summed from
+unhinted ones (7.434 px per digit). §8.1's budget for a ten-advance display is `10 × 0.75 = 7.5 pt`,
+and 1.0869 is inside it, so the date is drawn.
+
+**Not a substitution artefact.** The Aptos Narrow the rig box carries has the same `hmtx` advances for
+digits and `-` as Carlito, and the same column with a **Calibri** Normal — also MDW 7 — goes over by
+the same amount: it hashed before §8.1's budget and is rescued by it now.
+`HashHintingBudgetFixtureTests` carries that control as a synthetic sheet rather than a second
+workbook, because a hand-edited package would be bytes no Excel has opened.
+
+## Key assertions
+
+1. **No cell draws a `#`.** Zero text ops in the emitted IR whose `unicode` starts with `#` — the
+   defect this fixture exists for produced eighteen.
+2. **All eighteen dates are drawn**, as text ops carrying `2024-01-01` … `2024-01-12` on the two
+   `gap-days` sheets and the six month ends on `months`.
+3. **The report says so.** `F-NUM-hash-fill` carries exactly **18** `approximated` occurrences and
+   no `rendered` ones, and the run carries **18** `W3022` warnings, one per cell, each naming the
+   cell and both widths.
+4. **The arithmetic above is the engine's**, not this README's: the `clipRect` §8.10 wrapped each
+   rescued date in measures 50.25 pt — so 53.25 pt of column — and the display's own advances sum to
+   51.3369 pt, both read back off the run rather than transcribed into the assertion.
+5. **The overhang goes on the leading edge.** §8.2 puts a right-aligned line at
+   `innerLeft + (wIn − W)`, so the 1.0869 pt the date is over by is clipped off the *left* of the
+   first digit. That is the trade this arm makes against a column of hashes, and it is pinned rather
+   than left to be noticed.
+6. **The budget is a threshold and not a licence.** The same column and the same serial under a
+   `yyyy-mm-dd hh:mm:ss` code — nineteen advances, 14.25 pt of budget, about 41 pt of overhang —
+   still hashes, and still reports nothing.
+
+## Excel verdict: opens
+
+Ordinary date-formatted cells throughout; nothing here is meant to be refused. The observation is
+`spec/fixtures/CHT/date-axis`'s — identical bytes, same hash, same row.
+
+## What closes this fixture's provisional half
+
+FS-03 **OPEN-57**. Its discovery task measures Excel's *text-side* measure on the FS-13 §2.1 rig; when
+it reports, §8.1's `n × 0.75 pt` is replaced by the measured rule, W3022 may leave FS-03's table
+altogether, and assertion 3 above is re-pinned with it. Assertions 1 and 2 are what the date column
+looks like in Excel and are not expected to move.

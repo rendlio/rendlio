@@ -502,20 +502,25 @@ four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves,
 directory, `CF/expression-refused`, holding two generator-authored workbooks — RE-1157 four
 generator-authored drawing-flagging packages, RE-1179 three more generator-authored ones under
 `CF/`, RE-1153 two more, RE-1163 one, RE-1228 five, RE-1163 six desktop-Excel saves under
-`CHT/`, RE-1233 two generator-authored image fixtures under `IMG/` and `SEC/`, and RE-1240 one more
-desktop-Excel save under `CHT/chartex` — the second and third landings to move all three
-cardinals), and it is why `OPEN-26` is
+`CHT/`, RE-1233 two generator-authored image fixtures under `IMG/` and `SEC/`, RE-1240 one more
+desktop-Excel save under `CHT/chartex` and RE-1368 one more committed copy of an existing save under
+`LAY/hash-hinting-budget` — the second, third and fourth landings to move all three cardinals, the
+last of them without a new Excel reading behind it), and it is why `OPEN-26` is
 narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 240 workbooks under `spec/fixtures/`, 232 open as packages and **twenty-five** are desktop-Excel
+Of 241 workbooks under `spec/fixtures/`, 233 open as packages and **twenty-six** are desktop-Excel
 saves — the third cardinal has moved three times since the measurement, when RE-1158's eight and
 RE-1153's two landed, again when RE-1163's six did and again when RE-1240's one did, and not one of
-those seventeen is the counter-example the row is waiting for; all twenty-five carry
+those seventeen is the counter-example the row is waiting for; the twenty-sixth is not a fourth move
+but a second *copy* of one of RE-1163's six (RE-1368 committed `CHT/date-axis`'s bytes again as
+`LAY/hash-hinting-budget`, for the `@bestFit` column width FS-03 §8.1 needs and re-packing would
+destroy), so it is one more package carrying an Excel save's markup and no more Excel readings than
+before; all twenty-six carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. **Two of the
-twenty-seven** packages in the tree that hold a drawing part carry the wrapper, and only one of them
+twenty-eight** packages in the tree that hold a drawing part carry the wrapper, and only one of them
 leaves what the count is evidence for where it was: `LAY/shapes-basic` carries it because RE-1228
 wrote it in on purpose — FS-03 §14's form-control recognition row records Excel writing a control's
 shape inside an `mc:AlternateContent`, so FS-19's fixture carries one for the resolver to be
@@ -534,9 +539,11 @@ RE-1240's `CHT/chartex`, a producer's save too, and it **does** carry one: Excel
 graphic frame in an `mc:Choice Requires="cx1"` with an `mc:Fallback` holding a placeholder
 `xdr:sp`, one per chart (`docs/internal/oracle-probes/FS-05-open-1-13.md` §13). That wrapper has a
 Fallback, so §2.3 **resolves** it rather than dropping it, and the drop census this paragraph rests
-on is unmoved; what has moved is the claim that no real producer wraps a drawing — six of the seven
-*packages* here whose drawing parts a producer wrote carry none, and the seventh carries one with a
-Fallback. The cardinal counts packages
+on is unmoved. The twenty-eighth is RE-1368's `LAY/hash-hinting-budget`, the last of RE-1163's six
+probes committed a second time; it is the same bytes and therefore the same answer, which is why it
+moves the cardinal and nothing the cardinal argues. What has moved is the claim that no real
+producer wraps a drawing — seven of the eight *packages* here whose drawing parts a producer wrote
+carry none, and the eighth carries one with a Fallback. The cardinal counts packages
 holding a drawing part rather than drawing parts, and since RE-1163 the two differ:
 `LAY/drawing-frame-pages` holds two and each chart probe holds between three and eighteen, and every
 part of each is read for the wrapper.

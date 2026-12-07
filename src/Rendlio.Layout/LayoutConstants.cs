@@ -8,8 +8,8 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Three of these sixteen values are still provisional under an FS-03 OPEN row, and none of those
-/// three may be tuned.</b> Each names its row below. The discovery tasks are measurements — an Excel
+/// <b>Four of these seventeen values are still provisional under an FS-03 OPEN row, and none of those
+/// four may be tuned.</b> Each names its row below. The discovery tasks are measurements — an Excel
 /// print-to-PDF sampled on the oracle rig, glyph extents read off a rendered page — and no coding
 /// run can drive one. Until a row has reported, moving its value for any other reason is a guess
 /// about Excel's behaviour, which CONTRIBUTING.md's first hard rule forbids outright: nudging one to make a
@@ -341,4 +341,32 @@ internal static class LayoutConstants
     /// </para>
     /// </remarks>
     internal static Rgba GridlineRgba { get; } = Rgba.FromRgb(0, 0, 0);
+
+    /// <summary>
+    /// FS-03 §8.1's hinting budget, per advance rule 2's <c>W</c> sums: <b>0.75 pt</b> — 1 px at
+    /// 96 dpi.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Provisional under FS-03 OPEN-57, and may not be tuned.</b> §8.1's hash trigger compares a
+    /// <c>W</c> summed from unhinted HarfBuzz advances with a <c>wIn</c> that descends through §2.2
+    /// from a column width Excel computed with GDI-hinted, whole-pixel ones. §2.1 states the
+    /// divergence — "hinting differences between GDI (what Excel measured with) and unhinted
+    /// HarfBuzz metrics can shift MDW by ±1 px" — and OPEN-1's rig sweep calibrated only the
+    /// <em>column</em> side of it. The text side is uncalibrated, so a column Excel AutoFitted to a
+    /// numeric string is a fraction of a pixel per glyph too narrow for this module's measure of the
+    /// same string, and the trigger fires where Excel shows the value.
+    /// </para>
+    /// <para>
+    /// <b>1 px is the bound, not a taste.</b> A whole-pixel advance differs from the unhinted one by
+    /// less than 1 px by construction, so over <c>n</c> advances the two measures differ by less than
+    /// <c>n</c> px; a <c>W</c> inside that band carries no information about which side Excel's own
+    /// comparison would have landed on. It is deliberately the worst case, so it also spares cells
+    /// Excel may genuinely hash — which is why §8.1 makes the arm <c>approximated</c> with
+    /// <c>W3022</c> rather than silent. What would replace it is a reading of Excel's <em>text</em>
+    /// measure, which is OPEN-57's discovery task; moving it for any other reason is the guess about
+    /// Excel's behaviour CONTRIBUTING.md's first hard rule forbids.
+    /// </para>
+    /// </remarks>
+    internal const double HintingBudgetPtPerAdvance = 0.75;
 }

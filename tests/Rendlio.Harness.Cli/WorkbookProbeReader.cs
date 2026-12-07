@@ -739,11 +739,12 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-12-03, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 240 workbooks under <c>spec/fixtures/</c>, 232 open as packages and
-    /// <strong>twenty-five</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
+    /// Of 241 workbooks under <c>spec/fixtures/</c>, 233 open as packages and
+    /// <strong>twenty-six</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
     /// first two totals move whenever a fixture is added — they last did on 2026-12-03, when
-    /// RE-1233 landed <c>IMG/dangling-blip</c> and <c>SEC/image-100mp</c> and RE-1240 landed
-    /// <c>CHT/chartex</c>, which moved the third with them, two days after
+    /// RE-1233 landed <c>IMG/dangling-blip</c> and <c>SEC/image-100mp</c>, RE-1240 landed
+    /// <c>CHT/chartex</c> and RE-1368 landed <c>LAY/hash-hinting-budget</c>, which moved the third
+    /// with them, two days after
     /// RE-1228 landed FS-19's five shape fixtures and RE-1163 landed both
     /// <c>LAY/drawing-frame-pages</c> and six Excel-authored chart probes under
     /// <c>spec/fixtures/CHT/</c>, a day after RE-1157 landed four generator-authored
@@ -758,18 +759,23 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// seven moved all three totals by seven, which is what an Excel save looks like from here and
     /// what RE-1157's four and RE-1228's five generator-authored packages did not do. The third
     /// total is the one the paragraph below rests on, and the paragraph survived the first two
-    /// moves unchanged; the third rewrote part of it. All
-    /// twenty-five carry an <c>mc:AlternateContent</c> in
+    /// moves unchanged; the third rewrote part of it. It moved once more on 2026-12-03 without a
+    /// fourth authoring run: RE-1368 committed <c>CHT/date-axis</c>'s bytes a second time as
+    /// <c>LAY/hash-hinting-budget</c> — same SHA-256, two paths, one save — because FS-03 §8.1
+    /// needs the <c>@bestFit</c> column width Excel chose and re-packing the package would replace
+    /// it. So the twenty-sixth is a copy rather than a reading, and it is the one increment here
+    /// that gave OPEN-26 no new chance at a counter-example. All
+    /// twenty-six carry an <c>mc:AlternateContent</c> in
     /// <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a single
     /// <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
     /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records the
     /// <c>F-PARSE-mc-compat</c> occurrence (W1029 until RE-1148 retired it; the drop itself is
     /// unchanged, and it is the drop this row is about). Every workbook desktop Excel saves
     /// therefore lands on this branch, and it lands on it at the first walk — measured over
-    /// twenty-five of them now, across five authoring runs on <em>one</em> Excel build: all
-    /// twenty-five carry <c>rupBuild="30326"</c>. Five builds would have been five independent
+    /// twenty-six of them now, across five authoring runs on <em>one</em> Excel build: all
+    /// twenty-six carry <c>rupBuild="30326"</c>. Five builds would have been five independent
     /// chances at a counter-example; one build authored five times is the weaker claim, and it is
-    /// the one the bytes carry. <strong>Two of the twenty-seven</strong> packages in the tree
+    /// the one the bytes carry. <strong>Two of the twenty-eight</strong> packages in the tree
     /// that hold a drawing part carry the wrapper, and only one of them bears on the sentence this
     /// row rests on. The first is <c>LAY/shapes-basic</c>, which RE-1228 wrote it into on
     /// purpose — FS-03 §14's form-control recognition row records Excel writing a control's shape
@@ -779,22 +785,24 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// wraps a chartEx graphic frame in an <c>mc:Choice Requires="cx1"</c> with an
     /// <c>mc:Fallback</c> holding a placeholder <c>xdr:sp</c>, one per chart
     /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §13). So "no real producer wraps a
-    /// drawing" no longer holds: of the seven <em>packages</em> here whose drawing parts desktop
-    /// Excel itself wrote — RE-1163's six chart probes and this one — six carry no wrapper and the
-    /// seventh carries one with a Fallback, which §2.3 <em>resolves</em> rather than drops. The
-    /// drop census is unmoved, and that is the half this row is about.
+    /// drawing" no longer holds: of the eight <em>packages</em> here whose drawing parts desktop
+    /// Excel itself wrote — RE-1163's six chart probes, RE-1368's second copy of one of them and
+    /// this one — seven carry no wrapper and the eighth carries one with a Fallback, which §2.3
+    /// <em>resolves</em> rather than drops. The drop census is unmoved, and that is the half this
+    /// row is about.
     /// The eighth package arrived with <c>LAY/drawing-extent</c> (RE-1147), the ninth through
     /// twelfth with RE-1157's four drawing-flagging packages, the thirteenth with RE-1163's
     /// <c>LAY/drawing-frame-pages</c>, the fourteenth through eighteenth with RE-1228's five,
     /// the nineteenth through twenty-fourth with RE-1163's six chart probes, the twenty-fifth and
     /// twenty-sixth with RE-1233's <c>IMG/dangling-blip</c> and <c>SEC/image-100mp</c> — both
-    /// generator-authored, neither wrapped — and the twenty-seventh with RE-1240's
-    /// <c>CHT/chartex</c>.
+    /// generator-authored, neither wrapped — the twenty-seventh with RE-1240's
+    /// <c>CHT/chartex</c> and the twenty-eighth with RE-1368's second copy of one of RE-1163's
+    /// six.
     /// The cardinal counts packages holding a drawing part rather than drawing parts, and since
     /// RE-1163 the two differ: <c>LAY/drawing-frame-pages</c> holds two and each chart probe holds
     /// between three and eighteen, and every part of each is read for the wrapper even so. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
-    /// <c>spec/fixtures/</c> rather than left as prose, so a twenty-sixth Excel save reddens here —
+    /// <c>spec/fixtures/</c> rather than left as prose, so a twenty-seventh Excel save reddens here —
     /// which is how the ten that arrived on 2026-11-28 were found and checked one by one. FS-13
     /// <c>OPEN-26</c> holds the question that measurement opens: whether a §2.3 drop — content the
     /// <em>engine</em> does not read either — is a short measurement or an agreement with the

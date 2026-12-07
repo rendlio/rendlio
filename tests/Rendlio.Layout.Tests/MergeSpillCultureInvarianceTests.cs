@@ -75,19 +75,30 @@ public sealed class MergeSpillCultureInvarianceTests
     [InlineData("tr-TR")]
     [InlineData("de-DE")]
     [InlineData("el-GR")]
-    public void The_number_section_8_8_refuses_still_draws_the_hash_rules_characters(string culture)
+    public void The_number_section_8_8_refuses_is_drawn_the_same_way_in_every_culture(string culture)
     {
         // Not vacuous, and the reason this file exists: `Directions` row 7 holds a fifteen-digit
         // number whose FORMATTED width is what §8.8's first precondition is decided against — "never
         // numbers/dates — §8.1 hash rule". A group separator that a culture moved would change that
-        // width, and with it whether the cell hashed at all.
+        // width, and with it which arm of §8.1 the cell takes.
+        //
+        // Since RE-1368 that arm is §8.1's hinting budget rather than FS-02 §17 rule 4: the display
+        // is 4.978 pt over a 53.25 pt box across eleven advances, inside a budget of 8.25 pt, so the
+        // digits are drawn and W3022 is raised. Which makes the culture question sharper rather than
+        // softer — the budget is a *threshold*, and a separator that widened the display would push
+        // it past one, so this asserts the characters and the warning together.
         MergeSpillRun foreign = InCulture(culture, () => MergeSpillRun.Of(MergeSpillFixtures.Spill));
 
-        PageText hashed = foreign.Texts
-            .Where(static text => text.Text.Length > 0 && text.Text.All(static character => character == '#'))
+        PageText drawn = foreign.Texts
+            .Where(static text => text.Text.Contains("E+", StringComparison.Ordinal))
             .ToList()
             .ShouldHaveSingleItem();
-        hashed.Page.ShouldBe(0);
+        drawn.Page.ShouldBe(0);
+        drawn.Text.ShouldBe("1.23457E+14");
+        foreign.Texts.ShouldAllBe(static text => !text.Text.Contains('#'));
+
+        foreign.Run.LayoutWarnings.ShouldHaveSingleItem()
+            .Code.ShouldBe(LayoutWarnings.NumericDrawnInsideHintingBudget);
 
         // And no cell of either workbook drew a decimal comma where the invariant run drew a point:
         // the merged-layout workbook's ignored non-anchor number is the one digit sequence in it.

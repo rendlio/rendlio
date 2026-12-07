@@ -101,22 +101,37 @@ public sealed class SpillFixtureTests
     }
 
     [Fact]
-    public void A_number_never_spills_and_takes_the_hash_rule_instead()
+    public void A_number_never_spills_even_when_it_is_wider_than_its_own_box()
     {
         // Row 7 of `Directions`: A holds a fifteen-digit number and B and C hold nothing, so every
         // §8.8 clause but the first is satisfied. §8.8's first precondition — "FS-02-classified text
-        // (never numbers/dates — §8.1 hash rule)" — excludes it, and §8.1 replaces the display with
-        // `#` repeats that fit the box.
+        // (never numbers/dates — §8.1 hash rule)" — excludes it, and the two admitting neighbours
+        // stay empty however wide the number is drawn.
+        //
+        // **What the cell draws moved with RE-1368, and the §8.8 claim came out stronger.** Its
+        // General display is 58.228 pt in a 53.25 pt inner box — over by 4.978 pt across eleven
+        // advances, which is inside §8.1's hinting budget of 8.25 pt — so §8.1 declines FS-02 §17
+        // rule 4 and the digits are drawn instead of `#` repeats (FS-03 OPEN-57, W3022; the fixture
+        // README and `HashHintingBudgetFixtureTests` hold the rest). A hashed display fits its box
+        // by construction and therefore could never have spilled, so it was the *weaker* witness for
+        // this section: what is asserted now is a number genuinely wider than its box that still
+        // takes no neighbour and is cut at its own inner edge.
         var run = MergeSpillRun.Of(Fixture);
-        PageText hashed = TextsInRow(run, Directions, 6).ShouldHaveSingleItem();
+        PageText number = TextsInRow(run, Directions, 6).ShouldHaveSingleItem();
 
-        hashed.Text.ShouldNotBeEmpty();
-        hashed.Text.ShouldAllBe(character => character == '#');
+        number.Text.ShouldNotBeEmpty();
+        number.Text.ShouldNotContain("#");
+        number.AdvancePt.ShouldBeGreaterThan(MergeSpillRun.InnerWidth(1) + Eps);
 
-        // Right-aligned by §8.2's `general` row over a number, inside A's own inner box, with no
-        // wrapper — the hash display fits by construction (FS-02 §17 rule 4).
-        hashed.RightPt.ShouldBe(MergeSpillRun.InnerLeft(0) + MergeSpillRun.InnerWidth(1), Eps);
-        ClipsInRow(run, Directions, 6).ShouldBeEmpty();
+        // Right-aligned by §8.2's `general` row over a number: its right edge is A's own inner right
+        // edge, and the overhang goes on the leading side, where §8.10's wrapper cuts it. The
+        // wrapper is A's own inner box — §8.8 admitted nothing, so B and C are untouched.
+        number.RightPt.ShouldBe(MergeSpillRun.InnerLeft(0) + MergeSpillRun.InnerWidth(1), Eps);
+        number.XPt.ShouldBeLessThan(MergeSpillRun.InnerLeft(0) - Eps);
+
+        PageClip clip = ClipsInRow(run, Directions, 6).ShouldHaveSingleItem();
+        clip.XPt.ShouldBe(MergeSpillRun.InnerLeft(0), Eps);
+        clip.RightPt.ShouldBe(MergeSpillRun.InnerLeft(0) + MergeSpillRun.InnerWidth(1), Eps);
     }
 
     [Fact]
@@ -313,14 +328,23 @@ public sealed class SpillFixtureTests
     }
 
     [Fact]
-    public void The_fixture_raises_no_layout_warning()
+    public void The_fixture_raises_one_layout_warning_and_it_is_not_section_8_8s()
     {
         // §8.8 has no W3xxx row in FS-03's table and none may be invented (FS-00 §15 rule 2). The
         // one merged range on `Admission` does not cross a page break either, so not even W3013.
+        //
+        // The one code this workbook does raise belongs to §8.1 rather than to §8.8: `Directions!A7`
+        // is the number that is wider than its box and is drawn rather than hashed, which FS-03
+        // OPEN-57 makes a reported approximation. It is asserted rather than filtered out, because
+        // the point of this test is that the sheet's warnings are accounted for one by one.
         var run = MergeSpillRun.Of(Fixture);
 
-        run.Run.LayoutWarnings.ShouldBeEmpty();
-        run.Run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
+        ReportWarning warning = run.Run.LayoutWarnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(LayoutWarnings.NumericDrawnInsideHintingBudget);
+        warning.Location!.Sheet.ShouldBe(MergeSpillFixtures.SheetNames(Fixture)[Directions]);
+        warning.Location.Ref.ShouldBe("A7");
+
+        run.Run.WarningsBeyondMetricSubstitution.ShouldBe([warning]);
     }
 
     /// <summary>

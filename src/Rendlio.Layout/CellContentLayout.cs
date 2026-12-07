@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
@@ -403,6 +404,28 @@ internal sealed class CellContentLayout
         + "and is faithful; neither is counted here.";
 
     /// <summary>
+    /// The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries — §8.1's
+    /// hinting budget declined FS-02 §17 rule 4 for this cell, beside the <b>W3022</b> that names it
+    /// and both widths.
+    /// </summary>
+    /// <remarks>
+    /// It is <c>F-NUM-hash-fill</c> and not a new id because the behaviour that deviates is rule 4's:
+    /// the cell would have hashed and does not. That id has never carried an occurrence — rule 4's
+    /// own sentence keeps a faithful hash out of the report — so these entries are the whole of its
+    /// count, and a cell past the budget still hashes and still records nothing (FS-09 §6 keys on id
+    /// and status, so the two could not be told apart if the hash reported too).
+    /// </remarks>
+    internal const string HashBudgetApproximatedDetail =
+        "This number is wider than its column and is drawn clipped instead of being replaced by "
+        + "'#' repeats (FS-02 §17 rule 4), because the two widths that decide are not measured the "
+        + "same way: the text is summed from unhinted advances and the column descends from a width "
+        + "Excel computed with GDI-hinted, whole-pixel ones (FS-03 §2.1), and the overhang is inside "
+        + "the resulting uncertainty of 1 px per advance. Excel's own comparison may have fitted this "
+        + "cell, in which case the hash would have hidden a value Excel shows; it may also have "
+        + "hashed it, in which case this page shows a number Excel does not. FS-03 OPEN-57 owns the "
+        + "budget and names the rig measurement of Excel's text-side measure that would replace it.";
+
+    /// <summary>
     /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
     /// the scripts <see cref="LineBreaker.DictionaryScripts"/> found in the cell's text.
     /// </summary>
@@ -711,11 +734,25 @@ internal sealed class CellContentLayout
         if (display.NumericHashEligible && !alignment.WrapText)
         {
             Func<double, double> fixedWidth = FixedWidth(segments, cell.Value, display, font, advances, location);
-            if (fixedWidth(font.SizePt) > innerWidth + LayoutConstants.Eps)
+            double formattedWidth = fixedWidth(font.SizePt);
+            if (formattedWidth > innerWidth + LayoutConstants.Eps)
             {
                 hashes = HashRuleApplies(
                     alignment,
                     shrinks && ShrinkFit.AnyFittingSize(font.SizePt, innerWidth - indentPt, fixedWidth));
+
+                // §8.1's hinting budget (OPEN-57), asked of the cells the trigger actually chose and
+                // of no others: a shrink that fits has already answered, and a cell §8.7 can size
+                // down is not one this arm has anything to say about. The budget is where the two
+                // sides of the comparison stop being the same measurement — see
+                // LayoutConstants.HintingBudgetPtPerAdvance — so a cell inside it is drawn, §8.10
+                // clips it, and the deviation from FS-02 §17 rule 4 is recorded where it is decided.
+                if (hashes
+                    && formattedWidth <= innerWidth + HintingBudgetPt(segments) + LayoutConstants.Eps)
+                {
+                    hashes = false;
+                    ReportHintingBudget(formattedWidth, innerWidth, cellRef, location);
+                }
             }
         }
 
@@ -2005,6 +2042,84 @@ internal sealed class CellContentLayout
 
         return sizePt => pieces.WidestAt(sizePt, measure);
     }
+
+    /// <summary>
+    /// §8.1's hinting budget for one display: <c>n × 0.75 pt</c>, where <c>n</c> is the number of
+    /// advances FS-02 §17 rule 2's <c>W</c> is summed over.
+    /// </summary>
+    /// <param name="segments">The display rule 2 measures — the one the trigger measured.</param>
+    /// <returns>The budget in points; <c>0</c> for a display that measures nothing.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Counted over rule 2's own subjects and not over the string.</b> The resolver sums one
+    /// advance per <see cref="OutText"/> <see langword="char"/> and one per <see cref="OutSkip"/>,
+    /// and counts a <see cref="OutFill"/> at zero (<c>SegmentFillResolver.FixedWidth</c>); this walks
+    /// the same three arms, so the budget is exactly one pixel for each advance the width it bounds
+    /// was built from. A surrogate pair contributes two advances to that sum and two here, which is
+    /// the consistency that matters — not the grapheme count, which the width never used.
+    /// </para>
+    /// <para>
+    /// The unresolved display, deliberately: rule 2's <c>W</c> counts fills at 0 and the trigger
+    /// measures the same fill-less display (see <see cref="FixedWidth"/>), so a <c>*</c> that
+    /// <see cref="WidthRules"/> has not expanded yet contributes nothing to either side.
+    /// </para>
+    /// </remarks>
+    internal static double HintingBudgetPt(IReadOnlyList<OutSegment> segments)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+
+        int advances = 0;
+        foreach (OutSegment segment in segments)
+        {
+            advances += segment switch
+            {
+                OutText text => text.Text.Length,
+                OutSkip => 1,
+                _ => 0,
+            };
+        }
+
+        return advances * LayoutConstants.HintingBudgetPtPerAdvance;
+    }
+
+    /// <summary>
+    /// The entry and the warning §8.1's budget owes the cell it rescued, at the moment the decision
+    /// is made (FS-00 §3 R2).
+    /// </summary>
+    /// <param name="formattedWidth">Rule 2's <c>W</c> — the display's width at the cell font's size.</param>
+    /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
+    /// <param name="cellRef">The cell's A1 reference — W3022's <c>{ref}</c>.</param>
+    /// <param name="location">The cell.</param>
+    /// <remarks>
+    /// Both widths ride in the message because the reader's question is how close the call was: the
+    /// difference against <see cref="LayoutConstants.HintingBudgetPtPerAdvance"/> is what says
+    /// whether this cell was a pixel over or most of the budget over, and a one-sided message would
+    /// leave that to be re-derived from the workbook.
+    /// </remarks>
+    private void ReportHintingBudget(
+        double formattedWidth,
+        double innerWidth,
+        string cellRef,
+        ReportLocation location)
+    {
+        _report.Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, location, HashBudgetApproximatedDetail);
+        _report.Warn(
+            LayoutWarnings.NumericDrawnInsideHintingBudget,
+            LayoutWarnings.Severity(LayoutWarnings.NumericDrawnInsideHintingBudget),
+            [cellRef, Points(formattedWidth), Points(innerWidth)],
+            location);
+    }
+
+    /// <summary>A point value as W3022's holes print it: invariant, no trailing zeros.</summary>
+    /// <param name="value">The width in points.</param>
+    /// <returns>The rendered number.</returns>
+    /// <remarks>
+    /// <c>SheetPaginator.Points</c>'s spelling, and for its reason: a warning argument formatted in
+    /// the ambient culture would put a comma in the report on a German host, which FS-00 §3 R4's
+    /// determinism contract and this module's culture-invariance suites both forbid.
+    /// </remarks>
+    private static string Points(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// FS-02 §17's two width-derived replacements over one display: rule 4's <c>#</c> repeats where

@@ -10,7 +10,9 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Seven of the ten are provisional under an FS-03 OPEN row and must not be tuned, which makes the
+/// Some of them are provisional under an FS-03 OPEN row and must not be tuned — how many is
+/// <see cref="ProvisionalMembers"/>'s census below rather than a number in this paragraph, which was
+/// stale — and that makes the
 /// direction of these tests unusual and deliberate: they are not asserting that the values are
 /// <em>right</em> — nobody knows that yet, which is what the OPEN rows are for — but that they are
 /// the values FS-03 currently publishes. A constant nudged to make a golden IR or a rendered page
@@ -30,7 +32,7 @@ public sealed class LayoutConstantsTests
     private const string ConstantsSource = "src/Rendlio.Layout/LayoutConstants.cs";
 
     /// <summary>How many members of the class are provisional under an OPEN row.</summary>
-    private const int ProvisionalMembers = 3;
+    private const int ProvisionalMembers = 4;
 
     /// <summary>How many are FS-stated with no row questioning them.</summary>
     private const int SettledMembers = 9;
@@ -290,9 +292,9 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
-    public void The_class_holds_sixteen_members_and_says_which_three_are_still_provisional()
+    public void The_class_holds_seventeen_members_and_says_which_four_are_still_provisional()
     {
-        // The class documents its own arithmetic ("Seven of these sixteen values are provisional…"),
+        // The class documents its own arithmetic ("Four of these seventeen values are provisional…"),
         // and prose that counts is prose that goes stale the moment a member is added. So the counts
         // are read off the type and off the file, and the sentence has to agree with both — which
         // also makes it impossible to add a constant here without classifying it.
@@ -313,7 +315,7 @@ public sealed class LayoutConstantsTests
         MeasuredMarker.Count(source).ShouldBe(MeasuredMembers);
         SettledMarker.Count(source).ShouldBe(SettledMembers);
 
-        source.ShouldContain("Three of these sixteen values are still provisional");
+        source.ShouldContain("Four of these seventeen values are still provisional");
         source.ShouldContain("Four more were provisional and are now measured");
         source.ShouldContain("The other nine");
     }
@@ -348,8 +350,9 @@ public sealed class LayoutConstantsTests
                 .Order(),
         ];
 
-        // OPEN-3 (both auto-height members) and OPEN-4 (the floor) are what is still open here.
-        cited.ShouldBe([3, 4]);
+        // OPEN-3 (both auto-height members), OPEN-4 (the floor) and OPEN-57 (§8.1's hinting budget)
+        // are what is still open here.
+        cited.ShouldBe([3, 4, 57]);
         cited.Except(numbers).ShouldBeEmpty();
 
         // A measured member's citation has to resolve too, and against the same register — a row
