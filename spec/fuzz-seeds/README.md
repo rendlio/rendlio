@@ -287,14 +287,22 @@ other two targets, `DrawingXml` and `SvgTranslate`, account for the remaining si
 their own reasons: the two paragraphs below.
 
 **`DrawingXml`'s two hand-authored seeds are a different case, and the reason is fitness rather
-than supply.** The tree holds **54** `xl/drawings/drawingN.xml` parts and **47 of them are under
-rule 1's 4 096-byte ceiling** — so there is no arithmetic reason to hand-author anything here, and
-an earlier draft of this paragraph claimed one by surveying five fixtures and generalising from
-them. What the 47 do not contain is the markup this target's parser reads: they are anchors around
-`xdr:pic` and `xdr:graphicFrame` — a chart frame, a picture, a form control, a SmartArt frame —
-and the FS-19 §1 constructs `Rendlio.Ooxml.DrawingMlReader` walks (geometry, `a:xfrm`, fills,
-`a:ln`, effect blocks, `xdr:style`, `xdr:txBody`, group nesting) appear only in RE-1228's five
-`LAY` fixtures, whose smallest part is 6 760 bytes and whose largest is 26 127. So the split is:
+than supply.** `xl/drawings/drawingN.xml` parts are not scarce in `spec/fixtures/**` and plenty of
+them sit under rule 1's ceiling, so size is not what the tree fails to supply — and this paragraph
+no longer says how many. It said it three times: each count was measured when it was written and
+falsified by the next fixture to land, because a census of the whole tree moves whenever *any*
+workbook is added and nothing reads this sentence. A number that has to hold here belongs in a
+test, the way `HandAuthored.Length` is pinned in
+`tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`. What the small parts do not carry is the
+markup this target's parser reads: they are anchors around `xdr:pic` and `xdr:graphicFrame` — a
+chart frame, a picture, a form control, a SmartArt frame — and of the FS-19 §1 constructs
+`Rendlio.Ooxml.DrawingMlReader` walks (geometry, `a:xfrm`, fills, `a:ln`, effect blocks,
+`xdr:style`, `xdr:txBody`, group nesting) the ones deciding how a shape is *painted* are the ones
+an anchor shell has no reason to hold. Two of the `LAY` fixtures RE-1157 wrote show the gap at its
+narrowest: `shapes-flagged` holds rectangles, a text box, a connector and a group, and
+`form-control-flagged` a single shape — each of them carrying an `a:xfrm`, a preset geometry and
+an `xdr:txBody`, and not one of them a fill, an `a:ln`, an effect block or an `xdr:style`. The first
+also lands over the ceiling, so it could not be a seed even if its markup fitted. So the split is:
 one **derived** seed for the anchor shell a real producer writes, and two hand-authored ones for
 the inside of a shape, which no committed part carries at seed size.
 
@@ -328,7 +336,8 @@ extracted part, move its row into the derived table in
 `tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that test pins — which
 is the route `extent-drawing1.xml` has already taken. The two remaining drawing seeds move the same
 way the day a committed part carries a shape's *inside* at seed size: not a drawing part small
-enough, which 47 already are, but one whose `xdr:sp` states a geometry, a fill and a text body.
+enough — small ones the tree already has — but one whose `xdr:sp` states a geometry, a fill and a
+text body.
 
 ### The two image corpora
 
