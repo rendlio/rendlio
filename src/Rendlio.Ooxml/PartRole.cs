@@ -41,10 +41,19 @@ public enum PartRole
     Drawing,
 
     /// <summary>
-    /// A ChartML part. Read twice by the charts module: once for FS-05 §12's detection, which
+    /// A chart part. Read twice by the charts module: once for FS-05 §12's detection, which
     /// takes element names only, and once into FS-05 §1–§2's <c>ChartSpace</c> model, which takes
     /// the structure §1 lists and the cached series values of §2.
     /// </summary>
+    /// <remarks>
+    /// Conferred by two relationship types, not one: the ECMA <c>chart</c> type of §2.1, and the
+    /// Microsoft <c>chartEx</c> type of the row beside it. A chartEx part is deliberately given
+    /// the same role rather than one of its own, because what §12 does with it is decided by its
+    /// <em>root element</em> being outside ChartML and not by the arrow that reached it — a rule
+    /// that generalises to any later dialect, where a per-dialect role would need a new row and a
+    /// new branch for each. The second of the two reads above then produces no model for it,
+    /// which is the same outcome <c>CHT/detect-families</c>' <c>dialect.xlsx</c> already pins.
+    /// </remarks>
     Chart,
 
     /// <summary>An image part. Bytes are exposed by id; decoding is the images module's at M1S.</summary>

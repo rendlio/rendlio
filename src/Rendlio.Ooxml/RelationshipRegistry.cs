@@ -65,6 +65,24 @@ public static class RelationshipRegistry
         Office("hyperlink", PartRole.Hyperlink, PartReadMode.MetadataOnly, PartRequirement.Optional),
         Office("drawing", PartRole.Drawing, PartReadMode.Streamed, PartRequirement.Optional),
         Office("chart", PartRole.Chart, PartReadMode.FullyParsed, PartRequirement.Optional),
+
+        // The one §2.1 row that is a full Microsoft URI rather than an officeDocument/2006
+        // suffix, because Excel reaches a chartEx part by a type of its own. Measured on the
+        // FS-13 §2 rig at build 16.0.20326 over all six chartEx kinds — treemap, sunburst,
+        // histogram, waterfall, box & whisker, funnel — identical for every one
+        // (docs/internal/oracle-probes/FS-05-open-1-13.md §13; fixture spec/fixtures/CHT/chartex).
+        // Not from the §2.4 population sweep the remarks above cite: this URI has its own
+        // measurement, and the row was written from it rather than from the sweep.
+        //
+        // Streamed, not FullyParsed: FS-05 §12's detection pass opens the part and its root
+        // being outside ChartML is what puts it in F-CHT-other, but §1–§2's model read — the
+        // second open that makes the `chart` row above fully parsed — produces nothing from a
+        // part it cannot read, so there is no second read to account for here.
+        new(
+            MicrosoftOfficePrefix + "2014/relationships/chartEx",
+            PartRole.Chart,
+            PartReadMode.Streamed,
+            PartRequirement.Optional),
         Office("image", PartRole.Image, PartReadMode.Recorded, PartRequirement.Optional),
         new(
             PackagePrefix + "metadata/core-properties",
