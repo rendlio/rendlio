@@ -33,10 +33,21 @@ public sealed class RebaselineLogTests
         // until commissioning, and the single-row form until the re-baseline.
         //
         // What it asserts is the register's SHAPE rather than its length, so a third entry does not
-        // have to come back here: exactly one commissioning row, first, and every row after it a
-        // §2.4 move that starts where the previous row ended. That chain is the property a reader
-        // of a published score needs — it is what makes "which build produced this" answerable by
-        // walking the register — and it is the one a row appended in the wrong place breaks.
+        // have to come back here: exactly one commissioning row, first, and the ACCEPTED rows after
+        // it forming a chain, each starting where the previous one ended. That chain is the property
+        // a reader of a published score needs — it is what makes "which build produced this"
+        // answerable by walking the register — and it is the one a row appended in the wrong place
+        // breaks.
+        //
+        // THE CHAIN RUNS OVER THE ACCEPTED ROWS ONLY, and that is the whole subtlety here. §3's
+        // column table declares `rejected` a first-class outcome and §4 lists a pin citing one as a
+        // refusal the harness raises, so a rejected row is a row this register may hold. What it
+        // records is step 4 (b) — a rig fault, re-export, and THE PIN STAYS — which is a move that
+        // did not happen. Its `To build` is therefore a build the pin never took, and the next
+        // accepted row's honest `From build` is the pin's unchanged value: the last ACCEPTED row's
+        // `To build`, not the rejected row's. Walking every row would red on the first rejected
+        // entry anyone appends and would misdiagnose it as a missing entry, which is worse than not
+        // checking — it sends the operator hunting a row that was never owed.
         RebaselineLog.Result log = RebaselineLog.Load(TestCorpus.RepoRoot);
 
         log.Findings.ShouldBeEmpty();
@@ -48,29 +59,58 @@ public sealed class RebaselineLogTests
         entries[0].FromBuild.ShouldBeNull(
             "the first row a register ever has is the commissioning entry, and nothing precedes it, "
                 + "so its `From build` is the em dash this reader parses as null.");
+        entries[0].Outcome.ShouldBe(
+            RebaselineLog.Accepted,
+            $"{RebaselineLog.RelativePath}'s first row is FS-13 §2.1's registration, not a §2.4 "
+                + "review: there is no pin for step 4 (b) to leave where it was, so there is "
+                + "nothing for it to reject. A rejected commissioning row would leave the rig's "
+                + "first pin unauthorised with no earlier entry to fall back to.");
 
         foreach (RebaselineLogEntry entry in entries)
         {
-            entry.Outcome.ShouldBe(RebaselineLog.Accepted);
+            // Both outcomes §3 declares, and no third. The blanket `accepted` this used to assert
+            // was the bug: it made a lawful record of a rig fault indistinguishable from a
+            // malformed row.
+            RebaselineLog.Outcomes.ShouldContain(
+                entry.Outcome,
+                $"{RebaselineLog.RelativePath} entry '{entry.Id}' records an outcome §3's column "
+                    + "table does not declare.");
         }
 
-        // Every row after the first is a §2.4 re-baseline: it names the build it left, and that
-        // build is the one the row above arrived at. A `—` here would claim a second commissioning,
-        // and a `From build` naming anything else would mean a pin moved between the two rows with
-        // no entry for the move — which is exactly the silence FS-13 §2.4 step 5's gate exists to
-        // make impossible.
-        foreach ((RebaselineLogEntry previous, RebaselineLogEntry entry) in entries.Zip(entries.Skip(1)))
+        foreach (RebaselineLogEntry entry in entries.Skip(1))
         {
+            // Whatever its outcome. `—` is the commissioning row's cell and says nothing precedes;
+            // a second one would claim a second commissioning, and a rejected row is as much a row
+            // with a pin behind it as an accepted one.
             entry.FromBuild.ShouldNotBeNull(
-                    $"{RebaselineLog.RelativePath} entry '{entry.Id}' is not the first row, so it is "
-                        + "a §2.4 re-baseline and the pin's previous value is known. `—` is the "
-                        + "commissioning row's cell and says nothing precedes.")
-                .Directory.ShouldBe(
-                    previous.ToBuild.Directory,
-                    $"{RebaselineLog.RelativePath} entry '{entry.Id}' leaves a build that '"
-                        + previous.Id + "' did not arrive at, so the register has a gap: some pin "
-                        + "stood between them with no entry authorising it.");
+                $"{RebaselineLog.RelativePath} entry '{entry.Id}' is not the first row, so a pin "
+                    + "stood before it and its value is known. `—` is the commissioning row's cell "
+                    + "and says nothing precedes.");
         }
+
+        RebaselineLogEntry[] moves =
+        [
+            .. entries.Where(entry =>
+                string.Equals(entry.Outcome, RebaselineLog.Accepted, StringComparison.Ordinal)),
+        ];
+
+        foreach ((RebaselineLogEntry previous, RebaselineLogEntry entry) in moves.Zip(moves.Skip(1)))
+        {
+            entry.FromBuild.ShouldNotBeNull().Directory.ShouldBe(
+                previous.ToBuild.Directory,
+                $"{RebaselineLog.RelativePath} entry '{entry.Id}' leaves a build that '"
+                    + previous.Id + "' — the accepted entry before it — did not arrive at, so the "
+                    + "register has a gap: some pin stood between them with no entry authorising "
+                    + "it. Rejected rows between the two are not the explanation; step 4 (b) "
+                    + "leaves the pin where it was, so they do not move this chain.");
+        }
+
+        // What is deliberately NOT asserted: that no rejected row names the pinned build. §2.4
+        // step 4 (b) is "fix and re-export", so the same build legitimately comes back under a
+        // later accepted entry, and a register holding both rows for one build is the procedure
+        // working rather than a defect. That the pin cites an ACCEPTED entry for its own build is
+        // The_committed_config_cites_the_entry_that_reviewed_the_build_it_pins, and it belongs
+        // there rather than here.
     }
 
     [Fact]
