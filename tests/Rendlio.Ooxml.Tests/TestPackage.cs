@@ -271,8 +271,9 @@ internal static class TestPackage
 
         /// <summary>
         /// Sheet → drawing → chart → media: a chart's picture fill. FS-05's, with the rest of the
-        /// chart. The chart part is <see cref="PartReadMode.FullyParsed"/> since FS-05 §1-§2's
-        /// model read landed, and
+        /// chart. The chart part this builds is reached by the ECMA <c>chart</c> type, so it is
+        /// <see cref="PartReadMode.FullyParsed"/> since FS-05 §1-§2's model read landed — the
+        /// Microsoft <c>chartEx</c> type confers the same role streamed — and
         /// <see cref="OpcPartGraph"/>'s walk follows everything that is not <c>Detected</c> or
         /// <c>Unknown</c>, so its <c>.rels</c> really are read and the media part really does reach
         /// the graph — which is what makes the silence worth asserting.

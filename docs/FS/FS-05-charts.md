@@ -299,7 +299,9 @@ own, and FS-01 §2.1's row for it is what puts it in front of this pass at all.
 
 **One sentence per part.** **W4021** (warn), whose `{name}` is the OPC part name and whose `{types}`
 is the comma-joined local names of the chart-type children the pass recognised — distinct, in
-document order — or `unknown` when it recognises none. A part reached by a `chart` relationship is
+document order — or `unknown` when it recognises none (**Open 26**: for a part whose root is outside
+ChartML the shipped pass names that root instead, and this definition, §12's evidence table and the
+fixture row below do not agree about which is right). A part reached by a `chart` relationship is
 reported even then: something was going to be drawn in that frame and nothing is. A part two graphic frames embed is one chart and is reported once. The
 family-specific codes above — W4002, W4003, W4007, W4013 — are **not** raised here: each says
 something about a *rendering* ("plot omitted", "series not rendered"), and at M1 nothing is rendered
