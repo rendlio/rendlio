@@ -242,8 +242,53 @@ internal sealed class TestRepo : IDisposable
                         + "  store: \"" + Store.Root.Replace('\\', '/') + "\"\n"));
     }
 
+    /// <summary>
+    /// A repo carrying the COMMITTED configuration instead of a synthetic one: this checkout's
+    /// <c>spec/harness-config.yaml</c> and the <c>docs/ops/rebaseline-log.md</c> its pin cites,
+    /// copied into a temp root that has no corpus.
+    /// </summary>
+    /// <returns>The repo, for the caller to dispose.</returns>
+    /// <remarks>
+    /// <para>For the one row whose subject is the committed pin rather than a rule about pins. The
+    /// synthetic config above cannot serve it — a pin this suite wrote is a pin this suite would
+    /// still resolve after the committed one was dropped — and this checkout's own root cannot
+    /// either, because the row's other half is that there is no corpus, and nothing guarantees that:
+    /// the rig fetches one (FS-13 §1.1) and every <c>tools/oracle-probe</c> driver writes one at
+    /// §1.2's probe tier. A copy holds both halves at once.</para>
+    /// <para>Only those two files, because <c>HarnessConfigReader.Load</c> is the whole of what the
+    /// runner reads from a repo root. A runner that came to read more would stop with a different
+    /// message, which is a visible failure rather than a quiet one.</para>
+    /// </remarks>
+    internal static TestRepo WithCommittedConfig()
+    {
+        // Unpinned, so the synthetic constructor writes no re-baseline log to be overwritten; both
+        // committed files then arrive together and neither is a blend of the two sources.
+        var repo = new TestRepo(build: null, channel: null);
+
+        File.Copy(
+            Path.Combine(CommittedRepoRoot, "spec", "harness-config.yaml"),
+            Path.Combine(repo.Root, "spec", "harness-config.yaml"),
+            overwrite: true);
+
+        // The log travels with the config: the committed pin cites the entry that reviewed it and
+        // the reader resolves that citation on every run (FS-13 §2.4 step 5), so a repo carrying the
+        // pin without the register would stop at a missing entry instead of at the corpus.
+        Directory.CreateDirectory(Path.Combine(repo.Root, "docs", "ops"));
+        File.Copy(
+            Path.Combine(CommittedRepoRoot, "docs", "ops", "rebaseline-log.md"),
+            Path.Combine(repo.Root, "docs", "ops", "rebaseline-log.md"));
+
+        return repo;
+    }
+
     /// <summary>The temp repo root.</summary>
     internal string Root { get; }
+
+    /// <summary>
+    /// This checkout's root, walked up from the test assembly rather than taken from a compile-time
+    /// source path, which CI's deterministic-path rewriting erases.
+    /// </summary>
+    internal static string CommittedRepoRoot { get; } = LocateRepoRoot();
 
     /// <summary>The registered store, or null for a repo that declares none.</summary>
     internal ConfidentialStore? Store { get; }
@@ -470,6 +515,22 @@ internal sealed class TestRepo : IDisposable
 
     private static string Normalise(StringWriter writer) =>
         writer.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    private static string LocateRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
+    }
 }
 
 /// <summary>One in-process run of the tool, and everything it wrote.</summary>

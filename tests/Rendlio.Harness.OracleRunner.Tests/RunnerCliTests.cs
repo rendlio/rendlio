@@ -320,25 +320,29 @@ public sealed class RunnerCliTests
     [Fact]
     public void The_committed_repo_resolves_its_pin_and_stops_at_the_corpus_it_does_not_have()
     {
-        // The one test here that reads the real repo. Until 2026-11-27 spec/harness-config.yaml
-        // deliberately pinned nothing, because FS-13 §2.1's rig was not registered, and the message
-        // an operator met was "pins no oracle build". RE-1143 registered it; the runner now gets
-        // past the pin to the corpus, which is not in this repository and is fetched rather than
-        // committed (FS-13 §1.1).
+        // The one test here that reads the committed configuration. Until 2026-11-27
+        // spec/harness-config.yaml deliberately pinned nothing, because FS-13 §2.1's rig was not
+        // registered, and the message an operator met was "pins no oracle build". RE-1143
+        // registered it; the runner now gets past the pin to the corpus, which is not in this
+        // repository and is fetched rather than committed (FS-13 §1.1).
         //
         // Same exit code, stronger assertion: reaching the corpus check means the config loaded and
         // the build parsed into a <build>-<channelCode> the runner could name a tree with.
-        using var stdout = new StringWriter();
-        using var stderr = new StringWriter();
+        //
+        // Over a copy of that configuration rather than this checkout's own root, because the
+        // corpus absence is the other half of the claim and the live root does not guarantee it —
+        // the rig fetches a corpus and every tools/oracle-probe driver writes one at FS-13 §1.2's
+        // probe tier. See TestRepo.WithCommittedConfig.
+        using var repo = TestRepo.WithCommittedConfig();
 
-        int exit = Program.Run(["plan"], stdout, stderr, RealRepoRoot(), UnusedRig, null);
+        RunnerRun run = repo.Run(UnusedRig, null, "plan");
 
-        exit.ShouldBe(Program.ExitInfrastructure);
-        stderr.ToString().ShouldNotContain(
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldNotContain(
             "pins no oracle build",
             customMessage: "the committed config pins a build since the rig was registered; this "
                 + "message means the pin was dropped rather than that the corpus is absent.");
-        stderr.ToString().ShouldContain("no corpus at");
+        run.Stderr.ShouldContain("no corpus at");
     }
 
     [Fact]
@@ -659,20 +663,4 @@ public sealed class RunnerCliTests
             failure = message;
             return null;
         };
-
-    private static string RealRepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
-    }
 }

@@ -56,15 +56,15 @@
     Not a member of `rendlio.sln`: it is a COM driver, and the numbers in the record were produced
     by this script rather than by a C# port of it.
 
-    **`-Verb author` leaves four tests red, and it is the DIRECTORY rather than this driver.**
-    Writing the inputs creates `corpus/`, which is git-ignored and normally absent, and four tests
-    across `Rendlio.Harness.OracleRunner.Tests` and `Rendlio.Harness.Cli.Tests` assert the message a
-    repo with *no* `corpus` directory produces ("no corpus at") rather than the one an empty corpus
-    produces. Measured on 2026-12-03: move `corpus/` aside and both assemblies are green; move it
-    back and the same four fail. `fs02-probe-inputs.ps1` writes to the same tier and has the same
-    effect. The inputs here are re-derivable in about two minutes, and `-Verb read` and `-Verb
-    summary` need only `oracle-output/`, so the working answer until that is fixed is to delete
-    `corpus/probe/FS-19/` before taking a solution-wide verdict.
+    **`-Verb author` used to leave four tests red; RE-1377 fixed it, and nothing here needs deleting
+    before a verdict.** Writing the inputs creates `corpus/`, which is git-ignored and normally
+    absent, and four tests across `Rendlio.Harness.OracleRunner.Tests` and
+    `Rendlio.Harness.Cli.Tests` asserted the message a repo with *no* `corpus` directory produces
+    ("no corpus at") while reading this checkout's own root for it — a tree state nothing
+    guarantees, since the rig fetches a corpus and every driver in this directory writes one. Each
+    of the four now runs over a copy of the committed configuration rooted where there is no corpus,
+    so it reads the same message and the probe tier no longer decides it. Measured 2026-12-03 both
+    ways. `fs02-probe-inputs.ps1` writes to the same tier and is equally free of the workaround.
 
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs19-open-rows.ps1 -Verb all
