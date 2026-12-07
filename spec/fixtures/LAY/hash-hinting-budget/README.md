@@ -98,6 +98,16 @@ workbook, because a hand-edited package would be bytes no Excel has opened.
    `yyyy-mm-dd hh:mm:ss` code — nineteen advances, 14.25 pt of budget, about 41 pt of overhang —
    still hashes, and still reports nothing.
 
+**Three things this workbook cannot show, pinned on synthetic sheets in the same test class.** Each
+was a review finding on the branch that added them, and each needs a shape these three sheets do not
+have:
+
+| what | why not here |
+|---|---|
+| the rescue is recorded **once per cell**, not once per page that draws it | every sheet here is one page, so an unguarded per-page write would have counted 18 either way. The control states `_xlnm.Print_Titles` over a row holding a rescued cell and paginates it |
+| the budget's `n` is the **widest line's** advances | no display here divides — a `yyyy-mm-dd` rendering has no hard LF. The control uses a format code whose literal carries one |
+| a surrogate pair is **one** advance, not two `char`s | every character here is ASCII |
+
 ## Excel verdict: opens
 
 Ordinary date-formatted cells throughout; nothing here is meant to be refused. The observation is
