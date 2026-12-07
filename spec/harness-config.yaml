@@ -48,10 +48,11 @@ version: 1
 # `oracle/` tree anywhere on this machine, under either build: the commissioning smoke's artefacts
 # were retired (`docs/ops/oracle-rig.md` §7.3, last paragraph) and the confidential store's single
 # entry has never been exported. So there was no old baseline to re-export against and no
-# oracle-vs-oracle diff to review, `RB-0002` records that rather than a comparison nobody ran, and
-# its `Files reviewed` is 0. What the move DOES rest on is a re-taken §7 smoke under the new build —
-# `docs/ops/oracle-rig.md` §7.4 — because a pin whose own record shows no export into its tree is
-# the state §7.1 makes the pin a precondition against.
+# oracle-vs-oracle diff to review, and `RB-0002` records that rather than a comparison nobody ran.
+# Its `Files reviewed` is therefore NOT a diff count — it is 1, counting the same thing `RB-0001`'s
+# column counted: the export the pin rests on. That export is a re-taken §7 smoke under the new
+# build — `docs/ops/oracle-rig.md` §7.4 — because a pin whose own record shows no export into its
+# tree is the state §7.1 makes the pin a precondition against.
 #
 # `RB-0002` writes 16.0.20326.20132-CC in `From build`, not `—`: this is a re-baseline and the pin's
 # previous value is known. `—` is the commissioning row's cell and says nothing precedes.
