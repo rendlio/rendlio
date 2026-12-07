@@ -103,6 +103,22 @@
          CfIconAssetTests both spell this string out, so a rename is a red build. -->
     <EmbeddedResource Include="..\..\spec\icons\cf-icons.json"
                       LogicalName="Rendlio.Layout.cf-icons.json" />
+
+    <!-- FS-19 §2.1's normative preset table, on exactly the terms the icons above are on and for
+         the same three reasons: FS-00 §3 R3 gives the shape paint pass no I/O, `spec/` is where
+         FS-19 §2.1 names the artefact so a copy under src/ would be the second one, and stating
+         LogicalName keeps a directory move from silently renaming a resource that
+         PresetGeometryTable.ResourceName and PresetGeometryAssetTests both spell out.
+
+         What is different is the provenance, and it is why this file has an ADR and cf-icons.json
+         does not: this one is a transcription of ECMA-376 Part 1's own electronic attachment rather
+         than original artwork, so its licence footing is argued in
+         docs/adr/021-preset-geometry-transcription.md and its source, edition and SHA-256 travel in
+         the file's own `provenance` block. PresetGeometryDigestTests holds the committed bytes to a
+         digest, so an edit to a derived table is a red test rather than a silent divergence from
+         the standard it claims to transcribe. -->
+    <EmbeddedResource Include="..\..\spec\drawing\preset-geometries.json"
+                      LogicalName="Rendlio.Layout.preset-geometries.json" />
   </ItemGroup>
 
   <ItemGroup>
