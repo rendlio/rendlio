@@ -39,6 +39,14 @@ public sealed class WorkbookInspectionTests
     /// </summary>
     private const string DetectedCf = "CF/expression-detect";
 
+    /// <summary>
+    /// A cap no sample can reach, so a checkpoint's memory probe is called — FS-12 §7 samples only
+    /// when a cap is set, and <see cref="ResourceLimits.Defaults"/> sets none — and returns without
+    /// forcing a collection. The value, and the reason it is not <see cref="long.MaxValue"/>, are
+    /// <c>Rendlio.Ooxml.Tests.CheckpointCadenceTests</c>'.
+    /// </summary>
+    private const long NonTrippingMemoryCap = 8L * 1024 * 1024 * 1024;
+
     [Fact]
     public void A_diagnose_run_writes_no_document_and_reports_no_pages()
     {
@@ -309,6 +317,48 @@ public sealed class WorkbookInspectionTests
     }
 
     [Fact]
+    public void The_collection_is_bracketed_and_takes_one_checkpoint_per_sheet()
+    {
+        // FS-12 §6 item 1's entry and exit, and the per-sheet checkpoint between them: the cadence
+        // over the one pass this pipeline has that scales with its input. Measured rather than read
+        // off the source, because a cadence is the one property of RE-1360's change that no report
+        // can show — with the RunStage bracket and the per-sheet call taken out, every row of this
+        // class and of Rendlio.Cli.Tests still passes, so a refactor that dropped them would land in
+        // silence and a diagnose of a workbook at FS-12 §5's permitted shape (many sheets, each
+        // stating rules toward MaxCfRulesPerSheet) would run the whole collection past its deadline.
+        //
+        // Counted through the memory probe, which is the only observable a checkpoint has: it
+        // samples exactly once per call while the sample stays under the collect threshold, which is
+        // Rendlio.Ooxml.Tests.CheckpointCadenceTests' method and the reason for the cap below. What
+        // is asserted is the DIFFERENCE between two runs of the same protocol over the same bytes —
+        // one whose body is the whole pipeline, one whose body is its load block alone — so the
+        // loader's own cadence, which is not this test's subject and which would otherwise have to
+        // be written down here as a number, cancels out of it.
+        string input = FixtureInput(Fixture);
+        int sheets = 0;
+
+        int loading = Checkpoints(input, (context, _) =>
+        {
+            using var package = GuardedPackage.Open(input, context.Governor);
+
+            sheets = WorkbookLoading.Load(package, context.Governor, context.Report)
+                .Workbook.Sheets.Count;
+        });
+
+        int whole = Checkpoints(input, (context, outputs) => WorkbookInspection.ForFile(input)(context, outputs));
+
+        sheets.ShouldBeGreaterThan(
+            1,
+            "a one-sheet workbook could not tell a per-sheet cadence from a single fixed checkpoint.");
+
+        (whole - loading).ShouldBe(
+            sheets + 2,
+            "FS-12 §6 item 1's two checkpoints around the collection and one per sheet inside it — "
+            + "and, since that is the whole of the difference, that the two O(sheets) passes which "
+            + "follow it still take none.");
+    }
+
+    [Fact]
     public void The_collection_is_anchored_to_the_reference_date_the_host_resolved()
     {
         // FS-04 §5.7's R, reaching the report through W2503's own hole — so this asserts both that
@@ -380,6 +430,63 @@ public sealed class WorkbookInspectionTests
         // host.Today), so this is the library path stating the fact a real run always carries.
         Options = new ConvertOptions { ReferenceDate = ConversionRun.ReferenceDate },
     };
+
+    /// <summary>
+    /// Runs one pipeline body under the FS-12 §10 protocol on a governor whose checkpoints this
+    /// method counts, and returns the count.
+    /// </summary>
+    /// <param name="input">The workbook: the request's input identity, and the body's path.</param>
+    /// <param name="body">What runs inside the protocol — a pipeline, or a part of one.</param>
+    /// <returns>How many checkpoints the run took.</returns>
+    /// <remarks>
+    /// The protocol around the body is <see cref="ConversionEngine.Convert"/>'s, with the one
+    /// difference a cadence measurement needs: the governor is this method's, because Convert builds
+    /// its own and a checkpoint is observable only through the memory sample it takes. The envelope
+    /// is <see cref="OutputFixtures"/>' in the mode this pipeline runs in, since nothing counted here
+    /// reads it.
+    /// </remarks>
+    private static int Checkpoints(string input, Action<ConversionContext, PartialOutputScope> body)
+    {
+        int taken = 0;
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxMemoryBytes = NonTrippingMemoryCap };
+
+        // A clock that never advances, so FS-12 §8's deadline and its backstop cannot fire inside a
+        // measurement whose whole subject is how often the run stops to ask.
+        using ResourceGovernor governor = OutputFixtures.Governor(
+            new FakeTimeProvider(),
+            limits,
+            () =>
+            {
+                taken++;
+                return 0L;
+            },
+            static () => { });
+
+        var report = new ReportBuilder(EngineWarnings.Messages);
+        ReportEnvelope envelope = OutputFixtures.Envelope() with { Mode = ReportMode.Diagnose };
+        var context = new ConversionContext(
+            Request(input) with { Limits = limits },
+            envelope,
+            report,
+            governor);
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            report,
+            envelope,
+            outputs =>
+            {
+                body(context, outputs);
+                return envelope;
+            },
+            static _ => { },
+            governor);
+
+        // The protocol turns a failure into a verdict rather than rethrowing it, and a run that
+        // stopped early would leave a count that means nothing.
+        outcome.Failure.ShouldBeNull();
+
+        return taken;
+    }
 
     private static Sheet Sheet(SheetKind kind, SheetVisibility visibility, int rows) => new(
         Index: 0,
