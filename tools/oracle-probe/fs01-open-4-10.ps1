@@ -50,7 +50,8 @@
     `spec/harness-config.yaml` pinning `oracle.build: null` — so FS-13 §2.3's build pin did not
     exist to run against, and every reading here is stated against the build it was taken at, the
     way the FS-01, FS-04 and FS-06 probes before it were. The rig was commissioned on 2026-11-27
-    (RE-1143) and pins `16.0.20326.20132-CC`, which is NOT the build below: re-running this script
+    (RE-1143) and pins `16.0.20326.20144-CC` (re-baselined 2026-12-03, RE-1341), which is NOT the
+    build below: re-running this script
     on the registered rig re-takes the record rather than confirming it. Every FS-13 §2.2 setting
     IS applied, verbatim, below.
 

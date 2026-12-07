@@ -39,6 +39,21 @@ is why a Calibri 11 Normal stores `defaultRowHeight="14.6"` here and 15 on a 100
 why FS-03 OPEN-3 and FS-06 OPEN-2 (a) are the two rows this rig cannot close. Read from a DPI-aware
 context; the row says why. Nothing about the rows already here moves.
 
+**Two of §1's rows were RE-READ on 2026-12-03 (RE-1341), and they are the first rows of this record
+ever to change: the Excel build and the font-list hash.** The machine drifted off both — Current
+Channel published `16.0.20326.20144` four days after commissioning and the rig took it, because
+neither of §2 rule 7's update-suppression mechanisms is in force (§3 item 2, still unticked), and
+the font directory's hash moved for a reason that is **not established**. Both were reported by
+RE-922 on 2026-12-02 (`docs/internal/oracle-probes/FS-02-S18-battery.md` §8.3) and deliberately not
+edited there, because moving the build pin is FS-13 §2.4 and re-reading a §1 row is §3's
+registration procedure. This is that change: the build row and the font-list-hash row carry
+readings taken on 2026-12-03 with the same readers §1 was filled from, the pin moved to
+`16.0.20326.20144-CC` under [`rebaseline-log.md`](rebaseline-log.md) `RB-0002`, and §7.4 records the
+re-taken smoke that proves the new pin exports. **Nothing about the other rows moves** — the
+palette hash and all ten `rig-state` regional values were re-read in the same pass and every one of
+them agrees with what is already written here. The drift itself is not fixed by this change and
+will recur: §3 item 2 is the operator's act and stays unticked.
+
 ## 0. Precedence
 
 Three documents describe this rig and they are not peers:
@@ -92,11 +107,11 @@ edit here.
 | Machine name | DEV-PC | The `machine` field of every `oracle.json` sidecar (FS-13 §2.2) is checked against this. |
 | Windows edition + build | Windows 11 Pro, 25H2, OS build 26200.9168 | FS-01 §6.7.2 pins 14 `a:sysClr` constants to the **Windows 11** palette on the strength of what this rig runs. A rig on another Windows version invalidates those baselines silently. |
 | Desktop theme | Windows 11 light, AppsUseLightTheme = 1, high contrast off | Must read `Windows 11 light, AppsUseLightTheme = 1, high contrast off`. See §2, rule 8 — this is the other half of the `sysClr` pin and it is as load-bearing as the Windows version. |
-| Excel build + channel | 16.0.20326.20132-CC | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. |
-| Update channel, in full | Current Channel, code `CC`. NEITHER update-suppression mechanism is in force yet — see §3 item 2 and §5.1. | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. Note beside it which mechanism holds updates off (§2, rule 7) — in-app Update Options, or an ODT install pinned by `Version=` — because the two fail differently and the next operator has to know which one to re-check. |
+| Excel build + channel | 16.0.20326.20144-CC | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. **Re-read 2026-12-03 (RE-1341)**; registered `16.0.20326.20132-CC` on 2026-11-27 and moved under FS-13 §2.4 with [`rebaseline-log.md`](rebaseline-log.md) `RB-0002`. Three readings agree on the value: Click-to-Run `VersionToReport`, `EXCEL.EXE`'s own file version, and — as far as its three components reach — the COM `Application.Version`/`Application.Build` pair the runner cross-checks against it before every export. |
+| Update channel, in full | Current Channel, code `CC`. **NEITHER update-suppression mechanism is in force, as of 2026-12-03** — see §3 item 2 and §5.1, and note that this is no longer a theoretical gap: the install moved from `…20132` to `…20144` on this channel between 2026-11-27 and 2026-12-02 with nobody's hand on it, which is the whole of why §1 has a re-read row. So there is no mechanism to name here, and what a reader must take from the blank is that **the build above is expected to drift again**. | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. Note beside it which mechanism holds updates off (§2, rule 7) — in-app Update Options, or an ODT install pinned by `Version=` — because the two fail differently and the next operator has to know which one to re-check. |
 | Display resolution + scaling | **168 × 168 dpi** (175 % scaling), 3840 × 2160 px, single display | **Excel measures text against the display, in whole device pixels, and stores the result in the file.** So the dpi a workbook was authored at is an input to its row heights and to its column widths, and two rigs agreeing on every other row above still write different numbers for the same cell. Measured on RE-479 (FS-06 OPEN-2's record) and again on FS-03 OPEN-1's: a 168-dpi box stores `defaultRowHeight="14.6"` for a Calibri 11 Normal where a 96-dpi one stores 15, and reads that font's MDW as 13 px where FS-03 §2.1 defines it as 7. It is registered as a field rather than left as a property of the hardware because **it is why FS-03 OPEN-3 and FS-06 OPEN-2 (a) cannot be closed on this rig**, and a later reader has to be able to see that from the record instead of re-deriving it. Read from a **DPI-aware** context — `GetDeviceCaps(LOGPIXELSY)` after `SetProcessDPIAware`; PowerShell is DPI-unaware and its own reading answers a virtualised 96 on any scaled display, which is the reading that would make a probe here look like it ran at 100 %. Changing the scaling is a re-baseline of every stored-geometry reading taken on this machine, on the same terms as §2 rule 8's theme. |
 | Font directory | `C:\WINDOWS\Fonts` | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
-| Font-list hash | `5051324049869647df51fd888d8f80f645ebce2d67635180fab29da81a12e1ad` | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
+| Font-list hash | `0dc192cf985406c47917e78c3db8e74118590fa8a994cf0bdd1c9ee7e829c1b9` | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. **Re-read 2026-12-03 (RE-1341)**; registered `5051324049869647df51fd888d8f80f645ebce2d67635180fab29da81a12e1ad` on 2026-11-27. **What changed in `C:\WINDOWS\Fonts` is NOT established** — see the note below this table. The row is re-read rather than explained, because §2 rule 9 asks this record to say what the machine's font set *is*, and a hash nobody can re-take is worth less than one nobody can explain. |
 | Resolved system palette hash | `ef9ade79d0d1f2acac62f2c176c6817f847f64c2d248bcdb18b7f981fd6fff28` | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |
 | Regional — short date | `dd/MM/yyyy` | `sShortDate`. FS-02 §16.3 composes built-in number-format ids 14–17 out of the machine's date patterns, so two rigs agreeing on build, fonts and theme still export different digits for the same cell. Every `oracle.json` sidecar carries the whole block (FS-13 §2.2 rule 3, v2) and this row is what it is checked against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 7a. |
 | Regional — long date | `d MMMM, yyyy` | `sLongDate`. Same reason, ids 14–17. |
@@ -121,11 +136,35 @@ reading taken on this machine: the twelve commissioning rows on 2026-11-27; the 
 `Regional —` rows on 2026-11-28, ten of them on the day the `rig-state` output that prints them
 was taken (§3 item 7a) and the other two read from the registry the same day; and the
 `Display resolution + scaling` row on 2026-11-28, read from a DPI-aware context — the call is in
-the row, and a DPI-unaware reading answers a virtualised 96 on any scaled display. Every row of §1
-is accounted for here, so a row added without a clause in this sentence is a row the record has
-stopped vouching for. The five §3 items that could not be completed are unticked and say why rather
-than being left to look done. A row added after commissioning is registered on the same terms as the
-rest — read off the machine in front of you, dated, and re-takeable — or it is not added.
+the row, and a DPI-unaware reading answers a virtualised 96 on any scaled display; and the
+`Excel build + channel` and `Font-list hash` rows **re-read on 2026-12-03** (RE-1341), the first
+from the Click-to-Run registry and `EXCEL.EXE`'s own file version, the second from
+`oracle-runner rig-state` — the same two readers those rows were filled from at commissioning, and
+both cross-checked a third time by the §7.4 export, whose sidecar carries the same two values. Every
+row of §1 is accounted for here, so a row added without a clause in this sentence is a row the
+record has stopped vouching for. The five §3 items that could not be completed are unticked and say
+why rather than being left to look done. A row added after commissioning is registered on the same
+terms as the rest — read off the machine in front of you, dated, and re-takeable — or it is not
+added. **A row RE-read is registered on those terms too, and carries both readings**: the value it
+holds and the value it held, so that a reader meeting a baseline produced under the old one can
+tell which machine state it came from.
+
+**What changed in the font directory: not established, and not guessed.** The font-list hash moved
+between 2026-11-27 and 2026-12-02 (first read by RE-922, `docs/internal/oracle-probes/FS-02-S18-battery.md`
+§8.3, and re-read unchanged at the new value on 2026-12-03), so the machine's font set changed —
+which is the detectable event §2 rule 9 exists for, working. What it does not say is *what* changed,
+and four things have been ruled out rather than one thing established. The **form** of the digest has
+not moved: `tools/font-profiles/FontListHash.cs` and `tests/Rendlio.Harness.Cli/OracleHashes.cs` were
+both last changed on 2026-10-27, before commissioning. Two independent readers agree on the new value
+— `oracle-runner rig-state` and `font-profiles hash-list --dir C:\WINDOWS\Fonts`. **No file was added
+or modified**: of the 802 entries in `C:\WINDOWS\Fonts` (hidden and system included), not one carries
+a `LastWriteTime` or a `CreationTime` on or after 2026-11-27; the two newest of either are
+`seguiemj.ttf` and `SegoeIcons.ttf`, both 2026-11-22. And it is not an `Aptos` install — that family,
+whose absence is why `ms-fonts` is unregistered, is still absent. A **removal** is the one shape that
+would leave no timestamp behind, and it is named here as the shape that has not been excluded rather
+than as what happened. It cannot be settled from this machine as it stands, because what this record
+registers is a *hash* and not a list, so there is no prior list to diff against — a gap worth closing
+before the next drift, and tracked as its own change rather than invented here.
 
 **Where each value came from.** Machine name, font directory and the two digests: `oracle-runner
 rig-state`. The twelve regional values: ten from the same `rig-state`, reading
@@ -269,6 +308,18 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       it opens anything and refuses any build that is not the pinned one (HRN003), so an update
       stops exports instead of quietly re-baselining them. Rules 1, 2, 3, 8, 9 and 10 were verified
       on the machine; rules 5 and 6 are the operator's to confirm.
+
+      **This item stopped being theoretical on 2026-12-02, and it is still open.** Current Channel
+      published `16.0.20326.20144` and this machine took it four days after commissioning. What
+      stands in for rule 7 did exactly what the paragraph above says it would — every
+      `oracle-runner export` refused with HRN003 rather than re-baselining quietly — and the cost is
+      the rest of the sentence: nothing queued at this rig could be read at all until the pin was
+      moved under FS-13 §2.4 (RE-1341, [`rebaseline-log.md`](rebaseline-log.md) `RB-0002`, §1's build
+      row, §7.4). **Applying one of the two mechanisms is an operator act on this machine and is not
+      something a repository change can do**, so this box stays empty and the drift recurs on
+      Microsoft's schedule: each recurrence costs another §2.4 move. `UpdatesEnabled` under
+      `HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration` is unset on this install, read
+      2026-12-03.
 - [x] **3. Theme pinned and read back.** Set light theme, high contrast off, then read
       `AppsUseLightTheme` back from the registry and record the value in §1.
 
@@ -287,6 +338,11 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       `Production::CC`. Recorded as `16.0.20326.20132-CC`. None of this was done by hand: it is
       what the runner performs before every run, and it is the reason the first export could be
       attributed to a build at all.
+
+      **The build in that last sentence is the 2026-11-27 one and §1's row has since moved.** This
+      item stays ticked — it records that the reading was taken from the machine by the means rule 3
+      requires, which is what the box is about, and the same means re-took it on 2026-12-03
+      (`16.0.20326.20144`, channel unchanged at `CC`). Item 2 above is the box the drift belongs to.
 - [ ] **5. Office language and proofing packs installed for every locale the corpus exports
       under** — at minimum **ja-JP**, because FS-01 OPEN-37's discovery task ("save probe fixtures
       under en-US, de-DE and ja-JP Excel and harvest the effective codes from rendered output")
@@ -315,6 +371,12 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       a digest taken any other way disagrees for a reason that is not a machine change, and sends
       you hunting one that never happened. `rig-state` needs no Excel and no pinned build, which is
       why it can run at this point in the list.
+
+      **Re-taken 2026-12-03 (RE-1341), from the same reader, and §1's row moved.** The disagreement
+      this item's own warning describes is exactly what happened — and it was a real machine change
+      rather than a second tool: two independent readers agree on the new value, and §7.4's sidecar,
+      written by the export path, carries it as well. *What* changed in the directory is not
+      established; the note under §1's table records what was ruled out.
 - [x] **7. Resolved system palette captured and hashed**, recorded in §1 — the
       `resolvedPaletteHash` line of the same `rig-state` output, and the same rule about not
       computing it another way. Record the `machine` and `fontDirectory` lines in §1 too: they say
@@ -481,19 +543,36 @@ diff (FS-13 §2.4 step 3), and pin the lower-churn channel.
 
 ### 5.3 Recorded facts
 
-Two Current Channel builds are on record, and only one of them is this rig's.
+Three Current Channel builds are on record, and two of them are this rig's.
 
 **Excel 16.0.20228.20190, Current Channel** is a **dev-workstation** reading, not a rig baseline:
 it was recorded during the RE-33 probe run that resolved FS-01 OPEN-1, OPEN-6, OPEN-7 and OPEN-9,
 before any rig existed. FS-01 §6.7.2 cites that record and records the build its table was read at.
 It is **not** a pin, it was **not** produced on this rig, and it must not be copied into §1.
 
-**Excel 16.0.20326.20132, Current Channel** is this rig's, registered in §1 and pinned. Both are
-written down here for the same reason: they are what "Current Channel" looked like on two dates
-seven months apart, and whoever runs §5.2 will want both numbers — two builds is not a churn
-measurement, but it is the beginning of the series one would be computed from. §6.1 records that
-every reading taken at the earlier build reproduced at the later one, which says something about
-this channel's churn in the only currency FS-13 OPEN-2 accepts, on a sample of one interval.
+**Excel 16.0.20326.20132, Current Channel** is this rig's, registered in §1 on 2026-11-27 and
+pinned until 2026-12-03. It is **no longer the pin** — see the build below — and it is kept here
+because every reading in §6.1 and every build-stability caveat FS-01 §6.7.2 and its OPEN rows cite
+was taken under it.
+
+**Excel 16.0.20326.20144, Current Channel** is this rig's today, registered in §1 and pinned since
+2026-12-03 (RE-1341, [`rebaseline-log.md`](rebaseline-log.md) `RB-0002`). It arrived by itself: this
+install has neither of §2 rule 7's update-suppression mechanisms in force, so Current Channel moved
+it between 2026-11-27 and 2026-12-02 with nobody's hand on the machine.
+
+All three are written down here for the same reason: they are what "Current Channel" looked like on
+three dates, and whoever runs §5.2 will want every number — three builds is not a churn measurement,
+but it is the beginning of the series one would be computed from. §6.1 records that every reading
+taken at the first of them reproduced at the second, which says something about this channel's churn
+in the only currency FS-13 OPEN-2 accepts, on a sample of one interval. **The third interval has not
+been measured that way and nothing here may be read as if it had**: `…20132` → `…20144` moved no
+oracle tree, because no oracle tree exists on this machine under either build — which is exactly why
+`RB-0002` is a degenerate re-baseline. What IS on record across that interval is narrower and worth
+the line: the machine name, the resolved system palette and all ten `rig-state` regional values were
+re-read on 2026-12-03 and every one of them agrees with what was registered at `…20132`. **One
+interval of this channel is, however, a data point FS-13 OPEN-2 can use as-is** — four days from a
+registered build to an unrequested one is the churn *rate* that row asks about, whatever the band
+movement turns out to be.
 
 ## 6. Re-running the RE-33 probes on the pinned rig
 
@@ -781,6 +860,103 @@ git-ignored directory should never have on a suite, and did have before they wer
 that writes a corpus entry `PUB-0001` and asks whether it needs an oracle got "no", because one was
 lying there. Nothing was lost — the retired pair is the evidence behind every reading in this
 section, and the rows above are the record of it.
+
+### 7.4 Result — re-taken under the re-baselined build, 2026-12-03
+
+**Run on 2026-12-03 under RE-1341. It passed.** §7.3 above is this rig's *first* export and stays
+exactly as written: it is the record of 2026-11-27, under build `16.0.20326.20132`, and nothing
+below revises it. This section is the same procedure re-taken under `16.0.20326.20144` — the build
+§1 now registers and `spec/harness-config.yaml` now pins — because **a pin whose own record shows no
+export into its tree is the state §7.1 makes the pin a precondition against**. FS-13 §2.4 step 2
+would ordinarily supply that export by re-exporting the corpus; here there is no corpus and no old
+tree to compare with ([`rebaseline-log.md`](rebaseline-log.md) `RB-0002` is degenerate for exactly
+that reason), so the smoke of §7.2 is what the moved pin rests on instead, and it is the one file
+`RB-0002` counts as reviewed.
+
+**The route: a throwaway corpus-shaped tree, outside every checkout**, holding three things and
+nothing else — the same route RE-922 used on 2026-12-02
+(`docs/internal/oracle-probes/FS-02-S18-battery.md` §8.1).
+
+| Path in the staging tree | What it is |
+|---|---|
+| `spec/harness-config.yaml` | The repo's file with the `confidentialRunner` block and its introducing comment removed, and nothing else. The `oracle:` block is this change's: `build: 16.0.20326.20144`, `channel: CC`, `reviewRef: RB-0002`. |
+| `docs/ops/rebaseline-log.md` | Copied verbatim, `RB-0002` included. The config reader resolves `oracle.reviewRef` against it on every verb (FS-13 §2.4 step 5), so a tree without it refuses before Excel is reached. |
+| `corpus/public/PUB-9001/workbook.xlsx` | `spec/fixtures/NUM/general-11char/input.xlsx`, copied byte for byte — a curated fixture this project authored, which is what §2 rule 10 admits. `sha256` `e55e0f4643deeed126b055a36d87f1aabf1f474a1e8e0d7484cb68141592f35d`, equal to the row `spec/excel-verdicts.json` already carries for that path, which is what says the staged bytes are the committed bytes without having to trust the copy. |
+
+**Why the `confidentialRunner` block comes out.** This machine *is* the registered confidential
+store (`docs/ops/confidential-store.md`, `C:/rendlio-store`), so with the block in place the plan
+carries that store's `CNF-0001` beside the staged entry and an export would write into the store's
+own oracle tree. Dropping it makes the run a **public** one under FS-13 §1.6 and leaves the store
+neither scanned nor written; it was confirmed afterwards to hold no `oracle/` tree, as it did not
+before. It changes which tiers are read; it changes no pin.
+
+**Why the id is a four-digit throwaway.** `CorpusValidator.IsWellFormedId` accepts `PUB-`/`CNF-`
+plus exactly four digits, so a staged entry must have one; `9001` sits above the corpus of record's
+range, in a tree that has been deleted. **It is not provenance and must never reach a fixture
+README.**
+
+```
+$ dotnet run --project tests/Rendlio.Harness.OracleRunner -- plan --repo-root <scratch>
+oracle/16.0.20326.20144-CC: 1 file to export of 1 file in the corpus.
+  public/PUB-9001 -> PUB-9001.pdf
+$ echo $?
+0
+
+$ dotnet run --project tests/Rendlio.Harness.OracleRunner -- export --repo-root <scratch>
+oracle/16.0.20326.20144-CC: 1 file exported, 0 files failed, on DEV-PC.
+$ echo $?
+0
+
+$ dotnet run --project tests/Rendlio.Harness.OracleRunner -- export --repo-root <scratch>
+oracle/16.0.20326.20144-CC: nothing to export.
+$ echo $?
+0
+```
+
+| Field | Value |
+|---|---|
+| Corpus id exported | `PUB-9001` — a staged smoke entry, not a corpus file; see above |
+| Baseline tree written | `oracle/16.0.20326.20144-CC/` — `PUB-9001.pdf` 86,646 bytes, `PUB-9001.oracle.json` 804 bytes |
+| PDF page count, and whether it matched the workbook | 1 page, US Letter 612 × 792 pt, `/Producer` `Microsoft® Excel® for Microsoft 365`. Matched: the fixture is one sheet of seventeen values down column A and the page carries seventeen number-shaped runs, right-aligned in one column, in sheet-row order |
+| Sidecar agreed with §1 | Yes on all five of §7.2 step 4's rows — `excelBuild` + `channel`, `machine`, `fontListHash`, `resolvedPaletteHash`, and `regional` cell for cell |
+| Re-run reported nothing to export | Yes |
+| Operator | Dimitrie Vatra |
+| Date | 2026-12-03 |
+
+**HRN003 is cleared, and that is the point of the run.** Between 2026-12-02 and this change every
+`oracle-runner export` on this machine stopped at `HRN003: Excel build 16.0.20326.20144 does not
+match pinned baseline 16.0.20326.20132`, before a workbook was opened. The `export` above is the
+same command against the same rig with the pin moved, and it reached Excel, exported and was reaped:
+no window appeared, nothing prompted, and no `EXCEL.EXE` was left running.
+
+**The sidecar, read against §1.** `machine` `DEV-PC`; `excelBuild` `16.0.20326.20144` and
+`channel` `CC`; `fontListHash` `0dc1…c1b9`; `resolvedPaletteHash` `ef9a…6fff28`; the ten `regional`
+values identical to §1's rows. **This is what makes §1's two re-read rows cross-checked readings
+rather than typed-in ones** — the export path and `rig-state` call the same code over the same
+directory and the same registry, so the new font-list hash is now attested from two directions in
+the way §7.2 step 4 requires, and the palette hash and the regional block are attested unchanged.
+
+**A finding: this sidecar has ten fields, not eleven — `sheetPages` is absent.** FS-13 §2.2 rule 3
+(v2) has the export path write `sheetPages` "whenever the rig could take those readings", and
+`ExcelOracleRig.SheetPages` returns null rather than a short list when any part of the per-worksheet
+`PageSetup.Pages` read fails, so a v1-shaped sidecar is a handled state and not a crash. It is
+recorded here because §7.2 step 4 asks the reader to check the per-sheet counts against the PDF and
+on this rig there is nothing to check them with. Nothing consumes the field today — there is no
+corpus and no FS-13 §3 comparison running — so it blocks nothing, and it is tracked as its own
+change rather than diagnosed here.
+
+**What this section is NOT.** The PDF's text was read to confirm that Excel printed *this workbook*
+— seventeen values, one column, sheet-row order. It is **not** a reading of FS-02 §18: that battery
+needs a read-out path and an answer to its column-width question, neither of which exists
+(`docs/internal/oracle-probes/FS-02-S18-battery.md` §8.4 point 3), and no row of §18 is answered,
+quoted or implied by anything above. The fixture was chosen because it is small, curated and already
+staged once by that record's route — not because its cells were wanted.
+
+**Where the artefacts went.** Nowhere: the staging tree, its `oracle/16.0.20326.20144-CC/` and both
+files in it were deleted when the run finished. The reason is §7.3's, unchanged — `PUB-9001` is a
+corpus-shaped id for a workbook that is not a corpus entry, and a PDF sitting in the pinned tree
+under such a name is a baseline claimed for a file nobody exported. The rows above are the record of
+it.
 
 ## 8. Reserving the rig for a hand session
 

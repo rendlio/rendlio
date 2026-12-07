@@ -14,11 +14,8 @@ load-bearing artefact, and a pin citing an entry that is not below stops every `
 re-baseline. Current Channel then published `16.0.20326.20144` and the rig took it, because neither
 of the update-suppression mechanisms FS-13 §2.1 names is in force on it
 ([`oracle-rig.md`](oracle-rig.md) §3 item 2). [RB-0002](#entries) is the §2.4 move onto that build,
-and it is **degenerate**: no `oracle/` tree existed on this machine under either build **when the
-pin moved**, so steps 2 and 3 had nothing to re-export and nothing to diff. (One exists now — the
-confidential store's `oracle/16.0.20326.20144-CC/`, written on 2026-12-04 by RE-1275 under the
-already-moved pin. It is a tree under the *new* build only, so it gives the next move an old side
-and changes nothing about this one.) `RB-0002` is recorded as degenerate and not as a comparison —
+and it is **degenerate**: no `oracle/` tree exists on this machine under either build, so steps 2
+and 3 had nothing to re-export and nothing to diff. It is recorded as that and not as a comparison —
 a blank is still a blank: nothing here may be inferred, and no row may be written for a build nobody
 exported.
 

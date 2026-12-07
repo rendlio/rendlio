@@ -94,7 +94,7 @@ rule's `@sqref`, so it takes no part in the rule's own statistics.
 ## How ground truth will be obtained
 
 **Queued to the FS-13 oracle rig** (registered 2026-11-27, `docs/ops/oracle-rig.md` §1, pinned build
-16.0.20326.20132-CC). A README names a front, not an owner, and nothing dispatches on it.
+16.0.20326.20144-CC). A README names a front, not an owner, and nothing dispatches on it.
 
 What the rig run has to do: open these bytes under FS-13 §2.2's settings, export to PDF, and read
 each bar's **zero anchor and length** off the content stream — not off a screenshot, for the reason

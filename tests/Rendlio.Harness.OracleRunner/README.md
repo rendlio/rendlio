@@ -273,7 +273,7 @@ quits gracefully first, and even that is on a 15-second budget.
 `rig-state`, a fake machine reader — so everything in §4, §5, §6 and §6a above is exercised on
 Windows and on Linux alike. One test reads the committed repo and asserts what an operator meets
 today. Until 2026-11-27 that was "pins no oracle build", because FS-13 §2.1's rig was not
-registered. It is registered now and `spec/harness-config.yaml` pins `16.0.20326.20132-CC`, so
+registered. It is registered now and `spec/harness-config.yaml` pins `16.0.20326.20144-CC`, so
 `plan` gets past the pin and stops at the corpus, which is fetched rather than committed (FS-13
 §1.1). Reaching that message is the stronger assertion: it means the config loaded and the build
 parsed into a `<build>-<channelCode>` this could name a tree with.

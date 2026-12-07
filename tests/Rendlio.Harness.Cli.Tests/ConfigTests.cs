@@ -28,13 +28,23 @@ public sealed class ConfigTests
     /// <see cref="The_oracle_pin_is_the_build_and_channel_the_ops_record_registers"/> — so this
     /// constant cannot be the only thing that moved.
     /// </summary>
-    private const string PinnedBuild = "16.0.20326.20132";
+    private const string PinnedBuild = "16.0.20326.20144";
 
     /// <summary>The channel code pinned beside it — FS-13 §2.3's <c>&lt;channelCode&gt;</c>.</summary>
     private const string PinnedChannel = "CC";
 
     /// <summary><see cref="RigRecord"/>'s heading for the first export's result.</summary>
     private const string FirstExportResult = "### 7.3 Result";
+
+    /// <summary>
+    /// <see cref="RigRecord"/>'s headings for every export the record keeps a result for, in the
+    /// order it keeps them. §7.3 is the commissioning smoke and is permanent; a §7.n beyond it is
+    /// the same smoke re-taken after a §2.4 re-baseline, which the pinned build has to be named by
+    /// somewhere — and after a move it is not §7.3 that names it. Sections beyond the first are
+    /// OPTIONAL by design: a repository whose pin has never moved has only §7.3, and this list must
+    /// not oblige a heading that no re-baseline has earned.
+    /// </summary>
+    private static readonly string[] ExportResults = [FirstExportResult, "### 7.4 Result"];
 
     /// <summary>
     /// The phrase that record writes while a measurement is still outstanding — the same one its
@@ -111,6 +121,13 @@ public sealed class ConfigTests
         // revert of that record alone would put it back into without touching a single pin. A §7.3
         // reporting a passing export with no pin behind it is the mirror: §7.1's preconditions say
         // the run could not have started, so the result came from somewhere else.
+        //
+        // A re-baseline (§2.4) moves the pin off the build §7.3 exported under, and the invariant
+        // survives it unchanged: the record must name the CURRENTLY pinned tree in SOME export
+        // result, not in §7.3 specifically. That is why the containment below is over every §7.n
+        // Result section the record carries rather than over the first one. The alternative — hold
+        // §7.3 to the moved pin — would ask a dated record of the 2026-11-27 run to name a build it
+        // did not run under, which is the one thing a result section may never do.
         bool pinned = Committed.Oracle.IsPinned;
         string result = RigSection(FirstExportResult);
         bool exported = !result.Contains(NotYetRun, StringComparison.Ordinal);
@@ -136,13 +153,19 @@ public sealed class ConfigTests
 
         // Positive evidence, not merely the absence of the phrase: an emptied §7.3 contains no
         // "Not yet run" either, and would otherwise read as a recorded export.
-        result.ShouldContain(
-            Committed.Oracle.BaselineDirectory.ShouldNotBeNull(),
-            Case.Sensitive,
-            $"{RigRecord} §7.3 reports an export but never names the baseline tree "
-                + RepoLocator.ConfigRelativePath + " pins, so what it reports cannot be shown to "
-                + "be an export into it. §7.2 step 2 writes that directory and §7.3's own table "
-                + "carries it in the \"Baseline tree written\" row.");
+        string pinnedTree = Committed.Oracle.BaselineDirectory.ShouldNotBeNull();
+        string[] present = [.. ExportResults.Where(RigHasSection)];
+
+        present.ShouldNotBeEmpty($"{RigRecord} carries no export result section at all.");
+        present.Select(RigSection).ShouldContain(
+            section => section.Contains(pinnedTree, StringComparison.Ordinal),
+            $"no export result in {RigRecord} §7 names the baseline tree "
+                + RepoLocator.ConfigRelativePath + " pins (" + pinnedTree + "), so no export into "
+                + "it can be shown to have happened. §7.2 step 2 writes that directory and each "
+                + "result table carries it in the \"Baseline tree written\" row. After a §2.4 "
+                + "re-baseline this is the assertion that catches a pin moved without the smoke "
+                + "being re-taken on the new build — the state in which the pinned tree exists "
+                + "nowhere but in the config.");
     }
 
     [Fact]
@@ -543,6 +566,19 @@ public sealed class ConfigTests
 
         return section;
     }
+
+    /// <summary>Whether <c>docs/ops/oracle-rig.md</c> carries a heading at all.</summary>
+    /// <param name="heading">The heading, as the record spells it.</param>
+    /// <returns><see langword="true"/> when the record has it.</returns>
+    /// <remarks>
+    /// Split out from <see cref="RigSection"/>, which asserts the heading is present: §7.4 and any
+    /// later one is earned by a re-baseline, so asking whether one is there must not be the same
+    /// call as demanding it.
+    /// </remarks>
+    private static bool RigHasSection(string heading) =>
+        File.ReadAllText(Absolute(RigRecord))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Contains(heading, StringComparison.Ordinal);
 
     /// <summary>
     /// The <c>Value</c> cell of one row of <c>docs/ops/oracle-rig.md</c> §1's registration table.

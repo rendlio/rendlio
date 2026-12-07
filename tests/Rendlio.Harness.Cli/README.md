@@ -511,7 +511,7 @@ Four things FS-13 delegates, decided here:
 
 An unpinned config is exit 2 and **not** HRN003: that code's template names the baseline a run does
 not match, and an unregistered rig has none. The committed config was exactly that case until the
-rig was registered on 2026-11-27; it pins `16.0.20326.20132-CC` now, so the verb's answer in this
+rig was registered on 2026-11-27; it pins `16.0.20326.20144-CC` now, so the verb's answer in this
 repo today is "no corpus at 'corpus'" — the corpus is fetched rather than committed (FS-13 §1.1),
 and it is the next thing missing once the pin resolves.
 
