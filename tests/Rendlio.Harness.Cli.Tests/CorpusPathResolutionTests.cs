@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 
 namespace Rendlio.Harness.Cli.Tests;
@@ -31,7 +30,7 @@ public sealed class CorpusPathResolutionTests
         using var corpus = new TestCorpus();
         WriteValidEntry(corpus.Root, "PUB-0001");
 
-        using var repo = new TempRepo(corpus.Root);
+        using var repo = new CommittedConfigRepo(corpus.Root);
         ToolRun run = TestCorpus.Run("validate", "--repo-root", repo.Root);
 
         run.Stderr.ShouldBeEmpty();
@@ -46,7 +45,7 @@ public sealed class CorpusPathResolutionTests
         // root and a developer runs from wherever they are, and the two must look at one tree. The
         // path is forward-slashed in the config the way every path in this repo's spec files is,
         // which is also the assertion that it is separator-translated rather than concatenated.
-        using var repo = new TempRepo("fetched/corpus-mirror");
+        using var repo = new CommittedConfigRepo("fetched/corpus-mirror");
         WriteValidEntry(Path.Combine(repo.Root, "fetched", "corpus-mirror"), "PUB-0001");
 
         ToolRun run = TestCorpus.Run("validate", "--repo-root", repo.Root);
@@ -63,7 +62,7 @@ public sealed class CorpusPathResolutionTests
         // operator meets first. It names the path the config wrote, because a diagnostic carrying an
         // absolute path is one that reads differently in a CI log than on the box it is reproduced
         // on — and, on a self-hosted runner, one that leaks a directory layout into a public log.
-        using var repo = new TempRepo("not-fetched-yet");
+        using var repo = new CommittedConfigRepo("not-fetched-yet");
 
         ToolRun run = TestCorpus.Run("validate", "--repo-root", repo.Root);
 
@@ -88,75 +87,5 @@ public sealed class CorpusPathResolutionTests
             Path.Combine(directory, CorpusScanner.SidecarFileName),
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
                 .GetBytes(TestCorpus.ValidSidecar(id, TestCorpus.Hash(Workbook))));
-    }
-
-    /// <summary>
-    /// A temporary repo root: the committed configuration with <c>paths.corpus</c> replaced, and the
-    /// real <c>spec/features.yaml</c> beside it so rule 3 checks tags against the registry a run
-    /// would really read.
-    /// </summary>
-    private sealed class TempRepo : IDisposable
-    {
-        /// <summary>The line of the committed config this class rewrites.</summary>
-        private const string CommittedCorpusLine = "  corpus: corpus";
-
-        internal TempRepo(string corpusPath)
-        {
-            Root = Path.Combine(
-                Path.GetTempPath(),
-                "rh-repo-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
-            Directory.CreateDirectory(Path.Combine(Root, "spec"));
-
-            File.Copy(
-                Path.Combine(TestCorpus.RepoRoot, "spec", "features.yaml"),
-                Path.Combine(Root, "spec", "features.yaml"));
-
-            // The re-baseline log travels with the config, because since the rig was commissioned
-            // (RE-1143) the config pins a build and cites the entry that reviewed it — and the
-            // reader resolves that citation on every run (FS-13 §2.4 step 5). A repo carrying the
-            // pin without the register is a pin whose entry is missing, which stops every verb with
-            // exit 2 before it reaches the corpus path these tests are about.
-            Directory.CreateDirectory(Path.Combine(Root, "docs", "ops"));
-            File.Copy(
-                Path.Combine(TestCorpus.RepoRoot, "docs", "ops", "rebaseline-log.md"),
-                Path.Combine(Root, "docs", "ops", "rebaseline-log.md"));
-
-            string committed = File.ReadAllText(
-                Path.Combine(TestCorpus.RepoRoot, "spec", "harness-config.yaml"));
-
-            // Self-check: a committed config that no longer writes the line this replaces would
-            // leave the original value in place, and every test here would then measure the real
-            // `corpus` path instead of the one it set.
-            committed.ShouldContain(
-                CommittedCorpusLine,
-                customMessage: "spec/harness-config.yaml no longer writes paths.corpus the way this "
-                    + "helper rewrites it.");
-
-            File.WriteAllText(
-                Path.Combine(Root, "spec", "harness-config.yaml"),
-                committed.Replace(
-                    CommittedCorpusLine,
-                    "  corpus: " + corpusPath.Replace('\\', '/'),
-                    StringComparison.Ordinal));
-        }
-
-        /// <summary>The temporary repo root, to pass as <c>--repo-root</c>.</summary>
-        internal string Root { get; }
-
-        public void Dispose()
-        {
-            try
-            {
-                Directory.Delete(Root, recursive: true);
-            }
-            catch (IOException)
-            {
-                // Same reasoning as TestCorpus.Dispose: a leaked handle on a temp tree is not worth
-                // failing a suite over.
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-        }
     }
 }

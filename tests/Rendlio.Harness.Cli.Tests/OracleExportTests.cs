@@ -336,17 +336,25 @@ public sealed class OracleExportTests
     [Fact]
     public void The_committed_repo_resolves_its_pin_and_stops_at_the_corpus_it_does_not_have()
     {
-        // The one test here that reads the real repo, and the message an operator meets today.
-        // Until 2026-11-27 that message was "pins no oracle build"; RE-1143 registered the rig, so
-        // the pin and the docs/ops/rebaseline-log.md entry it cites now both resolve and the verb
-        // gets one step further — to the corpus, which is not in this repository (FS-13 §1.1) and
-        // is fetched rather than committed.
+        // The one test here that reads the committed configuration, and the message an operator
+        // meets today. Until 2026-11-27 that message was "pins no oracle build"; RE-1143 registered
+        // the rig, so the pin and the docs/ops/rebaseline-log.md entry it cites now both resolve and
+        // the verb gets one step further — to the corpus, which is not in this repository (FS-13
+        // §1.1) and is fetched rather than committed.
         //
         // Still exit 2 and still the same shape of assertion, but it now says something stronger
         // than it did: reaching the corpus check at all means the config loaded, the build parsed,
         // and the citation resolved to an accepted entry for this build. A pin that had lost its
         // review would stop before this line with a different message.
-        ToolRun run = TestCorpus.Run("oracle-export", "--repo-root", TestCorpus.RepoRoot);
+        //
+        // Over a copy of the committed config rather than this checkout's own root, because the
+        // corpus absence in the name is the OTHER half of the claim and the live root does not
+        // guarantee it: the rig fetches a corpus and every tools/oracle-probe driver writes one at
+        // FS-13 §1.2's probe tier, and against either of those this read the "holds no public/<id>/
+        // entry" message from one step further on. See CommittedConfigRepo.
+        using var repo = new CommittedConfigRepo();
+
+        ToolRun run = TestCorpus.Run("oracle-export", "--repo-root", repo.Root);
 
         run.ExitCode.ShouldBe(2);
         run.Stderr.ShouldNotContain(
