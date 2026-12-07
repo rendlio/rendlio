@@ -79,24 +79,39 @@ public sealed class Fs19OpenRowsRecordTests
     /// words. <see cref="OpenRowsWord"/> is that spelling; declared as a pair for the reason
     /// <see cref="AuthoredInputs"/> and <see cref="AuthoredWord"/> are.
     /// </summary>
-    private const int OpenRows = 26;
+    private const int OpenRows = 35;
 
     /// <inheritdoc cref="OpenRows"/>
-    private const string OpenRowsWord = "twenty-six";
+    private const string OpenRowsWord = "thirty-five";
 
     /// <summary>How <see cref="MeasuredRows"/>'s length is spelt in both documents' prose.</summary>
     private const string MeasuredWord = "eighteen";
 
     /// <summary>
     /// The rows of <see cref="OpenRows"/> this phase did not measure — OPEN-6, 7, 21, 22, 23, 24,
-    /// 25 and 26. Held as a number rather than a list because what the record's header claims about
-    /// them is a count, and the count is what closes its arithmetic. The last three were filed
-    /// after this run, so this phase could not have measured them; RE-1236 is where they enter.
+    /// 25, 26 and 27 through 35. Held as a number rather than a list because what the record's
+    /// header claims about them is a count, and the count is what closes its arithmetic.
     /// </summary>
-    private const int UnmeasuredRows = 8;
+    /// <remarks>
+    /// <para>
+    /// <b>A row this phase did not measure stays counted here after it closes.</b> OPEN-6, OPEN-21
+    /// and OPEN-22 were closed at RE-1162 phase 3, at the standard rather than at the rig, and they
+    /// are struck rather than deleted — so <see cref="OpenRow"/> still counts them and this
+    /// constant still has to. The claim is about the <em>run</em>: what phase 7 measured and what it
+    /// did not. Dropping the struck three would break the split rather than update it.
+    /// </para>
+    /// <para>
+    /// Twelve of the seventeen were filed after the run and could not have been measured by it:
+    /// RE-1236's three §4 colour-transform rows, and RE-1162 phase 3's nine. Their ids are not
+    /// spelled out, for the reason the assertion below gives — <c>Fs04FixtureWiringTests</c> sweeps
+    /// every <c>*.cs</c> of this assembly for the literal of FS-04's percentile row, and one of
+    /// the three shares its number today.
+    /// </para>
+    /// </remarks>
+    private const int UnmeasuredRows = 17;
 
     /// <inheritdoc cref="UnmeasuredRows"/>
-    private const string UnmeasuredWord = "eight";
+    private const string UnmeasuredWord = "seventeen";
 
     /// <summary>A row of §2.1's digest table: the input, its route, its frames, and its two digests.</summary>
     private static readonly Regex DigestRow = new(

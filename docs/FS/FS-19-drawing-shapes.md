@@ -197,7 +197,7 @@ outside it draws nothing in its outline and records `F-LAY-shape-geometry-other`
 **W4201**, the preset named — and the frame's text body still draws (§7), because a body's rectangle
 is the frame box (§7.1) and does not depend on the outline.
 
-**The fill-mode rule, which is what makes the table smaller than `ST_ShapeType`.** A path states a
+**The fill-mode rule.** A path states a
 `fill` mode; `norm` and `none` are honoured directly, and the four shading modes — `lighten`,
 `lightenLess`, `darken`, `darkenLess` — are **measured** and honoured too. Each applies per sRGB
 channel `c` in [0, 255] to the fill the path would otherwise take:
@@ -216,18 +216,18 @@ zero on all four modes. **The modulation is per channel in sRGB and not on HSL l
 two saturated non-primary bases are what establish; and `k = 0.804` rather than `0.8` is a reading
 rather than a rounding, because Excel writes three decimals and `0.8` would print as `0.8`.
 
-So a preset whose paths use a shading mode is **no longer tier 2 for that reason**, and the sentence
-this paragraph used to carry — that inventing the factor is the guess CONTRIBUTING.md forbids — is
-satisfied by measuring it instead.
-
-**OPEN-6 is closed, and the rule excludes nothing.** Reading the attachment at phase 3 finds
-**27 of its 186 definitions** using a shading mode, and **not one of them is in §2.2's candidate
-list**: `bevel`, `can`, `cube`, `foldedCorner`, `smileyFace`, the four `curved*Arrow`s, the two
-`ribbon`s, the two `ellipseRibbon`s, `leftRightRibbon`, `horizontalScroll`, `verticalScroll` and the
-eleven `actionButton*`s. So tier 1 stands whole on this account and the ≥ 95 % coverage claim needs
-no re-taking. `cube` being among them is worth naming: it is the preset `LAY/shapes-basic` carries
-for `F-LAY-shape-geometry-other`, so that fixture's tier-2 occurrence is tier 2 for this rule's own
-reason rather than by assumption.
+**So the rule excludes nothing, on either count — OPEN-6 is closed.** It was once the reason this
+table is smaller than `ST_ShapeType`: a shading mode asked for a *factor* the standard does not
+give, so a preset one of whose paths used one was held at tier 2 rather than have that factor
+invented. Neither half of that survives. The factors are measured, so no preset is tier 2 for
+wanting one; and reading the attachment at phase 3 finds **27 of its 186 definitions** using a
+shading mode with **not one of them in §2.2's candidate list** — `bevel`, `can`, `cube`,
+`foldedCorner`, `smileyFace`, the four `curved*Arrow`s, the two `ribbon`s, the two `ellipseRibbon`s,
+`leftRightRibbon`, `horizontalScroll`, `verticalScroll` and the eleven `actionButton*`s. Tier 1
+therefore stands whole on this account and the ≥ 95 % coverage claim needs no re-taking. `cube` is
+worth naming among the 27, because it is the preset `LAY/shapes-basic` carries for
+`F-LAY-shape-geometry-other` and its shading modes are **not** why: it is tier 2 because §2.2's
+census never observed it, and it would still be tier 2 with `norm` on every path.
 
 ### 2.2 The tier-1 candidate set
 
@@ -685,6 +685,13 @@ Where the head sits relative to the line end — rule 2's inset, per type:
 | `diamond` | at the end | `len/2` — the head is centred on the endpoint |
 | `oval` | at the end | `len/2` — the head is centred on the endpoint |
 
+**The `stealth` row does not reproduce the record's own `len="lg"` cells — OPEN-35.** §3.4's readings
+give that type an "over" of `len − base` at `sm` and at `med` on every one of the four stroke widths,
+and of `len − 2 · base` at `lg`: **6, 6, 9 and 18 against the row's 8, 8, 12 and 24**, at 0.5, 1, 3
+and 6 pt, on all three `@w` values alike. Twelve of `stealth`'s thirty-six cells therefore sit one
+base short of the row above, which is a defect in the fit rather than in the readings. **The row
+above is what is implemented** — the FS text is the requirement — and **OPEN-35** carries the re-fit.
+
 **`arrow` is not covered by the rule above and is not given one here.** It is an open barb rather than
 a closed head — a stroked V with a thickness of its own — and its extents are neither `k × base` nor
 a clean function of it; it is also the one type whose 0.5 pt readings differ from its 1 pt readings,
@@ -694,11 +701,16 @@ the size as well as on the shape.
 
 ### 5.3 Arrowhead outlines
 
-§5.2 states how big a head is and how far it insets the line end. What it does not state is the
-outline itself, which is here. `len` and `w` below are §5.2's measured head length and head width.
+§5.2 states how big a head is and where it sits relative to the line end. What it does not state is
+the outline itself, which is here. `len` and `w` below are §5.2's measured head length and head
+width — except for `arrow`, which §5.2 sizes by no rule at all: its outline is drawn at the closed
+heads' multiples as the documented fallback, and **W4207** is what reports that it is.
 
 The two attributes are independent, so a `w="lg" len="sm"` head is stubby and wide. Shapes, in a
-frame whose tip is at the line end and whose `+x` points the way the head points:
+frame whose origin is the head's **tip** and whose `+x` points the way the head points — where that
+tip sits relative to the line end is §5.2's, not this table's: at the line end for `triangle` and
+`stealth`, and `len/2` beyond it for `diamond` and `oval`, whose heads §5.2 measures as centred on
+the end point.
 
 | `@type` | outline | drawn as |
 |---|---|---|
@@ -717,8 +729,13 @@ flattened chord: for a cubic the last leg is `C₂ → P₃`, and `P′(1) = 3·
 positive scalar, so the two point the same way and nothing is differentiated. A degenerate leg falls
 back to the previous vertex, walking through as many coincident ones as it meets.
 
-**What is implemented.** `Rendlio.Layout.ArrowheadGeometry`, as a pure library — the outline and the
-placement frame, with nothing emitted. RE-1162 phase 4b draws them.
+**What is implemented.** `Rendlio.Layout.ArrowheadGeometry`, as a pure library — this table's
+outline, the placement frame, and §5.2's two placement lengths carried beside it rather than folded
+into the coordinates, so that each of the two sections stays literally what the type implements. A
+width that is not a *drawn* one — zero, negative, or not a number — yields no head rather than the
+clamp's 2 pt one, because §5.2's rule is stated over the drawn width and a stroke that paints
+nothing has no end for a head to sit on. Nothing is emitted: RE-1162 phase 4b draws them, and is
+what raises W4207.
 
 ## 6. Effects
 
@@ -1221,7 +1238,7 @@ build.
 | OPEN-3 | §7.5: a `@flipH` shape's text body — mirrored or not? | **Resolved 2026-12-03 — not mirrored, and never mirrored.** Record §3.10 / §4.3; probe `flip-rot`. Every text matrix measured across `flipH`, `flipV`, `flipH` + `rot` and no flip has determinant **+1**, so none is a reflection; `flipH` alone leaves the matrix at the identity. **New, and not what the row asked:** a `flipV` frame's text prints under `[-1 0 0 -1]`, a 180° rotation — §7.5 now states it. `LAY/shape-rotation` | Done. |
 | OPEN-4 | §5: does a group's scaling (§9.1) scale its members' line widths, or only their geometry? | **Resolved 2026-12-03 — only the geometry; widths are unscaled.** Record §3.12 / §4.4; probe `group-scale`. A stated 3 pt printed as 3 pt inside a 2×, a 0.5×, a 1× and a 2×-across-1×-down group while the geometry scaled in each. The non-uniform group is what rules out a factor that averages the two axes: √2 × 3 pt would have printed 4.24. `LAY/group-shapes`' `Scaled Group` | Done. |
 | OPEN-5 | §2.1: a path `fill` of `lighten`/`lightenLess`/`darken`/`darkenLess` — what factor? | **Resolved 2026-12-03 — four exact per-channel rules; §2.1 states them.** Record §3.6 / §4.5; probes `lighten-darken`, `lighten-darken-bases`. Per sRGB channel: `lighten` = `0.6c + 0.4×255`, `lightenLess` = `0.804c + 0.196×255`, `darken` = `0.6c`, `darkenLess` = `0.804c`, each rounded. Twenty-four channel readings over six bases, residual zero. **Per channel and not on HSL luminance** — the two saturated non-primary bases are what establish that, and no grey or primary can. `k = 0.804` is a reading, not a rounding of 0.8: Excel writes `0.804 0 0 rg`, and `round(0.8 × 128)` is 102 against a measured 103. So a shading mode no longer makes a preset tier 2 | Done for the modes. **Which presets use them is OPEN-6's**, and the probe gives only a lower bound: `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll`, `horizontalScroll`. |
-| ~~OPEN-6~~ | §2.1: which of §2.2's candidates does the fill-mode rule exclude? | **CLOSED at RE-1162 phase 3: none of them.** 27 of the attachment's 186 definitions use a shading fill and not one is in §2.2's list — §2.1 names all 27. Tier 1 stands whole and the ≥ 95 % claim needs no re-taking; `PresetGeometryAssetTests` holds both halves. The probe's lower bound — `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll` and `horizontalScroll` each use at least one mode (record §5.2) — is consistent with the census. | Done. |
+| ~~OPEN-6~~ | §2.1: which of §2.2's candidates does the fill-mode rule exclude? | **CLOSED at RE-1162 phase 3: none of them** — and closed from the other side too, because **OPEN-5**'s measurement means a shading mode no longer costs a factor at all, so there is no longer a rule for a candidate to fall foul of. 27 of the attachment's 186 definitions use a shading fill and not one is in §2.2's list — §2.1 names all 27. Tier 1 stands whole and the ≥ 95 % claim needs no re-taking; `PresetGeometryAssetTests` holds both halves. The probe's lower bound — `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll` and `horizontalScroll` each use at least one mode (record §5.2) — is consistent with the census. | Done. |
 | OPEN-7 | §4: the flattening tolerance the gradient strips are polygon-clipped at, and whether 32 strips is enough for a large shape. | **32 strips, FS-08 §3.2's cap; tolerance stated with the helper.** `LAY/shapes-basic`'s `Gradient Rect` | Render a full-page gradient rect at 32 and 64 strips and score both against Excel's export by the RE-1162 SSIM acceptance. **Not runnable at phase 7 and deliberately not attempted** (record §5.1): half the task is a render of *ours*, and layer 7 paints nothing yet. It becomes a scoring run once RE-1162's gradient rendering lands. |
 | OPEN-8 | §4: the foreground coverage of every `ST_PresetPatternVal` that is not a `pctN`. | **Resolved 2026-12-03 — all fifty-four measured exactly; §4.1 states them.** Record §3.5 / §4.6; probe `patterns`. Excel emits one PDF tiling pattern per preset over a 16 × 16 image, so the tile is counted rather than sampled. **The row's own premise is refuted:** a `pctN` preset is *not* exact at `N/100` — the twelve are the classic 8 × 8 dither ladder (2, 4, 8, 16, 24, 30, 32, 40, 48, 56, 60, 62 sixty-fourths), so `pct5` is 3.125 % and `pct75` is 87.5 %, and only `pct25` and `pct50` are nominal. Three presets are anti-aliased and are stated as decimals. `LAY/shapes-basic`'s `Pattern Rect` pins an arm the FS no longer states, and its README needs the new table | Done. The fixture's `pctN` claim is the thing to re-take. |
 | OPEN-9 | §5: a frame with no `a:ln` and an `lnRef/@idx` of 0 — no line, or the theme's first line style? | **Resolved 2026-12-03 — no line, on both arms.** Record §3.2 / §4.7; probe `line-defaults`. `lnRef idx="0"` painted no stroke while `idx="1"` on the same sheet painted one, so the absence is the index. The row's second arm — **no `xdr:style` at all** — also painted nothing, and no committed fixture separated it. `LAY/shapes-basic`'s `Styled Only` states `lnRef idx="2"` | Done. |
@@ -1250,3 +1267,4 @@ build.
 | OPEN-32 | §2.4: which fill rule the subpaths of one `a:path` are read under. FS-08 §3.1 offers nonzero and even-odd and §2.4 says only that a path "contributes to the fill". | **Nonzero**, argued from the attachment. Both rules honour an opposite-wound hole, so `donut`, `frame` and `noSmoking` cannot separate them; `cloudCallout`'s fifth path can — eleven same-wound `moveTo` runs with no `close`, which nonzero unions into one cloud and even-odd cancels into a lattice. `LAY/shapes-basic` carries no `cloudCallout` and its goldens carry no ink yet | Author a `cloudCallout` and a `donut` side by side, export, and read whether the cloud's puffs are solid. One shape settles it, and the `donut` beside it is the control. |
 | OPEN-33 | §2.3 rule 7: an `a:custGeom` whose `a:path` does not begin with a `moveTo`. §20.1.9.15's schema fragment gives `CT_Path2D` an `xsd:choice` with `minOccurs="0" maxOccurs="unbounded"` over the six commands, so a conformant producer can write one, and §20.1.9.14 gives the path no current point to draw from. | **A refusal under rule 7** — the whole outline is dropped, W4210 names the rule, the occurrence is `unsupported` and the frame's text body still draws. Not an assumed origin: reading the missing current point as `(0,0)` would put ink where no text in front of this engine puts it. Not an exception either, which is the disposition this case was moved off at RE-1239's review — a `pathLst` is the file's content (FS-12 §4), and `CustomGeometry`'s remarks carry the reasoning. `ShapeOutlineTests` drives it through `ShapeOutline.TryBuild`. No fixture: no committed workbook carries a `custGeom` at all, and RE-1162 phase 4a is what first reads one | Author a `custGeom` whose single path begins with `a:lnTo`, export from Excel, and read whether any ink appears — and if it does, whether the line starts at the shape's origin. One shape settles whether this is a refusal or an implied `moveTo 0 0`. Author a second with an empty `a:path` beside it; this engine draws nothing for that one and the probe says whether Excel agrees. |
 | OPEN-34 | §2.3: a frame box with a side of exactly zero. `ST_PositiveCoordinate` admits `0`, so `a:ext cx="0"` is a shape a file can state, and neither this module nor the standard says what it renders. | **Evaluated, not refused** — the negative and non-finite boxes are what `GeometryRefusalKind.DegenerateBox` covers. Every length guide collapses to zero, the definition evaluates, and the outline is a degenerate figure whose points coincide; a guide that divides by one of the collapsed lengths refuses on rule 7 like any other division by zero. The alternative — refusing the box outright — would report `unsupported` for a shape whose own extent says it shows nothing, which is a claim about the file this engine cannot make. No fixture: `LAY/shapes-basic` states no zero-extent frame | Author a shape with `a:ext cx="0" cy="0"` and a second with `cx="0"` alone, export, and read whether either leaves ink — a degenerate stroke with a round cap can paint a dot, which is the case that would make the refusal the better arm. |
+| OPEN-35 | §5.2: the `stealth` inset row states `len − base` and the readings it was fitted from state that only for `len="sm"` and `len="med"`. Record §3.4's twelve `len="lg"` cells give an "over" of `len − 2 · base` — 6, 6, 9 and 18 at 0.5, 1, 3 and 6 pt, against the row's 8, 8, 12 and 24 — identically on all three `@w` values. The row's other three types reproduce their thirty-six cells exactly, so this is one type's fit and not the table's. | **The row as §5.2 states it is what is implemented**, at every `@len` — the FS text is the requirement and a desk re-read of one table is not a re-measurement. `Rendlio.Layout.ArrowheadGeometry` therefore insets a `stealth len="lg"` head by one base more than the export shows, which is a deviation of one line width on one of the six types; the class carries this row's id. No fixture: nothing paints an arrowhead yet (RE-1162 phase 4b) | Not a new export in the first instance — re-fit the `stealth` inset from record §3.4's thirty-six cells, which are already taken, and state whichever closed form covers all three `@len` values. If none does, re-run the `line-ends-*` sweep for `stealth` alone at a fifth stroke width to tell a `len`-dependent rule from a mis-transcribed `lg` column. |

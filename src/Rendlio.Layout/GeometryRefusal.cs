@@ -32,7 +32,7 @@ internal enum GeometryRefusalKind
 
     /// <summary>
     /// A path whose commands cannot be walked: its first command is not a <c>moveTo</c>, so it has
-    /// no current point to start from (FS-19 OPEN-30), or a command carries a different number of
+    /// no current point to start from (FS-19 OPEN-33), or a command carries a different number of
     /// arguments than its element admits. Only an <c>a:custGeom</c> reaches this — the preset table
     /// is screened at load, where a malformed asset throws instead.
     /// </summary>
@@ -41,7 +41,7 @@ internal enum GeometryRefusalKind
     /// <summary>
     /// The box the geometry was asked for is unusable — a negative side, or a corner that is not a
     /// number. A side of exactly zero is not refused: every length guide collapses to zero and the
-    /// definition evaluates, so only a guide that divides by one of them refuses (FS-19 OPEN-31).
+    /// definition evaluates, so only a guide that divides by one of them refuses (FS-19 OPEN-34).
     /// </summary>
     DegenerateBox,
 }

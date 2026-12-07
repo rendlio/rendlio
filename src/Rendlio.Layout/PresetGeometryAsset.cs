@@ -1,21 +1,9 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using Rendlio.Model;
 
 namespace Rendlio.Layout;
-
-/// <summary>
-/// One <c>a:gd</c> — a name and the formula whose result is assigned to it (ECMA-376 Part 1
-/// §20.1.9.11).
-/// </summary>
-/// <param name="Name">The guide's name, as other formulas and path points reference it.</param>
-/// <param name="Formula">The <c>@fmla</c> text: an operator and its arguments, space separated.</param>
-/// <remarks>
-/// Declaration order is meaningful and is preserved: §20.1.9.11's note says outright that "the
-/// order in which guides are specified determines the order in which their values are calculated",
-/// so a guide may only reference one already evaluated.
-/// </remarks>
-internal sealed record GeometryGuide(string Name, string Formula);
 
 /// <summary>
 /// A preset's text rectangle — <c>a:rect</c>'s four edges as guide expressions (ECMA-376 Part 1
@@ -171,7 +159,11 @@ internal sealed record GeometryPath(
 /// </summary>
 /// <param name="Name">The <c>a:prstGeom/@prst</c> value this definition belongs to.</param>
 /// <param name="AdjustValues"><c>a:avLst</c>'s guides — each a <c>val</c> formula (§20.1.9.5).</param>
-/// <param name="Guides"><c>a:gdLst</c>'s guides, in the order they must be evaluated.</param>
+/// <param name="Guides">
+/// <c>a:gdLst</c>'s guides, <b>in declaration order, which is meaningful</b>: §20.1.9.11's
+/// note says outright that "the order in which guides are specified determines the order in
+/// which their values are calculated", so a guide may only reference one already evaluated.
+/// </param>
 /// <param name="TextRect"><c>a:rect</c>, or <see langword="null"/> when the definition states none.</param>
 /// <param name="Paths"><c>a:pathLst</c>'s paths, in paint order (§20.1.9.15: later over earlier).</param>
 internal sealed record PresetGeometryDefinition(

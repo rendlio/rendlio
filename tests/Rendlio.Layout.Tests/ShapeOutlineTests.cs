@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Rendlio.Ir;
+using Rendlio.Model;
 
 namespace Rendlio.Layout.Tests;
 
@@ -492,7 +493,7 @@ public sealed class ShapeOutlineTests
     [Fact]
     public void A_path_whose_first_command_is_not_a_moveTo_refuses_the_shape()
     {
-        // FS-19 OPEN-30. The markup admits it — CT_Path2D's choice is unordered and repeating — and
+        // FS-19 OPEN-33. The markup admits it — CT_Path2D's choice is unordered and repeating — and
         // §20.1.9.14 gives the path no current point, so the shape refuses rather than starting
         // from an origin no text in front of this engine states.
         PresetGeometryDefinition definition = Custom(guides: [], commands: [Line("r", "b"), Close()]);
@@ -504,7 +505,7 @@ public sealed class ShapeOutlineTests
         outline.ShouldBeEmpty("a refusal drops the whole outline (FS-19 §2.3 rule 7)");
         refusal!.Kind.ShouldBe(GeometryRefusalKind.MalformedPath);
         refusal.Detail.ShouldContain("moveTo");
-        refusal.Detail.ShouldContain("OPEN-30");
+        refusal.Detail.ShouldContain("OPEN-33");
     }
 
     [Theory]
@@ -563,7 +564,7 @@ public sealed class ShapeOutlineTests
     [Fact]
     public void A_box_with_a_zero_side_evaluates_and_a_negative_one_refuses()
     {
-        // FS-19 §2.3 rule 7's box arm and OPEN-31. ST_PositiveCoordinate admits 0, so a zero-extent
+        // FS-19 §2.3 rule 7's box arm and OPEN-34. ST_PositiveCoordinate admits 0, so a zero-extent
         // frame is a shape a file can state: every length guide collapses to zero and the outline is
         // a degenerate figure whose points coincide. Refusing it would report `unsupported` for a
         // shape whose own extent says it shows nothing. A negative side is not a rectangle at all.

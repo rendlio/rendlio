@@ -123,23 +123,30 @@ public sealed class ShapeGeometryCensusTests
                 .Select(static name => "src/Rendlio.Layout/" + name),
         ];
 
-        // Three files match the predicate and are FS-03's rather than FS-19 §2's. Named one by one
-        // rather than pattern-excluded, so a fourth has to be argued for in this list instead of
-        // matching a loosened predicate — the list is the place the argument goes.
+        // Four files match the predicate and are another front's rather than FS-19 §2's. Named one
+        // by one rather than pattern-excluded, so a fifth has to be argued for in this list instead
+        // of matching a loosened predicate — the list is the place the argument goes.
         //
         //   ShapeWarnings      — RE-1228's W42xx table. Registers codes; computes no geometry.
         //   AnchorGeometry     — FS-03 §14's anchor → rectangle maths, which this front is stated
         //                        on top of (FS-19 §3) and does not touch.
         //   ContentGeometry    — FS-03 §8's cell-content boxes. "Geometry" in the FS-03 sense.
+        //   SvgWalkerGeometry  — FS-01 §2.1.1's SVG basic shapes (RE-1238). It builds paths, but
+        //                        from an `svg` element's own attributes, not from a preset
+        //                        definition and not through a guide: no §2.3 formula reaches it and
+        //                        no angle of its own is computed, so rule 8 has nothing to say
+        //                        about it. FS-01 owns whether it needs a determinism claim.
         //
-        // The two FS-03 files are outside rule 8's scope on purpose: the rule is about a preset's
-        // outline, and neither computes one. Whether they should route through DegreeTrig is FS-03's
-        // question and FS-03 §8.6 already answers it for the one that needs an angle.
+        // The three foreign files are outside rule 8's scope on purpose: the rule is about a
+        // preset's outline, and none of them computes one. Whether the two FS-03 ones should route
+        // through DegreeTrig is FS-03's question and FS-03 §8.6 already answers it for the one that
+        // needs an angle.
         string[] notGeometry =
         [
             "src/Rendlio.Layout/AnchorGeometry.cs",
             "src/Rendlio.Layout/ContentGeometry.cs",
             "src/Rendlio.Layout/ShapeWarnings.cs",
+            "src/Rendlio.Layout/SvgWalkerGeometry.cs",
         ];
 
         discovered.Except(notGeometry).Order(StringComparer.Ordinal).ShouldBe(
