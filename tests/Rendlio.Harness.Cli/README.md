@@ -1035,12 +1035,18 @@ the auto-update diff a reviewer reads shows the bands that moved and not a reshu
 back to `frozen: false` — rule 3's "until the regression is fixed", mechanised — and "fixed" means
 *compared*, which is stronger than "the run came back green". A whole-run refusal never reaches the
 writer, so a corpus nobody could score cannot end a freeze; but that guard is all-or-nothing, and a
-run completes with a single file missing from its verdict in two ordinary ways:
+run completes with a single file missing from its verdict in three ordinary ways:
 
 | how a file goes unmeasured | what the run does | what clearing the marker would do |
 |---|---|---|
 | its oracle is not exported yet (`HRN002`, **warn**) | skips the file, exits **0** | the file lifts its own freeze by not being looked at |
 | its render errored | fails the run, produces no band | the run fails *and* lifts the freeze |
+| a step of §3 **threw** over it (RE-1432) | names the pair, produces no band, exits **2** | a file nobody could measure lifts its own freeze |
+
+The third row is the newest and was not reachable before RE-1432: a throw ended the whole run, so
+there was no completed nightly for a file to be missing from. The all-or-nothing guard above is
+unchanged by it — a run that measured *nothing* still returns before the writer — and what changed
+is that a run which measured most of a corpus now gates that part rather than discarding it.
 
 So the marker's `files` is a list of `(fileId, profile)` **keys**, and `NightlyRun.Carried` carries
 forward every pair a live freeze names that this run did not measure. The freeze stays on, the

@@ -753,11 +753,6 @@ public sealed class ScoreVerbTests
     }
 
     /// <summary>
-    /// Three scored files with an obligation each: two whose reports flag what RUBRIC §8 required,
-    /// and one whose report flags neither of its two tags and hides a substitution as well.
-    /// </summary>
-    /// <returns>The repository, ready to score.</returns>
-    /// <summary>
     /// One file that throws inside FS-13 §3 does not cost the files after it: the run scores them,
     /// names the one with no verdict, and takes §4.2's exit 2.
     /// </summary>
@@ -866,6 +861,11 @@ public sealed class ScoreVerbTests
         stderr.ShouldContain("no score.json is emitted for it");
     }
 
+    /// <summary>
+    /// Three scored files with an obligation each: two whose reports flag what RUBRIC §8 required,
+    /// and one whose report flags neither of its two tags and hides a substitution as well.
+    /// </summary>
+    /// <returns>The repository, ready to score.</returns>
     /// <remarks>
     /// The population is all three, so the aggregate is 2 of 3 — a percentage that is neither 0 nor
     /// 100, which is the only kind that can show a decimal separator.
@@ -975,6 +975,55 @@ public sealed class ScoreVerbTests
             loaded.Findings.ShouldBeEmpty();
             return loaded.Config.ShouldNotBeNull();
         }
+    }
+
+    /// <summary>
+    /// An oracle sidecar that will not open is an HRN005 and not an exception out of the loop.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>The gap.</strong> <c>Oracle</c> reads its sidecar with a bare
+    /// <c>File.ReadAllText</c> and has no existence check at all, and it runs BEFORE
+    /// <c>ScoreOneAsync</c>'s guarded region — deliberately before it, because the adapter factory
+    /// between the two is a run-wide invariant that must not be contained. So the read throwing was
+    /// the very failure this WI exists to end, arriving by a second route: one entry whose per-entry
+    /// input will not open, costing every entry after it.</para>
+    /// <para><strong>Driven with the file simply absent</strong>, which is what <c>Oracle</c>'s own
+    /// comment already anticipates — "reaching here means the file moved under the run" — and is
+    /// the one form of it a fixture can produce on both platforms. A LOCKED file is the shape an
+    /// operator meets more often and is deliberately not used: <c>docs/DEVELOPMENT.md</c> §6 row
+    /// 4 is that Windows refuses a read against a held handle where Linux simply succeeds, so a row
+    /// built on one would pass here and fail on the runner. <c>Meta</c>'s read is the same helper
+    /// and is reachable only by a genuine race, its <c>File.Exists</c> having answered the ordinary
+    /// absent case a line earlier; this row is what pins the helper for both.</para>
+    /// <para><strong>Error, not exit 2.</strong> HRN005's documented subject is a sidecar that is
+    /// "missing, unreadable, or violates a §1.3 rule", so an unreadable one is reported exactly as
+    /// an unparseable one — at error severity, which fails the run without ending it. The run
+    /// reached this entry and has an answer about it: its input does not read.</para>
+    /// </remarks>
+    [Fact]
+    public void An_oracle_sidecar_that_will_not_open_is_reported_rather_than_thrown()
+    {
+        var baseline = new OracleBaseline("16.0.19029.20144", "MEC");
+        using var oracleRoot = new TempDirectory();
+
+        // The build's tree exists and the sidecar inside it does not, which is the state the backlog
+        // classified this entry as Exported from and something then moved. A missing TREE would be a
+        // different case and is already HRN002's.
+        Directory.CreateDirectory(Path.Combine(oracleRoot.Path, baseline.Directory));
+
+        using var stderr = new StringWriter();
+
+        // No throw is half the assertion, and `Should.NotThrow` is not how it is stated: the value
+        // coming back null is what makes the caller skip this entry and go on to the next.
+        ScoreRun.Oracle(oracleRoot.Path, baseline, Id, stderr).ShouldBeNull();
+
+        string written = stderr.ToString();
+        written.ShouldContain("HRN005");
+        written.ShouldContain(Id + ".oracle.json");
+
+        // The exception TYPE and not its message: `Exception.Message` is localised by the BCL, so a
+        // log keyed on it would read differently on a runner in another language.
+        written.ShouldContain("System.IO.FileNotFoundException");
     }
 
     /// <summary>An adapter that counts what it was asked to render and renders nothing.</summary>

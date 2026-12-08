@@ -172,6 +172,11 @@ internal static class NightlyRun
 
         var measured = new List<MeasuredBand>();
         var worst = new Dictionary<string, IReadOnlyList<ScoreFinding>>(StringComparer.Ordinal);
+
+        // The pairs a leg met and could not measure, as (fileId, profile) — the same key the freeze
+        // marker and the gate are written in, because the whole point of collecting them is that
+        // they are comparable with what the gate DID measure.
+        var unmeasured = new List<MergeFreezeEntry>();
         int legs = Program.ExitPass;
 
         foreach (string profile in config.FontProfiles)
@@ -215,9 +220,28 @@ internal static class NightlyRun
                 measured.Add(new MeasuredBand(file.Id, profile, file.Band, file.Criticals));
                 worst[file.Id + " " + profile] = file.WorstFindings;
             }
+
+            foreach (string id in leg.Crashed)
+            {
+                unmeasured.Add(new MergeFreezeEntry(id, profile));
+            }
         }
 
-        if (legs == Program.ExitInfrastructure)
+        // A LEG CAN NOW EXIT 2 HAVING MEASURED MOST OF THE CORPUS, so the question this branch asks
+        // is whether anything was measured and no longer what the legs' codes were. Until a crash
+        // could be survived the two were the same question — every exit 2 came from `ScoreRun`'s own
+        // `Refused()`, which returns no rows — and reading the code was reading the rows. A leg that
+        // scored 359 files and crashed on one is the case that broke it: gating nothing over it
+        // would throw away 359 real bands, never run `NightlyGate`, leave a genuine regression among
+        // them unreported and unfiled, and — worst of the four — never reach §4.2 rule 4's
+        // carry-forward, so the crashed pair would not be recorded as unmeasured either. The pairs
+        // it did measure are measured, and a gate over them is a gate over them.
+        //
+        // Both halves, and not `measured.Count == 0` alone: a leg on which every entry ERRORED exits
+        // 1 with no rows, and that run has always gone on to write an empty gate, carry the whole
+        // freeze forward and exit 1. Narrowing to the infrastructure code keeps it there — this
+        // branch is for a run with no verdict to give, not for every run with no band.
+        if (legs == Program.ExitInfrastructure && measured.Count == 0)
         {
             // Nothing was judged, so there is nothing to gate and nothing to write back. The
             // reason is whichever upstream refusal fired, and it is already on stderr above this
@@ -265,13 +289,43 @@ internal static class NightlyRun
                     + " sidecars, or move the file to the nightly (§4.2).");
         }
 
-        bool failed = gate.Failed || overBudget || legs == Program.ExitGateFailure;
+        // Built by the legs above and read from here on, so it crosses into its interface once and
+        // is typed from here exactly as `freeze.Carried` is — the verdict is handed two lists of the
+        // same kind of thing and must not be able to tell them apart by type.
+        IReadOnlyList<MergeFreezeEntry> crashed = unmeasured;
+
+        // A run that could not measure part of the corpus is not a passing run, and the job summary
+        // says so in the one word it has. It is NOT thereby a gate failure — that distinction is the
+        // exit code's, three lines down.
+        bool failed = gate.Failed
+            || overBudget
+            || legs == Program.ExitGateFailure
+            || legs == Program.ExitInfrastructure;
 
         FreezeOutcome freeze = Write(repoRoot, config, options.Mode, gate, worst, failed, stderr);
 
         ConfidentialIsolation.WriteLines(
             stdout,
-            Verdict(verb, corpusName, config, gate, freeze.Carried, freeze.Frozen, options.Mode, clock));
+            Verdict(
+                verb,
+                corpusName,
+                config,
+                gate,
+                freeze.Carried,
+                crashed,
+                freeze.Frozen,
+                options.Mode,
+                clock));
+
+        // Infrastructure outranks gate failure, this repo's rule and not an order FS-13 §4.2 states
+        // — the same precedence the legs above are folded with. A run that did not measure part of
+        // the corpus has not gated that part, and exit 1 would report a partial gate as a complete
+        // one. What it is NOT is a reason to withhold the gate over the part it did measure: that
+        // has been written above, freeze and baseline and all.
+        if (legs == Program.ExitInfrastructure)
+        {
+            return Program.ExitInfrastructure;
+        }
 
         return failed ? Program.ExitGateFailure : Program.ExitPass;
     }
@@ -430,10 +484,14 @@ internal static class NightlyRun
     /// <returns>The carried pairs, ordinal, or empty when the marker holds no live freeze.</returns>
     /// <remarks>
     /// <para><strong>The gap this closes.</strong> A run's verdict is over the pairs in its own rows,
-    /// and a nightly can complete with a file missing from them in two ordinary ways: its oracle has
-    /// not been exported yet (<c>HRN002</c> at warn — the run stays GREEN), or its render errored
-    /// (the run goes red but produces no band). Clearing the marker on either would let the file that
-    /// froze <c>main</c> last night lift its own freeze by not being looked at.</para>
+    /// and a nightly can complete with a file missing from them in three ordinary ways: its oracle
+    /// has not been exported yet (<c>HRN002</c> at warn — the run stays GREEN), its render errored
+    /// (the run goes red but produces no band), or a step of FS-13 §3 threw over it and the scoring
+    /// loop contained the throw (the run exits 2 — RE-1432). Clearing the marker on any of them would
+    /// let the file that froze <c>main</c> last night lift its own freeze by not being looked at.
+    /// The third arrives here needing no code of its own, which is the point of keying on what the
+    /// gate MEASURED rather than on why anything else is absent: a pair with no row is carried
+    /// however it came to have none.</para>
     /// <para><strong>Carried, not re-measured.</strong> Nothing here re-judges anything: a carried
     /// pair keeps exactly the state a previous run recorded, and it leaves the moment a run measures
     /// it and finds it clean. A pair the marker names that this run measured and passed is simply
@@ -600,12 +658,21 @@ internal static class NightlyRun
         [.. rows.Where(row => !ConfidentialIsolation.IsConfidentialId(row.FileId))];
 
     /// <summary>The verdict on stdout.</summary>
+    /// <remarks>
+    /// <paramref name="carried"/> and <paramref name="crashed"/> are two different unmeasured, and
+    /// the verdict keeps them apart. A carried pair is one a PREVIOUS run froze and this one did not
+    /// look at, so it keeps a freeze it already had; a crashed pair is one THIS run met and could
+    /// not measure, which freezes nothing on its own — FS-13 §4.2 rule 3's freeze is for a
+    /// regression, and a file with no band has not regressed. A pair can be both, and then it is
+    /// named twice, under the two things that are true of it.
+    /// </remarks>
     private static List<string> Verdict(
         string verb,
         string corpusName,
         HarnessConfig config,
         GateResult gate,
         IReadOnlyList<MergeFreezeEntry> carried,
+        IReadOnlyList<MergeFreezeEntry> crashed,
         bool frozen,
         RunMode mode,
         IRunClock clock)
@@ -675,6 +742,27 @@ internal static class NightlyRun
                     + string.Join(", ", carried.Select(entry => entry.Display))
                     + ". FS-13 §4.2 rule 3 lifts a freeze when the regression is FIXED, and a pair"
                     + " nobody looked at has not been.");
+        }
+
+        if (crashed.Count > 0)
+        {
+            // On stdout beside the bands, because the count on the first line of this verdict is the
+            // count of what was compared and a reader has no way to tell a corpus of N from a corpus
+            // of N+1 that lost one. The stack is on stderr where the leg printed it; this is the
+            // verdict saying which pairs the verdict is not about.
+            //
+            // Not filtered to the public tier and not counted like a regression: the nightly reads
+            // `TierRoots.PublicOnly`, so a confidential id cannot reach here, and
+            // `ConfidentialIsolation.WriteLines` refuses the write rather than trusting that
+            // sentence — the same arrangement the carried block above is written under.
+            lines.Add(
+                "  " + Count(crashed.Count, "pair", "pairs") + " ended FS-13 §3 with an unhandled"
+                    + " exception and " + (crashed.Count == 1 ? "has" : "have") + " no band: "
+                    + string.Join(", ", crashed.Select(entry => entry.Display))
+                    + ". They are not in the counts above, they freeze nothing on their own — a file"
+                    + " with no band has not regressed — and this run exits "
+                    + Program.ExitInfrastructure.ToString(CultureInfo.InvariantCulture)
+                    + " because it did not gate them.");
         }
 
         if (mode == RunMode.Nightly)

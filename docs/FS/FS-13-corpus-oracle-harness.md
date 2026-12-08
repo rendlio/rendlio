@@ -1128,10 +1128,16 @@ bands are RUBRIC §6's, computed from each file's own findings before the gate s
 
    **A freeze lifts only for the pairs a run measured, and that is stronger than "the run was
    clean".** Rule 3 lifts a freeze when the regression is *fixed*, and a run establishes that for a
-   file only by comparing it. A nightly can complete with a file missing from its verdict in two
+   file only by comparing it. A nightly can complete with a file missing from its verdict in three
    ordinary ways — the file's oracle has not been exported yet (`HRN002` is *warn*, so the run stays
-   green), or its render errored (the run goes red but produces no band) — and a marker cleared on
-   either would let the file that froze `main` last night lift its own freeze by not being looked at.
+   green); its render errored (the run goes red but produces no band); or a step of §3 threw over it
+   and the scoring loop contained the throw, which is the case **amended 2026-12-04 (RE-1432)** and
+   which takes exit 2 — and a marker cleared on any of them would let the file that froze `main`
+   last night lift its own freeze by not being looked at. The third was not on this list before
+   RE-1432 for the reason that it could not arise: a throw ended the whole run, so there was no
+   completed nightly for a file to be missing from. A run that measured part of a corpus gates that
+   part and carries the rest forward; one that measured none of it still returns before the writer,
+   which is the all-or-nothing guard in the paragraph above and is unchanged.
    So the marker's `files` is a list of `(fileId, profile)` keys rather than a sentence, and a
    nightly carries forward every pair it did not measure: the freeze stays on, the carried pairs are
    named in the verdict, in `gate.json` and in the job summary, and the reason line says they went

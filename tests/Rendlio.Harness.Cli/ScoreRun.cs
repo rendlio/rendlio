@@ -66,13 +66,27 @@ internal static class ScoreRun
     /// <summary>What one whole scoring run produced.</summary>
     /// <param name="ExitCode">The FS-13 §4.2 exit code this leg earns on its own.</param>
     /// <param name="Scored">Every file it scored, in the order it scored them.</param>
+    /// <param name="Crashed">
+    /// Every id that ended FS-13 §3 with an unhandled exception, in the order the loop met them.
+    /// Ordinal ids and no profile: a leg runs under one profile and the caller knows which.
+    /// </param>
     /// <remarks>
-    /// The list is what <c>run --nightly</c> gates on (FS-13 §4.2) and what <c>run --smoke</c> gates
-    /// on (§4.1); <c>score</c> and <c>competitors</c> take the exit code and drop it. Handed back
-    /// rather than re-read from the <c>runs/</c> tree, so a gate over two profiles is a gate over
-    /// what those two legs measured and not over whatever happens to be on disk.
+    /// <para>The list is what <c>run --nightly</c> gates on (FS-13 §4.2) and what <c>run --smoke</c>
+    /// gates on (§4.1); <c>score</c> and <c>competitors</c> take the exit code and drop it. Handed
+    /// back rather than re-read from the <c>runs/</c> tree, so a gate over two profiles is a gate
+    /// over what those two legs measured and not over whatever happens to be on disk.</para>
+    /// <para><strong><c>ExitCode</c> alone no longer says whether anything was measured.</strong>
+    /// Before a crash could be survived, every exit 2 came from <see cref="Refused"/> and carried an
+    /// empty <c>Scored</c>, so "exit 2 ⟹ this leg judged nothing" held by construction and a caller
+    /// could branch on the code. It no longer does: a leg that scored 359 files and crashed on one
+    /// exits 2 with 359 rows. A caller deciding whether it has anything to gate must ask
+    /// <c>Scored</c>, and <c>Crashed</c> is what it names in its own verdict — <c>NightlyRun</c> is
+    /// the caller where both matter.</para>
     /// </remarks>
-    internal sealed record Outcome(int ExitCode, IReadOnlyList<Scored> Scored);
+    internal sealed record Outcome(
+        int ExitCode,
+        IReadOnlyList<Scored> Scored,
+        IReadOnlyList<string> Crashed);
 
     /// <summary>
     /// Runs the verb.
@@ -206,7 +220,7 @@ internal static class ScoreRun
     }
 
     /// <summary>A leg that judged nothing: FS-13 §4.2 exit 2, with no measurement to gate on.</summary>
-    private static Outcome Refused() => new(Program.ExitInfrastructure, []);
+    private static Outcome Refused() => new(Program.ExitInfrastructure, [], []);
 
     /// <summary>Runs steps 1–6 over every entry that has an oracle, and writes the verdict.</summary>
     private static async Task<Outcome> ScoreAllAsync(
@@ -323,17 +337,19 @@ internal static class ScoreRun
             stdout,
             [.. Lines(scored, corpusName, baseline, profile, policy, skipped)]);
 
-        // Three outcomes, in the order FS-13 §4.2 ranks them. Infrastructure first: a leg that could
-        // not measure part of the corpus has not gated it, and reporting a gate failure instead
-        // would say the corpus was judged and found wanting. The aggregate is still written above —
-        // an operator reading a crashed run needs the bands of the files that did score, and
-        // withholding them would make the one crash cost the whole report a second time.
+        // Three outcomes, in the order this repo's own rule ranks them — FS-13 §4.2 lists its three
+        // codes and does not order them, exactly as `NightlyRun` and `CompetitorRun` say where they
+        // make the same choice. Infrastructure first: a leg that could not measure part of the
+        // corpus has not gated it, and reporting a gate failure instead would say the corpus was
+        // judged and found wanting. The aggregate is still written above — an operator reading a
+        // crashed run needs the bands of the files that did score, and withholding them would make
+        // the one crash cost the whole report a second time.
         if (crashed.Count > 0)
         {
-            return new Outcome(Program.ExitInfrastructure, scored);
+            return new Outcome(Program.ExitInfrastructure, scored, crashed);
         }
 
-        return new Outcome(failed ? Program.ExitGateFailure : Program.ExitPass, scored);
+        return new Outcome(failed ? Program.ExitGateFailure : Program.ExitPass, scored, crashed);
     }
 
     /// <summary>
@@ -818,6 +834,45 @@ internal static class ScoreRun
         return [.. entries.Where(entry => ids.Contains(entry.DirectoryName, StringComparer.Ordinal))];
     }
 
+    /// <summary>A sidecar's text, or the HRN005 that says why this run could not read it.</summary>
+    /// <param name="path">The file to read.</param>
+    /// <param name="reported">The path HRN005 names — relative, so the line is machine-independent.</param>
+    /// <param name="stderr">Where an HRN005 is written.</param>
+    /// <returns>The text, or null when the read itself failed.</returns>
+    /// <remarks>
+    /// <para><strong>Per-document I/O, contained per document.</strong> Both callers below run
+    /// BEFORE <c>ScoreOneAsync</c>'s guarded region — deliberately, because the adapter factory
+    /// between them is a run-wide invariant that must not be contained — so without this a sidecar
+    /// that will not open takes down every entry the loop has not reached, which is the class of
+    /// failure this change exists to end. An existence check cannot stand in for it: a file can be
+    /// locked, or can move between the check and the read.</para>
+    /// <para><strong>HRN005 is already the code for it.</strong> Its text is "meta.yaml missing or
+    /// invalid" and its documented subject is a sidecar that is "missing, unreadable, or violates a
+    /// §1.3 rule" — so an unreadable one is reported exactly as an unparseable one is, at error
+    /// severity, which fails the run (§4.2 exit 1) without ending it. It is not the crash path's
+    /// exit 2: the run reached this entry and has an answer about it, which is that its input does
+    /// not read.</para>
+    /// <para>The exception TYPE leads the reason because it is the same on every box, while
+    /// <see cref="Exception.Message"/> is localised by the BCL; the message follows it because a
+    /// reader diagnosing a locked file needs the detail the type does not carry.</para>
+    /// </remarks>
+    private static string? ReadSidecar(string path, string reported, TextWriter stderr)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            stderr.WriteLine(
+                Hrn.Sidecar(
+                        reported,
+                        "unreadable (" + exception.GetType().FullName + "): " + exception.Message)
+                    .Line);
+            return null;
+        }
+    }
+
     /// <summary>One entry's sidecar, for the <c>locale</c> that drives <c>--culture</c>.</summary>
     /// <param name="entry">The corpus entry.</param>
     /// <param name="stderr">Where an HRN005 is written.</param>
@@ -830,7 +885,14 @@ internal static class ScoreRun
             return null;
         }
 
-        CorpusMetaReader.Result read = CorpusMetaReader.Read(File.ReadAllText(entry.SidecarPath));
+        // The check above answers the ordinary absent case in §1.3's own words; this answers the
+        // file that was there a line ago and is not readable now.
+        if (ReadSidecar(entry.SidecarPath, entry.SidecarRelativePath, stderr) is not { } text)
+        {
+            return null;
+        }
+
+        CorpusMetaReader.Result read = CorpusMetaReader.Read(text);
         if (read.Meta is { } meta)
         {
             return meta;
@@ -856,7 +918,15 @@ internal static class ScoreRun
         string pdf = Path.Combine(tree, id + OracleRecord.PdfSuffix);
         string sidecar = Path.Combine(tree, id + OracleRecord.FileSuffix);
 
-        if (!OracleRecord.TryRead(File.ReadAllText(sidecar), out OracleRecord? record, out string? reason))
+        // Read through the guard and not with a bare `File.ReadAllText`: the comment below is right
+        // that reaching here means the file moved under the run, and a file that MOVED is the case
+        // that throws on the way in rather than the one `TryRead` is given a chance to judge.
+        if (ReadSidecar(sidecar, id + OracleRecord.FileSuffix, stderr) is not { } text)
+        {
+            return null;
+        }
+
+        if (!OracleRecord.TryRead(text, out OracleRecord? record, out string? reason))
         {
             // OracleBacklog already classified this entry as Exported, which reads the same sidecar
             // through the same parser — so reaching here means the file moved under the run.
