@@ -220,7 +220,8 @@ public static class WorkbookInspection
         TimeSpan parsedAt = governor.Elapsed;
         WorkbookModel workbook = loaded.Workbook;
 
-        // ---- FS-04 §3's collection, which is stage 4's whole contribution to a diagnose. ----
+        // ---- Stage 4's whole contribution to a diagnose, and it is TWO passes: FS-04 §3's rule
+        // ---- collection, and FS-04 §9.6's sparkline classification beside it (RE-1395). ----
         // Through CfReferenceDate.Resolve rather than straight off the option, for the reason
         // WorkbookConversion gives at its own call: §5.7's three-branch precedence has one
         // implementation, and reading it a second way here is how this pipeline's answer and W2503's
