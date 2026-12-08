@@ -388,6 +388,8 @@ public class JpegDecoderHostileTests
         // answers the contract admits are the only two that come back, and that a decode which did
         // happen filled the whole raster its own header describes.
         byte[] whole = JpegPayloads.Case("progressive-grey.jpg");
+        int decoded = 0;
+        int mutations = 0;
 
         foreach (byte value in (byte[])[0x00, 0x01, 0x7F, 0xFF])
         {
@@ -395,10 +397,12 @@ public class JpegDecoderHostileTests
             {
                 byte[] mutated = [.. whole];
                 mutated[at] = value;
+                mutations++;
 
                 try
                 {
                     DecodedImage image = JpegDecoder.Decode(mutated, HundredMegapixels);
+                    decoded++;
                     Assert.Equal((long)image.Width * image.Height * 3, image.Rgb.Length);
                     Assert.Null(image.Alpha);
                 }
@@ -408,6 +412,14 @@ public class JpegDecoderHostileTests
                 }
             }
         }
+
+        // The same control the truncation sweep above carries, and for the same reason: both
+        // answers have to have been reached or the sweep measures half of what it claims. Without
+        // it, a change that made every mutation refuse would leave the two assertions inside the
+        // try block unexecuted and this test green while asserting nothing about a decode. The
+        // bound is one either way rather than a measured split, because which mutations decode is
+        // a property of the sample's bytes and would move under any re-encoding of it.
+        Assert.InRange(decoded, 1, mutations - 1);
     }
 
     /// <summary>Copies a sample and rewrites one segment's payload in place.</summary>

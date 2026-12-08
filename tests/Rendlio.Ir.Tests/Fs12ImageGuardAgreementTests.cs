@@ -2,8 +2,9 @@ namespace Rendlio.Ir.Tests;
 
 /// <summary>
 /// The contract FS-12 §11.2 rests on but neither type states on its own: what
-/// <see cref="ImageHeader.TryRead"/> measures is what <see cref="PngDecoder.Decode"/> then
-/// allocates for.
+/// <see cref="ImageHeader.TryRead"/> measures is what <see cref="PngDecoder.Decode"/> — and, since
+/// RE-1249 put a first-party decoder behind the other codec too, <see cref="JpegDecoder.Decode"/> —
+/// then allocates for.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -191,6 +192,50 @@ public class Fs12ImageGuardAgreementTests
             () => PngDecoder.Decode(jpeg, SixtyFourMegapixels));
 
         Assert.Contains("signature", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_JPEGs_two_readings_of_one_SOFn_agree_and_the_cap_is_applied_to_that_product()
+    {
+        // The row above asserts the seam between the two codecs; this asserts, on the JPEG side,
+        // the DRIFT this file exists for. Since RE-1249 a JPEG's SOFn is read twice — once by
+        // ImageHeader.TryRead for §11.2's guard, and once by JpegDecoder's own frame reader for
+        // the coefficient arrays it allocates — in two files, with the marker walk duplicated one
+        // per file, which is exactly the duplication the class remarks describe for IHDR. Before
+        // this decoder landed there was no second reading to drift from: the PDF front copied the
+        // bytes through and the raster front handed them to SKCodec.
+        //
+        // The cap passed here is the guard's OWN product rather than a constant, so the two
+        // readings are compared by construction: a decoder that read a larger frame than the
+        // reader measured would refuse the image its guard admitted, which is a denial of service,
+        // and one that read a smaller frame would allocate for an image nobody measured, which is
+        // the cap bypass the class remarks name. Asserted at the boundary for the reason the PNG
+        // row above gives — at the product the reader reports the file decodes, and one below it
+        // does not — so an inclusive cap turned exclusive is caught here and nowhere else.
+        IReadOnlyList<string> names = JpegPayloads.CaseNames();
+
+        // The sweep has to have run, or every assertion inside it is vacuous.
+        Assert.NotEmpty(names);
+
+        foreach (string name in names)
+        {
+            byte[] jpeg = JpegPayloads.Case(name);
+
+            Assert.True(ImageHeader.TryRead(jpeg, out ImageHeader header), name);
+            Assert.Equal(ImageCodec.Jpeg, header.Codec);
+
+            long pixels = (long)header.Width * header.Height;
+            DecodedImage decoded = JpegDecoder.Decode(jpeg, pixels);
+
+            Assert.Equal(header.Width, decoded.Width);
+            Assert.Equal(header.Height, decoded.Height);
+
+            InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+                () => JpegDecoder.Decode(jpeg, pixels - 1));
+
+            Assert.Contains("SOFn", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("cap", refusal.Message, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
