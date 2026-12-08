@@ -83,6 +83,12 @@ on:
       # itself stopped at `CS1566 … Could not find file '/src/spec/recalc-profile-v1.yaml'`, which
       # is the schema's failure again rather than the presets' quiet one.
       - 'spec/recalc-profile-v1.yaml'
+      # The fifth (RE-1299): src/Rendlio.Layout embeds spec/drawing/preset-geometries.json, the
+      # DrawingML preset-geometry catalogue, and the include arrived with no row here and no COPY
+      # line — the schema's failure once more, `CS1566 … Could not find a part of the path
+      # '/src/spec/drawing/preset-geometries.json'`, on every worker image build from run
+      # 35196707326 (2026-12-04) until the line was added.
+      - 'spec/drawing/preset-geometries.json'
       # And one that is not an EmbeddedResource at all, added with the recalc shim (RE-1182):
       # src/Rendlio.Recalc ships the crate tree's notice bill into the CLI publish's `licenses/`,
       # so the Dockerfile copies that one file and a change to it changes what the image carries.

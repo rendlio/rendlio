@@ -150,8 +150,16 @@ COPY src/ ./src/
 # consecutive landing pushes built no converter-worker at all between 2026-12-02 14:08Z and this
 # fix, and apps-ci's static reader of this COPY set was red on every one of them.
 #
-# So: four `EmbeddedResource` items reaching out of a project cone, across the sixteen projects
-# under `src/` — not the one this comment used to claim, and not the three that replaced it. That
+# THE FIFTH IS RE-1299's, and it landed the way the fourth did — the publish red on main before
+# anyone read the log. src/Rendlio.Layout embeds `..\..\spec\drawing\preset-geometries.json` (the
+# DrawingML preset-geometry catalogue), a plain include, so the loud half again: `CSC : error
+# CS1566: Error reading resource 'Rendlio.Layout.preset-geometries.json' -- 'Could not find a part
+# of the path '/src/spec/drawing/preset-geometries.json''` on apps-publish run 35196707326
+# (2026-12-04), and every worker image build after it until the COPY line below.
+#
+# So: five `EmbeddedResource` items reaching out of a project cone, across the sixteen projects
+# under `src/` — not the one this comment used to claim, not the three that replaced it, and not
+# the four the last correction counted. That
 # project count is the WIDTH OF THE SWEEP rather than a property of the enumeration beside it, and
 # nothing re-reads it: RE-1255 wrote fifteen when fifteen was right, RE-1233 made it sixteen by
 # adding src/Rendlio.Images, and it stayed false through RE-1357's rewrite of the other cardinal in
@@ -168,7 +176,8 @@ COPY spec/icons/ ./spec/icons/
 COPY spec/regional-profiles/ ./spec/regional-profiles/
 COPY schemas/regional-profile.v1.schema.json ./schemas/regional-profile.v1.schema.json
 COPY spec/recalc-profile-v1.yaml ./spec/recalc-profile-v1.yaml
-# AND A FIFTH, which is not an `EmbeddedResource` and fails LOUDER than the four above (RE-1182).
+COPY spec/drawing/preset-geometries.json ./spec/drawing/preset-geometries.json
+# AND A SIXTH, which is not an `EmbeddedResource` and fails LOUDER than the five above (RE-1182).
 # src/Rendlio.Recalc ships `native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt` into the publish
 # output's `licenses/` — the notice-retention bill for the 133 crates compiled into the recalc shim
 # (ADR-019 §What ships where) — as a `None` item with `CopyToOutputDirectory`, and that item is

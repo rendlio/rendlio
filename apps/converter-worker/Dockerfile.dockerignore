@@ -49,6 +49,11 @@
 # `CSC : error CS1566: Error reading resource 'Rendlio.Recalc.recalc-profile-v1.yaml' -- 'Could
 # not find file '/src/spec/recalc-profile-v1.yaml'.'` (RE-1357). The file and not `!spec/`, for
 # the reason the schema row gives: everything else under `spec/` is the fixture corpus.
+#
+# `!spec/drawing/preset-geometries.json` — src/Rendlio.Layout embeds that file (the DrawingML
+# preset-geometry catalogue, RE-1299) and nothing added this row with the include, so the publish
+# stopped the way the two rows above did, on main, from apps-publish run 35196707326 (2026-12-04)
+# until this line. The file and not `!spec/drawing/`, for the same reason as the rows above.
 
 **/bin/
 **/obj/
@@ -62,6 +67,7 @@ spec/
 !spec/icons/
 !spec/regional-profiles/
 !spec/recalc-profile-v1.yaml
+!spec/drawing/preset-geometries.json
 tests/
 tools/
 schemas/
