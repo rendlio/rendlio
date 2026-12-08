@@ -81,10 +81,12 @@ on:
       # spec/regional-profiles/*.json (RE-1154), and src/Rendlio.Recalc — reached through
       # Rendlio.Engine — embeds spec/recalc-profile-v1.yaml (RE-1176) and ships
       # native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt as a None item (RE-1182). CONFORMANCE.md
-      # §5 holds the same five as the worker image's COPY set; a reader adding the sixth should
-      # expect to move both. Narrower than `spec/**` on purpose — the rows below name individual
+      # §5 holds the same six as the worker image's COPY set (the sixth, RE-1299's
+      # spec/drawing/preset-geometries.json, arrived on 2026-12-04); a reader adding the seventh
+      # should expect to move both. Narrower than `spec/**` on purpose — the rows below name individual
       # spec files for the same reason, and nothing any job here does reads the fixture corpus.
       - 'spec/icons/**'
+      - 'spec/drawing/preset-geometries.json'
       # playground + playground-email-image — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
       # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
@@ -161,10 +163,12 @@ on:
       # spec/regional-profiles/*.json (RE-1154), and src/Rendlio.Recalc — reached through
       # Rendlio.Engine — embeds spec/recalc-profile-v1.yaml (RE-1176) and ships
       # native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt as a None item (RE-1182). CONFORMANCE.md
-      # §5 holds the same five as the worker image's COPY set; a reader adding the sixth should
-      # expect to move both. Narrower than `spec/**` on purpose — the rows below name individual
+      # §5 holds the same six as the worker image's COPY set (the sixth, RE-1299's
+      # spec/drawing/preset-geometries.json, arrived on 2026-12-04); a reader adding the seventh
+      # should expect to move both. Narrower than `spec/**` on purpose — the rows below name individual
       # spec files for the same reason, and nothing any job here does reads the fixture corpus.
       - 'spec/icons/**'
+      - 'spec/drawing/preset-geometries.json'
       # playground + playground-email-image — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
       # lane's `-warnaserror` build; the image build COPYs it beside the two files below.

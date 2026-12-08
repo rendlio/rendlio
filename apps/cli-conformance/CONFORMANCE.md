@@ -132,11 +132,14 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   PATH, so the bare `rendlio` of FS-16 §5 step 3 keeps meaning one file; `apps-publish.yml` reads
   `PLAY_CLI_DIAGNOSE` back out of the image config and runs the binary it names.
 
-  Six build inputs rather than one, which a reader of "two config values" would not guess and swap
-  day inherits: the image build context needs `src/` **and** five paths outside it. Four of them
-  because three engine projects embed four resources from outside their own cones, while the
+  Seven build inputs rather than one, which a reader of "two config values" would not guess and swap
+  day inherits: the image build context needs `src/` **and** six paths outside it. Five of them
+  because three engine projects embed five resources from outside their own cones, while the
   image's ignore file excludes the directories holding them. `src/Rendlio.Layout` embeds
-  `spec/icons/cf-icons.json` (FS-04 §5.10's normative artefact); `src/Rendlio.Cli` embeds
+  `spec/icons/cf-icons.json` (FS-04 §5.10's normative artefact) and, since RE-1299,
+  `spec/drawing/preset-geometries.json` (the DrawingML preset-geometry catalogue — a plain include
+  that stopped every worker image build from apps-publish run 35196707326 on 2026-12-04 until its
+  COPY line was added); `src/Rendlio.Cli` embeds
   `schemas/regional-profile.v1.schema.json` (FS-10 §2's schema) and `spec/regional-profiles/*.json`
   (FS-02 §16.4's presets); and `src/Rendlio.Recalc` embeds `spec/recalc-profile-v1.yaml` (FS-11
   §6's published promise), which this publish reaches because `src/Rendlio.Engine` references that
@@ -148,10 +151,10 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   consecutive landing pushes had built no worker image at all (RE-1176 in, RE-1357 out). The preset
   include is the one wildcard and stops nothing: it matches no file and the CLI ships with an empty
   preset catalogue, which is why RE-1255 taught `WorkerImageTests` to read a glob down to its
-  directory rather than skip it. The fifth path outside `src/` is not an `EmbeddedResource` and
+  directory rather than skip it. The sixth path outside `src/` is not an `EmbeddedResource` and
   fails louder than any of them: `src/Rendlio.Recalc` also ships the recalc shim's
   `THIRD-PARTY-NOTICES.txt` out of `native/` as a `None` item, and an absent one stops the publish
-  with `MSB3030` (RE-1182). All six COPY lines survive B2-20: only the stub publish and the second
+  with `MSB3030` (RE-1182). All seven COPY lines survive B2-20: only the stub publish and the second
   `PLAY_CLI_*` value go away.
 
   The image was then built and asked, on the transition state: `command -v rendlio` answers
