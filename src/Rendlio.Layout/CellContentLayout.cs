@@ -288,10 +288,13 @@ internal sealed record CellContent(
 /// at the top of <see cref="Layout"/>, and one drawing's records are admitted or dropped together.
 /// That is §8's own opening paragraph and FS-00 §3 R2's "at the moment of decision" — a second page
 /// re-executes the decision rather than taking a new one — applied to the class rather than to the
-/// two records whose cadence was noticed first. <b>Four records are asked a question of their own</b>
-/// — the ones whose trigger or status reads this drawing's box, which OPEN-43's rect can make differ
-/// between two drawings of one anchor cell: §8.1's rescue, §8.7's floor, §8.5's forced spill and
-/// §8.5's dictionary break. <see cref="CellRecordArm"/> lists them and carries the argument; each
+/// two records whose cadence was noticed first. <b>Six records are asked a question of their own</b>
+/// — the ones whose trigger or status reads what the page handed the drawing rather than what the
+/// cell states. Four read this drawing's box, which OPEN-43's rect can make differ between two
+/// drawings of one anchor cell: §8.1's rescue, §8.7's floor, §8.5's forced spill and §8.5's
+/// dictionary break. Two read the page <em>segment</em>, which §6.1's repeated title columns can make
+/// differ between two drawings of one ordinary cell: §8.8's overflow into a neighbour and OPEN-46's
+/// loss at a trimmed edge. <see cref="CellRecordArm"/> lists them and carries the argument; each
 /// asks <see cref="CellRecordLedger.FirstArm"/> where its arm is taken, over the same key, the same
 /// lifetime and the same writer.
 /// </para>
@@ -536,7 +539,7 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>It also drops the sheet's per-cell ledger</b>, which is bookkeeping rather than a record:
     /// every entry <see cref="CellRecordLedger"/> gates is written at the cell it belongs to —
-    /// <see cref="CellRecordArm"/>'s four among them, which the ledger answers a question of its own
+    /// <see cref="CellRecordArm"/>'s six among them, which the ledger answers a question of its own
     /// for (<see cref="CellRecordLedger.FirstArm"/>) — so there is nothing to flush for it here,
     /// only the sheet's references to forget.
     /// </para>
@@ -690,7 +693,7 @@ internal sealed class CellContentLayout
         // §3 R2). The drawing's question is asked once, here, so that the records one drawing owes
         // as one are admitted or dropped as one — see CellRecord. W3017 is the one record the pass
         // writes past it, its cadence being the sheet's (§16, RotatedRunLedger); CellRecordArm's
-        // four are the ones that ask the ledger a question of their own, further down, where the arm
+        // six are the ones that ask the ledger a question of their own, further down, where the arm
         // is taken (`record.Arm(…)`).
         var record = new CellRecord(_report, location, _cellRecords, site.Sheet.Name, cellRef);
 
@@ -1021,9 +1024,18 @@ internal sealed class CellContentLayout
             // inner box, which is what it would have done had §8.8 never been written, and it earns
             // no entry. That is the difference from `F-LAY-halign-cc`, whose id counts anchors
             // because a cell *states* centerContinuous whether or not a run joins it.
+            //
+            // It asks its own question rather than riding the drawing's gate, because the walk above
+            // is bounded by the PAGE SEGMENT and §6.1 hands one non-merged cell two of those: where
+            // the title columns begin before the print area's first column (SheetPaginator.GridRange
+            // widens the grid for exactly that), the strip starting the area repeats no titles and
+            // draws the cell in its body band, while every later strip draws it in the title band,
+            // which reaches further left. So a drawing whose band admitted no neighbour would answer
+            // for one whose band admits several, and a cell that spills on every page but the first
+            // would have no `F-LAY-spill` row at all — CellRecordArm.SpillNeighbour.
             if (spill.Any)
             {
-                record.Add(Features.F_LAY_Spill, FeatureStatus.Rendered);
+                record.Arm(CellRecordArm.SpillNeighbour).Add(Features.F_LAY_Spill, FeatureStatus.Rendered);
             }
         }
 
@@ -1113,11 +1125,19 @@ internal sealed class CellContentLayout
         // the allowed rect has lost no ink to that edge. So the question is per side and horizontal
         // — the block's own extremes against the rect's, on the side that ran out of columns — and
         // vertical overflow, which §8.8 step 4 clips to the cell rect for every cell, is not it.
+        //
+        // Its own arm for the `rendered` occurrence's reason, and a SEPARATE key from it: both edges
+        // this reads are the page segment's (CellSpill.Extend compares them against the area's own),
+        // so the two ends of §8.8 step 2 can fall to different drawings of one cell — the body band
+        // standing at §4.2's trimmed edge while the title band, reaching past it, spills into a
+        // neighbour — and they can fall to ONE drawing, whose overflow a neighbour admits before the
+        // walk runs out of columns at that same edge. One key would silence the second write in
+        // either shape, which is what CellRecordArm exists to refuse — CellRecordArm.SpillTrimEdge.
         bool leftLost = spill.LeftAtTrimEdge && contentLeft < allowed.X - LayoutConstants.Eps;
         bool rightLost = spill.RightAtTrimEdge && contentRight > allowed.X + allowed.W + LayoutConstants.Eps;
         if (leftLost || rightLost)
         {
-            record.Add(
+            record.Arm(CellRecordArm.SpillTrimEdge).Add(
                 Features.F_LAY_Spill,
                 FeatureStatus.Approximated,
                 SpillTrimEdgeApproximatedDetail);
@@ -1729,7 +1749,10 @@ internal sealed class CellContentLayout
     /// Under OPEN-43's rect a cell can therefore carry both — a faithful drawing and a deviating one,
     /// each recorded once — and that is the direction chosen deliberately: the alternative silences
     /// the deviation, which FS-00 §3 R2 does not admit. Every shape but that rect's hands each
-    /// drawing the same box and so still yields exactly one entry.
+    /// drawing the same box and so still yields exactly one entry <em>for these two ids</em>: the box
+    /// is what §8.5 and §8.7 read, and it is not the pass's only page-scoped input — §8.8's pair is
+    /// keyed on the page segment and carries the same split for the same reason
+    /// (<see cref="CellRecordArm"/>).
     /// </para>
     /// <para>
     /// <b>It is <c>rendered</c> unless a drawn line spilled that did not have to.</b> Every arm of
@@ -2259,7 +2282,9 @@ internal sealed class CellContentLayout
     /// gate would drop that later rescue altogether and leave a clipped number unreported.
     /// <see cref="CellRecordArm"/> holds the same argument for the three other records keyed on
     /// <c>wIn</c> — §8.7's floor, §8.5's forced spill and §8.5's dictionary break — which RE-1401
-    /// review round 1 found riding this one's gate and being silenced by it.
+    /// review round 1 found riding this one's gate and being silenced by it, and for §8.8's two,
+    /// which are keyed on the page <em>segment</em> rather than on the box and which round 2 found
+    /// the same way.
     /// </para>
     /// </remarks>
     private static void ReportHintingBudget(

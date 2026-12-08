@@ -8,33 +8,60 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What the four have in common is <c>wIn</c>.</b> Each is a record whose trigger or whose status
-/// reads the inner width of the box <em>this</em> drawing was handed. For every shape but one that
-/// is a distinction without a difference, because each page hands one cell the same width — a
-/// repeated title row's cells carry their own column's §2 width, and a merged range carries its
-/// union's. FS-03 <b>OPEN-43</b>'s is the exception: a range spanning a repeated title
-/// <em>column</em> seam has no rect that is both its sheet-space union and the box its drawn members
-/// occupy, so one anchor cell is measured against a different <c>wIn</c> on each page. That row is
-/// this module's own statement that "the pass is a pure function of the cell's site" does not yield
-/// "every drawing of a cell reaches the same arms" — under that rect the site is not the same one.
+/// <b>What the six have in common is that the page, and not the cell, decides them.</b> Each is a
+/// record whose trigger or whose status reads something one drawing was <em>handed</em>, and §8's
+/// pass is handed two such things. The first is <c>wIn</c>, the inner width of this drawing's box;
+/// the second is the <b>page segment</b> — <see cref="CellSite.FirstColumn"/> and
+/// <see cref="CellSite.LastColumn"/>, the edges of the band the page draws the cell in, which §8.8's
+/// walk is bounded by. Neither is the cell's own property, and a cell can be handed two of either.
+/// </para>
+/// <para>
+/// <b>The box is FS-03 OPEN-43's.</b> For every shape but that one a differing <c>wIn</c> is a
+/// distinction without a difference, because each page hands one cell the same width — a repeated
+/// title row's cells carry their own column's §2 width, and a merged range carries its union's.
+/// OPEN-43 is the exception: a range spanning a repeated title <em>column</em> seam has no rect that
+/// is both its sheet-space union and the box its drawn members occupy, so one anchor cell is
+/// measured against a different <c>wIn</c> on each page. That row is this module's own statement that
+/// "the pass is a pure function of the cell's site" does not yield "every drawing of a cell reaches
+/// the same arms" — under that rect the site is not the same one.
+/// </para>
+/// <para>
+/// <b>The segment is §6.1's, it reaches NON-merged cells, and its two bands are not nested</b> —
+/// which is why it is a second mechanism rather than the first one again.
+/// <c>SheetPaginator.GridRange</c> widens an area's grid to the title band's own first column
+/// because "titles are taken from the sheet even when the print area excludes them" (§6.1), and
+/// <see cref="PaginationAxis.RepeatsTitles"/> is <c>first &gt; LastTitleIndex</c>. So where the title
+/// columns begin before the area's first column, the strip that <em>starts</em> the area repeats no
+/// titles and draws such a cell in its body band, while every later strip draws the same cell in the
+/// title band — and the title band reaches further <em>left</em> (to the titles' own first column)
+/// while stopping further right (at the last title column). <see cref="CellSpill.Extend"/> bounds its
+/// leftward walk with the first of those edges and compares both against the area's own
+/// (<c>LeftAtTrimEdge</c>/<c>RightAtTrimEdge</c>), so one drawing can admit a neighbour the other's
+/// walk could not enter, and one can stand at §4.2's derived edge while the other does not.
 /// </para>
 /// <para>
 /// <b>Answering these from <see cref="CellRecordLedger.FirstDrawing"/> would turn an inflated count
 /// into a silence</b>, which is the one direction FS-00 §3 R2 does not tolerate. A drawing whose box
-/// the content fits takes no arm and has nothing to record; a later, narrower drawing that reaches
-/// §8.7's floor, spills a line or is rescued by §8.1's budget would then find the cell already
-/// spoken for, and the page would carry a deviation the report has no row for. So each of these asks
-/// the ledger its own question, at the point its arm is taken.
+/// the content fits, or whose segment admitted no neighbour, takes no arm and has nothing to record;
+/// a later drawing that reaches §8.7's floor, spills a line, is rescued by §8.1's budget or overflows
+/// into a neighbour the band reaches would then find the cell already spoken for, and the page would
+/// carry a deviation — or an occurrence — the report has no row for. So each of these asks the ledger
+/// its own question, at the point its arm is taken.
 /// </para>
 /// <para>
 /// <b>Every other record §8 writes rides the drawing's gate</b>, because its trigger reads the
-/// cell's format and its value rather than its box: §8.2–§8.4's alignment, justify and indent
-/// entries with their <b>W3010</b> pair, §8.6's rotation and stacked arms, §8.5's
+/// cell's format and its value rather than either of those two: §8.2–§8.4's alignment, justify and
+/// indent entries with their <b>W3010</b> pair, §8.6's rotation and stacked arms, §8.5's
 /// <c>F-LAY-wrap</c> <em>trigger</em> ("wrapped, or more than one line" — the hard breaks are the
-/// text's), §8.8's <c>F-LAY-spill</c>, whose <c>CellSpill.Applies</c> excludes a merged cell and so
-/// excludes the only cell OPEN-43's rect can reach, and §8.11's <c>F-LAY-print-errors</c>. That
-/// list is a reading of each record's own trigger and not an inference from the pass's purity;
-/// anything OPEN-43's rect turns out to reach that the reading missed is that row's to own.
+/// text's), and §8.11's <c>F-LAY-print-errors</c>. For the box that list is a reading of each
+/// record's own trigger; for the segment it is a <em>census</em>, which is the stronger thing and is
+/// why the two halves are stated apart. <see cref="CellSite.FirstColumn"/>,
+/// <see cref="CellSite.LastColumn"/> and <see cref="CellSite.TrimmedColumns"/> are read in exactly
+/// two places in this assembly: <see cref="CellSpill.Extend"/>, which is §8.8's two arms below, and
+/// the <c>centerContinuous</c> run walk, whose width reaches no record at all — that row's
+/// <c>allowedWidth</c> moves ink and nothing else, since <see cref="CellSpill.SidesOf"/> gives
+/// <c>centerContinuous</c> no direction and so no occurrence to record. Anything OPEN-43's rect turns
+/// out to reach that the box half missed is that row's to own.
 /// </para>
 /// </remarks>
 internal enum CellRecordArm
@@ -67,6 +94,26 @@ internal enum CellRecordArm
     /// overflow, in text UAX&#160;#14 leaves to a dictionary.
     /// </summary>
     DictionaryBreak,
+
+    /// <summary>
+    /// §8.8's occurrence — <c>F-LAY-spill</c> <c>rendered</c>, for a drawing on which a neighbour
+    /// inside the page segment admitted this cell's overflow. The segment bounds the walk, so a
+    /// drawing whose band reaches no admitting neighbour takes no arm, records nothing, and must not
+    /// answer for one whose band reaches one.
+    /// </summary>
+    SpillNeighbour,
+
+    /// <summary>
+    /// §8.8 step 2's other ending — <c>F-LAY-spill</c> <c>approximated</c>, <b>OPEN-46</b>'s, for a
+    /// drawing whose walk ran out of columns at the edge of a print range §4.2 <em>trimmed</em> and
+    /// lost ink to it. <b>A separate key from <see cref="SpillNeighbour"/> rather than the same
+    /// one</b>, because the two are different facts about one id and one cell can take both: on two
+    /// drawings across the segment seam, and on <em>one</em> drawing, whose overflow a neighbour
+    /// admits before the walk runs out of columns at that same edge. Sharing a key would let
+    /// whichever write came first silence the other — through <see cref="CellRecord.Arm"/>'s
+    /// answer-and-remember, which is why that one is documented as once per arm taken.
+    /// </summary>
+    SpillTrimEdge,
 }
 
 /// <summary>
@@ -99,13 +146,15 @@ internal enum CellRecordArm
 /// fix.
 /// </para>
 /// <para>
-/// <b>Four records are owed by the drawings that take them rather than by all of them, and each is
+/// <b>Six records are owed by the drawings that take them rather than by all of them, and each is
 /// asked its own question.</b> <see cref="CellRecordArm"/> is the list and carries the argument:
-/// they are the records keyed on <c>wIn</c>, and OPEN-43's rect is what can hand one anchor cell two
-/// of those. So "the first drawing" is "the first occasion" for every record but those four, and for
-/// each of those it is the first drawing that <em>takes the arm</em>. A drawing is therefore
-/// admitted or dropped as one drawing <em>for the arms it takes as one</em> — the <b>W3010</b> pair
-/// above is still the pair, since neither axis reads the box.
+/// they are the records the page decides rather than the cell — four keyed on <c>wIn</c>, which
+/// OPEN-43's rect can hand one anchor cell two of, and §8.8's two keyed on the page segment, which
+/// §6.1's title columns can hand one ordinary cell two of. So "the first drawing" is "the first
+/// occasion" for every record but those six, and for each of those it is the first drawing that
+/// <em>takes the arm</em>. A drawing is therefore admitted or dropped as one drawing <em>for the
+/// arms it takes as one</em> — the <b>W3010</b> pair above is still the pair, since neither axis
+/// reads the box or the segment.
 /// </para>
 /// <para>
 /// <b>Keyed by sheet, dropped by sheet.</b> <see cref="PageContent"/> is per conversion, so this
@@ -118,9 +167,10 @@ internal enum CellRecordArm
 /// <para>
 /// <b>One keyed question rather than one named method per arm.</b> The second memory arrived with a
 /// single caller and was named for it; the reading that put four arms in <see cref="CellRecordArm"/>
-/// is what retired that shape, since four near-identical <c>FirstX</c> methods would each say what
-/// the enum says once. The tie to the FS row wording a cadence is the member's own name and its
-/// documentation, which is where the argument for it belongs.
+/// is what retired that shape, and the two §8.8 arms that followed are what a keyed mechanism costs
+/// nothing to add — six near-identical <c>FirstX</c> methods would each say what the enum says
+/// once. The tie to the FS row wording a cadence is the member's own name and its documentation,
+/// which is where the argument for it belongs.
 /// </para>
 /// <para>
 /// <b>§3.2's measuring pass holds one of these and never flushes it</b>, which is
@@ -128,9 +178,10 @@ internal enum CellRecordArm
 /// <see cref="CellContentLayout"/> over an accumulator it discards, so the memory is one
 /// conversion's measured references rather than one sheet's, and nothing it remembers is ever read
 /// back. The cost is one reference per candidate cell plus one per arm that cell takes — at most
-/// five entries for a cell taking all four, and one for the overwhelming majority, which take none —
-/// and the alternative, a second constructor parameter saying which pass this is, would put a flag
-/// in the pass to save a set in the pass that throws its report away.
+/// seven entries for a cell taking every arm, which no cell can, since §8.8's preconditions exclude
+/// the wrapped and shrink-to-fit cells three of the other four need, and one for the overwhelming
+/// majority, which take none — and the alternative, a second constructor parameter saying which
+/// pass this is, would put a flag in the pass to save a set in the pass that throws its report away.
 /// </para>
 /// <para>
 /// Not thread-safe, and not shared: one instance per <see cref="CellContentLayout"/>, used by the
@@ -232,7 +283,7 @@ internal sealed class CellRecordLedger
 /// </para>
 /// <para>
 /// <b>It carries the ledger so that an arm can ask its own question where it is taken.</b> That is
-/// what lets the pass's report methods stay <see langword="static"/>: the four records
+/// what lets the pass's report methods stay <see langword="static"/>: the six records
 /// <see cref="CellRecordArm"/> lists take <see cref="Arm"/> from the record they were handed, and
 /// nothing in the pass needs a second route to the accumulator to reach them. <see cref="Arm"/>
 /// answers <em>and</em> remembers, as the ledger does, so one taken arm asks it once and both of
@@ -268,7 +319,7 @@ internal readonly struct CellRecord
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// The question is asked here, once, so that the records a drawing owes as one are admitted or
-    /// dropped as one. The four <see cref="CellRecordArm"/> arms are the exception and are not asked
+    /// dropped as one. The six <see cref="CellRecordArm"/> arms are the exception and are not asked
     /// here — see <see cref="Arm"/>.
     /// </remarks>
     internal CellRecord(

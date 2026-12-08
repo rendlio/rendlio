@@ -36,14 +36,19 @@ namespace Rendlio.Layout.Tests;
 /// legitimately owes twice.
 /// </para>
 /// <para>
-/// <b>The last four rows are the other half of the paragraph</b>, and they need a different shape.
+/// <b>The last six rows are the other half of the paragraph</b>, and they need two different shapes.
 /// Those rows are about <see cref="CellRecordArm"/>: the records owed by the drawings that
-/// <em>take</em> them, because their trigger or their status reads this drawing's box and FS-03
-/// <b>OPEN-43</b>'s rect can hand one anchor cell two. The rows above cannot reach that — every
-/// shape but that rect's gives each drawing the same width — so the four lay one merged anchor out
-/// twice through one pass at two stated widths (<see cref="TwoWidths"/>), three of them proving a
-/// drawing that takes no arm does not answer for the one that does, and the fourth that two
-/// drawings taking one arm still write one record.
+/// <em>take</em> them, because their trigger or their status reads what the page handed the drawing.
+/// <b>Four read the box</b>, which FS-03 <b>OPEN-43</b>'s rect can hand one anchor cell two of; the
+/// rows above cannot reach that — every shape but that rect's gives each drawing the same width — so
+/// those four lay one merged anchor out twice through one pass at two stated widths
+/// (<see cref="TwoWidths"/>), three of them proving a drawing that takes no arm does not answer for
+/// the one that does, and the fourth that two drawings taking one arm still write one record.
+/// <b>Two read the page segment</b>, which §6.1's repeated title columns hand one <em>ordinary</em>
+/// cell two of, and those go through the engine like the rows above rather than through
+/// <see cref="TwoWidths"/>: <c>CellSpill.Applies</c> excludes merged cells outright, so the seam that
+/// reaches the other four cannot reach these, and the shape that does is a workbook the real
+/// paginator cuts into two column strips.
 /// </para>
 /// <para>
 /// The models are built by hand in <see cref="RotationPageWalkTests"/>' shape — Letter portrait with
@@ -58,6 +63,9 @@ public sealed class CellRecordPageWalkTests
 
     /// <summary>The <c>cellXfs</c> index of the one justified format these models use.</summary>
     private const int JustifiedXf = 1;
+
+    /// <summary>The <c>cellXfs</c> index of the one right-aligned format these models use.</summary>
+    private const int RightXf = 2;
 
     /// <summary>The merged anchor the seam rows lay out twice.</summary>
     private const string Anchor = "B3";
@@ -91,6 +99,9 @@ public sealed class CellRecordPageWalkTests
 
     /// <summary><see cref="SkipFormatId"/>'s code, as a workbook's <c>numFmts</c>.</summary>
     private static readonly Dictionary<int, string> SkipCodes = new() { [SkipFormatId] = SkipCode };
+
+    /// <summary>Text several columns wider than the ten-character columns these models state.</summary>
+    private static readonly string Wide = new('W', 40);
 
     [Fact]
     public void A_cell_in_a_repeated_title_band_is_drawn_on_every_page_and_recorded_once()
@@ -349,6 +360,95 @@ public sealed class CellRecordPageWalkTests
         skips.Feature(Features.F_LAY_Shrink, FeatureStatus.Approximated).ShouldBeNull();
     }
 
+    [Fact]
+    public void A_drawing_whose_band_reached_no_neighbour_does_not_answer_for_the_title_bands_spill()
+    {
+        // §8.8 across §6.1's title-COLUMN seam — the other page-scoped input §8's opening paragraph
+        // names, and the one that reaches ORDINARY cells: OPEN-43's rect needs a merged range and
+        // `CellSpill.Applies` excludes merged cells, so no shape above can reach this one.
+        //
+        // The two segments this cell is handed are NOT nested, which is the whole of the mechanism.
+        // §6.1's titles are taken from the sheet "even when the print area excludes them"
+        // (SheetPaginator.GridRange widens the area's grid for exactly that), so with titles $A:$B
+        // over a used range that starts at B — nothing is in column A — `RepeatsTitles` is
+        // `first > LastTitleIndex` and the two strips fall either side of it:
+        //
+        //   page 1  the strip [B..B] STARTS the area, so it repeats no titles and B1 is drawn in its
+        //           body band. The leftward walk is bounded at B and never enters its loop: no
+        //           neighbour is admitted — nothing to record as `rendered` — and the walk stands at
+        //           the edge §4.2 trimmed, which is OPEN-46's `approximated` occurrence.
+        //   page 2  the strip [C..D] repeats them, so B1 is drawn in the band [A..B], whose left edge
+        //           is A. The walk admits the empty A and the cell spills into it — `rendered` — and
+        //           that band's edge is not the trimmed one, so this page owes no `approximated`.
+        //
+        // Both are true of this one cell and each is one page's. On the drawing's gate the second
+        // page's `rendered` is dropped: the report would say the overflow was clipped at a derived
+        // edge and never say that on the pages repeating the titles it reached a neighbour.
+        Sheet sheet = TestSheets.Of(
+            [Row(1, TestSheets.Text("B1", Wide, RightXf), TestSheets.Text("D1", "body"))],
+            columns: Columns(4)) with
+        {
+            Print = ColumnBreaks(colsAfter: 2),
+        };
+
+        Run run = Lay([sheet], TitleColumns(first: 1, last: 2));
+
+        // The premises, read off the run rather than transcribed. Two strips, the titles really
+        // resolved (§6.1's own entry), and B1's ink on both pages — alone in the body strip on the
+        // first, in the repeated band beside D1 on the second.
+        run.Pages.ShouldBe(2);
+        run.Count(Features.F_LAY_Titles).ShouldBe(1);
+        run.Texts(0).Count.ShouldBe(1);
+        run.Texts(1).Count.ShouldBe(2);
+
+        // The claim, half one: the first page's ending, at the edge §4.2 derived.
+        FeatureEntry trimmed = run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Approximated).ShouldNotBeNull();
+        trimmed.Count.ShouldBe(1);
+        trimmed.Detail.ShouldBe(CellContentLayout.SpillTrimEdgeApproximatedDetail);
+        trimmed.Locations.ShouldHaveSingleItem().Ref.ShouldBe("B1");
+
+        // Half two, which the cell's gate would have swallowed — and which two arms sharing one key
+        // would swallow just as completely, since the page that wrote above came first.
+        FeatureEntry spilled = run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).ShouldNotBeNull();
+        spilled.Count.ShouldBe(1);
+        spilled.Locations.ShouldHaveSingleItem().Ref.ShouldBe("B1");
+    }
+
+    [Fact]
+    public void Two_drawings_of_one_cell_that_both_spill_are_still_one_record_each()
+    {
+        // The anti-vacuity control for the row above, and what stops it passing on a ledger that
+        // answered every arm `true`. §6.1's repeated title ROW draws one cell on every page at the
+        // SAME column band, so both drawings take both §8.8 arms and each count is one; a per-drawing
+        // write publishes two. A1 overflows into the empty B1 — admitted on both pages — and the walk
+        // then runs out of columns at the used range's own right edge on both.
+        Sheet sheet = TestSheets.Of(
+            [
+                Row(1, TestSheets.Text("A1", Wide)),
+                Row(2, TestSheets.Text("A2", "body")),
+                Row(3, TestSheets.Text("A3", "body")),
+                Row(4, TestSheets.Text("A4", "body")),
+                Row(5, TestSheets.Text("A5", "body"), TestSheets.Text("B5", "body")),
+            ],
+            columns: Columns(2)) with
+        {
+            Print = Breaks(rowsAfter: 3),
+        };
+
+        Run run = Lay([sheet], TitleRows(first: 1, last: 1));
+
+        run.Pages.ShouldBe(2);
+
+        // A1's ink is on both pages: rows 1-3 on the first, the repeated band plus rows 4-5 on the
+        // second, where row 5 carries the cell that puts column B inside the used range at all.
+        run.Texts(0).Count.ShouldBe(3);
+        run.Texts(1).Count.ShouldBe(4);
+
+        // One record each, not two.
+        run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+        run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
     /// <summary>One merged anchor laid out twice through one pass, as two pages of a seam reach it.</summary>
     /// <param name="value">What the anchor holds.</param>
     /// <param name="format">Its effective format.</param>
@@ -507,7 +607,7 @@ public sealed class CellRecordPageWalkTests
 
         using var text = TextStage.Create();
         LayoutResult result = new LayoutEngine(new LayoutInputs(
-            TestSheets.Styles([TestSheets.Xf(), Justified()]),
+            TestSheets.Styles([TestSheets.Xf(), Justified(), RightAligned()]),
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
             text.Fonts,
@@ -560,12 +660,40 @@ public sealed class CellRecordPageWalkTests
         CellProtection.Default,
         StyleXfId: 0);
 
+    /// <summary>An <c>xf</c> whose only claim is §8.2's <c>right</c>, which §8.8 step 1 spills left.</summary>
+    private static CellFormat RightAligned() => new(
+        NumberFormatId: 0,
+        FontId: 0,
+        FillId: 0,
+        BorderId: 0,
+        CellAlignment.Default with { Horizontal = HorizontalAlignment.Right },
+        CellProtection.Default,
+        StyleXfId: 0);
+
     /// <summary>§6.1's row band, as a defined name states it.</summary>
     private static DefinedName TitleRows(int first, int last) => new(
         DefinedName.PrintTitles,
         LocalSheetId: 0,
         $"Sheet1!${first}:${last}",
         [new NameArea("Sheet1", NameAreaKind.RowRange, new CellRange(new CellRef(first, 1), new CellRef(last, CellRef.MaxColumn)))]);
+
+    /// <summary>§6.1's column band, the transpose of <see cref="TitleRows"/>.</summary>
+    /// <param name="first">The band's first column, 1-based.</param>
+    /// <param name="last">Its last, inclusive.</param>
+    /// <returns>The name.</returns>
+    /// <remarks>
+    /// FS-01 §4.6 clamps a column range to rows 1..<see cref="CellRef.MaxRow"/>, which is what
+    /// <see cref="NameAreaKind.ColumnRange"/> means and what <c>PrintNames.ResolveTitles</c> sorts
+    /// this into.
+    /// </remarks>
+    private static DefinedName TitleColumns(int first, int last) => new(
+        DefinedName.PrintTitles,
+        LocalSheetId: 0,
+        $"Sheet1!${ColumnName(first)}:${ColumnName(last)}",
+        [new NameArea("Sheet1", NameAreaKind.ColumnRange, new CellRange(new CellRef(1, first), new CellRef(CellRef.MaxRow, last)))]);
+
+    /// <summary>A column's A1 letters, for the text a defined name carries.</summary>
+    private static string ColumnName(int column) => new CellRef(1, column).ToA1()[..^1];
 
     /// <summary>Print markup stating one manual row break and nothing else (§6.2).</summary>
     private static PrintSettings Breaks(int rowsAfter) => new(
@@ -576,4 +704,14 @@ public sealed class CellRecordPageWalkTests
         HeaderFooter: null,
         [new PageBreak(Id: rowsAfter, Min: 0, Max: CellRef.MaxColumn - 1, Manual: true)],
         ColumnBreaks: []);
+
+    /// <summary>Print markup stating one manual column break and nothing else — <see cref="Breaks"/>' transpose.</summary>
+    private static PrintSettings ColumnBreaks(int colsAfter) => new(
+        FitToPage: null,
+        PageSetupRun.EmptyPageSetup,
+        PrintOptions: null,
+        PageMargins: null,
+        HeaderFooter: null,
+        RowBreaks: [],
+        [new PageBreak(Id: colsAfter, Min: 0, Max: CellRef.MaxRow - 1, Manual: true)]);
 }
