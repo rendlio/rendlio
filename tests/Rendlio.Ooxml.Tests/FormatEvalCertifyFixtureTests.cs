@@ -275,6 +275,106 @@ public sealed class FormatEvalCertifyFixtureTests
             + "row 1 refuses every rule naming one while the fixture says the engine gets it right. "
             + "Either publish them or move the row's verdict");
     }
+    /// <summary>
+    /// <b>Every published entry's <c>certifiedBy</c> anchor resolves to the row it names, and that
+    /// row certifies that function.</b> The profile's header says the pointer is walkable — "so the
+    /// promise can be walked back to the bytes that earned it" — and this is that walk.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>What the set-equality row above cannot see.</b>
+    /// <see cref="The_published_scope_is_exactly_the_functions_a_certified_row_names"/> compares two
+    /// SETS, so it is satisfied by any permutation of the pointers: every anchor could name a real
+    /// row of a real workbook, none of them the row that earned the entry, and both sides of that
+    /// equality would still match. <c>RecalcProfileTests</c>' shape census resolves the anchor as
+    /// far as the DIRECTORY and says so. So the row number — sixty-four of them, hand-written into
+    /// an <c>EmbeddedResource</c> that ships to consumers — was the one part of FS-11 §6's
+    /// <c>certifiedBy</c> contract nothing measured.</para>
+    /// <para><b>The failure it is for is not hypothetical.</b> An anchor is a 1-based SHEET row, so
+    /// re-authoring a workbook shifts every anchor below an inserted row. A gain or loss of rows is
+    /// caught by <see cref="Every_row_states_its_expression_twice_and_the_two_agree"/>'s per-fixture
+    /// count; an insert paired with a delete is not, and neither is a transposed digit at authoring
+    /// time. Either leaves the published promise pointing at bytes that certify something else,
+    /// with every gate in the tree green.</para>
+    /// <para><b>The anchor grammar, and where the 1904 variant sits.</b> An anchor is
+    /// <c>&lt;fixture-directory&gt;#row&lt;N&gt;</c> and names the family's <c>input.xlsx</c>:
+    /// <c>input-1904.xlsx</c> carries "the same rows under the 1904 date system" (its README) and is
+    /// a re-measurement of rows the primary workbook already states, never the thing an entry is
+    /// certified by. An anchor that meant the variant would have to say so, and this row is what
+    /// would fail if one silently did.</para>
+    /// <para>Anchors in <c>notes</c> ride along under the weaker rule they earn: a note points at a
+    /// row to say what is NOT certified (<c>SUM</c> over a whole column, <c>DATEVALUE</c> over text
+    /// that is not a date), so the row has to exist and to name the function while its verdict is
+    /// the note's business rather than this row's.</para>
+    /// </remarks>
+    [Fact]
+    public void Every_published_entrys_certifiedBy_anchor_resolves_to_the_row_that_certifies_it()
+    {
+        var index = Rows().ToDictionary(row => (row.Fixture, row.Number));
+
+        // The control on the index, before anything is looked up in it: a walk that stopped early
+        // would turn every anchor below the stop into a "no such row" and name the profile for a
+        // fixture's defect. The count is the theory rows' own.
+        index.Count.ShouldBe(DeclaredRows, "the walk did not reach every committed certification row");
+
+        IReadOnlyList<ProfileFunction> published =
+            RecalcProfile.Published.Scopes[RecalcProfile.FormattingScope];
+
+        published.ShouldNotBeEmpty("an empty scope would resolve no anchors and assert nothing");
+
+        int resolved = 0;
+        List<string> broken = [];
+        foreach (ProfileFunction entry in published)
+        {
+            if (Resolve(index, entry.CertifiedBy) is not CertificationRow row)
+            {
+                broken.Add($"{entry.Name}: certifiedBy '{entry.CertifiedBy}' names no committed row");
+                continue;
+            }
+
+            resolved++;
+
+            if (!row.Functions.Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                broken.Add(
+                    $"{entry.Name}: certifiedBy '{entry.CertifiedBy}' resolves to {row.Fixture} row "
+                    + $"{row.Number.ToString(CultureInfo.InvariantCulture)}, whose functions column "
+                    + $"names {Named(row)} — so the published entry points at a row that certifies "
+                    + "something else");
+            }
+            else if (row.Verdict != "certified")
+            {
+                broken.Add(
+                    $"{entry.Name}: certifiedBy '{entry.CertifiedBy}' resolves to a row whose "
+                    + $"verdict is '{row.Verdict}'. FS-11 §6 rule 1 admits a function on a row that "
+                    + "PASSED, so this entry is published on a measured mismatch");
+            }
+
+            foreach (string anchor in Anchors(entry.Notes))
+            {
+                if (Resolve(index, anchor) is not CertificationRow cited)
+                {
+                    broken.Add($"{entry.Name}: its notes cite '{anchor}', which names no committed row");
+                }
+                else if (!cited.Functions.Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    broken.Add(
+                        $"{entry.Name}: its notes cite '{anchor}', which resolves to a row naming "
+                        + $"{Named(cited)} rather than {entry.Name}");
+                }
+            }
+        }
+
+        resolved.ShouldBe(
+            published.Count,
+            "every published entry's certifiedBy has to resolve to a committed certification row — "
+            + "FS-11 §6 rule 1's fixture, at the row the profile names");
+
+        string.Join("\n  ", broken).ShouldBeEmpty(
+            "spec/recalc-profile-v1.yaml's `certifiedBy` is how a reader walks the published promise "
+            + "back to the bytes that earned it, and this file is an EmbeddedResource that ships to "
+            + "consumers. An anchor naming the wrong row is a published falsehood no other gate "
+            + "reads.\n  " + string.Join("\n  ", broken));
+    }
 
     /// <summary>
     /// The document's own header states the size of the scope it publishes, and names the two
@@ -518,4 +618,57 @@ public sealed class FormatEvalCertifyFixtureTests
             && value is CellValue.Text text
             ? string.Concat(text.Value.Runs.Select(static run => run.Text))
             : string.Empty;
+
+    /// <summary>
+    /// Looks one <c>certifiedBy</c>-grammar anchor up in the committed rows.
+    /// </summary>
+    /// <param name="index">Every certification row, keyed by workbook and sheet row.</param>
+    /// <param name="anchor">
+    /// <c>&lt;fixture-directory&gt;#row&lt;N&gt;</c>, as FS-11 §6 writes it.
+    /// </param>
+    /// <returns>The row, or <see langword="null"/> when the anchor names none.</returns>
+    /// <remarks>
+    /// A malformed anchor and an anchor naming a row that is not there both come back
+    /// <see langword="null"/>, deliberately: to a reader following the pointer they are the same
+    /// dead end, and the caller's message says the anchor rather than guessing which half broke.
+    /// The workbook is always the family's <c>input.xlsx</c> — see the caller's remarks on the 1904
+    /// variant.
+    /// </remarks>
+    private static CertificationRow? Resolve(
+        IReadOnlyDictionary<(string Fixture, int Number), CertificationRow> index, string anchor)
+    {
+        string[] parts = anchor.Split('#');
+        if (parts.Length != 2
+            || !parts[1].StartsWith("row", StringComparison.Ordinal)
+            || !int.TryParse(
+                parts[1].AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out int number))
+        {
+            return null;
+        }
+
+        return index.TryGetValue((parts[0] + "/input.xlsx", number), out CertificationRow row)
+            ? row
+            : null;
+    }
+
+    /// <summary>
+    /// The anchors a <c>notes</c> string cites, in the order it cites them.
+    /// </summary>
+    /// <param name="notes">A published entry's <c>notes</c>, which is prose.</param>
+    /// <returns>Each <c>&lt;directory&gt;#row&lt;N&gt;</c> token found.</returns>
+    /// <remarks>
+    /// Split on whitespace and trimmed of the punctuation prose puts after a reference rather than
+    /// matched with a pattern: the anchors are tokens in a sentence, and a note that cites none is
+    /// the common case rather than a miss.
+    /// </remarks>
+    private static IEnumerable<string> Anchors(string notes) =>
+        notes.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(static token => token.Trim(',', '.', ';', ':', ')', '(', '"'))
+            .Where(static token => token.Contains("#row", StringComparison.Ordinal));
+
+    /// <summary>The functions a row's column G names, for a failure message.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The names, or a phrase saying there are none.</returns>
+    private static string Named(CertificationRow row) =>
+        row.Functions.Count == 0 ? "nothing (an operator row)" : string.Join("/", row.Functions);
 }

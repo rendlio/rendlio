@@ -107,3 +107,15 @@ runs it:
 pwsh -File tools/recalc-shim/build.ps1
 dotnet test native/native.sln
 ```
+
+`tests/Rendlio.Ooxml.Tests/FormatEvalCertifyFixtureTests.cs`, **inside `rendlio.sln`** and therefore
+run on every change, holds the half of the same contract that needs no formula engine: this
+workbook's row count and row shape — each expression stated twice and the two agreeing, a saved
+value in `E`, one of the two verdicts, a note — and the set of functions a `certified` row names,
+measured against `scopes.formatting` in `spec/recalc-profile-v1.yaml`. No `certifiedBy` anchor names
+this workbook and none can: its rows certify OPERATORS, which have no function identifier, and every
+`scopes.formatting` entry is a function.
+
+```bash
+dotnet test tests/Rendlio.Ooxml.Tests
+```

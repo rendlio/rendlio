@@ -117,3 +117,16 @@ runs it:
 pwsh -File tools/recalc-shim/build.ps1
 dotnet test native/native.sln
 ```
+
+`tests/Rendlio.Ooxml.Tests/FormatEvalCertifyFixtureTests.cs`, **inside `rendlio.sln`** and therefore
+run on every change, holds the half of the same contract that needs no formula engine: this
+workbook's row count and row shape — each expression stated twice and the two agreeing, a saved
+value in `E`, one of the two verdicts, a note — and the set of functions a `certified` row names,
+measured against `scopes.formatting` in `spec/recalc-profile-v1.yaml`. It also holds the 1904
+declaration — `input-1904.xlsx` states the other epoch and its siblings do not — and resolves this
+workbook's `certifiedBy` anchors: an entry naming `#rowN` here has to land on the row that certifies
+that function, at the verdict `certified`.
+
+```bash
+dotnet test tests/Rendlio.Ooxml.Tests
+```

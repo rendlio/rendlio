@@ -14,6 +14,7 @@ input file.
 import io
 import re
 import sys
+import textwrap
 
 PREAMBLE = """# REC/format-eval-certify-{name}
 
@@ -88,7 +89,42 @@ runs it:
 pwsh -File tools/recalc-shim/build.ps1
 dotnet test native/native.sln
 ```
+
+{in_solution}
+
+```bash
+dotnet test tests/Rendlio.Ooxml.Tests
+```
 """
+
+# The in-solution half of each README's `## Assertions` section. Spelled per family because what
+# `FormatEvalCertifyFixtureTests` holds about a workbook is not the same for all six: the date
+# family is the only one with a second epoch, and the operators family is the only one no
+# `certifiedBy` anchor can name.
+IN_SOLUTION_COMMON = (
+    "`tests/Rendlio.Ooxml.Tests/FormatEvalCertifyFixtureTests.cs`, **inside `rendlio.sln`** and "
+    "therefore run on every change, holds the half of the same contract that needs no formula "
+    "engine: this workbook's row count and row shape — each expression stated twice and the two "
+    "agreeing, a saved value in `E`, one of the two verdicts, a note — and the set of functions a "
+    "`certified` row names, measured against `scopes.formatting` in "
+    "`spec/recalc-profile-v1.yaml`. "
+)
+
+IN_SOLUTION_ANCHORS = (
+    "It also resolves this workbook's `certifiedBy` anchors: an entry naming `#rowN` here has to "
+    "land on the row that certifies that function, at the verdict `certified`."
+)
+
+IN_SOLUTION = {
+    "date":
+        "It also holds the 1904 declaration — `input-1904.xlsx` states the other epoch and its "
+        "siblings do not — and resolves this workbook's `certifiedBy` anchors: an entry naming "
+        "`#rowN` here has to land on the row that certifies that function, at the verdict "
+        "`certified`.",
+    "operators":
+        "No `certifiedBy` anchor names this workbook and none can: its rows certify OPERATORS, "
+        "which have no function identifier, and every `scopes.formatting` entry is a function.",
+}
 
 FAMILIES = {
     "logical": (
@@ -138,6 +174,12 @@ FAMILIES = {
 }
 
 
+def wrap(prose):
+    """Wraps one paragraph the way the prose around it is wrapped, at a hundred columns."""
+    return "\n".join(
+        textwrap.wrap(prose, width=100, break_long_words=False, break_on_hyphens=False))
+
+
 def tables(path):
     text = io.open(path, encoding="utf-8").read()
     found = {}
@@ -167,7 +209,14 @@ def main():
             "w",
             encoding="utf-8",
             newline="\n",
-        ).write(PREAMBLE.format(name=name, intro=intro, table=table))
+        ).write(PREAMBLE.format(
+            name=name,
+            intro=intro,
+            table=table,
+            in_solution=wrap(
+                IN_SOLUTION_COMMON
+                + IN_SOLUTION.get(name, IN_SOLUTION_ANCHORS)),
+        ))
         print("wrote", name)
 
 
