@@ -19,6 +19,12 @@
       "codec": "jpeg",
       "sha256": "e01141888c74effc2de5cb7b6faab3e8ed2c3e472056a5bfe807cebbb8a99d5e",
       "bytes": "/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwAQCwwODAoQDg0OEhEQExgoGhgWFhgxIyUdKDozPTw5Mzg3QEhcTkBEV0U3OFBtUVdfYmdoZz5NcXlwZHhcZWdj/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/aAA4EAQACAAMABAAAPwAooor/2Q=="
+    },
+    {
+      "id": 2,
+      "codec": "jpeg",
+      "sha256": "6bb3b876b596120b2b7a4f75ac1ddf22a5894b0313924e88c142db63462ce633",
+      "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/wQALDAAIAAgBAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oACAEBAAA/ACv/2Q=="
     }
   ],
   "pages": [
@@ -60,9 +66,19 @@
           "op": "image",
           "imageId": 1,
           "rect": {
+            "x": 90,
+            "y": 108,
+            "w": 108,
+            "h": 24
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 2,
+          "rect": {
             "x": 18,
             "y": 108,
-            "w": 180,
+            "w": 60,
             "h": 24
           }
         }

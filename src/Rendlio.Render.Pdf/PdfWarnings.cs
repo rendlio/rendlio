@@ -117,14 +117,14 @@ public static class PdfWarnings
         PdfImageFallback.UnreadableHeader => "its bytes carry no readable PNG or JPEG header",
         PdfImageFallback.CodecDisagreesWithBytes => "its declared codec is not the codec its bytes are",
         PdfImageFallback.JpegComponents =>
-            "it is a JPEG whose components are neither grayscale nor YCbCr, which needs a pixel "
-            + "decode this build does not have",
+            "it is a JPEG whose component count names no colour model: not grayscale, YCbCr, RGB, "
+            + "CMYK or YCCK",
         PdfImageFallback.JpegPrecision =>
-            "it is a JPEG whose samples are not 8-bit, which needs a pixel decode this build does "
-            + "not have",
+            "it is a JPEG whose samples are not 8-bit, which DCTDecode does not carry and this "
+            + "build does not decode",
         PdfImageFallback.JpegProcess =>
-            "it is a JPEG whose coding process DCTDecode does not admit, which needs a pixel decode "
-            + "this build does not have",
+            "it is a JPEG whose coding process DCTDecode does not admit — arithmetic, lossless or "
+            + "hierarchical — and which this build does not decode",
         PdfImageFallback.Undecodable => "its bytes could not be decoded",
         PdfImageFallback.DimensionsDisagree => "its header and its decoded samples disagree on its size",
         _ => throw new ArgumentOutOfRangeException(

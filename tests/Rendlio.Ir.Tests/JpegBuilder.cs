@@ -41,6 +41,12 @@ internal static class JpegBuilder
     /// <summary>Define Huffman tables — inside the <c>SOFn</c> block and not a frame.</summary>
     internal const byte Dht = 0xC4;
 
+    /// <summary>Define quantization tables.</summary>
+    internal const byte Dqt = 0xDB;
+
+    /// <summary>Define restart interval.</summary>
+    internal const byte Dri = 0xDD;
+
     /// <summary>Start of scan: the first entropy-coded byte follows it.</summary>
     internal const byte Sos = 0xDA;
 

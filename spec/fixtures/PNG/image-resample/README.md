@@ -37,11 +37,16 @@ OPEN-24's half-to-even snap fell.
 `src/Rendlio.Ir/PngDecoder.cs`; the filter is `src/Rendlio.Render.Png/MitchellResampler.cs`. Every
 byte of that page is integer decoding and binary64 arithmetic over the committed file.
 
-**Page 2's decode is Skia's, and that is the only part of this fixture that is.** Nothing in this
-tree decodes a DCT stream — FS-07 §6 row 1 copies a JPEG's bytes verbatim into a PDF — so §11's
-`jpeg` branch is `SKCodec`. Keeping it on its own page is diagnostic: a digest that moved on one
-platform says which half it is in before anyone opens a debugger. And the payload is built so that
-even that half is exact (see "The JPEG" below).
+**Page 2's decode was Skia's until RE-1249 and is now first-party too, which is why this
+fixture's digests did not move when it changed.** §11's `jpeg` branch was `SKCodec` while nothing
+in this tree decoded a DCT stream; `src/Rendlio.Ir/JpegDecoder.cs` decodes one now, for FS-07 §6
+row 2's four-component transcode and for this row. The payload below is a **single-component**
+baseline frame — no chroma to reconstruct — and the two decoders produce the same bytes for it,
+measured: `JpegDecoderDifferentialTests` asserts exact equality on this file specifically, which
+is the reason a decoder swap left the cross-platform surface digests below untouched. Keeping the
+JPEG on its own page is still diagnostic: a digest that moved on one platform says which half it
+is in before anyone opens a debugger. And the payload is built so that this half is exact
+(see "The JPEG" below).
 
 ### Page 1's ops
 

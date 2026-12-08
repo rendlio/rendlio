@@ -252,6 +252,11 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `PngDecode` | `interlaced-grey16-paeth.png` | Generated (see *The two image corpora* below) | Adam7 over a 9 x 9 image, so five of the seven passes are one pixel wide or less; 16-bit samples reduced to 8; filter 4 (Paeth) |
 | `PngDecode` | `rgba8-average.png` | Generated (see *The two image corpora* below) | Colour type 6 — the four-channel filter distance — with filter 3 (Average) and an alpha plane that survives to the output |
 | `PngDecode` | `grey1-colourkey.png` | Generated (see *The two image corpora* below) | One bit per pixel over a 13-pixel row, so the last byte of every scanline is part padding, with a `tRNS` colour key on the source sample; filter 0 (None) |
+| `JpegDecode` | `baseline-420-colour.jpg` | `spec/jpeg-cases/baseline-420-colour.jpg`, byte-for-byte | `SOF0` with 4:2:0 subsampling over a 2 × 2 MCU grid — the interleave, the block geometry and the chroma replication map |
+| `JpegDecode` | `progressive-420-colour.jpg` | `spec/jpeg-cases/progressive-420-colour.jpg`, byte-for-byte | `SOF2` and ten scans: spectral selection, successive approximation, DC and AC refinement, end-of-band runs |
+| `JpegDecode` | `restart-420-colour.jpg` | `spec/jpeg-cases/restart-420-colour.jpg`, byte-for-byte | `DRI` with three `RSTn` markers — the DC-predictor reset and the marker-order check, which is where a resynchronising decoder goes wrong |
+| `JpegDecode` | `adobe-cmyk.jpg` | `spec/jpeg-cases/adobe-cmyk.jpg`, byte-for-byte | FS-07 §6 row 2 itself: four components, an Adobe `APP14`, the inversion and `c × k / 255` |
+| `JpegDecode` | `ycck-adobe.jpg` | `spec/jpeg-cases/ycck-adobe.jpg`, byte-for-byte | The same four planes under `transform = 2` — the YCbCr inverse and the `255 −` behind it |
 | `ImageHeader` | `zorder-1x1-truecolour.png` | `spec/fixtures/IR/zorder-standard/expected.ir.json`, as above — byte-for-byte | The PNG branch's whole walk on a file a real encoder wrote |
 | `ImageHeader` | `header-only-rgba16-interlaced.png` | Generated (see *The two image corpora* below) | The walk over `gAMA`, `sRGB` and `iCCP` before the first `IDAT` — and the FS-12 §11.2 property itself: 1024 x 768 reported by a file that carries no image data at all |
 | `ImageHeader` | `baseline-jfif-ycbcr.jpg` | Generated (see *The two image corpora* below) | ITU-T T.81 §B.2.2's frame header behind a JFIF `APP0`, then `SOS` — the marker walk's ordinary path |
@@ -339,11 +344,11 @@ way the day a committed part carries a shape's *inside* at seed size: not a draw
 enough — small ones the tree already has — but one whose `xdr:sp` states a geometry, a fill and a
 text body.
 
-### The two image corpora
+### The two generated image corpora, and the one derived from outside `spec/fixtures/`
 
 `PngDecode` and `ImageHeader` take **encoded image bytes**, and FS-12 §14.2's "seeded from
 `spec/fixtures/**`" can supply exactly one of them. There is no `.png` and no `.jpg` anywhere under
-`spec/`: the only encoded image the tree holds is the 69-byte PNG inside
+`spec/fixtures/`: the only encoded image that tree holds is the 69-byte PNG inside
 `spec/fixtures/IR/zorder-standard/expected.ir.json`'s image table, base64 in a JSON golden rather
 than a file. That one is derived, byte-for-byte, and both corpora carry it — it is the only seed
 here a real encoder wrote, which is worth a slot in each. Reproduce it with:
@@ -361,9 +366,25 @@ marker segments with no entropy-coded data behind them. Each row above says whic
 is, and `tests/Rendlio.Fuzz.Tests` replays every one of them plus fixed truncations and byte flips.
 
 They assert nothing and they are **not spec fixtures** — no Excel behaviour is claimed for them,
-and none is inferred from them. The JPEG seeds in particular carry a frame header and a scan
-marker and then stop: `ImageHeader` never reads entropy-coded data, so bytes behind the `SOS`
-would be corpus weight AFL spends its mutation budget on for no coverage.
+and none is inferred from them. The `ImageHeader` JPEG seeds in particular carry a frame header and
+a scan marker and then stop: that reader never touches entropy-coded data, so bytes behind the
+`SOS` would be corpus weight AFL spends its mutation budget on for no coverage.
+
+**`JpegDecode`'s five seeds are neither derived from a fixture nor generated here.** They are
+copies, byte for byte, of five files from `spec/jpeg-cases/` — the corpus RE-1249 committed for
+`Rendlio.Ir.JpegDecoder`, written once outside the tree by Pillow 12.2.0 over libjpeg 8.0 at the
+settings that README records. Two things follow. They are the **only** seeds in this tree whose
+provenance is a real encoder other than the `zorder` PNG above, which is what the entropy decoder
+wants: a target that never reaches a Huffman table spends its whole budget on the marker walk. And
+they are held to their originals by `tests/Rendlio.Fuzz.Tests` the same way the extracted seeds are
+held to their fixtures, so the two trees cannot drift apart silently. Reproduce any of them with:
+
+```bash
+cp spec/jpeg-cases/adobe-cmyk.jpg spec/fuzz-seeds/JpegDecode/adobe-cmyk.jpg
+```
+
+Five and not twelve: the corpus's other seven differ from these in colour model or subsampling and
+not in the code they reach, and AFL's budget is divided across the directory.
 
 ### The three raster corpora
 

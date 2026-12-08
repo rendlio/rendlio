@@ -25,7 +25,7 @@
 #   * `dotnet Rendlio.Fuzz.dll --list` prints one line per live target, name first.
 #
 # THE MATRIX INVARIANT. The matrix below is exactly the Harness-target column of FS-12
-# §14.1's rows whose State is not `M1S` — the fifteen M1 targets, no more and no fewer. It is
+# §14.1's rows whose State is not `M1S` — the sixteen M1 targets, no more and no fewer. It is
 # NOT "whatever the harness currently exposes": a row the FS marks `pending` belongs here so
 # its absence is visible every night, and an `M1S` row does not belong here at all.
 # tests/Rendlio.Fuzz.Tests asserts the matrix against that table on every PR.
@@ -71,11 +71,12 @@ jobs:
         # FS-12 §14.1's M1 rows, in table order — see THE MATRIX INVARIANT in the header. Each
         # name is substituted verbatim into both the command line and the seed-corpus path, so it
         # has to be spelled exactly as the harness registry and spec/fuzz-seeds/<name>/ spell it.
-        # The list is fifteen long and every row is live today: `SvgTranslate` was the last pending
-        # one and went live with FS-01 §2.1.1's translator. The `live` step below still asks the
+        # The list is sixteen long and every row is live today: `JpegDecode` is the newest, landing
+        # live with FS-07 §6 row 2's first-party decoder, and `SvgTranslate` was the last row ever
+        # to sit here `pending`. The `live` step below still asks the
         # harness before spending a slot, because that is what makes it safe to name a row here
         # before it exists — which is the state the next new target will arrive in.
-        target: [OoxmlPackage, WorkbookXml, SheetXml, StylesXml, SharedStrings, CalcChainXml, DrawingXml, ChartXml, NumberFormatParser, PngDecode, ImageHeader, BmpDecode, GifDecode, TiffDecode, SvgTranslate]
+        target: [OoxmlPackage, WorkbookXml, SheetXml, StylesXml, SharedStrings, CalcChainXml, DrawingXml, ChartXml, NumberFormatParser, PngDecode, JpegDecode, ImageHeader, BmpDecode, GifDecode, TiffDecode, SvgTranslate]
     env:
       BUDGET_MINUTES: ${{ github.event.inputs.minutes_per_target || '120' }}
     steps:

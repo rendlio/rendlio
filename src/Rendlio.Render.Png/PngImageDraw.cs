@@ -11,13 +11,14 @@ namespace Rendlio.Render.Png;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Two decoders, and neither of them decides the pixels twice.</b> A <c>png</c> payload goes
-/// through <c>Rendlio.Ir.PngDecoder</c> — the first-party decode FS-07 §6's implementation note
-/// homes below both back-ends precisely so the samples this row draws and the samples §6 row 3
-/// deflates into a PDF are one reading of one file. A <c>jpeg</c> payload goes through
-/// <see cref="SKCodec"/>, because nothing in this tree decodes a DCT stream (§6 row 1 copies its
-/// bytes verbatim into the PDF and decodes nothing), and FS-12 §14.3's "image codecs are Skia's"
-/// clause still covers exactly that one.
+/// <b>One decoder per codec, both first-party, and neither decides the pixels twice.</b> A
+/// <c>png</c> payload goes through <c>Rendlio.Ir.PngDecoder</c> and a <c>jpeg</c> payload through
+/// <c>Rendlio.Ir.JpegDecoder</c> — the decodes FS-07 §6's implementation note homes below both
+/// back-ends precisely so that the samples this row draws and the samples §6 deflates into a PDF
+/// are one reading of one file. The JPEG half of that was <see cref="SKCodec"/>'s until RE-1249,
+/// because nothing in this tree decoded a DCT stream; FS-12 §14.3's "image codecs are Skia's"
+/// clause no longer reaches any path in this repository, and <c>fuzz-jpeg-decode</c> is the target
+/// that followed the code here.
 /// </para>
 /// <para>
 /// <b>Neither decode is colour-managed, and that is the determinism rule rather than an
@@ -30,11 +31,22 @@ namespace Rendlio.Render.Png;
 /// question rather than this file's.
 /// </para>
 /// <para>
-/// <b>The asymmetry a CMYK JPEG creates, stated where it is made.</b> <see cref="SKCodec"/> decodes
-/// an Adobe CMYK or YCCK JPEG to RGBA itself, so this back-end draws a picture the PDF back-end
-/// refuses until §6 row 2's transcode lands — FS-07 §6 and §11 record the asymmetry and OPEN-3
-/// carries the inversion question the PDF row is waiting on. Nothing is inverted or converted here:
-/// what Skia hands back is what is drawn.
+/// <b>A CMYK JPEG is no longer the asymmetry it was, and the reason is that both fronts now read
+/// it the same way.</b> FS-07 §6 and §11 recorded a document that rasterised to a picture and
+/// emitted as a PDF that dropped it, because <see cref="SKCodec"/> converted an Adobe CMYK or YCCK
+/// frame itself and §6 row 2's transcode had no decoder behind it. Row 2 has one now and this row
+/// calls the same one, so the four-component inversion FS-07 OPEN-3 and OPEN-23 own is applied
+/// once, in <c>JpegDecoder</c>, and both back-ends draw its output. Nothing is inverted or chosen
+/// here.
+/// </para>
+/// <para>
+/// <b>What moved when the decoder did, and what did not.</b> <c>JpegDecoder</c> reconstructs
+/// subsampled chroma by replication where libjpeg interpolates, so a 4:2:0 or 4:2:2 photograph
+/// rasterises a few counts differently from the way it did through <see cref="SKCodec"/> — §11
+/// states that and <c>JpegDecoderDifferentialTests</c> measures it. No committed pin moved with
+/// the swap: <c>PNG/image-resample</c>'s JPEG is the only one any fixture draws and it is a
+/// single-component frame with no chroma to reconstruct, which the two decoders agree on byte for
+/// byte.
 /// </para>
 /// <para>
 /// <b>Everything below is a fallback, never a throw.</b> FS-00 §10 keeps a document the rest of the
@@ -246,7 +258,7 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
         return attempt.Raster;
     }
 
-    /// <summary>Decodes one image, for the one call per id <see cref="Decode"/> makes.</summary>
+    /// <summary>Decodes one image, for the one call per id <see cref="Decode(int)"/> makes.</summary>
     /// <param name="imageId">The op's table index.</param>
     /// <returns>The raster, or the cause it was refused for.</returns>
     private Attempt DecodeOnce(int imageId)
@@ -287,42 +299,56 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
         // Registered before the allocation, which is the whole point of FS-12 §7 item 4: the cap
         // refuses a decode it cannot absorb rather than discovering it afterwards. The count is the
         // decoded raster's own size — four bytes a pixel, the shape both branches below produce —
-        // and it covers the transient buffer Skia's JPEG decode fills as well as the managed copy
-        // this cache keeps for the rasterisation. An exception out of the hook ends the run; it is
-        // not caught here (see the type's remarks).
+        // and it covers the decoder's own intermediate planes as well as the managed copy this
+        // cache keeps for the rasterisation. An exception out of the hook ends the run; it is not
+        // caught here (see the type's remarks).
         long bytes = pixels * MitchellResampler.BytesPerPixel;
         _images.TrackNativeBytes?.Invoke(bytes);
         _registered += bytes;
 
         try
         {
-            return png ? DecodePng(entry) : DecodeJpeg(entry);
+            return DecodePayload(entry, png);
         }
         catch (InvalidDataException)
         {
-            // Rendlio.Ir.PngDecoder's refusal for every structural rule of the format, the cap it
-            // takes as defence in depth, and a zlib stream whose Adler-32 does not hold. Its
-            // message names the chunk; W7005 names the image, and the two are different audiences.
+            // Both decoders' one refusal type: every structural rule of the format, the cap each
+            // takes as defence in depth, a zlib stream whose Adler-32 does not hold, a JPEG frame
+            // outside the Huffman 8-bit processes, entropy data that stops short. The message names
+            // the chunk or the marker; W7005 names the image, and the two are different audiences.
             return new Attempt(null, PngImageFallback.Undecodable);
         }
     }
 
-    /// <summary>The <c>png</c> branch: the first-party decode, interleaved to RGBA.</summary>
+    /// <summary>Either first-party decode, interleaved to the RGBA layout this row blits.</summary>
     /// <param name="entry">The table entry.</param>
+    /// <param name="png">Whether the payload is a PNG; a JPEG otherwise.</param>
     /// <returns>The raster.</returns>
-    /// <exception cref="InvalidDataException">The bytes are not a decodable PNG.</exception>
-    private Attempt DecodePng(IrImage entry)
+    /// <exception cref="InvalidDataException">The bytes are not a decodable image of that codec.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>One method for both codecs, because the two decoders now return the same thing.</b> Each
+    /// hands back a <see cref="DecodedImage"/> — three bytes a pixel and a separate alpha plane —
+    /// which is the shape FS-07 §6 row 4's <c>SMask</c> wants and not the one this row wants, so
+    /// the interleave is here. A JPEG's alpha plane is always <see langword="null"/>: no coding
+    /// process ITU-T T.81 defines carries one.
+    /// </para>
+    /// <para>
+    /// A null alpha plane is an image every pixel of which is opaque — never an absent channel —
+    /// so it becomes 255 rather than 0, which is the difference between a picture and a hole.
+    /// </para>
+    /// <para>
+    /// The count comes off the colour plane rather than from width × height, because both decoders'
+    /// contract is that it is exactly three bytes a pixel — so the loop bound and the indices it
+    /// uses are one number and cannot disagree at a large size.
+    /// </para>
+    /// </remarks>
+    private Attempt DecodePayload(IrImage entry, bool png)
     {
-        DecodedImage decoded = PngDecoder.Decode(entry.Bytes, _images.MaxImagePixels);
+        DecodedImage decoded = png
+            ? PngDecoder.Decode(entry.Bytes, _images.MaxImagePixels)
+            : JpegDecoder.Decode(entry.Bytes, _images.MaxImagePixels);
 
-        // Three planes into one: the decoder hands back RGB and a separate alpha plane because
-        // that is the shape FS-07 §6 row 4's SMask wants, and this row wants them interleaved.
-        // A null alpha plane is an image every pixel of which is opaque — never an absent channel
-        // — so it becomes 255 rather than 0, which is the difference between a picture and a hole.
-        //
-        // The count comes off the colour plane rather than from width x height, because the
-        // decoder's own contract is that it is exactly three bytes a pixel — so the loop bound and
-        // the indices it uses are one number and cannot disagree at a large size.
         int count = decoded.Rgb.Length / 3;
         byte[] rgba = new byte[count * MitchellResampler.BytesPerPixel];
         for (int i = 0; i < count; i++)
@@ -335,88 +361,6 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
         }
 
         return new Attempt(new Raster(decoded.Width, decoded.Height, rgba), default);
-    }
-
-    /// <summary>The <c>jpeg</c> branch: <see cref="SKCodec"/>, into the same layout.</summary>
-    /// <param name="entry">The table entry.</param>
-    /// <returns>The raster, or the cause it was refused for.</returns>
-    /// <remarks>
-    /// The codec's own <see cref="SKCodec.Info"/> dimensions are what the buffer is sized from, not
-    /// the header walk above: the header is the guard's reading and the codec is the decode's, and
-    /// a disagreement between them must not produce a buffer neither of them describes.
-    /// </remarks>
-    private static Attempt DecodeJpeg(IrImage entry)
-    {
-        using var data = SKData.CreateCopy(entry.Bytes);
-        using var codec = SKCodec.Create(data);
-        if (codec is null)
-        {
-            return new Attempt(null, PngImageFallback.Undecodable);
-        }
-
-        int width = codec.Info.Width;
-        int height = codec.Info.Height;
-        if (width <= 0 || height <= 0)
-        {
-            return new Attempt(null, PngImageFallback.Undecodable);
-        }
-
-        SKImageInfo info = new(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-        using SKBitmap bitmap = new(info);
-
-        SKCodecResult result = codec.GetPixels(info, bitmap.GetPixels());
-        if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput))
-        {
-            return new Attempt(null, PngImageFallback.Undecodable);
-        }
-
-        // IncompleteInput is admitted on purpose: Skia has filled every scanline it could read and
-        // left the rest as the bitmap was allocated, which is a truncated picture rather than no
-        // picture — and FS-00 §10 prefers the part that decoded to a page with a hole in it. The
-        // report says nothing extra about it: what this front decided is "drawn", and that the
-        // part was short is FS-01's finding about the part.
-        return Pack(bitmap, width, height) is { } pixels
-            ? new Attempt(new Raster(width, height, pixels), default)
-            : new Attempt(null, PngImageFallback.Undecodable);
-    }
-
-    /// <summary>One decoded bitmap's rows, packed to the layout <see cref="Raster"/> promises.</summary>
-    /// <param name="bitmap">The bitmap the codec filled.</param>
-    /// <param name="width">Its pixel width, as the codec reports it.</param>
-    /// <param name="height">Its pixel height, as the codec reports it.</param>
-    /// <returns>
-    /// Exactly <paramref name="width"/> × <paramref name="height"/> × 4 bytes, or
-    /// <see langword="null"/> when the bitmap is not that picture.
-    /// </returns>
-    /// <remarks>
-    /// Row by row rather than one span copy, because the two lengths are not the same number:
-    /// <see cref="SKBitmap.RowBytes"/> is the allocation's stride and <see cref="Raster"/>'s
-    /// contract is the packed size. Skia gives the RGBA info above its minimum stride on the
-    /// toolchain this is built against, so the rows are contiguous today and the loop copies them
-    /// whole; a padded stride would otherwise reach <c>Resample</c> as a raster longer than its own
-    /// sides describe, which that method raises for — outside the
-    /// <see cref="InvalidDataException"/> the branch above answers. The length is checked rather
-    /// than assumed for the same reason: a bitmap Skia could not back has an empty span, and
-    /// FS-00 §10's answer to either is the fallback and not a throw.
-    /// </remarks>
-    private static byte[]? Pack(SKBitmap bitmap, int width, int height)
-    {
-        long rowBytes = (long)width * MitchellResampler.BytesPerPixel;
-        int stride = bitmap.RowBytes;
-        ReadOnlySpan<byte> decoded = bitmap.GetPixelSpan();
-        if (rowBytes > stride || decoded.Length < (stride * (long)(height - 1)) + rowBytes)
-        {
-            return null;
-        }
-
-        int row = (int)rowBytes;
-        byte[] packed = new byte[row * height];
-        for (int y = 0; y < height; y++)
-        {
-            decoded.Slice(y * stride, row).CopyTo(packed.AsSpan(y * row));
-        }
-
-        return packed;
     }
 
     /// <summary>

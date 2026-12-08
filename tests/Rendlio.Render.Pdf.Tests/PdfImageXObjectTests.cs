@@ -37,8 +37,8 @@ public class PdfImageXObjectTests
     /// <summary>The frames row 1 declines and row 2 would have to decode, with the cause each is.</summary>
     public static TheoryData<byte, byte, byte, PdfImageFallback> DeclinedFrames => new()
     {
-        { 0xC0, 8, 4, PdfImageFallback.JpegComponents },
         { 0xC0, 8, 2, PdfImageFallback.JpegComponents },
+        { 0xC0, 8, 5, PdfImageFallback.JpegComponents },
         { 0xC1, 12, 3, PdfImageFallback.JpegPrecision },
         { 0xC3, 8, 3, PdfImageFallback.JpegProcess },
         { 0xC9, 8, 3, PdfImageFallback.JpegProcess },
@@ -79,10 +79,13 @@ public class PdfImageXObjectTests
         byte components,
         PdfImageFallback expected)
     {
-        // FS-07 OPEN-26's set: four components (§6 row 2's CMYK and YCCK), a precision row 1 cannot
-        // describe, and the coding processes DCTDecode does not admit — lossless (SOF3), arithmetic
-        // (SOF9, SOF10) and the differential Huffman frames (SOF5), which ImageHeader reports as
-        // Other. None throws: FS-00 §10 makes all of them content.
+        // What NEITHER row of §6's table reaches, now that RE-1249's decoder made row 2 reachable:
+        // a component count no colour model this FS names explains (two, and five or more), a
+        // precision DCTDecode cannot carry and this build does not decode, and the coding processes
+        // DCTDecode does not admit — lossless (SOF3), arithmetic (SOF9, SOF10) and the differential
+        // Huffman frames (SOF5), which ImageHeader reports as Other. Four components is no longer
+        // here: it is row 2, and Row_2_decodes_a_four_component_frame_to_deflated_RGB is where it
+        // went. None throws: FS-00 §10 makes all of them content.
         var decided = PdfImageXObject.For(
             Image(0, "jpeg", SyntheticImages.Jpeg(sofMarker, precision, components)),
             PinnedFlate.Instance);
@@ -91,6 +94,50 @@ public class PdfImageXObjectTests
         Assert.Equal(expected, decided.Fallback);
         Assert.Empty(decided.Data);
         Assert.Equal(0, decided.WidthPx);
+        Assert.NotEmpty(PdfWarnings.ImageNotDrawnReasons(decided.Fallback));
+    }
+
+    [Fact]
+    public void Row_2_decodes_a_four_component_frame_to_deflated_RGB()
+    {
+        // FS-07 §6 row 2 as a unit, over the fixture's own hand-assembled CMYK payload: four
+        // components, an Adobe APP14 with transform 0, every coefficient zero. The entry is
+        // /DeviceRGB FlateDecode rather than a DCTDecode passthrough, it carries W7003's two
+        // tokens, and its samples are the decoder's. 64 is the row's arithmetic with OPEN-23's
+        // inversion in force — (128 x 128 + 127) / 255 — and separates it from the two readings it
+        // is not: 191 without the inversion, 128 without the K multiply.
+        byte[] payload = PdfEmission.Input("PDF/image-jpeg-passthrough").Images[1].Bytes;
+        var decided = PdfImageXObject.For(Image(4, "jpeg", payload), PinnedFlate.Instance);
+
+        Assert.True(decided.Drawn);
+        Assert.Equal(PdfImageFallback.None, decided.Fallback);
+        Assert.Equal("FlateDecode", decided.Filter);
+        Assert.Equal("DeviceRGB", decided.ColourSpace);
+        Assert.Equal(8, decided.WidthPx);
+        Assert.Equal(8, decided.HeightPx);
+        Assert.Null(decided.SoftMask);
+        Assert.Equal(PdfImageXObject.JpegCmyk, decided.TranscodedFrom);
+        Assert.Equal(PdfImageXObject.Rgb, decided.TranscodedTo);
+
+        DecodedImage decoded = JpegDecoder.Decode(payload, PdfImageXObject.MaxPixels);
+        Assert.All(decoded.Rgb, sample => Assert.Equal(64, sample));
+        Assert.Equal(decoded.Rgb, PdfStreams.Inflate(decided.Data));
+    }
+
+    [Fact]
+    public void A_four_component_frame_the_decoder_refuses_takes_the_fallback_rather_than_throwing()
+    {
+        // Row 2's own failure mode, and the reason PdfImageFallback.Undecodable is no longer the
+        // PNG route's alone: a frame header the emitter admits over entropy data the decoder cannot
+        // read. FS-00 §10 makes that content, so it is a report entry and not an exception — the
+        // synthetic payload is a header and a scan with no coded blocks behind it, which is exactly
+        // the shape a truncated workbook media part has.
+        byte[] headerOnly = SyntheticImages.Jpeg(0xC0, precision: 8, components: 4);
+        var decided = PdfImageXObject.For(Image(5, "jpeg", headerOnly), PinnedFlate.Instance);
+
+        Assert.False(decided.Drawn);
+        Assert.Equal(PdfImageFallback.Undecodable, decided.Fallback);
+        Assert.Empty(decided.Data);
         Assert.NotEmpty(PdfWarnings.ImageNotDrawnReasons(decided.Fallback));
     }
 
@@ -243,11 +290,11 @@ public class PdfImageXObjectTests
     {
         // The seam between §6's table and FS-09's entries: PdfImageReport reads an outcome, not an
         // XObject, and this is what makes the two halves one decision rather than two readings.
-        byte[] cmyk = SyntheticImages.Jpeg(0xC0, precision: 8, components: 4);
-        PdfImageOutcome outcome = PdfImageXObject.For(Image(7, "jpeg", cmyk), PinnedFlate.Instance).Outcome;
+        byte[] twelveBit = SyntheticImages.Jpeg(0xC1, precision: 12, components: 3);
+        PdfImageOutcome outcome = PdfImageXObject.For(Image(7, "jpeg", twelveBit), PinnedFlate.Instance).Outcome;
 
         Assert.Equal(7, outcome.ImageId);
-        Assert.Equal(PdfImageFallback.JpegComponents, outcome.Fallback);
+        Assert.Equal(PdfImageFallback.JpegPrecision, outcome.Fallback);
         Assert.False(outcome.Drawn);
         Assert.Null(outcome.TranscodedFrom);
 

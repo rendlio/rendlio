@@ -245,6 +245,34 @@ public class FuzzSeedProvenanceTests
     ];
 
     /// <summary>
+    /// Where RE-1249 committed the JPEG corpus <c>Rendlio.Ir.JpegDecoder</c> is measured on —
+    /// outside <c>spec/fixtures/</c>, because that tree may hold no encoded image as a file.
+    /// </summary>
+    private const string JpegCases = "spec/jpeg-cases";
+
+    /// <summary>
+    /// The <c>JpegDecode</c> seeds, which are copies of <see cref="JpegCases"/> files rather than
+    /// extracts from a fixture or shapes generated here.
+    /// </summary>
+    /// <remarks>
+    /// A third provenance kind, and the reason it exists is the entropy decoder: the generated
+    /// JPEG seeds beside them carry a frame header and stop at <c>SOS</c>, which is the whole of
+    /// what <c>ImageHeader</c> reads and almost none of what a pixel decode does. These five were
+    /// written by a real encoder (Pillow 12.2.0 over libjpeg 8.0, at the settings
+    /// <c>spec/jpeg-cases/README.md</c> records), so AFL starts from Huffman tables and coded
+    /// blocks that mean something. Held to their originals byte for byte below, exactly as the
+    /// extracted part seeds are held to their fixtures.
+    /// </remarks>
+    private static readonly string[] DerivedJpegCases =
+    [
+        "JpegDecode/baseline-420-colour.jpg",
+        "JpegDecode/progressive-420-colour.jpg",
+        "JpegDecode/restart-420-colour.jpg",
+        "JpegDecode/adobe-cmyk.jpg",
+        "JpegDecode/ycck-adobe.jpg",
+    ];
+
+    /// <summary>
     /// The raster seeds the README declares generated from the format specifications, because
     /// <c>IMG/raster-transcode</c>'s three parts are the only rasters the fixture tree holds and
     /// they carry one shape each.
@@ -765,6 +793,7 @@ public class FuzzSeedProvenanceTests
             .. Derived.Select(origin => origin.Seed),
             .. HandAuthored,
             .. DerivedImages,
+            .. DerivedJpegCases,
             .. GeneratedImages,
             .. GeneratedRasters,
             .. FormatCodes.Select(origin => origin.Path),
@@ -1030,6 +1059,50 @@ public class FuzzSeedProvenanceTests
             "spec/fixtures/** now carries an encoded image as a file. FS-12 §14.2 prefers that to a "
                 + "generated seed — replace whichever row above it covers, and say so in the seeds "
                 + "README.");
+    }
+
+    [Fact]
+    public void The_jpeg_decode_seeds_are_byte_identical_to_the_cases_they_are_copied_from()
+    {
+        // The same two-sided link the extracted part seeds get, one tree over: if the corpus under
+        // spec/jpeg-cases/ is ever regenerated these stop matching, and that is the moment someone
+        // decides whether the fuzz corpus follows. Without it the two could drift and the seeds
+        // README's reproduce-it line would silently overwrite a seed AFL had been tuned against.
+        foreach (string seed in DerivedJpegCases)
+        {
+            string name = seed[(seed.IndexOf('/', StringComparison.Ordinal) + 1)..];
+            string origin = RepoTree.Absolute(JpegCases + "/" + name);
+
+            File.Exists(origin).ShouldBeTrue($"'{JpegCases}/{name}' is not in this checkout.");
+            File.ReadAllBytes(SeedPath(seed)).ShouldBe(
+                File.ReadAllBytes(origin),
+                $"'{RepoTree.SeedsDirectory}/{seed}' no longer matches '{JpegCases}/{name}'. "
+                    + "Re-copy it with the command in the seeds README, or — if the divergence is "
+                    + "deliberate — record it there and give the seed a provenance of its own.");
+        }
+    }
+
+    [Fact]
+    public void The_jpeg_case_corpus_is_the_only_committed_image_tree_outside_the_fixtures()
+    {
+        // The premise the row above rests on, checked rather than assumed. The_generated_image_seeds
+        // test asserts that spec/fixtures/** holds no encoded image as a file — FS-12 §14.2 would
+        // prefer one — and this says where the encoded images this repository DOES commit live, so
+        // that a second such tree cannot appear without a reviewer being told which rule it is
+        // under. spec/fuzz-seeds/ is itself excluded: it is the corpus, not a source for one.
+        string[] trees =
+        [
+            .. Directory
+                .EnumerateFiles(RepoTree.Absolute("spec"), "*.*", SearchOption.AllDirectories)
+                .Where(path => Path.GetExtension(path) is ".png" or ".jpg" or ".jpeg")
+                .Select(path => Path.GetRelativePath(RepoTree.Root(), path).Replace(Path.DirectorySeparatorChar, '/'))
+                .Select(path => path[..path.LastIndexOf('/')])
+                .Distinct(StringComparer.Ordinal)
+                .Where(tree => !tree.StartsWith(RepoTree.SeedsDirectory, StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        trees.ShouldBe([JpegCases]);
     }
 
     [Fact]
