@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
 using Rendlio.Model;
+using Rendlio.Recalc;
 
 namespace Rendlio.Ooxml.Tests;
 
@@ -204,6 +205,248 @@ public sealed class FormatEvalCertifyFixtureTests
                 DateSystem.Date1900,
                 fixture + "/" + file + " is the 1900-system half of the measurement");
         }
+    }
+
+    /// <summary>
+    /// <b>The published promise and the committed rows, compared without an engine:</b> every
+    /// function <c>spec/recalc-profile-v1.yaml</c>'s <c>scopes.formatting</c> names is named by a
+    /// row some workbook here marks <c>certified</c>, and every function such a row names is
+    /// published.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>It is not a second copy of the native lane's measurement.</b> That one
+    /// (<c>FormattingProfileCertificationTests.The_published_formatting_scope_is_exactly_the_functions_a_passing_row_certifies</c>)
+    /// builds its set from the rows the engine ACTUALLY reproduced, needs the Rust shim, and runs
+    /// only under <c>dotnet test native/native.sln</c>. This builds the same set from the
+    /// <c>verdict</c> column, which is a fact about committed bytes and costs a workbook read. The
+    /// lane is what joins the two — it asserts, row by row, that the column equals the
+    /// measurement — so the pair is a closed loop with one half of it reachable on every change.</para>
+    /// <para><b>What it closes.</b> The only other gate inside <c>rendlio.sln</c> that reads the
+    /// published scope is
+    /// <c>RecalcProfileTests.Every_published_entry_carries_arg_forms_and_a_certification_fixture_that_exists</c>,
+    /// and it resolves <c>certifiedBy</c> as far as the DIRECTORY — its own remarks say so. So a
+    /// function added to the scope with a <c>certifiedBy</c> naming a real fixture directory and no
+    /// row behind it passes every gate the tree takes on every change, while FS-11 §2.7 (c) row
+    /// 1 — which reads this promise — stops refusing the rules that name it. That is the
+    /// uncertified published promise §6 rule 1 forbids, and until this row it was invisible outside
+    /// a lane almost nothing runs.</para>
+    /// </remarks>
+    [Fact]
+    public void The_published_scope_is_exactly_the_functions_a_certified_row_names()
+    {
+        SortedSet<string> certified = new(StringComparer.OrdinalIgnoreCase);
+        int walked = 0;
+        foreach (CertificationRow row in Rows())
+        {
+            walked++;
+            if (row.Verdict != "certified")
+            {
+                continue;
+            }
+
+            foreach (string function in row.Functions)
+            {
+                certified.Add(function);
+            }
+        }
+
+        // The control. Everything below is quantified over the rows the walk found, so a walk that
+        // found none would report no difference against an empty scope and measure nothing at all.
+        // The number is the theory rows' own, which `Every_row_states_its_expression_twice_and_the
+        // _two_agree` holds each fixture to separately.
+        walked.ShouldBe(DeclaredRows, "the walk did not reach every committed certification row");
+        certified.ShouldNotBeEmpty("no committed row is marked certified");
+
+        IReadOnlySet<string> published =
+            RecalcProfile.Published.FunctionsInScope(RecalcProfile.FormattingScope);
+
+        string[] uncertified =
+            [.. published.Where(name => !certified.Contains(name)).Order(StringComparer.Ordinal)];
+        string[] unpublished =
+            [.. certified.Where(name => !published.Contains(name)).Order(StringComparer.Ordinal)];
+
+        string.Join(", ", uncertified).ShouldBeEmpty(
+            "spec/recalc-profile-v1.yaml publishes functions no committed row certifies. FS-11 §6 "
+            + "rule 1: a function enters a scope only with at least one certification fixture, so "
+            + "these are promises nothing in the tree stands behind");
+
+        string.Join(", ", unpublished).ShouldBeEmpty(
+            "these functions have a row marked certified and are NOT published, so FS-11 §2.7 (c) "
+            + "row 1 refuses every rule naming one while the fixture says the engine gets it right. "
+            + "Either publish them or move the row's verdict");
+    }
+
+    /// <summary>
+    /// The document's own header states the size of the scope it publishes, and names the two
+    /// functions it deliberately leaves out — all three claims measured against the data below them.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The header is shipped text.</b> <c>spec/recalc-profile-v1.yaml</c> is an
+    /// <c>EmbeddedResource</c> of <c>Rendlio.Recalc</c> (FS-00 §3 R3 — the promise the engine
+    /// refuses against and the promise that is published are one artefact), so this prose travels
+    /// into the package a consumer installs. A cardinal in it that stopped being true would be a
+    /// published falsehood rather than a stale comment.</para>
+    /// <para>Nothing here restates which functions are in the scope — that is the measurement, and
+    /// <c>RecalcProfileTests</c> gives the reason it is not written down twice. This asserts only
+    /// that the file's prose agrees with the file's data, so both sides move together and the row
+    /// cannot itself go stale.</para>
+    /// <para>The registry cardinal in the same sentence — "the registry carries 409 names" — is
+    /// deliberately NOT pinned here: it is a property of the shim, no assembly in
+    /// <c>rendlio.sln</c> can read it, and the native lane's own control asserts a lower bound
+    /// rather than that number.</para>
+    /// </remarks>
+    [Fact]
+    public void The_profiles_own_header_states_the_size_of_the_scope_it_publishes()
+    {
+        IReadOnlySet<string> published =
+            RecalcProfile.Published.FunctionsInScope(RecalcProfile.FormattingScope);
+        published.ShouldNotBeEmpty();
+
+        string text = File.ReadAllText(
+            Path.Combine(RepoPaths.Root, RecalcProfile.SourcePath.Replace('/', Path.DirectorySeparatorChar)));
+
+        text.ShouldContain(
+            "THE FORMATTING SCOPE IS THE " + Spelled(published.Count).ToUpperInvariant() + " FUNCTIONS BELOW",
+            Case.Sensitive,
+            "the header's spelled cardinal and scopes.formatting disagree");
+
+        text.ShouldContain(
+            "this scope carries " + published.Count.ToString(CultureInfo.InvariantCulture) + ",",
+            Case.Sensitive,
+            "the header's digit cardinal and scopes.formatting disagree");
+
+        text.ShouldContain(
+            "because " + published.Count.ToString(CultureInfo.InvariantCulture) + " is what phase 3e",
+            Case.Sensitive,
+            "the header states the cardinal twice in one sentence and the second one disagrees");
+
+        // The deliberately-absent pair, both halves of it. Naming them in the prose and leaving
+        // them out of the data are one claim, and a change that did either without the other would
+        // publish a promise the document argues against. ROUNDUP's absence is also what keeps
+        // `FormattingPreflightTests.A_function_outside_the_formatting_scope_is_refused_by_Rendlio`
+        // from becoming a test of an invented name.
+        foreach (string absent in new[] { "ROUNDUP", "IFNA" })
+        {
+            text.ShouldContain(
+                absent,
+                Case.Sensitive,
+                "the header names the functions it deliberately omits and no longer names " + absent);
+
+            published.ShouldNotContain(
+                absent,
+                "the header says " + absent + " is NOT in this scope and the scope carries it");
+        }
+    }
+
+    /// <summary>
+    /// FS-11 §6's run sentence states this fixture set's census, and the census is these bytes.
+    /// </summary>
+    /// <remarks>
+    /// "six family workbooks and a 1904 variant, 181 rows, 64 functions certified and ten rows
+    /// measured as mismatches" is a normative document's count of a tree it does not live in, which
+    /// is the shape that decays on its own: a row added to a family workbook, or a verdict moved
+    /// from <c>not-certified</c> to <c>certified</c> after the tolerance question of FS-11 OPEN-9
+    /// is settled, moves all three numbers and nothing would have said so. Reading a foreign FS
+    /// module by path is the tree's established way of holding one (FS-00 §15 rule 3 keeps the
+    /// document and its gate in one change).
+    /// </remarks>
+    [Fact]
+    public void The_run_sentence_in_FS_11_states_the_census_these_fixtures_hold()
+    {
+        int rows = 0;
+        int mismatches = 0;
+        SortedSet<string> certified = new(StringComparer.OrdinalIgnoreCase);
+        foreach (CertificationRow row in Rows())
+        {
+            rows++;
+            if (row.Verdict == "certified")
+            {
+                foreach (string function in row.Functions)
+                {
+                    certified.Add(function);
+                }
+            }
+            else
+            {
+                mismatches++;
+            }
+        }
+
+        rows.ShouldBe(DeclaredRows, "the walk did not reach every committed certification row");
+
+        string text = File.ReadAllText(
+            Path.Combine(RepoPaths.Root, "docs", "FS", "FS-11-recalculation.md"));
+
+        text.ShouldContain(
+            rows.ToString(CultureInfo.InvariantCulture) + " rows, "
+            + certified.Count.ToString(CultureInfo.InvariantCulture) + " functions certified and "
+            + Spelled(mismatches) + " rows measured as mismatches",
+            Case.Sensitive,
+            "FS-11 §6's phase 3e run sentence counts these fixtures and its count has moved");
+    }
+
+    /// <summary>One certification row, as the committed bytes state it.</summary>
+    /// <param name="Fixture">The workbook it came from, for a message.</param>
+    /// <param name="Number">The 1-based sheet row.</param>
+    /// <param name="Verdict">Column H.</param>
+    /// <param name="Functions">Column G, split; empty for an operator row or an open spelling.</param>
+    private readonly record struct CertificationRow(
+        string Fixture,
+        int Number,
+        string Verdict,
+        IReadOnlyList<string> Functions);
+
+    /// <summary>The certification row count the theory rows above declare, summed.</summary>
+    private static int DeclaredRows => Fixtures.Sum(row => (int)row[2]);
+
+    /// <summary>Every certification row of every committed workbook, in fixture then sheet order.</summary>
+    /// <returns>The rows.</returns>
+    private static IEnumerable<CertificationRow> Rows()
+    {
+        foreach ((string fixture, string file) in Fixtures.Select(row => ((string)row[0], (string)row[1])))
+        {
+            Dictionary<CellRef, CellValue> cells = Cells(fixture, file);
+            for (int number = 2; Text(cells, number, TextColumn).Length > 0; number++)
+            {
+                yield return new CertificationRow(
+                    fixture + "/" + file,
+                    number,
+                    Text(cells, number, VerdictColumn),
+                    [
+                        .. Text(cells, number, FunctionsColumn)
+                            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    ]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A cardinal below one hundred in the English both documents write it in.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    /// <returns>Its name, lower case and hyphenated.</returns>
+    /// <remarks>
+    /// Written out rather than asserted as a literal, so the assertion states the MEASURED number
+    /// in the form the prose uses instead of quoting a constant that is true today. A count outside
+    /// the range is a fixture set that has grown past anything this helper should be guessing at.
+    /// </remarks>
+    private static string Spelled(int value)
+    {
+        string[] ones =
+        [
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+            "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+            "eighteen", "nineteen",
+        ];
+
+        string[] tens =
+            ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+
+        value.ShouldBeInRange(0, 99, "this helper names cardinals below one hundred");
+
+        return value < 20 ? ones[value]
+            : value % 10 == 0 ? tens[value / 10]
+            : tens[value / 10] + "-" + ones[value % 10];
     }
 
     private static WorkbookModel Workbook(string fixture, string file) =>
