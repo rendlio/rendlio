@@ -65,3 +65,12 @@ An ordinary workbook — four charts over two small tables. Probed with
 **Not met.** Nothing renders a chart at M1: the whole report contribution is FS-05 §12's one W4021 per
 part with every construct `unsupported`. This package is the evidence §3.8 is written from, and
 `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup those sentences were read from.
+
+## Do not re-pack this file
+
+Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256
+`spec/excel-verdicts.json` pins. The exported PDF is not committed; a re-run should hash to
+
+```
+71e761b93a22b810a32e025bee4b2997e709ff1cb7fa440dcb70d5720dedef56
+```

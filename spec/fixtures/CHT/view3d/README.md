@@ -78,3 +78,12 @@ elements are among the five constructs §3.10 keeps at `unsupported` past M6 —
 reason above. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup; the image census
 that carries the refusal lives in the probe record, since the PDF it was taken from is oracle output
 and oracle output is never committed (FS-13; URS SEC-07).
+
+## Do not re-pack this file
+
+Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256
+`spec/excel-verdicts.json` pins. The exported PDF is not committed; a re-run should hash to
+
+```
+01e7650fb299c41821a151b278d3db6b1feef41e25fab87069ec51df2f6673b8
+```

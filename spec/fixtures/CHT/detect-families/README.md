@@ -192,23 +192,27 @@ resolution itself is `tests/Rendlio.Ooxml.Tests/DrawingMlColorsTests.cs`'.
 **Met, and this fixture arrives with its implementation rather than ahead of it.** CONTRIBUTING.md's hard
 rule puts fixtures before implementation and `spec/fixtures/CHT/` was empty for several milestones —
 FS-05's fixture table names fifteen render fixtures and not one of them is on disk, because rendering
-charts is M1-stretch and none of it exists. (The table's other eight rows are not render fixtures.
+charts is M1-stretch and none of it exists. (The table's other fifteen rows are not render fixtures.
 Two are detection fixtures and both are on disk: this package, and `CHT/chartex`, which RE-1240
-added when the oracle rig measured the `chartEx` relationship type. The other six are RE-1163's M4
-measurement workbooks, and the paragraph below says why they are not render fixtures either.)
+added when the oracle rig measured the `chartEx` relationship type. The other thirteen are RE-1163's
+six M4 measurement workbooks and RE-1246's seven M6 family probes, and the paragraph below says why
+they are not render fixtures either.)
 What did exist was a measured honest-flagging failure
 (`docs/internal/corpus-intake/gap-batch-2-flagging.json`: 214 chart file-tag pairs, every one
 `absent`), which RUBRIC §8 calls "a release blocker at every gate, regardless of visual scores". This
 package is the detection half of that, and the fifteen render fixtures are still owed.
 
-RE-1163 has since added six **measurement** fixtures beside this one — `CHT/data-labels-defaults`,
-`CHT/secondary-axis`, `CHT/date-axis`, `CHT/smooth-curves`, `CHT/manual-layout`,
-`CHT/pie-explosion` — so `spec/fixtures/CHT/` is no longer this package alone. They are Excel-authored
-workbooks carrying the behaviour FS-05's M4 sections were written from
-(`docs/internal/oracle-probes/FS-05-m4-features.md`), not render fixtures: none of them asserts
-rendered output either, and the fifteen the sentence above counts are unchanged. Each is registered on
-its own M4 `F-CHT-*` id **in addition to** this package, so the 22-id union asserted below is
-untouched.
+RE-1163 has since added thirteen **measurement** fixtures beside this one. Six are M4 —
+`CHT/data-labels-defaults`, `CHT/secondary-axis`, `CHT/date-axis`, `CHT/smooth-curves`,
+`CHT/manual-layout`, `CHT/pie-explosion` — and seven are RE-1246's M6 family probes:
+`CHT/stacked-groupings`, `CHT/doughnut-ofpie`, `CHT/radar`, `CHT/bubble`, `CHT/stock`,
+`CHT/surface`, `CHT/view3d`. So `spec/fixtures/CHT/` is no longer this package alone. They are
+Excel-authored workbooks carrying the behaviour FS-05's M4 and M6 sections were written from
+(`docs/internal/oracle-probes/FS-05-m4-features.md` and `FS-05-m6-families.md`), not render
+fixtures: none of them asserts rendered output either, and the fifteen the sentence above counts are
+unchanged. The M4 six are each registered on their own M4 `F-CHT-*` id **in addition to** this
+package; the M6 seven are registered on `F-CHT-stacked` and `F-CHT-other`, which this package
+already reaches. So the 22-id union asserted below is untouched by either set.
 
 **What is still owed here.** When a family lands, its rows in the table above flip from
 `unsupported` to `rendered` or `approximated`, W4021 stops firing for that part, and the

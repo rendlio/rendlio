@@ -99,3 +99,12 @@ sentence there is backed by a sheet here — and the assertions in
 `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pin the markup those sentences were read from, so
 a rebaseline onto a later Excel that changed `c:overlap` or the percentStacked axis format reddens
 rather than silently invalidating the FS.
+
+## Do not re-pack this file
+
+Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256
+`spec/excel-verdicts.json` pins. The exported PDF is not committed; a re-run should hash to
+
+```
+6224729eddef4e959e887e0573638d3494546a9a9e4509759215b745651aaf88
+```

@@ -54,9 +54,11 @@
     records, and it is why `README.md` §3's "read the committed fixture bytes" rule does not bind
     here — there are no committed bytes to read until an `m4` run has produced them.
 
-    Output goes to `oracle-output/FS-05-m4-features/` (or -OutputDirectory), which `.gitignore`
-    keeps out of the tree: oracle output is never committed (FS-13; URS SEC-07). The committed
-    evidence is `docs/internal/oracle-probes/FS-05-m4-features.md` plus this script.
+    Output goes to `oracle-output/FS-05-m4-features/` for the `m4` pair and to
+    `oracle-output/FS-05-m6-families/` for the `m6` pair — `-OutputDirectory` overrides whichever
+    one the verb selects — and `.gitignore` keeps both out of the tree: oracle output is never
+    committed (FS-13; URS SEC-07). The committed evidence is
+    `docs/internal/oracle-probes/FS-05-m4-features.md` and `FS-05-m6-families.md`, plus this script.
 
 .NOTES
     Deviates from FS-13 §2 exactly as `fs04-sparklines.ps1` and `fs04-open-1-8.ps1` do: the rig is
@@ -66,8 +68,8 @@
 
     FS-13 §2.1 requires that everything driving Excel on the rig holds the exclusive
     `excel-oracle-rig` lock for the duration. This script cannot take that lock — it is a scheduling
-    property of the work, not of the process — so the caller owns it. Do not run `m4` while anything
-    else is driving Excel on this machine.
+    property of the work, not of the process — so the caller owns it. Do not run `m4` or `m6` while
+    anything else is driving Excel on this machine.
 
     Not a member of `rendlio.sln`: it is a COM driver, and the numbers in the write-up are produced
     by this script rather than by a C# port of it.
@@ -78,6 +80,10 @@
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs05-charts.ps1 -Verb m4
     pwsh -File tools/oracle-probe/fs05-charts.ps1 -Verb measure-m4
+
+.EXAMPLE
+    pwsh -File tools/oracle-probe/fs05-charts.ps1 -Verb m6
+    pwsh -File tools/oracle-probe/fs05-charts.ps1 -Verb measure-m6
 #>
 [CmdletBinding()]
 param(

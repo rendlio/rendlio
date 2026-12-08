@@ -69,3 +69,12 @@ part with every construct `unsupported`. What this package is for is §3.7's tex
 which is backed by a sheet here, and §3.10's ofPie paragraph, whose claim is a **negative** — that the
 part states no layout — which only a real Excel-written `c:ofPieChart` can support.
 `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup both rest on.
+
+## Do not re-pack this file
+
+Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256
+`spec/excel-verdicts.json` pins. The exported PDF is not committed; a re-run should hash to
+
+```
+4967fd8ae644028b85270fc5a97e58514791a2827a67b830295ac6d8db696ba8
+```
