@@ -22,6 +22,16 @@ public sealed class RunVerbTests
     private const string Smoke = "PUB-0001";
     private const string NotSmoke = "PUB-0002";
 
+    /// <summary>The id whose render throws, for the rows that drive the crash class.</summary>
+    /// <remarks>
+    /// Ahead of <see cref="Trailing"/> in id order, because the corpus is walked in that order and
+    /// the whole point of the id after it is that a run which died here never reaches it.
+    /// </remarks>
+    private const string Crashing = "PUB-0003";
+
+    /// <summary>The id after <see cref="Crashing"/> — the proof the loop carried on.</summary>
+    private const string Trailing = "PUB-0004";
+
     [Fact]
     public async Task A_nightly_over_a_signed_repository_records_every_band_it_measured()
     {
@@ -198,6 +208,110 @@ public sealed class RunVerbTests
         repo.Freeze().Frozen.ShouldBeTrue();
         File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.GateFileName)).ShouldBeFalse(
             "a run that judged nothing writes no gate verdict either");
+    }
+
+    [Fact]
+    public async Task A_nightly_that_crashed_on_one_file_still_gates_the_files_it_measured()
+    {
+        // THE DISTINCTION THE ROW ABOVE CANNOT MAKE, and the reason this one exists. Until a crash
+        // could be survived, exit 2 out of a score leg meant the leg had judged NOTHING — every one
+        // came from `ScoreRun.Refused()`, which returns no rows — so this verb read the code and
+        // returned. A leg that scores two files and crashes on a third exits 2 with two real bands,
+        // and returning on the code would have thrown all of them away: no `NightlyGate`, so a
+        // genuine regression among the files that DID score goes unreported, unfiled and out of
+        // `gate.json`; no rule 4 ratchet; and — worst — no carry-forward, so the crashed pair is not
+        // recorded as unmeasured either. Every one of those is asserted below.
+        //
+        // The crash sits in the MIDDLE of the corpus on purpose: the corpus is walked in id order,
+        // so `Trailing` is an id a run that died on `Crashing` would never have reached, and its row
+        // in the baseline afterwards is proof the loop went on — proof no stream assertion can give.
+        //
+        // One pair for all three: `SyntheticRepo.Pair` is repo-wide and the last `WriteEntry` sets
+        // what the adapter renders for every id, so a corpus written with two of them would score
+        // the whole of it as the second — which is how the first draft of this row got a clean
+        // PUB-0001 and no regression at all. The baseline below is what makes the ids differ: the
+        // first has a row to be compared against and regress from, the last has none and is
+        // Introduced.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.NumberTypoPair);
+        repo.WriteEntry(Crashing, SyntheticRepo.NumberTypoPair);
+        repo.WriteEntry(Trailing, SyntheticRepo.NumberTypoPair);
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, repo.RubricVersion, 'A', 0));
+        repo.ThrowOnRenderOf.Add(Crashing);
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        // Exit 2 and not 1, THOUGH a file regressed: the run did not measure part of the corpus, so
+        // it has not gated that part, and exit 1 would report a partial gate as a complete one.
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+
+        // The gate ran, over exactly the two pairs there were bands for.
+        stdout.ShouldContain("2 bands compared against " + BandBaseline.RelativePath);
+
+        // The regression among the survivors is reported, filed and frozen — none of which happened
+        // when the verb returned on the leg's code.
+        stderr.ShouldContain("HRN017: Band regression for " + Smoke);
+        stdout.ShouldContain("REGRESSION " + Smoke);
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeTrue(
+            "a regression among the files that did score is still a regression somebody must act on");
+
+        MergeFreezeDocument marker = repo.Freeze();
+        marker.Frozen.ShouldBeTrue();
+        marker.Files.ShouldBe([new MergeFreezeEntry(Smoke, repo.Profile)]);
+
+        // The crashed pair is NAMED, and named as what it is. It is not among the bands counted
+        // above, and it froze nothing on its own: §4.2 rule 3's freeze is for a regression, and a
+        // file with no band has not regressed.
+        stdout.ShouldContain(Crashing + " (" + repo.Profile + ")");
+        stdout.ShouldContain("ended FS-13 §3 with an unhandled exception");
+
+        using var gate = JsonDocument.Parse(repo.ReadGate(RunMode.Nightly, NightlyRun.GateFileName));
+        gate.RootElement.GetProperty("frozen").GetBoolean().ShouldBeTrue();
+
+        // Rule 4's ratchet reached the id after the crash: the loop went on, and the run wrote back
+        // what it measured there.
+        repo.Baseline().Entries.Select(row => row.FileId).ShouldContain(Trailing);
+    }
+
+    [Fact]
+    public async Task A_nightly_cannot_lift_a_freeze_with_the_file_it_crashed_on()
+    {
+        // The carry-forward over the crash class, which is the half of FS-13 §4.2 rule 4 a run that
+        // returned on the leg's code could never reach. §4.2 rule 4: "a nightly carries forward every
+        // pair it did not measure" — and a pair whose render threw is as unmeasured as one whose
+        // oracle was never exported. A run that crashed on the file holding the freeze and cleared
+        // the marker anyway would let that file lift its own freeze by failing to be measurable.
+        //
+        // The crashing entry is ALSO the frozen one here, which the two rows above cannot say: there
+        // the frozen pair was clean, or absent from the corpus entirely.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry(Crashing, SyntheticRepo.IdenticalPair);
+        Frozen(repo, new MergeFreezeEntry(Crashing, repo.Profile));
+        repo.ThrowOnRenderOf.Add(Crashing);
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        stdout.ShouldContain("merge freeze: ON");
+        stdout.ShouldContain("went unmeasured");
+
+        MergeFreezeDocument marker = repo.Freeze();
+        marker.Frozen.ShouldBeTrue("a pair whose render threw has not been shown to be fixed");
+        marker.Files.ShouldBe([new MergeFreezeEntry(Crashing, repo.Profile)]);
+        marker.Since.ShouldBe(
+            new DateOnly(2026, 1, 1),
+            "a carried freeze keeps the day it began, whatever stopped this run measuring it");
+
+        // No issue: this freeze was filed the night it was recorded, and a crash is not a new
+        // regression to file — the same rule the unmeasured-oracle row holds to.
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeFalse();
+
+        // The pair is named under BOTH things that are true of it: carried, and crashed.
+        stdout.ShouldContain("ended FS-13 §3 with an unhandled exception");
+
+        using var gate = JsonDocument.Parse(repo.ReadGate(RunMode.Nightly, NightlyRun.GateFileName));
+        gate.RootElement.GetProperty("carriedFrozen").GetInt32().ShouldBe(1);
     }
 
     [Fact]

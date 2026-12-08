@@ -1155,7 +1155,22 @@ internal sealed class SyntheticRepo : IDisposable
 
             if (repo.ThrowOnRenderOf.Contains(id))
             {
-#pragma warning disable CA2201 // The escape this models is a bare Exception; a named type would not be it.
+                // THE ONE ANALYZER SUPPRESSION IN src/ OR tests/, and it is declared rather than
+                // quiet: CONTRIBUTING.md's Definition of done says "no new analyzer suppressions", so this
+                // is a deliberate exception to it with the argument attached, not an oversight.
+                //
+                // The escape being modelled is a BARE `System.Exception` — measured 2026-12-04, out
+                // of `PDFtoImage.Internals.PdfDocument.RenderSubset` over the 360-entry public
+                // mirror — and a fixture that threw a named type would assert a shape that never
+                // happened. It would also model the WRONG class here: `CompetitorRun.Resolve`'s
+                // identity guard throws `InvalidOperationException`, and that one is a run-wide
+                // invariant the scoring loop's seam deliberately does NOT contain, so a fixture
+                // throwing it would look like the case this seam must not survive rather than the
+                // case it must. The narrowest form available — two lines and one rule — because the
+                // alternatives are all wider: an `.editorconfig` severity would cover the whole test
+                // tree, and a factory returning the same object would evade the analyzer rather than
+                // answer it.
+#pragma warning disable CA2201 // See above: modelling a bare Exception is the point of this fixture.
                 throw new Exception("Unable to allocate pixels for the bitmap.");
 #pragma warning restore CA2201
             }
