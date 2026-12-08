@@ -36,7 +36,7 @@ files here are what the rest of it is measured on, against an outside decoder
 | `progressive-420-colour.jpg` | `SOF2`, 32 × 32, 4:2:0, ten scans | spectral selection, successive approximation, DC first and refine, AC first and refine, end-of-band runs |
 | `progressive-grey.jpg` | `SOF2`, 16 × 16, one component, six scans | the same, with one component — the shortest file that reaches the progressive path, which is why the mutation sweep uses it |
 | `restart-420-colour.jpg` | `SOF0`, 32 × 32, 4:2:0, `DRI = 1` | three `RSTn` markers: the DC-predictor reset, the bit-buffer discard and the marker-order check |
-| `adobe-rgb-444.jpg` | `SOF0`, 16 × 16, `APP14` transform 0, component ids `R`/`G`/`B` | the three-component frame whose samples are already RGB, by both of the two signals that say so |
+| `adobe-rgb-444.jpg` | `SOF0`, 16 × 16, `APP14` transform 0, component ids `R`/`G`/`B` | the three-component frame whose samples are already RGB. It carries **both** signals that say so, which is what its encoder writes and therefore what a real file looks like — and it means the decoder answers on the marker and never reads the identifiers, because the marker is checked first. The identifier rule of ISO/IEC 10918-5 §6.5.3 is reachable only by a frame with no `APP14` at all, which no encoder writes beside those identifiers; `JpegColourRuleTests` assembles one |
 | `adobe-cmyk.jpg` | `SOF0`, 16 × 16, four components, `APP14` transform 0 | FS-07 §6 row 2 itself: four components, Adobe's inversion, `c × k / 255` |
 | `ycck-adobe.jpg` | as above with `APP14` transform 2 | the YCCK arm — the YCbCr inverse, then the `255 −` that turns its output back into the stored convention |
 

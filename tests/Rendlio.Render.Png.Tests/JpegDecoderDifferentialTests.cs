@@ -201,13 +201,20 @@ public sealed class JpegDecoderDifferentialTests
         DecodedImage mine = JpegDecoder.Decode(jpeg, MaxPixels);
         byte[] theirs = SkiaRgb(jpeg, out int width, out int height);
 
-        int maximum = 0;
-        if (mine.Rgb.Length == theirs.Length)
+        // A size disagreement is MAXIMAL disagreement, not none. Skipping the loop and returning
+        // zero would report the strongest possible agreement for the case where the two decoders
+        // agree least — and `Subsampling_is_the_only_thing_the_two_decoders_disagree_about` reads
+        // this figure without asserting the dimensions, so its flat-chroma half would pass
+        // vacuously on a decoder that had started producing the wrong extent.
+        if (mine.Rgb.Length != theirs.Length)
         {
-            for (int index = 0; index < theirs.Length; index++)
-            {
-                maximum = Math.Max(maximum, Math.Abs(mine.Rgb[index] - theirs[index]));
-            }
+            return new Comparison(mine.Width, mine.Height, width, height, int.MaxValue);
+        }
+
+        int maximum = 0;
+        for (int index = 0; index < theirs.Length; index++)
+        {
+            maximum = Math.Max(maximum, Math.Abs(mine.Rgb[index] - theirs[index]));
         }
 
         return new Comparison(mine.Width, mine.Height, width, height, maximum);

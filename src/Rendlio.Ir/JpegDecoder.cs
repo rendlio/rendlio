@@ -167,7 +167,12 @@ public static class JpegDecoder
     /// start-up would be a table whose last digit could differ between two machines running the
     /// same build, which FS-00 §3 R4 does not allow and FS-07 §8's digests would catch with no
     /// local repro. These sixty-four numbers are the formula above evaluated once, rounded half
-    /// away from zero, and written down; <c>JpegIdctTableTests</c> re-derives them.
+    /// away from zero, and written down. <c>JpegInverseDctTests</c> is what holds them to it — not
+    /// by re-deriving the table, which would only compare one transcription against another, but by
+    /// driving each of the sixty-four basis functions through a whole decode and checking the
+    /// samples against §A.3.3 evaluated in <see cref="double"/>. A transposed entry moves a basis
+    /// and nothing else in this tree would see it: the determinism digests would move too and be
+    /// re-pinned, and the differential ceilings have room for it.
     /// </para>
     /// <para>
     /// <b>Why the two-pass form is T.81's own.</b> §A.3.3's definition is separable, so the 8 × 8
@@ -175,9 +180,23 @@ public static class JpegDecoder
     /// factor of one half — which is the 1/4 the two-dimensional formula states. Both passes
     /// accumulate in <see cref="long"/> and the single rounding happens at the very end, so no
     /// intermediate is truncated and the result is within half a count of the real-valued
-    /// transform everywhere. The worst case is bounded well inside <see cref="long"/>: a
-    /// dequantized coefficient cannot exceed 32 767 × 255, the kernel cannot exceed 32 768, and
-    /// eight of each summed twice is under 6 × 10^17.
+    /// transform everywhere.
+    /// </para>
+    /// <para>
+    /// <b>The accumulators cannot overflow for any file T.81's 8-bit processes can produce, and
+    /// they are <c>unchecked</c> for the files that can.</b> A conforming 8-bit frame's
+    /// reconstructed coefficients are bounded by the transform's own range — |S(0,0)| ≤ 8 × 128 and
+    /// the AC terms likewise — so a dequantized value stays near a thousand and the two sums stay
+    /// twelve orders of magnitude inside <see cref="long"/>. A <em>malformed</em> progressive file
+    /// can exceed that: <see cref="DecodeAcFirst"/> writes <c>ReceiveExtend(magnitude) &lt;&lt; Al</c>
+    /// and T.81 §G.1.1.1.2 admits <c>Al</c> up to 13, so a coefficient of magnitude 15 can reach
+    /// ±2.7 × 10^8, and eight of those times the kernel, twice, passes the type's range. What
+    /// happens then is two's-complement wrap — <c>unchecked</c> says so at the site rather than
+    /// leaving it to the absence of <c>CheckForOverflowUnderflow</c> in a props file somebody may
+    /// add one day, which would otherwise turn an <see cref="OverflowException"/> loose out of a
+    /// method whose contract is one exception type (FS-12 §14.1's declared refusal set). The result
+    /// is still a clamped byte, still the same byte on every host, and still a function of the
+    /// input alone, which is all FS-00 §3 R4 asks; the picture is meaningless, but so was the file.
     /// </para>
     /// </remarks>
     private static ReadOnlySpan<int> Cosines =>
@@ -1690,7 +1709,16 @@ public static class JpegDecoder
                             int coefficient = coefficients[(v * BlockSide) + u];
                             if (coefficient != 0)
                             {
-                                sum += (long)coefficient * quantization[(v * BlockSide) + u] * Cosines[(u * BlockSide) + x];
+                                // Unchecked deliberately: see Cosines' remarks. No conforming 8-bit
+                                // frame comes within twelve orders of magnitude of this type's
+                                // range, and the malformed progressive frame that can is answered
+                                // by a wrap rather than by an exception type this method's contract
+                                // does not declare.
+                                unchecked
+                                {
+                                    sum += (long)coefficient * quantization[(v * BlockSide) + u]
+                                        * Cosines[(u * BlockSide) + x];
+                                }
                             }
                         }
 
@@ -1708,7 +1736,10 @@ public static class JpegDecoder
                         long sum = 0;
                         for (int v = 0; v < BlockSide; v++)
                         {
-                            sum += rowPass[(v * BlockSide) + x] * Cosines[(v * BlockSide) + y];
+                            unchecked
+                            {
+                                sum += rowPass[(v * BlockSide) + x] * Cosines[(v * BlockSide) + y];
+                            }
                         }
 
                         long scaled = (sum + (1L << 31)) >> 32;
