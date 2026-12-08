@@ -59,6 +59,13 @@ public sealed class FormattingProfileCertificationTests
     private const string NotCertified = "not-certified";
 
     /// <summary>
+    /// The functions the Gantt fixture's four <c>expression</c> rules name between them — the
+    /// control <see cref="The_gantt_templates_expression_rules_pass_the_published_profile"/> checks
+    /// the engine actually reported, so that test cannot pass over an empty set.
+    /// </summary>
+    private static readonly string[] GanttFunctions = ["AND", "WEEKDAY"];
+
+    /// <summary>
     /// The seven committed workbooks, six families and the 1904 date variant. The array rather than
     /// the <see cref="TheoryData{T}"/> is the list the two whole-tree facts walk: a
     /// <c>TheoryData</c> enumerates as rows of <c>object</c>, which is right for xunit and wrong for
@@ -237,14 +244,22 @@ public sealed class FormattingProfileCertificationTests
         // would be a measurement nobody could use, and nothing above would have caught it — the
         // fixtures certify FUNCTIONS, and a rule is refused for the union of what it names.
         //
-        // The formulas are spec/fixtures/CF/expression-gantt's three, verbatim. GanttParityTests
-        // owns what they EVALUATE to; this owns whether FS-11 §2.7 (c) row 1 lets them run at all,
-        // which is a question about spec/recalc-profile-v1.yaml and belongs here.
-        string[] rules =
+        // The formulas are spec/fixtures/CF/expression-gantt's FOUR, verbatim, each paired with its
+        // own origin — FS-04 §5.1's top-left cell of the FIRST range in that rule's `sqref`. Three
+        // of them are one `conditionalFormatting` over `D2:W13` and anchor at D2; the fourth is a
+        // SECOND element, priority 4, `D15=1` over the two-area `D15:W15 D17:W17`, and anchors at
+        // D15 — which is FS-04 Open 42's documented fallback and the reason the fixture carries a
+        // multi-area rule at all. The inventory to match is the fixture README's own: four rows in
+        // its rule table and `W2502 ×4`, one per `expression` rule.
+        //
+        // GanttParityTests owns what they EVALUATE to; this owns whether FS-11 §2.7 (c) row 1 lets
+        // them run at all, which is a question about spec/recalc-profile-v1.yaml and belongs here.
+        (string Formula, CellRef Origin)[] rules =
         [
-            "D$1=today",
-            "WEEKDAY(D$1,2)>5",
-            "AND(D$1>=$B2,D$1<$B2+$C2)",
+            ("D$1=today", new CellRef(2, 4)),
+            ("WEEKDAY(D$1,2)>5", new CellRef(2, 4)),
+            ("AND(D$1>=$B2,D$1<$B2+$C2)", new CellRef(2, 4)),
+            ("D15=1", new CellRef(15, 4)),
         ];
 
         IReadOnlySet<string> published =
@@ -255,23 +270,24 @@ public sealed class FormattingProfileCertificationTests
         using IWorkbookHandle workbook = engine.LoadWorkbook(model, CancellationToken.None);
 
         List<string> refused = [];
-        foreach (string rule in rules)
+        HashSet<string> reported = new(StringComparer.Ordinal);
+        foreach ((string formula, CellRef origin) in rules)
         {
-            // FS-04 §5.1's origin for all three: the top-left cell of the first range in `sqref`,
-            // which the fixture's README gives as D2.
-            PreparedExpression prepared =
-                engine.PrepareExpression(workbook, 0, new CellRef(2, 4), rule);
+            PreparedExpression prepared = engine.PrepareExpression(workbook, 0, origin, formula);
 
             if (prepared.Refusal is not null)
             {
-                refused.Add(rule + ": the engine refused it — " + prepared.Refusal.Reason);
+                refused.Add(formula + ": the engine refused it — " + prepared.Refusal.Reason);
                 continue;
             }
+
+            reported.UnionWith(prepared.Functions);
 
             string[] outside = [.. prepared.Functions.Where(name => !published.Contains(name))];
             if (outside.Length > 0)
             {
-                refused.Add(rule + ": " + string.Join("/", outside) + " outside the formatting scope");
+                refused.Add(
+                    formula + ": " + string.Join("/", outside) + " outside the formatting scope");
             }
         }
 
@@ -279,6 +295,30 @@ public sealed class FormattingProfileCertificationTests
             "every function the Vertex42 Simple Gantt's expression rules name has to be in the "
             + "published formatting scope, or phase 3f's template acceptance cannot run: §2.7 (c) "
             + "row 1 refuses the rule and the template renders with no highlights at all");
+
+        // The control, and it is not a hypothetical one. Everything above is quantified over the
+        // functions the engine REPORTS, so an engine that reported none would satisfy all of it
+        // against an empty scopes.formatting and measure nothing at all. FS-11 OPEN-20 records that
+        // exact state MEASURED: handed `WEEKDAY(D$1,2)>5` without a leading `=`, PrepareExpression
+        // "prepared with no refusal, reported no functions at all and evaluated to the characters
+        // WEEKDAY(D$1,2)>5". NativeRecalcEngine.AsFormula normalising the `=` is the whole of what
+        // keeps that from being true here, and it is one line away from not being.
+        //
+        // Two of the four rules name a function between them; `D$1=today` names a defined NAME and
+        // `D15=1` names nothing, so the control is a union over the four rather than a per-rule
+        // count — asserting each rule reports something would assert a falsehood about two of them.
+        string[] unreported =
+            [.. GanttFunctions.Where(name => !reported.Contains(name))];
+
+        string sawInstead = reported.Count == 0
+            ? "NOTHING"
+            : string.Join("/", reported.Order(StringComparer.Ordinal));
+
+        string.Join("/", unreported).ShouldBeEmpty(
+            "the Gantt's rules name " + string.Join(" and ", GanttFunctions)
+            + " and the engine reported " + sawInstead
+            + ", so the assertion above passed over an empty set rather than over this template's "
+            + "functions — FS-11 OPEN-20's measured vacuity");
     }
 
     /// <summary>
@@ -396,8 +436,12 @@ public sealed class FormattingProfileCertificationTests
     /// <param name="value">The engine's answer.</param>
     /// <returns><see langword="true"/> when they are the same value.</returns>
     /// <remarks>
-    /// Numbers are compared <b>bit for bit</b>. Any tolerance at all is FS-11 <b>OPEN-2</b>'s open
-    /// question, and a function that needs one is NOT certified by this fixture — which is why the
+    /// Numbers are compared <b>bit for bit</b>. Any tolerance at all is FS-11 <b>OPEN-9</b>'s open
+    /// question — the formatting scope's own tolerance row, whose first sentence exists to stop
+    /// this being cited to OPEN-2: OPEN-2 asks the same question of the sub-gate oracle, whose
+    /// comparand is a value Excel computed <em>live on the rig</em>, "and a tolerance measured on
+    /// one is not evidence about the other". Bit-identical is OPEN-9's own documented fallback, and
+    /// a function that needs a tolerance is NOT certified by this fixture — which is why the
     /// comparison is on the bits rather than on a printed decimal, and why the two ROUNDUP rows of
     /// the math family, whose saved values are <c>2.3499999999999996</c>, are the rows that would
     /// catch a tolerance being introduced quietly. Text, booleans and errors compare exactly, which

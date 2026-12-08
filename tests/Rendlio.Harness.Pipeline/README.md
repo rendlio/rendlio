@@ -531,8 +531,8 @@ generator-authored drawing-flagging packages, RE-1179 three more generator-autho
 desktop-Excel save under `CHT/chartex`, RE-1368 one more committed copy of an existing save under
 `LAY/hash-hinting-budget`, RE-1246 seven more desktop-Excel saves under `CHT/` and RE-1185
 **seven** more under `REC/format-eval-certify-*` — the second, third, fourth, fifth and sixth
-landings to move all three cardinals, the fourth of those without a new Excel reading behind
-it), and it is why `OPEN-26` is
+landings to move all three cardinals, the fourth of those without a new Excel reading behind it
+and the last two second in size only to the first, RE-1158's eight), and it is why `OPEN-26` is
 narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.

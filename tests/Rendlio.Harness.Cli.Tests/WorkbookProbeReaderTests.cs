@@ -1076,11 +1076,11 @@ public sealed class WorkbookProbeReaderTests
         //
         // A census and not a sample. Three normative sentences rest on these cardinals — FS-13
         // OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1, and WorkbookProbeReader.Dropped's
-        // remarks — so a twenty-sixth Excel save, or an Excel build that starts writing an
+        // remarks — so a thirty-fourth Excel save, or an Excel build that starts writing an
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-12-03, and the enumeration is now sixteen landings deep. Six of them moved
+        // Re-counted 2026-12-04, and the enumeration is now eighteen landings deep. Six of them moved
         // the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
@@ -1165,11 +1165,11 @@ public sealed class WorkbookProbeReaderTests
         // The nineteenth is RE-1185's SEVEN under spec/fixtures/REC/format-eval-certify-* —
         // six family workbooks and one 1904 date variant, all saved by desktop Excel because
         // FS-11 §6 rule 1 certifies the formatting profile against the value Excel COMPUTED AND
-        // SAVED. They move all three totals by seven each, which is the largest single move the
-        // third cardinal has taken, and every one of them arrived carrying the same x15ac:absPath
-        // wrapper — one mc:Choice Requires="x15", no mc:Fallback — so OPEN-26's argument survives
-        // a seventh authoring run rather than being assumed to. None carries a drawing part, so
-        // the fourth cardinal does not move.
+        // SAVED. They move all three totals by seven each: the second largest single move the third
+        // cardinal has taken, behind RE-1158's eight above. Every one of them arrived carrying the
+        // same x15ac:absPath wrapper — one mc:Choice Requires="x15", no mc:Fallback — so OPEN-26's
+        // argument survives a sixth authoring run rather than being assumed to. None carries a
+        // drawing part, so the fourth cardinal does not move.
         //
         // So the first two totals stand sixty-four above the 2026-11-22 measurement and the third
         // stands thirty-two above it, at forty — of which thirty-one are new saves and one is a
@@ -1198,7 +1198,7 @@ public sealed class WorkbookProbeReaderTests
             save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, save.Path);
             save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, save.Path);
 
-            // One build, not five. `Dropped`'s remarks say these twenty-five are five authoring runs
+            // One build, not six. `Dropped`'s remarks say these thirty-three are six authoring runs
             // on a SINGLE Excel build — the weaker of the two readings, and the one the bytes carry
             // — so it is held here rather than left as a memory of who authored what.
             // `fileVersion/@rupBuild` is the stamp the saving build writes into this very part.
