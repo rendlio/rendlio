@@ -1162,20 +1162,29 @@ public sealed class WorkbookProbeReaderTests
         // wrapped, which is the sibling test's subject: they are ordinary chart frames, and it is
         // a chartEx frame specifically that Excel wraps.
         //
-        // So the first two totals stand fifty-seven above the 2026-11-22 measurement and the
-        // third stands twenty-five above it, at thirty-three — of which twenty-four are new
-        // saves and one is a copy.
+        // The nineteenth is RE-1185's SEVEN under spec/fixtures/REC/format-eval-certify-* —
+        // six family workbooks and one 1904 date variant, all saved by desktop Excel because
+        // FS-11 §6 rule 1 certifies the formatting profile against the value Excel COMPUTED AND
+        // SAVED. They move all three totals by seven each, which is the largest single move the
+        // third cardinal has taken, and every one of them arrived carrying the same x15ac:absPath
+        // wrapper — one mc:Choice Requires="x15", no mc:Fallback — so OPEN-26's argument survives
+        // a seventh authoring run rather than being assumed to. None carries a drawing part, so
+        // the fourth cardinal does not move.
         //
-        // Twenty-four more real Excel saves is twenty-four more chances for OPEN-26's
-        // counter-example,
-        // and not one of them is one: every one carries the same x15ac:absPath wrapper, one mc:Choice
-        // Requires="x15" and no mc:Fallback, and drops exactly one element — which is what the
-        // per-file assertions below walk. The OPEN-26 argument survives the tripling rather than
-        // assuming it. That is why the three cardinals are asserted separately rather than as one
-        // tuple: which of them moved says what kind of change happened.
-        census.Workbooks.ShouldBe(248, RefreshTheProse);
-        census.Packages.ShouldBe(240, RefreshTheProse);
-        census.ExcelSaves.Count.ShouldBe(33, RefreshTheProse);
+        // So the first two totals stand sixty-four above the 2026-11-22 measurement and the third
+        // stands thirty-two above it, at forty — of which thirty-one are new saves and one is a
+        // copy.
+        //
+        // Thirty-one more real Excel saves is thirty-one more chances for OPEN-26's
+        // counter-example, and not one of them is one: every one carries the same x15ac:absPath
+        // wrapper, one mc:Choice Requires="x15" and no mc:Fallback, and drops exactly one element
+        // — which is what the per-file assertions below walk. The OPEN-26 argument survives the
+        // quintupling rather than assuming it. That is why the three cardinals are asserted
+        // separately rather than as one tuple: which of them moved says what kind of change
+        // happened.
+        census.Workbooks.ShouldBe(255, RefreshTheProse);
+        census.Packages.ShouldBe(247, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBe(40, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
         // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather

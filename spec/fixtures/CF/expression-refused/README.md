@@ -153,14 +153,23 @@ these thirteen rules — that is the certification phase's measurement.
 - `input.xlsx` alone reaches exit **2**, and `F-CF-expression` is its only `unsupported` occurrence.
 
 **At phase 2a-ii — the native adapter.** The first phase that can tell the twelve apart on the real
-path, and it does so with **one** of them: an engine exists, so `Prepare` reaches the profile check,
-and `spec/recalc-profile-v1.yaml`'s `formatting` scope is still empty — every rule that states a
-function is refused with `function X is outside the formatting profile`, a different X per rule, and
-the rows that state no function at all (the external reference, the array formula, the structured
-reference, the parser rejection, the structural three) are refused by the engine's own analysis.
+path, and it does so with **one** of them: an engine exists, so `Prepare` reaches the profile check.
+Every rule that states a function the profile does not carry is refused with `function X is outside
+the formatting profile`, a different X per rule, and the rows that state no function at all (the
+external reference, the array formula, the structured reference, the parser rejection, the
+structural three) are refused by the engine's own analysis.
 `The_report_cannot_yet_tell_the_twelve_causes_apart` is what reddens then; rewrite it to the
-twelve-row mapping in this file's first table. Row 13 is refused there too, by the empty profile —
-it is the phase after that clears it.
+twelve-row mapping in this file's first table.
+
+**Phase 3e has since certified the profile (RE-1185), and this paragraph's arithmetic changed with
+it.** `scopes.formatting` used to be empty, so *every* function-naming rule was out of scope and
+row 13 — `$A1>1`, which names no function at all — was refused by the empty profile too. The scope
+now carries sixty-four certified functions, so a rule here is refused only where its function is
+genuinely outside it, and **row 13 is no longer refused by the profile at all**: what refuses it in
+a `rendlio.sln` assembly is FS-11 §2.7 (g) case 1, `artifacts/native/` being git-ignored so no
+library is ever loaded there. Nothing in the expected report above moves — the count is unchanged
+and every rule still refuses — but the *cause* for row 13 is now the absent engine rather than the
+empty promise, and phase 3f is where it clears.
 
 **At phase 3f — the programme acceptance.** The join of the adapter and the certified profile, and
 where row 13 finally renders. `$A1>1` is written against the range's top-left and re-anchored down

@@ -25,9 +25,11 @@ namespace Rendlio.Layout.Tests;
 /// of this programme move that, and each moves a different half:</para>
 /// <list type="bullet">
 /// <item><description><b>Phase 3d</b>, the layout child, brings the per-rule preflight in. The
-/// refusal count does not move — at 3d's merge point there is no native library and the certified
-/// profile's <c>formatting</c> scope is empty, so every rule still refuses, the evaluable one
-/// included — but each <c>{reason}</c> becomes that rule's own cause.
+/// refusal count does not move — at 3d's merge point there is no native library, so every rule
+/// still refuses, the evaluable one included — but each <c>{reason}</c> becomes that rule's own
+/// cause. Phase 3e has since certified the profile's <c>formatting</c> scope, and the count still
+/// does not move: <c>artifacts/native/</c> is git-ignored, so FS-11 §2.7 (g) case 1 refuses every
+/// rule in this assembly whatever the profile promises.
 /// <see cref="The_report_cannot_yet_tell_the_twelve_causes_apart"/> is what reddens on it.</description></item>
 /// <item><description><b>Phase 3f</b>, the programme acceptance that joins the adapter and the
 /// certified profile, is where the evaluable rule at
@@ -339,8 +341,10 @@ public sealed class ExpressionRefusedFixtureTests
         // refuses the rules §5.11 names" from "this front refuses every expression rule".
         //
         // It is refused today, and it is still refused at phase 3d: that phase depends on neither
-        // the native adapter nor the profile certification, so at its merge point the certified
-        // profile's `formatting` scope is empty and every rule fails the profile check. Phase 3f
+        // the native adapter nor the profile certification, so at its merge point every rule fails
+        // before it can evaluate. Phase 3e has since certified the profile, and `$A1>1` names no
+        // function for it to certify anyway — what still refuses this rule here is the absent
+        // library (FS-11 §2.7 (g) case 1), `artifacts/native/` being git-ignored. Phase 3f
         // is the join of the two, and it is where this rule renders: it claims `fill` and
         // `border.left` at priority 13, ahead of the control, and drops out of every count above.
         CfRunResult run = Run("input.xlsx");

@@ -529,21 +529,23 @@ generator-authored drawing-flagging packages, RE-1179 three more generator-autho
 `CF/`, RE-1153 two more, RE-1163 one, RE-1228 five, RE-1163 six desktop-Excel saves under
 `CHT/`, RE-1233 two generator-authored image fixtures under `IMG/` and `SEC/`, RE-1240 one more
 desktop-Excel save under `CHT/chartex`, RE-1368 one more committed copy of an existing save under
-`LAY/hash-hinting-budget` and RE-1246 seven more desktop-Excel saves under `CHT/` — the second,
-third, fourth and fifth landings to move all three cardinals, the fourth of those without a new
-Excel reading behind it), and it is why `OPEN-26` is
+`LAY/hash-hinting-budget`, RE-1246 seven more desktop-Excel saves under `CHT/` and RE-1185
+**seven** more under `REC/format-eval-certify-*` — the second, third, fourth, fifth and sixth
+landings to move all three cardinals, the fourth of those without a new Excel reading behind
+it), and it is why `OPEN-26` is
 narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 248 workbooks under `spec/fixtures/`, 240 open as packages and **thirty-three** are desktop-Excel
-saves — the third cardinal has moved four times since the measurement, when RE-1158's eight and
+Of 255 workbooks under `spec/fixtures/`, 247 open as packages and **forty** are desktop-Excel
+saves — the third cardinal has moved five times since the measurement, when RE-1158's eight and
 RE-1153's two landed, again when RE-1163's six did, again when RE-1240's one did and again when
-RE-1246's seven did, and not one of
-those twenty-four is the counter-example the row is waiting for; one of the thirty-three is not a
-fifth move but a second *copy* of one of RE-1163's six (RE-1368 committed `CHT/date-axis`'s bytes
-again as `LAY/hash-hinting-budget`, for the `@bestFit` column width FS-03 §8.1 needs and re-packing
-would destroy), so it is one more package carrying an Excel save's markup and no more Excel readings
-than before; all thirty-three carry
+RE-1246's seven did and again when RE-1185's seven formatting-profile certification fixtures
+did, and not one of
+those thirty-one is the counter-example the row is waiting for; one of the forty is not a
+move of that kind at all but a second *copy* of one of RE-1163's six (RE-1368 committed
+`CHT/date-axis`'s bytes again as `LAY/hash-hinting-budget`, for the `@bestFit` column width FS-03
+§8.1 needs and re-packing would destroy), so it is one more package carrying an Excel save's markup
+and no more Excel readings than before; all forty carry
 an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. **Two of the

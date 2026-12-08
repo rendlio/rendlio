@@ -260,7 +260,7 @@ features:
   # fixtures deliberately unlisted: REG003 is ungated, so a path is listed by the child that creates
   # the directory. FS-11 §Fixtures names them — CF/expression-gantt, CF/defined-name-today (RE-1178)
   # and REC/format-eval-certify-* (RE-1185).
-  - { id: F-REC-format-eval,            area: REC, title: "CF/defined-name expressions evaluated through the external engine against cached values", milestone: M1, fs: FS-11 }
+  - { id: F-REC-format-eval,            area: REC, title: "CF/defined-name expressions evaluated through the external engine against cached values", milestone: M1, fs: FS-11, fixtures: [REC/format-eval-certify-logical, REC/format-eval-certify-math, REC/format-eval-certify-date, REC/format-eval-certify-text, REC/format-eval-certify-lookup, REC/format-eval-certify-operators] }
   - { id: F-REC-iterative,              area: REC, title: "iterative calculation / circular references — evaluation",   milestone: OUT, fs: FS-11 }
   - { id: F-REC-missing-cache,          area: REC, title: "Formula cell without cached result rendered empty (status skipped)", milestone: M1, fs: FS-11, fixtures: [PARSE/formula-cached] }
   - { id: F-REC-profile-preflight,      area: REC, title: "supported-profile preflight and collected refusal",          milestone: M4,  fs: FS-11 }

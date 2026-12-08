@@ -147,22 +147,32 @@ public sealed partial class FormattingPreflightTests
 
     /// <summary>
     /// Row 1, and it is Rendlio's: the profile is Rendlio's published promise and the shim does not
-    /// read it. With <c>scopes.formatting</c> empty, FS-11 §6 rule 4 says every rule is refused
-    /// with the function named — "an empty published promise promises nothing and refuses
-    /// everything".
+    /// read it. <c>ROUNDUP</c> is the subject rather than an invented name because it is the real
+    /// shape of this refusal now that phase 3e (RE-1185) has run — the engine <em>registers</em> it
+    /// and the certification <em>measured</em> it disagreeing with Excel in the last unit in the
+    /// last place, so it is out of the published scope and every rule naming it is refused. A name
+    /// no engine knows would have exercised the same branch while describing a state the product
+    /// never reaches.
     /// </summary>
     [Fact]
     public void A_function_outside_the_formatting_scope_is_refused_by_Rendlio()
     {
-        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("SUM"));
+        RecalcProfile.Published
+            .FunctionsInScope(RecalcProfile.FormattingScope)
+            .ShouldNotContain(
+                "ROUNDUP",
+                "this test is vacuous the day ROUNDUP is certified; docs/internal/discovery/"
+                + "RE-1153-certification.md §3.1 is why it is not");
+
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("ROUNDUP"));
         using ResourceGovernor governor = RecalcFixtures.Governor();
         using FormattingEvaluation evaluation = Create(governor, engine);
 
         evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
 
         refusal!.Kind.ShouldBe(ExpressionRefusalKind.OutsideProfile);
-        refusal.Subject.ShouldBe("SUM");
-        refusal.Reason.ShouldBe("function SUM is outside the formatting profile");
+        refusal.Subject.ShouldBe("ROUNDUP");
+        refusal.Reason.ShouldBe("function ROUNDUP is outside the formatting profile");
     }
 
     /// <summary>
@@ -187,9 +197,12 @@ public sealed partial class FormattingPreflightTests
 
     /// <summary>
     /// The clock row is not row 2's. FS-11 §2.7 (c) row 2 excepts it — "(d) binds it instead" — so
-    /// <c>TODAY</c> reaches row 1 like any other uncertified function and becomes evaluable the day
-    /// RE-1185 certifies it, rather than being permanently refused.
+    /// <c>TODAY</c> reaches row 1 like any other function, and RE-1185 certified it there: the
+    /// rule now PREPARES, which is the strongest form this assertion can take. Before the
+    /// certification it could only say that the refusal named row 1 rather than row 2; a rule that
+    /// survives the whole preflight says the same thing and says it about the shipped state.
     /// </summary>
+    /// <param name="function">The clock function under test.</param>
     [Theory]
     [InlineData("NOW")]
     [InlineData("TODAY")]
@@ -199,12 +212,12 @@ public sealed partial class FormattingPreflightTests
         using ResourceGovernor governor = RecalcFixtures.Governor();
         using FormattingEvaluation evaluation = Create(governor, engine);
 
-        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal)
+            .ShouldNotBeNull(
+                "FS-11 §3.4's clock row is bound rather than excluded (§2.7 (d)), and phase 3e "
+                + "certified both functions, so neither row 1 nor row 2 of §2.7 (c) refuses it.");
 
-        refusal!.Kind.ShouldBe(
-            ExpressionRefusalKind.OutsideProfile,
-            "FS-11 §3.4's clock row is bound rather than excluded, so what refuses it today is the "
-            + "empty formatting scope and not the excluded-by-design list.");
+        refusal.ShouldBeNull();
     }
 
     /// <summary>A rule whose every function the profile publishes passes the preflight.</summary>

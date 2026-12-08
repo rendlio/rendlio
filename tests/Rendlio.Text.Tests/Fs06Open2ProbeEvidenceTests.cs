@@ -495,6 +495,33 @@ public sealed class Fs06Open2ProbeEvidenceTests
         "LAY/hash-hinting-budget/input.xlsx",
     ];
 
+    /// <summary>
+    /// The sixth Excel-authored run in the tree: FS-11 §6 rule 1's formatting-profile certification,
+    /// added 2026-12-04 by RE-1185 (RE-1153 phase 3e).
+    /// </summary>
+    /// <remarks>
+    /// <para>Listed for the same reason every set above is — to keep this equality a CLOSED set
+    /// rather than loosen it to "at least these twenty-six". It is a different question again and
+    /// reads neither a row height nor a column width: six family workbooks and one 1904 variant
+    /// whose cells carry, in column E, <b>the value desktop Excel computed and saved</b> for each
+    /// expression. That saved value is the oracle the <c>formatting</c> scope of
+    /// <c>spec/recalc-profile-v1.yaml</c> is certified against, and
+    /// <c>docs/internal/discovery/RE-1153-certification.md</c> is the record.</para>
+    /// <para>They <b>have</b> to be Excel saves, for the reason FS-11 §6 rule 1 gives: the whole
+    /// claim is "the engine reproduces what Excel computed", and a package this repository wrote
+    /// could only show that the engine agrees with us.</para>
+    /// </remarks>
+    private static readonly string[] Fs11CertificationFixtures =
+    [
+        "REC/format-eval-certify-date/input-1904.xlsx",
+        "REC/format-eval-certify-date/input.xlsx",
+        "REC/format-eval-certify-logical/input.xlsx",
+        "REC/format-eval-certify-lookup/input.xlsx",
+        "REC/format-eval-certify-math/input.xlsx",
+        "REC/format-eval-certify-operators/input.xlsx",
+        "REC/format-eval-certify-text/input.xlsx",
+    ];
+
     [Fact]
     public void Every_Excel_authored_workbook_under_spec_fixtures_is_declared_and_eight_are_this_sweeps_FS06_OPEN2()
     {
@@ -536,11 +563,13 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(Fs05Open13ChartEx)
                     .Concat(Fs05M6FamilyProbes)
                     .Concat(Fs03Open57AutoFitColumn)
+                    .Concat(Fs11CertificationFixtures)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
                 + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes, "
-                + "Fs05Open13ChartEx, Fs05M6FamilyProbes or Fs03Open57AutoFitColumn with the reason "
+                + "Fs05Open13ChartEx, Fs05M6FamilyProbes, Fs03Open57AutoFitColumn or "
+                + "Fs11CertificationFixtures with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "

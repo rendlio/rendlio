@@ -17,9 +17,12 @@ namespace Rendlio.Layout.Tests;
 /// <para><b>The expectation moves twice, and the two moves belong to two different phases.</b> At
 /// the layout child that hands an operand to an engine (RE-1153 phase 3d) the refusal's <em>reason</em>
 /// changes and nothing else does: that child depends on neither the native adapter nor the profile
-/// certification, so at its merge point there is no native library and <c>scopes.formatting</c> of
-/// <c>spec/recalc-profile-v1.yaml</c> is empty — every operand here still refuses at preflight, with
+/// certification, so at its merge point every operand here still refuses at preflight, with
 /// <b>W2502</b> once per rule carrying <c>engine unavailable: {detail}</c> or a named profile cause.
+/// <b>Phase 3e has since landed and <c>scopes.formatting</c> is no longer empty</b>, which narrows
+/// the reason without moving the expectation: what refuses these operands in <em>this</em> assembly
+/// is FS-11 §2.7 (g) case 1 alone — <c>artifacts/native/</c> is git-ignored, so no
+/// <c>rendlio.sln</c> assembly has a library to load whatever the profile now promises.
 /// The per-cell claims become assertable there against an <b>injected fake</b> that looks values up
 /// in <see cref="The_helper_block_records_what_Excel_computed_for_every_operand_at_every_row"/>'s
 /// block and never parses or computes a formula. At programme acceptance (phase 3f) the refusals are
