@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using PDFtoImage;
 using SkiaSharp;
 
@@ -526,6 +527,47 @@ public sealed class PdfRasterTests
     }
 
     /// <summary>
+    /// The budget is read over <em>every</em> page, and the refusal names the first page that is
+    /// over it rather than page 1 (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Every row above is single-page, and a single-page document cannot tell these
+    /// two apart from the guard as written.</strong> A guard that read only <c>widthsPt[0]</c> would
+    /// satisfy all of them and would let this document through to the allocator — which is the
+    /// measured 2026-12-04 escape itself, arriving on page 2 instead of page 1. A refusal that
+    /// reported a hard-coded page 1 would satisfy them too, and would send an operator to the wrong
+    /// page of the file it names.</para>
+    /// <para>The first page is ordinary and is deliberately the larger <em>document's</em> first:
+    /// what the guard has to do here is decline the document, so page 1's own raster — which is
+    /// inside the budget and would have come out — must not be in the result either. The pre-pass
+    /// is what makes that true, and <c>Document</c> being null is how it is seen.</para>
+    /// </remarks>
+    [Fact]
+    public void The_budget_is_read_over_every_page_and_the_refusal_names_the_first_one_over_it()
+    {
+        RasterResult result = PdfRaster.Rasterise(
+            TwoPageDocument(HarnessPairs.PageWidthPt, MaxMediaBoxPt),
+            "corpus/public/PUB-0289/oracle.pdf");
+
+        result.Ok.ShouldBeFalse();
+
+        // Not page 1, which is inside the budget, and not "no page" either.
+        HarnessDiagnostic diagnostic = result.Diagnostic.ShouldNotBeNull();
+        diagnostic.Code.Id.ShouldBe("HRN023");
+        diagnostic.Line.ShouldBe(
+            "HRN023: Raster budget exceeded for corpus/public/PUB-0289/oracle.pdf page 2: "
+                + "30000 x 30000 px exceed the "
+                + RasterConstants.MaxPagePixels.ToString(CultureInfo.InvariantCulture)
+                + "-pixel page budget");
+
+        result.NotMeasured.ShouldNotBeNull().ShouldContain("page 2 of");
+
+        // THE HALF THE MESSAGE CANNOT SHOW: page 1 was inside the budget and is still not here. The
+        // document is refused whole, so the pages before the offending one are never rasterised.
+        result.Document.ShouldBeNull();
+    }
+
+    /// <summary>
     /// The largest page dimension ISO 32000-1 Annex C.2 admits, in points: 200 inches.
     /// </summary>
     private const double MaxMediaBoxPt = 14400;
@@ -544,6 +586,69 @@ public sealed class PdfRasterTests
     /// </remarks>
     private static byte[] OnePageDocument(double widthPt, double heightPt) =>
         MinimalPdf.Write(new MinimalPdfDocument(widthPt, heightPt, [], [MinimalPdfPage.OfText()]));
+
+    /// <summary>A two-page PDF whose two pages carry different media boxes.</summary>
+    /// <param name="firstSidePt">The first page's media box, square, in points.</param>
+    /// <param name="secondSidePt">The second page's.</param>
+    /// <returns>The document's bytes.</returns>
+    /// <remarks>
+    /// <para>Hand-written rather than through <see cref="MinimalPdf"/>, which every other row here
+    /// uses: <c>MinimalPdfDocument</c> carries ONE media box for the whole document, so it cannot
+    /// express the only thing this document varies. Widening it was the alternative and is the wrong
+    /// trade — <c>HarnessFixtureRegeneration</c> re-derives all twenty committed fixture PDFs
+    /// through that writer on every run and compares the bytes, so a new field there puts those
+    /// twenty at risk for the sake of one test document.</para>
+    /// <para>Four objects and no content streams, because the guard reads a page size and nothing
+    /// else: pdfium reports one off the media box alone. It is the same shape
+    /// <c>SyntheticRepo.OversizedPdf</c> drives the verb-level row with, at two pages.</para>
+    /// </remarks>
+    private static byte[] TwoPageDocument(double firstSidePt, double secondSidePt)
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            PageObject(firstSidePt),
+            PageObject(secondSidePt),
+        ];
+
+        var document = new StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>(objects.Length);
+
+        for (int number = 1; number <= objects.Length; number++)
+        {
+            offsets.Add(document.Length);
+            document.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{objects[number - 1]}\nendobj\n");
+        }
+
+        int startxref = document.Length;
+        document.Append(CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n");
+
+        // Twenty bytes per entry, which ISO 32000-1 §7.5.4 fixes: ten digits, a space, five digits,
+        // a space, the type, and a two-byte end-of-line.
+        document.Append("0000000000 65535 f \n");
+        foreach (int offset in offsets)
+        {
+            document.Append(CultureInfo.InvariantCulture, $"{offset:0000000000} 00000 n \n");
+        }
+
+        document.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\n");
+        document.Append(CultureInfo.InvariantCulture, $"startxref\n{startxref}\n%%EOF\n");
+
+        // ASCII, so a character offset above is a byte offset in the cross-reference table.
+        return Encoding.ASCII.GetBytes(document.ToString());
+    }
+
+    /// <summary>One square page dictionary, parented to the page tree at object 2.</summary>
+    /// <param name="sidePt">The media box's side in points.</param>
+    /// <returns>The dictionary.</returns>
+    private static string PageObject(double sidePt)
+    {
+        string side = sidePt.ToString("0.####", CultureInfo.InvariantCulture);
+
+        return "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + side + " " + side
+            + "] /Resources << >> >>";
+    }
 
     /// <summary>Rasterises one committed fixture document.</summary>
     /// <param name="fixtureId">The pair.</param>
