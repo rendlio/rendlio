@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using Rendlio.Layout;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -50,6 +51,12 @@ public sealed class WorkbookInspectionTests
     /// <c>approximated</c> and the ladder stops one rung lower.
     /// </summary>
     private const string DrawnSparklines = "CF/sparkline-column";
+
+    /// <summary>
+    /// The smallest committed workbook that states a sparkline at all — one sheet, one group, one
+    /// sparkline — and so the package the two-sheet probe below is assembled from.
+    /// </summary>
+    private const string WinlossSparkline = "CF/sparkline-winloss";
 
     /// <summary>
     /// A cap no sample can reach, so a checkpoint's memory probe is called — FS-12 §7 samples only
@@ -295,6 +302,49 @@ public sealed class WorkbookInspectionTests
     }
 
     [Fact]
+    public void Every_sheet_is_classified_and_a_qualified_source_resolves_across_the_workbook()
+    {
+        // The two decisions the call site states (RE-1395) that no committed sparkline fixture can
+        // see, because all four hold exactly ONE sheet: that the classification runs per sheet
+        // rather than once, and that the sheet list it is handed is the WORKBOOK's rather than the
+        // classified sheet's own. In a single-sheet workbook `[sheet]` and `workbook.Sheets` are
+        // the same list and the first sheet is every sheet, so both wirings satisfy every other
+        // assertion in this file and in Rendlio.Layout.Tests.
+        //
+        // Two sheets, each sparkline pointed at the OTHER one, so the two wirings part company in
+        // opposite directions: handing over one sheet leaves both references naming a sheet that
+        // list does not hold, which is §9.6's `unsupported` and exit 2 for a file that earns exit
+        // 1; classifying the first sheet alone loses `Data!H1` and halves the count.
+        string scratch = Directory.CreateTempSubdirectory("rendlio-inspect-sparklines-").FullName;
+
+        try
+        {
+            ConversionOutcome outcome = Inspect(TwoSheetSparklinePackage(scratch));
+
+            FeatureEntry entry = Sparklines(outcome.Report).ShouldHaveSingleItem();
+            entry.Id.ShouldBe(Features.F_CF_SparklineWinloss);
+            entry.Status.ShouldBe(
+                FeatureStatus.Approximated,
+                "each xm:f names a sheet the WORKBOOK holds, so both ranges resolve — a list of "
+                + "the classified sheet alone would refuse them as unresolved (FS-04 §9.3).");
+            entry.Count.ShouldBe(2, "one sparkline per sheet, and the walk reaches both sheets.");
+            entry.Locations
+                .Select(static location => location.Sheet + "!" + location.Ref)
+                .Order(StringComparer.Ordinal)
+                .ShouldBe(["Data!H1", "WinLoss!H1"]);
+
+            // And the rung, because the statuses above are the whole of what the ladder reads here:
+            // a drawn sparkline is §9.6's `approximated`, which is exit 1 and not exit 2.
+            outcome.Status.ShouldBe(ReportStatus.Warnings);
+            outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
+
+    [Fact]
     public void The_sparkline_classification_asks_no_engine_and_so_moves_no_schema_minor()
     {
         // FS-09 §5's first consequence, read against §9 rather than §3, and the half a consumer's
@@ -517,6 +567,108 @@ public sealed class WorkbookInspectionTests
     /// <summary>A committed fixture's workbook.</summary>
     private static string FixtureInput(string fixture) =>
         Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
+
+    /// <summary>
+    /// <see cref="WinlossSparkline"/>'s package with a second worksheet added and each sheet's
+    /// sparkline pointed at the other sheet's cells, written into <paramref name="directory"/>.
+    /// </summary>
+    /// <param name="directory">A scratch directory to write into.</param>
+    /// <returns>The path of the assembled workbook.</returns>
+    /// <remarks>
+    /// Sheet 2 is sheet 1 as committed, byte for byte, which is what makes its sparkline
+    /// cross-sheet without a second edit: the <c>xm:f</c> it carries names <c>WinLoss</c>, and from
+    /// sheet 2 that is the other sheet. Only sheet 1's reference is rewritten; the rest of the edit
+    /// is the three declarations a new part needs — the content-type override, the workbook's
+    /// <c>sheet</c> element and the relationship it names.
+    /// <para>It is not a fixture — nothing but the test above reads it, it is assembled into a
+    /// scratch directory and deleted with it — so it needs no <c>spec/fixtures</c> directory, no
+    /// README and no <c>spec/excel-verdicts.json</c> row, on the same footing as
+    /// <c>WorkbookLoadingTests</c>' two derived packages.</para>
+    /// </remarks>
+    private static string TwoSheetSparklinePackage(string directory)
+    {
+        const string SheetPart = "xl/worksheets/sheet1.xml";
+        const string SecondSheetPart = "xl/worksheets/sheet2.xml";
+
+        string path = Path.Combine(directory, "two-sheet-sparklines.xlsx");
+        string second = string.Empty;
+
+        using (ZipArchive source = ZipFile.OpenRead(FixtureInput(WinlossSparkline)))
+        using (FileStream file = File.Create(path))
+        using (var target = new ZipArchive(file, ZipArchiveMode.Create))
+        {
+            foreach (ZipArchiveEntry entry in source.Entries)
+            {
+                string content = Read(entry);
+
+                switch (entry.FullName)
+                {
+                    case "[Content_Types].xml":
+                        content = Replace(
+                            content,
+                            "</Types>",
+                            $"""<Override PartName="/{SecondSheetPart}" ContentType="{WorksheetContentType}"/></Types>""");
+                        break;
+
+                    case "xl/workbook.xml":
+                        content = Replace(
+                            content,
+                            "</sheets>",
+                            """<sheet name="Data" sheetId="2" r:id="rId3"/></sheets>""");
+                        break;
+
+                    case "xl/_rels/workbook.xml.rels":
+                        content = Replace(
+                            content,
+                            "</Relationships>",
+                            $"""<Relationship Id="rId3" Type="{WorksheetRelationship}" Target="worksheets/sheet2.xml"/></Relationships>""");
+                        break;
+
+                    case SheetPart:
+                        second = content;
+                        content = Replace(content, "<xm:f>WinLoss!A1:F1</xm:f>", "<xm:f>Data!A1:F1</xm:f>");
+                        break;
+
+                    default:
+                        break;
+                }
+
+                Write(target, entry.FullName, content);
+            }
+
+            second.ShouldNotBeEmpty($"the package no longer carries {SheetPart}");
+            Write(target, SecondSheetPart, second);
+        }
+
+        return path;
+    }
+
+    /// <summary>The content type of a worksheet part, for the override a new one needs.</summary>
+    private const string WorksheetContentType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
+
+    /// <summary>The relationship type the workbook part reaches a worksheet by.</summary>
+    private const string WorksheetRelationship =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet";
+
+    /// <summary>A replacement that fails the test rather than silently doing nothing.</summary>
+    private static string Replace(string content, string find, string replacement)
+    {
+        content.ShouldContain(find, Case.Sensitive, $"the package no longer carries '{find}'");
+        return content.Replace(find, replacement, StringComparison.Ordinal);
+    }
+
+    private static string Read(ZipArchiveEntry entry)
+    {
+        using var reader = new StreamReader(entry.Open());
+        return reader.ReadToEnd();
+    }
+
+    private static void Write(ZipArchive archive, string name, string content)
+    {
+        using Stream entry = archive.CreateEntry(name, CompressionLevel.NoCompression).Open();
+        entry.Write(System.Text.Encoding.UTF8.GetBytes(content));
+    }
 
     private static ConversionOutcome Inspect(string? path = null, ResourceLimits? limits = null)
     {
