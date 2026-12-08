@@ -228,6 +228,59 @@ public sealed class FormattingProfileCertificationTests
             + "would refuse the rule at run time");
     }
 
+    [Fact]
+    public void The_gantt_templates_expression_rules_pass_the_published_profile()
+    {
+        // The programme's own acceptance criterion for this phase, asserted rather than inferred:
+        // "the Gantt fixture's expression rules prepare without a profile refusal". A scope that
+        // certified sixty-four functions and still refused the template the whole programme is for
+        // would be a measurement nobody could use, and nothing above would have caught it — the
+        // fixtures certify FUNCTIONS, and a rule is refused for the union of what it names.
+        //
+        // The formulas are spec/fixtures/CF/expression-gantt's three, verbatim. GanttParityTests
+        // owns what they EVALUATE to; this owns whether FS-11 §2.7 (c) row 1 lets them run at all,
+        // which is a question about spec/recalc-profile-v1.yaml and belongs here.
+        string[] rules =
+        [
+            "D$1=today",
+            "WEEKDAY(D$1,2)>5",
+            "AND(D$1>=$B2,D$1<$B2+$C2)",
+        ];
+
+        IReadOnlySet<string> published =
+            RecalcProfile.Published.FunctionsInScope(RecalcProfile.FormattingScope);
+
+        WorkbookModel model = NativeShim.Read("spec/fixtures/CF/expression-gantt/input.xlsx");
+        using NativeRecalcEngine engine = NativeShim.Engine(model.DateSystem);
+        using IWorkbookHandle workbook = engine.LoadWorkbook(model, CancellationToken.None);
+
+        List<string> refused = [];
+        foreach (string rule in rules)
+        {
+            // FS-04 §5.1's origin for all three: the top-left cell of the first range in `sqref`,
+            // which the fixture's README gives as D2.
+            PreparedExpression prepared =
+                engine.PrepareExpression(workbook, 0, new CellRef(2, 4), rule);
+
+            if (prepared.Refusal is not null)
+            {
+                refused.Add(rule + ": the engine refused it — " + prepared.Refusal.Reason);
+                continue;
+            }
+
+            string[] outside = [.. prepared.Functions.Where(name => !published.Contains(name))];
+            if (outside.Length > 0)
+            {
+                refused.Add(rule + ": " + string.Join("/", outside) + " outside the formatting scope");
+            }
+        }
+
+        string.Join("; ", refused).ShouldBeEmpty(
+            "every function the Vertex42 Simple Gantt's expression rules name has to be in the "
+            + "published formatting scope, or phase 3f's template acceptance cannot run: §2.7 (c) "
+            + "row 1 refuses the rule and the template renders with no highlights at all");
+    }
+
     /// <summary>
     /// Runs one fixture's every row through the real engine and pairs each answer with the value
     /// Excel saved.
