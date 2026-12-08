@@ -84,7 +84,13 @@ which is **Open 28** (record §3.1). What changes for a stack is the extent:
   series below, and the category's total is the total of the points that are there (record §3.5).
 - **The value axis is §5's algorithm over the per-category cumulative extremes**, not over the individual
   values: dMax is the largest positive stack total and dMin the most negative, and §5 steps 1–8 then run
-  unchanged. Measured exact on three families and on the signed case (record §3.2).
+  unchanged. Measured exact on three families and on the signed case (record §3.2) — **on a vertical value
+  axis**. On a `barDir="bar"` one the same run measured the unit **one ladder rung coarser** than §5 gives
+  (0 … 100 at unit 20 where steps 1–8 give 0 … 90 at unit 10, and 0.2 against 0.1 on the percentStacked
+  pair), and §5 carries no width term and no direction term to produce it. That is **Open 27**, and until
+  it is settled a horizontal stacked value axis is a **documented deviation** that owes its
+  `ReportBuilder` entry at the moment the axis is resolved (FS-00 §3, FS-09) rather than a silent
+  difference from the oracle.
 
 Status `rendered`; W4003 is retired at M6 for `c:barChart`, `c:lineChart` and `c:areaChart` and is raised
 only by a `c:grouping` outside §3's four.

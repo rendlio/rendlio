@@ -72,3 +72,12 @@ An ordinary workbook — four charts over four small tables. Probed with
 part with every construct `unsupported`. Note that `vhlc` and `vohlc` also carry §12's
 `F-CHT-secondary-axis` evidence, which is a true positive — they really are two chart-type children on
 two axis pairs. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup §3.9 is read from.
+
+## Do not re-pack this file
+
+Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256
+`spec/excel-verdicts.json` pins. The exported PDF is not committed; a re-run should hash to
+
+```
+df18e32fe8f073098a05b3c151b2a7fd25928488552b27dd1036bca474f65477
+```

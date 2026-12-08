@@ -62,3 +62,12 @@ An ordinary workbook — five charts over two small tables. Probed with
 `c:bubbleChart` is one of the five constructs §3.10 keeps at `unsupported` past M6.
 `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup the measured half rests on, so a
 later run that settles `r_max` starts from a fixture whose other constants are already gated.
+
+## Do not re-pack this file
+
+Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256
+`spec/excel-verdicts.json` pins. The exported PDF is not committed; a re-run should hash to
+
+```
+3c54ccf862ad5b9907c4c4b05d282f70f0ad47824f98956f9a448dc379428fce
+```
