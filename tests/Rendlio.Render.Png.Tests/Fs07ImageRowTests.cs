@@ -291,13 +291,47 @@ public sealed class Fs07ImageRowTests
     }
 
     [Fact]
-    public void A_jpeg_payload_is_drawn_through_SKCodec_and_carries_its_own_grey_levels()
+    public void A_jpeg_registers_what_its_decode_actually_holds_and_not_the_rasters_four_bytes()
     {
-        // §11's second decoder. Nothing in this tree decodes a DCT stream — FS-07 §6 row 1 copies
-        // its bytes verbatim into a PDF and decodes nothing — so this branch is Skia's, and the
-        // committed payload is built so that the decode is exact whoever performs the IDCT: every
-        // 8 × 8 block is uniform, so each is DC-only and its samples are `DC/8 + 128` with no
-        // rounding. The sixteen levels below are the sixteen the fixture's README tabulates.
+        // FS-12 §7 item 4's cap is denominated in bytes and §11.2's is denominated in pixels, so
+        // the conversion between them is load-bearing — and for a JPEG it is not four. RE-1249's
+        // decoder is not a row-at-a-time one and cannot be: a progressive frame's coefficients are
+        // complete only after its last scan, so every block of every component is live before one
+        // sample exists. `(5 × components) + 3` is the arithmetic (4 bytes a component of
+        // coefficients, 1 a component of sample planes, 3 for the RGB plane) and PngImageDraw
+        // carries the derivation; FS-12 §11.2 carries the table.
+        //
+        // The fixture's JPEG is 32 × 32 and single-component, so this is 1024 × 8 = 8192 — against
+        // the 4096 the raster's own four bytes a pixel would have registered. Pinned because the
+        // whole point of the number is that it is not the obvious one: a later edit that "tidied"
+        // it back to MitchellResampler.BytesPerPixel would restore a four-fold understatement of
+        // an attacker-controlled allocation, and nothing else in the tree would notice.
+        IrImage baseline = Jpeg();
+        List<long> tracked = [];
+        PngImageTable images = Table(new IrImage(0, "jpeg", baseline.Sha256, baseline.Bytes), tracked.Add);
+
+        using RasterisedPage page = Rasterise(images, new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
+
+        Assert.Equal([8192L, -8192L], tracked);
+
+        // The control: the registration is for a decode that happened. A refused payload registers
+        // nothing, so an assertion about the number is only about the JPEG route if the route ran.
+        Assert.Equal(new PngImageOutcome(0, null), Assert.Single(images.Outcomes));
+        Assert.Equal(new SKColor(8, 8, 8, byte.MaxValue), page.At(20, 20));
+    }
+
+    [Fact]
+    public void A_jpeg_payload_is_drawn_through_JpegDecoder_and_carries_its_own_grey_levels()
+    {
+        // §11's second decoder, which since RE-1249 is `Rendlio.Ir.JpegDecoder` rather than
+        // `SKCodec`: FS-07 §6 row 2 needed a four-component frame's pixels for the PDF, so the
+        // decode became first-party and this row calls the same one. The committed payload is
+        // built so that the levels below hold whoever performs the inverse DCT: every 8 × 8 block
+        // is uniform, so each is DC-only and its samples are `DC/8 + 128` with no rounding. That
+        // is what makes this test a claim about the ROW rather than about either decoder — it
+        // asserted the same sixteen levels before the swap and asserts them after it, which is
+        // the property `JpegDecoderDifferentialTests` measures directly on this payload.
+        // The sixteen levels are the sixteen the fixture's README tabulates.
         IrImage jpeg = Assert.Single(
             SpecFixtures.ImageResampleDocument().Images,
             image => image.Codec == "jpeg");
@@ -327,15 +361,18 @@ public sealed class Fs07ImageRowTests
     }
 
     [Fact]
-    public void A_jpeg_whose_stream_SKCodec_will_not_open_is_not_drawn_and_is_recorded()
+    public void A_jpeg_stream_the_decoder_refuses_is_not_drawn_and_is_recorded()
     {
         // The `jpeg` branch's own refusal, which none of the theory rows above reaches: those are
-        // a `png` entry's, answered by the first-party decoder or by the header check, and a
-        // payload Skia declines to build a codec for at all arrives here instead.
+        // a `png` entry's, answered by its decoder or by the header check, and a payload the JPEG
+        // decoder refuses arrives here instead. Since RE-1249 that refusal is
+        // `Rendlio.Ir.JpegDecoder`'s `InvalidDataException`, caught in `PngImageDraw.DecodeOnce`,
+        // rather than `SKCodec.Create` returning null — the same fallback reached through this
+        // front's own code, which is what makes the message a diagnosis a reader can act on.
         //
         // Thirty-two bytes off the fixture's baseline JPEG leaves its markers still describing a
         // 32 × 32 picture — asserted, so this case cannot quietly become the header check's — while
-        // leaving Skia too little to open the stream with.
+        // leaving the scan short of the blocks the frame declares.
         IrImage baseline = Jpeg();
         byte[] truncated = baseline.Bytes[..(baseline.Bytes.Length - 32)];
 

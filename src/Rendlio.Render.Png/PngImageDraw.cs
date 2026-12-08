@@ -87,6 +87,66 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
     private long _registered;
 
     /// <summary>
+    /// What one pixel of a <c>png</c> payload is registered against FS-12 §7 item 4's cap:
+    /// the decoded raster's own four bytes.
+    /// </summary>
+    /// <remarks>
+    /// <b>This is an understatement and it predates RE-1249, which is the only reason it is still
+    /// four.</b> <see cref="PngDecoder"/>'s own peak is higher — the inflated scanlines are live
+    /// while the colour and alpha planes are being filled, which at 16-bit RGBA is about twelve
+    /// bytes a pixel rather than four — and the interleave below adds a fifth to eighth. RE-1249
+    /// corrected the <c>jpeg</c> half because RE-1249 is what made it wrong: the route it replaced
+    /// decoded row by row into a bitmap and really did peak near the registered figure, and the
+    /// route it installed does not. Correcting this half moves two committed expectations
+    /// (<c>Fs07ImageRowTests</c>' <c>[4L, -4L]</c> and <c>Fs07ImageResampleFixtureTests</c>'
+    /// <c>[16L, 64L, -80L]</c>) on a question no part of this change touched, so it is filed rather
+    /// than folded in.
+    /// </remarks>
+    private const int PngDecodeBytesPerPixel = MitchellResampler.BytesPerPixel;
+
+    /// <summary>
+    /// What one pixel of a <c>jpeg</c> payload is registered against the same cap, given the frame's
+    /// component count.
+    /// </summary>
+    /// <param name="components">The <c>SOFn</c> component count the header read, 1, 3 or 4.</param>
+    /// <returns>Bytes per pixel, as an upper bound on the decode's live peak.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The arithmetic, because a cap denominated in pixels is only as safe as the
+    /// bytes-per-pixel behind it.</b> <see cref="JpegDecoder"/> is not a row-at-a-time decoder and
+    /// cannot be: a progressive frame's coefficients are complete only after the last scan, so every
+    /// block of every component is held before one sample is produced. At the peak — inside the
+    /// inverse transform — three things are live at once, per frame pixel:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><description>
+    /// <b>4 bytes per component</b> — the quantized coefficients, an <c>int</c> per sample.
+    /// </description></item>
+    /// <item><description>
+    /// <b>1 byte per component</b> — the transformed sample planes, which are filled while the
+    /// coefficient arrays are still referenced by the frame.
+    /// </description></item>
+    /// <item><description>
+    /// <b>3 bytes</b> — the RGB plane every route produces.
+    /// </description></item>
+    /// </list>
+    /// <para>
+    /// So <c>(5 × components) + 3</c>: 8 for greyscale, 18 for YCbCr or RGB, 23 for CMYK or YCCK.
+    /// The figure is an upper bound rather than a measurement, twice over — a subsampled component's
+    /// planes are a quarter or a half of a frame pixel each, and the interleave that follows
+    /// (<see cref="MitchellResampler.BytesPerPixel"/> beside the RGB plane, so seven) happens after
+    /// the coefficients are unreachable and is below every value above. What it does not model is
+    /// the MCU alignment slack, which is at most one MCU row and one MCU column and is inside the
+    /// rounding at any size where this cap is the thing that matters.
+    /// </para>
+    /// <para>
+    /// FS-12 §11.2 carries the same table, because the clause that caps images in <em>pixels</em> is
+    /// where a reader goes to find out what a pixel costs.
+    /// </para>
+    /// </remarks>
+    private static int JpegDecodeBytesPerPixel(int components) => (5 * components) + 3;
+
+    /// <summary>
     /// Plays one <c>image</c> op: FS-07 §11's row, or FS-07 §6's fallback with the cause recorded.
     /// </summary>
     /// <param name="canvas">
@@ -297,12 +357,9 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
         }
 
         // Registered before the allocation, which is the whole point of FS-12 §7 item 4: the cap
-        // refuses a decode it cannot absorb rather than discovering it afterwards. The count is the
-        // decoded raster's own size — four bytes a pixel, the shape both branches below produce —
-        // and it covers the decoder's own intermediate planes as well as the managed copy this
-        // cache keeps for the rasterisation. An exception out of the hook ends the run; it is not
-        // caught here (see the type's remarks).
-        long bytes = pixels * MitchellResampler.BytesPerPixel;
+        // refuses a decode it cannot absorb rather than discovering it afterwards. An exception out
+        // of the hook ends the run; it is not caught here (see the type's remarks).
+        long bytes = pixels * (png ? PngDecodeBytesPerPixel : JpegDecodeBytesPerPixel(header.Components));
         _images.TrackNativeBytes?.Invoke(bytes);
         _registered += bytes;
 

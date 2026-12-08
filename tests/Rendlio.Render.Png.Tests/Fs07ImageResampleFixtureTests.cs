@@ -24,13 +24,16 @@ namespace Rendlio.Render.Png.Tests;
 /// into a measurement.
 /// </para>
 /// <para>
-/// <b>Two pages, and the split is diagnostic.</b> Page 1's payloads go through
-/// <c>Rendlio.Ir.PngDecoder</c> and this front's own resampler, so every byte of it is first-party
-/// arithmetic. Page 2's payload is a DCT stream and its decode is <see cref="SKCodec"/>'s, because
-/// nothing in this tree decodes one (FS-07 §6 row 1 copies the bytes verbatim into a PDF). A
-/// divergence between the two platforms therefore says which half it is in before anyone opens a
-/// debugger — and the JPEG is built so that even that half is exact: every 8 × 8 block is uniform,
-/// so each is DC-only and its samples are <c>DC/8 + 128</c> with nothing left for an IDCT to round.
+/// <b>Two pages, and the split is still diagnostic though both halves are now first-party.</b>
+/// Page 1's payloads go through <c>Rendlio.Ir.PngDecoder</c> and this front's own resampler. Page
+/// 2's is a DCT stream, and its decode was <see cref="SKCodec"/>'s until RE-1249 because nothing in
+/// this tree decoded one; <c>Rendlio.Ir.JpegDecoder</c> decodes it now, for FS-07 §6 row 2's
+/// four-component transcode and for §11's row. A divergence between the two platforms still says
+/// which half it is in before anyone opens a debugger — what it no longer says is "and that half is
+/// the vendor's". The JPEG is built so that this half is exact: every 8 × 8 block is uniform, so
+/// each is DC-only and its samples are <c>DC/8 + 128</c> with nothing left for an inverse DCT to
+/// round, which is also why the digests below did not move when the decoder under them did
+/// (<c>JpegDecoderDifferentialTests</c> asserts byte equality on this payload specifically).
 /// </para>
 /// <para>
 /// <b>Not an oracle.</b> Nothing outside this repository knows what this display list should
