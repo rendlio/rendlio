@@ -825,7 +825,11 @@ internal static class NightlyRun
                         ? " — carried forward under FS-13 §4.2 rule 4, never ratcheted, and unable"
                             + " to lift a freeze"
                         : string.Empty)
-                    + ". The refusal is on stderr, above this verdict.");
+                    // "the reason" and not "the refusal": `silent` is collected on a leg that
+                    // produced no ROW, which a leg whose every entry errored also does — and
+                    // that one refused nothing, it wrote a pile of HRN005 and exited 1. The
+                    // stream is right under either name; only the noun was too narrow.
+                    + ". The reason is on stderr, above this verdict.");
         }
 
         if (mode == RunMode.Nightly)

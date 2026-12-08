@@ -169,6 +169,12 @@ internal static class RebaselineRun
         List<HarnessDiagnostic> diagnostics,
         CancellationToken ct)
     {
+        // NO PER-FILE BUDGET HERE either — FS-13 `OPEN-38`, and the same gap `BatteryRun` records
+        // at its own call. Step 1 being absent does not make this safe: the unbounded case §3's
+        // amendment of 2026-12-04 exists for is in step 2's rasteriser, and this rasterises both
+        // sides. What keeps the budget out is that <see cref="Compared"/> is an input to §2.4 step
+        // 3's report counts and has no "not measured" member, so a file this run gave up on would
+        // have nowhere to go; giving §2.4's published report one is §2.4's decision.
         DiffPipelineState state = await DiffPipeline
             .RunAsync(
                 new DiffPipelineRequest(

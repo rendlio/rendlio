@@ -32,26 +32,37 @@ internal sealed class SyntheticRepo : IDisposable
     /// <summary>
     /// How long a <see cref="BlockOnRenderOf"/> render blocks: six times
     /// <see cref="ShortBudget"/>, so the run cannot still be waiting when the assertions are made,
-    /// and finite, so a row that somehow outran the budget costs the suite half a minute on an
+    /// and finite, so a row that somehow outran the budget costs the suite two minutes on an
     /// abandoned background thread rather than hanging it.
     /// </summary>
-    internal static readonly TimeSpan BlockedRender = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan BlockedRender = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// The budget a row driving <see cref="BlockOnRenderOf"/> gives the run.
     /// </summary>
     /// <remarks>
-    /// <para><strong>Bounded from BELOW by the healthy files in the same corpus</strong>, which is
-    /// the constraint that is easy to get wrong: every file in the run is given this budget, so a
-    /// value under what one identical pair costs to score would time the whole corpus out and the
-    /// row would pass its exit-code assertion while asserting nothing it meant to. One second was
-    /// the first draft and it did exactly that — a cold test host JITs the §3 pipeline on the first
-    /// file it scores. Five seconds is roughly ten times a warm file here and is the whole of what
-    /// a row driving this costs the suite in wall-clock.</para>
+    /// <para><strong>Bounded from BELOW by the healthy files in the same corpus, and that bound is
+    /// the whole reason this number is large.</strong> The budget is per file and EVERY file in the
+    /// run gets it — including the identical pairs a row uses as controls — so the quantity this
+    /// must clear is not the blocked render at all, it is what an ordinary §3 run costs on the
+    /// slowest box the suite will ever meet.</para>
+    /// <para><strong>Both failure modes have been observed here, which is why the margin is 20× and
+    /// not 5×.</strong> At <em>one</em> second the first draft timed the whole corpus out — a cold
+    /// test host JITs the §3 pipeline on the first file it scores — and the row still passed its
+    /// exit-code assertion while asserting nothing it meant to, which is the nastier of the two. At
+    /// <em>five</em> seconds it failed once in four full-assembly runs, on the run that took 1 m 50 s
+    /// against a normal 26–34 s: the controls, not the blocked file, went over. Five seconds was
+    /// about ten times a warm file and about five times a loaded one, and five was not enough.
+    /// Twenty is roughly twenty times a warm file here and comfortably over the Linux container,
+    /// where this assembly runs about four times slower than on this box.</para>
+    /// <para><strong>What it costs, stated because it is not free:</strong> a row driving
+    /// <see cref="BlockOnRenderOf"/> waits this out, so each one adds about twenty seconds of
+    /// wall-clock. There is no cheaper shape — the run's cost IS the budget, and every way of
+    /// shrinking it shrinks the margin by the same factor. Two rows pay it.</para>
     /// <para>Whole seconds because <c>RunBudget.Spell</c> rounds to them, and a budget that spelled
     /// itself <c>0 s</c> would put a figure in <c>HRN024</c>'s message no reader could act on.</para>
     /// </remarks>
-    internal static readonly TimeSpan ShortBudget = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan ShortBudget = TimeSpan.FromSeconds(20);
 
     /// <summary>The engine name the pair adapter reports.</summary>
     internal const string EngineName = "Rendlio Sheets";

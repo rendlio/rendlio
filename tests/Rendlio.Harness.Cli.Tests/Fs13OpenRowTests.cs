@@ -58,6 +58,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-35", "How large the locale bias of a §1.8 battery score is", "BatteryRun.cs"),
         ("OPEN-36", "cannot rasterise for its size", "ScoreRun.cs"),
         ("OPEN-37", "How long a scoring run gives one corpus file", "ScoreRun.cs"),
+        ("OPEN-38", "battery and §2.4's rebaseline carry §3's per-file budget", "BatteryRun.cs"),
     ];
 
     /// <summary>

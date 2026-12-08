@@ -364,7 +364,7 @@ public sealed class RunVerbTests
         // HRN024 on stderr where it happened, naming this run's budget and not the shipped one.
         stderr.ShouldContain(
             "HRN024: Scoring budget exceeded for " + Blocking + ": FS-13 §3 was still running after"
-                + " the 5 s budget");
+                + " the 20 s budget");
 
         // The regression among the files that DID score is reported, filed and frozen: a nightly
         // that gave up on one document still gates the rest of the corpus.

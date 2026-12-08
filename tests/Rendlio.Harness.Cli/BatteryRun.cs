@@ -508,6 +508,18 @@ internal static class BatteryRun
 
         OracleRecord? sidecar = Sidecar(oracleRoot, row.Handle);
 
+        // NO PER-FILE BUDGET HERE, and that is a recorded gap rather than an oversight — FS-13
+        // `OPEN-38`. §3's amendment of 2026-12-04 budgets one corpus file and every verb that scores
+        // one against an oracle; this is the §3 pipeline reached from §1.8 instead, so the page that
+        // cannot be rasterised is still unbounded here. §1.8's population is arbitrary third-party
+        // input, which makes this the likeliest place to meet one and the gap worth naming twice.
+        //
+        // What blocks the budget is not the wait but the OUTCOME: §3 answers a file it gave up on
+        // with §4.2's exit 2, and this verb has no infrastructure arm for a scored run (the loop
+        // above ends `errored ? ExitGateFailure : ExitPass`), so a timed-out handle could only be
+        // reported as a gate failure — the corpus speaking about a file nobody measured, which is
+        // the misattribution `HRN023` and `HRN024` exist to prevent. Giving §1.8 an answer is §1.8's
+        // decision, and `OPEN-38` carries it.
         DiffPipelineState state = await DiffPipeline
             .RunAsync(
                 new DiffPipelineRequest(

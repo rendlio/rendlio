@@ -686,9 +686,18 @@ because a page can only be named when step 4 ran and a run that reached step 4 c
 **One corpus file gets fifteen minutes of wall-clock for the whole of steps 1–6** (`RunBudget.PerFile`).
 Past it the run stops waiting, writes `HRN024` naming the file and the budget, does not measure the
 document on either side — no band, no finding, no `score.json` — and goes on to the next id, exiting
-`2` like every other file it could not measure. Every caller of §3 gets it: `score`, `run --smoke`,
-`run --nightly` and `competitors`, because a cap carried by one of them would let two verbs disagree
-about whether a file has a verdict.
+`2` like every other file it could not measure. Every verb that scores a file against an oracle
+gets it — `score`, `run --smoke`, `run --nightly` and `competitors`, which are one code path and
+not four — because a cap carried by one of them would let two verbs disagree about whether a file
+has a verdict.
+
+**`battery` and `rebaseline` are NOT budgeted, and say so at their own call sites.** Both drive
+the §3 pipeline directly rather than through `ScoreRun`, so the unbounded page is still reachable
+through them — through `battery` in particular, whose §1.8 population is arbitrary third-party
+input. What blocks the budget there is the *outcome* and not the wait: §3 answers a file it gave
+up on with exit `2`, `battery` has no infrastructure arm for a scored run, and `rebaseline`'s
+per-file result feeds §2.4's report counts and has no "not measured" member. FS-13 `OPEN-38`
+carries both decisions; `BatteryRun.cs` and `RebaselineRun.cs` carry the same note in the tree.
 
 **It bounds the run and not the work, and the difference is the whole of what it buys.** The
 rasteriser §3 step 2 names takes no cancellation of any kind, so a pathological page cannot be
