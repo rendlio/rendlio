@@ -190,10 +190,10 @@ internal static class SampleGeneration
         if (written.Length == 0)
         {
             throw new SampleGenerationException(
-                $"'{thumbnails.CommandLine}' wrote no thumbnail. C3 selects the first "
-                + $"{Invocations.ThumbnailPageLimit.ToString(CultureInfo.InvariantCulture)} pages of "
-                + $"a document this run reported {parsed.Pages.ToString(CultureInfo.InvariantCulture)} "
-                + "pages for, so every page it named exists and at least one is due.");
+                $"'{thumbnails.CommandLine}' wrote no thumbnail. C3 asked for --pages "
+                + $"{Invocations.ThumbnailPages(parsed.Pages)}, which is already clamped to the "
+                + "page count this run's own C1 report gave, so every page it named exists and at "
+                + "least one is due.");
         }
 
         log.WriteLine(

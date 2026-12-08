@@ -301,7 +301,7 @@ program `const string StubVersion` is a *local*, so the root `.editorconfig`'s
 `locals_are_camelcase` rule applies). One behaviour change has landed since: RE-642 moved the
 grammar onto FS-10 §1's product segment, which the bootstrap file predates, so the usage line and
 the argument offset are this repository's. Every other emitted string and every numeric constant is
-identical to the bootstrap file; the eighteen conformance rows are what hold that claim up.
+identical to the bootstrap file; the conformance rows are what hold that claim up.
 
 **Swap day** (bootstrap README §3, CONFORMANCE.md §5). Two steps, and the first one is months
 earlier than the second:

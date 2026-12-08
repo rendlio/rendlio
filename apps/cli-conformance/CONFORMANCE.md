@@ -23,7 +23,7 @@ These are the only invocation shapes the worker ever produces. The suite execute
 
 Standing assertions on every run of every row, both binaries:
 
-1. **Schema:** if `--report` was given and exit ≤ 4 from a run that **reached input processing** (rows T1–T12, T14, T15), `report.json` exists and validates against `schemas/compat-report.v1.schema.json` (JSON Schema draft 2020-12, `additionalProperties` enforced). Usage-error invocations (T13) are **exempt**: the FS-10 exit-3 class covers both invalid input and invalid usage, and only the former produces a report — each of T13's four is decided from the command line alone, before the input is opened, so no pipeline ever ran. Where that line falls is FS-10 §2's to draw and not this file's, and one case reads like usage and is not: an unknown `--sheets` name is matched against the workbook that was read, so §2 puts it on the invalid-input side and it is row **T15**, never a T13 arm. T4–T6 and T15 are the invalid-input report coverage.
+1. **Schema:** if `--report` was given and exit ≤ 4 from a run that **reached input processing** (rows T1–T12, T14, T15), `report.json` exists and validates against `schemas/compat-report.v1.schema.json` (JSON Schema draft 2020-12, `additionalProperties` enforced). Usage-error invocations (T13) are **exempt**: the FS-10 exit-3 class covers both invalid input and invalid usage, and only the former produces a report — each of T13's four is decided from the command line alone, before the input is opened, so no pipeline ever ran. **T16** is exempt too, and for the other reason: it is a C3 run, and C3 asks for no report at all, so the antecedent is never met however far the pipeline got — and it got far, since the refusal names the page count and so the workbook was read. Those two are the whole of the exempt set, which is what makes the covered list above §2's rows minus them. Where that line falls is FS-10 §2's to draw and not this file's, and one case reads like usage and is not: an unknown `--sheets` name is matched against the workbook that was read, so §2 puts it on the invalid-input side and it is row **T15**, never a T13 arm. T4–T6 and T15 are the invalid-input report coverage.
 2. **Consistency:** `result.exitCode` == process exit code; `result.status` matches the FS-09 §4 ladder for that code; `mode` matches the verb.
 3. **Streams:** stdout carries nothing unless `-o -` (FS-10 §1); human text is on stderr only.
 4. **No partial output:** on exit 3/4/5 the document output path does not exist (FS-10 §4).
@@ -207,5 +207,7 @@ the four is a decline.
 The playground's privacy mode is now exercising real engine parsing, months before swap day. What
 is left for B2-20 is the rest of the convert half: rows T7 and T14, the `selftest` rows that
 convert, the `determinism` group, and the OPEN-B rows. Not all of `selftest` is waiting on a
-binary — `PdfStructureSelfTests` runs none, reading hand-built documents instead — so like `doc` it
-says the same thing on either leg, and the stub leg is where it says it.
+binary — `PdfStructureSelfTests` and `VersionAnnouncementSelfTests` run none, the one reading
+hand-built documents and the other synthetic streams — so like `doc` they say the same thing on
+either leg, and the stub leg is where they say it. Those two are the whole of the binary-free half:
+of the four `Row=selftest` classes only they carry neither `[MemberData]` nor `CliUnderTest`.

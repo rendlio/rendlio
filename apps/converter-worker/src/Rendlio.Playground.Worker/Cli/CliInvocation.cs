@@ -148,8 +148,10 @@ internal static class CliInvocation
 
     /// <summary>
     /// Row C3 — thumbnails after a successful convert (FS-16 §5 step 5):
-    /// <c>sheets convert {in} -o {thumbs}/ --format png --dpi 96 --pages 1-3 --png-pattern
-    /// thumb-{page}.png</c>.
+    /// <c>sheets convert {in} -o {thumbs}/ --format png --dpi 96 --pages 1-N --png-pattern
+    /// thumb-{page}.png</c>, N = min(3, the C1 report's <c>pages.count</c>). FS-16 quotes the
+    /// selection as a literal <c>1-3</c>; FS-10 OPEN-10 refuses that past the end of the document,
+    /// so it is <see cref="ThumbnailSelection"/>'s to compute (CONFORMANCE.md row C3, RE-1037).
     /// </summary>
     /// <remarks>
     /// <para>A second <c>convert</c> invocation and not a flag on the first: <c>--format</c> takes one

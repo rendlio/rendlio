@@ -472,8 +472,11 @@ jobs:
   # ruling lands, the roster entry and VbaContract (or assertion 6's sentence) change in the same
   # diff and the rows come back on this leg.
   #
-  # B2-20 widens this to the whole suite: the convert rows, `selftest`, `determinism` and the
-  # OPEN-B rows are what is left, and by then OPEN-A/B/C must be answered anyway.
+  # B2-20 widens this to the rest of the convert half: rows T7 and T14, the `selftest` rows that
+  # convert, the `determinism` group and the OPEN-B rows are what is left, and by then OPEN-A/B/C
+  # must be answered anyway. Not the convert rows as a class — T1, T2, T3 and T16 are already on
+  # this leg (RE-1037, and the step comment below says so) — and not the `selftest` rows that run
+  # no binary, which never arrive, for the reason that comment gives.
   playground-real-cli:
     name: playground (real CLI leg)
     runs-on: ubuntu-latest
@@ -542,8 +545,11 @@ jobs:
       # cross-references and so says the same thing on every leg: the stub leg above runs it on
       # every PR, and running it twice would only cost a second engine build. That last reason is
       # also why the rest of `selftest` stays out and does not arrive with B2-20 —
-      # PdfStructureSelfTests runs no binary at all, reading hand-built documents, so it says the
-      # same thing on either leg exactly as `doc` does.
+      # PdfStructureSelfTests and VersionAnnouncementSelfTests run no binary at all, the one
+      # reading hand-built documents and the other synthetic streams, so they say the same thing on
+      # either leg exactly as `doc` does. Those two are the whole of it, and the split is
+      # measurable rather than a reading: of the four `Row=selftest` classes only they carry
+      # neither [MemberData] nor CliUnderTest.
       #
       # The `selftest` exclusion only holds because those two theories carry
       # `DisableDiscoveryEnumeration = true`: a [MemberData] factory otherwise runs at DISCOVERY,

@@ -5,9 +5,9 @@ using System.Text.Json;
 namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
-/// CONFORMANCE.md §2, executed. One row per test — T1..T12, T14 and T15 as facts, T13's four usage
-/// errors as a theory: eighteen invocations of the binary under test, each one of the four §1
-/// shapes verbatim with paths substituted, each with <c>RENDLIO_SANDBOX=1</c>.
+/// CONFORMANCE.md §2, executed. One row per test — T1..T12 and T14..T16 as facts, T13's four usage
+/// errors as a theory. Every invocation of the binary under test is one of the four §1 shapes
+/// verbatim with paths substituted, and every one carries <c>RENDLIO_SANDBOX=1</c>.
 /// </summary>
 /// <remarks>
 /// <para>Binary-agnostic: the same rows run against the stub today and the real CLI at swap day,
@@ -174,10 +174,12 @@ public sealed class ContractMatrixTests
             height.ShouldBeGreaterThan(0);
         }
 
-        // No report is requested by C3, so nothing may appear beside the images. C3 is also the one
-        // §2 row exempt from assertion 1 for that reason rather than T13's: the pipeline ran, it was
-        // simply never asked for a report. (The C1 run above wrote its report into the row's scratch
-        // directory, not into this one.)
+        // No report is requested by C3, so nothing may appear beside the images. A C3 invocation is
+        // exempt from assertion 1 for that reason rather than T13's: the pipeline ran, it was
+        // simply never asked for a report. This row is still covered by the assertion, through its
+        // C1 half; T16 — C3 and nothing else — is the §2 row wholly exempt on this ground, and
+        // T13 the one wholly exempt on the other. (The C1 run above wrote its report into the row's
+        // scratch directory, not into this one.)
         written.ShouldAllBe(file => file.EndsWith(".png", StringComparison.Ordinal));
     }
 

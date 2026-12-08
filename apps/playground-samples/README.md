@@ -75,12 +75,20 @@ outside the `RENDLIO_*` family — that namespace is the engine's (FS-00 §2, `C
   invoice-3p/
     out.pdf                C1: convert --deterministic --timeout 60 --max-memory 3072
     report.json            the compatibility report, verbatim, schema v1
-    thumb-1.png            C3: --format png --dpi 96 --pages 1-3 --png-pattern thumb-{page}.png
-    thumb-2.png
-    thumb-3.png
+    thumb-1.png            C3: --format png --dpi 96 --pages 1-N --png-pattern thumb-{page}.png
+    thumb-2.png                 N = min(3, the C1 report's pages.count) — three for this document,
+    thumb-3.png                 one each for the two below
   budget-charts/…
   timesheet-wide/…
 ```
+
+**`--pages 1-N`, and not the literal `1-3`.** FS-10 **OPEN-10**'s shipped fallback refuses a
+selection naming a page the document has not got — exit 3, nothing written — so the generator
+clamps C3's selection to the `pages.count` of the C1 report it has just parsed. `invoice-3p` is
+three pages and gets `1-3`; `budget-charts` and `timesheet-wide` are one page each and get `1-1`,
+where a literal `1-3` produced no `thumb-1.png` to publish at all. RE-1037 is the ruling,
+`Invocations.ThumbnailPages` is the arithmetic, and `CONFORMANCE.md` row C3 states it as the rule
+for the shape rather than a convenience of this tool.
 
 **Two documents, one run.** `samples.json` is FS-16 §3.3's wire shape exactly — a `samples` array of
 objects with `id`, `title`, `description`, `thumbnailUrl`, `resultUrl` and `reportUrl`, those six and
