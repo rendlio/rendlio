@@ -276,6 +276,19 @@ internal sealed record CellContent(
 /// (<see cref="RotatedRunLedger"/>, <see cref="ReportSheet"/>).
 /// </para>
 /// <para>
+/// <b>"Per cell" is a claim this pass has to keep, because it does not run per cell.</b> It runs per
+/// cell <em>and per page</em> — §6.1's repeated title band lays one sheet row out again on every page
+/// that repeats it, and §8.9's merged range is drawn by every page its union reaches — so an entry
+/// written where the ops are emitted would count a cell once per page that drew it, and every number
+/// above would be a fact about the paper rather than about the workbook. So every one of those
+/// entries is written through a <see cref="CellRecord"/> and none of them through
+/// <see cref="ReportBuilder"/>: the ledger behind it (<see cref="CellRecordLedger"/>) is asked once,
+/// at the top of <see cref="Layout"/>, and one drawing's records are admitted or dropped together.
+/// That is §8's own opening paragraph and FS-00 §3 R2's "at the moment of decision" — a second page
+/// re-executes the decision rather than taking a new one — applied to the class rather than to the
+/// two records whose cadence was noticed first.
+/// </para>
+/// <para>
 /// Pure (FS-03 §1, FS-00 §3 R4): a function of the cell, its format, its rect and the conversion's
 /// inputs, with every ambient read excluded and every list built in text order.
 /// </para>
@@ -455,6 +468,7 @@ internal sealed class CellContentLayout
     private readonly StyleTable _styles;
     private readonly ReportBuilder _report;
     private readonly RotatedRunLedger _rotatedRuns = new();
+    private readonly CellRecordLedger _cellRecords = new();
 
     /// <summary>
     /// The cells §8.1's hinting budget has already recorded, by sheet then A1 reference — the key
@@ -525,10 +539,10 @@ internal sealed class CellContentLayout
     /// reason those are: a page is not the cadence any of these four rows is worded at.
     /// </para>
     /// <para>
-    /// <b>It also drops the sheet's §8.1 budget ledger</b>, which is bookkeeping rather than a
-    /// record: W3022 is written at the cell (guarded — see <see cref="ReportHintingBudget"/>), so
-    /// there is nothing to flush here, only the sheet's set of rescued references to forget. A sheet
-    /// whose pages have all been drawn cannot present one of its cells again.
+    /// <b>It also drops the sheet's per-cell ledger</b>, which is bookkeeping rather than a record:
+    /// every entry <see cref="CellRecordLedger"/> gates is written at the cell it belongs to
+    /// (W3022's §8.1 budget guard among them; see <see cref="ReportHintingBudget"/>), so there is
+    /// nothing to flush for it here — only the sheet's references to forget.
     /// </para>
     /// </remarks>
     internal void ReportSheet(string sheetName)
@@ -537,6 +551,7 @@ internal sealed class CellContentLayout
 
         _rotatedRuns.Report(_report, sheetName);
         _budgetRescued.Remove(sheetName);
+        _cellRecords.Forget(sheetName);
     }
 
     /// <summary>
@@ -675,6 +690,13 @@ internal sealed class CellContentLayout
         string cellRef = cell.Ref.ToA1();
         var location = ReportLocation.ForCell(site.Sheet.Name, cellRef);
 
+        // Every per-cell entry below goes through this and none through `_report`, because this pass
+        // runs per cell AND per page and their cadence is the cell (§8's opening paragraph, FS-00
+        // §3 R2). The ledger is asked once, here, so that one drawing's records are admitted or
+        // dropped together — see CellRecord. W3017 is the one record the pass writes past it, its
+        // cadence being the sheet's (§16, RotatedRunLedger).
+        var record = new CellRecord(_report, location, _cellRecords.FirstDrawing(site.Sheet.Name, cellRef));
+
         // §8.9: "values stored in non-anchor members are ignored", so a member that is not the
         // top-left anchor draws nothing whatever it holds. The anchor itself arrives with the union
         // rect as its size (CellSite.Merge), which is what carries "content, alignment, wrap,
@@ -693,7 +715,7 @@ internal sealed class CellContentLayout
         // default is not an occurrence, on the reading FS-01 §6.8 takes for a default alignment.
         if (cell.Value is ModelValue.Error && site.Errors != ErrorDisplay.Displayed)
         {
-            _report.Add(Features.F_LAY_PrintErrors, FeatureStatus.Rendered, location);
+            record.Add(Features.F_LAY_PrintErrors, FeatureStatus.Rendered);
         }
 
         if (!display.IsVisible)
@@ -808,7 +830,8 @@ internal sealed class CellContentLayout
                 font,
                 inner,
                 indentPt,
-                location);
+                location,
+                record);
         }
 
         // FS-06 §6 shapes the pieces the display divides into — one segment per text run of each
@@ -1003,13 +1026,13 @@ internal sealed class CellContentLayout
             // because a cell *states* centerContinuous whether or not a run joins it.
             if (spill.Any)
             {
-                _report.Add(Features.F_LAY_Spill, FeatureStatus.Rendered, location);
+                record.Add(Features.F_LAY_Spill, FeatureStatus.Rendered);
             }
         }
 
-        Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
-        ReportContent(wraps, pieces.LineCount, skipSpill, shrink, cellRef, location);
-        ReportLineBreak(pieces, loneUnitSpill, location);
+        Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, record);
+        ReportContent(wraps, pieces.LineCount, skipSpill, shrink, cellRef, record);
+        ReportLineBreak(pieces, loneUnitSpill, record);
 
         // FS-06 §8, over the placements §8.2 has just settled: each run's text ops, then its rules.
         List<IrOp> ops = Paint(
@@ -1042,7 +1065,7 @@ internal sealed class CellContentLayout
                     placement,
                     DrawnBlock(ops, contentLeft, contentRight, blockTop, blockHeight));
 
-                _report.Add(Features.F_LAY_Rotation, FeatureStatus.Rendered, location);
+                record.Add(Features.F_LAY_Rotation, FeatureStatus.Rendered);
 
                 // The count is the sheet's and the cadence is the sheet's; this pass runs per page,
                 // so it hands the ledger a cell reference and the ledger decides (W3017, §16).
@@ -1052,7 +1075,7 @@ internal sealed class CellContentLayout
             {
                 // No outlines to flatten from, so the cell keeps its upright ops and is measured
                 // below as the upright cell it now is — the ink really is the block's.
-                _report.Add(Features.F_LAY_Rotation, FeatureStatus.Unsupported, location, RotationNoOutlinesDetail);
+                record.Add(Features.F_LAY_Rotation, FeatureStatus.Unsupported, RotationNoOutlinesDetail);
             }
         }
 
@@ -1097,10 +1120,9 @@ internal sealed class CellContentLayout
         bool rightLost = spill.RightAtTrimEdge && contentRight > allowed.X + allowed.W + LayoutConstants.Eps;
         if (leftLost || rightLost)
         {
-            _report.Add(
+            record.Add(
                 Features.F_LAY_Spill,
                 FeatureStatus.Approximated,
-                location,
                 SpillTrimEdgeApproximatedDetail);
         }
 
@@ -1323,7 +1345,8 @@ internal sealed class CellContentLayout
     /// <param name="font">The cell font.</param>
     /// <param name="inner">§8.1's inner box.</param>
     /// <param name="indentPt">§8.4's indent, already zero where the alignment ignores it.</param>
-    /// <param name="location">The cell.</param>
+    /// <param name="location">The cell, for the entries FS-06 §9's shaper records.</param>
+    /// <param name="record">The cell's share of the report, for this drawing of it.</param>
     /// <returns>The stack's ops and clip, or <see langword="null"/> for a cell whose display has no characters.</returns>
     /// <remarks>
     /// <para>
@@ -1394,7 +1417,8 @@ internal sealed class CellContentLayout
         CellFont font,
         InnerBox inner,
         double indentPt,
-        ReportLocation location)
+        ReportLocation location,
+        CellRecord record)
     {
         string text = StackedText(segments);
         uint rgba = CellFonts.TextRgba(font, display.ColorOverride, runColor: null);
@@ -1424,8 +1448,8 @@ internal sealed class CellContentLayout
         // nothing and its `Report` call is unconditional), and a stacked cell whose text FS-06 §6.1
         // filtered away is that same cell with a rotation on it. Recording them in one place and not
         // the other would make the report say the two cells were laid out by different sections.
-        Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
-        ReportStacked(segments, site.Cell.Value, display, font, location);
+        Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, record);
+        ReportStacked(segments, site.Cell.Value, display, font, record);
 
         // A display of nothing but characters FS-06 §6.1 dropped shapes to no clusters at all — the
         // reachable shape is text that is nothing but hard breaks, which `IsVisible` admits and §6.1
@@ -1687,7 +1711,7 @@ internal sealed class CellContentLayout
     /// </param>
     /// <param name="shrink">§8.7's result, or <see langword="null"/> for a cell its preconditions exclude.</param>
     /// <param name="cellRef">The cell's A1 reference — W3011's <c>{ref}</c>.</param>
-    /// <param name="location">The cell.</param>
+    /// <param name="record">The cell's share of the report, for this drawing of it.</param>
     /// <remarks>
     /// <para>
     /// <b><c>F-LAY-wrap</c> covers §8.5 whole</b> — the section is "Wrapping and line breaking" and
@@ -1732,20 +1756,19 @@ internal sealed class CellContentLayout
     /// §8.5's decisions has already landed.
     /// </para>
     /// </remarks>
-    private void ReportContent(
+    private static void ReportContent(
         bool wraps,
         int lineCount,
         bool skipSpill,
         ShrinkFitResult? shrink,
         string cellRef,
-        ReportLocation location)
+        CellRecord record)
     {
         if (wraps || lineCount > 1)
         {
-            _report.Add(
+            record.Add(
                 Features.F_LAY_Wrap,
                 skipSpill ? FeatureStatus.Approximated : FeatureStatus.Rendered,
-                location,
                 skipSpill ? WrapSkipOverflowApproximatedDetail : null);
         }
 
@@ -1760,16 +1783,15 @@ internal sealed class CellContentLayout
         // term left in that row since the 2026-11-28 run measured step 3's quantum.
         if (shrink.FloorReached && !shrink.Fits)
         {
-            _report.Add(Features.F_LAY_Shrink, FeatureStatus.Approximated, location, ShrinkFloorApproximatedDetail);
-            _report.Warn(
+            record.Add(Features.F_LAY_Shrink, FeatureStatus.Approximated, ShrinkFloorApproximatedDetail);
+            record.Warn(
                 LayoutWarnings.ShrinkToFitFloorReached,
                 LayoutWarnings.Severity(LayoutWarnings.ShrinkToFitFloorReached),
-                [cellRef],
-                location);
+                [cellRef]);
             return;
         }
 
-        _report.Add(Features.F_LAY_Shrink, FeatureStatus.Rendered, location);
+        record.Add(Features.F_LAY_Shrink, FeatureStatus.Rendered);
     }
 
     /// <summary>
@@ -1782,7 +1804,7 @@ internal sealed class CellContentLayout
     /// Whether a drawn line's own text is wider than <c>wIn − indentPt</c> — step 2's "a single
     /// break-unit wider than the line is placed alone and overflows", read off the page.
     /// </param>
-    /// <param name="location">The cell.</param>
+    /// <param name="record">The cell's share of the report, for this drawing of it.</param>
     /// <remarks>
     /// <para>
     /// <b>Whose entry this is.</b> FS-06 §12 classifies the opportunities and owns the deviation —
@@ -1819,7 +1841,7 @@ internal sealed class CellContentLayout
     /// entry — but not whether the deviation is reported.
     /// </para>
     /// </remarks>
-    private void ReportLineBreak(Pieces pieces, bool loneUnitSpill, ReportLocation location)
+    private static void ReportLineBreak(Pieces pieces, bool loneUnitSpill, CellRecord record)
     {
         if (!pieces.SoftBreakTaken && !loneUnitSpill)
         {
@@ -1832,7 +1854,7 @@ internal sealed class CellContentLayout
             return;
         }
 
-        _report.Add(Features.F_TXT_Linebreak, FeatureStatus.Approximated, location, DictionaryScriptDetail(scripts));
+        record.Add(Features.F_TXT_Linebreak, FeatureStatus.Approximated, DictionaryScriptDetail(scripts));
     }
 
     /// <summary>
@@ -1870,7 +1892,7 @@ internal sealed class CellContentLayout
     /// <param name="value">The cell's stored value — FS-02 §12 rule 3's subject.</param>
     /// <param name="display">The display it came from.</param>
     /// <param name="font">The cell font every run of the stack was drawn in.</param>
-    /// <param name="location">The cell.</param>
+    /// <param name="record">The cell's share of the report, for this drawing of it.</param>
     /// <remarks>
     /// <para>
     /// <b>The test is the styled run the horizontal path would have built, against the one the stack
@@ -1887,12 +1909,12 @@ internal sealed class CellContentLayout
     /// nothing away from it and it earns the plain entry.
     /// </para>
     /// </remarks>
-    private void ReportStacked(
+    private static void ReportStacked(
         IReadOnlyList<OutSegment> segments,
         ModelValue value,
         CellDisplay display,
         CellFont font,
-        ReportLocation location)
+        CellRecord record)
     {
         bool demoted = false;
         if (RichRuns(segments, value, display) is RichText rich)
@@ -1911,33 +1933,32 @@ internal sealed class CellContentLayout
             }
         }
 
-        _report.Add(
+        record.Add(
             Features.F_LAY_Stacked,
             demoted ? FeatureStatus.Approximated : FeatureStatus.Rendered,
-            location,
             demoted ? StackedRichTextApproximatedDetail : null);
     }
 
     /// <summary>The per-cell report entries §8.2–§8.4 owe, at the cell.</summary>
-    private void Report(
+    private static void Report(
         HorizontalRule horizontal,
         CellAlignment alignment,
         bool verticalApproximated,
         bool indented,
-        ReportLocation location)
+        CellRecord record)
     {
         switch (horizontal.Kind)
         {
             case HorizontalKind.Fill:
-                _report.Add(Features.F_LAY_HalignFill, FeatureStatus.Rendered, location);
+                record.Add(Features.F_LAY_HalignFill, FeatureStatus.Rendered);
                 break;
             case HorizontalKind.CenterContinuous:
-                _report.Add(Features.F_LAY_HalignCc, FeatureStatus.Rendered, location);
+                record.Add(Features.F_LAY_HalignCc, FeatureStatus.Rendered);
                 break;
             default:
                 if (!horizontal.Approximated)
                 {
-                    _report.Add(Features.F_LAY_Halign, FeatureStatus.Rendered, location);
+                    record.Add(Features.F_LAY_Halign, FeatureStatus.Rendered);
                 }
 
                 break;
@@ -1945,38 +1966,37 @@ internal sealed class CellContentLayout
 
         if (horizontal.Approximated)
         {
-            Warn(Token(alignment.Horizontal), HorizontalFallback, location);
+            Warn(Token(alignment.Horizontal), HorizontalFallback, record);
         }
 
         if (verticalApproximated)
         {
-            Warn(Token(alignment.Vertical), VerticalFallback, location);
+            Warn(Token(alignment.Vertical), VerticalFallback, record);
         }
         else
         {
-            _report.Add(Features.F_LAY_Valign, FeatureStatus.Rendered, location);
+            record.Add(Features.F_LAY_Valign, FeatureStatus.Rendered);
         }
 
         // One occurrence per cell however many axes fell back: the id covers "horizontal & vertical",
         // and two entries at one location would count one cell twice.
         if (horizontal.Approximated || verticalApproximated)
         {
-            _report.Add(Features.F_LAY_HalignJustify, FeatureStatus.Approximated, location, JustifyApproximatedDetail);
+            record.Add(Features.F_LAY_HalignJustify, FeatureStatus.Approximated, JustifyApproximatedDetail);
         }
 
         if (indented)
         {
-            _report.Add(Features.F_LAY_Indent, FeatureStatus.Rendered, location);
+            record.Add(Features.F_LAY_Indent, FeatureStatus.Rendered);
         }
     }
 
     /// <summary>W3010, with the severity FS-03's own row assigns it.</summary>
-    private void Warn(string alignment, string fallback, ReportLocation location) =>
-        _report.Warn(
+    private static void Warn(string alignment, string fallback, CellRecord record) =>
+        record.Warn(
             LayoutWarnings.AlignmentApproximated,
             LayoutWarnings.Severity(LayoutWarnings.AlignmentApproximated),
-            [alignment, fallback],
-            location);
+            [alignment, fallback]);
 
     /// <summary>The attribute token FS-01 §6.8 reads for a horizontal value — W3010's <c>{align}</c>.</summary>
     private static string Token(HorizontalAlignment alignment) => alignment switch
