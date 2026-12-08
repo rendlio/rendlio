@@ -283,11 +283,13 @@ the generator" assertion in a multi-targeting test project becomes *unsatisfiabl
 merely failing.
 
 `tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests` holds every committed workbook to
-this, and names the exceptions: the twenty-five workbooks **desktop Excel wrote** — the FS-06 OPEN-2
-sweep's eight, FS-03 OPEN-1's eight under `LAY/mdw-probes/`, FS-04 §5.11's `CF/expression-gantt`
-and `CF/defined-name-today`, FS-05's six M4 chart probes under `CHT/`, and FS-05 Open 13's
-`CHT/chartex` — the eleven older packages no generator writes, and two entries whose compressed
-stream is the subject of their fixture (`SEC/ratio-bomb`'s shared-string table and
+this, and names the exceptions: the thirty-three workbooks **desktop Excel wrote** — the FS-06
+OPEN-2 sweep's eight, FS-03 OPEN-1's eight under `LAY/mdw-probes/`, FS-04 §5.11's
+`CF/expression-gantt` and `CF/defined-name-today`, FS-05's six M4 chart probes under `CHT/`, FS-05
+Open 13's `CHT/chartex`, FS-03 §8.1's `LAY/hash-hinting-budget` (one of those six committed a
+second time — same bytes, second path) and FS-11 §6's seven under `REC/format-eval-certify-*` — the
+eleven older packages no generator writes, and two entries whose compressed stream is the subject
+of their fixture (`SEC/ratio-bomb`'s shared-string table and
 `SEC/undecodable-deflate`'s worksheet). Storing costs file size — a stored package is its parts'
 bytes plus the zip's own headers, several times what the same parts deflate to, in the ratio the
 5 782-byte sheet above was measured at — and buys a hash that means something.

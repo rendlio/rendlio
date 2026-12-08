@@ -784,7 +784,8 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// chart probes did, on 2026-12-03, when RE-1240's <c>CHT/chartex</c> did, and twice on
     /// 2026-12-04, when RE-1246's seven M6 family probes and then RE-1185's seven
     /// formatting-profile certification fixtures did — six family workbooks and one 1904 variant
-    /// under <c>spec/fixtures/REC/format-eval-certify-*</c>. Those
+    /// under <c>spec/fixtures/REC/format-eval-certify-*</c>, and those two sevens are the largest
+    /// single moves the third total has taken after the eight of 2026-11-28. Those
     /// twenty-one moved all three totals by twenty-one, which is what an Excel save looks like
     /// from here and
     /// what RE-1157's four and RE-1228's five generator-authored packages did not do. The third
