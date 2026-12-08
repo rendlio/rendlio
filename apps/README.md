@@ -63,7 +63,9 @@ and must not acquire — deploys run from `Rendlio/ops` through its own identiti
 grants one. So B2-17 is deliberately half a pipeline: this repository produces the artifact and
 proves it is publishable, and an ops-repo workflow uploads it, resolves the gallery for that
 container's origin and sets `PLAY_SAMPLES_BASE_URL` on the API revision to match. That lane's README
-carries the four steps. The gallery stays marked as placeholder output until swap day, when the flip
+carries the four steps. The committed gallery document was replaced with real engine output on 2026-12-04 for the two
+samples the engine converts cleanly (`apps/playground-api/README.md`, "The sample gallery"); the
+release-time regeneration still waits for swap day, when the flip
 is coordinated with B1.
 Review routing for all eight is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all

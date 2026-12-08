@@ -658,9 +658,9 @@ FS-16 §3.3. `GET /v1/samples` serves static metadata for the pre-converted publ
     {
       "id": "invoice-3p",
       "title": "Invoice (3 pages)",
-      "description": "PLACEHOLDER — not a real conversion.",
-      "thumbnailUrl": "https://rendlio.com/samples/invoice-3p/thumbnail.png",
-      "resultUrl": "https://rendlio.com/samples/invoice-3p/result.pdf",
+      "description": "A three-page invoice: a header block, a line-item table that runs past one page, and a totals block. Manual page breaks fix the page count, so the title stays true of the workbook rather than of any one renderer and its row-height arithmetic.",
+      "thumbnailUrl": "https://rendlio.com/samples/invoice-3p/thumb-1.png",
+      "resultUrl": "https://rendlio.com/samples/invoice-3p/out.pdf",
       "reportUrl": "https://rendlio.com/samples/invoice-3p/report.json"
     }
   ]
@@ -670,14 +670,17 @@ FS-16 §3.3. `GET /v1/samples` serves static metadata for the pre-converted publ
 Those six fields and no others. A `product` field in particular is rejected gold-plating, not an
 omission.
 
-**The committed document is a placeholder.** `src/Rendlio.Playground.Api/Samples/samples.v1.json` is
-embedded in the assembly and served from there — the gallery is the kill-switch fallback, so an
-endpoint that could fail to find its own document would take the fallback down with it. Every entry
-in it today is placeholder metadata, and every `description` says so in capital letters. B2-17
-regenerates the document at release time from real CLI output (watermark mode) and flips the gallery
-with B1 on swap day; a test in this suite fails until the marker is removed, which is what makes
-that replacement a deliberate edit rather than a silent one. **Nothing here is shown as real output
-on the public site before swap day.**
+**The committed document is real engine output.** `src/Rendlio.Playground.Api/Samples/samples.v1.json`
+is embedded in the assembly and served from there — the gallery is the kill-switch fallback, so an
+endpoint that could fail to find its own document would take the fallback down with it. Until
+2026-12-04 every entry was placeholder metadata from the contract stub and every `description` said
+so in capital letters; since then the document describes conversions made by the real engine (the
+CLI published from engine `94198cd7`, the worker image's own commit, run with CONFORMANCE.md §1's C1
+and C3 vectors), and `SampleGalleryTests` fails if the marker ever comes back. Two
+of the three public samples are in it — `budget-charts` waits until the engine draws charts, because
+its convert exits 2 today and the generator refuses that for a public sample. B2-17's release-time
+regeneration (`--kind real`) takes over on swap day, when the worker image carries the real CLI at
+`/opt/rendlio`.
 
 The document carries asset **paths**, not URLs, and the service resolves them against
 `PLAY_SAMPLES_BASE_URL`. A path may not be absolute, may not start with `/`, and may not contain

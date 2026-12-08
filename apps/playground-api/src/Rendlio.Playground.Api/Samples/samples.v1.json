@@ -3,10 +3,14 @@
     "The FS-16 §3.3 sample gallery: static metadata for the pre-converted public-fixture demo, and",
     "the content the site island falls back to when the kill switch is on (PLAY-40, FS-17 §6).",
     "",
-    "THIS DOCUMENT IS A PLACEHOLDER. B2-17 regenerates it at release time from real CLI output",
-    "(watermark mode) and replaces every entry below. Until it does, no entry here describes a real",
-    "conversion, and none of it is ever shown as real output on the public site before swap day —",
-    "which is why every description starts with the marker Rendlio.Playground.Api.Tests pins.",
+    "Real engine output since 2026-12-04: the entries below describe conversions made by the CLI",
+    "published from engine main 94198cd7 — the commit the deployed converter-worker image carries —",
+    "with the C1 and C3 vectors of apps/cli-conformance/CONFORMANCE.md §1 (RENDLIO_SANDBOX=1),",
+    "mode, RENDLIO_SANDBOX=1), the same vectors apps/playground-samples runs. Two of the three",
+    "public samples are here: budget-charts waits until the engine draws charts (FS-05 §12 — its",
+    "convert exits 2 today, which the generator refuses for a public sample). The assets sit in",
+    "the samples container under exactly these paths; regenerate both with the samples generator",
+    "(--kind real) once the worker image itself carries the real CLI at /opt/rendlio (B2-20).",
     "",
     "Asset references are PATHS, relative to PLAY_SAMPLES_BASE_URL, not absolute URLs: FS-16 §3.3",
     "says the assets live in a public-read `samples` blob container but does not name that",
@@ -17,25 +21,17 @@
     {
       "id": "invoice-3p",
       "title": "Invoice (3 pages)",
-      "description": "PLACEHOLDER — not a real conversion. B2-17 replaces this document with the release-time gallery; nothing here is shown as real output on the public site before swap day.",
-      "thumbnailPath": "invoice-3p/thumbnail.png",
-      "resultPath": "invoice-3p/result.pdf",
+      "description": "A three-page invoice: a header block, a line-item table that runs past one page, and a totals block. Manual page breaks fix the page count, so the title stays true of the workbook rather than of any one renderer and its row-height arithmetic.",
+      "thumbnailPath": "invoice-3p/thumb-1.png",
+      "resultPath": "invoice-3p/out.pdf",
       "reportPath": "invoice-3p/report.json"
-    },
-    {
-      "id": "budget-charts",
-      "title": "Budget with charts",
-      "description": "PLACEHOLDER — not a real conversion. B2-17 replaces this document with the release-time gallery; nothing here is shown as real output on the public site before swap day.",
-      "thumbnailPath": "budget-charts/thumbnail.png",
-      "resultPath": "budget-charts/result.pdf",
-      "reportPath": "budget-charts/report.json"
     },
     {
       "id": "timesheet-wide",
       "title": "Wide timesheet",
-      "description": "PLACEHOLDER — not a real conversion. B2-17 replaces this document with the release-time gallery; nothing here is shown as real output on the public site before swap day.",
-      "thumbnailPath": "timesheet-wide/thumbnail.png",
-      "resultPath": "timesheet-wide/result.pdf",
+      "description": "A landscape timesheet fourteen columns across, with a repeated header row and a print setup that fits the width to one page.",
+      "thumbnailPath": "timesheet-wide/thumb-1.png",
+      "resultPath": "timesheet-wide/out.pdf",
       "reportPath": "timesheet-wide/report.json"
     }
   ]

@@ -80,18 +80,18 @@ public sealed class SampleGalleryTests
     }
 
     [Fact]
-    public void The_committed_document_is_still_marked_as_a_placeholder()
+    public void The_committed_document_is_real_engine_output_and_carries_no_placeholder_marker()
     {
-        // A tripwire, and it is meant to fire. Until B2-17 regenerates this document from real CLI
-        // output, nothing in it describes a real conversion — so it must never be mistakable for
-        // one on the public site. When B2-17 lands, this assertion is what makes replacing the
-        // marker a deliberate edit rather than a silent one.
+        // The tripwire fired on 2026-12-04, deliberately: the committed document now describes
+        // conversions the real engine made (its own _comment says which build and which vectors),
+        // so the marker's return would mean a stub-built gallery was committed over real output —
+        // the reverse of the mistake the old assertion guarded against.
         SampleGalleryResponse gallery = SampleGallery.Load(AssetBase);
 
+        gallery.Samples.ShouldNotBeEmpty();
         foreach (GallerySample sample in gallery.Samples)
         {
-            // B2-17 replaces the document AND this assertion, in the same PR.
-            sample.Description.ShouldContain("PLACEHOLDER", Case.Sensitive);
+            sample.Description.ShouldNotContain("PLACEHOLDER", Case.Sensitive);
         }
     }
 
