@@ -834,6 +834,65 @@ reading of a drawing anchor to mirror; on a sheet that printed no page at all th
 the frame to be missing from, and it contributes no region and no diagnostic — the same reading a
 CF range beginning past the grid takes.
 
+**Decided 2026-12-04 (RE-1338): step 4's "chart frames" does not reach a `chartEx` frame, and the
+rule above is not this section's to widen.** The question is a live one rather than a technicality: a
+`chartEx` chart is anchored exactly like a ChartML one, so a reader who takes "chart frames" at its
+word expects a probe box over a treemap or a sunburst and gets none. Measured on
+`spec/fixtures/CHT/chartex/input.xlsx` — the Excel `16.0.20326` save RE-1240 committed — by reading
+`xl/drawings/drawing1.xml` out of the committed bytes, there are **two** independent reasons, and
+naming only the first would leave the wrong remedy looking sufficient.
+
+1. **The frame's `a:graphicData/@uri` is not the DrawingML chart namespace.** It is
+   `http://schemas.microsoft.com/office/drawing/2014/chartex`, on each frame the drawing carries,
+   where this step's discriminator is `…/drawingml/2006/chart`. That is not a gap peculiar to the
+   harness: FS-05 §1 states the same one on the engine's side of the wall — `DrawingReader.Graphic()`
+   maps the ChartML and diagram graphic-data URIs and nothing else, so a `chartEx` frame is
+   `GraphicFrameContent.Other` in the engine's own model too.
+2. **The frame sits in a branch FS-01 §2.3 rejects, so this walk never reads it at all.** Excel wraps
+   each frame in an `mc:Choice Requires="cx1"` — `cx1` = `…/office/drawing/2015/9/8/chartex`, the
+   **2015** namespace, where the frame's own `@uri` is the **2014** one — beside an `mc:Fallback`
+   holding a placeholder `xdr:sp`. `cx1` is not in `OoxmlNamespaces.Understood`, so §2.3 takes the
+   Fallback, and `OPEN-26`'s wrap means the probe reads what §2.3 left it: a shape, carrying no
+   `a:graphicData` of any URI. The walk's own remarks described this shape before the fixture
+   existed — an `mc:Choice` the engine rejects holding the `xdr:graphicFrame` while the `mc:Fallback`
+   holds an `xdr:sp`, "so FS-01 §2.3's answer is *no* chart frame and an unfiltered read reports one".
+
+**So widening the rule here would move nothing, and widening enough to move something would break
+the property `OPEN-26` settled.** Admitting the 2014 URI alone changes no region on Excel's own
+output, because the element carrying it is filtered out one layer earlier; reaching it as well needs
+this probe to read a Choice the engine rejects, which is the precise failure that row forbids — "a
+chart written into both branches yields two frames where the engine resolves to one". That the
+probe's set is exactly the engine's reading of the part is the property, not a limitation of it.
+
+**What the residue costs, stated rather than left to be found.** The oracle's Excel understands `cx1`
+and draws the chart; the engine's resolved reading of that anchor is a shape, which FS-19 carries at
+`M1S` (`F-LAY-shape`, `F-LAY-textbox` — flagged, not drawn), so no ink of this engine's lands in that
+rectangle at M1 and the whole-frame difference falls into the unattributed residue rather than against
+CHT. It is not *lost*: the page's global SSIM carries it, step 5 records whatever text the chart drew
+as `C-TEXT-MISSING`, and the engine has already named the cause in the one place FS-09 requires —
+`F-CHT-other`, `unsupported`, W4002 (FS-05 §1). What the residue loses is the *area* attribution, and
+a chart probe box is the wrong way to buy it: §3.1 attributes every finding whose `Region` intersects
+a chart box to charts and makes it an `M-CHART-STRUCT` candidate for two reviewers, which would name
+chart structure over a rectangle where the engine's model holds no chart — and, once RE-1162 phase 6
+takes `F-LAY-shape` and `F-LAY-textbox` to `M1`, holds a *drawn* placeholder whose `xdr:sp` carries
+Excel's own "This chart isn't available in your version of Excel." prose, which the oracle never
+wrote and step 5 will read as `C-TEXT-EXTRA`. On the engine's reading that rectangle is a LAY region
+and on the oracle's it is a CHT one; step 4 has no drawing-region source, and inventing a chart one
+is the wrong half of the pair.
+
+**What reopens this, and where the obligation sits.** **RE-1321** is the engine-side change FS-05 §1
+names — `cx1` into `OoxmlNamespaces.Understood` *and* the `chartEx` URI into
+`DrawingReader.Graphic()` — and its landing, not a re-reading of this section, is what would make the
+rule above wrong. Only its first half reaches here on its own: this probe resolves through
+`Rendlio.Ooxml`'s own filter, so a widened `Understood` set starts handing this walk the
+`xdr:graphicFrame` with nothing in the harness changed, while the discriminator is spelled separately
+in `tests/Rendlio.Harness.Cli` — that project binds no engine assembly — and would go on refusing it.
+**RE-1321 therefore owes this step an edit in the same change: widen the discriminator to the pair and
+say so here.** Half a widening is the one outcome nothing above argues for, because it leaves the
+harness reading a frame the engine calls a chart and calling it something else. No `OPEN-n` row is
+opened for this: the rule is stated, the probe obeys it, and the condition that would change it is
+another module's filed work rather than an absence here.
+
 ### 3.1 `score.json` schema
 
 ```csharp

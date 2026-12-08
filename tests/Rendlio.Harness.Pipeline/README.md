@@ -465,7 +465,11 @@ is an exact integer — a whole multiple of it leaves no residue, and an offset 
 lands on the nearest `double`, which is below every tolerance step 4 compares under). An anchor is a **chart** frame
 when its `a:graphicData/@uri` is the DrawingML chart namespace — step 4 asks for "chart frames" and
 names *both* anchor elements as their source, so the element is not the discriminator and an anchored
-picture is not a probe box. A token of a `@sqref` that names no cells makes the whole source
+picture is not a probe box. **Neither is a `chartEx` frame**, decided in FS-13 §3 (RE-1338) and not
+here: Excel's carry `…/office/drawing/2014/chartex` on that attribute and sit inside an `mc:Choice`
+FS-01 §2.3 rejects, so the walk is handed the `mc:Fallback`'s shape and the engine's own
+`DrawingReader` calls the frame `Other` as well — RE-1321 is the change that would move all three
+together. A token of a `@sqref` that names no cells makes the whole source
 unavailable with the token in the message: the engine answers that with W1016 and drops the range,
 and a probe with no W-code to raise must not let a range nobody could place pass for a range that is
 not there. Both accumulations in that grammar are bounded **inside** their loop, the shape
