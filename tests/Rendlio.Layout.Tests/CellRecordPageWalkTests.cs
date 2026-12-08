@@ -100,6 +100,9 @@ public sealed class CellRecordPageWalkTests
     /// <summary><see cref="SkipFormatId"/>'s code, as a workbook's <c>numFmts</c>.</summary>
     private static readonly Dictionary<int, string> SkipCodes = new() { [SkipFormatId] = SkipCode };
 
+    /// <summary>The pass whose report-writing route the last row censuses.</summary>
+    private const string Pass = "src/Rendlio.Layout/CellContentLayout.cs";
+
     /// <summary>Text several columns wider than the ten-character columns these models state.</summary>
     private static readonly string Wide = new('W', 40);
 
@@ -447,6 +450,60 @@ public sealed class CellRecordPageWalkTests
         // One record each, not two.
         run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_pass_reaches_the_accumulator_only_for_the_record_whose_cadence_is_not_the_cell()
+    {
+        // The rows above assert the cadence of the records that exist. This one asserts it of the
+        // records that do not yet, and it is the half the class cannot express in C#: `_report` is a
+        // field of `CellContentLayout`, so every method in the file can still reach the accumulator
+        // directly, and a per-cell entry written that way would be back at one occurrence per page
+        // that drew the cell with nothing above it going red.
+        //
+        // That is not a hypothetical. RE-1368 found the class at `F-NUM-hash-fill` and guarded that
+        // one record; RE-1401 had to generalise the same guard to the other thirteen sites, and its
+        // own review round 1 found four arms riding the wrong gate. The invariant is stated in
+        // `CellRecord`'s remarks — "expressed as the only writer the pass holds, it is a rule a later
+        // record cannot help but obey" — and holds only while nothing in the pass takes the other
+        // route. So the route is what is asserted.
+        //
+        // Comments are cut first: this file discusses `_report` in prose three times, and a census
+        // its own commentary satisfies would pass for the wrong reason.
+        string[] lines = RepoPaths.Lines(Pass);
+        string[] code = [.. lines.Select(static line =>
+        {
+            int comment = line.IndexOf("//", StringComparison.Ordinal);
+            return comment < 0 ? line : line[..comment];
+        })];
+
+        // The defect itself, named the way it would be written.
+        code.Where(static line =>
+                line.Contains("_report.Add(", StringComparison.Ordinal)
+                || line.Contains("_report.Warn(", StringComparison.Ordinal))
+            .ShouldBeEmpty(
+                $"A per-cell record in '{Pass}' writes to the accumulator directly. FS-03 §8's pass "
+                + "runs per cell AND per page, so such an entry counts the cell once per page that "
+                + "drew it and the number becomes a property of the paper. Write it through the "
+                + "`CellRecord` the pass already builds — and if its cadence is genuinely not the "
+                + "cell, say so in FS-03's own row the way §16's W3017 and §8.9's W3013 do.");
+
+        // And the routes by which it could be reached indirectly, pinned by shape. A new line here
+        // is not a failure to fix by editing this list: it is the cadence question being asked
+        // again, and it wants the answer written in FS-03 before the list grows.
+        code.Where(static line => line.Contains("_report", StringComparison.Ordinal))
+            .Select(static line => line.Trim())
+            .ShouldBe(
+                [
+                    "private readonly ReportBuilder _report;",
+                    "_report = report;",
+                    "_rotatedRuns.Report(_report, sheetName);",
+                    "var record = new CellRecord(_report, location, _cellRecords, site.Sheet.Name, cellRef);",
+                ],
+                "The pass reaches `ReportBuilder` somewhere new. The two sanctioned reaches are "
+                + "`RotatedRunLedger` (§16's W3017, whose cadence is the sheet) and the `CellRecord` "
+                + "every per-cell entry is written through (§8's, whose cadence is the cell). A third "
+                + "needs its own FS-03 row saying which cadence it has.");
     }
 
     /// <summary>One merged anchor laid out twice through one pass, as two pages of a seam reach it.</summary>
