@@ -1,7 +1,9 @@
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout.Tests;
 
@@ -27,11 +29,21 @@ namespace Rendlio.Layout.Tests;
 /// <see cref="CellRecord"/> and nowhere else.
 /// </para>
 /// <para>
-/// <c>F-LAY-halign</c> and <c>F-LAY-valign</c> are the probes because §8.2 and §8.3 record them for
-/// <em>every</em> drawn cell, which makes the expected count a cell census of the sheet and leaves
-/// no room for a shape that happens to record nothing. The last row moves to the pair of records
-/// that could not be fixed by de-duplicating entries — <b>W3010</b>, which one cell legitimately
-/// owes twice.
+/// <c>F-LAY-halign</c> and <c>F-LAY-valign</c> are the probes for the first rows because §8.2 and
+/// §8.3 record them for <em>every</em> drawn cell, which makes the expected count a cell census of
+/// the sheet and leaves no room for a shape that happens to record nothing. The fourth moves to the
+/// pair of records that could not be fixed by de-duplicating entries — <b>W3010</b>, which one cell
+/// legitimately owes twice.
+/// </para>
+/// <para>
+/// <b>The last four rows are the other half of the paragraph</b>, and they need a different shape.
+/// Those rows are about <see cref="CellRecordArm"/>: the records owed by the drawings that
+/// <em>take</em> them, because their trigger or their status reads this drawing's box and FS-03
+/// <b>OPEN-43</b>'s rect can hand one anchor cell two. The rows above cannot reach that — every
+/// shape but that rect's gives each drawing the same width — so the four lay one merged anchor out
+/// twice through one pass at two stated widths (<see cref="TwoWidths"/>), three of them proving a
+/// drawing that takes no arm does not answer for the one that does, and the fourth that two
+/// drawings taking one arm still write one record.
 /// </para>
 /// <para>
 /// The models are built by hand in <see cref="RotationPageWalkTests"/>' shape — Letter portrait with
@@ -46,6 +58,39 @@ public sealed class CellRecordPageWalkTests
 
     /// <summary>The <c>cellXfs</c> index of the one justified format these models use.</summary>
     private const int JustifiedXf = 1;
+
+    /// <summary>The merged anchor the seam rows lay out twice.</summary>
+    private const string Anchor = "B3";
+
+    /// <summary>How many columns that range spans — <c>B3:G3</c>.</summary>
+    private const int MergedColumns = 7;
+
+    /// <summary>Each member column's own width, which only the grid reads: the site carries the range's.</summary>
+    private const double MemberWidthPt = 60.0;
+
+    /// <summary>The MDW these models state, as <c>LAY/hash-hinting-budget</c>'s do.</summary>
+    private const int MdwPx = 7;
+
+    /// <summary>The <c>WidthPt</c> of the drawing that holds the range's middle members.</summary>
+    private const double WideWidthPt = 303.0;
+
+    /// <summary>The <c>WidthPt</c> of the drawing that holds only its two ends, across the seam.</summary>
+    private const double NarrowWidthPt = 24.0;
+
+    /// <summary>A <c>numFmtId</c> for a code that is one digit and ten FS-02 §17 skips.</summary>
+    private const int SkipFormatId = 165;
+
+    /// <summary>That code. <c>W</c> is the skip subject <c>CellContentLayoutTests</c> also uses.</summary>
+    private const string SkipCode = "0_W_W_W_W_W_W_W_W_W_W";
+
+    /// <summary>The script <c>LineBreaker</c> names for <see cref="ThaiRun"/>.</summary>
+    private const string ThaiScript = "Thai";
+
+    /// <summary>Twelve Thai characters — <c>CellContentLayoutTests</c>' dictionary run.</summary>
+    private const string ThaiRun = "\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09";
+
+    /// <summary><see cref="SkipFormatId"/>'s code, as a workbook's <c>numFmts</c>.</summary>
+    private static readonly Dictionary<int, string> SkipCodes = new() { [SkipFormatId] = SkipCode };
 
     [Fact]
     public void A_cell_in_a_repeated_title_band_is_drawn_on_every_page_and_recorded_once()
@@ -181,6 +226,250 @@ public sealed class CellRecordPageWalkTests
         // repeats rather than everything after the first cell.
         run.Count(Features.F_LAY_Halign).ShouldBe(4);
     }
+
+    [Fact]
+    public void A_drawing_that_fits_does_not_answer_for_a_narrower_ones_shrink_floor()
+    {
+        // §8.7 step 4, across FS-03 OPEN-43's seam. The rect a range spanning a repeated title
+        // COLUMN seam projects to is the box its drawn members occupy and not its sheet-space union,
+        // so one anchor cell is handed a different `wIn` on each page — and `ShrinkFit.Search` is
+        // given `innerWidth − indentPt`, so the search's OUTCOME is a function of the page. The wide
+        // drawing shrinks and fits; the narrow one reaches OPEN-4's floor with the text still too
+        // wide, which is the section's one deviation.
+        //
+        // Gated on the cell's first drawing, the narrow page's `F-LAY-shrink approximated` and its
+        // W3011 would BOTH be dropped: the report would publish `rendered` for a cell that on the
+        // page which drew it was clipped at the floor, with no warning row anywhere. That is the
+        // silence FS-00 §3 R2 forbids, and it is why `CellRecordArm.ShrinkFloor` is asked its own
+        // question. RE-1401 review round 1 found this arm riding §8.1's gate.
+        CompatibilityReport two = TwoWidths(Long(), Shrink(), WideWidthPt, NarrowWidthPt);
+
+        // The premise, read off the report rather than transcribed: the wide drawing really did fit
+        // — only the `Fits` arm writes `rendered` — so the entry below is the narrow drawing's.
+        two.Feature(Features.F_LAY_Shrink, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+
+        FeatureEntry floor = two.Feature(Features.F_LAY_Shrink, FeatureStatus.Approximated).ShouldNotBeNull();
+        floor.Count.ShouldBe(1);
+        floor.Detail.ShouldBe(CellContentLayout.ShrinkFloorApproximatedDetail);
+        floor.Locations.ShouldHaveSingleItem().Ref.ShouldBe(Anchor);
+
+        // …and the deviation carries its warning. One row, at the anchor: the arm was taken once.
+        two.Warnings(LayoutWarnings.ShrinkToFitFloorReached)
+            .ShouldHaveSingleItem()
+            .Location.ShouldNotBeNull()
+            .Ref.ShouldBe(Anchor);
+    }
+
+    [Fact]
+    public void A_drawing_that_needed_no_break_does_not_answer_for_a_narrower_ones_dictionary_spill()
+    {
+        // §8.5's closing paragraph across the same seam. UAX #14 gives Thai class SA and leaves its
+        // breaking to a dictionary this engine has none of, so the run comes back as ONE break-unit;
+        // whether step 2 then has to place it alone and let it overflow is a question about THIS
+        // drawing's box. The wide drawing holds the run outright — no break taken, nothing placed
+        // over the box, nothing to report — and the narrow one spills it.
+        //
+        // So the record is the SECOND drawing's, and the cell's first drawing would have answered
+        // for it: FS-06 §12's deviation would then be recorded nowhere at all, for a page that
+        // clipped a Thai run where a dictionary would have divided it.
+        CompatibilityReport two = TwoWidths(Thai(), Wrapped(), WideWidthPt, NarrowWidthPt);
+
+        FeatureEntry entry = two.Feature(Features.F_TXT_Linebreak, FeatureStatus.Approximated).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldBe(CellContentLayout.DictionaryScriptDetail([ThaiScript]));
+        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe(Anchor);
+
+        // The premise the claim rests on, and the half that makes it an assertion about WHICH
+        // drawing wrote: the wide drawing wrapped faithfully — `F-LAY-wrap rendered`, which only a
+        // drawing no line of which was pushed out of its box writes — so the entry above is not its.
+        two.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_drawing_whose_lines_fit_does_not_answer_for_a_narrower_ones_forced_spill()
+    {
+        // §8.5 step 4 and OPEN-41, across the same seam. A line over `wIn − indentPt` whose OWN TEXT
+        // fits is a line the FS-02 §17 skips on it pushed out — forced rather than chosen, and the
+        // one thing §8.5 licenses nothing about. Both halves of that subtraction are measured
+        // against this drawing's box, so the wide drawing holds the whole line and the narrow one
+        // has the skips carry it outside.
+        //
+        // `F-LAY-wrap`'s TRIGGER rides the drawing's gate — "wrapped, or more than one line" reads
+        // the flag and the hard breaks — and its STATUS does not. Sharing the one gate would publish
+        // `rendered` from the wide drawing and drop the narrow one's `approximated`, so the report
+        // would say a cell whose line was pushed out of its box was wrapped faithfully.
+        CompatibilityReport two = TwoWidths(
+            new ModelValue.Number(7.0),
+            Wrapped(SkipFormatId),
+            WideWidthPt,
+            NarrowWidthPt,
+            SkipCodes);
+
+        FeatureEntry entry = two.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldBe(CellContentLayout.WrapSkipOverflowApproximatedDetail);
+        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe(Anchor);
+
+        // The premise: the wide drawing wrote the `rendered` entry, so its line was inside its box
+        // and the `approximated` one above is the narrow drawing's.
+        two.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+
+        // And no warning beside it: FS-03 §16 has no row for a wrapped line that overflows and
+        // FS-00 §15 rule 2 bans inventing one. The occurrence is the whole of what R2 asks for.
+        two.Warnings(LayoutWarnings.ShrinkToFitFloorReached).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_arm_two_drawings_of_one_cell_both_take_is_still_one_record()
+    {
+        // The complement of the three rows above, and what stops them passing on a ledger that
+        // answered every arm `true`. Both drawings are handed the SAME width — which is what every
+        // shape but OPEN-43's rect does, since a repeated title row's cells carry their own column's
+        // §2 width and a merged range carries its union's — so both take the arm and the count is
+        // one. A per-drawing write publishes two here, which is the inflation the gate exists to
+        // remove; the three rows above cannot see it, because there only one drawing takes the arm.
+        CompatibilityReport floor = TwoWidths(Long(), Shrink(), NarrowWidthPt, NarrowWidthPt);
+        floor.Feature(Features.F_LAY_Shrink, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        floor.Warnings(LayoutWarnings.ShrinkToFitFloorReached).ShouldHaveSingleItem();
+
+        CompatibilityReport dictionary = TwoWidths(Thai(), Wrapped(), NarrowWidthPt, NarrowWidthPt);
+        dictionary.Feature(Features.F_TXT_Linebreak, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+
+        CompatibilityReport skips = TwoWidths(
+            new ModelValue.Number(7.0),
+            Wrapped(SkipFormatId),
+            NarrowWidthPt,
+            NarrowWidthPt,
+            SkipCodes);
+        skips.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+
+        // And the arms really are separate memories rather than one: the cell above took the forced
+        // spill on both drawings and never took the floor, so nothing the wrap arm remembered can
+        // have been what silenced a second `F-LAY-shrink`.
+        skips.Feature(Features.F_LAY_Shrink, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
+    /// <summary>One merged anchor laid out twice through one pass, as two pages of a seam reach it.</summary>
+    /// <param name="value">What the anchor holds.</param>
+    /// <param name="format">Its effective format.</param>
+    /// <param name="first">The <c>WidthPt</c> of the drawing the walk reaches first (§6.4's order).</param>
+    /// <param name="second">The second drawing's.</param>
+    /// <param name="numberFormats">The codes the workbook declares, or <see langword="null"/> for none.</param>
+    /// <returns>The sealed report both drawings wrote into.</returns>
+    /// <remarks>
+    /// <para>
+    /// Through <see cref="CellContentLayout"/> directly rather than through the engine, for
+    /// <c>HashHintingBudgetFixtureTests.TwoDrawings</c>' reason and in its shape: what has to differ
+    /// between the two calls is <c>CellSite.WidthPt</c> and nothing else, and driving it from a
+    /// paginating workbook would need a paper size chosen to cut FS-03 <b>OPEN-43</b>'s title-column
+    /// seam — which would assert the pagination as much as the record. The site is
+    /// <c>PageContent.PaintMerge</c>'s: the anchor, the range as <c>Merge</c>, and the projected
+    /// width. That the seam yields two widths for one anchor is
+    /// <c>MergeLayoutTests.A_page_that_repeats_titles_projects_from_the_band_the_range_reaches</c>'
+    /// and is not re-measured here; what these rows are for is what §8 then records from them.
+    /// </para>
+    /// <para>
+    /// The FS-06 stage keeps a builder of its own, as <see cref="Lay"/> does, so that the
+    /// substitution FS-06 §3 makes for the Calibri this table declares does not land in the report a
+    /// §8 assertion reads.
+    /// </para>
+    /// </remarks>
+    private static CompatibilityReport TwoWidths(
+        ModelValue value,
+        CellFormat format,
+        double first,
+        double second,
+        IReadOnlyDictionary<int, string>? numberFormats = null)
+    {
+        ReportBuilder builder = LayoutReport.Builder();
+        using var text = TextStage.Create();
+
+        StyleTable styles = Table(format, numberFormats);
+        var pass = new CellContentLayout(
+            text.Shaper,
+            new CellFonts(styles, text.Fonts, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt),
+            new CellDisplayFormatter(styles, CultureSpec.EnUs, DateSystem.Date1900, builder),
+            styles,
+            builder);
+
+        var anchor = new Cell(TestSheets.Ref(Anchor), value, XfIndex: 0, Formula: null);
+        var merge = new CellRange(new CellRef(3, 2), new CellRef(3, MergedColumns));
+        Sheet sheet = TestSheets.Of([TestSheets.PlainRow(3, anchor)], merges: [merge]);
+        var grid = new SheetGrid(
+            [.. Enumerable.Range(1, MergedColumns).Select(static at => new ColMetric(at, MemberWidthPt, Hidden: false))],
+            [new RowMetric(3, RowPt, Hidden: false, AutoGrown: false)],
+            MemberWidthPt,
+            RowPt,
+            MdwPx);
+
+        CellSite Site(double widthPt) => new(
+            sheet,
+            sheet.Rows[0],
+            anchor,
+            format,
+            widthPt,
+            RowPt,
+            FirstColumn: 2,
+            LastColumn: MergedColumns,
+            grid,
+            new MergeIndex(sheet.Merges),
+            ErrorDisplay.Displayed,
+            Merge: merge);
+
+        // In §6.4's page emission order, and the order is the whole point: the record each arm keeps
+        // is the first of these two drawings that takes it.
+        _ = pass.Layout(Site(first));
+        _ = pass.Layout(Site(second));
+
+        return LayoutReport.Seal(builder);
+    }
+
+    /// <summary>A style table of one <c>cellXfs</c> entry, over the codes a row declares.</summary>
+    /// <param name="cellXf">The entry every cell here addresses as 0.</param>
+    /// <param name="numberFormats">The workbook's <c>numFmts</c>, or <see langword="null"/> for none.</param>
+    /// <returns>The table.</returns>
+    private static StyleTable Table(CellFormat cellXf, IReadOnlyDictionary<int, string>? numberFormats) => new(
+        [cellXf],
+        namedFormats: [CellFormat.Default],
+        namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
+        numberFormats ?? new Dictionary<int, string>(),
+        fonts: [FontRecord.Default],
+        fills: [Fill.None],
+        borders: [BorderRecord.None],
+        differentialFormats: [],
+        tableStyleCount: 0,
+        IndexedPalette.Default);
+
+    /// <summary>An <c>xf</c> whose only claim is §8.7's <c>shrinkToFit</c>.</summary>
+    /// <returns>The format.</returns>
+    private static CellFormat Shrink() => new(
+        NumberFormatId: 0,
+        FontId: 0,
+        FillId: 0,
+        BorderId: 0,
+        CellAlignment.Default with { ShrinkToFit = true },
+        CellProtection.Default,
+        StyleXfId: 0);
+
+    /// <summary>An <c>xf</c> whose only claims are §8.5's <c>wrapText</c> and a number format.</summary>
+    /// <param name="numberFormatId">The code's id, or <c>0</c> for <c>General</c>.</param>
+    /// <returns>The format.</returns>
+    private static CellFormat Wrapped(int numberFormatId = 0) => new(
+        numberFormatId,
+        FontId: 0,
+        FillId: 0,
+        BorderId: 0,
+        CellAlignment.Default with { WrapText = true },
+        CellProtection.Default,
+        StyleXfId: 0);
+
+    /// <summary>Text no size above §8.7's 1 pt floor fits into the narrow box.</summary>
+    /// <returns>The value.</returns>
+    private static ModelValue.Text Long() => new ModelValue.Text(RichText.Plain(new string('W', 120)));
+
+    /// <summary>A Thai run UAX&#160;#14 offers no interior break opportunity inside.</summary>
+    /// <returns>The value.</returns>
+    private static ModelValue.Text Thai() => new ModelValue.Text(RichText.Plain(ThaiRun));
 
     /// <summary>One laid-out hand-built workbook: the document, its pages' ops and the stage's report.</summary>
     /// <param name="Ir">The document.</param>
