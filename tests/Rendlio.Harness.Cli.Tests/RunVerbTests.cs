@@ -32,6 +32,17 @@ public sealed class RunVerbTests
     /// <summary>The id after <see cref="Crashing"/> — the proof the loop carried on.</summary>
     private const string Trailing = "PUB-0004";
 
+    /// <summary>
+    /// The id whose render blocks past FS-13 §3's budget, for the rows that drive the timeout class.
+    /// </summary>
+    /// <remarks>
+    /// Shares <see cref="Crashing"/>'s position in id order and for its reason: the row that uses it
+    /// still needs an id after it, and <see cref="Trailing"/> is that id in both cases. The two
+    /// cannot appear in one corpus, which no row needs — they are two reasons for one outcome, and a
+    /// corpus carrying both would assert nothing the two rows do not assert apart.
+    /// </remarks>
+    private const string Blocking = "PUB-0003";
+
     [Fact]
     public async Task A_nightly_over_a_signed_repository_records_every_band_it_measured()
     {
@@ -263,7 +274,9 @@ public sealed class RunVerbTests
         // above, and it froze nothing on its own: §4.2 rule 3's freeze is for a regression, and a
         // file with no band has not regressed.
         stdout.ShouldContain(Crashing + " (" + repo.Profile + ")");
-        stdout.ShouldContain("ended FS-13 §3 with an unhandled exception");
+        stdout.ShouldContain(
+            "could not be measured — FS-13 §3 threw, or the file was still inside it when §3's"
+                + " budget expired");
 
         using var gate = JsonDocument.Parse(repo.ReadGate(RunMode.Nightly, NightlyRun.GateFileName));
         gate.RootElement.GetProperty("frozen").GetBoolean().ShouldBeTrue();
@@ -308,10 +321,100 @@ public sealed class RunVerbTests
         File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeFalse();
 
         // The pair is named under BOTH things that are true of it: carried, and crashed.
-        stdout.ShouldContain("ended FS-13 §3 with an unhandled exception");
+        stdout.ShouldContain(
+            "could not be measured — FS-13 §3 threw, or the file was still inside it when §3's"
+                + " budget expired");
 
         using var gate = JsonDocument.Parse(repo.ReadGate(RunMode.Nightly, NightlyRun.GateFileName));
         gate.RootElement.GetProperty("carriedFrozen").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_nightly_over_a_file_that_outlasts_its_budget_terminates_and_gates_the_rest()
+    {
+        // THE OTHER HALF OF THE MEASURED FAULT, and the half the two rows above cannot reach. FS-13
+        // OPEN-37: on 2026-12-04 a nightly over the 360-entry public mirror scored two files that an
+        // earlier capped pass had cut off, then reached `PUB-0289` and was STILL on that one
+        // document twenty-five minutes later, with no per-file cap to stop it, when it was killed. A
+        // run that never returns has no verdict, no gate, no freeze and no exit code — strictly
+        // worse than the crash, and invisible to every assertion a completed run can make. So what
+        // this row asserts first is that the run came back at all.
+        //
+        // The blocked render IGNORES its token, because `Conversion.ToImage` takes none: a budget
+        // that only bounded cooperative work would not bound the case it exists for. What the run
+        // therefore does is stop waiting rather than stop the work — and everything below is what a
+        // run that stopped waiting still owes.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Smoke, SyntheticRepo.NumberTypoPair);
+        repo.WriteEntry(Blocking, SyntheticRepo.NumberTypoPair);
+        repo.WriteEntry(Trailing, SyntheticRepo.NumberTypoPair);
+        repo.WriteBaseline(new BandBaselineEntry(Smoke, repo.Profile, repo.RubricVersion, 'A', 0));
+        repo.BlockOnRenderOf.Add(Blocking);
+
+        (int exit, string stdout, string stderr) =
+            await repo.Run(RunMode.Nightly, fileBudget: SyntheticRepo.ShortBudget);
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+
+        // The gate ran over exactly the two pairs there were bands for, and `Trailing` — the id
+        // after the one the run gave up on — is in the baseline, which is the proof the loop moved.
+        stdout.ShouldContain("2 bands compared against " + BandBaseline.RelativePath);
+        repo.Baseline().Entries.Select(row => row.FileId).ShouldContain(Trailing);
+
+        // HRN024 on stderr where it happened, naming this run's budget and not the shipped one.
+        stderr.ShouldContain(
+            "HRN024: Scoring budget exceeded for " + Blocking + ": FS-13 §3 was still running after"
+                + " the 5 s budget");
+
+        // The regression among the files that DID score is reported, filed and frozen: a nightly
+        // that gave up on one document still gates the rest of the corpus.
+        stderr.ShouldContain("HRN017: Band regression for " + Smoke);
+        File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeTrue();
+
+        // And the abandoned pair is carried, under §4.2 rule 4's fourth ordinary way. It freezes
+        // nothing on its own — a file with no band has not regressed — so the marker names the
+        // regression and not it.
+        stdout.ShouldContain(Blocking + " (" + repo.Profile + ")");
+        stdout.ShouldContain(
+            "could not be measured — FS-13 §3 threw, or the file was still inside it when §3's"
+                + " budget expired");
+        repo.Freeze().Files.ShouldBe([new MergeFreezeEntry(Smoke, repo.Profile)]);
+    }
+
+    [Fact]
+    public async Task A_nightly_whose_second_profile_scored_nothing_says_so_in_the_verdict()
+    {
+        // The disclosure the partial-leg path made necessary, and it is about a PROFILE rather than
+        // a file. §2.5's lock is per profile and `ScoreRun` refuses per leg, so one profile's lock
+        // failing while the other scores the whole corpus now gives `legs == 2` with bands to gate —
+        // which writes `gate.json`, ratchets the baseline and rewrites the marker where, before the
+        // early return was narrowed, it returned having written nothing.
+        //
+        // Nothing is corrupted by that and this row does not claim otherwise: the unscored profile's
+        // pairs are unmeasured, so they are carried and cannot lift a freeze. The gap is REPORTING —
+        // `Refused()` carries no unmeasured ids, so the not-measured block never fires, and stdout
+        // would otherwise read "1 band compared" for a run in which half the gate never happened.
+        using var repo = new SyntheticRepo(signed: true, secondProfile: "ms-fonts");
+        repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
+        repo.BreakFontProfile("ms-fonts");
+
+        (int exit, string stdout, string stderr) = await repo.Run(RunMode.Nightly);
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+
+        // Half the gate: one band where a two-profile run states two.
+        stdout.ShouldContain("1 band compared against " + BandBaseline.RelativePath);
+
+        // THE ASSERTION. Without it the line above is the whole story a reader gets.
+        stdout.ShouldContain("1 profile produced no band at all: ms-fonts.");
+        stdout.ShouldContain(
+            "The counts above are a gate over the profiles that did score and not over corpus, and"
+                + " every pair under the one that did not is unmeasured — carried forward under"
+                + " FS-13 §4.2 rule 4");
+
+        // The profile that did score is ratcheted, and the one that did not has no row — so a later
+        // run under it compares against nothing rather than against a band nobody measured.
+        repo.Baseline().Entries.Select(row => row.Profile).ShouldBe(["ofl-only"]);
     }
 
     [Fact]

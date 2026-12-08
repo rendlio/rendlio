@@ -88,10 +88,10 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// and nothing else.
 /// </summary>
 /// <remarks>
-/// <para><strong>Why all twenty-two are here before all twenty-two are reachable.</strong> The table
-/// is the contract, not a by-product of the code that happens to emit each row. FS-13 fixes the
-/// codes, the severities and the wording; a feature that lands later finds its row already written
-/// and cannot quietly invent a twenty-third spelling of a failure the FS already named. Adding a
+/// <para><strong>Why all twenty-four are here before all twenty-four are reachable.</strong> The
+/// table is the contract, not a by-product of the code that happens to emit each row. FS-13 fixes
+/// the codes, the severities and the wording; a feature that lands later finds its row already
+/// written and cannot quietly invent a twenty-fifth spelling of a failure the FS already named. Adding a
 /// genuinely new code is an edit to FS-13's table in the same change, never a string appearing here
 /// first.</para>
 /// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
@@ -107,8 +107,11 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <see cref="RendlioSheetsCli"/> locates the built CLI rather than referencing it — so a
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
-/// it.</strong> There are three emitters and one contract. The FS-13 §7 verbs reach nineteen of the
-/// twenty-three rows; the §3 pipeline reaches step 2's two — <c>HRN004</c> and, since FS-13
+/// it.</strong> There are three emitters and one contract. The FS-13 §7 verbs reach twenty of the
+/// twenty-four rows — <c>HRN024</c> is the newest of them, and it is the scoring loop's own rather
+/// than a step's, because the budget it reports belongs to the loop that timed the file and not to
+/// whichever step was running when it expired. The §3 pipeline reaches step 2's two —
+/// <c>HRN004</c> and, since FS-13
 /// <c>OPEN-36</c>, <c>HRN023</c> — and, since step 4 and step 5, the four
 /// rows no verb emits for itself: <c>HRN013</c>, because a region source is consulted inside the
 /// pipeline and a verb only ever sees the diagnostic it hands back, and <c>HRN014</c>,
@@ -321,6 +324,34 @@ internal static class Hrn
             HrnSeverity.Error,
             "Raster budget exceeded for {pdf} page {n}: {w} x {h} px exceed the {limit}-pixel page budget");
 
+    /// <summary>
+    /// A corpus file still inside FS-13 §3 when its per-file budget expired (FS-13 <c>OPEN-37</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Not <see cref="RasterBudgetExceeded"/>, and the pair is the point.</strong>
+    /// HRN023 is a bound this code can decide <em>before</em> it allocates — an arithmetic property
+    /// of a page, the same on every machine. This one is a bound nobody can decide in advance: the
+    /// same document on the same box scored on a quiet machine and did not on a busy one (FS-13
+    /// <c>OPEN-37</c>, measured 2026-12-04), so what it reports is how long this run waited and not
+    /// what the document is. Both end the same way — the file is not measured on either side, takes
+    /// no band and no finding — because §3.1's set is closed and a band nobody measured would
+    /// publish this front's own patience as a fidelity result.</para>
+    /// <para>Error severity, matching its two neighbours <see cref="RasterBudgetExceeded"/> and
+    /// <see cref="TextExtractionFailed"/>: a corpus file with no verdict is not a corpus file that
+    /// passed. Which exit code carries it is the scoring loop's, and it is §4.2's exit 2 — the
+    /// apparatus running out of patience with a document is not the corpus speaking.</para>
+    /// <para>The message names the budget and not the elapsed time, unlike
+    /// <see cref="SmokeBudgetExceeded"/>. A run abandons the file <em>at</em> the budget, so an
+    /// elapsed figure here would always be the budget read back, to within a scheduler tick — and a
+    /// number that varies by a tick between two runs over one corpus is drift in a log that is
+    /// otherwise diffable.</para>
+    /// </remarks>
+    internal static readonly HrnCode ScoringBudgetExceeded =
+        new(
+            "HRN024",
+            HrnSeverity.Error,
+            "Scoring budget exceeded for {id}: FS-13 §3 was still running after the {budget} budget");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -347,6 +378,7 @@ internal static class Hrn
         BatteryFileNotOpened,
         BatteryIdentityLeak,
         RasterBudgetExceeded,
+        ScoringBudgetExceeded,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>
@@ -698,6 +730,19 @@ internal static class Hrn
         ArgumentNullException.ThrowIfNull(budget);
 
         return new HarnessDiagnostic(SmokeBudgetExceeded, SmokeBudgetExceeded.Format(elapsed, budget));
+    }
+
+    /// <summary>HRN024 — one corpus file was still inside FS-13 §3 when its budget expired.</summary>
+    /// <param name="id">The corpus id the run gave up on.</param>
+    /// <param name="budget">§3's per-file budget, spelled as every other budget message spells one.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    internal static HarnessDiagnostic ScoringBudget(string id, string budget)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(budget);
+
+        return new HarnessDiagnostic(ScoringBudgetExceeded, ScoringBudgetExceeded.Format(id, budget));
     }
 
     /// <summary>HRN019 — a recorded waiver is past its expiry date (FS-13 §4.2 rule 3).</summary>

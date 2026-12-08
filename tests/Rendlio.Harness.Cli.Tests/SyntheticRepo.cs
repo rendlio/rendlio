@@ -29,6 +29,30 @@ namespace Rendlio.Harness.Cli.Tests;
 /// </remarks>
 internal sealed class SyntheticRepo : IDisposable
 {
+    /// <summary>
+    /// How long a <see cref="BlockOnRenderOf"/> render blocks: six times
+    /// <see cref="ShortBudget"/>, so the run cannot still be waiting when the assertions are made,
+    /// and finite, so a row that somehow outran the budget costs the suite half a minute on an
+    /// abandoned background thread rather than hanging it.
+    /// </summary>
+    internal static readonly TimeSpan BlockedRender = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The budget a row driving <see cref="BlockOnRenderOf"/> gives the run.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Bounded from BELOW by the healthy files in the same corpus</strong>, which is
+    /// the constraint that is easy to get wrong: every file in the run is given this budget, so a
+    /// value under what one identical pair costs to score would time the whole corpus out and the
+    /// row would pass its exit-code assertion while asserting nothing it meant to. One second was
+    /// the first draft and it did exactly that — a cold test host JITs the §3 pipeline on the first
+    /// file it scores. Five seconds is roughly ten times a warm file here and is the whole of what
+    /// a row driving this costs the suite in wall-clock.</para>
+    /// <para>Whole seconds because <c>RunBudget.Spell</c> rounds to them, and a budget that spelled
+    /// itself <c>0 s</c> would put a figure in <c>HRN024</c>'s message no reader could act on.</para>
+    /// </remarks>
+    internal static readonly TimeSpan ShortBudget = TimeSpan.FromSeconds(5);
+
     /// <summary>The engine name the pair adapter reports.</summary>
     internal const string EngineName = "Rendlio Sheets";
 
@@ -197,6 +221,24 @@ internal sealed class SyntheticRepo : IDisposable
     /// happened.</para>
     /// </remarks>
     internal HashSet<string> ThrowOnRenderOf { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Corpus ids whose render blocks for <see cref="BlockedRender"/> without observing its token.
+    /// </summary>
+    /// <remarks>
+    /// <para>The other half of FS-13 <c>OPEN-37</c>'s failure mode, and the half a
+    /// <see cref="ThrowOnRenderOf"/> row cannot reach: the mirror's <c>PUB-0289</c> did not throw,
+    /// it simply never came back, and a nightly was still on it twenty-five minutes later. What
+    /// makes this fixture the right shape is the <em>ignored token</em> — <c>PDFtoImage</c>'s
+    /// <c>Conversion.ToImage</c> takes none at all, so a block that unwound the moment the scoring
+    /// loop gave up would assert a cooperation the real call cannot offer, and a budget that only
+    /// worked against cooperative work would be no budget.</para>
+    /// <para>Raised at the adapter for <see cref="ThrowOnRenderOf"/>'s reason. The span is finite
+    /// and the token IS observed once it elapses, which is the fixture's own hygiene rather than
+    /// the model: a suite must not leak a thread that blocks for ever, and by the time it elapses
+    /// the assertion has long been made against a run that moved on without it.</para>
+    /// </remarks>
+    internal HashSet<string> BlockOnRenderOf { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Corpus ids whose render writes a document with an oversized media box instead of the pair's
@@ -610,8 +652,12 @@ internal sealed class SyntheticRepo : IDisposable
     }
 
     /// <summary>Runs <c>harness score</c> over this repository with the pair adapter.</summary>
+    /// <param name="fileBudget">
+    /// FS-13 §3's per-file budget, or null for the shipped fifteen minutes. A row driving
+    /// <see cref="BlockOnRenderOf"/> passes a short one; nothing else has a reason to.
+    /// </param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
-    internal async Task<(int Exit, string Stdout, string Stderr)> Score()
+    internal async Task<(int Exit, string Stdout, string Stderr)> Score(TimeSpan? fileBudget = null)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -624,7 +670,8 @@ internal sealed class SyntheticRepo : IDisposable
             new ScoreRun.Options(Profile, null),
             stdout,
             stderr,
-            Adapter);
+            Adapter,
+            fileBudget);
 
         return (outcome.ExitCode, Normalise(stdout), Normalise(stderr));
     }
@@ -659,6 +706,9 @@ internal sealed class SyntheticRepo : IDisposable
     /// caller but <c>ConfidentialStoreTests</c>' nightly row, and is what keeps every other row a
     /// public-mode row on every box.
     /// </param>
+    /// <param name="fileBudget">
+    /// FS-13 §3's per-file budget, forwarded to every leg, or null for the shipped fifteen minutes.
+    /// </param>
     /// <param name="ct">Cancellation, as the verb threads it into every leg.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
     /// <remarks>
@@ -672,6 +722,7 @@ internal sealed class SyntheticRepo : IDisposable
         RunMode mode,
         IRunClock? clock = null,
         string? machineName = null,
+        TimeSpan? fileBudget = null,
         CancellationToken ct = default)
     {
         using var stdout = new StringWriter();
@@ -693,9 +744,29 @@ internal sealed class SyntheticRepo : IDisposable
             stderr,
             policy.Mode,
             Adapter,
+            fileBudget,
             ct);
 
         return (exit, Normalise(stdout), Normalise(stderr));
+    }
+
+    /// <summary>
+    /// Breaks one profile's FS-13 §2.5 lock, so a leg under it refuses before it meets a file.
+    /// </summary>
+    /// <param name="name">The profile, which must be one this repository locked.</param>
+    /// <remarks>
+    /// By rewriting the fabricated font rather than by deleting it or by editing the lock: the
+    /// selector's own check is the sha256 of what is on disk against what the lock records, so a
+    /// changed byte is the one intervention that exercises the check rather than an earlier
+    /// existence test. What the row built on this asserts is a run where one leg produced no band
+    /// and the other scored the whole corpus — the shape a partial gate has when the reason is a
+    /// profile rather than a file.
+    /// </remarks>
+    internal void BreakFontProfile(string name)
+    {
+        File.WriteAllBytes(
+            Path.Combine(Root, "fonts", name, FontFile),
+            Encoding.UTF8.GetBytes("a different not-a-font, whose hash is not the locked one"));
     }
 
     /// <summary>Replaces this repository's <c>spec/corpus-baseline.json</c>.</summary>
@@ -1173,6 +1244,19 @@ internal sealed class SyntheticRepo : IDisposable
 #pragma warning disable CA2201 // See above: modelling a bare Exception is the point of this fixture.
                 throw new Exception("Unable to allocate pixels for the bitmap.");
 #pragma warning restore CA2201
+            }
+
+            if (repo.BlockOnRenderOf.Contains(id))
+            {
+                // NOT `Task.Delay(…, ct)` and not a token-aware wait: this models the page that
+                // cannot be interrupted, so the block has to be one `ct` does not shorten. See
+                // BlockOnRenderOf.
+                Thread.Sleep(BlockedRender);
+
+                // And here the fixture stops modelling and starts tidying up: whatever the run
+                // decided while this was asleep, an abandoned render must not go on to write a
+                // candidate PDF into a directory the test is about to delete.
+                ct.ThrowIfCancellationRequested();
             }
 
             if (repo.OversizedCandidateOf.Contains(id))

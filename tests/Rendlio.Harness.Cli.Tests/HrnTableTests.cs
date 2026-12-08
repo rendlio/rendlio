@@ -9,7 +9,7 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <para>The table IS the contract, and a contract only one side of which is checked has a side that
 /// drifts. Without this, the code becomes the source of truth by default: a template reworded in a
 /// commit that touched no documentation would leave FS-13 describing messages nobody emits, and a
-/// twenty-fourth code could appear in a diagnostic with the FS never mentioning it.</para>
+/// twenty-fifth code could appear in a diagnostic with the FS never mentioning it.</para>
 /// <para>Read as text rather than through a markdown parser, which would be a new package reference
 /// under FS-00 §5 for a four-column table. <c>tests/Rendlio.Cli.Tests</c> hand-parses
 /// <c>rendlio.sln</c> and <c>tools/licence-gate.Tests</c> hand-parses the workflows for the same
@@ -23,14 +23,14 @@ public sealed class HrnTableTests
     private sealed record Row(string Code, string Severity, string Template);
 
     [Fact]
-    public void The_code_table_is_exactly_the_twenty_three_rows_fs13_declares()
+    public void The_code_table_is_exactly_the_twenty_four_rows_fs13_declares()
     {
         List<Row> rows = TableRows();
 
         // Self-check first: a heading rename would make every assertion below pass over nothing.
         rows.Count.ShouldBe(
-            23,
-            $"{Fs13} §Warning codes should hold HRN001-HRN023. Found: "
+            24,
+            $"{Fs13} §Warning codes should hold HRN001-HRN024. Found: "
                 + string.Join(", ", rows.Select(row => row.Code)));
 
         Hrn.All.Select(code => code.Id).ShouldBe(
