@@ -31,6 +31,18 @@
                    placed forms in POINTS with y running downward from the page top (FS-00 §6's
                    origin). Needs no Excel: run it on any box against an `m4` run's output. The
                    name carries the `m4` suffix deliberately — see the collision note below.
+      m6         — the same shape for FS-05's M6 families: eight probe workbooks covering the
+                   stacked/percentStacked groupings, doughnut and ofPie, radar, bubble, stock,
+                   surface, the 3-D views, and the six chartEx kinds. Seven of the eight are
+                   committed as `spec/fixtures/CHT/*`; the chartEx one is a read-out only, because
+                   `CHT/chartex` is already in the tree and this run cites it rather than
+                   re-authoring it. Needs Excel.
+      measure-m6 — reads an `m6` run's PDFs through `fs05-pdf-primitives.py` (PyMuPDF) and prints a
+                   per-page census — filled and stroked paths, text spans, and **placed images**.
+                   The image column is the reason this verb is not `measure-m4`: FS-05's purpose
+                   line says "no raster", and whether Excel's own exporter draws a surface chart as
+                   vector bands or as a bitmap is a question only an image census answers. Needs no
+                   Excel; needs `C:\Python313\python.exe` with PyMuPDF.
       selftest   — runs the content-stream instrument over hand-written streams whose answers are
                    known by construction, and fails loudly on a mismatch. Needs neither Excel nor a
                    PDF, so the half of this driver that is arithmetic can be gated on any box —
@@ -69,7 +81,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('m4', 'measure-m4', 'selftest', 'all')]
+    [ValidateSet('m4', 'measure-m4', 'm6', 'measure-m6', 'selftest', 'all')]
     [string] $Verb = 'all',
 
     # Excel writes the SAVING directory into `xl/workbook.xml`, so a workbook destined for
@@ -82,7 +94,20 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
-$OutDir = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $RepoRoot 'oracle-output/FS-05-m4-features' }
+
+# Two verb families, two output directories, so an `m6` run can never be measured against an `m4`
+# run's leftovers — `measure-m4` and `measure-m6` both glob `*.pdf` out of a directory and neither
+# can tell whose PDF it found. `-OutputDirectory` overrides whichever one the verb selects.
+$M4DefaultOutDir = Join-Path $RepoRoot 'oracle-output/FS-05-m4-features'
+$M6DefaultOutDir = Join-Path $RepoRoot 'oracle-output/FS-05-m6-families'
+$OutDir = if ($OutputDirectory) { $OutputDirectory } else { $M4DefaultOutDir }
+$M6OutDir = if ($OutputDirectory) { $OutputDirectory } else { $M6DefaultOutDir }
+
+# The PyMuPDF read-out beside this driver. Stated as a path rather than found on PATH: this box has
+# several Pythons and only one of them has PyMuPDF (`docs/internal/oracle-probes/` records the same
+# for `fs05-open-1-13.ps1`).
+$PythonExe = 'C:\Python313\python.exe'
+$PdfPrimitives = Join-Path $PSScriptRoot 'fs05-pdf-primitives.py'
 
 # --- FS-13 §2.2 pinned settings, and the ExportAsFixedFormat argument positions.
 $MsoAutomationSecurityForceDisable = 3
@@ -107,6 +132,53 @@ $XlValue = 2
 $XlPrimary = 1
 $XlSecondary = 2
 $XlTimeScale = 3
+
+# --- M6 families. Same discipline: the enum is the REQUEST, the `c:` element Excel writes is the
+# answer, and every one of these is round-tripped through `Select-ChartMarkup` below.
+$XlColumnStacked = 52
+$XlColumnStacked100 = 53
+$XlBarStacked = 58
+$XlBarStacked100 = 59
+$XlLineMarkersStacked = 66
+$XlLineMarkersStacked100 = 67
+$XlAreaStacked = 76
+$XlAreaStacked100 = 77
+$XlDoughnut = -4120
+$XlPieOfPie = 68
+$XlBarOfPie = 71
+$XlRadar = -4151
+$XlRadarMarkers = 81
+$XlRadarFilled = 82
+$XlBubble = 15
+$XlStockHLC = 88
+$XlStockOHLC = 89
+$XlStockVHLC = 90
+$XlStockVOHLC = 91
+$XlSurface = 83
+$XlSurfaceWireframe = 84
+$XlSurfaceTopView = 85
+$Xl3DColumnClustered = 54
+$Xl3DLine = -4101
+$Xl3DPie = -4102
+$Xl3DArea = -4098
+
+# chartEx kinds. Not reachable through `Chart.ChartType` at all — they are `Shapes.AddChart2` types,
+# which is how `fs05-open-1-13.ps1`'s `chartex` verb reached the treemap and the sunburst it
+# committed as `CHT/chartex`. The other four are added here so the record can say, per family,
+# whether the FILE states the layout or Excel computes it.
+$XlTreemap = 117
+$XlHistogram = 118
+$XlWaterfall = 119
+$XlSunburst = 120
+$XlBoxwhisker = 121
+$XlPareto = 122
+$XlFunnel = 123
+
+# XlSizeRepresents / XlChartSplitType.
+$XlSizeIsArea = 1
+$XlSizeIsWidth = 2
+$XlSplitByPercentValue = 3
+$XlSplitByPosition = 1
 
 $LabelPositions = [ordered]@{
     Center     = -4108
@@ -217,9 +289,19 @@ function Get-ChartParts([string] $workbook) {
     $parts = [ordered]@{}
     $zip = [IO.Compression.ZipFile]::OpenRead($workbook)
     try {
+        # `chartEx\d+` as well as `chart\d+`: a chartEx part sits in the same directory under a
+        # different stem, and a filter that missed it would report "no chart part" for a treemap.
+        #
+        # Sorted by (stem, NUMBER) and never by name. A plain name sort puts `chart10.xml` second,
+        # which silently slides every dump index one sheet off its chart — the dump `…-chart2.xml`
+        # would hold sheet 10's markup, and a record keyed on the dump index would attribute every
+        # reading to the wrong page. Measured on this driver's first M6 run; the parenthesised cast
+        # matters too, since PowerShell sorts `'10'` before `'2'` as strings.
         $entries = $zip.Entries |
-            Where-Object { $_.FullName -match '^xl/charts/chart\d+\.xml$' } |
-            Sort-Object { [int]([regex]::Match($_.FullName, '(\d+)').Groups[1].Value) }
+            Where-Object { $_.FullName -match '^xl/charts/chart(Ex)?(\d+)\.xml$' } |
+            Sort-Object `
+            @{ Expression = { if ($_.FullName -match 'chartEx') { 1 } else { 0 } } },
+            @{ Expression = { [int]([regex]::Match($_.FullName, '(\d+)\.xml$').Groups[1].Value) } }
         foreach ($entry in $entries) {
             $stream = New-Object IO.StreamReader($entry.Open())
             try { $parts[$entry.FullName] = $stream.ReadToEnd() } finally { $stream.Dispose() }
@@ -242,8 +324,32 @@ function Select-ChartMarkup([string] $xml) {
     'smooth|scatterStyle|marker|symbol|size|' +
     'layout|manualLayout|layoutTarget|xMode|yMode|wMode|hMode|x|y|w|h|' +
     'explosion|firstSliceAng|varyColors|holeSize|' +
-    'ser|order|tx|gapWidth|overlap|barDir|grouping|plotArea|chartSpace|roundedCorners|autoTitleDeleted'
+    'ser|order|tx|gapWidth|overlap|barDir|grouping|plotArea|chartSpace|roundedCorners|autoTitleDeleted|' +
+    # --- M6. The chart-type elements first, so a part's family is readable off the top of the dump,
+    # then the per-family knobs the FS has to state a default for.
+    'barChart|lineChart|pieChart|areaChart|scatterChart|' +
+    'doughnutChart|radarChart|bubbleChart|stockChart|surfaceChart|surface3DChart|ofPieChart|' +
+    'bar3DChart|line3DChart|pie3DChart|area3DChart|' +
+    'ofPieType|splitType|splitPos|secondPieSize|custSplit|serLines|' +
+    'radarStyle|bubbleScale|sizeRepresents|showNegBubbles|bubble3D|bubbleSize|' +
+    'upDownBars|upBars|downBars|hiLowLines|dropLines|' +
+    'wireframe|bandFmts|bandFmt|' +
+    'view3D|rotX|rotY|perspective|rAngAx|depthPercent|hPercent|floor|sideWall|backWall|thickness|shape'
     $pattern = "<c:($of)(\s[^>]*?)?/?>"
+
+    return [regex]::Matches($xml, $pattern) | ForEach-Object { $_.Value }
+}
+
+# A chartEx part is a different vocabulary in a different namespace, so it gets its own filter
+# rather than a widened one. What the record needs from it is whether the FILE states the layout —
+# bins, sort order, colours, geometry — or whether Excel computed it and wrote only the data.
+function Select-ChartExMarkup([string] $xml) {
+    $of = 'chartSpace|chartData|data|numDim|strDim|lvl|plotArea|plotAreaRegion|series|dataId|' +
+    'layoutId|layoutPr|aggregation|binning|binSize|binCount|intervalClosed|underflow|overflow|' +
+    'statistics|quartileMethod|subtotals|visibility|parentLabelLayout|regionLabelLayout|' +
+    'valueColors|valueColorPositions|geography|axis|catScaling|valScaling|gapWidth|majorGridlines|' +
+    'tickLabels|dataLabel|dataLabels|title|legend|autoTitleDeleted|clrMapOvr'
+    $pattern = "<cx:($of)(\s[^>]*?)?/?>"
 
     return [regex]::Matches($xml, $pattern) | ForEach-Object { $_.Value }
 }
@@ -798,6 +904,187 @@ function Get-Plans {
     )
 }
 
+# --- the eight M6 probe plans ---------------------------------------------------------------------
+#
+# FS-05's M6 column is two rows and two registry ids over twelve constructs, and each gets one
+# sentence: "series not rendered, W4003" and "W4002, F-CHT-other". These plans measure what Excel
+# writes and what it draws for each, so the FS text the M6 implementation children read is backed by
+# a row in the record rather than by a recollection.
+#
+# Seven of the eight are committed as `spec/fixtures/CHT/*`; `chartex-families` is a READ-OUT only —
+# `CHT/chartex` is already in the tree (RE-1240 authored it for Open 13) and this run cites that
+# fixture rather than authoring a second workbook over the same question.
+
+function Get-M6Plans {
+    return @(
+        @{
+            Name = 'stacked-groupings'
+            Fixture = 'CHT/stacked-groupings'
+            Question = 'FS-05 §3.1/§3.2/§3.4 — the cumulative rule per category (which direction a ' +
+            'negative stacks, and in what order), the overlap Excel writes for a stacked bar, the ' +
+            'value-axis scale over the stacked totals, percentStacked''s axis and label format, a ' +
+            'blank inside a stack, and legend order.'
+            Charts = @(
+                # The three families, each in both groupings. One workbook rather than three,
+                # because the cumulative rule is the SAME question on all of them and a difference
+                # between families is only visible when they are read off one run.
+                @{ Sheet = 'col-stacked'; Type = $XlColumnStacked; Data = 'stack'; Group = $true; Axes = $true }
+                @{ Sheet = 'col-stacked100'; Type = $XlColumnStacked100; Data = 'stack'; Group = $true; Axes = $true }
+                @{ Sheet = 'bar-stacked'; Type = $XlBarStacked; Data = 'stack'; Group = $true; Axes = $true }
+                @{ Sheet = 'bar-stacked100'; Type = $XlBarStacked100; Data = 'stack'; Group = $true; Axes = $true }
+                @{ Sheet = 'line-stacked'; Type = $XlLineMarkersStacked; Data = 'stack'; Group = $true; Axes = $true }
+                @{ Sheet = 'line-stacked100'; Type = $XlLineMarkersStacked100; Data = 'stack'; Group = $true; Axes = $true }
+                @{ Sheet = 'area-stacked'; Type = $XlAreaStacked; Data = 'stack'; Group = $true; Axes = $true }
+                @{ Sheet = 'area-stacked100'; Type = $XlAreaStacked100; Data = 'stack'; Group = $true; Axes = $true }
+
+                # Mixed signs, with the negative in a DIFFERENT position in each category — last,
+                # first, middle, then two of them. A single sign pattern cannot separate "stack in
+                # series order within each sign" from "stack the positives then the negatives".
+                @{ Sheet = 'col-stacked-neg'; Type = $XlColumnStacked; Data = 'stack-neg'; Group = $true; Axes = $true }
+                @{ Sheet = 'area-stacked-neg'; Type = $XlAreaStacked; Data = 'stack-neg'; Group = $true; Axes = $true }
+
+                # A blank in the MIDDLE series of the second category: whether the stack above it
+                # closes up onto the series below or floats at the height the blank would have left.
+                @{ Sheet = 'col-stacked-gap'; Type = $XlColumnStacked; Data = 'stack-gap'; Group = $true; Axes = $true }
+                @{ Sheet = 'line-stacked-gap'; Type = $XlLineMarkersStacked; Data = 'stack-gap'; Group = $true; Axes = $true }
+
+                # Legend at `r` — a single column, so top-to-bottom order is readable — and its
+                # CONTROL beside it, the same data and the same legend on a CLUSTERED chart. One of
+                # the two on its own cannot say whether an order this section has to state belongs
+                # to the stacking or to every vertical legend in FS-05 §9.
+                @{ Sheet = 'col-stacked-legend'; Type = $XlColumnStacked; Data = 'stack'; Legend = 'r'; Group = $true }
+                @{ Sheet = 'col-clustered-legend'; Type = $XlColumnClustered; Data = 'stack'; Legend = 'r'; Group = $true }
+            )
+        }
+        @{
+            Name = 'doughnut-ofpie'
+            Fixture = 'CHT/doughnut-ofpie'
+            Question = 'FS-05 §3.3''s neighbours — c:holeSize''s default and geometry, multiple series ' +
+            'as rings and their order, firstSliceAng on a ring chart; and ofPie''s c:ofPieType, ' +
+            'c:splitType, c:secondPieSize, c:gapWidth, its two-plot layout and its connector lines.'
+            Charts = @(
+                @{ Sheet = 'doughnut'; Type = $XlDoughnut; Data = 'pie'; Group = $true }
+                # Two series: the ring ORDER (inner→outer vs outer→inner) is the reading, and it
+                # needs two rings of different values to be visible at all.
+                @{ Sheet = 'doughnut-rings'; Type = $XlDoughnut; Data = 'rings'; Group = $true }
+                @{ Sheet = 'doughnut-angle'; Type = $XlDoughnut; Data = 'pie'; FirstSliceAngle = 90; Group = $true }
+                # An EXPLICIT hole size, so the default read off `doughnut` above is separable from
+                # the geometry the number produces.
+                @{ Sheet = 'doughnut-hole25'; Type = $XlDoughnut; Data = 'pie'; HoleSize = 25; Group = $true }
+                @{ Sheet = 'pieofpie'; Type = $XlPieOfPie; Data = 'ofpie'; Group = $true }
+                @{ Sheet = 'barofpie'; Type = $XlBarOfPie; Data = 'ofpie'; Group = $true }
+                @{ Sheet = 'pieofpie-split'; Type = $XlPieOfPie; Data = 'ofpie'; Group = $true
+                    OfPie = @{ SplitType = $XlSplitByPercentValue; SplitValue = 10.0; SecondPlotSize = 60.0; GapWidth = 150 } }
+            )
+        }
+        @{
+            Name = 'radar'
+            Fixture = 'CHT/radar'
+            Question = 'FS-05 — c:radarStyle standard/marker/filled, the polar axes, where the ' +
+            'category labels sit around the plot, and what a radial gridline is.'
+            Charts = @(
+                # Six categories: 60° apart, so a spoke angle is unambiguous and the first one's
+                # direction (12 o''clock vs 3 o''clock) is readable from one point.
+                @{ Sheet = 'radar'; Type = $XlRadar; Data = 'radar'; Group = $true; Axes = $true }
+                @{ Sheet = 'radar-markers'; Type = $XlRadarMarkers; Data = 'radar'; Group = $true; Axes = $true }
+                @{ Sheet = 'radar-filled'; Type = $XlRadarFilled; Data = 'radar'; Group = $true; Axes = $true }
+                # Two series, so overpaint order and the shared radial scale are both visible.
+                @{ Sheet = 'radar-two'; Type = $XlRadarMarkers; Data = 'radar2'; Group = $true; Axes = $true }
+            )
+        }
+        @{
+            Name = 'bubble'
+            Fixture = 'CHT/bubble'
+            Question = 'FS-05 — c:bubbleScale, c:sizeRepresents area vs width, c:showNegBubbles, and ' +
+            'the size→radius law.'
+            Charts = @(
+                # Sizes 4, 16, 36, 64 — perfect squares BY CONSTRUCTION. Under `area` the radii go
+                # 2, 4, 6, 8 (∝√size); under `width` they go 4, 16, 36, 64 (∝size). No other data
+                # set separates the two laws from four points.
+                @{ Sheet = 'bubble'; Type = $XlBubble; Data = 'bubble'; Group = $true; Axes = $true }
+                @{ Sheet = 'bubble-scale50'; Type = $XlBubble; Data = 'bubble'; Group = $true; Axes = $true; Bubble = @{ Scale = 50 } }
+                @{ Sheet = 'bubble-scale200'; Type = $XlBubble; Data = 'bubble'; Group = $true; Axes = $true; Bubble = @{ Scale = 200 } }
+                @{ Sheet = 'bubble-width'; Type = $XlBubble; Data = 'bubble'; Group = $true; Axes = $true; Bubble = @{ SizeRepresents = $XlSizeIsWidth } }
+                @{ Sheet = 'bubble-neg'; Type = $XlBubble; Data = 'bubble-neg'; Group = $true; Axes = $true; Bubble = @{ ShowNegative = $true } }
+            )
+        }
+        @{
+            Name = 'stock'
+            Fixture = 'CHT/stock'
+            Order = 'data-first'
+            Question = 'FS-05 — which series role each c:idx carries in the four stock layouts, what ' +
+            'c:upDownBars and c:hiLowLines are drawn as, and the tick widths.'
+            Charts = @(
+                # The four layouts Excel offers, in the column order each one REQUIRES. The role of
+                # a series is positional in a stock chart and that is exactly the fact to record.
+                @{ Sheet = 'hlc'; Type = $XlStockHLC; Data = 'stock-hlc'; Group = $true; Axes = $true }
+                @{ Sheet = 'ohlc'; Type = $XlStockOHLC; Data = 'stock-ohlc'; Group = $true; Axes = $true }
+                @{ Sheet = 'vhlc'; Type = $XlStockVHLC; Data = 'stock-vhlc'; Group = $true; Axes = $true }
+                @{ Sheet = 'vohlc'; Type = $XlStockVOHLC; Data = 'stock-vohlc'; Group = $true; Axes = $true }
+            )
+        }
+        @{
+            Name = 'surface'
+            Fixture = 'CHT/surface'
+            Order = 'data-first'
+            Question = 'FS-05''s purpose line says "no raster". Whether Excel''s own PDF export draws a ' +
+            'surface chart as vector bands or as a placed bitmap decides whether the family can be ' +
+            'stated at all — and it is read from the export''s image census, not from taste.'
+            Charts = @(
+                @{ Sheet = 'surface'; Type = $XlSurface; Data = 'surface'; Group = $true; Axes = $true }
+                @{ Sheet = 'wireframe'; Type = $XlSurfaceWireframe; Data = 'surface'; Group = $true; Axes = $true }
+                @{ Sheet = 'topview'; Type = $XlSurfaceTopView; Data = 'surface'; Group = $true; Axes = $true }
+            )
+        }
+        @{
+            Name = 'view3d'
+            Fixture = 'CHT/view3d'
+            Order = 'data-first'
+            Question = 'FS-05 — c:view3D rotX/rotY/perspective/rAngAx and the c:floor/c:sideWall/' +
+            'c:backWall Excel writes, read off the export for a KNOWN box so the projection is a ' +
+            'measurement rather than a description.'
+            Charts = @(
+                # The known box FIRST: one series, one category, so the only closed figures on the
+                # page are the plot cube's three faces and the one column standing in it. Every
+                # later sheet's projection is read against this one.
+                @{ Sheet = 'cube'; Type = $Xl3DColumnClustered; Data = 'cube'; Group = $true; View3D = @{} }
+                @{ Sheet = 'bar3d'; Type = $Xl3DColumnClustered; Data = 'bars3d'; Group = $true; View3D = @{} }
+                # An explicitly stated view, so the written rotX/rotY/perspective are separable from
+                # the defaults the sheets above record.
+                @{ Sheet = 'bar3d-view'; Type = $Xl3DColumnClustered; Data = 'bars3d'; Group = $true
+                    View3D = @{ Elevation = 30; Rotation = 40; Perspective = 30; RightAngleAxes = $false } }
+                # Right-angle axes ON at zero rotation: the degenerate case, where the projection
+                # collapses onto the 2-D counterpart and the depth axis is the only difference.
+                @{ Sheet = 'bar3d-flat'; Type = $Xl3DColumnClustered; Data = 'bars3d'; Group = $true
+                    View3D = @{ Elevation = 0; Rotation = 0; RightAngleAxes = $true } }
+                @{ Sheet = 'line3d'; Type = $Xl3DLine; Data = 'bars3d'; Group = $true; View3D = @{} }
+                @{ Sheet = 'pie3d'; Type = $Xl3DPie; Data = 'pie'; Group = $true; View3D = @{} }
+                @{ Sheet = 'area3d'; Type = $Xl3DArea; Data = 'bars3d'; Group = $true; View3D = @{} }
+            )
+        }
+        @{
+            # READ-OUT ONLY — not staged into spec/fixtures. `CHT/chartex` already carries a treemap
+            # and a sunburst Excel saved, and this plan exists to reach the OTHER four kinds and to
+            # answer one question per family: does the FILE state the layout, or does Excel compute
+            # it? A second committed chartEx workbook would restate what the sibling already pinned.
+            Name = 'chartex-families'
+            Fixture = '(read-out only — cites CHT/chartex)'
+            Question = 'FS-05 §1/§12 — per chartEx family, whether a deterministic layout is stated ' +
+            'by the file (bins, sort order, colours) or computed by Excel''s own algorithms.'
+            Method = 'AddChart2'
+            Charts = @(
+                @{ Sheet = 'treemap'; Type = $XlTreemap; Data = 'chartex-hier' }
+                @{ Sheet = 'sunburst'; Type = $XlSunburst; Data = 'chartex-hier' }
+                @{ Sheet = 'histogram'; Type = $XlHistogram; Data = 'chartex-num' }
+                @{ Sheet = 'pareto'; Type = $XlPareto; Data = 'chartex-num' }
+                @{ Sheet = 'boxwhisker'; Type = $XlBoxwhisker; Data = 'chartex-num' }
+                @{ Sheet = 'waterfall'; Type = $XlWaterfall; Data = 'chartex-flow' }
+                @{ Sheet = 'funnel'; Type = $XlFunnel; Data = 'chartex-funnel' }
+            )
+        }
+    )
+}
+
 # The data sets, by name. Values are stated here rather than generated: every number a record quotes
 # has to be re-derivable from this file alone.
 function Set-PlanData([object] $sheet, [string] $data) {
@@ -934,6 +1221,296 @@ function Set-PlanData([object] $sheet, [string] $data) {
             }
             return 'A1:B7'
         }
+        # --- M6 data sets ---------------------------------------------------------------------
+
+        'stack' {
+            # Three series over four categories, with four DISTINCT totals (45, 47, 80, 42) none of
+            # which equals any single point. That is what separates "the value axis is scaled over
+            # the stacked totals" from "over the individual values": the first gives an axis whose
+            # maximum clears 80, the second one that clears 40.
+            $categories = @('Q1', 'Q2', 'Q3', 'Q4')
+            $a = @(10.0, 20.0, 15.0, 25.0)
+            $b = @(30.0, 12.0, 25.0, 5.0)
+            $c = @(5.0, 15.0, 40.0, 12.0)
+            Set-Cell $sheet 1 1 'Quarter'; Set-Cell $sheet 1 2 'Alpha'; Set-Cell $sheet 1 3 'Beta'; Set-Cell $sheet 1 4 'Gamma'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $a[$row]
+                Set-Cell $sheet ($row + 2) 3 $b[$row]
+                Set-Cell $sheet ($row + 2) 4 $c[$row]
+            }
+            return 'A1:D5'
+        }
+        'stack-neg' {
+            # Mixed signs, and the negative sits in a DIFFERENT series in each category — Gamma,
+            # Alpha, Beta, then two at once. One sign pattern cannot separate "each sign stacks in
+            # series order" from "the positives stack, then the negatives"; four different ones can.
+            $categories = @('Q1', 'Q2', 'Q3', 'Q4')
+            $a = @(10.0, -10.0, 20.0, -5.0)
+            $b = @(20.0, 15.0, -15.0, -20.0)
+            $c = @(-5.0, 25.0, 10.0, 12.0)
+            Set-Cell $sheet 1 1 'Quarter'; Set-Cell $sheet 1 2 'Alpha'; Set-Cell $sheet 1 3 'Beta'; Set-Cell $sheet 1 4 'Gamma'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $a[$row]
+                Set-Cell $sheet ($row + 2) 3 $b[$row]
+                Set-Cell $sheet ($row + 2) 4 $c[$row]
+            }
+            return 'A1:D5'
+        }
+        'stack-gap' {
+            # `stack` with Beta's Q2 cell left EMPTY — the middle series of the middle stack. The
+            # reading is whether Gamma closes up onto Alpha or floats at Alpha+Beta's height.
+            $categories = @('Q1', 'Q2', 'Q3', 'Q4')
+            $a = @(10.0, 20.0, 15.0, 25.0)
+            $b = @(30.0, $null, 25.0, 5.0)
+            $c = @(5.0, 15.0, 40.0, 12.0)
+            Set-Cell $sheet 1 1 'Quarter'; Set-Cell $sheet 1 2 'Alpha'; Set-Cell $sheet 1 3 'Beta'; Set-Cell $sheet 1 4 'Gamma'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $a[$row]
+                if ($null -ne $b[$row]) { Set-Cell $sheet ($row + 2) 3 $b[$row] }
+                Set-Cell $sheet ($row + 2) 4 $c[$row]
+            }
+            return 'A1:D5'
+        }
+        'rings' {
+            # Two series over four categories: a doughnut draws one RING per series and the order
+            # they are drawn in (inner→outer or the reverse) is the question. The two series are
+            # given different totals so a ring can be identified by its slice angles alone.
+            $categories = @('North', 'South', 'East', 'West')
+            $inner = @(35.0, 25.0, 22.0, 18.0)
+            $outer = @(10.0, 40.0, 30.0, 20.0)
+            Set-Cell $sheet 1 1 'Region'; Set-Cell $sheet 1 2 'First'; Set-Cell $sheet 1 3 'Second'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $inner[$row]
+                Set-Cell $sheet ($row + 2) 3 $outer[$row]
+            }
+            return 'A1:C5'
+        }
+        'ofpie' {
+            # Six points with a long tail: an ofPie chart only has a second plot when some points
+            # are small enough to be split out, and the default split is by position (the last N).
+            $categories = @('Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta')
+            $values = @(40.0, 30.0, 15.0, 8.0, 5.0, 2.0)
+            Set-Cell $sheet 1 1 'Item'; Set-Cell $sheet 1 2 'Share'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $values[$row]
+            }
+            return 'A1:B7'
+        }
+        'radar' {
+            # Six categories = 60° apart, so a spoke's angle is unambiguous and the direction the
+            # first category points in is readable from one vertex.
+            $categories = @('A', 'B', 'C', 'D', 'E', 'F')
+            $values = @(30.0, 45.0, 20.0, 50.0, 35.0, 25.0)
+            Set-Cell $sheet 1 1 'Axis'; Set-Cell $sheet 1 2 'Score'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $values[$row]
+            }
+            return 'A1:B7'
+        }
+        'radar2' {
+            $categories = @('A', 'B', 'C', 'D', 'E', 'F')
+            $first = @(30.0, 45.0, 20.0, 50.0, 35.0, 25.0)
+            $second = @(20.0, 25.0, 40.0, 15.0, 45.0, 30.0)
+            Set-Cell $sheet 1 1 'Axis'; Set-Cell $sheet 1 2 'First'; Set-Cell $sheet 1 3 'Second'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $first[$row]
+                Set-Cell $sheet ($row + 2) 3 $second[$row]
+            }
+            return 'A1:C7'
+        }
+        'bubble' {
+            # Sizes 4, 16, 36, 64 are perfect squares BY CONSTRUCTION, and that is the whole point:
+            # under `sizeRepresents area` the radii are proportional to 2, 4, 6, 8, under `width` to
+            # 4, 16, 36, 64. Four points settle the law; a smooth ramp would not.
+            $xs = @(1.0, 2.0, 3.0, 4.0)
+            $ys = @(20.0, 35.0, 25.0, 45.0)
+            $sizes = @(4.0, 16.0, 36.0, 64.0)
+            Set-Cell $sheet 1 1 'X'; Set-Cell $sheet 1 2 'Y'; Set-Cell $sheet 1 3 'Size'
+            for ($row = 0; $row -lt $xs.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $xs[$row]
+                Set-Cell $sheet ($row + 2) 2 $ys[$row]
+                Set-Cell $sheet ($row + 2) 3 $sizes[$row]
+            }
+            return 'A1:C5'
+        }
+        'bubble-neg' {
+            $xs = @(1.0, 2.0, 3.0, 4.0)
+            $ys = @(20.0, 35.0, 25.0, 45.0)
+            $sizes = @(16.0, -16.0, 36.0, -36.0)
+            Set-Cell $sheet 1 1 'X'; Set-Cell $sheet 1 2 'Y'; Set-Cell $sheet 1 3 'Size'
+            for ($row = 0; $row -lt $xs.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $xs[$row]
+                Set-Cell $sheet ($row + 2) 2 $ys[$row]
+                Set-Cell $sheet ($row + 2) 3 $sizes[$row]
+            }
+            return 'A1:C5'
+        }
+        'stock-hlc' {
+            # A stock chart's series roles are POSITIONAL — the column order is the layout — so each
+            # of the four sets below states the columns the family requires and nothing else.
+            # Closes cross their opens in both directions (up, down, up, down, up) so up/down bars
+            # have both states to draw.
+            $days = @('D1', 'D2', 'D3', 'D4', 'D5')
+            $high = @(30.0, 34.0, 31.0, 36.0, 33.0)
+            $low = @(22.0, 25.0, 24.0, 28.0, 26.0)
+            $close = @(27.0, 26.0, 30.0, 29.0, 32.0)
+            Set-Cell $sheet 1 1 'Day'; Set-Cell $sheet 1 2 'High'; Set-Cell $sheet 1 3 'Low'; Set-Cell $sheet 1 4 'Close'
+            for ($row = 0; $row -lt $days.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $days[$row]
+                Set-Cell $sheet ($row + 2) 2 $high[$row]
+                Set-Cell $sheet ($row + 2) 3 $low[$row]
+                Set-Cell $sheet ($row + 2) 4 $close[$row]
+            }
+            return 'A1:D6'
+        }
+        'stock-ohlc' {
+            $days = @('D1', 'D2', 'D3', 'D4', 'D5')
+            $open = @(24.0, 31.0, 25.0, 34.0, 27.0)
+            $high = @(30.0, 34.0, 31.0, 36.0, 33.0)
+            $low = @(22.0, 25.0, 24.0, 28.0, 26.0)
+            $close = @(27.0, 26.0, 30.0, 29.0, 32.0)
+            Set-Cell $sheet 1 1 'Day'; Set-Cell $sheet 1 2 'Open'; Set-Cell $sheet 1 3 'High'
+            Set-Cell $sheet 1 4 'Low'; Set-Cell $sheet 1 5 'Close'
+            for ($row = 0; $row -lt $days.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $days[$row]
+                Set-Cell $sheet ($row + 2) 2 $open[$row]
+                Set-Cell $sheet ($row + 2) 3 $high[$row]
+                Set-Cell $sheet ($row + 2) 4 $low[$row]
+                Set-Cell $sheet ($row + 2) 5 $close[$row]
+            }
+            return 'A1:E6'
+        }
+        'stock-vhlc' {
+            $days = @('D1', 'D2', 'D3', 'D4', 'D5')
+            $volume = @(1000.0, 1500.0, 1200.0, 1800.0, 1400.0)
+            $high = @(30.0, 34.0, 31.0, 36.0, 33.0)
+            $low = @(22.0, 25.0, 24.0, 28.0, 26.0)
+            $close = @(27.0, 26.0, 30.0, 29.0, 32.0)
+            Set-Cell $sheet 1 1 'Day'; Set-Cell $sheet 1 2 'Volume'; Set-Cell $sheet 1 3 'High'
+            Set-Cell $sheet 1 4 'Low'; Set-Cell $sheet 1 5 'Close'
+            for ($row = 0; $row -lt $days.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $days[$row]
+                Set-Cell $sheet ($row + 2) 2 $volume[$row]
+                Set-Cell $sheet ($row + 2) 3 $high[$row]
+                Set-Cell $sheet ($row + 2) 4 $low[$row]
+                Set-Cell $sheet ($row + 2) 5 $close[$row]
+            }
+            return 'A1:E6'
+        }
+        'stock-vohlc' {
+            $days = @('D1', 'D2', 'D3', 'D4', 'D5')
+            $volume = @(1000.0, 1500.0, 1200.0, 1800.0, 1400.0)
+            $open = @(24.0, 31.0, 25.0, 34.0, 27.0)
+            $high = @(30.0, 34.0, 31.0, 36.0, 33.0)
+            $low = @(22.0, 25.0, 24.0, 28.0, 26.0)
+            $close = @(27.0, 26.0, 30.0, 29.0, 32.0)
+            Set-Cell $sheet 1 1 'Day'; Set-Cell $sheet 1 2 'Volume'; Set-Cell $sheet 1 3 'Open'
+            Set-Cell $sheet 1 4 'High'; Set-Cell $sheet 1 5 'Low'; Set-Cell $sheet 1 6 'Close'
+            for ($row = 0; $row -lt $days.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $days[$row]
+                Set-Cell $sheet ($row + 2) 2 $volume[$row]
+                Set-Cell $sheet ($row + 2) 3 $open[$row]
+                Set-Cell $sheet ($row + 2) 4 $high[$row]
+                Set-Cell $sheet ($row + 2) 5 $low[$row]
+                Set-Cell $sheet ($row + 2) 6 $close[$row]
+            }
+            return 'A1:F6'
+        }
+        'surface' {
+            # A 5 × 5 grid with a saddle in it, so the bands the value axis cuts the surface into
+            # are distinct and a band boundary is a readable contour rather than a straight line.
+            $grid = @(
+                @(10.0, 18.0, 26.0, 18.0, 10.0),
+                @(18.0, 30.0, 42.0, 30.0, 18.0),
+                @(26.0, 42.0, 14.0, 42.0, 26.0),
+                @(18.0, 30.0, 42.0, 30.0, 18.0),
+                @(10.0, 18.0, 26.0, 18.0, 10.0))
+            Set-Cell $sheet 1 1 'Row'
+            for ($column = 0; $column -lt 5; $column++) { Set-Cell $sheet 1 ($column + 2) "S$($column + 1)" }
+            for ($row = 0; $row -lt 5; $row++) {
+                Set-Cell $sheet ($row + 2) 1 "R$($row + 1)"
+                for ($column = 0; $column -lt 5; $column++) {
+                    Set-Cell $sheet ($row + 2) ($column + 2) $grid[$row][$column]
+                }
+            }
+            return 'A1:F6'
+        }
+        'cube' {
+            # ONE series, ONE category. The only closed figures the page then carries are the plot
+            # cube's faces and the single column standing in it, so the projection can be read off
+            # named corners instead of guessed from a thicket of overlapping boxes.
+            Set-Cell $sheet 1 1 'Category'; Set-Cell $sheet 1 2 'Value'
+            Set-Cell $sheet 2 1 'Only'; Set-Cell $sheet 2 2 100.0
+            return 'A1:B2'
+        }
+        'bars3d' {
+            # Two series over three categories: enough for a depth axis to exist (a 3-D chart with
+            # one series has none to read) and few enough that every box stays separable.
+            $categories = @('Alpha', 'Beta', 'Gamma')
+            $first = @(40.0, 25.0, 55.0)
+            $second = @(20.0, 45.0, 30.0)
+            Set-Cell $sheet 1 1 'Category'; Set-Cell $sheet 1 2 'First'; Set-Cell $sheet 1 3 'Second'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $first[$row]
+                Set-Cell $sheet ($row + 2) 3 $second[$row]
+            }
+            return 'A1:C4'
+        }
+        'chartex-hier' {
+            # A two-level hierarchy — the shape a treemap and a sunburst need, and the same one
+            # `CHT/chartex` carries, so the two runs' markup is comparable.
+            $rows = @(
+                @('North', 'Alpha', 120.0), @('North', 'Beta', 80.0),
+                @('South', 'Alpha', 60.0), @('South', 'Beta', 140.0),
+                @('East', 'Alpha', 95.0), @('East', 'Beta', 45.0))
+            Set-Cell $sheet 1 1 'Region'; Set-Cell $sheet 1 2 'Product'; Set-Cell $sheet 1 3 'Sales'
+            for ($row = 0; $row -lt $rows.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 ([string]$rows[$row][0])
+                Set-Cell $sheet ($row + 2) 2 ([string]$rows[$row][1])
+                Set-Cell $sheet ($row + 2) 3 ([double]$rows[$row][2])
+            }
+            return 'A1:C7'
+        }
+        'chartex-num' {
+            # A single numeric column: what a histogram, a Pareto and a box-and-whisker bin or
+            # summarise. Twenty values with a deliberate spread, so a bin count Excel chooses for
+            # itself is a reading rather than a coincidence of three points.
+            $values = @(
+                4.0, 7.0, 7.0, 12.0, 13.0, 15.0, 15.0, 16.0, 18.0, 19.0,
+                21.0, 22.0, 24.0, 27.0, 29.0, 31.0, 36.0, 44.0, 52.0, 68.0)
+            Set-Cell $sheet 1 1 'Measure'
+            for ($row = 0; $row -lt $values.Count; $row++) { Set-Cell $sheet ($row + 2) 1 $values[$row] }
+            return "A1:A$($values.Count + 1)"
+        }
+        'chartex-flow' {
+            # Signed deltas around a base — the shape a waterfall is for, with one explicit total.
+            $categories = @('Start', 'Sales', 'Returns', 'Costs', 'Other', 'End')
+            $values = @(100.0, 45.0, -18.0, -30.0, 12.0, 109.0)
+            Set-Cell $sheet 1 1 'Step'; Set-Cell $sheet 1 2 'Delta'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $values[$row]
+            }
+            return 'A1:B7'
+        }
+        'chartex-funnel' {
+            $categories = @('Visits', 'Signups', 'Trials', 'Quotes', 'Orders')
+            $values = @(1000.0, 620.0, 310.0, 140.0, 55.0)
+            Set-Cell $sheet 1 1 'Stage'; Set-Cell $sheet 1 2 'Count'
+            for ($row = 0; $row -lt $categories.Count; $row++) {
+                Set-Cell $sheet ($row + 2) 1 $categories[$row]
+                Set-Cell $sheet ($row + 2) 2 $values[$row]
+            }
+            return 'A1:B6'
+        }
         default { throw "unknown data set '$data'" }
     }
 }
@@ -942,12 +1519,41 @@ function Add-PlanChart([object] $sheet, [object] $plan, [object] $spec, [string]
     $frame = if ($spec.ContainsKey('Frame')) { $spec.Frame } else { @($FrameWidth, $FrameHeight) }
     $report = [Collections.Generic.List[string]]::new()
 
-    $object = $sheet.ChartObjects().Add($FrameLeft, $FrameTop, $frame[0], $frame[1])
-    $chart = $object.Chart
-    $chart.ChartType = $spec.Type
-    $chart.SetSourceData($sheet.Range($source), $XlColumns)
+    # A chartEx family is not reachable through `ChartType` at all — `Shapes.AddChart2` is the only
+    # door, and it takes the type up front. The plan says which door, and a refusal is RECORDED
+    # rather than fatal: "Excel would not build this one" is an answer the record can carry.
+    $useAddChart2 = $plan.ContainsKey('Method') -and $plan.Method -eq 'AddChart2'
+    if ($useAddChart2) {
+        try {
+            $shape = $sheet.Shapes.AddChart2(-1, $spec.Type, $FrameLeft, $FrameTop, $frame[0], $frame[1])
+            $chart = $shape.Chart
+            $chart.SetSourceData($sheet.Range($source))
+        }
+        catch {
+            $report.Add("    ADDCHART2 REFUSED  type=$($spec.Type)  --  $($_.Exception.Message)")
+            return $report
+        }
+    }
+    else {
+        $object = $sheet.ChartObjects().Add($FrameLeft, $FrameTop, $frame[0], $frame[1])
+        $chart = $object.Chart
+        # ORDER MATTERS, and it is measured rather than stylistic: a stock chart REFUSES
+        # `ChartType = xlStockHLC` on an empty chart object (`0xB0D7018E`, the whole of Excel's
+        # message) because the family is only legal against a source range of the right shape. Bind
+        # the data first and the same assignment is accepted. Every other family here takes either
+        # order, so the m4 plans keep the one they were authored under.
+        if ($plan.ContainsKey('Order') -and $plan.Order -eq 'data-first') {
+            $chart.SetSourceData($sheet.Range($source), $XlColumns)
+            $chart.ChartType = $spec.Type
+        }
+        else {
+            $chart.ChartType = $spec.Type
+            $chart.SetSourceData($sheet.Range($source), $XlColumns)
+        }
+    }
 
     $report.Add("    frame  left=$FrameLeft top=$FrameTop width=$($frame[0]) height=$($frame[1]) (pt)")
+    $report.Add((Get-Member2 $chart 'ChartType' 'chart'))
 
     if ($spec.ContainsKey('Secondary')) {
         if ($spec.Secondary -eq 'all') {
@@ -1015,21 +1621,127 @@ function Add-PlanChart([object] $sheet, [object] $plan, [object] $spec, [string]
         $report.Add((Get-Member2 $chart.SeriesCollection(1).DataLabels().Font 'Name' 'dataLabels.Font'))
     }
 
+    # --- M6 knobs. Every one is SET through Set-Member and READ back through the group/axis blocks
+    # below, so what the record states is Excel's own resolved value and not the request.
+
+    if ($spec.ContainsKey('Legend')) {
+        # -4152 = xlLegendPositionRight. A single column, so legend ORDER is top-to-bottom and
+        # readable; the default `b` runs left→right, where document order and stack order coincide.
+        $report.Add((Set-Member $chart 'HasLegend' $true 'chart'))
+        $report.Add((Set-Member $chart.Legend 'Position' (-4152) 'legend'))
+    }
+
+    if ($spec.ContainsKey('HoleSize')) {
+        $report.Add((Set-Member $chart.ChartGroups(1) 'DoughnutHoleSize' ([int]$spec.HoleSize) 'chartGroup1'))
+    }
+
+    if ($spec.ContainsKey('FirstSliceAngle')) {
+        $report.Add((Set-Member $chart.ChartGroups(1) 'FirstSliceAngle' ([int]$spec.FirstSliceAngle) 'chartGroup1'))
+    }
+
+    if ($spec.ContainsKey('OfPie')) {
+        foreach ($key in @('SplitType', 'SplitValue', 'SecondPlotSize', 'GapWidth')) {
+            if ($spec.OfPie.ContainsKey($key)) {
+                $report.Add((Set-Member $chart.ChartGroups(1) $key $spec.OfPie[$key] 'chartGroup1'))
+            }
+        }
+    }
+
+    if ($spec.ContainsKey('Bubble')) {
+        if ($spec.Bubble.ContainsKey('Scale')) {
+            $report.Add((Set-Member $chart.ChartGroups(1) 'BubbleScale' ([int]$spec.Bubble.Scale) 'chartGroup1'))
+        }
+        if ($spec.Bubble.ContainsKey('SizeRepresents')) {
+            $report.Add((Set-Member $chart.ChartGroups(1) 'SizeRepresents' ([int]$spec.Bubble.SizeRepresents) 'chartGroup1'))
+        }
+        if ($spec.Bubble.ContainsKey('ShowNegative')) {
+            $report.Add((Set-Member $chart.ChartGroups(1) 'ShowNegativeBubbles' ([bool]$spec.Bubble.ShowNegative) 'chartGroup1'))
+        }
+    }
+
+    if ($spec.ContainsKey('View3D')) {
+        foreach ($key in @('Elevation', 'Rotation', 'Perspective', 'RightAngleAxes', 'HeightPercent', 'DepthPercent')) {
+            if ($spec.View3D.ContainsKey($key)) {
+                $report.Add((Set-Member $chart $key $spec.View3D[$key] 'chart'))
+            }
+        }
+        # Read them ALL back, set or not: the unset sheets are where the DEFAULTS come from, and a
+        # default is what FS-05 has to state when `c:view3D` is absent from a file.
+        foreach ($key in @('Elevation', 'Rotation', 'Perspective', 'RightAngleAxes', 'HeightPercent',
+                'DepthPercent', 'AutoScaling', 'GapDepth')) {
+            $report.Add((Get-Member2 $chart $key 'chart'))
+        }
+        foreach ($wall in @('Floor', 'Walls')) {
+            $report.Add((Get-Member2 $chart $wall 'chart'))
+        }
+    }
+
+    if ($spec.ContainsKey('Group') -and $spec.Group) {
+        # One read-out list for every family. A property this group does not have comes back as a
+        # recorded refusal, which is itself the answer to "does this family carry that knob".
+        foreach ($name in @('Overlap', 'GapWidth', 'DoughnutHoleSize', 'FirstSliceAngle', 'VaryByCategories',
+                'SplitType', 'SplitValue', 'SecondPlotSize', 'BubbleScale', 'SizeRepresents',
+                'ShowNegativeBubbles', 'HasUpDownBars', 'HasHiLoLines', 'HasDropLines', 'HasSeriesLines',
+                'RadarAxisLabels', 'Has3DShading', 'SubType')) {
+            $report.Add((Get-Member2 $chart.ChartGroups(1) $name 'chartGroup1'))
+        }
+        $report.Add((Get-Member2 $chart.ChartGroups() 'Count' 'chartGroups'))
+        $report.Add((Get-Member2 $chart.SeriesCollection() 'Count' 'seriesCollection'))
+    }
+
+    if ($spec.ContainsKey('Axes') -and $spec.Axes) {
+        # The value axis is where the stacked question lands: an axis scaled over the stacked TOTALS
+        # and one scaled over the individual points differ by a factor, and percentStacked's axis is
+        # a third thing again — 0…1 with a percentage format, or 0…100 with a plain one.
+        foreach ($pair in @(@($XlValue, 'valueAxis'), @($XlCategory, 'categoryAxis'))) {
+            try {
+                $axis = $chart.Axes($pair[0], $XlPrimary)
+                foreach ($name in @('MinimumScale', 'MaximumScale', 'MajorUnit', 'MinorUnit', 'CrossesAt', 'ReversePlotOrder')) {
+                    $report.Add((Get-Member2 $axis $name $pair[1]))
+                }
+                $report.Add((Get-Member2 $axis.TickLabels 'NumberFormat' "$($pair[1]).tickLabels"))
+                $report.Add((Get-Member2 $axis.TickLabels 'NumberFormatLinked' "$($pair[1]).tickLabels"))
+            }
+            catch {
+                $report.Add("    AXIS ABSENT  $($pair[1])  --  $($_.Exception.Message)")
+            }
+        }
+    }
+
     # The resolved rectangles, in points, AFTER everything above. The chart area is the denominator
     # a manual-layout fraction is read against and the frame every label offset is measured in.
-    foreach ($name in @('Left', 'Top', 'Width', 'Height')) {
-        $report.Add((Get-Member2 $chart.ChartArea $name 'chartArea'))
+    try {
+        $chartArea = $chart.ChartArea
+        foreach ($name in @('Left', 'Top', 'Width', 'Height')) {
+            $report.Add((Get-Member2 $chartArea $name 'chartArea'))
+        }
     }
-    foreach ($name in @('Left', 'Top', 'Width', 'Height', 'InsideLeft', 'InsideTop', 'InsideWidth', 'InsideHeight')) {
-        $report.Add((Get-Member2 $chart.PlotArea $name 'plotArea'))
+    catch {
+        $report.Add("    CHARTAREA ABSENT  --  $($_.Exception.Message)")
+    }
+    # `$chart.PlotArea` is not universal — a chartEx chart has no such member, and the throw comes
+    # from the property access rather than from inside Get-Member2. Recorded, not fatal.
+    try {
+        $plotArea = $chart.PlotArea
+        foreach ($name in @('Left', 'Top', 'Width', 'Height', 'InsideLeft', 'InsideTop', 'InsideWidth', 'InsideHeight')) {
+            $report.Add((Get-Member2 $plotArea $name 'plotArea'))
+        }
+    }
+    catch {
+        $report.Add("    PLOTAREA ABSENT  --  $($_.Exception.Message)")
     }
 
     return $report
 }
 
-function Invoke-M4 {
+# One authoring loop for both verb families. `m4` and `m6` differ in their plan list and their
+# output directory and in nothing else, so the loop is parameterised rather than copied — a second
+# copy would be a second place for the FS-13 §2.2 export call to drift.
+function Invoke-Authoring([object[]] $Plans, [string] $Directory, [string] $Label, [string] $Record) {
     $excel = $null
     $log = [Collections.Generic.List[string]]::new()
+
+    if (-not (Test-Path $Directory)) { New-Item -ItemType Directory -Path $Directory | Out-Null }
 
     try {
         $excel = New-Excel
@@ -1037,9 +1749,9 @@ function Invoke-M4 {
         $log.Add("Excel build $build")
         Write-Host "Excel build $build"
 
-        foreach ($plan in Get-Plans) {
-            $book = Join-Path $OutDir "$($plan.Name).xlsx"
-            $pdf = Join-Path $OutDir "$($plan.Name).pdf"
+        foreach ($plan in $Plans) {
+            $book = Join-Path $Directory "$($plan.Name).xlsx"
+            $pdf = Join-Path $Directory "$($plan.Name).pdf"
             # Delete last run's artefacts before writing this run's, so a stale file from a luckier
             # run cannot be mistaken for current evidence.
             foreach ($file in @($book, $pdf)) { if (Test-Path $file) { Remove-Item -Force $file } }
@@ -1067,8 +1779,18 @@ function Invoke-M4 {
                     $source = Set-PlanData -sheet $sheet -data $spec.Data
                     $log.Add('')
                     $log.Add("  -- page $ordinal / sheet $($spec.Sheet) (source $source, type $($spec.Type))")
-                    foreach ($line in (Add-PlanChart -sheet $sheet -plan $plan -spec $spec -source $source)) {
-                        $log.Add($line)
+                    # Excel's COM errors name neither the chart nor the property — `0xB0D7018E` is
+                    # the whole of one — so the sheet is put in front of it here. A run that dies at
+                    # sheet 9 of 13 otherwise says only that something in the plan failed.
+                    try {
+                        foreach ($line in (Add-PlanChart -sheet $sheet -plan $plan -spec $spec -source $source)) {
+                            $log.Add($line)
+                        }
+                    }
+                    catch {
+                        $log.Add("     CHART FAILED  $($plan.Name)/$($spec.Sheet)  --  $($_.Exception.Message)")
+                        [IO.File]::WriteAllLines((Join-Path $Directory "$Label-authoring.txt"), $log)
+                        throw "chart '$($plan.Name)/$($spec.Sheet)' (type $($spec.Type)) failed: $($_.Exception.Message)"
                     }
 
                     $sheet.PageSetup.Zoom = 100
@@ -1093,20 +1815,34 @@ function Invoke-M4 {
             $index = 0
             foreach ($name in $parts.Keys) {
                 $index++
-                $dump = Join-Path $OutDir "$($plan.Name)-chart$index.xml"
+                $dump = Join-Path $Directory "$($plan.Name)-chart$index.xml"
                 [IO.File]::WriteAllText($dump, $parts[$name])
                 $log.Add("  -- $name -> $(Split-Path -Leaf $dump)")
-                foreach ($element in (Select-ChartMarkup $parts[$name])) { $log.Add("     $element") }
+                # A chartEx part is a different vocabulary; filtering it with the ChartML list would
+                # print nothing and read as "Excel wrote an empty part".
+                $elements = if ($name -match 'chartEx') { Select-ChartExMarkup $parts[$name] }
+                else { Select-ChartMarkup $parts[$name] }
+                foreach ($element in $elements) { $log.Add("     $element") }
             }
         }
     }
     finally { Stop-Excel -excel $excel }
 
-    $transcript = Join-Path $OutDir 'm4-authoring.txt'
+    $transcript = Join-Path $Directory "$Label-authoring.txt"
     [IO.File]::WriteAllLines($transcript, $log)
-    Write-Host "m4: $transcript"
-    Write-Host 'm4: now run -Verb measure-m4, then fill the observed tables in'
-    Write-Host '    docs/internal/oracle-probes/FS-05-m4-features.md.'
+    Write-Host "${Label}: $transcript"
+    Write-Host "${Label}: now run -Verb measure-$Label, then fill the observed tables in"
+    Write-Host "    $Record."
+}
+
+function Invoke-M4 {
+    Invoke-Authoring -Plans (Get-Plans) -Directory $OutDir -Label 'm4' `
+        -Record 'docs/internal/oracle-probes/FS-05-m4-features.md'
+}
+
+function Invoke-M6 {
+    Invoke-Authoring -Plans (Get-M6Plans) -Directory $M6OutDir -Label 'm6' `
+        -Record 'docs/internal/oracle-probes/FS-05-m6-families.md'
 }
 
 function Invoke-Measure {
@@ -1132,6 +1868,46 @@ function Invoke-Measure {
     $transcript = Join-Path $OutDir 'measure-geometry.txt'
     [IO.File]::WriteAllLines($transcript, $log)
     Write-Host "measure: $transcript ($($log.Count) lines)"
+}
+
+# The M6 read-out. A different instrument from `measure-m4`'s on purpose: what this run has to
+# settle first is whether Excel's own exporter draws a family as VECTOR content at all, and a
+# content-stream walk that only prints the paths it found cannot distinguish "no paths, one bitmap"
+# from "no paths at all". `fs05-pdf-primitives.py` counts placed images per page, so the census
+# below answers the surface question directly — and the per-page JSON it writes beside the census
+# is what the record's geometry tables are then read out of.
+function Invoke-MeasureM6 {
+    $pdfs = @(Get-ChildItem -Path $M6OutDir -Filter '*.pdf' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    if ($pdfs.Count -eq 0) { throw "no PDF in $M6OutDir — run -Verb m6 first" }
+    if (-not (Test-Path $PythonExe)) { throw "PyMuPDF host not found at $PythonExe" }
+    if (-not (Test-Path $PdfPrimitives)) { throw "read-out script not found at $PdfPrimitives" }
+
+    $log = [Collections.Generic.List[string]]::new()
+    foreach ($pdf in $pdfs) {
+        $json = Join-Path $M6OutDir ($pdf.BaseName + '.primitives.json')
+        & $PythonExe $PdfPrimitives $pdf.FullName $json
+        if ($LASTEXITCODE -ne 0) { throw "read-out failed for $($pdf.Name) (exit $LASTEXITCODE)" }
+
+        $payload = Get-Content -Raw -Path $json | ConvertFrom-Json
+        $log.Add('')
+        $log.Add("=== $($pdf.Name) — $($payload.pageCount) page(s) -> $(Split-Path -Leaf $json)")
+        $log.Add('  page  size (pt)        fills  strokes  images  spans  first spans')
+
+        foreach ($page in $payload.pages) {
+            $fills = @($page.drawings | Where-Object { $_.type -eq 'f' -or $_.type -eq 'fs' }).Count
+            $strokes = @($page.drawings | Where-Object { $_.type -eq 's' -or $_.type -eq 'fs' }).Count
+            $images = @($page.images).Count
+            $spans = @($page.spans).Count
+            $sample = (@($page.spans | Select-Object -First 6 | ForEach-Object { $_.text }) -join ' | ')
+            $log.Add(('  {0,4}  {1,7:0.#} x {2,-7:0.#} {3,5}  {4,7}  {5,6}  {6,5}  {7}' -f
+                    $page.number, $page.width, $page.height, $fills, $strokes, $images, $spans, $sample))
+        }
+    }
+
+    $transcript = Join-Path $M6OutDir 'measure-census.txt'
+    [IO.File]::WriteAllLines($transcript, $log)
+    Write-Host "measure-m6: $transcript ($($log.Count) lines)"
+    Write-Host "measure-m6: per-page primitives in $M6OutDir/*.primitives.json"
 }
 
 # --- selftest --------------------------------------------------------------------------------------
@@ -1258,8 +2034,13 @@ function Invoke-Selftest {
 
 # --- dispatch ----------------------------------------------------------------------------------------
 
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+# Only the directory the verb is about. `all` is the m4 pair and stays that way: an `m6` run drives
+# Excel for several minutes and is not something a bare `-Verb all` should start by surprise.
+if ($Verb -in @('m4', 'measure-m4', 'all')) { New-Item -ItemType Directory -Force -Path $OutDir | Out-Null }
+if ($Verb -in @('m6', 'measure-m6')) { New-Item -ItemType Directory -Force -Path $M6OutDir | Out-Null }
 
 if ($Verb -eq 'selftest') { Invoke-Selftest; return }
 if ($Verb -in @('m4', 'all')) { Invoke-Selftest; Invoke-M4 }
 if ($Verb -in @('measure-m4', 'all')) { Invoke-Measure }
+if ($Verb -eq 'm6') { Invoke-Selftest; Invoke-M6 }
+if ($Verb -eq 'measure-m6') { Invoke-MeasureM6 }

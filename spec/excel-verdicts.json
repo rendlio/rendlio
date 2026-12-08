@@ -314,6 +314,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/bubble/input.xlsx",
+      "sha256": "6823384c15a9e66b75d851b46735bd4bd0fc11b11ba3a37b2236b2f36a9ea803",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §6 and spec/fixtures/CHT/bubble/README.md §\"Excel verdict\" — five charts Excel itself authored and saved for FS-05 §3.10: the default bubble plot, c:bubbleScale at 50 and at 200, c:sizeRepresents=\"w\", and negative sizes with c:showNegBubbles. The family is unsupported at M6 for a measured reason, not a malformed one — nothing here is meant to be refused, and every chart part is Excel’s own writer’s output. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CHT/chartex/input.xlsx",
       "sha256": "0ffc22853adc80e7bf3ace7afd47176f4623434202f8bf498d5c2c542f8c0f6f",
       "verdict": "opens",
@@ -362,6 +370,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/doughnut-ofpie/input.xlsx",
+      "sha256": "c6ec869a86243fd2addecd5354480f4574c9894f436c484848a761d010648e2a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §4 and spec/fixtures/CHT/doughnut-ofpie/README.md §\"Excel verdict\" — seven charts Excel itself authored and saved for FS-05 §3.7 and §3.10: a default doughnut, a two-ring doughnut, an explicit c:firstSliceAng and an explicit c:holeSize, plus pie-of-pie, bar-of-pie and a percentage split. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CHT/manual-layout/input.xlsx",
       "sha256": "3b6b3b1f549a61eea8430a4cec29e0eca3cb0964c3fb92d306439c658fa53fd0",
       "verdict": "opens",
@@ -378,6 +394,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/radar/input.xlsx",
+      "sha256": "a8616d9c93fae5097c11852abde485ec00b93f30aac0b517bb3539067eab8efb",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §5 and spec/fixtures/CHT/radar/README.md §\"Excel verdict\" — four charts Excel itself authored and saved for FS-05 §3.8: the three c:radarStyle arms (this build writes marker rather than standard for an unmarked radar) and a two-series radar. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CHT/secondary-axis/input.xlsx",
       "sha256": "69fc90372cffa1cefbe7eccc0ff1ee0ad13e42d7d08333207a59d908f54a526e",
       "verdict": "opens",
@@ -391,6 +415,38 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §6 and spec/fixtures/CHT/smooth-curves/README.md §\"Excel verdict\" — four sheets Excel authored for FS-05 §3.2 and §3.5, a smoothed and a straight line over the same points plus two smoothed scatters. An ordinary workbook.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/stacked-groupings/input.xlsx",
+      "sha256": "0f83fa1a9c325a14782d3c2618052b3efd42dbbdc87a2d171d890702c371ae9d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §3 and spec/fixtures/CHT/stacked-groupings/README.md §\"Excel verdict\" — fourteen charts Excel itself authored and saved for FS-05 §3.1/§3.2/§3.4: the bar, column, line and area families in both stacked groupings, mixed signs on two of them, a blank inside a stack on two more, and a stacked/clustered legend pair that differs in nothing else. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/stock/input.xlsx",
+      "sha256": "63d122ce59abd84ec7e8652b3f887dcab89ed5d5a1f5751bd648348b09bfd883",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §8 and spec/fixtures/CHT/stock/README.md §\"Excel verdict\" — four charts Excel itself authored and saved for FS-05 §3.9: the HLC, OHLC, VHLC and VOHLC layouts, the last two of which Excel writes as a c:barChart plus a c:stockChart on separate axis pairs. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/surface/input.xlsx",
+      "sha256": "12b62409ad1ef2a0354e65a3b9e33e40be7e1776d94502b205c905bdfb1f4b2d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §7 and spec/fixtures/CHT/surface/README.md §\"Excel verdict\" — three charts Excel itself authored and saved for FS-05 §3.10: a surface, a wireframe surface and a top view over one 5 × 5 table. The family is unsupported at M6 because Excel’s own PDF export draws the plot as a single placed bitmap, which is a fact about the export and not about the package — nothing here is meant to be refused. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/view3d/input.xlsx",
+      "sha256": "b84aae3069d8d7abfc614d4de8cee02c33a2d626963b94f7f4ce543c974a067a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §7 and spec/fixtures/CHT/view3d/README.md §\"Excel verdict\" — seven charts Excel itself authored and saved for FS-05 §3.10: a one-bar known box, a default 3-D column, an explicit c:view3D, right-angle axes at zero rotation, and 3-D line, pie and area plots. The family is unsupported at M6 because Excel’s own PDF export draws the plot as a single placed bitmap, which is a fact about the export and not about the package — nothing here is meant to be refused. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
     },
     {

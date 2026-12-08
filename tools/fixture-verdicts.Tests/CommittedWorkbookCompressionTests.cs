@@ -36,19 +36,19 @@ public sealed class CommittedWorkbookCompressionTests
     private const ushort Stored = 0;
 
     /// <summary>
-    /// The twenty-six workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
+    /// The thirty-three workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
     /// </summary>
     /// <remarks>
-    /// <para>Five groups and one copy of a file in one of them, and in all five each file is a
+    /// <para>Six groups and one copy of a file in one of them, and in all six each file is a
     /// reading whose evidence is the bytes Excel produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes the row-height eight against
     /// <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c>, and that class also holds the
-    /// whole of this list against the tree — these twenty-six are the only Excel-authored workbooks
+    /// whole of this list against the tree — these thirty-three are the only Excel-authored workbooks
     /// in it. Re-packing one would destroy the thing it is for.</para>
     /// <para>FS-06 OPEN-2's row-height sweep is the eight under
     /// <c>spec/fixtures/TXT/default-row-height-excel-sweep/</c>; FS-03 OPEN-1's MDW sweep
     /// (<c>docs/internal/oracle-probes/FS-03-open-1-mdw.md</c>, 2026-11-28) is the eight under
     /// <c>spec/fixtures/LAY/mdw-probes/</c>; FS-05's six M4 chart probes
-    /// (<c>docs/internal/oracle-probes/FS-05-m4-features.md</c>, 2026-11-29) are six of the seven
+    /// (<c>docs/internal/oracle-probes/FS-05-m4-features.md</c>, 2026-11-29) are six of the fourteen
     /// under <c>spec/fixtures/CHT/</c>.</para>
     /// <para>The two under <c>spec/fixtures/CF/</c> are FS-04 §5.11's expression fixtures
     /// (RE-1153). Their subject is a <em>helper block</em> holding Excel's own computed value for
@@ -61,27 +61,39 @@ public sealed class CommittedWorkbookCompressionTests
     /// type and content type Excel writes for one, so only Excel's own save can carry it;
     /// <c>tools/oracle-probe/fs05-open-1-13.ps1 -Verb chartex</c> is the driver that wrote
     /// it.</para>
+    /// <para>The remaining seven under <c>spec/fixtures/CHT/</c> are FS-05's M6 family probes
+    /// (<c>docs/internal/oracle-probes/FS-05-m6-families.md</c>, 2026-12-04, RE-1246): the stacked
+    /// groupings, doughnut and ofPie, radar, bubble, stock, surface and the 3-D views. Each asks
+    /// what Excel's own writer emits for a family FS-05 had never measured, and — for surface and
+    /// the 3-D views — what its own exporter draws, so only an Excel save can carry the answer;
+    /// <c>tools/oracle-probe/fs05-charts.ps1 -Verb m6</c> is the driver that wrote them.</para>
     /// <para><c>spec/fixtures/LAY/hash-hinting-budget/input.xlsx</c> (RE-1368) is the sixth CHT
     /// probe's bytes exactly — same SHA-256, one Excel save, two committed paths — promoted to a
     /// LAY fixture for FS-03 §8.1's hinting budget, which needs the <c>@bestFit</c> column width
     /// Excel chose and which re-packing would destroy. Declared here for that reason and not
     /// because a second reading was taken.</para>
-    /// <para>All twenty-six are outside the defect this class exists for: nothing in this
+    /// <para>All thirty-three are outside the defect this class exists for: nothing in this
     /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
     /// </remarks>
     private static readonly string[] ExcelAuthored =
     [
         "spec/fixtures/CF/defined-name-today/input.xlsx",
         "spec/fixtures/CF/expression-gantt/input.xlsx",
+        "spec/fixtures/CHT/bubble/input.xlsx",
         "spec/fixtures/CHT/chartex/input.xlsx",
         "spec/fixtures/CHT/data-labels-defaults/input.xlsx",
         "spec/fixtures/CHT/date-axis/input.xlsx",
+        "spec/fixtures/CHT/doughnut-ofpie/input.xlsx",
         "spec/fixtures/CHT/manual-layout/input.xlsx",
         "spec/fixtures/CHT/pie-explosion/input.xlsx",
+        "spec/fixtures/CHT/radar/input.xlsx",
         "spec/fixtures/CHT/secondary-axis/input.xlsx",
         "spec/fixtures/CHT/smooth-curves/input.xlsx",
-        "spec/fixtures/LAY/hash-hinting-budget/input.xlsx",
-        "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",
+        "spec/fixtures/CHT/stacked-groupings/input.xlsx",
+        "spec/fixtures/CHT/stock/input.xlsx",
+        "spec/fixtures/CHT/surface/input.xlsx",
+        "spec/fixtures/CHT/view3d/input.xlsx",
+        "spec/fixtures/LAY/hash-hinting-budget/input.xlsx",        "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-arial-10-bold.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-arial-10.xlsx",

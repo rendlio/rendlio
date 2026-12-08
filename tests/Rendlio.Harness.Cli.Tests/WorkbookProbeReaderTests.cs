@@ -1031,19 +1031,31 @@ public sealed class WorkbookProbeReaderTests
         // one and OPEN-26 gains no chance at a counter-example from it, which is a different kind of
         // move from the six above and is why the comment says so rather than only the number.
         //
-        // So the first two totals stand fifty above the 2026-11-22 measurement and the third
-        // stands eighteen above it, at twenty-six — of which seventeen are new saves and one is a
-        // copy.
+        // The eighteenth is RE-1246's seven M6 family probes under spec/fixtures/CHT/ —
+        // stacked-groupings, doughnut-ofpie, radar, bubble, stock, surface and view3d, the
+        // workbooks FS-05's M6 sections were measured from
+        // (docs/internal/oracle-probes/FS-05-m6-families.md). Like RE-1163's six, every one was
+        // authored through Excel's object model and SAVED BY EXCEL, so all three totals move by
+        // seven each. All seven carry the same x15ac:absPath wrapper — one mc:Choice
+        // Requires="x15", no mc:Fallback — so again the OPEN-26 argument survives an Excel
+        // authoring run rather than being assumed to. Their forty-four drawing parts are NOT
+        // wrapped, which is the sibling test's subject: they are ordinary chart frames, and it is
+        // a chartEx frame specifically that Excel wraps.
         //
-        // Seventeen more real Excel saves is seventeen more chances for OPEN-26's counter-example,
+        // So the first two totals stand fifty-seven above the 2026-11-22 measurement and the
+        // third stands twenty-five above it, at thirty-three — of which twenty-four are new
+        // saves and one is a copy.
+        //
+        // Twenty-four more real Excel saves is twenty-four more chances for OPEN-26's
+        // counter-example,
         // and not one of them is one: every one carries the same x15ac:absPath wrapper, one mc:Choice
         // Requires="x15" and no mc:Fallback, and drops exactly one element — which is what the
         // per-file assertions below walk. The OPEN-26 argument survives the tripling rather than
         // assuming it. That is why the three cardinals are asserted separately rather than as one
         // tuple: which of them moved says what kind of change happened.
-        census.Workbooks.ShouldBe(241, RefreshTheProse);
-        census.Packages.ShouldBe(233, RefreshTheProse);
-        census.ExcelSaves.Count.ShouldBe(26, RefreshTheProse);
+        census.Workbooks.ShouldBe(248, RefreshTheProse);
+        census.Packages.ShouldBe(240, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBe(33, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
         // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather
@@ -1107,16 +1119,23 @@ public sealed class WorkbookProbeReaderTests
         // one that changes what the claim below is worth; twenty-six since RE-1233's
         // IMG/dangling-blip and SEC/image-100mp, one drawing part each and neither of them
         // wrapped, so the claim below is unchanged by them; twenty-seven since RE-1240's
-        // CHT/chartex; and twenty-eight since RE-1368's LAY/hash-hinting-budget, which is the last
+        // CHT/chartex; twenty-eight since RE-1368's LAY/hash-hinting-budget, which is the last
         // of RE-1163's six committed a second time under a LAY README for FS-03 §8.1 — the same
         // bytes, so the same answer, and the only increment this cardinal has taken that adds no
-        // evidence either way. The first eighteen were generator-authored, so "no drawing part a
-        // producer wrote carries the wrapper" was a statement about our own writers. RE-1163's six
-        // are desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not
-        // one carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES
-        // carry one — so the sentence OPEN-26 rests on survives six packages whose drawing parts a
+        // evidence either way; and thirty-five since RE-1246's seven M6 family probes under
+        // CHT/, which carry between three and fourteen drawing parts each and again count once
+        // apiece. The
+        // first eighteen were generator-authored, so "no drawing part a producer
+        // wrote carries the wrapper" was a statement about our own writers. RE-1163's six are
+        // desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not one
+        // carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES carry
+        // one — so the sentence OPEN-26 rests on survives six packages whose drawing parts a
         // producer wrote and stops at the seventh, which is what the allow-list below is for.
-        census.DrawingParts.ShouldBe(28, RefreshTheProse);
+        // RE-1246's seven are desktop-Excel saves as well, and not one of their forty-four drawing
+        // parts is wrapped — so the counter-example stays the single chartEx package, and what
+        // separates it is measured rather than assumed: Excel wraps a chartEx graphic frame and
+        // leaves an ordinary chart frame bare.
+        census.DrawingParts.ShouldBe(35, RefreshTheProse);
 
         // **The tree now holds two wrapped drawing parts, and they are not the same evidence.**
         //
@@ -1137,11 +1156,13 @@ public sealed class WorkbookProbeReaderTests
         // (.../office/drawing/2015/9/8/chartex) with an mc:Fallback holding a placeholder xdr:sp,
         // one per chart; measured in docs/internal/oracle-probes/FS-05-open-1-13.md §13.
         //
-        // That is the counter-example this assertion's own message has always asked for. FS-13
-        // OPEN-26's clause that a committed fixture carrying the wrapper over a drawing part is
-        // "deliberately not added" was already narrowed on main by RE-1228's LAY/shapes-basic;
-        // this narrows it again and differently, because Excel — not a generator — wrote this
-        // one, and spec/excel-verdicts.json carries its observed `opens` row.
+        // That is NOT the counter-example this assertion's own message asks for, and FS-13
+        // OPEN-26 rules on it by name; the paragraph below is the whole of the reason.
+        // What it does narrow is a different clause: OPEN-26's "a committed fixture carrying
+        // the wrapper over a drawing part is deliberately not added" was already narrowed on
+        // main by RE-1228's LAY/shapes-basic; this narrows it again and differently, because
+        // Excel — not a generator — wrote this one, and spec/excel-verdicts.json carries its
+        // observed `opens` row.
         //
         // Note what the wrapper is and is not: it has an mc:Fallback, so §2.3 RESOLVES it rather
         // than dropping it, and OPEN-26 is about the drop. The count moves, the drop census does
@@ -1149,7 +1170,9 @@ public sealed class WorkbookProbeReaderTests
         //
         // The allow-list is what keeps the two apart: a file arriving here that is NOT on this
         // list is either a third deliberate one — add it with its reason — or a second
-        // producer's save, and OPEN-26 wants it.
+        // producer's save, and OPEN-26 wants that one only if its wrapper holds neither an
+        // understood mc:Choice nor an mc:Fallback; one with a Fallback belongs on this list
+        // and answers nothing.
         census.WrappedDrawingParts.ShouldBe(
             [
                 "spec/fixtures/CHT/chartex/input.xlsx :: xl/drawings/drawing1.xml",
@@ -1252,7 +1275,8 @@ public sealed class WorkbookProbeReaderTests
         "FS-13 OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1 and "
         + "WorkbookProbeReader.Dropped's remarks all state this measurement in prose. If the tree "
         + "changed on purpose, re-measure and refresh all three in the same change; if a new "
-        + "workbook is a desktop-Excel save whose wrapper FS-01 §2.3 does NOT drop, OPEN-26's "
+        + "workbook is a desktop-Excel save whose DRAWING part carries a wrapper FS-01 §2.3 "
+        + "DROPS — one holding neither an understood mc:Choice nor an mc:Fallback — OPEN-26's "
         + "remaining question has its first counter-example and the row wants it.";
 
     /// <summary>

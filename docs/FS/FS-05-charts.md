@@ -7,7 +7,7 @@ Purpose: Defines how Rendlio.Charts renders DrawingML charts (ChartML, `c:` name
 | Capability | M1S | M4 | M5 | M6/OUT |
 |---|---|---|---|---|
 | c:barChart barDir bar/col, grouping clustered | In | certify ≥95% | — | — |
-| c:barChart stacked/percentStacked | Detect → unsupported | — | — | M6 |
+| c:barChart, c:lineChart, c:areaChart stacked/percentStacked | Detect → unsupported | — | — | M6 §3.1/§3.2/§3.4, measured |
 | c:lineChart (grouping standard), markers; c:smooth → straight + approximated | In | smooth curves §3.6 | — | — |
 | c:pieChart single series, firstSliceAng; explosion detect → approximated | In | explosion §3.3, labels §4.8 | — | — |
 | c:areaChart (grouping standard) | In | certify | — | — |
@@ -16,7 +16,8 @@ Purpose: Defines how Rendlio.Charts renders DrawingML charts (ChartML, `c:` name
 | Data labels (value only, per-family default positions) | Detect → W4013 | In §4.8; pie bestFit approximated | — | — |
 | Secondary value axes | Detect → unsupported | In §5.1 | — | — |
 | Date axis (c:dateAx) as category axis; log scaling | Approximated / linear+warn | date axis §5.2 | — | log M6 |
-| Doughnut, radar, bubble, stock, surface, ofPie, 3-D variants, chartEx | Detect → unsupported | — | — | M6 |
+| Doughnut, radar, stock | Detect → unsupported | — | — | M6 §3.7/§3.8/§3.9, measured |
+| ofPie, bubble, surface, 3-D variants, chartEx | Detect → unsupported | — | — | M6 §3.10 — **stays unsupported**, W4002, each for a measured reason |
 | CJK/RTL chart text hardening | Basic via Rendlio.Text | — | In | — |
 
 ## 1. Source model and anchoring
@@ -44,11 +45,57 @@ m = series count (including no-data series). `gapWidth` default 150 when the ele
 2. group width `gw = b × (m − (m−1)·o)`; group start within slot i: `x0 = P.left + i·S + (S − gw)/2`.
 3. series j bar x: `x_j = x0 + j·b·(1−o)`, width b.
 4. bar extent: from `y(clamp(0, axisMin, axisMax))` to `y(clamp(v, axisMin, axisMax))` → FillRect (negative values extend past the zero line). No outline by default; `c:spPr/a:ln` honoured when explicit.
-barDir=bar: identical maths on the transposed axes. Stacked/percentStacked: series not rendered, W4003, F-CHT-stacked unsupported.
+barDir=bar: identical maths on the transposed axes.
+
+**Stacked and percentStacked (M6).** The x maths above is unchanged — measured, not assumed: Excel writes
+`c:overlap val="100"` and `c:gapWidth val="150"` for a stacked or percentStacked bar plot, and §3.1(1–3)
+evaluated at `o = 1`, `g = 1.5`, m = 3 reproduces the drawn bar width to 0.08 pt and its x to 0.01 pt
+(`docs/internal/oracle-probes/FS-05-m6-families.md` §3.1, §3.3). `o = 1` collapses the m bars of a slot
+onto one x, which is what makes a stack a stack.
+
+**`c:overlap` is written for a stacked plot and NOT for a clustered one**, which is a correction to this
+section's own paragraph above. The clustered control authored beside the stacked charts — same data, same
+route, same run — carries `c:gapWidth val="150"` and **no `c:overlap` at all**, and so does every other
+Excel-authored clustered bar chart committed under `spec/fixtures/CHT/`. So this section's "Excel writes
+both explicitly on a new chart (`gapWidth` 219, `overlap` −27)" is true of whatever chart RE-1240
+measured and **is not true of any Excel-authored clustered bar chart in this tree**. Nothing above depends
+on it — the defaults 0 and 150 are what its own reader resolves, measured, and the formulas were fitted
+against a drawing rather than against the written numbers — but the sentence is wrong as a general claim
+about Excel's writer and the difference is almost certainly the creation route selecting a chart style,
+which is **Open 28** (record §3.1). What changes for a stack is the extent:
+
+- **`grouping=stacked`.** A category carries **two independent stacks**: the positive values stack upward
+  from the value-axis zero and the negative values stack downward from it, each in `c:order` series order,
+  and a series joins the stack of its own sign — so a positive series after a negative one starts at the
+  previous *positive* cumulative, not at the running total. Series j's bar runs from `y(c_before)` to
+  `y(c_before + v_j)` where `c_before` is the sum of the earlier values **of the same sign** in that
+  category. Measured over four categories whose negative sits in a different series in each
+  (record §3.3): twelve bars, every height `|v| × unit` to within 0.03 pt.
+- **`grouping=percentStacked`.** The same construction over the **fraction** `v_j / Σv` in that category,
+  so each category fills the plot exactly. Measured on twelve segments: every one's height is
+  `(v_j / Σv) × plotHeight` to within **0.088 pt**, and each category's topmost segment has its top on
+  the plot rect's top edge and its bottom segment its bottom on the plot rect's bottom edge, both to
+  the printed digit (record §3.7). **The value axis is the fraction 0 … 1 with a `0%` number
+  format**, not 0 … 100 with a plain one: Excel writes `<c:numFmt formatCode="0%" sourceLinked="1"/>` on it
+  and its own reader resolves `MaximumScale = 1`. The run measured percentStacked over **positive values
+  only**, so what a category of mixed signs — or one summing to zero — does is **Open 31** and is not
+  written here.
+- **A blank point contributes zero and the stack closes up** — the series above it sits directly on the
+  series below, and the category's total is the total of the points that are there (record §3.5).
+- **The value axis is §5's algorithm over the per-category cumulative extremes**, not over the individual
+  values: dMax is the largest positive stack total and dMin the most negative, and §5 steps 1–8 then run
+  unchanged. Measured exact on three families and on the signed case (record §3.2).
+
+Status `rendered`; W4003 is retired at M6 for `c:barChart`, `c:lineChart` and `c:areaChart` and is raised
+only by a `c:grouping` outside §3's four.
 
 ### 3.2 Line (c:lineChart)
 
-Point x: `x_i = P.left + (i + 0.5)·S` (crossBetween=between default; `midCat`/`crossBetween=midCat` same at M1S). Polyline through numeric points as StrokePath, width 2.25 pt, series colour; `c:smooth val=1` → the curve of **§3.6**. Blanks per §6. Markers per §8 when `c:marker/c:symbol` ≠ none (line-family default: none unless element present; symbol `auto`, and a `c:marker` with no `c:symbol` child, take the per-series cycle in §8). grouping stacked/percentStacked → W4003.
+Point x: `x_i = P.left + (i + 0.5)·S` (crossBetween=between default; `midCat`/`crossBetween=midCat` same at M1S). Polyline through numeric points as StrokePath, width 2.25 pt, series colour; `c:smooth val=1` → the curve of **§3.6**. Blanks per §6. Markers per §8 when `c:marker/c:symbol` ≠ none (line-family default: none unless element present; symbol `auto`, and a `c:marker` with no `c:symbol` child, take the per-series cycle in §8). grouping stacked/percentStacked → **§3.1's stacked rules**: vertex i of series j is at
+`y(c_before + v_j)` with `c_before` per §3.1, and the polyline joins those vertices. **A stacked line is not
+broken into runs by a blank**: measured, the blank point keeps a vertex at the unchanged cumulative and the
+series is continuous through it, while §6's `gap` rule does break an *unstacked* line
+(`docs/internal/oracle-probes/FS-05-m6-families.md` §3.5). The marker is still drawn at that vertex.
 
 ### 3.3 Pie (c:pieChart)
 
@@ -65,7 +112,17 @@ At **M1S** neither arm is drawn: `c:explosion` → rendered unexploded, **W4007*
 
 ### 3.4 Area (c:areaChart, grouping=standard)
 
-Same x positions as line. Baseline `yb = y(clamp(0, axisMin, axisMax))`. For each contiguous run of numeric points (gaps split runs, §6): FillPath polygon (x_first,yb) → (x_i, y(v_i))… → (x_last,yb) → close, fill = series colour at 100% (later series paint over earlier). Stacked/percentStacked → W4003. Outline: none by default.
+Same x positions as line. Baseline `yb = y(clamp(0, axisMin, axisMax))`. For each contiguous run of numeric points (gaps split runs, §6): FillPath polygon (x_first,yb) → (x_i, y(v_i))… → (x_last,yb) → close, fill = series colour at 100% (later series paint over earlier). Outline: none by default.
+
+**Stacked and percentStacked (M6) — and area stacks differently from bar.** A stacked area's baseline is the
+**signed running sum** of the earlier series in `c:order` order: series j's polygon runs between
+`y(Σ_{k<j} v_k)` and `y(Σ_{k≤j} v_k)`, signs included, so a negative value pulls the whole stack down rather
+than starting a second stack. That is **not** §3.1's two-stack rule, and the difference is measured rather
+than reasoned: the same three series over the same four categories give a value axis of −30 … 50 on a
+stacked column and −30 … 40 on a stacked area, and every polygon vertex of the area chart lands on the
+signed running sum to within 0.1 pt (`docs/internal/oracle-probes/FS-05-m6-families.md` §3.4). `percentStacked`
+is the same construction over the fraction `v_j / Σv`, with §3.1's **Open 31** covering mixed signs and a
+zero sum here too. A blank contributes zero, as in §3.1.
 
 ### 3.5 Scatter (c:scatterChart)
 
@@ -89,6 +146,129 @@ Three properties of that rule are measured rather than assumed, and an implement
 - **The tension is the classic ⅙**, not a tunable — fitted independently in x and in y as 1/6.00, 1/5.93, 1/5.99, 1/6.03.
 
 The curve is a StrokePath at the series width and colour, clipped to the plot rect like any other series geometry (§4.7). Blanks split the run exactly as §6 splits a straight polyline, and each run is smoothed on its own points alone. Status `rendered`; W4004 is retired at M4 and is raised only by the M1S arm.
+
+### 3.7 Doughnut (c:doughnutChart) — M6
+
+A doughnut is §3.3's pie with a hole and, when more than one series is cached, one **ring** per series.
+Every constant is measured on the rig at build 16.0.20326.20144
+(`docs/internal/oracle-probes/FS-05-m6-families.md` §4).
+
+- **Sweeps and start angle are §3.3's, unchanged.** `A₀ = c:firstSliceAng` degrees (default 0) clockwise
+  from 12 o'clock, slice i sweep `|v_i|/Σ|v_i| × 360°` in point order, arcs built as §3.3 builds them.
+  Measured at `firstSliceAng` 90: sector boundaries 90°, 216°, 306°, 25.2°, 90°, exact.
+- **`c:holeSize` is a percentage of the OUTER radius**, default **50** — Excel writes the element on every
+  doughnut it saves, so the default is what its own reader resolves when it is stripped, and the geometry
+  is `r_inner = holeSize/100 × r_outer`. Measured at 50 → 49.52 pt and 25 → 24.76 pt against `r_outer`
+  99.03 pt, exact to 0.01 pt on both.
+- **Rings are equal width and series 1 is the innermost.** With m cached series the annulus
+  `r_inner … r_outer` is divided into **m equal-width rings**; series j occupies ring j counting outward
+  from the hole. Measured on two series: bands 57.26, 85.89, 114.52 pt — two rings of 28.63 pt — with the
+  inner one carrying series 1's sweeps (126°, 90°, 79.2°, 64.8°) and the outer one series 2's (36°, 144°,
+  108°, 72°).
+- `r_outer`, the centre, the per-point colour cycle, `varyColors` (Excel writes `1`), a zero or
+  non-numeric point and a negative point all follow §3.3. `c:explosion` on a doughnut was **not** measured
+  and takes §3.3's arms with W4007 unchanged.
+
+Status `rendered`; a doughnut raises nothing of its own.
+
+### 3.8 Radar (c:radarChart) — M6
+
+A polar plot on **one** shared radial value axis, n spokes for n categories. Measured exact on six
+vertices (`docs/internal/oracle-probes/FS-05-m6-families.md` §5).
+
+- **The plot rect is square** and the centre is its centre; `r_max` is half its side. Measured: plot
+  177.90 × 177.90 pt, centre (239.6, 232.7), `r_max` 89.0 pt.
+- **Category i sits on the spoke at `i × 360°/n` clockwise from 12 o'clock**, at radius
+  `(v_i − axisMin)/(axisMax − axisMin) × r_max`. The value axis is §5's, computed over the union of the
+  series. Measured over six categories at 60° apart, worst residual **0.1 pt**.
+- **The series is a CLOSED path** through the n vertices — vertex n−1 joins vertex 0.
+- **`c:radarStyle`**: `marker` and `standard` both draw the closed polyline as a StrokePath, with markers
+  per §8 when `c:marker/c:symbol` is not `none`; **`filled`** draws it as a FillPath in the series colour
+  with no outline. Note that this build writes **`marker`, not `standard`, for an unmarked radar**, and
+  suppresses the symbol instead (`<c:symbol val="none"/>`) — so `standard` is reached by other writers and
+  takes the same geometry by this section's reading rather than by measurement.
+- **Major gridlines are regular n-gons, not circles**: one closed n-sided polygon per major unit, each
+  vertex on a spoke at that unit's radius, at §5's gridline width and colour. Measured: a 30-segment path
+  — five hexagons — in the axis grey.
+- **The category axis is the n spokes**, each a segment from the centre to `r_max`, at the axis colour.
+  Category labels are placed just outside each spoke's tip.
+
+Status `rendered`.
+
+### 3.9 Stock (c:stockChart) — M6
+
+A stock plot binds **series roles by position**, not by name: the last series is the close, the two before
+it are the high and the low, and an earlier one is the open. Measured over all four layouts Excel offers
+(`docs/internal/oracle-probes/FS-05-m6-families.md` §8).
+
+| series count in the `c:stockChart` | `c:idx` order |
+|---|---|
+| 3 | high, low, close |
+| 4 | open, high, low, close |
+
+A **volume** column is not part of the `c:stockChart` at all: Excel writes it as a separate `c:barChart`
+child on its own `c:axId` pair, so a `vhlc`/`vohlc` workbook is a **combo with four axis elements** and
+renders per §5.1 like any other secondary-axis plot.
+
+- Category x is §3.2's `x_i = P.left + (i + 0.5)·S`. The value axis is §5's, unchanged — measured
+  0 … 40 at unit 5 where §5 steps 1–8 predict 0 … 40 at unit 5.
+- **`c:hiLowLines`**: one StrokePath per category at `x_i` from `y(high)` to `y(low)`, **1.00 pt**, in the
+  element's own `c:spPr` colour (Excel writes none; the line drawn is black).
+- **`c:upDownBars`**: one FillRect per category spanning `y(open)` … `y(close)`, centred on `x_i`, of
+  width `b = S / (1 + gapWidth/100)` from the element's own `c:gapWidth` (default 150) — §3.1(1) at m = 1,
+  o = 0. Measured 22.5 pt against 22.53 predicted. **`c:upBars` is the fill for close > open and
+  `c:downBars` for close < open**; the fills Excel draws when neither carries a `c:spPr` are
+  sRGB(249,249,249) and sRGB(63,63,63), both outlined 1.00 pt black. The direction is decided by close
+  against **open in the same category**, never against the previous category.
+- The close series carries a marker per §8 when the layout has no up/down bars — Excel writes
+  `<c:symbol val="dot"/><c:size val="3"/>` for it — and `none` otherwise. Every other series is written
+  `none` and draws no marker; the high and low series contribute their values to the hi-lo line and
+  nothing else.
+
+Status `rendered`.
+
+### 3.10 The M6 families that stay unsupported, and the measurement that decides each
+
+Five constructs are **detected and not drawn** — W4002, occurrence `unsupported` — and each refusal is a
+measured fact rather than a scope call. The record is
+`docs/internal/oracle-probes/FS-05-m6-families.md`.
+
+- **`c:surfaceChart` / `c:surface3DChart`, and `c:bar3DChart` / `c:line3DChart` / `c:pie3DChart` /
+  `c:area3DChart`.** **Excel's own PDF export draws the plot of every one of them as a single placed
+  bitmap.** Measured as an image census over all 44 pages of the M6 run: `stacked-groupings`,
+  `doughnut-ofpie`, `radar`, `bubble`, `stock` and the chartEx plans carry **zero** placed images between
+  them, while every `surface` page and every `view3d` page carries **exactly one**, whose rectangle is the
+  plot area. The chart-area fill and border, the axis tick marks, the legend swatches and every text run
+  stay vector; the surface body and its colour bands, the 3-D columns, the pie sectors, the floor, both
+  walls and the gridlines drawn on them are all inside the bitmap (record §7.1). Two things follow, and
+  both are this section's reason: the module's purpose line — "no raster" — has nothing to match, and the
+  **oracle itself yields no vector geometry to measure a projection against**, so the alternative this
+  milestone weighed (render Excel's projection from a measured formula) has no measurement available to
+  it. The `c:view3D` the file states (`rotX`, `rotY`, `rAngAx`, and a `c:perspective` Excel leaves absent
+  at its default 30) is read into the model per §1 and rendered from by nothing. Re-openable against a
+  different export path — record §10 (6).
+- **`c:ofPieChart`.** The file states `c:ofPieType`, `c:splitType`/`c:splitPos`, `c:secondPieSize` and
+  `c:gapWidth`, and **states nothing about the layout**: neither plot's centre, neither radius, the
+  position of the combined *Other* wedge in the point order, and the endpoints of the `c:serLines`
+  connectors are all Excel's own (record §4.5). One frame cannot recover a two-plot layout law and none
+  is inferred — **Open 30**.
+- **`c:bubbleChart`.** Half of it is measured exactly and the half a renderer needs is not. The
+  size→radius law is `r = r_max × √(|s|/max|s|)` when `c:sizeRepresents` is absent (area, the default)
+  and `r = r_max × (|s|/max|s|)` when it is `w`, confirmed on two data sets; a negative size plots at
+  `|s|` in an unfilled hatched style when `c:showNegBubbles` is 1. But **`r_max` is not a function of
+  `c:bubbleScale` alone** — 50, 100 and 200 give 15.72, 27.82 and 45.20 pt — and Excel inflates both
+  value axes beyond §5's scale to make room for the bubbles, so the radius law has no scale to multiply
+  (record §6.3). **Open 29**.
+- **A `chartEx` part** (`cx:chartSpace`), all seven kinds. The part names a `cx:series/@layoutId` —
+  `treemap`, `sunburst`, `clusteredColumn` for a histogram or a Pareto, `boxWhisker`, `waterfall`,
+  `funnel` — and at most one **policy** flag beside it: `cx:binning/@intervalClosed`,
+  `cx:statistics/@quartileMethod`, an empty `cx:subtotals`, a `catScaling/@gapWidth`. **No bin edge, no
+  bin count, no quartile, no tile rectangle, no arc angle and no running base appears anywhere in the
+  part**, and unlike ChartML there is no cached result to read: `cx:chartData` holds the **source** values
+  and nothing else (record §9). Drawing one therefore means re-implementing Excel's binning, quartile,
+  squarify and layout algorithms, which is the inference FS-00 §3 forbids. Measured over all seven kinds
+  Excel offers; the committed evidence is `CHT/chartex`.
+
 
 ## 4. Layout pipeline
 
@@ -241,7 +421,19 @@ The cycle repeats with period 8 for j > 8 — a decision of this section, since 
 
 ## 9. Legend
 
-Entries: one per series in document order (name §2); pie/varyColors single-series → one per category, swatch = point colour.
+Entries: one per series in document order (name §2); pie/varyColors single-series → one per
+category, swatch = point colour.
+
+**A stacked or percentStacked plot reverses that order**, so the legend reads top-to-bottom in the
+order the segments stack, topmost segment first. Measured on the rig at build 16.0.20326.20144 over
+a pair that differs in nothing else — the same three series, the same data, the same legend at `r`,
+the same frame — where the clustered chart's entries run Alpha, Beta, Gamma down the column and the
+stacked one's run Gamma, Beta, Alpha, on swatches at identical y
+(`docs/internal/oracle-probes/FS-05-m6-families.md` §3.6). **The control is what makes this a
+sentence about stacking**: without it the reversal would equally well be a fact about every vertical
+legend, which it is not. A stacked plot with the legend at `t`/`b` was not authored, so the
+left-to-right form of the same question takes this rule by this section's reading rather than by
+measurement (record §10 (8)).
 
 Every constant below is measured on the rig at build 16.0.20326 over eight legend pages — positions r, l, t, b, tr, overlay, long names, and one line-family page — on two agreeing paths, the drawn geometry and Excel's own `Legend`/`LegendEntry` rectangles (`docs/internal/oracle-probes/FS-05-open-1-13.md` §9):
 
@@ -337,7 +529,7 @@ decides at an element's end — the seven a chart-type element yields between th
 | `c:valAx` | `F-CHT-axis-value` | §5 |
 | `c:catAx` | `F-CHT-axis-category` | §5 |
 | `c:dateAx` | `F-CHT-date-axis` | §5, W4017 |
-| more than two axis elements in one `c:plotArea` | `F-CHT-secondary-axis` | §1, W4019 — a proxy, and the one the rig endorses: both shapes Excel authors for a secondary axis (a column/line combo, and two scatter plots on separate pairs) declare exactly **four** axis elements, the fourth being a `c:delete val="1"` axis Excel writes rather than omits (`docs/internal/oracle-probes/FS-05-open-1-13.md` §11) |
+| more than two axis elements in one `c:plotArea` — counting `c:valAx`, `c:catAx` and `c:dateAx`, and **not** `c:serAx` | `F-CHT-secondary-axis` | §1, W4019 — a proxy, and the one the rig endorses: both shapes Excel authors for a secondary axis (a column/line combo, and two scatter plots on separate pairs) declare exactly **four** axis elements, the fourth being a `c:delete val="1"` axis Excel writes rather than omits (`docs/internal/oracle-probes/FS-05-open-1-13.md` §11). **The exclusion of `c:serAx` is deliberate and measured**: a `c:line3DChart`, `c:area3DChart` or `c:surface3DChart` declares three axis ELEMENTS — a category, a value and a depth axis — so counting `c:serAx` would report a secondary pair on every 3-D line, area and surface chart (`docs/internal/oracle-probes/FS-05-m6-families.md` §7.3). Counting `c:axId` instead would over-report too, and differently: `c:bar3DChart` writes a third `c:axId` of `0` with no `c:serAx` element behind it. The two stock layouts that carry a volume column, by contrast, declare four axis elements for a real reason — Excel writes the volume as a separate `c:barChart` on its own pair — and §12 is right to report them (same record, §7.4) |
 | `c:majorGridlines` | `F-CHT-gridlines` | §5 |
 | `c:legend` | `F-CHT-legend` | §9 |
 | `c:title`, at chart or axis level | `F-CHT-title` | §4.2, and the registry row's own title |
@@ -395,13 +587,68 @@ chart-level entry does not.
 | F-CHT-stacked | stacked/percentStacked groupings | M6 |
 | F-CHT-other | doughnut/radar/bubble/stock/surface/ofPie/3-D/chartEx | M6 |
 
+`F-CHT-other` is **decided to split**, and the split is applied by the M6 implementation children
+rather than here — the next section is that decision.
+
+## M6 registry split — decided, and why this change does not apply it
+
+RUBRIC §8's honest-flagging test is per feature id and RUBRIC §9 certifies per chart family, so one id
+over ten families was already a poor fit. What settles it is §3.7–§3.10: after M6 the ten families
+**no longer share a status**. A doughnut, a radar and a stock chart are `rendered`; an ofPie, a bubble,
+a surface, a 3-D variant and a chartEx part are `unsupported`, each for its own measured reason. One id
+cannot carry two statuses, so a workbook holding a doughnut and a surface chart would report a single
+`F-CHT-other` occurrence that is false about one of them — and `ReportBuilder` aggregates by id, so the
+falsehood would not even surface as a conflict. The split is therefore **required by this module's own
+measurements**, not a tidying.
+
+The eight ids, their families and their M6 status (proposed spellings — not yet registered, which is
+why this table is not the registry table above):
+
+| proposed id | families | status at M6 |
+|---|---|---|
+| F-CHT-doughnut <!-- registry:ignore --> | `c:doughnutChart` | rendered, §3.7 |
+| F-CHT-radar <!-- registry:ignore --> | `c:radarChart` | rendered, §3.8 |
+| F-CHT-stock <!-- registry:ignore --> | `c:stockChart` | rendered, §3.9 |
+| F-CHT-ofpie <!-- registry:ignore --> | `c:ofPieChart` | unsupported, §3.10 |
+| F-CHT-bubble <!-- registry:ignore --> | `c:bubbleChart` | unsupported, §3.10 |
+| F-CHT-surface <!-- registry:ignore --> | `c:surfaceChart`, `c:surface3DChart` | unsupported, §3.10 |
+| F-CHT-3d <!-- registry:ignore --> | `c:bar3DChart`, `c:line3DChart`, `c:pie3DChart`, `c:area3DChart` | unsupported, §3.10 |
+| F-CHT-chartex <!-- registry:ignore --> | a `cx:chartSpace` part | unsupported, §3.10 |
+
+`F-CHT-other` is **kept**, narrowed to what the eight do not name: a ChartML chart-type element this
+module does not list, and a part whose root is outside ChartML and is not a chartEx part. That is the
+row a later dialect lands on, and it is why the split is eight ids and not nine.
+
+**Why it is not applied here.** Applying it is one atomic change with `src/`, which this discovery task
+does not make. Three things move together or none of them do:
+
+1. **§12's evidence table**, whose last row maps all ten elements to `F-CHT-other`. That table is read
+   out of this document by `ChartPartsTests.The_matrix_covers_every_row_of_the_FS_detection_table`, in
+   both directions, so a row added here without a drive there fails.
+2. **`ChartParts`' pass**, which records one `ChartConstruct.Other` for the ten elements and would need
+   one construct per family — and the generated `Features.*` constants, which are generated into
+   `src/Rendlio.Report/Features.g.cs` from `spec/features.yaml`.
+3. **`CHT/detect-families`**, whose
+   `ChartFixtureTests.One_workbook_covers_the_whole_F_CHT_registry_at_unsupported` asserts that that
+   **one package reaches every F-CHT id** and pins their count. Eight new ids need eight reachable
+   constructs in that workbook, which is a regenerated fixture.
+
+So the decision is recorded and each M6 implementation child lands its family's id with the code that
+fills it. **Until then every M6 family is reported under `F-CHT-other`**, and
+`tests/Rendlio.Harness/CorpusBatch.cs` tags nothing for them — a corpus file carrying one of these
+families gets its `F-CHT-other` entry and RUBRIC §8 is satisfied by it, which is the status quo and is
+why no corpus retagging is owed ahead of the split. When it lands, `CorpusBatch.cs` gains a
+`Tag("F-CHT-<family>", "<c:…Chart>")` row per family beside its ten existing ones, and the six
+`docs/internal/corpus-intake/*` flagging files that name `F-CHT-other` today are re-flagged from the
+same evidence.
+
 ## Warning codes
 
 | code | severity | message template | when |
 |---|---|---|---|
 | W4001 | warn | Series '{name}' has no cached values; rendered as no-data | numCache/strCache absent |
-| W4002 | warn | Chart type {element} not supported; plot omitted | non-M1S chart-type child |
-| W4003 | warn | Grouping '{grouping}' not supported; series not rendered | stacked/percentStacked |
+| W4002 | warn | Chart type {element} not supported; plot omitted | non-M1S chart-type child; at M6 the five §3.10 keeps — `c:ofPieChart`, `c:bubbleChart`, the two surface elements, the four 3-D elements and a chartEx part — each for the measured reason stated there |
+| W4003 | warn | Grouping '{grouping}' not supported; series not rendered | stacked/percentStacked at M1S; **retired at M6** for `c:barChart`, `c:lineChart` and `c:areaChart` by §3.1/§3.2/§3.4, after which it is raised only by a `c:grouping` outside §3's four |
 | W4004 | info | Smoothed line rendered as straight segments | c:smooth=1 / smooth scatterStyle, M1S only — retired at M4 by §3.6 |
 | W4005 | info | Manual plot-area layout ignored; automatic layout used | c:manualLayout at M1S; at M4 only the `outer` arm of §4.5, whose top overhang is unmeasured (Open 24) |
 | W4006 | warn | Pie chart has {n} extra series; only the first rendered | >1 c:ser in pieChart |
@@ -457,6 +704,13 @@ and W4008 is composed by nothing.
 | CHT/smooth-curves | a smoothed and a straight line over one set of points, plus smoothed scatters at even and uneven x | §3.6: the ⅙ Catmull-Rom control points, the reflected endpoints, index parameterisation |
 | CHT/manual-layout | `c:manualLayout` for an inner and an outer target, and the inner one repeated at a wider frame | §4.5: fractions of the chart area, `layoutTarget` inner vs outer |
 | CHT/pie-explosion | an unexploded pie, whole-series explosion at 10/25/50, and one exploded slice | §3.3: `r_auto/(1+N/100)`, `(N/100)·r` along the mid-angle ray, and the per-point arm Open 21 carries |
+| CHT/stacked-groupings | 14 Excel-authored charts: bar/column, line and area in both stacked groupings, mixed signs on two families, a blank inside a stack on two, and a legend pair (stacked and clustered) that differs in nothing else | §3.1/§3.2/§3.4: `c:overlap` 100 and `c:gapWidth` 150, the two-stack rule for bar/column against the signed running sum for area, the blank closing the stack up, percentStacked's 0…1 axis at `0%`, and §9's reversed legend with its control |
+| CHT/doughnut-ofpie | 7 Excel-authored charts: a doughnut, a two-ring doughnut, an explicit `firstSliceAng`, an explicit `holeSize`, and pie-of-pie, bar-of-pie and a percent split | §3.7: `c:holeSize` 50 as a fraction of the outer radius, equal-width rings with series 1 innermost, §3.3's sweeps and start angle; and §3.10's ofPie refusal — the markup defaults beside a layout the part does not state |
+| CHT/radar | 4 Excel-authored charts: the three `c:radarStyle` arms and a two-series radar | §3.8: the square plot, spokes at `i × 360°/n` from 12 o'clock, the closed series path, n-gon gridlines, and that this build writes `marker` for an unmarked radar |
+| CHT/bubble | 5 Excel-authored charts: the default, `c:bubbleScale` 50 and 200, `c:sizeRepresents` `w`, and negative sizes with `c:showNegBubbles` | §3.10's bubble refusal and the half that IS measured: sizes 4/16/36/64 are perfect squares, so √size and size are separable in four points; `r_max` is not, and the axes move with the scale |
+| CHT/stock | 4 Excel-authored charts: HLC, OHLC, VHLC, VOHLC | §3.9: the positional series roles, `c:hiLowLines` at 1.00 pt, `c:upDownBars` at §3.1's width with the two default fills, the close-series `dot` at `c:size` 3, and the four-axis combo a volume column makes |
+| CHT/surface | 3 Excel-authored charts: surface, wireframe, top view | §3.10: one placed image per page covering the plot, against zero on every vector family in the same run |
+| CHT/view3d | 7 Excel-authored charts: a one-bar "known box", a default 3-D column, an explicit `c:view3D`, right-angle axes at zero rotation, and 3-D line, pie and area | §3.10: the same image census, plus the `c:view3D`/`c:floor`/`c:sideWall`/`c:backWall` Excel writes and the `c:serAx` §12 deliberately does not count |
 | CHT/chartex | **detection, not rendering** — a workbook **Excel itself saved**, carrying a treemap and a sunburst `chartEx` part, each reached by `…/office/2014/relationships/chartEx` | FS-01 §2.1's row resolves the part rather than raising W1009; two `F-CHT-other` occurrences `unsupported`, one W4021 per part with `{types}` `chartSpace` — the root the pass stopped at, **Open 26** — exit 2, and no model from either part |
 
 ## Traceability
@@ -469,6 +723,7 @@ and W4008 is composed by nothing.
 | Differentiator: compat report, no silent approximation | statuses + W4xxx tables throughout |
 | M1 committed: deterministic output mode | S8 in §11; no randomness in layout maths |
 | M5: CJK/RTL hardening, font fallback | §7 via Rendlio.Text/FS-07 |
+| M6: the remaining chart families | §3.1/§3.2/§3.4 (stacked), §3.7 (doughnut), §3.8 (radar), §3.9 (stock) render; §3.10 states why ofPie, bubble, surface, the 3-D views and chartEx do not |
 
 ## Open decisions
 
@@ -506,3 +761,8 @@ of it is inferred in the sections above.
 | 24 | The **top overhang** of an `outer` `c:manualLayout`. §4.5's outer arm predicts a top edge at 133.52 pt where the drawn axis box's top is 139.62 — 6.10 pt that step 4 reserves nothing for, while the same sheet's left, bottom and right edges land on step 4's own bands. One sheet, one font size, one frame: a half-label height, a fixed pad and a percentage of the band all fit 6.10 equally well | Author `outer` manual layouts at two frame heights, at two axis-label font sizes, and with the value axis deleted so the band is zero; read the axis box each time; if the overhang tracks the label height, state it as part of §4.5's outer rule and retire W4005's last arm |
 | 25 | W4010's template says text was **rotated** and rendered upright or horizontal, which is not what §5.2's date-axis arm does — there the labels carry no rotation and the engine *thins* them. The code is right (the deviation is real and reportable) and the sentence is wrong for that arm. Changing a template is a byte-gated edit to the Warning table plus `ChartWarnings.cs`, and this task adds no `src/` change | Decide with FS-09 whether a second info code for thinned axis labels is warranted or W4010's template should be widened to cover both; if a new code, it lands with the M4 date-axis implementation rather than here |
 | 26 | **What `{types}` names for a part whose root is outside ChartML**, where §12's two statements of it disagree. The W4021 paragraph defines `{types}` as "the comma-joined local names of the **chart-type children** the pass recognised … or `unknown` when it recognises none", and a root element is not a chart-type child — that reading gives `unknown`. §12's evidence table gives the last row's evidence as "a root element outside the ChartML namespace", and every other row's evidence element is exactly what `{types}` names — that reading gives the root's local name. The engine takes the second: `CHT/detect-families`' `dialect.xlsx` and both parts of `CHT/chartex` report `(chartSpace)`, pinned by `ChartPartsTests.A_root_outside_ChartML_is_the_other_families_row_and_stops_the_pass` and `ChartExFixtureTests`. Found by RE-1313 when FS-01 §2.1's row first put a real chartEx part in front of the pass and the fixture's README — which had said `unknown` — was checked against a run. | **Not an Excel question**, so no rig time: nothing here turns on what Excel does, only on which sentence §12 means. Decide the wording and make the two agree — either widen the `{types}` definition to "the element the reading was taken from", which is what the code does and what a reader of the sentence `Chart 'x' (chartSpace) not rendered.` would want, or stop naming the root and let `unknown` stand. Either way it moves the two tests above and `CHT/chartex`'s README; the second also moves `ChartFixtureTests`' `dialect.xlsx` message. |
+| 27 | **A `barDir="bar"` value axis takes a coarser unit than §5's ladder gives.** On the same three series, in the same frame, the vertical value axis of `col-stacked` measured 0 … 90 at unit 10 — which §5 steps 1–8 reproduce exactly — while the horizontal one of `bar-stacked` measured **0 … 100 at unit 20**, and the same one-rung step appears on the percentStacked pair (0.2 against 0.1). §5 has no width term and no axis-direction term, so it gives the vertical answer for both, and a horizontal value axis is therefore a **documented deviation** of one ladder rung wherever it bites. Two observations of one phenomenon are not a threshold and none is invented here (`docs/internal/oracle-probes/FS-05-m6-families.md` §3.2, §10 (1)) | Re-run §5's fifteen-case matrix with `barDir="bar"`, at two frame widths and two axis-label font sizes, so a label-density rule can be separated from a fixed offset in the ladder; then either add the term to §5 step 5 or state the deviation with the `ReportBuilder` entry it owes |
+| 28 | **Two constants this module states as "what Excel writes" disagree with what Excel wrote here, and they look like one phenomenon: the creation route selects a chart style.** (a) §7 gives the series line 2.25 pt, measured and "confirmed" by RE-1240 on build 16.0.20326; RE-1246 measured the stroked polyline of a stacked line series and of a radar series at **3.00 pt** on build 16.0.20326.20144 (the 1.00 pt strokes in the same colour are marker outlines). (b) §3.1 says Excel writes `gapWidth` 219 and `overlap` −27 on a new clustered chart; the clustered control RE-1246 authored writes `c:gapWidth val="150"` and **no `c:overlap`**, and so does every Excel-authored clustered bar chart committed under `spec/fixtures/CHT/`. Both readings are from charts built with `ChartObjects().Add` then `ChartType`; neither constant is amended on the strength of one route (`docs/internal/oracle-probes/FS-05-m6-families.md` §3.1, §5.4) | Author a plain `c:lineChart` and a clustered `c:barChart` by **both** routes in one run — `ChartObjects().Add` + `ChartType`, and `Shapes.AddChart2(style, …)` at a stated style id — and for each read the drawn stroke width, the written `c:spPr/a:ln/@w`, the written `c:gapWidth` and whether `c:overlap` is present, plus the `chartStyleN.xml`/`colorsN.xml` parts each route emits. If the four track the style part, §3.1's and §7's sentences each gain the condition and W4018's "built-in defaults" paragraph gains the consequence; if they do not, both constants move and `CHT/series-color-cycle` and `CHT/column-clustered-basic` re-pin them |
+| 29 | **What sets a bubble's largest radius.** §3.10 refuses `c:bubbleChart` on exactly this: the size→radius law is exact (`r = r_max × √(\|s\|/max\|s\|)`, or `\|s\|/max\|s\|` for `sizeRepresents="w"`, confirmed on two data sets) and `r_max` is not a function of `c:bubbleScale` — 50, 100 and 200 gave 15.72, 27.82 and 45.20 pt — while Excel simultaneously inflates **both** value axes past §5's scale to make room, so the radius and the axis are solved together (`docs/internal/oracle-probes/FS-05-m6-families.md` §6.3) | Export bubble charts at several `c:bubbleScale` values **at two frame sizes and two value-axis ranges**, with `c:scaling/c:min`/`c:max` fixed explicitly on one arm so the axis cannot move; fit `r_max` against the plot rectangle and the scale with the axis held still, then state it in a §3.x of its own and lift the family out of §3.10 |
+| 30 | **ofPie's two-plot layout.** `c:ofPieType`, `c:splitType`/`c:splitPos`, `c:secondPieSize` and `c:gapWidth` are in the file; neither plot's centre, neither radius, the *Other* wedge's position in the point order and the four `c:serLines` endpoints are not. One frame was authored and no layout law is inferred (`docs/internal/oracle-probes/FS-05-m6-families.md` §4.5) | Export pie-of-pie and bar-of-pie at two frame sizes, at `secondPieSize` 50/75/100 and `gapWidth` 50/150/300, with the split by position, by percentage and by value; fit both centres and both radii against the plot rectangle, and read the connector endpoints against the primary sector's own edges. Then either state the layout in a §3.x and lift the family out of §3.10, or record that Excel's placement is adaptive and keep the refusal with the evidence |
+| 31 | **percentStacked over values that are not all one sign.** §3.1's percentStacked rule is measured over **positive values only**: every one of the twelve segments of `col-stacked100` has height `(v_j / Σv) × plotHeight` to four decimals. What a category of mixed signs does — whether the denominator is `Σv` or `Σ\|v\|`, and which side of the axis each segment goes — and what a category summing to **zero** does, are unmeasured, and §3.1/§3.4 state neither | One workbook, percentStacked on column, line and area, over `stack-neg`'s mixed signs and over a category whose values sum to zero; read the segment extents against both candidate denominators. Until it runs, the implementation child takes FS-00 §3's documented fallback — the category plots nothing and the occurrence is reported — and states which, rather than picking a denominator |
