@@ -21,8 +21,13 @@ namespace Rendlio.Layout.Tests;
 /// <b>W2502</b> once per rule carrying <c>engine unavailable: {detail}</c> or a named profile cause.
 /// <b>Phase 3e has since landed and <c>scopes.formatting</c> is no longer empty</b>, which narrows
 /// the reason without moving the expectation: what refuses these operands in <em>this</em> assembly
-/// is FS-11 §2.7 (g) case 1 alone — <c>artifacts/native/</c> is git-ignored, so no
-/// <c>rendlio.sln</c> assembly has a library to load whatever the profile now promises.
+/// is FS-11 §2.7 (g) case 1 alone — the runs these refusals are read from pass no
+/// <c>ICfExpressionEvaluator</c> to <c>CfRun.Of</c>, so <c>CfEvaluator</c> takes
+/// <c>CfUnavailableExpressionEvaluator</c> and the refusal reads "no conditional-format expression
+/// evaluator was composed for this run", whatever the profile now promises. Building the shim
+/// would not move it: this assembly reaches <c>Rendlio.Layout</c>, <c>Rendlio.Ooxml</c> and
+/// <c>Rendlio.Ir</c> and nothing on that graph probes for a library, so no build artefact is what
+/// refuses here and none could be.
 /// The per-cell claims become assertable there against an <b>injected fake</b> that looks values up
 /// in <see cref="The_helper_block_records_what_Excel_computed_for_every_operand_at_every_row"/>'s
 /// block and never parses or computes a formula. At programme acceptance (phase 3f) the refusals are

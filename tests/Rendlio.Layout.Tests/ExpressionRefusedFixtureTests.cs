@@ -25,11 +25,14 @@ namespace Rendlio.Layout.Tests;
 /// of this programme move that, and each moves a different half:</para>
 /// <list type="bullet">
 /// <item><description><b>Phase 3d</b>, the layout child, brings the per-rule preflight in. The
-/// refusal count does not move — at 3d's merge point there is no native library, so every rule
-/// still refuses, the evaluable one included — but each <c>{reason}</c> becomes that rule's own
-/// cause. Phase 3e has since certified the profile's <c>formatting</c> scope, and the count still
-/// does not move: <c>artifacts/native/</c> is git-ignored, so FS-11 §2.7 (g) case 1 refuses every
-/// rule in this assembly whatever the profile promises.
+/// refusal count does not move — at 3d's merge point the runs these counts are taken from compose
+/// no evaluator, so every rule still refuses, the evaluable one included — but each
+/// <c>{reason}</c> becomes that rule's own cause. Phase 3e has since certified the profile's
+/// <c>formatting</c> scope, and the count still does not move: those runs pass no
+/// <c>ICfExpressionEvaluator</c> to <c>CfRun.Of</c>, so <c>CfEvaluator</c> takes
+/// <c>CfUnavailableExpressionEvaluator</c> and FS-11 §2.7 (g) case 1 refuses every rule whatever
+/// the profile promises — a built shim would not change it, since nothing this assembly reaches
+/// probes for a library.
 /// <see cref="The_report_cannot_yet_tell_the_twelve_causes_apart"/> is what reddens on it.</description></item>
 /// <item><description><b>Phase 3f</b>, the programme acceptance that joins the adapter and the
 /// certified profile, is where the evaluable rule at
@@ -343,8 +346,10 @@ public sealed class ExpressionRefusedFixtureTests
         // It is refused today, and it is still refused at phase 3d: that phase depends on neither
         // the native adapter nor the profile certification, so at its merge point every rule fails
         // before it can evaluate. Phase 3e has since certified the profile, and `$A1>1` names no
-        // function for it to certify anyway — what still refuses this rule here is the absent
-        // library (FS-11 §2.7 (g) case 1), `artifacts/native/` being git-ignored. Phase 3f
+        // function for it to certify anyway — what still refuses this rule here is that the run
+        // below composes no evaluator at all (FS-11 §2.7 (g) case 1), which is a property of that
+        // call and not of any build artefact: nothing this assembly references probes for a
+        // library, so no shim build could move it. Phase 3f
         // is the join of the two, and it is where this rule renders: it claims `fill` and
         // `border.left` at priority 13, ahead of the control, and drops out of every count above.
         CfRunResult run = Run("input.xlsx");
