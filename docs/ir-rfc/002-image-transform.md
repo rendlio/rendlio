@@ -320,9 +320,9 @@ an RFC that did not say so plainly would be arguing rather than deliberating.
 | cost | measured or named |
 |---|---|
 | **A second payload per (source, transform) pair.** The permuted raster is a different `IrImage` with a different `sha256`, so content-addressed reuse is defeated once per transform | measured: a 6 144-byte payload's document grows from 8 867 to 17 399 bytes when a second copy is added (+8 532 — base64 of 6 144 bytes is 8 192, and the remaining 340 are the second `images[]` entry's own JSON) |
-| **A JPEG source loses `DCTDecode` passthrough.** FS-07 §6 row 1 copies JPEG bytes verbatim; a permuted JPEG is not those bytes, so it must be decoded and re-encoded as Flate — by a decoder the producer stage does not have, which is the row below | **named, not measured — and since RE-1231 the thing it is named against is shipped rather than specified.** This row was drafted against FS-07 §6 row 1 as an FS table awaiting a child; that child landed during this RFC's review, so the passthrough is now `src/Rendlio.Render.Pdf/PdfImageXObject.cs` and `spec/fixtures/PDF/image-jpeg-passthrough`, whose golden asserts the XObject's stream is the source JPEG byte for byte. The size cost is unbounded in principle; the fidelity cost is that **our** IDCT's samples are substituted for the consumer's, which differ by up to an LSB per component — small, real, against the oracle rather than between our own back-ends, and now a *regression* of a shipped property rather than the forfeit of a planned one |
-| **A producer-stage decode/re-encode pair. It exists for PNG; for JPEG the half that is missing is the decoder.** This row said the encoder did not exist, and the tree falsified it while this RFC was in review: RE-1234 landed `Rendlio.Ir.PngEncoder.Encode(DecodedImage)` — RFC 1951 **stored** deflate blocks, no ancillary chunks, no timestamp — and FS-01 §2.1 now names it normatively, retiring in as many words the *"decoded via SkiaSharp"* clause this row first cited. A PNG source therefore needs no new component: `PngDecoder.Decode`, then the permutation over `DecodedImage`'s flat `Rgb`/`Alpha` planes, then `PngEncoder.Encode` — all three in `Rendlio.Ir`, whose csproj carries no project or package reference of its own and which `Rendlio.Images` already references. A JPEG source needs a first-party **decoder** instead, and `src/` has none: FS-12 §14.3 item 3 keeps JPEG pixel decoding SkiaSharp's *"in the PNG back-end and nowhere else"* (`PngImageDraw.DecodeJpeg` is an `SKCodec` call), and FS-00 §4 does not let the model stage reach it — which is the argument FS-01 §2.1 makes for its own three decoders | **measured on `5a5111d3c`, and it moved in the workaround's favour.** Determinism is satisfied rather than owed: a stored block involves no compressor, so every byte is an integer function of the samples — ADR-015 §A's answer to the class that bit this front before (FS-07 §11's RE-679 note, where one shaped run hashed differently on two platforms). Two things are still owed on the PNG arm and neither is a component: `PngEncoder` has **no caller in `src/`** yet — FS-01 §2.1's transcode arm is M1S — and the permutation itself is unwritten |
-| **Which of the two it costs is unmeasured.** The census counts markup, not media types, so whether the 10 flipped pictures are PNG — in which case both halves of the workaround already ship — or JPEG, which costs the two rows above, is not known | **discovery task**, named in §10's trigger list. `tools/corpus-mirror/picture-transform-census.ps1` takes any directory and would need one column |
+| **A JPEG source loses `DCTDecode` passthrough.** FS-07 §6 row 1 copies JPEG bytes verbatim; a permuted JPEG is not those bytes, so it must be decoded and re-encoded as Flate — by a decoder the producer stage did not have when this row was drafted and has had since RE-1249, which is the row below | **named, not measured — and since RE-1231 the thing it is named against is shipped rather than specified.** This row was drafted against FS-07 §6 row 1 as an FS table awaiting a child; that child landed during this RFC's review, so the passthrough is now `src/Rendlio.Render.Pdf/PdfImageXObject.cs` and `spec/fixtures/PDF/image-jpeg-passthrough`, whose golden asserts the XObject's stream is the source JPEG byte for byte. The size cost is unbounded in principle; the fidelity cost is that **our** IDCT's samples are substituted for the consumer's, which differ by up to an LSB per component — small, real, against the oracle rather than between our own back-ends, and now a *regression* of a shipped property rather than the forfeit of a planned one |
+| **A producer-stage decode/re-encode pair. It exists for PNG, and since RE-1249 for JPEG too — this row has now been falsified twice, in both of its halves.** This row said the encoder did not exist, and the tree falsified it while this RFC was in review: RE-1234 landed `Rendlio.Ir.PngEncoder.Encode(DecodedImage)` — RFC 1951 **stored** deflate blocks, no ancillary chunks, no timestamp — and FS-01 §2.1 now names it normatively, retiring in as many words the *"decoded via SkiaSharp"* clause this row first cited. A PNG source therefore needs no new component: `PngDecoder.Decode`, then the permutation over `DecodedImage`'s flat `Rgb`/`Alpha` planes, then `PngEncoder.Encode` — all three in `Rendlio.Ir`, whose csproj carries no project or package reference of its own and which `Rendlio.Images` already references. A JPEG source needed a first-party **decoder** instead, and `src/` had none — and the tree falsified that half too, the same way and for a reason of its own: **RE-1249 landed `Rendlio.Ir.JpegDecoder.Decode(ReadOnlySpan<byte>, long)`**, baseline and progressive, integer IDCT, Adobe CMYK/YCCK to RGB, because FS-07 §6 row 2 needs a four-component frame's pixels for the PDF and §11 wants one decode read twice. It is in the same leaf assembly as `PngDecoder` and `PngEncoder`, so FS-00 §4 is satisfied rather than argued around and `Rendlio.Images` already holds the reference. The FS-12 clause this row cited for the opposite proposition now reads the other way in as many words — §14 item 3 says *"every image path that decodes attacker-supplied bytes is now ours"* and names `Rendlio.Ir.JpegDecoder` among them — and `PngImageDraw.DecodeJpeg` is a call to it, not to `SKCodec`. **So a JPEG source needs no new component either; what it still costs is the row above, and only that row: the forfeited `DCTDecode` passthrough and the substituted IDCT** | **measured on `5a5111d3c`, and it moved in the workaround's favour.** Determinism is satisfied rather than owed: a stored block involves no compressor, so every byte is an integer function of the samples — ADR-015 §A's answer to the class that bit this front before (FS-07 §11's RE-679 note, where one shaped run hashed differently on two platforms). Two things are still owed on **either** arm and neither is a component: `PngEncoder` has **no caller in `src/`** yet — FS-01 §2.1's transcode arm is M1S — and the permutation itself is unwritten. `JpegDecoder` is the one piece that is already called from `src/` (`PdfImageXObject.cs`, `PngImageDraw.cs`), though by neither of those two |
+| **Which of the two it costs is unmeasured, and since RE-1249 it decides less than it did.** The census counts markup, not media types, so whether the 10 flipped pictures are PNG — in which case both halves of the workaround already ship — or JPEG, which now costs the **first** of the two rows above and no longer the second, is not known | **discovery task**, named in §10's trigger list. `tools/corpus-mirror/picture-transform-census.ps1` takes any directory and would need one column |
 
 ### 2.8 Payload resampling — the general case, and why it is the route that shows
 
@@ -348,15 +348,17 @@ change control refuses, not the first choice."*
 
 Four facts this RFC deliberately does not assert, because nobody has taken them:
 
-1. **The media types of the census's 10 flipped pictures** (§2.7's last row). **It now decides more
-   than any other unmeasured thing in this document, and twice as much as when this list was first
-   written.** Since `Rendlio.Ir.PngEncoder` landed, a PNG source costs the workaround no new
-   component at all. One JPEG among the ten costs it two things instead of one: a first-party JPEG
-   decoder the tree does not have and FS-12 §14.3 item 3 does not want, *and* — since RE-1231 — the
-   `DCTDecode` passthrough that back-end now ships, because a permuted JPEG is not the bytes row 1
-   copies. §11 books both and discounts the second, which favours this RFC's own recommendation.
-   One column added to a census script separates the two answers, and it is the cheapest
-   consequential measurement this document names.
+1. **The media types of the census's 10 flipped pictures** (§2.7's last row). **It still decides
+   more than any other unmeasured thing in this document, but it decides less than it did when this
+   paragraph was written, because one of the two things it was weighing has since been built.** Since
+   `Rendlio.Ir.PngEncoder` landed, a PNG source costs the workaround no new component at all; since
+   `Rendlio.Ir.JpegDecoder` landed in RE-1249, neither does a JPEG one, and FS-12 §14 item 3 — which
+   this paragraph cited as not wanting a first-party JPEG decoder — now names that decoder as one of
+   the six it fuzzes. What one JPEG among the ten still costs is the one of the two that cannot be
+   built back: — since RE-1231 — the `DCTDecode` passthrough that back-end now ships, because a
+   permuted JPEG is not the bytes row 1 copies. §11 books it and discounts it, which favours this
+   RFC's own recommendation. One column added to a census script separates the two answers, and it
+   is the cheapest consequential measurement this document names.
 2. **The pixel difference between a composed quad lattice and a resampled `image`** (§2.4
    observation 3). The contracts say the filter is gone; how much that shows was not rasterised.
 3. **The order `@rot` and a flip compose in** on one picture carrying both. FS-03 **OPEN-55** holds
@@ -772,7 +774,7 @@ it emit a picture turned or mirrored the way the source states it?
 
 | Engine | Status (evidence, 2026-12-03, read off `c94c2d132`) | Can it produce this construct today? | Must it change? | Impact |
 |---|---|---|---|---|
-| P1 Rendlio Sheets | the only lane with code. `src/Rendlio.Ir/` **25** `.cs` (21 when this RFC was drafted; the four RE-1234 added during its review are the three raster decoders and the `PngEncoder` of §2.7's third row), `Rendlio.Layout/` 115, `Rendlio.Render.Pdf/` **28** (26 at drafting; RE-1231 added `PdfImageXObject.cs` and `PdfImageReport.cs` during this RFC's review), `Rendlio.Render.Png/` 12, and a `Rendlio.Images/` (1) that did not exist when this RFC was drafted — the emitters that were empty scaffolds at RFC-001 are written, and `image` is now implemented on **both** of them: `PngRasteriser.cs:465` draws it (RE-1232) and `PdfSharpEmitter.cs:918` draws it (RE-1231). FS-07 **OPEN-7** says so in its own words — *"Resolved for BOTH back-ends"* | **No, on either.** Both back-ends draw an *untransformed* `image` faithfully; **neither** draws a transformed one, and FS-03 §14.1's fallback reports it | **Yes, on accept, and asymmetrically** — the PDF side composes into a `cm` it already writes (FS-07 §3, `PdfContentWriter.cs:627`), which is one operand expression plus two byte-exact goldens to keep green (§6); the raster side must put the rotation *inside* §11's first-party resampler rather than around it | the whole of §9's table, and row 8 is where the asymmetry is priced |
+| P1 Rendlio Sheets | the only lane with code. `src/Rendlio.Ir/` **25** `.cs` (21 when this RFC was drafted; the four RE-1234 added during its review are the three raster decoders and the `PngEncoder` of §2.7's third row — and RE-1249 makes it **26**, adding `JpegDecoder.cs` after the commit this column is read off, which is the other half of that same row), `Rendlio.Layout/` 115, `Rendlio.Render.Pdf/` **28** (26 at drafting; RE-1231 added `PdfImageXObject.cs` and `PdfImageReport.cs` during this RFC's review), `Rendlio.Render.Png/` 12, and a `Rendlio.Images/` (1) that did not exist when this RFC was drafted — the emitters that were empty scaffolds at RFC-001 are written, and `image` is now implemented on **both** of them: `PngRasteriser.cs:465` draws it (RE-1232) and `PdfSharpEmitter.cs:918` draws it (RE-1231). FS-07 **OPEN-7** says so in its own words — *"Resolved for BOTH back-ends"* | **No, on either.** Both back-ends draw an *untransformed* `image` faithfully; **neither** draws a transformed one, and FS-03 §14.1's fallback reports it | **Yes, on accept, and asymmetrically** — the PDF side composes into a `cm` it already writes (FS-07 §3, `PdfContentWriter.cs:627`), which is one operand expression plus two byte-exact goldens to keep green (§6); the raster side must put the rotation *inside* §11's first-party resampler rather than around it | the whole of §9's table, and row 8 is where the asymmetry is priced |
 | P3 Rendlio Words | spec-now, **no assigned team**; `docs/FS-WORDS/` = `FSW-00-scope.md` + `README.md`. Chapters 6 (floating objects) and 9 (DrawingML/theme, *shared with Slides*) are reserved and **not authored** | n/a — no code | **No, and this is the asymmetric row.** On accept it inherits the field and its chapter 6 can state a faithful rotation; on reject its chapter 6 inherits §2.7's workaround and §2.6's fallback | a rotated picture in a `.docx` is the same `a:xfrm` markup. The lane cannot sign for itself, which is §3's and §11's problem, not a technical one |
 | P4 Rendlio ODS | spec-now, **no assigned team**, blocked on a counsel precondition; `docs/FS-ODS/` = `FSO-00-scope.md` + `README.md` | n/a — no code | No | ODF's `draw:frame` carries its own rotation; the same reasoning reaches it, unwritten |
 | P6 Rendlio Slides | **DORMANT** (ops `docs/PROJECTS.md` §8), spec-blocked on P3's DrawingML chapters | n/a — no code | No | a rotated picture on a slide is not an edge case of PresentationML; it is ordinary. Recorded because the DrawingML module is explicitly shared, so this decision reaches a format whose lane cannot attend |
@@ -937,9 +939,10 @@ the answer rather than re-arguing it:**
    moves the measured population outside the workaround.
 2. **The census's flipped pictures turn out to be JPEGs** (§2.7's unmeasured row). Then the
    workaround costs a decode, a re-encode and a substituted IDCT on ten of ten real cases rather
-   than on none of them — and since RE-1234 the decode is the expensive half, because the PNG pair
-   now ships (§2.7's third row) and there is no first-party JPEG decoder to pair with it. **RE-1231
-   added a second cost to this same trigger**, and it is the one that shows in a rendered file
+   than on none of them — and since RE-1249 the decode is no longer the expensive half, nor a
+   component cost at all: `Rendlio.Ir.JpegDecoder` ships alongside the PNG pair RE-1234 landed
+   (§2.7's third row), so what this trigger now costs is running code the tree already has over ten
+   more files. **RE-1231 added the cost that survives that**, and it is the one that shows in a rendered file
    rather than in a build: FS-07 §6 row 1's `DCTDecode` passthrough is shipped, so a permuted JPEG
    forfeits a verbatim byte copy this engine now performs (§2.7's second row, §11's fourth
    movement). This trigger is therefore the most consequential unmeasured thing in the document,
@@ -1070,9 +1073,13 @@ table into the PDF back-end while this document was in review.
   passthrough is no longer a rule in an FS table awaiting a child; it is `PdfImageXObject.cs` and
   `spec/fixtures/PDF/image-jpeg-passthrough`, whose golden asserts the XObject's stream is the
   source JPEG byte for byte. So a JPEG among the ten flipped census pictures no longer merely costs
-  the workaround a decoder this tree does not have: it costs the **loss of a fidelity property this
-  engine now ships**, substituting our own IDCT deflated for copied DCT bytes on the one image route
-  where Rendlio Sheets and the oracle agree byte for byte today.
+  the workaround a decoder — this entry said *"a decoder this tree does not have"*, and RE-1249 has
+  since taken that clause away while leaving the rest of the sentence standing, which sharpens the
+  entry rather than weakening it. What a JPEG costs is the **loss of a fidelity property this engine
+  now ships**, substituting our own IDCT deflated for copied DCT bytes on the one image route where
+  Rendlio Sheets and the oracle agree byte for byte today — and since the decoder is built
+  (§2.7's third row), that loss is not one cost among two but the whole of it, with the IDCT
+  substituted being `Rendlio.Ir.JpegDecoder`'s own.
 
 **That second entry runs in the direction of this document's own recommendation, so it is stated
 with its discount attached.** It is conditional on §2.9 item 1 — the media types of the ten, which
@@ -1083,9 +1090,10 @@ care; a ledger that records only the entries favouring its own conclusion is not
 **The choice between (b) and (c) is therefore a judgement about a sample size, weighed against two
 prices that have both moved and one cheap measurement that decides which movement matters — and it
 belongs to the escalation rather than to the proposer.** (c) has risen twice, on the raster back-end
-and then on the PDF one. (b) fell once, when `PngEncoder` landed, and has risen once, conditionally,
-now that `DCTDecode` passthrough ships. Which of those last two dominates is settled entirely by
-§2.9 item 1: one column on one census script. The proposer's recommendation stands at (c) — the
+and then on the PDF one. (b) fell **twice** — when `PngEncoder` landed, and again when RE-1249's
+`JpegDecoder` did, each retiring one arm of §2.7's third cost row — and has risen once,
+conditionally, now that `DCTDecode` passthrough ships. Whether that one conditional rise outweighs
+the two falls is settled entirely by §2.9 item 1: one column on one census script. The proposer's recommendation stands at (c) — the
 ladder reasoning of §4.1/§4.2 is untouched by any of this, and the alternatives are exactly as bad
 as they were — but it is offered with every price re-measured on the base it was last read against,
 and with the one measurement that would move the balance named rather than left implicit.
@@ -1096,22 +1104,25 @@ degrees, with no IR change:
 
 1. permute the decoded sample grid — a mirror is an index reversal, a quarter turn a transpose;
 2. re-encode deterministically — `Rendlio.Ir.PngEncoder.Encode(DecodedImage)`, which RE-1234 landed
-   for FS-00 §3 R4's reason and RE-679's, and which has no caller in `src/` yet. **This step is the
-   one that is cheap only for a PNG source**: for a JPEG it needs a decoder the tree does not have,
-   and it re-encodes as Flate a payload FS-07 §6 row 1 would otherwise have copied verbatim
-   (§2.7's second and third rows);
+   for FS-00 §3 R4's reason and RE-679's, and which has no caller in `src/` yet. **This step was the
+   one that is cheap only for a PNG source, and since RE-1249 only half of that is still true**: the
+   JPEG decode step 1 presupposes is `Rendlio.Ir.JpegDecoder`, in the same leaf assembly, so what is
+   dearer about a JPEG source is no longer a component but the payload — it re-encodes as Flate
+   bytes FS-07 §6 row 1 would otherwise have copied verbatim (§2.7's second and third rows);
 3. register the result as its own `IrImage`, with its own SHA-256, and emit an ordinary
    `image` op over the frame rectangle — the quarter-turn case over the rectangle §14.1's rotation
    about the centre produces, whose sides are swapped;
 4. report nothing: this is faithful, not approximated. Excel's own output is reproduced.
 
 Its costs are §2.7's table. **Of the two that decided whether it is cheap, one has since been
-answered — built.** `Rendlio.Ir.PngEncoder` shipped in RE-1234, with stored-deflate determinism, in
-a leaf assembly the model stage already references, so the PNG arm of this workaround owes a call
-site and a permutation and no component at all. The other is still unmeasured and now carries the
-whole question: the media types of the ten flipped census pictures, because a JPEG among them costs
-both a first-party JPEG decoder that does not exist (§2.7's third row) and the `DCTDecode`
-passthrough RE-1231 now ships (§2.7's second row). For any other angle the
+answered — built, and then built a second time.** `Rendlio.Ir.PngEncoder` shipped in RE-1234 with
+stored-deflate determinism and `Rendlio.Ir.JpegDecoder` in RE-1249 with an integer IDCT, both in the
+leaf assembly the model stage already references, so **either** arm of this workaround owes a call
+site and a permutation and no component at all. The other is still unmeasured, but it no longer
+carries the whole question — only the half of it that cannot be built: the media types of the ten
+flipped census pictures, because a JPEG among them costs the `DCTDecode` passthrough RE-1231 now
+ships (§2.7's second row), and no longer the first-party decoder §2.7's third row said did not
+exist. For any other angle the
 workaround does not exist and FS-03 §14.1's fallback stands: the untransformed picture plus one
 `F-IMG-picture` occurrence at `approximated`.
 

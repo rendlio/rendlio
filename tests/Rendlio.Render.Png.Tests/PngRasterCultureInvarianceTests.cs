@@ -184,12 +184,16 @@ public sealed class PngRasterCultureInvarianceTests
     public void An_image_bearing_page_rasterises_to_the_same_pixels_under_a_hostile_culture()
     {
         // The §11 Image row is the third path this file has to reach, after the geometry and the
-        // TextRun row above: a first-party PNG decode, a first-party Mitchell resample and a
-        // SKCodec JPEG decode. None of the three formats a number today, which is exactly why they
-        // are worth a guard — a sample that started going through a string on any of them would
-        // move `PNG/image-resample`'s pinned digests on a German host and nowhere else, and that is
-        // the one failure FS-07 §8's cross-compare cannot see: both of its legs run under a culture
-        // that is already invariant.
+        // TextRun row above: a first-party PNG decode, a first-party Mitchell resample and — since
+        // RE-1249 — a first-party `Rendlio.Ir.JpegDecoder` DCT decode. None of the three formats a
+        // number today, and all three are now this repository's own managed code, which is what
+        // makes the guard worth having rather than what makes it redundant: while the `jpeg` leg
+        // was `SKCodec`'s it was vendor native code that no keystroke here could edit into
+        // formatting a number, and that leg is the one this change moved inside the blast radius
+        // the class remarks describe. A sample that started going through a string on any of the
+        // three would move `PNG/image-resample`'s pinned digests on a German host and nowhere else,
+        // and that is the one failure FS-07 §8's cross-compare cannot see: both of its legs run
+        // under a culture that is already invariant.
         DocumentIr document = SpecFixtures.ImageResampleDocument();
 
         foreach (IrPage page in document.Pages)
