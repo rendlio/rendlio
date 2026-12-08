@@ -434,10 +434,10 @@ public sealed class HashHintingBudgetFixtureTests
         // and F is narrow enough to fire the trigger and shallow enough to be rescued.
         //
         // So the one record is the SECOND drawing's, and gating it on the first drawing of the cell
-        // — the gate the eighteen other per-cell entries share (RE-1401) — would publish no record
-        // at all for a page that draws a clipped number. That is the silence this budget exists to
-        // remove, and it is why `CellRecordLedger` answers `FirstRescue` here and `FirstDrawing`
-        // everywhere else.
+        // — the gate the per-cell entries whose triggers read the format and the value share
+        // (RE-1401) — would publish no record at all for a page that draws a clipped number. That is
+        // the silence this budget exists to remove, and it is why `CellRecordLedger` answers
+        // `FirstArm(…, CellRecordArm.HintingBudget)` here and `FirstDrawing` for those.
         double[] widths = [10.5, 24.0, 3.0, 3.0, 3.0, 24.75];
         (double union, double seam) = SeamWidths(widths);
 

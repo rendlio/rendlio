@@ -3,9 +3,76 @@ using Rendlio.Report;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// The cells FS-03 §8's pass has already recorded — which it has drawn, and which §8.1's hinting
-/// budget has rescued — by sheet then A1 reference, the key that makes a second page's drawing of
-/// one cell write nothing.
+/// The arms of FS-03 §8's pass whose record is owed by the drawings that <em>take</em> them, rather
+/// than by the drawing that reached the cell first.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>What the four have in common is <c>wIn</c>.</b> Each is a record whose trigger or whose status
+/// reads the inner width of the box <em>this</em> drawing was handed. For every shape but one that
+/// is a distinction without a difference, because each page hands one cell the same width — a
+/// repeated title row's cells carry their own column's §2 width, and a merged range carries its
+/// union's. FS-03 <b>OPEN-43</b>'s is the exception: a range spanning a repeated title
+/// <em>column</em> seam has no rect that is both its sheet-space union and the box its drawn members
+/// occupy, so one anchor cell is measured against a different <c>wIn</c> on each page. That row is
+/// this module's own statement that "the pass is a pure function of the cell's site" does not yield
+/// "every drawing of a cell reaches the same arms" — under that rect the site is not the same one.
+/// </para>
+/// <para>
+/// <b>Answering these from <see cref="CellRecordLedger.FirstDrawing"/> would turn an inflated count
+/// into a silence</b>, which is the one direction FS-00 §3 R2 does not tolerate. A drawing whose box
+/// the content fits takes no arm and has nothing to record; a later, narrower drawing that reaches
+/// §8.7's floor, spills a line or is rescued by §8.1's budget would then find the cell already
+/// spoken for, and the page would carry a deviation the report has no row for. So each of these asks
+/// the ledger its own question, at the point its arm is taken.
+/// </para>
+/// <para>
+/// <b>Every other record §8 writes rides the drawing's gate</b>, because its trigger reads the
+/// cell's format and its value rather than its box: §8.2–§8.4's alignment, justify and indent
+/// entries with their <b>W3010</b> pair, §8.6's rotation and stacked arms, §8.5's
+/// <c>F-LAY-wrap</c> <em>trigger</em> ("wrapped, or more than one line" — the hard breaks are the
+/// text's), §8.8's <c>F-LAY-spill</c>, whose <c>CellSpill.Applies</c> excludes a merged cell and so
+/// excludes the only cell OPEN-43's rect can reach, and §8.11's <c>F-LAY-print-errors</c>. That
+/// list is a reading of each record's own trigger and not an inference from the pass's purity;
+/// anything OPEN-43's rect turns out to reach that the reading missed is that row's to own.
+/// </para>
+/// </remarks>
+internal enum CellRecordArm
+{
+    /// <summary>
+    /// §8.1's hinting budget — <c>F-NUM-hash-fill</c> <c>approximated</c> with <b>W3022</b>, whose
+    /// FS-03 row words the cadence "once per cell <em>it rescues</em>".
+    /// </summary>
+    HintingBudget,
+
+    /// <summary>
+    /// §8.7 step 4's floor — <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>, for a
+    /// drawing whose box <c>ShrinkFit.Search</c> could not reach. Its complement is the
+    /// <c>rendered</c> entry, which stays on the drawing's gate: a cell that fits on the drawing
+    /// reaching it first is recorded there, and a narrower drawing adds the deviation beside it.
+    /// </summary>
+    ShrinkFloor,
+
+    /// <summary>
+    /// §8.5 step 4's forced spill (<b>OPEN-41</b>) — <c>F-LAY-wrap</c> <c>approximated</c>, for a
+    /// drawing on which an FS-02 §17 skip pushed a line whose own text fits outside the box. Its
+    /// complement, the <c>rendered</c> entry every wrapped cell owes, stays on the drawing's gate
+    /// for <see cref="ShrinkFloor"/>'s reason.
+    /// </summary>
+    WrapSkipSpill,
+
+    /// <summary>
+    /// §8.5's closing paragraph — <c>F-TXT-linebreak</c> <c>approximated</c> (FS-06 §12's entry,
+    /// recorded here), for a drawing whose fill took a break, or placed a lone unit and let it
+    /// overflow, in text UAX&#160;#14 leaves to a dictionary.
+    /// </summary>
+    DictionaryBreak,
+}
+
+/// <summary>
+/// The cells FS-03 §8's pass has already recorded — which it has drawn, and which of
+/// <see cref="CellRecordArm"/>'s arms each has taken — by sheet then A1 reference, the key that
+/// makes a second page's drawing of one cell write nothing.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,18 +99,13 @@ namespace Rendlio.Layout;
 /// fix.
 /// </para>
 /// <para>
-/// <b>One record is owed by the drawings that take it rather than by all of them, and it is asked
-/// its own question.</b> The pass is a pure function of its <see cref="CellSite"/>, so every drawing
-/// of a cell reaches the same arms, and "the first drawing" is "the first occasion" for every record
-/// above. §8.1's hinting budget is the exception, and FS-03 <b>OPEN-43</b> owns it: a merged range
-/// spanning a repeated title <em>column</em> seam has no rect that is both its sheet-space union and
-/// the box its drawn members occupy, so one anchor cell is measured against a different <c>wIn</c>
-/// on each page — and a drawing whose box the number fits takes no arm at all while a later,
-/// narrower one is rescued. FS-03's <b>W3022</b> row words that cadence "once per cell <em>it
-/// rescues</em>", so <see cref="FirstRescue"/> is a second set over the same key: answering that arm
-/// from <see cref="FirstDrawing"/> would drop the rescue of a cell whose first drawing had nothing
-/// to report, which is the silence §8.1's budget exists to remove. Same key, same lifetime, one
-/// <see cref="Forget"/>.
+/// <b>Four records are owed by the drawings that take them rather than by all of them, and each is
+/// asked its own question.</b> <see cref="CellRecordArm"/> is the list and carries the argument:
+/// they are the records keyed on <c>wIn</c>, and OPEN-43's rect is what can hand one anchor cell two
+/// of those. So "the first drawing" is "the first occasion" for every record but those four, and for
+/// each of those it is the first drawing that <em>takes the arm</em>. A drawing is therefore
+/// admitted or dropped as one drawing <em>for the arms it takes as one</em> — the <b>W3010</b> pair
+/// above is still the pair, since neither axis reads the box.
 /// </para>
 /// <para>
 /// <b>Keyed by sheet, dropped by sheet.</b> <see cref="PageContent"/> is per conversion, so this
@@ -54,13 +116,21 @@ namespace Rendlio.Layout;
 /// <c>A1</c> as a cell already recorded.
 /// </para>
 /// <para>
+/// <b>One keyed question rather than one named method per arm.</b> The second memory arrived with a
+/// single caller and was named for it; the reading that put four arms in <see cref="CellRecordArm"/>
+/// is what retired that shape, since four near-identical <c>FirstX</c> methods would each say what
+/// the enum says once. The tie to the FS row wording a cadence is the member's own name and its
+/// documentation, which is where the argument for it belongs.
+/// </para>
+/// <para>
 /// <b>§3.2's measuring pass holds one of these and never flushes it</b>, which is
 /// <see cref="RotatedRunLedger"/>'s position exactly: <see cref="AutoHeightCells"/> builds its own
 /// <see cref="CellContentLayout"/> over an accumulator it discards, so the memory is one
 /// conversion's measured references rather than one sheet's, and nothing it remembers is ever read
-/// back. The cost is a reference per candidate cell and the alternative — a second constructor
-/// parameter saying which pass this is — would put a flag in the pass to save a set in the pass that
-/// throws its report away.
+/// back. The cost is one reference per candidate cell plus one per arm that cell takes — at most
+/// five entries for a cell taking all four, and one for the overwhelming majority, which take none —
+/// and the alternative, a second constructor parameter saying which pass this is, would put a flag
+/// in the pass to save a set in the pass that throws its report away.
 /// </para>
 /// <para>
 /// Not thread-safe, and not shared: one instance per <see cref="CellContentLayout"/>, used by the
@@ -70,7 +140,8 @@ namespace Rendlio.Layout;
 internal sealed class CellRecordLedger
 {
     private readonly Dictionary<string, HashSet<string>> _drawn = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, HashSet<string>> _rescued = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<(CellRecordArm Arm, string Cell)>> _taken =
+        new(StringComparer.Ordinal);
 
     /// <summary>Answers whether this is the first drawing of one cell, and remembers that it was.</summary>
     /// <param name="sheetName">The sheet the cell is on.</param>
@@ -80,63 +151,67 @@ internal sealed class CellRecordLedger
     /// <see langword="false"/> for every later page that draws the same one.
     /// </returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    internal bool FirstDrawing(string sheetName, string cellRef) => First(_drawn, sheetName, cellRef);
+    internal bool FirstDrawing(string sheetName, string cellRef)
+    {
+        ArgumentNullException.ThrowIfNull(sheetName);
+        ArgumentNullException.ThrowIfNull(cellRef);
+
+        if (!_drawn.TryGetValue(sheetName, out HashSet<string>? cells))
+        {
+            cells = new HashSet<string>(StringComparer.Ordinal);
+            _drawn.Add(sheetName, cells);
+        }
+
+        return cells.Add(cellRef);
+    }
 
     /// <summary>
-    /// Answers whether this is the first drawing of one cell that §8.1's hinting budget rescued, and
-    /// remembers that it was.
+    /// Answers whether this is the first drawing of one cell to take one of
+    /// <see cref="CellRecordArm"/>'s arms, and remembers that it was.
     /// </summary>
     /// <param name="sheetName">The sheet the cell is on.</param>
     /// <param name="cellRef">The cell, in A1 notation.</param>
+    /// <param name="arm">The arm, which is asked for separately from every other.</param>
     /// <returns>
     /// <see langword="true"/> the first time a sheet's cell takes that arm, and
-    /// <see langword="false"/> for every later drawing that takes it again.
+    /// <see langword="false"/> for every later drawing that takes the same one.
     /// </returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Asked only from <see cref="CellContentLayout.ReportHintingBudget"/>, and separate from
-    /// <see cref="FirstDrawing"/> for the reason this type's remarks give under "one record is owed
-    /// by the drawings that take it": W3022's cadence is "once per cell it rescues", and the drawing
-    /// that rescues need not be the one that drew the cell first.
+    /// Asked where the arm is taken and not at the top of the pass, which is the whole of the
+    /// difference from <see cref="FirstDrawing"/>: a drawing that does not take the arm has to leave
+    /// the question unanswered for the drawing that does. The set's tuple key carries no comparer
+    /// because the default one for <see cref="string"/> is ordinal — the determinism
+    /// <see cref="FirstDrawing"/> states explicitly — and nothing here is ever iterated, so no order
+    /// in the report depends on either memory.
     /// </remarks>
-    internal bool FirstRescue(string sheetName, string cellRef) => First(_rescued, sheetName, cellRef);
+    internal bool FirstArm(string sheetName, string cellRef, CellRecordArm arm)
+    {
+        ArgumentNullException.ThrowIfNull(sheetName);
+        ArgumentNullException.ThrowIfNull(cellRef);
+
+        if (!_taken.TryGetValue(sheetName, out HashSet<(CellRecordArm Arm, string Cell)>? arms))
+        {
+            arms = [];
+            _taken.Add(sheetName, arms);
+        }
+
+        return arms.Add((arm, cellRef));
+    }
 
     /// <summary>Forgets a sheet whose pages have all been drawn.</summary>
     /// <param name="sheetName">The sheet.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sheetName"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// Bookkeeping and not a record: every entry this gates is written at the cell, so there is
-    /// nothing to flush here — only the sheet's references to drop, both questions' alike. A sheet
+    /// nothing to flush here — only the sheet's references to drop, both memories' alike. A sheet
     /// whose pages have all been drawn cannot present one of its cells again.
     /// </remarks>
     internal void Forget(string sheetName)
     {
         ArgumentNullException.ThrowIfNull(sheetName);
         _drawn.Remove(sheetName);
-        _rescued.Remove(sheetName);
-    }
-
-    /// <summary>Adds one cell to one of the two per-sheet memories, and says whether it was new.</summary>
-    /// <param name="memory">The question being asked.</param>
-    /// <param name="sheetName">The sheet the cell is on.</param>
-    /// <param name="cellRef">The cell, in A1 notation.</param>
-    /// <returns><see langword="true"/> if this cell was not already in that sheet's bucket.</returns>
-    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    private static bool First(
-        Dictionary<string, HashSet<string>> memory,
-        string sheetName,
-        string cellRef)
-    {
-        ArgumentNullException.ThrowIfNull(sheetName);
-        ArgumentNullException.ThrowIfNull(cellRef);
-
-        if (!memory.TryGetValue(sheetName, out HashSet<string>? cells))
-        {
-            cells = new HashSet<string>(StringComparer.Ordinal);
-            memory.Add(sheetName, cells);
-        }
-
-        return cells.Add(cellRef);
+        _taken.Remove(sheetName);
     }
 }
 
@@ -156,37 +231,95 @@ internal sealed class CellRecordLedger
 /// <see cref="RotatedRunLedger"/> words over the sheet — and through this for every other.
 /// </para>
 /// <para>
+/// <b>It carries the ledger so that an arm can ask its own question where it is taken.</b> That is
+/// what lets the pass's report methods stay <see langword="static"/>: the four records
+/// <see cref="CellRecordArm"/> lists take <see cref="Arm"/> from the record they were handed, and
+/// nothing in the pass needs a second route to the accumulator to reach them. <see cref="Arm"/>
+/// answers <em>and</em> remembers, as the ledger does, so one taken arm asks it once and both of
+/// that arm's writes go through the one record it returns; asking twice would leave the second write
+/// answering for a drawing that had already spoken.
+/// </para>
+/// <para>
 /// A <see langword="struct"/> because the pass builds one per cell per page and none of them
-/// outlives the call that made it. <see langword="default"/> is the drawing that writes nothing,
-/// which is why nothing here dereferences the builder before asking the ledger's answer.
+/// outlives the call that made it. Nothing in the pass constructs a <see langword="default"/> —
+/// every instance is the constructor's, which is why the writes below are null-forgiving, and
+/// <see cref="Add"/> and <see cref="Warn"/> test the ledger's answer before they dereference
+/// anything in any case.
 /// </para>
 /// </remarks>
 internal readonly struct CellRecord
 {
     private readonly ReportBuilder? _report;
     private readonly ReportLocation? _location;
+    private readonly CellRecordLedger? _ledger;
+    private readonly string? _sheetName;
+    private readonly string? _cellRef;
     private readonly bool _first;
 
-    /// <summary>Binds the writes one drawing of one cell may make.</summary>
+    /// <summary>
+    /// Binds the writes one drawing of one cell may make, and asks the ledger whether this drawing
+    /// is the cell's first.
+    /// </summary>
     /// <param name="report">The accumulator the pass writes to.</param>
     /// <param name="location">The cell — every entry below is at it.</param>
-    /// <param name="first">
-    /// The <see cref="CellRecordLedger"/>'s answer for this cell: whether the records below are owed
-    /// at all, or were already written by an earlier drawing of it.
-    /// <see cref="CellRecordLedger.FirstDrawing"/> answers it for the records a drawing owes as one,
-    /// and <see cref="CellRecordLedger.FirstRescue"/> for §8.1's, which is owed by the drawings that
-    /// take its arm.
-    /// </param>
+    /// <param name="ledger">The pass's ledger, which this drawing's answer comes from.</param>
+    /// <param name="sheetName">The sheet the cell is on.</param>
+    /// <param name="cellRef">The cell, in A1 notation.</param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    internal CellRecord(ReportBuilder report, ReportLocation location, bool first)
+    /// <remarks>
+    /// The question is asked here, once, so that the records a drawing owes as one are admitted or
+    /// dropped as one. The four <see cref="CellRecordArm"/> arms are the exception and are not asked
+    /// here — see <see cref="Arm"/>.
+    /// </remarks>
+    internal CellRecord(
+        ReportBuilder report,
+        ReportLocation location,
+        CellRecordLedger ledger,
+        string sheetName,
+        string cellRef)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(location);
+        ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentNullException.ThrowIfNull(sheetName);
+        ArgumentNullException.ThrowIfNull(cellRef);
 
         _report = report;
         _location = location;
+        _ledger = ledger;
+        _sheetName = sheetName;
+        _cellRef = cellRef;
+        _first = ledger.FirstDrawing(sheetName, cellRef);
+    }
+
+    /// <summary>The same cell and the same writes, over one arm's answer instead of the drawing's.</summary>
+    /// <param name="record">The drawing's record, which holds everything but the answer.</param>
+    /// <param name="first">The arm's answer.</param>
+    private CellRecord(in CellRecord record, bool first)
+    {
+        _report = record._report;
+        _location = record._location;
+        _ledger = record._ledger;
+        _sheetName = record._sheetName;
+        _cellRef = record._cellRef;
         _first = first;
     }
+
+    /// <summary>
+    /// This cell's share for one arm this drawing has taken — the ledger's answer for that arm
+    /// rather than for the drawing.
+    /// </summary>
+    /// <param name="arm">The arm, which the caller has just established this drawing takes.</param>
+    /// <returns>A record whose <see cref="Add"/> and <see cref="Warn"/> write on that answer.</returns>
+    /// <remarks>
+    /// <b>Call it once per arm taken, and use what it returns for every write that arm owes.</b> It
+    /// answers and remembers in one step, as <see cref="CellRecordLedger.FirstArm"/> does, so a
+    /// second call for one taken arm answers <see langword="false"/> and would silence the write it
+    /// was made for — which is why <see cref="CellContentLayout"/>'s floor branch writes its entry
+    /// and its <b>W3011</b> through one local rather than two calls.
+    /// </remarks>
+    internal CellRecord Arm(CellRecordArm arm) =>
+        new(in this, _ledger!.FirstArm(_sheetName!, _cellRef!, arm));
 
     /// <summary>Records one occurrence of a feature at this cell, on its first drawing only.</summary>
     /// <param name="featureId">A generated <see cref="Features"/> constant.</param>

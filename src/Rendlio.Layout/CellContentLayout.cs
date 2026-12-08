@@ -288,10 +288,12 @@ internal sealed record CellContent(
 /// at the top of <see cref="Layout"/>, and one drawing's records are admitted or dropped together.
 /// That is §8's own opening paragraph and FS-00 §3 R2's "at the moment of decision" — a second page
 /// re-executes the decision rather than taking a new one — applied to the class rather than to the
-/// two records whose cadence was noticed first. <b>§8.1's rescue is the one the ledger is asked a
-/// second question for</b>, because OPEN-43's rect can leave the drawing that takes that arm later
-/// than the one that drew the cell (<see cref="CellRecordLedger.FirstRescue"/>,
-/// <see cref="ReportHintingBudget"/>); it is the same key, the same lifetime and the same writer.
+/// two records whose cadence was noticed first. <b>Four records are asked a question of their own</b>
+/// — the ones whose trigger or status reads this drawing's box, which OPEN-43's rect can make differ
+/// between two drawings of one anchor cell: §8.1's rescue, §8.7's floor, §8.5's forced spill and
+/// §8.5's dictionary break. <see cref="CellRecordArm"/> lists them and carries the argument; each
+/// asks <see cref="CellRecordLedger.FirstArm"/> where its arm is taken, over the same key, the same
+/// lifetime and the same writer.
 /// </para>
 /// <para>
 /// Pure (FS-03 §1, FS-00 §3 R4): a function of the cell, its format, its rect and the conversion's
@@ -534,9 +536,9 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>It also drops the sheet's per-cell ledger</b>, which is bookkeeping rather than a record:
     /// every entry <see cref="CellRecordLedger"/> gates is written at the cell it belongs to —
-    /// W3022's §8.1 rescue among them, which the ledger answers its own question for
-    /// (<see cref="CellRecordLedger.FirstRescue"/>, <see cref="ReportHintingBudget"/>) — so there is
-    /// nothing to flush for it here, only the sheet's references to forget.
+    /// <see cref="CellRecordArm"/>'s four among them, which the ledger answers a question of its own
+    /// for (<see cref="CellRecordLedger.FirstArm"/>) — so there is nothing to flush for it here,
+    /// only the sheet's references to forget.
     /// </para>
     /// </remarks>
     internal void ReportSheet(string sheetName)
@@ -685,11 +687,12 @@ internal sealed class CellContentLayout
 
         // Every per-cell entry below goes through this and none through `_report`, because this pass
         // runs per cell AND per page and their cadence is the cell (§8's opening paragraph, FS-00
-        // §3 R2). The ledger is asked once, here, so that one drawing's records are admitted or
-        // dropped together — see CellRecord. W3017 is the one record the pass writes past it, its
-        // cadence being the sheet's (§16, RotatedRunLedger), and §8.1's rescue the one that asks the
-        // ledger its own question further down (ReportHintingBudget).
-        var record = new CellRecord(_report, location, _cellRecords.FirstDrawing(site.Sheet.Name, cellRef));
+        // §3 R2). The drawing's question is asked once, here, so that the records one drawing owes
+        // as one are admitted or dropped as one — see CellRecord. W3017 is the one record the pass
+        // writes past it, its cadence being the sheet's (§16, RotatedRunLedger); CellRecordArm's
+        // four are the ones that ask the ledger a question of their own, further down, where the arm
+        // is taken (`record.Arm(…)`).
+        var record = new CellRecord(_report, location, _cellRecords, site.Sheet.Name, cellRef);
 
         // §8.9: "values stored in non-anchor members are ignored", so a member that is not the
         // top-left anchor draws nothing whatever it holds. The anchor itself arrives with the union
@@ -799,7 +802,7 @@ internal sealed class CellContentLayout
                     && formattedWidth <= innerWidth + HintingBudgetPt(measured.Advances) + LayoutConstants.Eps)
                 {
                     hashes = false;
-                    ReportHintingBudget(formattedWidth, innerWidth, site.Sheet.Name, cellRef, location);
+                    ReportHintingBudget(formattedWidth, innerWidth, cellRef, record);
                 }
             }
         }
@@ -1717,8 +1720,16 @@ internal sealed class CellContentLayout
     /// open is which of two behaviours Excel has, not whether this one is faithfully implemented.
     /// </para>
     /// <para>
-    /// <b>One entry per cell.</b> FS-09 §6 aggregates by (id, status), so two entries at one
-    /// location would count the cell twice — the status is chosen once and the entry made once.
+    /// <b>One entry per drawing, and the status is chosen once within it.</b> FS-09 §6 aggregates by
+    /// (id, status), so two entries at one location would count the cell twice — which is why
+    /// neither this id nor <c>F-LAY-shrink</c> is written twice for one drawing. Across drawings of
+    /// one cell the two statuses are not interchangeable and do not share a gate: the
+    /// <c>rendered</c> arm rides the drawing's, and the <c>approximated</c> one asks
+    /// <see cref="CellRecordArm"/>'s own question, because only the latter reads this drawing's box.
+    /// Under OPEN-43's rect a cell can therefore carry both — a faithful drawing and a deviating one,
+    /// each recorded once — and that is the direction chosen deliberately: the alternative silences
+    /// the deviation, which FS-00 §3 R2 does not admit. Every shape but that rect's hands each
+    /// drawing the same box and so still yields exactly one entry.
     /// </para>
     /// <para>
     /// <b>It is <c>rendered</c> unless a drawn line spilled that did not have to.</b> Every arm of
@@ -1760,10 +1771,23 @@ internal sealed class CellContentLayout
     {
         if (wraps || lineCount > 1)
         {
-            record.Add(
-                Features.F_LAY_Wrap,
-                skipSpill ? FeatureStatus.Approximated : FeatureStatus.Rendered,
-                skipSpill ? WrapSkipOverflowApproximatedDetail : null);
+            // The trigger rides the drawing's gate and the deviation does not, because the two read
+            // different things: "wrapped, or more than one line" is the cell's flag and its hard
+            // breaks, while `skipSpill` is a line measured against THIS drawing's box (see the loop
+            // in Layout). Under OPEN-43's rect those differ, so a drawing whose box every line fits
+            // would otherwise record `rendered` and leave the narrower drawing's forced spill with
+            // no row anywhere — CellRecordArm.
+            if (skipSpill)
+            {
+                record.Arm(CellRecordArm.WrapSkipSpill).Add(
+                    Features.F_LAY_Wrap,
+                    FeatureStatus.Approximated,
+                    WrapSkipOverflowApproximatedDetail);
+            }
+            else
+            {
+                record.Add(Features.F_LAY_Wrap, FeatureStatus.Rendered);
+            }
         }
 
         if (shrink is null)
@@ -1777,8 +1801,13 @@ internal sealed class CellContentLayout
         // term left in that row since the 2026-11-28 run measured step 3's quantum.
         if (shrink.FloorReached && !shrink.Fits)
         {
-            record.Add(Features.F_LAY_Shrink, FeatureStatus.Approximated, ShrinkFloorApproximatedDetail);
-            record.Warn(
+            // Asked once and held, because the entry and its W3011 are one arm's two writes: a
+            // second `Arm` call would answer for a drawing that had already spoken and drop the
+            // warning. `ShrinkFit.Search` is given `innerWidth − indentPt`, so this branch is a
+            // function of THIS drawing's box — CellRecordArm.ShrinkFloor.
+            CellRecord floor = record.Arm(CellRecordArm.ShrinkFloor);
+            floor.Add(Features.F_LAY_Shrink, FeatureStatus.Approximated, ShrinkFloorApproximatedDetail);
+            floor.Warn(
                 LayoutWarnings.ShrinkToFitFloorReached,
                 LayoutWarnings.Severity(LayoutWarnings.ShrinkToFitFloorReached),
                 [cellRef]);
@@ -1848,7 +1877,14 @@ internal sealed class CellContentLayout
             return;
         }
 
-        record.Add(Features.F_TXT_Linebreak, FeatureStatus.Approximated, DictionaryScriptDetail(scripts));
+        // Past both returns, so that a drawing this trigger passed over leaves the question for the
+        // drawing it fires on. Both of its arms read THIS drawing's box — the fill is built at
+        // `innerWidth − indentPt` and `loneUnitSpill` is measured against it — so under OPEN-43's
+        // rect a wider drawing that needed no break must not answer for a narrower one that did:
+        // CellRecordArm.DictionaryBreak. The scripts themselves are the text's and are the same on
+        // every drawing.
+        record.Arm(CellRecordArm.DictionaryBreak)
+            .Add(Features.F_TXT_Linebreak, FeatureStatus.Approximated, DictionaryScriptDetail(scripts));
     }
 
     /// <summary>
@@ -2166,9 +2202,8 @@ internal sealed class CellContentLayout
     /// </summary>
     /// <param name="formattedWidth">Rule 2's <c>W</c> — the display's width at the cell font's size.</param>
     /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
-    /// <param name="sheetName">The sheet the cell is on — half of the key that makes a repeat idempotent.</param>
-    /// <param name="cellRef">The cell's A1 reference — W3022's <c>{ref}</c>, and the other half.</param>
-    /// <param name="location">The cell.</param>
+    /// <param name="cellRef">The cell's A1 reference — W3022's <c>{ref}</c>.</param>
+    /// <param name="record">The cell's share of the report, for this drawing of it.</param>
     /// <remarks>
     /// <para>
     /// <b>Guarded, because this site is reached once per <em>(cell × page that draws it)</em>.</b>
@@ -2214,28 +2249,31 @@ internal sealed class CellContentLayout
     /// <b>Scope.</b> Every per-cell record this pass writes is guarded now, through one
     /// <see cref="CellRecordLedger"/> — RE-1368 guarded this one, RE-1401 generalised it to the class
     /// that shared the site and the property.
-    /// <b>What is not shared is the question.</b> The records above are owed by a drawing and are
-    /// admitted or dropped as one, because the pass is pure over its <see cref="CellSite"/> and every
-    /// drawing of a cell reaches the same arms. This one is owed by the drawings that take
-    /// <em>this</em> arm — OPEN-43's rect is what makes the two differ, since a page whose union fits
-    /// the number records nothing while a later, narrower one is rescued — so it asks
-    /// <see cref="CellRecordLedger.FirstRescue"/> rather than riding the drawing's gate, which is
+    /// <b>What is not shared is the question.</b> Most of those records are owed by a drawing and are
+    /// admitted or dropped as one, because their triggers read the cell's format and its value.
+    /// This one is not: it is owed by the drawings that take <em>this</em> arm, since OPEN-43's rect
+    /// can hand one anchor cell a different <c>wIn</c> per page and a page whose box fits the number
+    /// records nothing while a later, narrower one is rescued. So it asks
+    /// <see cref="CellRecordLedger.FirstArm"/> rather than riding the drawing's gate, which is
     /// FS-03's W3022 row read literally: "once per cell it rescues". Answering it from the drawing's
     /// gate would drop that later rescue altogether and leave a clipped number unreported.
+    /// <see cref="CellRecordArm"/> holds the same argument for the three other records keyed on
+    /// <c>wIn</c> — §8.7's floor, §8.5's forced spill and §8.5's dictionary break — which RE-1401
+    /// review round 1 found riding this one's gate and being silenced by it.
     /// </para>
     /// </remarks>
-    private void ReportHintingBudget(
+    private static void ReportHintingBudget(
         double formattedWidth,
         double innerWidth,
-        string sheetName,
         string cellRef,
-        ReportLocation location)
+        CellRecord record)
     {
         // Through a CellRecord like every other per-cell entry, so that nothing in this pass reaches
-        // `_report` directly — but over the ledger's OTHER question, for the reason the remarks give:
-        // the drawing this record belongs to is the first that takes this arm, which under OPEN-43's
-        // rect need not be the first that drew the cell.
-        var rescue = new CellRecord(_report, location, _cellRecords.FirstRescue(sheetName, cellRef));
+        // `_report` directly — but over this ARM's question, for the reason the remarks give: the
+        // drawing this record belongs to is the first that takes this arm, which under OPEN-43's
+        // rect need not be the first that drew the cell. Asked once and held: the entry and its
+        // W3022 are one arm's two writes.
+        CellRecord rescue = record.Arm(CellRecordArm.HintingBudget);
 
         rescue.Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, HashBudgetApproximatedDetail);
         rescue.Warn(
