@@ -6,9 +6,10 @@ using Rendlio.Report;
 namespace Rendlio.Engine;
 
 /// <summary>
-/// The FS-09 §5 diagnose pipeline: FS-00 §3 stages 1–2 — <see cref="WorkbookLoading.Load"/> — and
-/// FS-04 §3's rule <em>collection</em> on top of them, which is the whole of what stage 4 owes a run
-/// that renders nothing. It writes no document, so it is a <see cref="ConversionPipeline"/> that
+/// The FS-09 §5 diagnose pipeline: FS-00 §3 stages 1–2 — <see cref="WorkbookLoading.Load"/> — and,
+/// on top of them, the two passes that are the whole of what stage 4 owes a run which renders
+/// nothing — FS-04 §3's rule <em>collection</em> and FS-04 §9.6's sparkline
+/// <em>classification</em>. It writes no document, so it is a <see cref="ConversionPipeline"/> that
 /// never touches the scope it is handed.
 /// </summary>
 /// <remarks>
@@ -39,13 +40,34 @@ namespace Rendlio.Engine;
 /// which cells render is FS-03 §4's answer and there is no LAYOUT stage here to ask.
 /// </para>
 /// <para>
+/// <b>Why sparklines are classified beside them, though they are not rules</b> (RE-1395, FS-09 §5).
+/// FS-04 §9's sparklines are not <c>cfRule</c>s and reach the model by a path
+/// <see cref="CfEvaluator.Create"/> never touches — the worksheet's own <c>extLst</c>, read into
+/// <see cref="Sheet.SparklineGroups"/> — so the collection above does not reach them, and for that
+/// one construct the asymmetry it was made to close would otherwise still stand: a workbook whose
+/// only unsupported construct is a sparkline column exits 2 from <c>convert</c> and exited 0 from
+/// <c>diagnose</c>. The argument that settles it is the collection's own, reaching a different
+/// section unchanged: §9.6's status is decided from the group's attributes and its cached values
+/// alone — an <c>xm:f</c> outside §9.1's grammar, a group stating an axis or direction family this
+/// milestone does not read — and none of that needs a page, which is why
+/// <see cref="SparklineLayer.Classify"/> asks for a sheet and a report and nothing else. It is the
+/// same call a conversion makes, made over every sheet for the reason the collection is: this
+/// command takes no <c>--sheets</c>. The drawable list that call plans is discarded by the member
+/// itself, because FS-03 §12's layer 4 is where one would be placed and this run reaches no layer.
+/// </para>
+/// <para>
 /// <b>Which of FS-04 §8's three caps that spends, precisely.</b> The rule-count cap, and only it.
 /// §8 meters "the rule count at collection, before a cell is looked at", so it is inseparable from
 /// the pass that bounds this report and is enforced here exactly as a conversion enforces it. The
 /// statistics-domain cap is metered per rule "immediately before that rule's first match" and the
 /// evaluation cap counts <c>(rule, cell)</c> pairs — a diagnose reaches neither, so no rule is cut
 /// for a quantity this run never measures, and FS-04 <b>Open 29</b>'s cadence is read against a
-/// conversion's walk exactly as it was before this pipeline collected anything.
+/// conversion's walk exactly as it was before this pipeline collected anything. The classification
+/// adds no fourth cap and spends none: FS-04 §9.7 says §8's three "do not extend to this section
+/// and no cap of its own is invented", and the two bounds it names in their place — FS-12 §3's
+/// per-entry decompressed-byte limit on the worksheet part, and FS-12 §5's used-range cap on the
+/// cells an <c>xm:f</c> can name — are spent at PARSE and by the model, which this pipeline ran in
+/// full before it classified anything.
 /// </para>
 /// <para>
 /// <b>Why it stops where it does.</b> FS-10 §3 makes <c>diagnose</c> an answer to "what is in this
@@ -74,6 +96,11 @@ namespace Rendlio.Engine;
 /// <c>sheetData</c>, and an <c>expression</c> rule's own condition is not quoted even by the code
 /// that refuses it — FS-04 §5.11 leaves that shape nothing to disambiguate, so W2502 carries the
 /// cause alone at that site, as it does at every site for a cause that belongs to the whole rule.
+/// The classification adds none either, and for a shorter reason than the collection needed: FS-04
+/// §9.6 raises no code at all, its three details are compile-time constants of
+/// <see cref="SparklineLayer"/>, and the cached values <c>SparklineValues</c> reads decide whether a
+/// mark is drawn without one of them reaching a string. Its locations are a sheet name and a host
+/// cell's address, which are two of the four kinds FS-09 §2's own shape requires.
 /// </para>
 /// <para>
 /// <b>The FS-12 protocol still applies, and the cadence this pipeline keeps is item 1's pair plus
@@ -84,10 +111,14 @@ namespace Rendlio.Engine;
 /// and still need none — <c>UnrenderedSheets.Report</c> and the <c>AddSheet</c> loop are both
 /// O(sheets). The collection is the first input-scaled work on this path, so it is bracketed by
 /// <see cref="ResourceGovernor.RunStage(PipelineStage, Action)"/> — FS-12 §6 item 1's entry and
-/// exit — and takes a further checkpoint per sheet inside. One sheet's collection is not
-/// interruptible below that: <c>CfRuleCollection.Collect</c> takes no governor, which is the
-/// granularity a conversion has for the same call too, since its whole LAYOUT stage sits between
-/// that stage's own two checkpoints. The stage label is <see cref="PipelineStage.Layout"/> because
+/// exit — and takes a further checkpoint per sheet inside. The classification is the second such
+/// pass, and it runs inside that same bracket and behind that same per-sheet checkpoint rather than
+/// taking one of its own: what the cadence counts is sheets, because that is the quantity FS-12 §5
+/// lets a hostile file make large, and a checkpoint per pass would move with this file instead.
+/// Neither pass is interruptible below one sheet: <c>CfRuleCollection.Collect</c> and
+/// <c>SparklineLayer.Plan</c> both take no governor, which is the granularity a conversion has for
+/// the same two calls too, since its whole LAYOUT stage sits between that stage's own two
+/// checkpoints. The stage label is <see cref="PipelineStage.Layout"/> because
 /// FS-12 §6 pins the enum at six members with none for FS-00 §3's stage 4, and because a conversion
 /// meters this same call under it; the label names a stage in a limit's message and never changes
 /// what a checkpoint enforces, so it decides nothing here, least of all a timing (see the envelope
@@ -245,6 +276,16 @@ public static class WorkbookInspection
                     request.Limits,
                     twinMerge: null,
                     expressions);
+
+                // FS-04 §9.6, beside the collection and behind the same checkpoint: a sparkline is
+                // not a cfRule and the call above never sees one, so without this line the two
+                // verbs went on disagreeing about a workbook whose only unsupported construct is a
+                // sparkline (RE-1395). Every sheet again, for the same reason. The second argument
+                // is the WHOLE workbook's sheets and not this one — §9.1 admits a sheet-qualified
+                // xm:f, and a reference to a sheet the workbook does not hold is one of §9.6's own
+                // refusals, which a single-sheet list would turn into every cross-sheet sparkline's
+                // refusal.
+                SparklineLayer.Classify(sheet, workbook.Sheets, report);
             }
         });
 

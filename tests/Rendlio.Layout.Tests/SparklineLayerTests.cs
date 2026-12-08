@@ -223,6 +223,60 @@ public sealed class SparklineLayerTests
     }
 
     [Fact]
+    public void Classify_reports_exactly_what_Plan_reports_and_hands_nothing_back()
+    {
+        // The one member of this front a project outside Rendlio.Layout can reach — FS-09 §5's
+        // diagnose pipeline calls it per sheet — so what it is worth asserting about it is the
+        // property FS-09 §4's ladder rests on: it is Plan with the plan dropped, and not a second,
+        // narrower reading of §9.6. A member that filtered, deduplicated or re-graded on the way
+        // past would leave the two verbs disagreeing about one file exactly as the absent call did,
+        // and would do it while every assertion above this one still passed, since every one of
+        // them drives Plan.
+        //
+        // Measured over all four committed fixtures rather than one, because the two statuses and
+        // the three ids are what a re-grading could move and no single fixture carries them all.
+        foreach (string fixture in All)
+        {
+            CfRunResult planned = CfRun.Of(fixture);
+            SparklineLayer.Plan(planned.Sheet, [planned.Sheet], planned.Builder);
+            IReadOnlyList<FeatureEntry> expected = Sparklines(planned.Resealed());
+
+            CfRunResult classified = CfRun.Of(fixture);
+            SparklineLayer.Classify(classified.Sheet, [classified.Sheet], classified.Builder);
+            IReadOnlyList<FeatureEntry> actual = Sparklines(classified.Resealed());
+
+            expected.ShouldNotBeEmpty(fixture);
+            actual.Count.ShouldBe(expected.Count, fixture);
+
+            for (int index = 0; index < expected.Count; index++)
+            {
+                actual[index].Id.ShouldBe(expected[index].Id, fixture);
+                actual[index].Status.ShouldBe(expected[index].Status, fixture);
+                actual[index].Count.ShouldBe(expected[index].Count, fixture);
+                actual[index].Detail.ShouldBe(expected[index].Detail, fixture);
+                actual[index].Locations.Select(Where).ShouldBe(expected[index].Locations.Select(Where), fixture);
+            }
+        }
+
+        static string Where(ReportLocation location) => location.Sheet + "!" + location.Ref;
+    }
+
+    [Fact]
+    public void Classify_refuses_null_arguments()
+    {
+        // Through Plan's own guards rather than a second set: the member adds no argument of its
+        // own, so a copy of the checks here would be a second thing to keep in step.
+        Sheet sheet = CfSheet.OfNumbers(("A1", 1d));
+
+        Should.Throw<ArgumentNullException>(
+            () => SparklineLayer.Classify(null!, [sheet], new ReportBuilder(CfRun.Messages)));
+        Should.Throw<ArgumentNullException>(
+            () => SparklineLayer.Classify(sheet, null!, new ReportBuilder(CfRun.Messages)));
+        Should.Throw<ArgumentNullException>(
+            () => SparklineLayer.Classify(sheet, [sheet], null!));
+    }
+
+    [Fact]
     public void Reporting_a_type_outside_the_three_is_an_argument_error()
     {
         // The default arm of §9.6's dispatch. It is unreachable through the reader — SparklineType

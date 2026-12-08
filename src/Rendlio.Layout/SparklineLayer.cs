@@ -36,8 +36,17 @@ internal sealed record SparklineCell(
 /// values alone, with no rectangle in sight. Pagination decides which cells are on a page long after
 /// that, and a sparkline in a file is a sparkline in the report whether or not a page happened to
 /// hold its cell.</para>
+/// <para><b>Two callers, one pass.</b> A conversion reaches this front from <c>LayoutEngine</c>'s
+/// first pass; a <c>diagnose</c> reaches it through <see cref="Classify"/> (FS-09 §5). One sheet
+/// earns the same occurrences from either, because nothing decided here reads a rectangle, a page
+/// or a sheet selection — which sheets a caller hands over is its own affair, and the two differ
+/// there and nowhere else (FS-03 §4.3's selection for one; every sheet for the other, which takes
+/// no <c>--sheets</c>). That is the property FS-09 §4's ladder needs: exit 2 is "this file contains
+/// content Rendlio Sheets would not fully render", so a workbook whose only unsupported construct
+/// is a sparkline has to reach that rung from either verb, and two verbs disagreeing about one file
+/// is the silence FS-00 §7 calls a defect.</para>
 /// </remarks>
-internal static class SparklineLayer
+public static class SparklineLayer
 {
     /// <summary>
     /// The detail §9.6 gives every drawn sparkline. One string for the whole aggregate, because
@@ -62,6 +71,29 @@ internal static class SparklineLayer
         + "— a @minAxisType/@maxAxisType other than individual, @manualMin/@manualMax, @dateAxis, "
         + "or @rightToLeft (FS-04 Opens 35–37). Drawing it would place marks against an axis or a "
         + "direction the file states and the geometry ignores.";
+
+    /// <summary>
+    /// FS-09 §5's diagnose reading of <see cref="Plan"/>: report one sheet's sparklines, and keep
+    /// none of them.
+    /// </summary>
+    /// <param name="sheet">The sheet whose <see cref="Sheet.SparklineGroups"/> are walked.</param>
+    /// <param name="sheets">
+    /// The workbook's sheets, for a qualified <c>xm:f</c>'s target — see
+    /// <see cref="SparklineValues.Of"/> on why a list and not a <c>WorkbookModel</c>.
+    /// </param>
+    /// <param name="report">The run accumulator; §9.6's occurrences land here.</param>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// The one member of this front a project outside <c>Rendlio.Layout</c> can reach, and it hands
+    /// back nothing by decision rather than for want of a caller: <see cref="SparklineCell"/> is the
+    /// input to FS-03 §12 layer 4's paint site, and a pipeline that paginates nothing has no page to
+    /// place a mark on. What a diagnose wants is what <see cref="Plan"/> put in the report on the way
+    /// past, which FS-04 §9.6 makes the whole of what this section owes a reader.
+    /// </remarks>
+    public static void Classify(Sheet sheet, IReadOnlyList<Sheet> sheets, ReportBuilder report)
+    {
+        _ = Plan(sheet, sheets, report);
+    }
 
     /// <summary>
     /// Reports one sheet's sparklines and returns the ones that are drawn.
