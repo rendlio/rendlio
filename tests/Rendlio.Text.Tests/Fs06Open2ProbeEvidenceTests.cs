@@ -496,12 +496,12 @@ public sealed class Fs06Open2ProbeEvidenceTests
     ];
 
     /// <summary>
-    /// The sixth Excel-authored run in the tree: FS-11 §6 rule 1's formatting-profile certification,
+    /// The seventh Excel-authored run in the tree: FS-11 §6 rule 1's formatting-profile certification,
     /// added 2026-12-04 by RE-1185 (RE-1153 phase 3e).
     /// </summary>
     /// <remarks>
     /// <para>Listed for the same reason every set above is — to keep this equality a CLOSED set
-    /// rather than loosen it to "at least these twenty-six". It is a different question again and
+    /// rather than loosen it to "at least these thirty-three". It is a different question again and
     /// reads neither a row height nor a column width: six family workbooks and one 1904 variant
     /// whose cells carry, in column E, <b>the value desktop Excel computed and saved</b> for each
     /// expression. That saved value is the oracle the <c>formatting</c> scope of
