@@ -20,7 +20,7 @@ internal static class FuzzTargets
     /// <summary>
     /// Every target this harness exposes — every <c>live</c> FS-12 §14.1 M1 row, which is
     /// the invariant <c>FuzzNightlyMatrixTests</c> asserts and the reason no count is written
-    /// here. Most take part or container bytes and five take encoded image bytes;
+    /// here. Most take part or container bytes and six take encoded image bytes;
     /// <c>fuzz-numfmt</c> is the one whose input is format code strings, and it went live with
     /// FS-02's compiler.
     /// <c>fuzz-xml-chart</c> was the table's one M1S row until FS-05 §1–§2 gave a chart part a
@@ -87,6 +87,19 @@ internal static class FuzzTargets
             isDeclaredRefusal: static exception => exception is InvalidDataException),
 
         new FuzzTarget(
+            name: "JpegDecode",
+            specName: "fuzz-jpeg-decode",
+            summary: "First-party JPEG decode (FS-07 §6 row 2, §11) over encoded image bytes.",
+            exercise: static (input, _) => JpegDecode.Exercise(input),
+
+            // PngDecode's set, and for a stronger version of its reason: FS-07 §6 row 2's decoder
+            // restates every refusal — the markers it does not implement, every field out of
+            // range, an over-subscribed Huffman table, the cap, entropy data that stops short — as
+            // an InvalidDataException naming the marker, and it calls no framework decompressor at
+            // all, so there is not even one framework exception to re-throw.
+            isDeclaredRefusal: static exception => exception is InvalidDataException),
+
+        new FuzzTarget(
             name: "ImageHeader",
             specName: "fuzz-image-header",
             summary: "PNG/JPEG codec-header read (FS-12 §11.2) over encoded image bytes.",
@@ -99,9 +112,10 @@ internal static class FuzzTargets
             isDeclaredRefusal: static _ => false),
 
         // The three raster decoders FS-01 §2.1's transcode is built on. Their declared set is
-        // PngDecode's — one type — for the same reason and by the same construction: each restates
-        // every refusal, its own and the inflater's, as an InvalidDataException naming the
-        // structure. RasterDecode's remarks carry why they are targets at all.
+        // PngDecode's and JpegDecode's — one type — for the same reason and by the same
+        // construction: each restates every refusal, its own and the inflater's, as an
+        // InvalidDataException naming the structure. RasterDecode's remarks carry why they are
+        // targets at all.
         Raster("BmpDecode", "fuzz-bmp-decode", "Windows BMP/DIB", RasterDecode.Bmp),
         Raster("GifDecode", "fuzz-gif-decode", "GIF87a/GIF89a", RasterDecode.Gif),
         Raster("TiffDecode", "fuzz-tiff-decode", "baseline TIFF 6.0", RasterDecode.Tiff),

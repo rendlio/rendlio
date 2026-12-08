@@ -16,12 +16,15 @@ namespace Rendlio.Render.Pdf;
 /// it and the loss is stated in the report.
 /// </para>
 /// <para>
-/// <b>The three JPEG members are one gap seen from three sides, and FS-07 OPEN-26 owns it.</b> §6
-/// row 2 says a JPEG outside <c>DCTDecode</c>'s reach is decoded, converted to RGB and deflated —
-/// and nothing in this tree decodes JPEG pixels. <see cref="PngDecoder"/> is a PNG decoder;
-/// <see cref="ImageHeader"/> reads a <c>SOFn</c> and stops at the entropy-coded data on purpose.
-/// So the row is unreachable until a first-party JPEG decoder lands, and until then a four-component,
-/// 12-bit or arithmetic frame takes this fallback rather than a guess.
+/// <b>The three JPEG members were one gap seen from three sides, and two thirds of it has
+/// closed.</b> FS-07 OPEN-26 said §6 row 2 could not be performed because nothing in this tree
+/// decoded JPEG <em>pixels</em>. <see cref="JpegDecoder"/> now does, so a four-component frame is
+/// <b>drawn</b> — decoded, converted to RGB, deflated, W7003 — and
+/// <see cref="PdfImageFallback.JpegComponents"/> has narrowed to the counts §6 has no row for at
+/// all. What still takes a fallback is what that decoder does not implement and
+/// <c>DCTDecode</c> will not carry either: a sample precision other than 8 bits
+/// (<see cref="PdfImageFallback.JpegPrecision"/>) and the arithmetic, lossless and hierarchical
+/// processes (<see cref="PdfImageFallback.JpegProcess"/>). OPEN-26 is narrowed to those two.
 /// </para>
 /// </remarks>
 public enum PdfImageFallback
@@ -47,14 +50,22 @@ public enum PdfImageFallback
     CodecDisagreesWithBytes,
 
     /// <summary>
-    /// A JPEG frame whose component count is neither 1 (grayscale) nor 3 (YCbCr) — §6 row 2's
-    /// CMYK and YCCK case, which needs the pixel decode this build does not have.
+    /// A JPEG frame whose component count is not 1 (greyscale, row 1), 3 (YCbCr or RGB, row 1) or
+    /// 4 (CMYK or YCCK, row 2) — so no row of §6's table describes it and no colour model this FS
+    /// names says which channel is which.
     /// </summary>
+    /// <remarks>
+    /// Narrower than it was: four components took this fallback while OPEN-26 was open, and now
+    /// takes row 2. What is left is a count T.81's frame header admits and no colour model
+    /// explains — two, or five and above — where drawing any answer would be a guess about the
+    /// channels.
+    /// </remarks>
     JpegComponents,
 
     /// <summary>
-    /// A JPEG frame whose sample precision is not 8 bits — the 12-bit extended and 16-bit lossless
-    /// processes, which need the same absent decode.
+    /// A JPEG frame whose sample precision is not 8 bits — the 12-bit extended and progressive
+    /// processes and the 2-to-16-bit lossless one, which <c>DCTDecode</c> does not carry and
+    /// <see cref="JpegDecoder"/> does not implement.
     /// </summary>
     JpegPrecision,
 
@@ -175,6 +186,22 @@ internal sealed class PdfImageXObject
 
     /// <summary>W7003's <c>{to}</c> for §6 row 3's reduction.</summary>
     internal const string Png8 = "png8";
+
+    /// <summary>
+    /// W7003's <c>{from}</c> for §6 row 2 — the four-component JPEG the row decodes rather than
+    /// passes through.
+    /// </summary>
+    /// <remarks>
+    /// <c>jpeg-cmyk</c> covers YCCK as well as CMYK, and deliberately: the two differ in how the
+    /// frame stores its four planes and not in what they are, <see cref="JpegDecoder"/> hands back
+    /// RGB for both, and W7003's subject is what the file gained and lost rather than which
+    /// transform the encoder chose. A consumer that needs the distinction reads the source bytes,
+    /// where it is one flag of one segment.
+    /// </remarks>
+    internal const string JpegCmyk = "jpeg-cmyk";
+
+    /// <summary>W7003's <c>{to}</c> for §6 row 2: the deflated <c>DeviceRGB</c> samples.</summary>
+    internal const string Rgb = "rgb";
 
     /// <summary>ISO 32000-1 §8.9.5.1's <c>/BitsPerComponent</c> for every image this front writes.</summary>
     /// <remarks>
@@ -333,27 +360,25 @@ internal sealed class PdfImageXObject
         }
 
         return header.Codec == ImageCodec.Jpeg
-            ? Jpeg(payload, header)
+            ? Jpeg(payload, header, flate)
             : Png(payload, header, flate);
     }
 
-    /// <summary>FS-07 §6 rows 1 and 2: <c>DCTDecode</c> passthrough, or the decode this build has not got.</summary>
+    /// <summary>FS-07 §6 rows 1 and 2: <c>DCTDecode</c> passthrough, or the decode row 2 states.</summary>
     /// <param name="payload">The payload, whose bytes row 1 copies verbatim.</param>
     /// <param name="header">What its <c>SOFn</c> said.</param>
+    /// <param name="flate">FS-07 §8.4's compressor, for row 2.</param>
     /// <returns>The decision.</returns>
     /// <remarks>
-    /// The three refusals are ordered by how a reader of the report would name the file: a CMYK
-    /// scan is "a CMYK JPEG" whether or not it is also progressive, so the component count is asked
-    /// first and the coding process last. Each is checked independently, so a frame that is two of
-    /// them is reported as the first — one cause per image, because W7006 states one.
+    /// The refusals are ordered by how a reader of the report would name the file: a 12-bit scan is
+    /// "a 12-bit JPEG" whether or not it is also progressive, so the precision is asked before the
+    /// coding process. Each is checked independently, so a frame that is two of them is reported as
+    /// the first — one cause per image, because W7006 states one. The component count is asked
+    /// <em>last</em> of the three and only to separate the two rows, which is the change row 2
+    /// landing made: it is no longer a reason not to draw unless no row names it.
     /// </remarks>
-    private static PdfImageXObject Jpeg(IrImage payload, ImageHeader header)
+    private static PdfImageXObject Jpeg(IrImage payload, ImageHeader header, IFlate flate)
     {
-        if (header.Components is not (1 or 3))
-        {
-            return NotDrawn(payload.Id, PdfImageFallback.JpegComponents);
-        }
-
         if (header.JpegPrecision != BitsPerComponent)
         {
             return NotDrawn(payload.Id, PdfImageFallback.JpegPrecision);
@@ -362,6 +387,16 @@ internal sealed class PdfImageXObject
         if (header.JpegProcess is not (JpegProcess.Baseline or JpegProcess.Extended or JpegProcess.Progressive))
         {
             return NotDrawn(payload.Id, PdfImageFallback.JpegProcess);
+        }
+
+        if (header.Components == 4)
+        {
+            return JpegCmykToRgb(payload, header, flate);
+        }
+
+        if (header.Components is not (1 or 3))
+        {
+            return NotDrawn(payload.Id, PdfImageFallback.JpegComponents);
         }
 
         // Row 1, verbatim. The colour space is the component count's: ISO 32000-1 §7.4.8 has
@@ -379,6 +414,65 @@ internal sealed class PdfImageXObject
             softMask: null,
             transcodedFrom: null,
             transcodedTo: null);
+    }
+
+    /// <summary>FS-07 §6 row 2: a four-component JPEG decoded, converted to RGB and deflated.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <param name="header">What its <c>SOFn</c> said, for the dimension cross-check.</param>
+    /// <param name="flate">FS-07 §8.4's compressor.</param>
+    /// <returns>The decision.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The row is a transcode and W7003 is why it says so.</b> The source is a DCT stream and
+    /// the entry is deflated raw samples, so the file grows and a generational loss the JPEG
+    /// already took is now baked in — an <c>info</c>-severity fact about the output rather than a
+    /// deviation from the FS, which is exactly what <see cref="PdfImageReport"/> records
+    /// <c>rendered</c> for.
+    /// </para>
+    /// <para>
+    /// <b>Why this is not a <c>DeviceCMYK</c> passthrough.</b> <c>DCTDecode</c> can carry a
+    /// four-component stream and a <c>/DeviceCMYK</c> entry would be smaller and lossless — and it
+    /// would also have to state a <c>/Decode [1 0 1 0 1 0 1 0]</c> array for Adobe's inversion,
+    /// which §6's "what an image XObject carries" paragraph gives this front no code path for and
+    /// ISO 19005-2 §6.2.4 forbids under PDF/A-2b. That alternative is FS-07 OPEN-3's other half and
+    /// is the row's own question, not this method's; row 2 as written says decode, and this is it.
+    /// </para>
+    /// </remarks>
+    private static PdfImageXObject JpegCmykToRgb(IrImage payload, ImageHeader header, IFlate flate)
+    {
+        DecodedImage decoded;
+        try
+        {
+            decoded = JpegDecoder.Decode(payload.Bytes, MaxPixels);
+        }
+        catch (InvalidDataException)
+        {
+            // FS-00 §10, as on the PNG route: a payload the decoder refuses is content and takes
+            // the fallback. The decoder's own message names the marker and is the diagnosis; W7006
+            // names the image, and the two are different audiences.
+            return NotDrawn(payload.Id, PdfImageFallback.Undecodable);
+        }
+
+        if (decoded.Width != header.Width || decoded.Height != header.Height)
+        {
+            return NotDrawn(payload.Id, PdfImageFallback.DimensionsDisagree);
+        }
+
+        return new PdfImageXObject(
+            payload.Id,
+            PdfImageFallback.None,
+            decoded.Width,
+            decoded.Height,
+            "DeviceRGB",
+            "FlateDecode",
+            flate.Compress(decoded.Rgb),
+
+            // No SMask, and not because the decoder declined to produce one: no coding process
+            // ITU-T T.81 defines carries an alpha channel at all, so DecodedImage.Alpha is null for
+            // every JPEG and §6 row 4's distinction does not arise on this route.
+            softMask: null,
+            JpegCmyk,
+            Rgb);
     }
 
     /// <summary>FS-07 §6 rows 3 and 4: decoded to raw samples, deflated, with an <c>SMask</c> when there is alpha.</summary>

@@ -173,10 +173,12 @@ public class Fs12ImageGuardAgreementTests
     [Fact]
     public void A_JPEG_is_measurable_by_the_guard_and_is_not_this_decoders_to_read()
     {
-        // §11.2's guard runs in front of both codecs; FS-07 §6's decoder is the first-party half of
-        // one of them. The reader answers for a JPEG, and the PNG decoder declines it at the
-        // signature rather than part-way through — which is what keeps JPEG pixel decoding
-        // SkiaSharp's, in the PNG back-end and nowhere else (FS-12 §14.3 item 3).
+        // §11.2's guard runs in front of both codecs, and both decoders behind it are now
+        // first-party. What this asserts is the seam between them: the reader answers for a JPEG,
+        // and the PNG decoder declines it at the SIGNATURE rather than part-way through, so a
+        // payload whose declared codec is not the codec its bytes are costs nothing and reaches
+        // no allocation. JpegDecoder is the one that reads it (FS-07 §6 row 2, §11), and
+        // JpegDecoderTests is where that half lives.
         byte[] jpeg = JpegBuilder.File(
             JpegBuilder.Frame(JpegBuilder.Sof0, width: 640, height: 480, components: 3),
             JpegBuilder.Segment(JpegBuilder.Sos, [0x01, 0x01, 0x00, 0x00, 0x3F, 0x00]));

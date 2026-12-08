@@ -187,17 +187,22 @@ AFL-instrumented native executable.
 ### Explicit non-target — and the image paths that are not it
 
 **Skia's** image codecs are not fuzzed here (FS-12 §14.3) — they are covered by CVE monitoring
-(§15.4) plus §11.2's pre-decode caps. The clause is about whose code it is. Five image paths are
-this repository's own and all five have targets: `PngDecode` drives `Rendlio.Ir.PngDecoder`,
-FS-07 §6's first-party PNG 1.2 decode; `ImageHeader` drives `Rendlio.Ir.ImageHeader`, the header
-read FS-12 §11.2's bounds check calls before anything is decoded; and `BmpDecode`, `GifDecode` and
-`TiffDecode` drive FS-01 §2.1's transcode decoders, which are first-party because Skia has no TIFF
-codec at all, because the model stage carries no SkiaSharp reference, and because a re-encode
-through a native zlib would not be byte-stable across OS and TFM (§2.1 carries the argument).
+(§15.4) plus §11.2's pre-decode caps. The clause is about whose code it is. **Six** image paths
+are this repository's own and all six have targets: `PngDecode` drives `Rendlio.Ir.PngDecoder`,
+FS-07 §6's first-party PNG 1.2 decode; `JpegDecode` drives `Rendlio.Ir.JpegDecoder`, §6 row 2's
+and §11's; `ImageHeader` drives `Rendlio.Ir.ImageHeader`, the header read FS-12 §11.2's bounds
+check calls before anything is decoded; and `BmpDecode`, `GifDecode` and `TiffDecode` drive
+FS-01 §2.1's transcode decoders, which are first-party because Skia has no TIFF codec at all,
+because the model stage carries no SkiaSharp reference, and because a re-encode through a native
+zlib would not be byte-stable across OS and TFM (§2.1 carries the argument).
 
-So: do not add a target that reaches a **SkiaSharp** decode — in practice that means JPEG pixels,
-which are Skia's in the PNG back-end and nowhere else. None of the five reaches Skia code at all;
-`Rendlio.Ir` has no SkiaSharp reference and, under FS-07 §1, may not gain one.
+So: do not add a target that reaches a **SkiaSharp** decode. That rule used to have one live
+example — JPEG pixels, Skia's in the PNG back-end and nowhere else — and RE-1249 spent it:
+§6 row 2 needed a four-component frame's pixels for the PDF, `Rendlio.Render.Pdf` may not
+reference SkiaSharp (FS-07 §1), and §11's PDF-to-PNG agreement wants one decode read twice, so
+the decode became first-party and the target followed it. The rule stands with no example left
+to name: none of the six reaches Skia code at all, `Rendlio.Ir` has no SkiaSharp reference and,
+under FS-07 §1, may not gain one.
 
 ## When a crash is found
 

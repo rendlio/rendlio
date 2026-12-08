@@ -57,9 +57,14 @@ public class ImageFixtureTests
         DocumentIr document = PdfEmission.Input(JpegFixture);
         var file = new PdfFile(PdfEmission.Emit(JpegFixture));
 
-        PdfObject image = Assert.Single(ImageObjects(file));
+        // Two image objects now that row 2 lands — the passthrough and the transcoded CMYK one —
+        // so the row-1 claim is made over the one whose filter row 1 names. Picking it by filter
+        // rather than by object number is what keeps this test about row 1 and not about §8.3's
+        // ordering, which Fs07ObjectOrderTests owns.
+        PdfObject image = Assert.Single(
+            ImageObjects(file),
+            candidate => string.Equals(candidate.Name("/Filter"), "DCTDecode", StringComparison.Ordinal));
 
-        Assert.Equal("DCTDecode", image.Name("/Filter"));
         Assert.Equal(document.Images[0].Bytes, PdfStreams.StreamBytes(file, image));
     }
 
@@ -70,7 +75,9 @@ public class ImageFixtureTests
         // §4's `cm` is what scales it, so a build that had taken the dimensions from the op would
         // produce an 72 x 72 entry for an 8 x 8 picture and still look right at this one size.
         var file = new PdfFile(PdfEmission.Emit(JpegFixture));
-        PdfObject image = Assert.Single(ImageObjects(file));
+        PdfObject image = Assert.Single(
+            ImageObjects(file),
+            candidate => string.Equals(candidate.Name("/Filter"), "DCTDecode", StringComparison.Ordinal));
 
         Assert.Equal("XObject", image.Name("/Type"));
         Assert.Equal("Image", image.Name("/Subtype"));
@@ -101,52 +108,93 @@ public class ImageFixtureTests
     }
 
     [Fact]
-    public void A_CMYK_jpeg_is_not_drawn_and_is_reported_rather_than_refused()
+    public void A_CMYK_jpeg_is_decoded_to_RGB_flate_and_reported_as_a_transcode()
     {
-        // FS-07 §6's fallback for the row OPEN-26 owns, asserted on all four of its halves: no ink,
-        // no object, one occurrence, one warning — and no exception, which is FS-00 §10's rule and
-        // the reason the document below finishes at all.
+        // FS-07 §6 row 2, at the far end and on every half of it: the XObject is /DeviceRGB
+        // FlateDecode, its samples are the decoder's own buffer, the op draws it, and the report
+        // carries W7003 at `info` with `rendered` rather than `unsupported`. The row was OPEN-26's
+        // documented fallback until RE-1249 landed Rendlio.Ir.JpegDecoder; this test is the
+        // fallback's replacement and asserts the opposite of what it used to.
+        DocumentIr document = PdfEmission.Input(JpegFixture);
+        var file = new PdfFile(PdfEmission.Emit(JpegFixture));
+
+        PdfObject transcoded = Assert.Single(
+            ImageObjects(file),
+            candidate => string.Equals(candidate.Name("/Filter"), "FlateDecode", StringComparison.Ordinal));
+
+        Assert.Equal("DeviceRGB", transcoded.Name("/ColorSpace"));
+        Assert.Equal(8, Integer(transcoded, "/Width"));
+        Assert.Equal(8, Integer(transcoded, "/Height"));
+        Assert.Equal(8, Integer(transcoded, "/BitsPerComponent"));
+
+        // No /SMask: no coding process T.81 defines carries an alpha channel, so §6 row 4's
+        // distinction does not arise on this route however the payload was authored.
+        Assert.DoesNotContain("/SMask", transcoded.Body, StringComparison.Ordinal);
+
+        // The stream IS the decode, inflated by a reader that is not this front's compressor. Every
+        // coefficient of the fixture's four blocks is zero, so every stored sample is the level
+        // shift and row 2's conversion is (128 x 128 + 127) / 255 = 64 on all three channels —
+        // arithmetic a reader can check without running a decoder.
+        DecodedImage decoded = JpegDecoder.Decode(document.Images[1].Bytes, PdfImageXObject.MaxPixels);
+        Assert.Equal(decoded.Rgb, PdfStreams.Inflate(PdfStreams.StreamBytes(file, transcoded)));
+        Assert.All(decoded.Rgb, sample => Assert.Equal(64, sample));
+
+        Assert.Contains("/Im1 Do", PageStream(file), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_transcode_and_the_fallback_are_both_recorded_and_neither_is_an_exception()
+    {
+        // The report half of the two rows this fixture now separates: images[1] is drawn and
+        // carries W7003 at `info`, images[2] is not and carries W7006 at `warn` with one
+        // `unsupported` occurrence. FS-00 §10's rule is the reason the document below finishes at
+        // all, and the reason the fallback is still a row of this fixture rather than a unit test:
+        // a decoder landing must not take the whole not-drawn chain out of the end-to-end suite.
         DocumentIr document = PdfEmission.Input(JpegFixture);
         using var emitter = new PdfSharpEmitter(document);
-        byte[] pdf = PdfEmission.Play(
+        PdfEmission.Play(
             document,
             PdfEmission.DeterministicMeta(document),
             deterministic: true,
             emitter,
             SpecFixtures.PayloadsFor(document));
 
-        Assert.Equal(2, document.Images.Count);
+        Assert.Equal(3, document.Images.Count);
         Assert.Equal(
-            [PdfImageFallback.None, PdfImageFallback.JpegComponents],
+            [PdfImageFallback.None, PdfImageFallback.None, PdfImageFallback.JpegPrecision],
             emitter.ImageOutcomes.Select(static outcome => outcome.Fallback));
-
-        var file = new PdfFile(pdf);
-        Assert.Single(ImageObjects(file));
-
-        string stream = PageStream(file);
-        Assert.DoesNotContain("/Im1", stream, StringComparison.Ordinal);
 
         ReportBuilder report = Report();
         PdfImageReport.Record(emitter.ImageOutcomes, report);
         CompatibilityReport built = Seal(report);
 
-        FeatureEntry images = Assert.Single(
+        FeatureEntry rendered = Assert.Single(
+            built.Features,
+            entry => string.Equals(entry.Id, Features.F_PDF_Images, StringComparison.Ordinal)
+                && entry.Status == FeatureStatus.Rendered);
+        Assert.Equal(2, rendered.Count);
+
+        FeatureEntry unsupported = Assert.Single(
             built.Features,
             entry => string.Equals(entry.Id, Features.F_PDF_Images, StringComparison.Ordinal)
                 && entry.Status == FeatureStatus.Unsupported);
+        Assert.Equal(1, unsupported.Count);
+        Assert.NotNull(unsupported.Detail);
 
-        Assert.Equal(1, images.Count);
-        Assert.NotNull(images.Detail);
+        ReportWarning transcode = Assert.Single(
+            built.Warnings,
+            row => string.Equals(row.Code, PdfWarnings.ImageTranscoded, StringComparison.Ordinal));
+        Assert.Equal(WarningSeverity.Info, transcode.Severity);
+        Assert.Equal("Image '1' transcoded (jpeg-cmyk → rgb).", transcode.Message);
 
-        ReportWarning warning = Assert.Single(
+        ReportWarning notDrawn = Assert.Single(
             built.Warnings,
             row => string.Equals(row.Code, PdfWarnings.ImageNotDrawn, StringComparison.Ordinal));
-
-        Assert.Equal(WarningSeverity.Warn, warning.Severity);
+        Assert.Equal(WarningSeverity.Warn, notDrawn.Severity);
         Assert.Equal(
-            "Image '1' not drawn: it is a JPEG whose components are neither grayscale nor YCbCr, "
-            + "which needs a pixel decode this build does not have.",
-            warning.Message);
+            "Image '2' not drawn: it is a JPEG whose samples are not 8-bit, which DCTDecode does "
+            + "not carry and this build does not decode.",
+            notDrawn.Message);
     }
 
     [Fact]
@@ -157,7 +205,9 @@ public class ImageFixtureTests
         var file = new PdfFile(PdfEmission.Emit(JpegFixture));
         string stream = PageStream(file);
 
-        Assert.Single(ImageObjects(file));
+        Assert.Single(
+            ImageObjects(file),
+            candidate => string.Equals(candidate.Name("/Filter"), "DCTDecode", StringComparison.Ordinal));
         Assert.Equal(2, Regex.Count(stream, @"^/Im0 Do$", RegexOptions.Multiline));
     }
 
@@ -173,7 +223,12 @@ public class ImageFixtureTests
 
         Assert.Contains("/XObject", page.Body, StringComparison.Ordinal);
         Assert.Contains("/Im0 ", page.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("/Im1 ", page.Body, StringComparison.Ordinal);
+        Assert.Contains("/Im1 ", page.Body, StringComparison.Ordinal);
+
+        // images[2] is the 12-bit frame: FS-07 §6's fallback, so it reaches neither the resources
+        // nor the file. It is the reason this test still has a negative half to assert now that
+        // row 2 draws the CMYK payload the negative used to be about.
+        Assert.DoesNotContain("/Im2 ", page.Body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -344,6 +399,7 @@ public class ImageFixtureTests
 
         Assert.Equal(331, jpeg.Images[0].Bytes.Length);
         Assert.Equal(346, jpeg.Images[1].Bytes.Length);
+        Assert.Equal(331, jpeg.Images[2].Bytes.Length);
         Assert.Equal(86, png.Images[0].Bytes.Length);
         Assert.Equal(94, png.Images[1].Bytes.Length);
 
@@ -353,9 +409,22 @@ public class ImageFixtureTests
             Assert.Equal(ImageCodec.Jpeg, header.Codec);
             Assert.Equal(8, header.Width);
             Assert.Equal(8, header.Height);
+        }
+
+        // images[2] is images[0] with two bytes changed — the frame marker and the precision — so
+        // the two are the same length and only the header separates them. That is what the README
+        // says it is, and it is the whole of why it takes the fallback.
+        foreach (int drawn in new[] { 0, 1 })
+        {
+            Assert.True(ImageHeader.TryRead(jpeg.Images[drawn].Bytes, out ImageHeader header));
             Assert.Equal(8, header.JpegPrecision);
             Assert.Equal(JpegProcess.Baseline, header.JpegProcess);
         }
+
+        Assert.True(ImageHeader.TryRead(jpeg.Images[2].Bytes, out ImageHeader twelveBit));
+        Assert.Equal(12, twelveBit.JpegPrecision);
+        Assert.Equal(JpegProcess.Extended, twelveBit.JpegProcess);
+        Assert.Equal(1, twelveBit.Components);
 
         foreach (IrImage image in png.Images)
         {

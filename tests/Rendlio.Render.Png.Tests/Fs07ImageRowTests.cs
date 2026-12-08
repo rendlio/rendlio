@@ -355,22 +355,29 @@ public sealed class Fs07ImageRowTests
     }
 
     [Fact]
-    public void A_jpeg_the_codec_could_only_partly_read_draws_the_part_it_read()
+    public void A_jpeg_whose_scan_stops_short_is_not_drawn_rather_than_half_drawn()
     {
-        // FS-00 §10 prefers the part that decoded to a page with a hole in it, so the `jpeg`
-        // branch admits SKCodecResult.IncompleteInput rather than answering it with §6's fallback:
-        // Skia has filled every scanline it could read and left the rest as the bitmap was
-        // allocated, which is transparent — so the backdrop shows through the part that is missing
-        // and the page is a page.
+        // THIS ASSERTION WAS THE OTHER WAY ROUND UNTIL RE-1249, and the change is the decoder
+        // underneath it rather than a reading of FS-00 §10. While the `jpeg` branch was SKCodec's,
+        // a truncated scan came back as SKCodecResult.IncompleteInput over a bitmap Skia had filled
+        // as far as it got and left transparent after — so the branch admitted it, and §10's
+        // "prefer the part that decoded" had a part to prefer.
         //
-        // Sixteen bytes off the baseline JPEG stops the scan short of its last block rows. The
-        // draw is 1:1 at 96 dpi — 32 source pixels into 24 pt — which is the resampler's copy
-        // path, so each probe below reads a source sample rather than a filtered one.
+        // Rendlio.Ir.JpegDecoder refuses instead, and three things say that is the right answer
+        // rather than a capability lost. (a) There is no longer a part to prefer that any rule
+        // names: this decoder's undecoded blocks are zero coefficients, which the level shift makes
+        // mid-grey, not transparent — so "draw what decoded" would mean painting a grey rectangle
+        // over the backdrop, and choosing between grey, transparent and nothing would be a rule
+        // FS-07 does not state. (b) PngDecoder already refuses a truncated PNG, so admitting one
+        // codec's partial output and not the other's was a difference between two decoders rather
+        // than between two formats. (c) The old test's own remark said it was "the one assertion in
+        // this file about Skia's behaviour rather than about this front's", and pinned it on both
+        // platforms because a codec that stopped at a different scanline would put the host into
+        // the page's bytes — a risk that goes away with the dependency.
         //
-        // This is the one assertion in this file about Skia's behaviour rather than about this
-        // front's, and it is deliberately pinned on both platforms: a codec that stopped at a
-        // different scanline on Linux would put the host into the page's bytes, which FS-07 §8
-        // forbids and which nothing else here would catch.
+        // What the page shows is therefore §6's fallback: no ink, the backdrop exactly as the op
+        // beneath it painted it, one W7005 and one `unsupported` occurrence. Sixteen bytes off the
+        // baseline JPEG is what stops the scan short of its last block rows.
         IrImage baseline = Jpeg();
         PngImageTable images = Table(new IrImage(
             0,
@@ -383,15 +390,33 @@ public sealed class Fs07ImageRowTests
             new IrFillRectOp(new IrRect(0.0, 0.0, PageWidthPt, PageHeightPt), Amber),
             new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
 
-        // Drawn rather than refused: a truncated scan is a shorter picture, not an undecodable one.
-        Assert.Equal(new PngImageOutcome(0, null), Assert.Single(images.Outcomes));
+        Assert.Equal(
+            new PngImageOutcome(0, PngImageFallback.Undecodable),
+            Assert.Single(images.Outcomes));
 
-        // The first block carries the level the fixture's README gives it, exactly ...
-        Assert.Equal(new SKColor(8, 8, 8, byte.MaxValue), page.At(20, 20));
-
-        // ... and the picture's last row, which no scanline reached, is the backdrop showing
-        // through an alpha of zero — not black, which is what the undecoded bytes literally are.
+        // Both probes are the backdrop now — the one the first block used to paint and the one no
+        // scanline ever reached — which is what "the space it would have covered is left exactly as
+        // the ops beneath it painted it" looks like.
+        Assert.Equal(new SKColor(0xFF, 0xCC, 0x00, 0xFF), page.At(20, 20));
         Assert.Equal(new SKColor(0xFF, 0xCC, 0x00, 0xFF), page.At(44, 47));
+    }
+
+    [Fact]
+    public void A_whole_jpeg_still_draws_the_level_its_first_block_carries()
+    {
+        // The firing control for the refusal above: the same payload, untruncated, at the same
+        // place and the same 1:1 scale. Without it "the backdrop shows" would also be true of a
+        // build that had stopped drawing JPEGs altogether.
+        IrImage baseline = Jpeg();
+        PngImageTable images = Table(new IrImage(0, "jpeg", baseline.Sha256, baseline.Bytes));
+
+        using RasterisedPage page = Rasterise(
+            images,
+            new IrFillRectOp(new IrRect(0.0, 0.0, PageWidthPt, PageHeightPt), Amber),
+            new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
+
+        Assert.Equal(new PngImageOutcome(0, null), Assert.Single(images.Outcomes));
+        Assert.Equal(new SKColor(8, 8, 8, byte.MaxValue), page.At(20, 20));
     }
 
     [Theory]
