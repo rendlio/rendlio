@@ -102,12 +102,29 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// The <c>a:graphicData/@uri</c> that makes an anchor a <em>chart</em> frame.
     /// </summary>
     /// <remarks>
-    /// FS-13 §3 step 4 asks for "chart frames" and names both anchor elements as their source, so
-    /// the anchor element is not the discriminator — what an anchor holds is. A picture
+    /// <para>FS-13 §3 step 4 asks for "chart frames" and names both anchor elements as their source,
+    /// so the anchor element is not the discriminator — what an anchor holds is. A picture
     /// (<c>xdr:pic</c>) and an embedded object are anchored the same way and are not chart frames,
     /// so admitting them would put a probe box, and with it FS-13 §3.1's chart attribution, over a
     /// bitmap. The same URI is <c>Rendlio.Charts.ChartParts.ChartNamespace</c>; that project is not
-    /// referenced here, and the value is pinned against a fixture's own bytes instead.
+    /// referenced here, and the value is pinned against a fixture's own bytes instead.</para>
+    /// <para><strong>One value, not two: a <c>chartEx</c> frame is deliberately not admitted, and
+    /// FS-13 §3 decided it rather than this file (RE-1338).</strong> Excel's own chartEx frames carry
+    /// <c>…/office/drawing/2014/chartex</c> here, so a treemap or a sunburst is no probe box —
+    /// measured on <c>spec/fixtures/CHT/chartex/input.xlsx</c>. Widening this constant alone would
+    /// change nothing anyway: Excel wraps each of those frames in an <c>mc:Choice Requires="cx1"</c>
+    /// that FS-01 §2.3 rejects, so what the <see cref="Anchor"/> walk is handed is the
+    /// <c>mc:Fallback</c>'s <c>xdr:sp</c> and no <c>a:graphicData</c> reaches the comparison. The
+    /// engine agrees on both halves — <c>DrawingReader.Graphic()</c> maps the ChartML and diagram
+    /// URIs only, so a chartEx frame is <c>GraphicFrameContent.Other</c> in its model too (FS-05
+    /// §1).</para>
+    /// <para><strong>RE-1321 is what changes that, and it owes this constant an edit.</strong> It
+    /// widens <c>OoxmlNamespaces.Understood</c> with <c>cx1</c> <em>and</em>
+    /// <c>DrawingReader.Graphic()</c> with the chartEx URI. The first half arrives here for free —
+    /// the probe resolves through the engine's own filter, so the <c>xdr:graphicFrame</c> would start
+    /// reaching this walk — but the second does not, because this project binds no engine assembly
+    /// and spells the discriminator itself. Landing RE-1321 without widening this value leaves the
+    /// harness reading a frame the engine calls a chart and calling it something else.</para>
     /// </remarks>
     internal const string ChartGraphicUri = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
