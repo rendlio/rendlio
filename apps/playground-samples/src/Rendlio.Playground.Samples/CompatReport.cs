@@ -23,6 +23,11 @@ namespace Rendlio.Playground.Samples;
 /// <param name="ExitCode"><c>result.exitCode</c>.</param>
 /// <param name="Status"><c>result.status</c>.</param>
 /// <param name="WarningCodes"><c>warnings[].code</c>, in document order.</param>
+/// <param name="Pages">
+/// <c>pages.count</c>. Read for one reason: C3's <c>--pages</c> selection is clamped to it, because
+/// FS-10 OPEN-10 refuses a selection naming a page the document has not got — see
+/// <see cref="Invocations.ThumbnailPages"/>.
+/// </param>
 /// <param name="DeclaresStub">
 /// Whether the free-form <c>options</c> echo declares the run came from the contract stub.
 /// </param>
@@ -30,6 +35,7 @@ internal sealed record CompatReport(
     int ExitCode,
     string Status,
     IReadOnlyList<string> WarningCodes,
+    int Pages,
     bool DeclaresStub)
 {
     /// <summary>FS-15 §9's evaluation-watermark warning.</summary>
@@ -80,6 +86,7 @@ internal sealed record CompatReport(
             result.GetProperty("exitCode").GetInt32(),
             result.GetProperty("status").GetString()!,
             [.. root.GetProperty("warnings").EnumerateArray().Select(static w => w.GetProperty("code").GetString()!)],
+            root.GetProperty("pages").GetProperty("count").GetInt32(),
             root.GetProperty("options").TryGetProperty(StubOptionName, out JsonElement stub)
                 && stub.ValueKind == JsonValueKind.True);
 

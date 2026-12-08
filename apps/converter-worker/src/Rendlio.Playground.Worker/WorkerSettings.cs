@@ -513,7 +513,7 @@ internal sealed class WorkerSettings
         }
 
         string pages = configured.Trim();
-        if (pages == "all")
+        if (pages == Cli.CliInvocation.AllPages)
         {
             return pages;
         }

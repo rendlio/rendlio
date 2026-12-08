@@ -23,6 +23,10 @@ const string stubReleaseDate = "2026-10-07";
 // FS-10 §1: `rendlio sheets <command>`, and the segment is required in the documented grammar —
 // "one grammar everywhere", which is also why the container ENTRYPOINT is the bare binary.
 const string productSegment = "sheets";
+// How many pages the stub's placeholder document has. A constant rather than a property of the
+// workbook — the stub does not paginate — and it is named because FS-10 OPEN-10's refusal below
+// has to tell the user what the selection overran.
+const int documentPages = 3;
 var sw = Stopwatch.StartNew();
 bool sandbox = Environment.GetEnvironmentVariable("RENDLIO_SANDBOX") == "1";
 string? forced = Environment.GetEnvironmentVariable("PLAY_STUB_EXIT");
@@ -328,10 +332,23 @@ int Finish(string status, int exitCode)
     int pageCount = 0;
     if (mode == "convert" && exitCode <= 2)
     {
-        List<int>? selected = ParsePages(opt.GetValueOrDefault("--pages", "all"), 3);
+        string pageSpec = opt.GetValueOrDefault("--pages", "all");
+        List<int>? selected = ParsePages(pageSpec, documentPages, out int pastEnd);
         if (selected is null)
         {
-            return Usage($"invalid --pages '{opt["--pages"]}'");
+            return Usage($"invalid --pages '{pageSpec}'");
+        }
+
+        // FS-10 OPEN-10's shipped fallback, mirrored so that the two binaries refuse the same
+        // command: a selection naming a page the document has not got is invalid INPUT (it is
+        // decided against the document that was read, not from the command line), exit 3, nothing
+        // written, and the page named is the SMALLEST one past the end. CONFORMANCE.md row T16.
+        if (pastEnd > 0)
+        {
+            return Invalid(
+                $"--pages '{pageSpec}' selects page {pastEnd}, and this workbook paginates to "
+                + $"{documentPages} pages" + Environment.NewLine
+                + "  Select pages this document has, or write 'all'.");
         }
 
         pageCount = selected.Count;
@@ -367,14 +384,21 @@ int Finish(string status, int exitCode)
             ["schemaVersion"] = "1.0",
             ["engine"] = new { name = "Rendlio Sheets", version = stubVersion, releaseDate = stubReleaseDate },
             ["input"] = inputObj,
-            ["options"] = new Dictionary<string, object> // free-form echo of effective values (FS-10 §7)
+            // `object?` because FS-10 §7.1 gives `maxMemoryBytes` a null for "no cap in force", as it
+            // does for three other rows the real binary echoes; nothing else in the report is nullable.
+            ["options"] = new Dictionary<string, object?> // free-form echo of effective values (FS-10 §7)
             {
                 ["format"] = format,
                 ["pages"] = opt.GetValueOrDefault("--pages", "all"),
                 ["culture"] = opt.GetValueOrDefault("--culture", "en-US"),
                 ["deterministic"] = deterministic,
-                ["timeout"] = timeoutS,
-                ["maxMemoryMb"] = maxMemMb,
+                // FS-10 §7.1's own key and value shape for these two rows: `timeoutSeconds` in
+                // seconds, `maxMemoryBytes` in BYTES (that table says why — RENDLIO_MAX_MEMORY is a
+                // byte count and megabytes cannot carry it without rounding), and null when no cap
+                // is in force. FS-09 §2 makes `options` "an exact echo of FS-10 flag values", so the
+                // spelling is the contract and not this file's.
+                ["timeoutSeconds"] = timeoutS,
+                ["maxMemoryBytes"] = maxMemMb > 0 ? (long)maxMemMb * 1048576 : null,
                 ["recalculate"] = "off",
                 ["sandbox"] = sandbox,
                 ["stub"] = true,
@@ -419,8 +443,12 @@ static Dictionary<string, object> Feature(string id, string st, int count, strin
 }
 static Dictionary<string, object> Warn(string code, string severity, string message) =>
     new() { ["code"] = code, ["severity"] = severity, ["message"] = message };
-static List<int>? ParsePages(string spec, int docPages)
+// `pastEnd` is the smallest page the selection names that the document has not got, or 0 when it
+// names none — FS-10 OPEN-10's own rule, so `--pages 1-1000` on a three-page document reports 4.
+// The pages themselves still come back intersected, so a caller that does not refuse is unchanged.
+static List<int>? ParsePages(string spec, int docPages, out int pastEnd)
 {
+    pastEnd = 0;
     if (spec == "all")
     {
         return Enumerable.Range(1, docPages).ToList();
@@ -436,12 +464,21 @@ static List<int>? ParsePages(string spec, int docPages)
             {
                 pages.Add(p);
             }
+            else if (pastEnd == 0 || p < pastEnd)
+            {
+                pastEnd = p;
+            }
         }
         else if (parts.Length == 2 && int.TryParse(parts[0], out int a) && int.TryParse(parts[1], out int b) && a >= 1 && b >= a)
         {
             for (int p2 = a; p2 <= Math.Min(b, docPages); p2++)
             {
                 pages.Add(p2);
+            }
+            int first = Math.Max(a, docPages + 1);
+            if (b > docPages && (pastEnd == 0 || first < pastEnd))
+            {
+                pastEnd = first;
             }
         }
         else

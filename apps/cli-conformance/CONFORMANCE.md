@@ -12,8 +12,12 @@ These are the only invocation shapes the worker ever produces. The suite execute
 |---|---|---|---|
 | C1 | `rendlio sheets convert {in}.xlsx -o {out}.pdf --deterministic --timeout 60 --max-memory 3072 --report {report}.json` | `RENDLIO_SANDBOX=1` | every convert job (FS-16 §5 step 3) |
 | C2 | C1 + `--format pdfa` | `RENDLIO_SANDBOX=1` | convert job with `options.pdfa` (there is no `--pdfa` flag — FS-16 §5) |
-| C3 | `rendlio sheets convert {in}.xlsx -o {thumbs}/ --format png --dpi 96 --pages 1-3 --png-pattern "thumb-{page}.png"` | `RENDLIO_SANDBOX=1` | thumbnails after a successful convert (FS-16 §5 step 5) |
+| C3 | `rendlio sheets convert {in}.xlsx -o {thumbs}/ --format png --dpi 96 --pages {selection} --png-pattern "thumb-{page}.png"` | `RENDLIO_SANDBOX=1` | thumbnails after a successful convert (FS-16 §5 step 5) |
 | C4 | `rendlio sheets diagnose {in}.xlsx --report {report}.json` | `RENDLIO_SANDBOX=1` | diagnose-only privacy jobs (FS-16 §3.4/§5) |
+
+**C3's `--pages` is `{selection}` and not the literal `1-3`, and that is a ruling this document owes FS-10 OPEN-10.** The row was written `--pages 1-3` after FS-16 §5 step 5, whose own "(N ≤ 3)" reads the selection as an intersection — three pages if there are three, fewer if there are not. OPEN-10 shipped the other reading: a selection naming a page the document has not got is **refused, exit 3, no document written**, with a message naming the smallest page past the end. Measured on the real binary against this lane's own two-page `valid.xlsx`: `rendlio: --pages '1-3' selects page 3, and this workbook paginates to 2 pages`, exit 3, zero images. A literal `1-3` therefore produces no thumbnail at all for any document under three pages — which is most documents — so the shape carries a value and every C3 caller computes it: **`1-N` where N = min(3, the C1 report's `pages.count`)**, and the caller has that count already because FS-16 §5 runs step 5 after the convert of step 3. The clamp is part of the invocation and not a convenience of one consumer, so the worker (`apps/converter-worker`, `CliInvocation.ThumbnailSelection`), the sample-gallery generator (`apps/playground-samples`) and this suite (`Invocations.ThumbnailPages`) each spell the same arithmetic, `SourceParityTests` holds the two copies together, and row **T16** below runs an unclamped selection against the binary so that the refusal this rule exists for is asserted rather than assumed. Where FS-16 §5's "(N ≤ 3)" and FS-10 OPEN-10 disagree, this file's own header settles it — the FS governs, FS-10 for the CLI contract — and the FS-16 amendment that catches its text up is the ops repository's to make, like the product segment below (RE-642).
+
+**`-o` names a directory that must already exist, and the caller creates it.** The same class of ruling, from OPEN-21 rather than OPEN-10, and it is C3's because C3 is the only shape whose `-o` is a directory: an absent one is invalid input under `--format png`, refused before the input is opened — `rendlio: no directory '…' for '-o …'; create it, or name one that exists`, exit 3. The worker already creates `/tmp/{jobId}/thumbs/` because it owns that tmpfs directory, and the rows below create theirs.
 
 **The `sheets` product segment is part of every shape, and it is FS-10 §1's, not this file's.** §1 fixes the grammar as `rendlio sheets <command>` and states that the segment is "required in the documented grammar"; the container ENTRYPOINT is the bare binary precisely so that `docker run ghcr.io/rendlio/sheets sheets convert …` is typed the same way — one grammar everywhere. This header's own rule settles the disagreement it creates: FS-16 §5 (ops repository) still quotes the pre-A2 bare verb (`rendlio convert …`), and where this file and an FS disagree the FS governs — FS-10 for the CLI contract. So the vectors above, the worker's own (`apps/converter-worker`, `CliInvocation`) and the sample-gallery generator's carry the segment today, and the FS-16 amendment that catches its text up is the ops repository's to make (RE-642). Left as it was, the day `CLI_UNDER_TEST_KIND=real` is armed against a binary implementing FS-10 §1 every row below would fail on a usage error before reaching its own assertion.
 
@@ -32,9 +36,9 @@ Standing assertions on every run of every row, both binaries:
 
 | Row | Input class | Fixture | Invocation | Exit | Report assertions | Stub trigger | Real trigger |
 |---|---|---|---|---|---|---|---|
-| T1 | valid xlsx, no licence | `valid.xlsx` (2 sheets) | C1 | **1** | status `warnings`; `W9001` present; `pages.count` ≥ 1; `sheets[]` names `Summary`,`Data`; `input.sha256` = actual SHA-256 of fixture; `options` echoes `deterministic:true`, timeout 60 | same file | same file |
+| T1 | valid xlsx | `valid.xlsx` (2 sheets) | C1 | **0** | status `success`; `warnings[]` empty; `pages.count` ≥ 1; `sheets[]` names `Summary`,`Data`; `input.sha256` = actual SHA-256 of fixture; `options` echoes `deterministic:true` and C1's two limits in FS-10 §7.1's own keys — `timeoutSeconds` 60, `maxMemoryBytes` 3221225472 (that table's key is bytes, not the flag's megabytes) | same file | same file |
 | T2 | valid xlsx, PDF/A requested | `valid.xlsx` | C2 | **1** | as T1; `options` echoes format `pdfa` | same file | same file |
-| T3 | thumbnails | `valid.xlsx` | C3 | **1** | `thumb-1.png`..`thumb-N.png` exist (N ≤ 3), each a valid PNG (signature + decode) | same file | same file |
+| T3 | thumbnails | `valid.xlsx` | C1, then C3 with the selection its report clamps to | **1** | exactly `thumb-1.png`..`thumb-N.png` exist, N = min(3, `pages.count`), each a valid PNG (signature + decode) | same file | same file |
 | T4 | not-a-zip | `notazip.xlsx` (random bytes) | C1 | **3** | status `invalid-input`; no output file; stderr names the problem and remedy | same file (magic check) | same file (FS-01 W1001) |
 | T5 | encrypted CFB | `encrypted.xlsx` (D0 CF 11 E0 A1 B1 1A E1 header) | C1 | **3** | status `invalid-input`; stderr message mentions password removal | same file (magic check) | same file (FS-01 W1002 / FS-12 SEC-encrypted-cfb) |
 | T6 | ZIP but not a workbook | `renamed.xlsx` (docx bytes) | C1 | **3** | status `invalid-input`; no output — this is FS-16 §13 `play-renamed-zip`: passes the API's magic check, fails in the engine | same file (no `xl/workbook.xml`) | same file |
@@ -47,6 +51,7 @@ Standing assertions on every run of every row, both binaries:
 | T13 | usage errors | n/a | unknown command (`sheets transmogrify`); a bare verb with no `sheets` segment (`rendlio convert …`, the pre-A2 grammar); missing `-o`; `--recalculate strict-v1` | **3** each | usage/message on stderr; no output; **no report** — every one of the four is refused before the input is opened | same commands | same commands |
 | T14 | sandbox acknowledgement | `valid.xlsx` | C1 (`RENDLIO_SANDBOX=1` is set on every row already) | as row | run does not fail because of the env var; real CLI additionally hard-disables fonts-dir/system fonts/strict-v1 (FS-12 §16) — asserted by the engine's own `SEC-sandbox-options` fixture, not re-tested here | acknowledge no-op | FS-12 §16 |
 | T15 | option names a sheet the workbook has not got | `valid.xlsx` | C1 + `--sheets NoSuchSheet` | **3** | status `invalid-input`; a report **is** written — the name is matched against the parsed workbook, so this is an input refusal and not a T13 usage error (FS-10 §2); `pages.count` 0; no output; stderr names the name and the remedy | same command | same command |
+| T16 | option names a page the document has not got | `valid.xlsx` | C3 with `--pages 1-99` | **3** | no image written into the (caller-created) output directory; **no report** — C3 asks for none; stderr names the option and the value. FS-10 OPEN-10's shipped fallback, and the reason C3's selection is clamped (§1) | same command | same command |
 
 The API-level 10 MB cap (`413 file_too_large`) is deliberately **not** in this table: the worker never sees an oversize upload — that check is FS-16 §3.1 step 2 and is covered by the service integration tests (`play-oversized-11mb`), not by the CLI seam.
 
@@ -120,7 +125,9 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   said, the stub leg still holds every one of them, and each decline names the row that owes the
   answer — measured on both platforms. Green on this leg is therefore cases kept and cases
   declined rather than every selected case asserted, and the cardinal is
-  `selected=34 kept=31 declined=3`. That is a count of what the filter selects rather than an
+  `selected=38 kept=35 declined=3` (34/31/3 when this paragraph was written; the convert rows of
+  the 2026-12-04 amendment below moved it, and the declines did not move at all). That is a count
+  of what the filter selects rather than an
   invariant — a test added to any of the four always-selected trait groups moves it, as one did
   between this section being written and being read — so it is derived rather than transcribed:
   `RealLegRosterTests` recomputes all three from the leg's own `--filter` and this line is red
@@ -185,6 +192,18 @@ the failure it exists to raise. The stub follows the ruling rather than the row:
 branch returns the invalid-input outcome instead of the usage one, so T15's two trigger cells are
 still the same command.
 
+**Amended — 2026-12-04 (RE-1037): the convert rows join the leg, and one of them needed a ruling
+first.** RE-992 cut `rendlio sheets convert` over to the real pipeline, so T1 and T2 pass against
+the real binary as written — measured: exit 1, `pages.count` 2, `sheets[]` `Summary`,`Data`,
+`W9001`, report written, PDF parseable, and `options.format` echoing `pdfa` for T2. T3 did not, for
+two reasons that were both this lane's: its `-o` named a directory nothing created (FS-10 OPEN-21
+refuses an absent one), and C3's literal `--pages 1-3` overran a two-page fixture (FS-10 OPEN-10
+refuses that). §1 now carries the ruling for the second — the selection is clamped to the C1
+report's `pages.count`, in this suite and in both production consumers of row C3 — and row **T16**
+is the refusal itself, so the rule is asserted against the binary rather than trusted. The filter
+gained `Row=T1|Row=T2|Row=T3|Row=T16` in the same commit; nothing joins the roster, because none of
+the four is a decline.
+
 The playground's privacy mode is now exercising real engine parsing, months before swap day. What
-is left for B2-20 is the convert half: rows T1–T3, T7, T14, the `selftest` and `determinism`
-groups, and the OPEN-B rows.
+is left for B2-20 is the rest of the convert half: rows T7 and T14, the `selftest` and
+`determinism` groups, and the OPEN-B rows.

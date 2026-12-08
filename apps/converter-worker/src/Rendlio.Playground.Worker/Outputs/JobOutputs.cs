@@ -128,10 +128,16 @@ internal sealed partial class JobOutputs : IJobOutputs
     /// FS-16 §5 step 5 — the CONFORMANCE.md row C3 child process, then a count of what it wrote.
     /// </summary>
     /// <remarks>
-    /// <para>The count comes from the files on disk and not from the <c>--pages</c> selection: FS-16 §5
-    /// step 5's own "(N ≤ 3)" says the CLI may produce fewer than were asked for, because a two-page
-    /// document has no third page. So <c>thumbnails</c> in the <c>done</c> document is what exists, which
-    /// is what the site can actually fetch.</para>
+    /// <para><b>The selection is clamped to the document before the child is launched.</b> FS-16 §5 step
+    /// 5's own "(N ≤ 3)" reads <c>--pages 1-3</c> as an intersection — the CLI producing fewer than were
+    /// asked for because a two-page document has no third page — and FS-10 OPEN-10 shipped the other
+    /// reading: that selection is refused outright, exit 3, nothing written. Sent verbatim it would
+    /// therefore publish <c>"thumbnails": 0</c> for every one- and two-page workbook, so
+    /// <see cref="CliInvocation.ThumbnailSelection"/> narrows it to the <c>pages.count</c> the convert run
+    /// already reported (<see cref="JobArtefacts.Pages"/>), and that method carries the reasoning.</para>
+    /// <para>The count still comes from the files on disk and not from the selection: the selection is
+    /// what the worker asked for, and <c>thumbnails</c> in the <c>done</c> document has to be what the
+    /// site can actually fetch.</para>
     /// <para>Every failure is swallowed and logged. FS-16 makes step 5 non-fatal, so a missing binary, a
     /// full tmpfs, an exit 3 or a run that outlived its budget all end the same way — <c>done</c> with
     /// <c>"thumbnails": 0</c> — and the job's real outcome is untouched. Cancellation is the exception:
@@ -165,7 +171,7 @@ internal sealed partial class JobOutputs : IJobOutputs
                         Path.Combine(artefacts.WorkDirectory, JobMessage.InputFileName),
                         directory,
                         _settings.ThumbnailDpi,
-                        _settings.ThumbnailPages),
+                        CliInvocation.ThumbnailSelection(_settings.ThumbnailPages, artefacts.Pages)),
                     artefacts.WorkDirectory,
                     cancellationToken)
                 .ConfigureAwait(false);

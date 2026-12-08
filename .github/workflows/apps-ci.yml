@@ -532,10 +532,15 @@ jobs:
       # `privacy` is selected for the same reason `roster` is: it is standing assertion 6 as its own
       # subject, so on this leg its skip is what puts OPEN-C in the results rather than leaving the
       # decline visible only inside the roster's own reflection.
-      # Deliberately NOT `selftest` or `determinism` — both drive a full C1 convert, which a
-      # diagnose-only engine build cannot yet do; they arrive with B2-20. Nor `doc`, which checks
-      # CONFORMANCE.md's own cross-references and so says the same thing on every leg: the stub leg
-      # above runs it on every PR, and running it twice would only cost a second engine build.
+      # Deliberately NOT `selftest` or `determinism`. Their original reason — both drive a full C1
+      # convert, which a diagnose-only engine build cannot do — expired with RE-992's convert
+      # cutover, and T1, T2, T3 and T16 joined the leg on the strength of it (RE-1037). What keeps
+      # these two out now is what each of them additionally claims: `selftest` converts from a
+      # [MemberData] factory, and `determinism` asserts byte-identical output across two runs of the
+      # engine, which is FS-00 §3 R4 held against the real binary rather than a seam property. Both
+      # arrive with B2-20. Nor `doc`, which checks CONFORMANCE.md's own cross-references and so says
+      # the same thing on every leg: the stub leg above runs it on every PR, and running it twice
+      # would only cost a second engine build.
       #
       # The `selftest` exclusion only holds because those two theories carry
       # `DisableDiscoveryEnumeration = true`: a [MemberData] factory otherwise runs at DISCOVERY,
@@ -549,7 +554,7 @@ jobs:
       # and skip the same way, on OPEN-A and OPEN-C — selected on purpose, because a row excluded
       # by the filter leaves no skip in the results and therefore nothing saying which contract the
       # leg is not holding the binary to.
-      - name: CLI conformance suite (real leg — diagnose rows, CONFORMANCE.md §5)
+      - name: CLI conformance suite (real leg — CONFORMANCE.md §5)
         env:
           CLI_UNDER_TEST_KIND: real
         run: |
@@ -560,7 +565,7 @@ jobs:
           }
           export CLI_UNDER_TEST
           dotnet test apps/apps.sln -c Release --no-build \
-            --filter "Row=seam|Row=fixtures|Row=roster|Row=privacy|Row=T4|Row=T5|Row=T6|Row=T11|Row=T12|Row=T13|Row=T15" \
+            --filter "Row=seam|Row=fixtures|Row=roster|Row=privacy|Row=T1|Row=T2|Row=T3|Row=T4|Row=T5|Row=T6|Row=T11|Row=T12|Row=T13|Row=T15|Row=T16" \
             --logger trx \
             --results-directory artifacts/apps-test-results
 

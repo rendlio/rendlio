@@ -41,6 +41,7 @@ public sealed class InvocationShapeTests
         ("{out}.pdf", Output),
         ("{report}.json", Report),
         ("{thumbs}/", Thumbnails),
+        ("{selection}", Selection),
     ];
 
     /// <summary>
@@ -60,6 +61,18 @@ public sealed class InvocationShapeTests
     private const string Thumbnails = "/conformance/thumbs";
 
     /// <summary>
+    /// C3's <c>--pages</c> value, which is a value and not a literal: FS-10 OPEN-10 refuses a
+    /// selection naming a page the document has not got, so §1's cell writes the placeholder and
+    /// every caller fills it from the C1 report's page count
+    /// (<see cref="Invocations.ThumbnailPages"/>).
+    /// </summary>
+    /// <remarks>
+    /// The two-page answer rather than the three-page one, so the substitute is a selection this
+    /// comparison could not have produced by leaving the old literal in place.
+    /// </remarks>
+    private const string Selection = "1-2";
+
+    /// <summary>
     /// The <see cref="Invocations"/> member each §1 shape is implemented by, built with the
     /// substitute paths above so the two sides are comparable token for token.
     /// </summary>
@@ -67,7 +80,7 @@ public sealed class InvocationShapeTests
     {
         ["C1"] = Invocations.C1(Input, Output, Report),
         ["C2"] = Invocations.C2(Input, Output, Report),
-        ["C3"] = Invocations.C3(Input, Thumbnails),
+        ["C3"] = Invocations.C3(Input, Thumbnails, Selection),
         ["C4"] = Invocations.C4(Input, Report),
     };
 
@@ -86,6 +99,34 @@ public sealed class InvocationShapeTests
             + "suite executes each shape verbatim, and it is the worker's own command line "
             + "(FS-16 §5) — so a vector that drifts from it leaves every row green while proving "
             + "an invocation the worker never makes. Change both, in one diff.");
+    }
+
+    [Theory]
+    [InlineData(1, "1-1")]
+    [InlineData(2, "1-2")]
+    [InlineData(3, "1-3")]
+    [InlineData(4, "1-3")]
+    [InlineData(400, "1-3")]
+    public void C3_selects_the_first_three_pages_or_every_page_when_the_document_has_fewer(
+        int pageCount,
+        string expected)
+    {
+        // The rule §1's `{selection}` placeholder stands for, and the reason the cell is no longer
+        // the literal `1-3`: FS-10 OPEN-10's shipped fallback refuses a selection naming a page the
+        // document has not got — exit 3, nothing written — so a fixed `1-3` produces no thumbnail
+        // at all for any document under three pages. Row T3 runs the clamped vector against the
+        // binary and row T16 runs an unclamped one; this is the arithmetic between them, and it is
+        // here because it is a property of the shape rather than of either row's fixture.
+        Invocations.ThumbnailPages(pageCount).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void C3_has_no_selection_for_a_document_with_no_page()
+    {
+        // FS-16 §5 runs step 5 only after a convert that succeeded, and FS-10 OPEN-19 refuses a
+        // workbook that paginates to nothing — so zero is a page count no C3 caller can reach, and
+        // a clamp that answered `1-0` would send a malformed selection rather than say so.
+        Should.Throw<ArgumentOutOfRangeException>(() => Invocations.ThumbnailPages(0));
     }
 
     [Fact]

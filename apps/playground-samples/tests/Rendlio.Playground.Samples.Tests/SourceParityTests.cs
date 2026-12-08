@@ -57,6 +57,27 @@ public sealed class SourceParityTests
             + "gallery built with a different vector is not built the way a playground job is.");
     }
 
+    [Theory]
+    [InlineData("internal const int ThumbnailPageLimit")]
+    [InlineData("internal static string ThumbnailPages(")]
+    public void The_copied_thumbnail_selection_rule_is_the_conformance_suites_rule(string declaration)
+    {
+        // Row C3's other half, and a copy for the same reason its vector is one. FS-10 OPEN-10's
+        // shipped fallback refuses a `--pages` selection naming a page the document has not got, so
+        // clamping the selection to the C1 report's page count is part of how a C3 caller invokes
+        // the CLI rather than a convenience of this tool — CONFORMANCE.md §1 states it as the rule
+        // for the shape. A ceiling that drifted here would change what the gallery shows with
+        // nothing going red: every sample of three pages or more looks identical either way.
+        string copy = Declaration(LaneFiles.ToolInvocations, declaration);
+
+        copy.ShouldBe(
+            Declaration(LaneFiles.ConformanceInvocations, declaration),
+            $"'{declaration}' has drifted from "
+            + "apps/cli-conformance/Rendlio.CliConformance.Tests/Invocations.cs. The clamp is part "
+            + "of CONFORMANCE.md §1's C3 shape, so a gallery built with a different one is not "
+            + "built the way a playground job is.");
+    }
+
     [Fact]
     public void The_tool_produces_no_invocation_shape_it_does_not_need()
     {
@@ -87,6 +108,30 @@ public sealed class SourceParityTests
                 .Where(line => line.Length > 0 && !line.TrimStart().StartsWith("///", StringComparison.Ordinal))
                 .Select(line => line.Replace("namespace " + namespaceName + ";", "namespace <lane>;", StringComparison.Ordinal)),
         ];
+
+    /// <summary>
+    /// One member's code, from the line its <paramref name="signature"/> is on to the line that
+    /// ends it — the statement's own <c>;</c>, or the closing brace at member indentation.
+    /// </summary>
+    /// <remarks>
+    /// Trailing whitespace is dropped and nothing else is: the two copies are compared as the
+    /// compiler would see them, so a renamed parameter or a changed ceiling is a difference and a
+    /// reflowed doc comment above the member is not (it is not in the slice at all).
+    /// </remarks>
+    private static string Declaration(string path, string signature)
+    {
+        string[] lines = [.. LaneFiles.ReadText(path).Split('\n').Select(static line => line.TrimEnd())];
+
+        int start = Array.FindIndex(lines, line => line.Contains(signature, StringComparison.Ordinal));
+        start.ShouldBeGreaterThan(-1, $"{path} declares no '{signature}'");
+
+        int end = lines[start].EndsWith(';')
+            ? start
+            : Array.FindIndex(lines, start, static line => line == "    }");
+
+        end.ShouldBeGreaterThanOrEqualTo(start, $"'{signature}' in {path} is unterminated");
+        return string.Join('\n', lines[start..(end + 1)]);
+    }
 
     /// <summary>
     /// The argument-array literal of one invocation row, from its <c>[</c> to its <c>];</c>.
