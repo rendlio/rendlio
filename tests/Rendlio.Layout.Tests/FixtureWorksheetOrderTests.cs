@@ -16,8 +16,9 @@ namespace Rendlio.Layout.Tests;
 /// The shortcut is sound only while the two orders agree, which is a property of the bytes in this
 /// tree rather than of the format — OPC fixes no relationship order — and it is false of every
 /// workbook in <see cref="Swapped"/>: <c>CF/defined-name-today</c>, which desktop Excel saved with
-/// <c>rId2</c> before <c>rId1</c>, and RE-1163's six Excel-authored chart probes under
-/// <c>CHT/</c>, which it saved with their relationships scattered further still.</para>
+/// <c>rId2</c> before <c>rId1</c>, and the thirteen Excel-authored chart probes under
+/// <c>CHT/</c> — RE-1163's six M4 probes and RE-1246's seven M6 family probes — which it saved with
+/// their relationships scattered further still.</para>
 /// <para><b>What does not rest on it.</b> The engine is not in that class: <c>WorkbookIntake</c>
 /// binds each part by its own sheet's <c>r:id</c>, so every positional pairing in this repository is
 /// test- or tool-side. The one outside <c>tests/</c>, <c>tools/zoo-sweep</c>'s
@@ -58,11 +59,13 @@ public sealed class FixtureWorksheetOrderTests
     /// pins the two orders themselves. A workbook added here owes the same three things: what reads
     /// it positionally, what that reader's assertions actually claim, and why the swap leaves them
     /// true.
-    /// <para><b>The six <c>CHT</c> entries owe that answer jointly, and it is the same one: nothing
-    /// reads them positionally.</b> They are RE-1163's Excel-authored chart probes, and desktop
+    /// <para><b>The thirteen <c>CHT</c> entries owe that answer jointly, and it is the same one:
+    /// nothing pairs a sheet of one with a part of it by position.</b> Six are RE-1163's M4
+    /// Excel-authored chart probes and seven are RE-1246's M6 family probes; desktop
     /// Excel states their worksheet relationships in an order of its own — for the three-sheet
-    /// books, <c>rId3 rId2 rId1</c> against a declared <c>rId1 rId2 rId3</c>; for the eighteen-sheet
-    /// <c>data-labels-defaults</c>, a scatter no two-element swap describes. That is the producer's
+    /// books, <c>rId3 rId2 rId1</c> against a declared <c>rId1 rId2 rId3</c>; for the larger ones,
+    /// among them the eighteen-sheet <c>data-labels-defaults</c> and the fourteen-sheet
+    /// <c>stacked-groupings</c>, a scatter no two-element swap describes. That is the producer's
     /// choice and not a defect in the fixtures: OPC fixes no relationship order, which is the
     /// premise this whole census rests on.
     /// Of the three helpers the class remarks enumerate, <em>none</em> reaches one of these
@@ -71,23 +74,37 @@ public sealed class FixtureWorksheetOrderTests
     /// is <c>CHT/detect-families</c>, whose three packages hold exactly one worksheet each and so
     /// have no order that can disagree — this census measures them as agreeing. So the swap leaves
     /// every positional reader's claim true vacuously, by never being paired at all.
+    /// <em>One reader does name the M6 seven by index</em> and is not a counter-example:
+    /// <c>ChartM6FixtureTests</c> (<c>Rendlio.Charts.Tests</c>) walks each package's
+    /// <c>xl/charts/chartN.xml</c> parts in numeric <c>N</c> order and reads them by position. That
+    /// index is the chart part's own number, which is what the probe record's tables are keyed on;
+    /// it never consults <c>&lt;sheets&gt;</c>, a worksheet relationship or a worksheet part, so a
+    /// disagreement between those two orders cannot reach it. The pairing this census is about —
+    /// the i-th sheet to the i-th worksheet part — is one that reader never performs.
     /// What does read the six is whole-tree census work that pairs no sheet with any part —
     /// <c>WorkbookProbeReader</c>'s package walk, <c>fixture-verdicts</c>, and
     /// <c>CommittedWorkbookCompressionTests</c> — each of which asks a question about the package
-    /// rather than about which sheet holds which cells. When FS-05's M4 families render them, they
-    /// are reached through the chart's own relationship graph (FS-05 §1) rather than by position,
-    /// which is the binding <c>WorkbookIntake</c> already uses and the reason the engine was never
-    /// in this class.</para>
+    /// rather than about which sheet holds which cells. When FS-05's M4 and M6 families render
+    /// them, they are reached through the chart's own relationship graph (FS-05 §1) rather than by
+    /// position, which is the binding <c>WorkbookIntake</c> already uses and the reason the engine
+    /// was never in this class.</para>
     /// </remarks>
     private static readonly string[] Swapped =
     [
         "CF/defined-name-today/input.xlsx",
+        "CHT/bubble/input.xlsx",
         "CHT/data-labels-defaults/input.xlsx",
         "CHT/date-axis/input.xlsx",
+        "CHT/doughnut-ofpie/input.xlsx",
         "CHT/manual-layout/input.xlsx",
         "CHT/pie-explosion/input.xlsx",
+        "CHT/radar/input.xlsx",
         "CHT/secondary-axis/input.xlsx",
         "CHT/smooth-curves/input.xlsx",
+        "CHT/stacked-groupings/input.xlsx",
+        "CHT/stock/input.xlsx",
+        "CHT/surface/input.xlsx",
+        "CHT/view3d/input.xlsx",
         "LAY/hash-hinting-budget/input.xlsx",
     ];
 

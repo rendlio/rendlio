@@ -452,6 +452,31 @@ public sealed class Fs06Open2ProbeEvidenceTests
     private static readonly string[] Fs05Open13ChartEx = ["CHT/chartex/input.xlsx"];
 
     /// <summary>
+    /// FS-05's seven M6 chart-family probes, added 2026-12-04 (RE-1246, under RE-1163).
+    /// </summary>
+    /// <remarks>
+    /// Same rule, same reason as <see cref="Fs05M4ChartProbes"/> — an Excel save under
+    /// <c>spec/fixtures/</c> is a deliberate act with a record behind it
+    /// (<c>docs/internal/oracle-probes/FS-05-m6-families.md</c>), and the way to keep saying so is
+    /// to name it rather than loosen the assertion. These seven measure the M6 families — the
+    /// stacked and percentStacked groupings, the doughnut and ofPie plots, radar, bubble, stock,
+    /// surface and the 3-D views — and carry no reading of a row height or a column width at all.
+    /// Each had to be an Excel save for the reason the other twenty-six were: the question every
+    /// one of them asks is what Excel's own writer emits and what its own exporter draws, and a
+    /// hand-written package could only show that a reader reads back what we wrote.
+    /// </remarks>
+    private static readonly string[] Fs05M6FamilyProbes =
+    [
+        "CHT/bubble/input.xlsx",
+        "CHT/doughnut-ofpie/input.xlsx",
+        "CHT/radar/input.xlsx",
+        "CHT/stacked-groupings/input.xlsx",
+        "CHT/stock/input.xlsx",
+        "CHT/surface/input.xlsx",
+        "CHT/view3d/input.xlsx",
+    ];
+
+    /// <summary>
     /// FS-03 §8.1's hinting-budget fixture, added 2026-12-03 (RE-1368) — and the one entry here that
     /// is not a new Excel save at all.
     /// </summary>
@@ -509,12 +534,13 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(ExcelAuthoredElsewhere)
                     .Concat(Fs05M4ChartProbes)
                     .Concat(Fs05Open13ChartEx)
+                    .Concat(Fs05M6FamilyProbes)
                     .Concat(Fs03Open57AutoFitColumn)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
                 + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes, "
-                + "Fs05Open13ChartEx or Fs03Open57AutoFitColumn with the reason "
+                + "Fs05Open13ChartEx, Fs05M6FamilyProbes or Fs03Open57AutoFitColumn with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "
@@ -522,9 +548,10 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 + "device-pixel model rather than observed. A ninth row-height workbook may well be "
                 + "the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, the record §7, FS-06 §5 "
                 + "and FS-03 §3.1 all change with it. The LAY/mdw-probes eight, the CF/ two, the "
-                + "CHT/ six, CHT/chartex and the LAY/hash-hinting-budget copy of one of those six "
-                + "are different measurements and say nothing about row height; they are "
-                + "listed so this set stays closed rather than open.");
+                + "CHT/ six M4 probes, CHT/chartex, the seven CHT/ M6 family probes and the "
+                + "LAY/hash-hinting-budget copy of one of those six M4 probes are different "
+                + "measurements and say nothing about row height; they are listed so this set "
+                + "stays closed rather than open.");
 
         // The copy is still a copy. If LAY/hash-hinting-budget ever stopped hashing to the same
         // bytes as the CHT probe it was taken from, it would be an Excel reading nobody took — the
