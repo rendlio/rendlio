@@ -300,8 +300,8 @@ chart frame, a picture, a form control, a SmartArt frame — and of the FS-19 §
 `xdr:style`, `xdr:txBody`, group nesting) the ones deciding how a shape is *painted* are the ones
 an anchor shell has no reason to hold. Two of the `LAY` fixtures RE-1157 wrote show the gap at its
 narrowest: `shapes-flagged` holds rectangles, a text box, a connector and a group, and
-`form-control-flagged` a single shape — each of them carrying an `a:xfrm`, a preset geometry and
-an `xdr:txBody`, and not one of them a fill, an `a:ln`, an effect block or an `xdr:style`. The first
+`form-control-flagged` a single shape — both carrying an `a:xfrm`, a preset geometry and an
+`xdr:txBody`, and neither carrying a fill, an `a:ln`, an effect block or an `xdr:style`. The first
 also lands over the ceiling, so it could not be a seed even if its markup fitted. So the split is:
 one **derived** seed for the anchor shell a real producer writes, and two hand-authored ones for
 the inside of a shape, which no committed part carries at seed size.
