@@ -50,6 +50,22 @@ public sealed class WorkbookProbeReaderTests
     /// </remarks>
     private const string MceWorkbook = "spec/fixtures/PARSE/mc-alternatecontent/input.xlsx";
 
+    /// <summary>The tree's one desktop-Excel save holding <c>chartEx</c> charts.</summary>
+    private const string ChartExWorkbook = "spec/fixtures/CHT/chartex/input.xlsx";
+
+    /// <summary>
+    /// The <c>a:graphicData/@uri</c> Excel writes on a <c>chartEx</c> frame, which FS-13 §3 step 4
+    /// deliberately does not admit (RE-1338).
+    /// </summary>
+    private const string ChartExGraphicUri = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+
+    /// <summary>
+    /// The namespace the <c>mc:Choice Requires="cx1"</c> around such a frame binds — a different
+    /// year from <see cref="ChartExGraphicUri"/>, and both load-bearing.
+    /// </summary>
+    private const string ChartExChoiceNamespace =
+        "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex";
+
     /// <summary>
     /// A grid wide and tall enough for <c>CHT/detect-families</c>'s anchors: 35 columns of 48 pt and
     /// 17 rows of 15 pt.
@@ -138,6 +154,110 @@ public sealed class WorkbookProbeReaderTests
             .Split("<xdr:oneCellAnchor", StringSplitOptions.None)
             .Length
             .ShouldBe(4);
+    }
+
+    [Fact]
+    public void A_chartex_frame_the_walk_does_reach_is_not_a_chart_frame()
+    {
+        // FS-13 §3's RE-1338 decision, at the discriminator. The first of that decision's two
+        // independent reasons is the one a committed package cannot state: Excel's own chartEx
+        // frames sit behind an `mc:Choice Requires="cx1"` FS-01 §2.3 rejects, so the walk is handed
+        // the `mc:Fallback`'s `xdr:sp` and the discriminator is never asked at all. Written
+        // unwrapped, it IS asked — which is both how the reason is shown to be independent and the
+        // shape Excel's own bytes take once RE-1321 widens `OoxmlNamespaces.Understood`.
+        //
+        // Two anchors rather than one, for the reason the picture row above gives: the second
+        // carries `ChartGraphicUri` and IS a frame, so an empty list could not pass for a walk that
+        // had stopped reading anchors.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: "<xdr:wsDr xmlns:xdr=\"" + WorkbookProbeReader.SpreadsheetDrawingNamespace
+                + "\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">"
+                + "<xdr:twoCellAnchor>"
+                + "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+                + "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
+                + "<xdr:graphicFrame><a:graphic><a:graphicData uri=\""
+                + ChartExGraphicUri + "\"/></a:graphic></xdr:graphicFrame>"
+                + "<xdr:clientData/></xdr:twoCellAnchor>"
+                + "<xdr:twoCellAnchor>"
+                + "<xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+                + "<xdr:to><xdr:col>6</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
+                + "<xdr:graphicFrame><a:graphic><a:graphicData uri=\""
+                + WorkbookProbeReader.ChartGraphicUri + "\"/></a:graphic></xdr:graphicFrame>"
+                + "<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>");
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull(
+            "the package carries no wrapper at all, so both anchors reach the walk");
+
+        ChartFrame frame = set.ChartFrames.ShouldHaveSingleItem(
+            "step 4's discriminator is the DrawingML chart URI alone, and a chartEx frame carries "
+            + "its own. Two frames here means WorkbookProbeReader.ChartGraphicUri has been widened "
+            + "to the pair — which is RE-1321's to do, and it owes FS-13 §3's decision and that "
+            + "constant's remarks the same edit.");
+
+        // Which one survived, not merely how many: `xdr:col` counts from zero, so the ChartML
+        // anchor's `<col>4</col>` is column 5 and the chartEx one's `<col>0</col>` is column 1.
+        frame.From.Col1.ShouldBe(
+            5,
+            "the frame that is read must be the ChartML one, not the chartEx one");
+    }
+
+    [Fact]
+    public void The_namespace_excels_chartex_choice_requires_is_outside_the_engines_understood_set()
+    {
+        // FS-13 §3's second independent reason, which is not this project's to hold — and the
+        // tripwire for the half of it that arrives here for free. This probe resolves through
+        // `Rendlio.Ooxml`'s own filter, so widening `Understood` with `cx1` starts handing the walk
+        // Excel's `xdr:graphicFrame` with nothing in the harness changed, while the discriminator
+        // stays spelled and pinned in tests/Rendlio.Harness.Cli. Nothing else in this tree reddens
+        // on that half alone: Fs05Open13ChartExFixtureTests pins the markup, not this membership.
+        //
+        // The same shape, and for the same stated reason, as the `x15` membership the drop census
+        // below asserts rather than assumes.
+        OoxmlNamespaces.Understood.ShouldNotContain(
+            ChartExChoiceNamespace,
+            "cx1 is now in OoxmlNamespaces.Understood, so Excel's chartEx graphicFrame reaches "
+            + "step 4's walk. FS-13 §3 (RE-1338) states that this half arrives here for free and "
+            + "the discriminator does not — the half RE-1321 widens is the private "
+            + "DrawingReader.Graphic(), which no probe calls. Landing it without widening "
+            + "WorkbookProbeReader.ChartGraphicUri to the pair leaves the harness reading a frame "
+            + "the engine calls a chart and calling it something else. Widen that constant and "
+            + "refresh FS-13 §3's decision, the constant's remarks and "
+            + "tests/Rendlio.Harness.Pipeline/README.md §10 in the same change.");
+    }
+
+    [Fact]
+    public void The_committed_chartex_save_carries_no_uri_step_4_admits()
+    {
+        // Double entry against the artefact, the way the namespace pin above is: the two chartEx
+        // constants this file spells are Excel's own bytes rather than a memory of them, and FS-13
+        // §3's decision was measured from this package. What this adds to
+        // Rendlio.Charts.Tests.Fs05Open13ChartExFixtureTests — which pins the same two URIs through
+        // an XML read — is the negative against step 4's discriminator: no frame in the tree's one
+        // chartEx save carries a URI this walk admits, whatever FS-01 §2.3 does with the wrapper.
+        string drawing = Part(Absolute(ChartExWorkbook), "xl/drawings/drawing1.xml");
+
+        drawing.ShouldContain(
+            "uri=\"" + ChartExGraphicUri + "\"",
+            Case.Sensitive,
+            "FS-13 §3's decision was measured from this drawing part, and this is the URI it "
+            + "records Excel writing on a chartEx frame");
+        drawing.ShouldContain(
+            "xmlns:cx1=\"" + ChartExChoiceNamespace + "\"",
+            Case.Sensitive,
+            "the Choice binds the prefix it requires, and that namespace is the one the sibling "
+            + "row above holds against OoxmlNamespaces.Understood");
+        drawing.ShouldNotContain(
+            "uri=\"" + WorkbookProbeReader.ChartGraphicUri + "\"",
+            Case.Sensitive,
+            "a chartEx save carrying the DrawingML chart URI would make FS-13 §3's first reason "
+            + "false, and a probe box would follow from the bytes rather than from the rule");
     }
 
     [Fact]
