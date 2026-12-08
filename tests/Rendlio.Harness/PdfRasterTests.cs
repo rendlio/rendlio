@@ -1,3 +1,4 @@
+using System.Globalization;
 using PDFtoImage;
 using SkiaSharp;
 
@@ -411,6 +412,138 @@ public sealed class PdfRasterTests
         Should.Throw<ArgumentNullException>(() => PdfRaster.Rasterise(null!, "x.pdf"));
         Should.Throw<ArgumentNullException>(() => PdfRaster.Rasterise([], null!));
     }
+
+    /// <summary>
+    /// The budget is the largest plane this front can address, and the derivation is asserted rather
+    /// than the literal (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <remarks>
+    /// The number alone would be a constant restating itself. What the budget has to be true of is
+    /// that a page at it still fits the <c>byte[]</c> the read path allocates at four bytes per
+    /// pixel, and that one pixel more does not — so both sides of the boundary are measured against
+    /// <see cref="Array.MaxLength"/> and not against the constant being pinned.
+    /// </remarks>
+    [Fact]
+    public void The_page_budget_is_the_largest_plane_the_read_path_can_address()
+    {
+        ((long)RasterConstants.MaxPagePixels * 4).ShouldBeLessThanOrEqualTo(Array.MaxLength);
+        (((long)RasterConstants.MaxPagePixels + 1) * 4).ShouldBeGreaterThan(Array.MaxLength);
+
+        // And it is a ceiling nothing a corpus normally holds goes near: a letter page at 150 dpi is
+        // 1275 x 1650 px, some two hundred and fifty times inside it, so the guard below cannot be
+        // refusing ordinary documents.
+        RasterConstants.PagePixels(HarnessPairs.PageWidthPt, HarnessPairs.PageHeightPt)
+            .ShouldBeLessThan(RasterConstants.MaxPagePixels / 100.0);
+    }
+
+    /// <summary>
+    /// The extent is computed as a product that does not overflow, which is the half a pair of
+    /// <see cref="RasterConstants.ToPixels"/> calls would get wrong.
+    /// </summary>
+    /// <remarks>
+    /// 14400 pt is the largest page dimension ISO 32000-1 Annex C.2 admits. Its two axes are 30000 px
+    /// each — comfortably inside an <see langword="int"/> — and their product is 900 million, which
+    /// is over the budget. An arithmetic that multiplied the two <see langword="int"/> pixel counts
+    /// would be inside <see langword="int"/> here and would not be for a page four times the area,
+    /// so the width and the height are each in range while the thing being range-checked is not.
+    /// </remarks>
+    [Fact]
+    public void The_pixel_extent_of_the_largest_page_a_pdf_may_declare_is_over_the_budget()
+    {
+        RasterConstants.ToPixels(MaxMediaBoxPt).ShouldBe(30000);
+
+        RasterConstants.PagePixels(MaxMediaBoxPt, MaxMediaBoxPt).ShouldBe(900_000_000);
+        RasterConstants.PagePixels(MaxMediaBoxPt, MaxMediaBoxPt)
+            .ShouldBeGreaterThan(RasterConstants.MaxPagePixels);
+    }
+
+    /// <summary>
+    /// A page past the budget is HRN023 and the document is not measured — never HRN004, and never a
+    /// band (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>This is the escape that ended a full-corpus run.</strong> <c>PDFtoImage</c>
+    /// 5.1.1 answers a page it cannot allocate with a bare <c>System.Exception("Unable to allocate
+    /// pixels for the bitmap.")</c> out of <c>PdfDocument.RenderSubset</c>, and a bare
+    /// <c>Exception</c> is not a type <c>IsRasterFailure</c> can admit without admitting a missing
+    /// native beside it — so it left step 2 unhandled, and on the 360-entry public mirror it took
+    /// every id after the sixtieth with it. The guard reads the media box pdfium has already
+    /// reported, which is why nothing is allocated to discover this.</para>
+    /// <para><strong>And the code matters as much as the survival.</strong> HRN004 means pdfium
+    /// returned an error, and step 2 reads that as band D with a <c>C-RENDER-FAIL</c> — a verdict
+    /// about a render. Scoring a page this harness cannot hold as band D would publish an apparatus
+    /// ceiling as a fidelity result, and on the oracle side as one against Excel.</para>
+    /// </remarks>
+    [Fact]
+    public void A_page_past_the_budget_is_hrn023_and_the_document_is_not_measured()
+    {
+        RasterResult result = PdfRaster.Rasterise(
+            OnePageDocument(MaxMediaBoxPt, MaxMediaBoxPt),
+            "corpus/public/PUB-0060/candidate.pdf");
+
+        result.Ok.ShouldBeFalse();
+        result.Document.ShouldBeNull();
+
+        HarnessDiagnostic diagnostic = result.Diagnostic.ShouldNotBeNull();
+        diagnostic.Code.Id.ShouldBe("HRN023");
+        diagnostic.IsError.ShouldBeTrue();
+        diagnostic.Line.ShouldBe(
+            "HRN023: Raster budget exceeded for corpus/public/PUB-0060/candidate.pdf page 1: "
+                + "30000 x 30000 px exceed the "
+                + RasterConstants.MaxPagePixels.ToString(CultureInfo.InvariantCulture)
+                + "-pixel page budget");
+
+        // The half HRN004 has no shape for, and the reason a second code exists rather than a second
+        // message: a caller has to be able to tell "not measured" from "measured, band D".
+        string why = result.NotMeasured.ShouldNotBeNull();
+        why.ShouldContain("OPEN-36");
+        why.ShouldContain("14400 x 14400 pt");
+        why.ShouldContain("no score.json is emitted");
+    }
+
+    /// <summary>
+    /// The synthetic document the guard refuses is one pdfium opens and reports a page size for, so
+    /// the row above measures the guard and not a malformed file.
+    /// </summary>
+    /// <remarks>
+    /// Without this the assertion would pass identically if <see cref="OnePageDocument"/> produced
+    /// bytes pdfium rejected — the refusal would be HRN004 for the wrong reason, and a guard that
+    /// had been deleted would still redden nothing. The control is the same bytes with a media box
+    /// inside the budget: pdfium opens it, reports its size, and step 2 rasterises it.
+    /// </remarks>
+    [Fact]
+    public void The_same_document_inside_the_budget_rasterises()
+    {
+        RasterResult result = PdfRaster.Rasterise(
+            OnePageDocument(HarnessPairs.PageWidthPt, HarnessPairs.PageHeightPt),
+            "runs/synthetic.pdf");
+
+        result.Diagnostic.ShouldBeNull();
+
+        RasterPage page = result.Document.ShouldNotBeNull().Pages.ShouldHaveSingleItem();
+        page.WidthPt.ShouldBe(HarnessPairs.PageWidthPt, tolerance: 0.001);
+        page.HeightPt.ShouldBe(HarnessPairs.PageHeightPt, tolerance: 0.001);
+    }
+
+    /// <summary>
+    /// The largest page dimension ISO 32000-1 Annex C.2 admits, in points: 200 inches.
+    /// </summary>
+    private const double MaxMediaBoxPt = 14400;
+
+    /// <summary>A one-page PDF with the given media box and nothing drawn on it.</summary>
+    /// <param name="widthPt">The media-box width in points.</param>
+    /// <param name="heightPt">Its height.</param>
+    /// <returns>The document's bytes.</returns>
+    /// <remarks>
+    /// <see cref="MinimalPdf"/> and not a committed pair under <c>spec/fixtures/HARNESS/</c>,
+    /// because what the two rows above vary is the media box and nothing else: one needs a page no
+    /// workbook produces and the other needs the same document with that one number changed, and two
+    /// committed files would leave "the same document" as a claim about bytes nobody re-reads. The
+    /// writer is the one the committed pairs themselves are written with, so these bytes are a PDF
+    /// by the same construction they are.
+    /// </remarks>
+    private static byte[] OnePageDocument(double widthPt, double heightPt) =>
+        MinimalPdf.Write(new MinimalPdfDocument(widthPt, heightPt, [], [MinimalPdfPage.OfText()]));
 
     /// <summary>Rasterises one committed fixture document.</summary>
     /// <param name="fixtureId">The pair.</param>

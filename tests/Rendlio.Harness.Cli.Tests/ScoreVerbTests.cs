@@ -757,6 +757,115 @@ public sealed class ScoreVerbTests
     /// and one whose report flags neither of its two tags and hides a substitution as well.
     /// </summary>
     /// <returns>The repository, ready to score.</returns>
+    /// <summary>
+    /// One file that throws inside FS-13 §3 does not cost the files after it: the run scores them,
+    /// names the one with no verdict, and takes §4.2's exit 2.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Measured, not hypothetical.</strong> On 2026-12-04 a full-corpus
+    /// <c>harness score</c> over the 360-entry public mirror met a page pdfium would not allocate,
+    /// took a bare <c>System.Exception</c> out of <c>PDFtoImage</c>, and ended at exit 2 on the
+    /// sixtieth id — which left every id after it unscored, with no verdict and no partial
+    /// aggregate. FS-13 §4.2's nightly gate runs the same pipeline, so a corpus holding one such
+    /// file could not be gated at all. <c>PdfRaster</c>'s budget closes the cause this one had; this
+    /// row is about the class, so what it injects is a throw the loop has no branch for.</para>
+    /// <para><strong>Exit 2 and not 1.</strong> The run did not measure part of the corpus, so it has
+    /// not gated it — a gate failure would say the corpus was judged and found wanting. It is the
+    /// code every other refusal upstream of the corpus speaking already takes.</para>
+    /// <para><strong>And the aggregate is still written.</strong> Withholding the bands of the files
+    /// that did score would make the one crash cost the whole report a second time, which is the
+    /// failure this row exists to end rather than to relocate.</para>
+    /// </remarks>
+    [Fact]
+    public async Task One_file_that_throws_does_not_stop_the_files_after_it()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true);
+        repo.WriteEntry(SecondId, IdenticalPair, oracle: true);
+        repo.WriteEntry(ThirdId, IdenticalPair, oracle: true);
+        repo.ThrowOnRenderOf.Add(SecondId);
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+
+        // THE ASSERTION. The corpus is walked in id order, so the third file is the one a run that
+        // died on the second would never have reached: its `score.json` on disk is the proof that
+        // the loop carried on, and it is proof no stream assertion can give.
+        File.Exists(repo.RunFile(ThirdId, ScoreDocument.FileName)).ShouldBeTrue();
+        repo.Renders.ShouldBe(3);
+
+        // Two files scored out of three, and the aggregate says two rather than three or nothing.
+        stdout.ShouldContain("band A: 2 files");
+        stdout.ShouldContain("  " + Id + " band A");
+        stdout.ShouldContain("  " + ThirdId + " band A");
+        stdout.ShouldNotContain("  " + SecondId + " band");
+
+        // The file with no verdict is named where it happened and again in the run's own summary,
+        // so neither a reader scrolling to the end nor one reading the log in order can miss it.
+        stderr.ShouldContain(
+            "harness score: " + SecondId + " ended FS-13 §3 with an unhandled System.Exception, so"
+                + " the file has no verdict. The run continues to the next id and exits 2 (FS-13"
+                + " §4.2: infrastructure error).");
+        stderr.ShouldContain("  System.Exception: Unable to allocate pixels for the bitmap.");
+        stderr.ShouldContain(
+            "harness score: 1 file ended FS-13 §3 with an unhandled exception and has no verdict: "
+                + SecondId + ".");
+    }
+
+    /// <summary>
+    /// A file whose candidate page is past the raster budget gets HRN023 and no <c>score.json</c> at
+    /// all — never a band, and never a row in the aggregate (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para>The outcome the pipeline's own row cannot show. <c>DiffPipelineTests</c> proves the run
+    /// state carries the refusal and no finding; what a reader of a scoring run sees is decided
+    /// here, and the failure mode being closed is a specific one: a finding-free state reads band A
+    /// under RUBRIC §6, so a verb that composed step 6 anyway would write a clean score for a file
+    /// nobody measured. It would fail the run on the error-severity diagnostic — and it would fail
+    /// while publishing a band A, which is worse than failing.</para>
+    /// <para>Exit 1 and not 2, matching <c>HRN015</c>, which FS-13 <c>OPEN-22</c> settled the same
+    /// way for a text layer the reader refuses. Whether either should be §4.2's exit 2 instead is
+    /// the half both rows leave open; what is not open is that a file with no verdict cannot leave a
+    /// run reporting exit 0.</para>
+    /// </remarks>
+    [Fact]
+    public async Task A_candidate_past_the_raster_budget_is_not_scored_and_gets_no_band()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true);
+        repo.WriteEntry(SecondId, IdenticalPair, oracle: true);
+        repo.OversizedCandidateOf.Add(Id);
+
+        (int exit, string stdout, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+
+        // Not measured: no document on disk for it, and no row anywhere in the verdict block.
+        File.Exists(repo.RunFile(Id, ScoreDocument.FileName)).ShouldBeFalse();
+        stdout.ShouldNotContain(Id + " band");
+        stdout.ShouldContain("band A: 1 file");
+
+        // The second file is scored, which is what makes the first one's absence a refusal of that
+        // file rather than a run that stopped.
+        File.Exists(repo.RunFile(SecondId, ScoreDocument.FileName)).ShouldBeTrue();
+        stdout.ShouldContain("  " + SecondId + " band A");
+
+        // The diagnostic names the document, the page and the extent. The document is named by the
+        // absolute path here rather than the repo-relative one every corpus run prints, because this
+        // repository lives in a temp directory and `PdfRaster` names a file relative to the repo only
+        // when it is under it — so the run directory is asserted and the root it sits in is not.
+        stderr.ShouldContain("HRN023: Raster budget exceeded for ");
+        stderr.ShouldContain(
+            Path.Combine("runs", SyntheticRepo.EngineVersion, Profile, Id, "candidate.pdf")
+                + " page 1: 30000 x 30000 px exceed the ");
+
+        // And the reason under it, which is where the run says what the ceiling was and what it
+        // therefore did not do.
+        stderr.ShouldContain("  FS-13 OPEN-36: page 1 of ");
+        stderr.ShouldContain("no score.json is emitted for it");
+    }
+
     /// <remarks>
     /// The population is all three, so the aggregate is 2 of 3 — a percentage that is neither 0 nor
     /// 100, which is the only kind that can show a decimal separator.

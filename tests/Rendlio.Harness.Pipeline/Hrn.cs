@@ -108,7 +108,8 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
 /// it.</strong> There are three emitters and one contract. The FS-13 §7 verbs reach nineteen of the
-/// twenty-two rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
+/// twenty-three rows; the §3 pipeline reaches step 2's two — <c>HRN004</c> and, since FS-13
+/// <c>OPEN-36</c>, <c>HRN023</c> — and, since step 4 and step 5, the four
 /// rows no verb emits for itself: <c>HRN013</c>, because a region source is consulted inside the
 /// pipeline and a verb only ever sees the diagnostic it hands back, and <c>HRN014</c>,
 /// <c>HRN015</c> and <c>HRN016</c>, which are step 5's reading of a text layer. The third is the
@@ -296,6 +297,30 @@ internal static class Hrn
     internal static readonly HrnCode BatteryIdentityLeak =
         new("HRN022", HrnSeverity.Error, "Battery artefact {path} would carry a file identity: {what}");
 
+    /// <summary>
+    /// A page FS-13 §3 step 2 will not rasterise because it is larger than the harness can hold
+    /// (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Not <see cref="RasterisationFailed"/>.</strong> HRN004's "When" is pdfium
+    /// returning an error, and step 2 reads that as band D with a <c>C-RENDER-FAIL</c> beside it —
+    /// a verdict about the document. This row is the harness declining before pdfium is asked, and
+    /// the honest reading of it is that neither document was measured: a band would publish this
+    /// front's own ceiling as a fidelity result, and on the oracle side as one against Excel.
+    /// §3.1's finding set is closed and holds no code for "the harness could not hold it", which is
+    /// <see cref="TextExtractionFailed"/>'s reason too.</para>
+    /// <para>Error severity, matching <see cref="TextExtractionFailed"/> and for the same reason: a
+    /// corpus file with no verdict is not a corpus file that passed, and §4.2's nightly gate is a
+    /// statement about every file it was given. Whether it should instead be §4.2's exit 2 — the
+    /// apparatus meeting a document rather than the corpus speaking — is the half of
+    /// <c>OPEN-36</c> left open, exactly as <c>OPEN-22</c> leaves it for HRN015.</para>
+    /// </remarks>
+    internal static readonly HrnCode RasterBudgetExceeded =
+        new(
+            "HRN023",
+            HrnSeverity.Error,
+            "Raster budget exceeded for {pdf} page {n}: {w} x {h} px exceed the {limit}-pixel page budget");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -321,6 +346,7 @@ internal static class Hrn
         CandidateReportMissing,
         BatteryFileNotOpened,
         BatteryIdentityLeak,
+        RasterBudgetExceeded,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>
@@ -405,6 +431,54 @@ internal static class Hrn
             RasterisationFailed,
             RasterisationFailed.Format(pdf, page.ToString(CultureInfo.InvariantCulture)));
     }
+
+    /// <summary>
+    /// HRN023 — one page is past <see cref="RasterConstants.MaxPagePixels"/>, so FS-13 §3 step 2
+    /// did not rasterise the document (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <param name="pdf">The document, named the way <see cref="Rasterisation"/> names it.</param>
+    /// <param name="page">
+    /// The 1-based page that is over the budget. The first one in page order, because the refusal is
+    /// the document's and not the page's — a second page over the same budget changes nothing a
+    /// reader would act on, and a list of them would read as a count of defects.
+    /// </param>
+    /// <param name="widthPt">The page's media-box width in points, as pdfium reports it.</param>
+    /// <param name="heightPt">Its media-box height in points.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pdf"/> is null.</exception>
+    /// <remarks>
+    /// The extent is reported in <strong>pixels</strong> and not in points, though points are the
+    /// media box's own unit and FS-00 §6's unit for everything else: the budget is a pixel count, and
+    /// a message that named the ceiling in pixels beside a page in points would ask its reader to do
+    /// the conversion before they could see which side of it the page fell. The points are in the
+    /// line beneath, which is where the run says why.
+    /// </remarks>
+    internal static HarnessDiagnostic RasterBudget(string pdf, int page, double widthPt, double heightPt)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+
+        return new HarnessDiagnostic(
+            RasterBudgetExceeded,
+            RasterBudgetExceeded.Format(
+                pdf,
+                page.ToString(CultureInfo.InvariantCulture),
+                Pixels(widthPt),
+                Pixels(heightPt),
+                RasterConstants.MaxPagePixels.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>One media-box length as a whole number of pixels, for <see cref="RasterBudget"/>.</summary>
+    /// <param name="points">The length in points.</param>
+    /// <returns>The pixel count, rounded as FS-13 §3 step 2's conversion rounds.</returns>
+    /// <remarks>
+    /// In <see langword="double"/> rather than through <see cref="RasterConstants.ToPixels"/>: a page
+    /// this diagnostic exists for can carry a media box whose pixel width does not fit an
+    /// <see langword="int"/>, and a diagnostic that overflowed while saying a page was too large
+    /// would name a negative width.
+    /// </remarks>
+    private static string Pixels(double points) =>
+        Math.Round(points * RasterConstants.PixelsPerPoint, MidpointRounding.AwayFromZero)
+            .ToString("F0", CultureInfo.InvariantCulture);
 
     /// <summary>HRN005 — a sidecar that is missing, unreadable, or violates a §1.3 rule.</summary>
     /// <param name="path">The entry, named relative to the corpus root.</param>

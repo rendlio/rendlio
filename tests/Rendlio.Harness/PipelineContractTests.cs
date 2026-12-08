@@ -117,16 +117,18 @@ public sealed class PipelineContractTests
     }
 
     /// <summary>
-    /// Steps 1-5 have exactly five degraded paths FS-13 gives a code to; the other eleven rows are
+    /// Steps 1-5 have exactly six degraded paths FS-13 gives a code to; the other seventeen rows are
     /// the FS-13 §7 verbs' and are reached from <c>tests/Rendlio.Harness.Cli</c>.
     /// </summary>
     /// <remarks>
-    /// <para>Steps 1-4's two are <em>collected from a call</em> rather than transcribed into a list,
-    /// because a hand-written pair asserted against its own literals would pass over any code the
-    /// pipeline actually emitted. <see cref="Hrn.Rasterisation"/> is the rasteriser's own failure
-    /// path (the two rows above render it), and <see cref="RegionSources.Collect"/> is step 4's
-    /// seam consulting a source that cannot produce its set — which is the shape every HARNESS pair
-    /// takes.</para>
+    /// <para>Steps 1-4's three are <em>collected from a call</em> where a call can produce them
+    /// rather than transcribed into a list, because a hand-written set asserted against its own
+    /// literals would pass over any code the pipeline actually emitted.
+    /// <see cref="Hrn.Rasterisation"/> is the rasteriser's own failure path (the two rows above
+    /// render it), <see cref="Hrn.RasterBudget"/> is step 2's refusal of a page past
+    /// <see cref="RasterConstants.MaxPagePixels"/> (FS-13 <c>OPEN-36</c>), and
+    /// <see cref="RegionSources.Collect"/> is step 4's seam consulting a source that cannot produce
+    /// its set — which is the shape every HARNESS pair takes.</para>
     /// <para>Step 5's three are collected from their own constructors rather than from a run,
     /// because a run that produced all three would need three prepared documents and each is
     /// already asserted where it is emitted: <c>TextLayerDiffTests</c> holds <c>HRN014</c> against a
@@ -139,7 +141,7 @@ public sealed class PipelineContractTests
     /// the pipeline (or back) has to be moved here in the same change.</para>
     /// </remarks>
     [Fact]
-    public void The_pipeline_emits_exactly_five_of_the_twenty_two_rows_steps_1_to_5_can_reach()
+    public void The_pipeline_emits_exactly_six_of_the_twenty_three_rows_steps_1_to_5_can_reach()
     {
         RegionSet set = RegionSources.Collect(
             HarnessPairs.IdenticalPair,
@@ -150,6 +152,7 @@ public sealed class PipelineContractTests
             .. new[]
                 {
                     Hrn.Rasterisation("oracle.pdf", 1),
+                    Hrn.RasterBudget("oracle.pdf", 1, 14400, 14400),
                     set.Diagnostics.ShouldHaveSingleItem(),
                     Hrn.TextOrder(HarnessPairs.IdenticalPair, 1, "right-to-left script"),
                     Hrn.TextExtraction(HarnessPairs.IdenticalPair, "oracle: PdfDocumentFormatException"),
@@ -159,13 +162,13 @@ public sealed class PipelineContractTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        emitted.ShouldBe(["HRN004", "HRN013", "HRN014", "HRN015", "HRN016"]);
+        emitted.ShouldBe(["HRN004", "HRN013", "HRN014", "HRN015", "HRN016", "HRN023"]);
 
         // The denominator, and it is load-bearing rather than decorative: with a row missing from
         // the table the complement below would still be seventeen, so the split would read as intact
-        // over a table that had lost one of the rows this row is about. That the twenty-two are
-        // FS-13's twenty-two is HrnTableTests' claim, not this one's.
-        Hrn.All.Count.ShouldBe(22, "Hrn.All carries twenty-two rows");
+        // over a table that had lost one of the rows this row is about. That the twenty-three are
+        // FS-13's twenty-three is HrnTableTests' claim, not this one's.
+        Hrn.All.Count.ShouldBe(23, "Hrn.All carries twenty-three rows");
         Hrn.All
             .Count(code => !emitted.Contains(code.Id, StringComparer.Ordinal))
             .ShouldBe(

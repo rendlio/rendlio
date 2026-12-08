@@ -227,6 +227,7 @@ internal static class ScoreRun
     {
         string corpusName = roots.CorpusName;
         List<Scored> scored = [];
+        List<string> crashed = [];
         bool failed = false;
         int skipped = 0;
 
@@ -267,7 +268,7 @@ internal static class ScoreRun
                     break;
             }
 
-            (Scored? file, bool errored) = await ScoreOneAsync(
+            (Scored? file, bool errored, bool notMeasurable) = await ScoreOneAsync(
                     repoRoot,
                     config,
                     entry,
@@ -283,6 +284,17 @@ internal static class ScoreRun
                     ct)
                 .ConfigureAwait(false);
 
+            if (notMeasurable)
+            {
+                // The file has no verdict and the run goes on. Recorded here rather than counted in
+                // `failed`, because the two are different answers: `failed` says the corpus was
+                // judged and something in it was wrong, and this says part of the corpus was never
+                // judged at all. FS-13 §4.2 gives them exit 1 and exit 2, and the exit code below is
+                // where the distinction is spent.
+                crashed.Add(entry.DirectoryName);
+                continue;
+            }
+
             failed |= errored;
             if (file is not null)
             {
@@ -290,7 +302,7 @@ internal static class ScoreRun
             }
         }
 
-        if (scored.Count == 0 && !failed)
+        if (scored.Count == 0 && !failed && crashed.Count == 0)
         {
             stderr.WriteLine(
                 "harness score: none of " + Count(entries.Count) + " in '" + corpusName + "' has an"
@@ -298,17 +310,55 @@ internal static class ScoreRun
             return Refused();
         }
 
+        if (crashed.Count > 0)
+        {
+            stderr.WriteLine(
+                "harness score: " + Count(crashed.Count) + " ended FS-13 §3 with an unhandled"
+                    + " exception and " + (crashed.Count == 1 ? "has" : "have") + " no verdict: "
+                    + string.Join(", ", crashed) + ".");
+        }
+
         ConfidentialIsolation.WriteLines(
             isolation,
             stdout,
             [.. Lines(scored, corpusName, baseline, profile, policy, skipped)]);
 
+        // Three outcomes, in the order FS-13 §4.2 ranks them. Infrastructure first: a leg that could
+        // not measure part of the corpus has not gated it, and reporting a gate failure instead
+        // would say the corpus was judged and found wanting. The aggregate is still written above —
+        // an operator reading a crashed run needs the bands of the files that did score, and
+        // withholding them would make the one crash cost the whole report a second time.
+        if (crashed.Count > 0)
+        {
+            return new Outcome(Program.ExitInfrastructure, scored);
+        }
+
         return new Outcome(failed ? Program.ExitGateFailure : Program.ExitPass, scored);
     }
 
+    /// <summary>
+    /// A multi-line block, indented two spaces per line, for stderr beneath the line that names it.
+    /// </summary>
+    /// <param name="block">The text — a stack trace, in the one place this is used.</param>
+    /// <returns>One string per line, with no trailing empty line.</returns>
+    /// <remarks>
+    /// The stack is printed and not summarised. It is the only record of where an unpredicted
+    /// failure came from — the run goes on, so the process that held it is gone by the time anyone
+    /// reads the log — and this path is reached by no passing run, so nothing an operator compares
+    /// between runs can be moved by it.
+    /// </remarks>
+    private static IEnumerable<string> Indent(string block) =>
+        block.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(static line => "  " + line.TrimEnd());
+
     /// <summary>FS-13 §3 steps 1–6 over one corpus entry.</summary>
-    /// <returns>What it scored, and whether an error-severity diagnostic was recorded.</returns>
-    private static async Task<(Scored? File, bool Errored)> ScoreOneAsync(
+    /// <returns>
+    /// What it scored; whether an error-severity diagnostic was recorded; and whether the file ended
+    /// in an exception FS-13 §3 has no branch for. The third is not a stronger form of the second: a
+    /// file that failed a gate was measured and a file with no verdict was not, and FS-13 §4.2 gives
+    /// them different exit codes for that reason.
+    /// </returns>
+    private static async Task<(Scored? File, bool Errored, bool NotMeasurable)> ScoreOneAsync(
         string repoRoot,
         HarnessConfig config,
         CorpusEntry entry,
@@ -331,17 +381,17 @@ internal static class ScoreRun
             // The sidecar rules are `harness validate`'s and this verb does not run them (the rule
             // `oracle-export` states). What it cannot do is render a workbook that is not there.
             stderr.WriteLine(Hrn.Sidecar(entry.RelativePath, workbook.Name).Line);
-            return (null, true);
+            return (null, true, false);
         }
 
         if (Meta(entry, stderr) is not { } meta)
         {
-            return (null, true);
+            return (null, true, false);
         }
 
         if (Oracle(oracleRoot, baseline, id, stderr) is not { } oracle)
         {
-            return (null, true);
+            return (null, true, false);
         }
 
         CandidateRenderOptions render = profile.RenderOptions(meta.Locale, config.ReferenceDate);
@@ -349,129 +399,184 @@ internal static class ScoreRun
             ? new RendlioSheetsCliAdapter(render)
             : adapters(render);
 
-        // §1.2's run shape, under whichever root this entry's tier writes into: `paths.runs` for the
-        // public tier, and `<store>/runs/` for an entry the registered store holds. The shape itself
-        // is the same one under both — `Fs13RunLayoutContractTests` holds the artefact names to
-        // §1.2's line, and a second shape for the store would put that line's contract in two
-        // places.
-        string runDirectory = Path.Combine(runsRoot, adapter.Version, profile.Name, id);
-        Directory.CreateDirectory(runDirectory);
-
-        DiffPipelineState state = await DiffPipeline
-            .RunAsync(
-                new DiffPipelineRequest(
-                    id,
-                    oracle.Pdf,
-                    Path.Combine(runDirectory, CandidateFileName),
-                    workbook.Path,
-                    baseline.Directory,
-
-                    // Step 3's per-sheet half (FS-13 §3 step 3, amended 2026-11-27). Null for a v1
-                    // sidecar, which the pipeline reads as "no per-sheet comparison" rather than as
-                    // a comparison against nothing — `harness pagecount` is the verb that reports
-                    // such a file as uncounted, because its whole output is that comparison, and a
-                    // scoring run still has every other measurement to make on it.
-                    oracle.Record.SheetPages),
-                adapter,
-
-                // No raster cache. FS-13 §3 step 1 makes candidate bytes a pure function of
-                // (input, options, engine version) so that rasters CAN be cached on that key, and
-                // §1.2's pin list has no directory to put one in — a cache root invented here would
-                // be a path nobody pinned, and a stale entry under it would score a render nobody
-                // made. It is a run-budget question for the nightly front, with a `paths.rasters`
-                // beside the other four.
-                cache: null,
-
-                // The extraction store, though, is not optional: RUBRIC §1.3 asks every cited
-                // finding to be reproducible "from the stored rasters and text extractions", and a
-                // C-TEXT-NUM whose two token sequences were thrown away is a CRITICAL nobody can
-                // check. Rooted at the configured runs path rather than at the store's own default,
-                // which assumes `paths.runs` is still `runs`.
-                new TextExtractionStore(Path.Combine(runsRoot, TextExtractionStore.DirectoryName)),
-                ct)
-            .ConfigureAwait(false);
-
-        // Step 4. The workbook probe source is FS-13 §3 step 4's third, and this run HAS a workbook
-        // — so it gets the two-argument factory. The no-argument one records "this run has no
-        // workbook to probe", which its own remarks say "would be false" of a call site like this,
-        // and every score run reaches here past a `workbook.Path is null` return.
+        // ONE DOCUMENT MAY NOT COST EVERY DOCUMENT AFTER IT. FS-13 §3 is where a scoring run spends
+        // its time and where it meets arbitrary third-party input, and a step that throws without
+        // this takes down the entries the loop has not reached as well as the one it is on: no
+        // verdict, no aggregate, and the §4.2 nightly gate unable to complete over the corpus at
+        // all. Measured 2026-12-04 over the 360-entry public mirror, where `PDFtoImage` met a page
+        // it could not allocate and the run ended at the sixtieth id. `PdfRaster`'s budget closes
+        // that cause; this closes the class, because the shape being survived is by definition the
+        // one nobody predicted.
         //
-        // Both halves are real. The workbook half reads the anchors and the @sqrefs; the layout half
-        // runs FS-01 §3.1's report-free intake and then FS-03 §13.1's probe, under the pins THIS
-        // run's candidate render was invoked with — the same `render` record the argument vector is
-        // built from, so the probe and the document it measures cannot be given different fonts, a
-        // different culture or a different reference date. The geometry defers its read to the first
-        // sheet it is asked about, so a workbook holding neither a chart nor a CF range still costs
-        // nothing and still records a MEASURED empty set with no HRN013 (FS-13 §3 step 4,
-        // consequence (a)); what it records instead of the old intake-gap HRN013 is per-page
-        // rectangles.
-        state = RegionAnalysis.Run(
-            state,
-            [
-                new OracleRegionMasks(File.ReadAllBytes(oracle.Pdf)),
-                RegionSources.WorkbookProbes(
-                    new WorkbookProbeReader(workbook.Path),
-                    LayoutProbeGeometry.Hosted(workbook.Path, render)),
-            ],
-            ct);
-
-        foreach (HarnessDiagnostic diagnostic in state.Diagnostics)
+        // WHAT IS DELIBERATELY OUTSIDE IT. The adapter above, and everything before it. A factory
+        // that builds an adapter other than the pin it was asked for is `CompetitorRun`'s own
+        // invariant and is run-wide: every file after it would be filed under a version nobody
+        // pinned, so surviving it would spread the fault rather than contain it. The rule this
+        // try/catch draws is that a failure to measure ONE DOCUMENT is contained and a failure of
+        // the run's own apparatus is not — which is why the seam is the adapter and not the loop.
+        //
+        // `OperationCanceledException` is filtered out for the second half of the same rule: a
+        // cancelled run is the caller's decision about the whole run and has no verdict to give.
+        try
         {
-            stderr.WriteLine(diagnostic.Line);
-        }
+            // §1.2's run shape, under whichever root this entry's tier writes into: `paths.runs` for the
+            // public tier, and `<store>/runs/` for an entry the registered store holds. The shape itself
+            // is the same one under both — `Fs13RunLayoutContractTests` holds the artefact names to
+            // §1.2's line, and a second shape for the store would put that line's contract in two
+            // places.
+            string runDirectory = Path.Combine(runsRoot, adapter.Version, profile.Name, id);
+            Directory.CreateDirectory(runDirectory);
 
-        bool errored = state.Diagnostics.Any(static diagnostic => diagnostic.IsError);
+            DiffPipelineState state = await DiffPipeline
+                .RunAsync(
+                    new DiffPipelineRequest(
+                        id,
+                        oracle.Pdf,
+                        Path.Combine(runDirectory, CandidateFileName),
+                        workbook.Path,
+                        baseline.Directory,
 
-        // Step 6.
-        var pins = new ScoreRunPins(
-            new EngineInfo(state.Candidate?.EngineName ?? adapter.Name, Version(adapter, state)),
-            new OracleInfo(oracle.Record.ExcelBuild, oracle.Record.Channel),
-            profile.Name);
+                        // Step 3's per-sheet half (FS-13 §3 step 3, amended 2026-11-27). Null for a v1
+                        // sidecar, which the pipeline reads as "no per-sheet comparison" rather than as
+                        // a comparison against nothing — `harness pagecount` is the verb that reports
+                        // such a file as uncounted, because its whole output is that comparison, and a
+                        // scoring run still has every other measurement to make on it.
+                        oracle.Record.SheetPages),
+                    adapter,
 
-        ScoreJson score = ScoreDocument.Compose(authority, pins, state, ct);
-        string path = Path.Combine(runDirectory, ScoreDocument.FileName);
-        HarnessReports.Write(isolation, path, ScoreDocument.Render(score));
+                    // No raster cache. FS-13 §3 step 1 makes candidate bytes a pure function of
+                    // (input, options, engine version) so that rasters CAN be cached on that key, and
+                    // §1.2's pin list has no directory to put one in — a cache root invented here would
+                    // be a path nobody pinned, and a stale entry under it would score a render nobody
+                    // made. It is a run-budget question for the nightly front, with a `paths.rasters`
+                    // beside the other four.
+                    cache: null,
 
-        // HRN010 — post-emit, over the bytes that were written rather than over the record the
-        // serializer was handed. A composer that dropped a field would pass a check on its own input.
-        if (ScoreSchema.Validate(File.ReadAllText(path), id) is { } invalid)
-        {
-            stderr.WriteLine(invalid.Line);
+                    // The extraction store, though, is not optional: RUBRIC §1.3 asks every cited
+                    // finding to be reproducible "from the stored rasters and text extractions", and a
+                    // C-TEXT-NUM whose two token sequences were thrown away is a CRITICAL nobody can
+                    // check. Rooted at the configured runs path rather than at the store's own default,
+                    // which assumes `paths.runs` is still `runs`.
+                    new TextExtractionStore(Path.Combine(runsRoot, TextExtractionStore.DirectoryName)),
+                    ct)
+                .ConfigureAwait(false);
 
-            // Which page could not be measured, and over how many window positions — the run-state
-            // half of the refusal, which the written bytes have no field for. Not a guarantee that
-            // holds only on the runs the guard happens to refuse: this list is non-empty only for a
-            // state step 4 ran over, step 4 runs only when no FS-13 §3 stop fired, and ScoreSchema
-            // refuses every empty ssimPerPage that carries neither step-3 code — so a page nobody could
-            // measure always reaches this loop. Empty on a refusal for any other reason.
-            foreach (string absence in ScoreDocument.UnmeasuredPages(state))
+            // FS-13 `OPEN-36`: a page past the raster budget, and so a file with nothing measured on
+            // either side. Ahead of step 4, which would otherwise be asked to measure regions over a
+            // page list that is empty because no raster exists — and ahead of step 6, which would
+            // compose a `score.json` whose finding-free verdict is band A. The file is reported the way
+            // every other unscorable file is reported, `(null, true)`: no row in the aggregate, and the
+            // run fails on the error-severity diagnostic rather than on a band nobody measured.
+            if (state.NotMeasured is { } unmeasured)
             {
-                stderr.WriteLine("  " + absence);
+                foreach (HarnessDiagnostic diagnostic in state.Diagnostics)
+                {
+                    stderr.WriteLine(diagnostic.Line);
+                }
+
+                stderr.WriteLine("  " + unmeasured);
+                return (null, true, false);
             }
 
-            errored = true;
+            // Step 4. The workbook probe source is FS-13 §3 step 4's third, and this run HAS a workbook
+            // — so it gets the two-argument factory. The no-argument one records "this run has no
+            // workbook to probe", which its own remarks say "would be false" of a call site like this,
+            // and every score run reaches here past a `workbook.Path is null` return.
+            //
+            // Both halves are real. The workbook half reads the anchors and the @sqrefs; the layout half
+            // runs FS-01 §3.1's report-free intake and then FS-03 §13.1's probe, under the pins THIS
+            // run's candidate render was invoked with — the same `render` record the argument vector is
+            // built from, so the probe and the document it measures cannot be given different fonts, a
+            // different culture or a different reference date. The geometry defers its read to the first
+            // sheet it is asked about, so a workbook holding neither a chart nor a CF range still costs
+            // nothing and still records a MEASURED empty set with no HRN013 (FS-13 §3 step 4,
+            // consequence (a)); what it records instead of the old intake-gap HRN013 is per-page
+            // rectangles.
+            state = RegionAnalysis.Run(
+                state,
+                [
+                    new OracleRegionMasks(File.ReadAllBytes(oracle.Pdf)),
+                    RegionSources.WorkbookProbes(
+                        new WorkbookProbeReader(workbook.Path),
+                        LayoutProbeGeometry.Hosted(workbook.Path, render)),
+                ],
+                ct);
+
+            foreach (HarnessDiagnostic diagnostic in state.Diagnostics)
+            {
+                stderr.WriteLine(diagnostic.Line);
+            }
+
+            bool errored = state.Diagnostics.Any(static diagnostic => diagnostic.IsError);
+
+            // Step 6.
+            var pins = new ScoreRunPins(
+                new EngineInfo(state.Candidate?.EngineName ?? adapter.Name, Version(adapter, state)),
+                new OracleInfo(oracle.Record.ExcelBuild, oracle.Record.Channel),
+                profile.Name);
+
+            ScoreJson score = ScoreDocument.Compose(authority, pins, state, ct);
+            string path = Path.Combine(runDirectory, ScoreDocument.FileName);
+            HarnessReports.Write(isolation, path, ScoreDocument.Render(score));
+
+            // HRN010 — post-emit, over the bytes that were written rather than over the record the
+            // serializer was handed. A composer that dropped a field would pass a check on its own input.
+            if (ScoreSchema.Validate(File.ReadAllText(path), id) is { } invalid)
+            {
+                stderr.WriteLine(invalid.Line);
+
+                // Which page could not be measured, and over how many window positions — the run-state
+                // half of the refusal, which the written bytes have no field for. Not a guarantee that
+                // holds only on the runs the guard happens to refuse: this list is non-empty only for a
+                // state step 4 ran over, step 4 runs only when no FS-13 §3 stop fired, and ScoreSchema
+                // refuses every empty ssimPerPage that carries neither step-3 code — so a page nobody could
+                // measure always reaches this loop. Empty on a refusal for any other reason.
+                foreach (string absence in ScoreDocument.UnmeasuredPages(state))
+                {
+                    stderr.WriteLine("  " + absence);
+                }
+
+                errored = true;
+            }
+
+            // RUBRIC §8, over the compat report step 1 captured. It is not part of `score.json`: §3.1's
+            // shape is closed and validated field for field above, so the honest-flagging verdict goes
+            // where the run's other conclusions go — HRN012 per miss on stderr, the file's outcome and
+            // the run's aggregate on stdout.
+            (HonestFlaggingResult honesty, bool honestyErrored) =
+                HonestFlaggingOf(id, meta, state, profile, policy, stderr);
+
+            errored |= honestyErrored;
+
+            Adjudicate(runDirectory, id, score, state.Regions, authority, isolation);
+
+            return (
+                new Scored(
+                    id,
+                    score.Verdict.Band,
+                    score.Verdict.Criticals,
+                    RepoLocator.Display(repoRoot, path),
+                    score.WorstFindings,
+                    honesty),
+                errored,
+                false);
         }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            stderr.WriteLine(
+                "harness score: " + id + " ended FS-13 §3 with an unhandled "
+                    + exception.GetType().FullName + ", so the file has no verdict. The run"
+                    + " continues to the next id and exits "
+                    + Program.ExitInfrastructure.ToString(CultureInfo.InvariantCulture)
+                    + " (FS-13 §4.2: infrastructure error).");
 
-        // RUBRIC §8, over the compat report step 1 captured. It is not part of `score.json`: §3.1's
-        // shape is closed and validated field for field above, so the honest-flagging verdict goes
-        // where the run's other conclusions go — HRN012 per miss on stderr, the file's outcome and
-        // the run's aggregate on stdout.
-        (HonestFlaggingResult honesty, bool honestyErrored) =
-            HonestFlaggingOf(id, meta, state, profile, policy, stderr);
+            foreach (string line in Indent(exception.ToString()))
+            {
+                stderr.WriteLine(line);
+            }
 
-        errored |= honestyErrored;
-
-        Adjudicate(runDirectory, id, score, state.Regions, authority, isolation);
-
-        return (
-            new Scored(
-                id,
-                score.Verdict.Band,
-                score.Verdict.Criticals,
-                RepoLocator.Display(repoRoot, path),
-                score.WorstFindings,
-                honesty),
-            errored);
+            return (null, false, true);
+        }
     }
 
     /// <summary>
