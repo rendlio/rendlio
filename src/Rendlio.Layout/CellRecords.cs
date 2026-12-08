@@ -3,8 +3,9 @@ using Rendlio.Report;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// The cells FS-03 §8's pass has already recorded, by sheet then A1 reference — the key that makes
-/// a second page's drawing of one cell write nothing.
+/// The cells FS-03 §8's pass has already recorded — which it has drawn, and which §8.1's hinting
+/// budget has rescued — by sheet then A1 reference, the key that makes a second page's drawing of
+/// one cell write nothing.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,6 +32,20 @@ namespace Rendlio.Layout;
 /// fix.
 /// </para>
 /// <para>
+/// <b>One record is owed by the drawings that take it rather than by all of them, and it is asked
+/// its own question.</b> The pass is a pure function of its <see cref="CellSite"/>, so every drawing
+/// of a cell reaches the same arms, and "the first drawing" is "the first occasion" for every record
+/// above. §8.1's hinting budget is the exception, and FS-03 <b>OPEN-43</b> owns it: a merged range
+/// spanning a repeated title <em>column</em> seam has no rect that is both its sheet-space union and
+/// the box its drawn members occupy, so one anchor cell is measured against a different <c>wIn</c>
+/// on each page — and a drawing whose box the number fits takes no arm at all while a later,
+/// narrower one is rescued. FS-03's <b>W3022</b> row words that cadence "once per cell <em>it
+/// rescues</em>", so <see cref="FirstRescue"/> is a second set over the same key: answering that arm
+/// from <see cref="FirstDrawing"/> would drop the rescue of a cell whose first drawing had nothing
+/// to report, which is the silence §8.1's budget exists to remove. Same key, same lifetime, one
+/// <see cref="Forget"/>.
+/// </para>
+/// <para>
 /// <b>Keyed by sheet, dropped by sheet.</b> <see cref="PageContent"/> is per conversion, so this
 /// cannot be a field a constructor resets; the engine flushes each sheet after its last page
 /// (<see cref="CellContentLayout.ReportSheet"/>) and the sheet's bucket goes as it does. The sheet
@@ -54,7 +69,8 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class CellRecordLedger
 {
-    private readonly Dictionary<string, HashSet<string>> _sheets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _drawn = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _rescued = new(StringComparer.Ordinal);
 
     /// <summary>Answers whether this is the first drawing of one cell, and remembers that it was.</summary>
     /// <param name="sheetName">The sheet the cell is on.</param>
@@ -64,32 +80,63 @@ internal sealed class CellRecordLedger
     /// <see langword="false"/> for every later page that draws the same one.
     /// </returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    internal bool FirstDrawing(string sheetName, string cellRef)
-    {
-        ArgumentNullException.ThrowIfNull(sheetName);
-        ArgumentNullException.ThrowIfNull(cellRef);
+    internal bool FirstDrawing(string sheetName, string cellRef) => First(_drawn, sheetName, cellRef);
 
-        if (!_sheets.TryGetValue(sheetName, out HashSet<string>? cells))
-        {
-            cells = new HashSet<string>(StringComparer.Ordinal);
-            _sheets.Add(sheetName, cells);
-        }
-
-        return cells.Add(cellRef);
-    }
+    /// <summary>
+    /// Answers whether this is the first drawing of one cell that §8.1's hinting budget rescued, and
+    /// remembers that it was.
+    /// </summary>
+    /// <param name="sheetName">The sheet the cell is on.</param>
+    /// <param name="cellRef">The cell, in A1 notation.</param>
+    /// <returns>
+    /// <see langword="true"/> the first time a sheet's cell takes that arm, and
+    /// <see langword="false"/> for every later drawing that takes it again.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Asked only from <see cref="CellContentLayout.ReportHintingBudget"/>, and separate from
+    /// <see cref="FirstDrawing"/> for the reason this type's remarks give under "one record is owed
+    /// by the drawings that take it": W3022's cadence is "once per cell it rescues", and the drawing
+    /// that rescues need not be the one that drew the cell first.
+    /// </remarks>
+    internal bool FirstRescue(string sheetName, string cellRef) => First(_rescued, sheetName, cellRef);
 
     /// <summary>Forgets a sheet whose pages have all been drawn.</summary>
     /// <param name="sheetName">The sheet.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sheetName"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// Bookkeeping and not a record: every entry this gates is written at the cell, so there is
-    /// nothing to flush here — only the sheet's references to drop. A sheet whose pages have all been
-    /// drawn cannot present one of its cells again.
+    /// nothing to flush here — only the sheet's references to drop, both questions' alike. A sheet
+    /// whose pages have all been drawn cannot present one of its cells again.
     /// </remarks>
     internal void Forget(string sheetName)
     {
         ArgumentNullException.ThrowIfNull(sheetName);
-        _sheets.Remove(sheetName);
+        _drawn.Remove(sheetName);
+        _rescued.Remove(sheetName);
+    }
+
+    /// <summary>Adds one cell to one of the two per-sheet memories, and says whether it was new.</summary>
+    /// <param name="memory">The question being asked.</param>
+    /// <param name="sheetName">The sheet the cell is on.</param>
+    /// <param name="cellRef">The cell, in A1 notation.</param>
+    /// <returns><see langword="true"/> if this cell was not already in that sheet's bucket.</returns>
+    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
+    private static bool First(
+        Dictionary<string, HashSet<string>> memory,
+        string sheetName,
+        string cellRef)
+    {
+        ArgumentNullException.ThrowIfNull(sheetName);
+        ArgumentNullException.ThrowIfNull(cellRef);
+
+        if (!memory.TryGetValue(sheetName, out HashSet<string>? cells))
+        {
+            cells = new HashSet<string>(StringComparer.Ordinal);
+            memory.Add(sheetName, cells);
+        }
+
+        return cells.Add(cellRef);
     }
 }
 
@@ -111,8 +158,7 @@ internal sealed class CellRecordLedger
 /// <para>
 /// A <see langword="struct"/> because the pass builds one per cell per page and none of them
 /// outlives the call that made it. <see langword="default"/> is the drawing that writes nothing,
-/// which is why nothing here dereferences the builder before asking
-/// <see cref="CellRecordLedger.FirstDrawing"/>'s answer.
+/// which is why nothing here dereferences the builder before asking the ledger's answer.
 /// </para>
 /// </remarks>
 internal readonly struct CellRecord
@@ -125,8 +171,11 @@ internal readonly struct CellRecord
     /// <param name="report">The accumulator the pass writes to.</param>
     /// <param name="location">The cell — every entry below is at it.</param>
     /// <param name="first">
-    /// <see cref="CellRecordLedger.FirstDrawing"/>'s answer for this cell: whether the records below
-    /// are owed at all, or were already written by the page that drew it first.
+    /// The <see cref="CellRecordLedger"/>'s answer for this cell: whether the records below are owed
+    /// at all, or were already written by an earlier drawing of it.
+    /// <see cref="CellRecordLedger.FirstDrawing"/> answers it for the records a drawing owes as one,
+    /// and <see cref="CellRecordLedger.FirstRescue"/> for §8.1's, which is owed by the drawings that
+    /// take its arm.
     /// </param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     internal CellRecord(ReportBuilder report, ReportLocation location, bool first)

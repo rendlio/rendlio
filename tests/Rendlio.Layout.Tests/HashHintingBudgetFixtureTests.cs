@@ -337,7 +337,9 @@ public sealed class HashHintingBudgetFixtureTests
         // title COLUMN seam has no rect that is both its sheet-space union and the box its drawn
         // members occupy, and `PageAxis.TryProject` answers with the second — so one anchor cell is
         // compared against a different `wIn` on each page. WHICH drawing the one record is taken
-        // from is then a choice, and §8.1 now states it: the first in §12's walk order.
+        // from is then a choice, and §8.1 states it: the first that takes this arm, in §6.4's page
+        // emission order. Both drawings take it here, so this row is the "first in emission order"
+        // half; the qualifier is the row below it but one.
         //
         // Title columns A:B and a merged B3:F3 whose anchor is a date. C, D and E are narrow enough
         // that the page drawing only B and F still leaves the cell inside the budget, so BOTH
@@ -419,6 +421,62 @@ public sealed class HashHintingBudgetFixtureTests
             .Count(static code =>
                 string.Equals(code, LayoutWarnings.NumericDrawnInsideHintingBudget, StringComparison.Ordinal))
             .ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_drawing_whose_union_fits_the_number_leaves_the_later_rescue_as_the_record()
+    {
+        // The third order the seam admits, and the one that says why §8.1's record asks the ledger a
+        // question of its own. FS-03's W3022 row words the cadence "once per cell it RESCUES", and
+        // the drawing that rescues need not be the one that drew the cell first: the page holding
+        // the range's middle members measures the anchor against the union's `wIn`, which this date
+        // fits outright — no trigger, no arm, nothing to record — while the page that draws only B
+        // and F is narrow enough to fire the trigger and shallow enough to be rescued.
+        //
+        // So the one record is the SECOND drawing's, and gating it on the first drawing of the cell
+        // — the gate the eighteen other per-cell entries share (RE-1401) — would publish no record
+        // at all for a page that draws a clipped number. That is the silence this budget exists to
+        // remove, and it is why `CellRecordLedger` answers `FirstRescue` here and `FirstDrawing`
+        // everywhere else.
+        double[] widths = [10.5, 24.0, 3.0, 3.0, 3.0, 24.75];
+        (double union, double seam) = SeamWidths(widths);
+
+        // The premise, read off the projector: two pages, two widths, and the wider one is the
+        // drawing the walk reaches first. Whether `W` fits inside each is then read off the page.
+        union.ShouldBe(57.75, LayoutConstants.Eps);
+        seam.ShouldBe(48.75, LayoutConstants.Eps);
+        seam.ShouldBeLessThan(union);
+
+        (IReadOnlyList<IrTextOp> first, IReadOnlyList<IrTextOp> second, CompatibilityReport report) =
+            TwoDrawings(widths, union, seam);
+
+        // Both pages drew the date — the first because the union's box fits it, the second because
+        // the budget rescued it. Neither hashed, so the record below can only be the second's.
+        first.ShouldHaveSingleItem().Unicode.ShouldBe(GapDays[0]);
+        second.ShouldHaveSingleItem().Unicode.ShouldBe(GapDays[0]);
+
+        FeatureEntry entry = report.Features
+            .Where(static feature =>
+                string.Equals(feature.Id, Features.F_NUM_HashFill, StringComparison.Ordinal)
+                && feature.Status == FeatureStatus.Approximated)
+            .ToList()
+            .ShouldHaveSingleItem();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe("B3");
+
+        // …and the widths are the SECOND drawing's. The union's `wIn` appears nowhere, which is what
+        // makes this an assertion that the first drawing recorded nothing rather than that the two
+        // drawings happened to agree.
+        ReportWarning warning = report.Warnings
+            .Where(static raised => string.Equals(
+                raised.Code,
+                LayoutWarnings.NumericDrawnInsideHintingBudget,
+                StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        warning.Message.ShouldContain(Points(ContentGeometry.InnerWidth(seam)));
+        warning.Message.ShouldNotContain(Points(ContentGeometry.InnerWidth(union)));
     }
 
     [Fact]
@@ -638,8 +696,8 @@ public sealed class HashHintingBudgetFixtureTests
     }
 
     /// <summary>
-    /// One merged anchor laid out twice through one pass, as §12's walk reaches it on two pages —
-    /// the ops of each drawing, and the one report both wrote into.
+    /// One merged anchor laid out twice through one pass, as §6.4's page emission order reaches it on
+    /// two pages — the ops of each drawing, and the one report both wrote into.
     /// </summary>
     /// <param name="widths">Column widths in points, ascending from column A.</param>
     /// <param name="first">The <c>WidthPt</c> of the drawing the walk reaches first.</param>
@@ -695,8 +753,8 @@ public sealed class HashHintingBudgetFixtureTests
         IReadOnlyList<IrTextOp> Ops(double widthPt) =>
             [.. pass.Layout(Site(widthPt)).ShouldNotBeNull().Ops.OfType<IrTextOp>()];
 
-        // In walk order, and the order is the whole point: the record the ledger keeps is the first
-        // of these two.
+        // In emission order, and the order is the whole point: the record the ledger keeps is the
+        // first of these two that §8.1's budget rescues.
         IReadOnlyList<IrTextOp> drawn = Ops(first);
         IReadOnlyList<IrTextOp> redrawn = Ops(second);
 

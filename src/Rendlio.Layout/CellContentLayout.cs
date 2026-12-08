@@ -268,7 +268,9 @@ internal sealed record CellContent(
 /// axis that took its M4 fallback, <c>F-LAY-rotation</c> <c>unsupported</c> for an angled cell whose
 /// face carries no outlines, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>
 /// for §8.7 step 4's floor — plus <c>F-TXT-linebreak</c> <c>approximated</c>, which is FS-06 §12's
-/// entry recorded from §8.5's own step 2 and carries no warning code. FS-09 §6 aggregates the
+/// entry recorded from §8.5's own step 2 and carries no warning code, and <c>F-NUM-hash-fill</c>
+/// <c>approximated</c> with <b>W3022</b> for a number §8.1's hinting budget drew clipped rather than
+/// hashed, which is FS-02 §17 rule 4's arm decided here. FS-09 §6 aggregates the
 /// occurrences with locations, so the cadence is the cell;
 /// FS-02's diagnostics are the formatter's and FS-06's are the shaper's and the resolver's.
 /// <b>The one record here whose cadence is not the cell is W3017</b>, which FS-03 §16 words over the
@@ -286,7 +288,10 @@ internal sealed record CellContent(
 /// at the top of <see cref="Layout"/>, and one drawing's records are admitted or dropped together.
 /// That is §8's own opening paragraph and FS-00 §3 R2's "at the moment of decision" — a second page
 /// re-executes the decision rather than taking a new one — applied to the class rather than to the
-/// two records whose cadence was noticed first.
+/// two records whose cadence was noticed first. <b>§8.1's rescue is the one the ledger is asked a
+/// second question for</b>, because OPEN-43's rect can leave the drawing that takes that arm later
+/// than the one that drew the cell (<see cref="CellRecordLedger.FirstRescue"/>,
+/// <see cref="ReportHintingBudget"/>); it is the same key, the same lifetime and the same writer.
 /// </para>
 /// <para>
 /// Pure (FS-03 §1, FS-00 §3 R4): a function of the cell, its format, its rect and the conversion's
@@ -470,18 +475,6 @@ internal sealed class CellContentLayout
     private readonly RotatedRunLedger _rotatedRuns = new();
     private readonly CellRecordLedger _cellRecords = new();
 
-    /// <summary>
-    /// The cells §8.1's hinting budget has already recorded, by sheet then A1 reference — the key
-    /// that makes a second page's drawing of one cell idempotent (see <see cref="ReportHintingBudget"/>).
-    /// </summary>
-    /// <remarks>
-    /// A set rather than <see cref="RotatedRunLedger"/>'s tally, because W3022 is a row per cell and
-    /// W3017 is a count per sheet: there is nothing to add up here, only a repeat to drop. The sheet's
-    /// bucket goes when <see cref="ReportSheet"/> flushes it, so the memory is one sheet's rescued
-    /// cells rather than a conversion's.
-    /// </remarks>
-    private readonly Dictionary<string, HashSet<string>> _budgetRescued = new(StringComparer.Ordinal);
-
     /// <summary>Binds the pass to one conversion's shaper, fonts, formatter, styles and report.</summary>
     /// <param name="shaper">FS-06 §6's shaper for the conversion.</param>
     /// <param name="fonts">The cell-font resolution over the conversion's resolver.</param>
@@ -540,9 +533,10 @@ internal sealed class CellContentLayout
     /// </para>
     /// <para>
     /// <b>It also drops the sheet's per-cell ledger</b>, which is bookkeeping rather than a record:
-    /// every entry <see cref="CellRecordLedger"/> gates is written at the cell it belongs to
-    /// (W3022's §8.1 budget guard among them; see <see cref="ReportHintingBudget"/>), so there is
-    /// nothing to flush for it here — only the sheet's references to forget.
+    /// every entry <see cref="CellRecordLedger"/> gates is written at the cell it belongs to —
+    /// W3022's §8.1 rescue among them, which the ledger answers its own question for
+    /// (<see cref="CellRecordLedger.FirstRescue"/>, <see cref="ReportHintingBudget"/>) — so there is
+    /// nothing to flush for it here, only the sheet's references to forget.
     /// </para>
     /// </remarks>
     internal void ReportSheet(string sheetName)
@@ -550,7 +544,6 @@ internal sealed class CellContentLayout
         ArgumentNullException.ThrowIfNull(sheetName);
 
         _rotatedRuns.Report(_report, sheetName);
-        _budgetRescued.Remove(sheetName);
         _cellRecords.Forget(sheetName);
     }
 
@@ -694,7 +687,8 @@ internal sealed class CellContentLayout
         // runs per cell AND per page and their cadence is the cell (§8's opening paragraph, FS-00
         // §3 R2). The ledger is asked once, here, so that one drawing's records are admitted or
         // dropped together — see CellRecord. W3017 is the one record the pass writes past it, its
-        // cadence being the sheet's (§16, RotatedRunLedger).
+        // cadence being the sheet's (§16, RotatedRunLedger), and §8.1's rescue the one that asks the
+        // ledger its own question further down (ReportHintingBudget).
         var record = new CellRecord(_report, location, _cellRecords.FirstDrawing(site.Sheet.Name, cellRef));
 
         // §8.9: "values stored in non-anchor members are ignored", so a member that is not the
@@ -2203,10 +2197,12 @@ internal sealed class CellContentLayout
     /// remarks state that reading and name the row). That width reaches <c>wIn</c> unbroken, through
     /// <c>MergePlacement.WidthPt</c> and <c>CellSite.WidthPt</c>, so two pages of one anchor cell can
     /// land on opposite sides of <c>wIn + budget + EPS</c>: one draws the number and the other hashes
-    /// it. The one record is then the <b>first drawing in §12's walk order</b>, and both the widths in
-    /// its message are that drawing's — FS-03 §8.1 states that tie-break and this guard is what
-    /// implements it, since a ruling on OPEN-43's rect is what would remove the tie rather than
-    /// anything here. RE-1368 review round 2 found this paragraph claiming no such page existed.
+    /// it. The one record is then the <b>first drawing that takes this arm, in §6.4's page emission
+    /// order</b>, and both the widths in its message are that drawing's — FS-03 §8.1 states that
+    /// tie-break and this guard is what implements it, since a ruling on OPEN-43's rect is what would
+    /// remove the tie rather than anything here. RE-1368 review round 2 found this paragraph claiming
+    /// no such page existed; its round 3 found the citation reading §12, which orders ops within one
+    /// page and so cannot order two pages' drawings, and left the correction to this fold.
     /// </para>
     /// <para>
     /// Both widths ride in the message because the reader's question is how close the call was: the
@@ -2215,9 +2211,17 @@ internal sealed class CellContentLayout
     /// leave that to be re-derived from the workbook.
     /// </para>
     /// <para>
-    /// <b>Scope.</b> Only this record is guarded. <c>F-LAY-halign</c>, <c>F-LAY-valign</c>,
-    /// <c>F-LAY-print-errors</c> and W3011 share this site and this property today; that is a
-    /// pre-existing class, it is not RE-1368's, and it is filed on its own.
+    /// <b>Scope.</b> Every per-cell record this pass writes is guarded now, through one
+    /// <see cref="CellRecordLedger"/> — RE-1368 guarded this one, RE-1401 generalised it to the class
+    /// that shared the site and the property.
+    /// <b>What is not shared is the question.</b> The records above are owed by a drawing and are
+    /// admitted or dropped as one, because the pass is pure over its <see cref="CellSite"/> and every
+    /// drawing of a cell reaches the same arms. This one is owed by the drawings that take
+    /// <em>this</em> arm — OPEN-43's rect is what makes the two differ, since a page whose union fits
+    /// the number records nothing while a later, narrower one is rescued — so it asks
+    /// <see cref="CellRecordLedger.FirstRescue"/> rather than riding the drawing's gate, which is
+    /// FS-03's W3022 row read literally: "once per cell it rescues". Answering it from the drawing's
+    /// gate would drop that later rescue altogether and leave a clipped number unreported.
     /// </para>
     /// </remarks>
     private void ReportHintingBudget(
@@ -2227,23 +2231,17 @@ internal sealed class CellContentLayout
         string cellRef,
         ReportLocation location)
     {
-        if (!_budgetRescued.TryGetValue(sheetName, out HashSet<string>? cells))
-        {
-            cells = new HashSet<string>(StringComparer.Ordinal);
-            _budgetRescued.Add(sheetName, cells);
-        }
+        // Through a CellRecord like every other per-cell entry, so that nothing in this pass reaches
+        // `_report` directly — but over the ledger's OTHER question, for the reason the remarks give:
+        // the drawing this record belongs to is the first that takes this arm, which under OPEN-43's
+        // rect need not be the first that drew the cell.
+        var rescue = new CellRecord(_report, location, _cellRecords.FirstRescue(sheetName, cellRef));
 
-        if (!cells.Add(cellRef))
-        {
-            return;
-        }
-
-        _report.Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, location, HashBudgetApproximatedDetail);
-        _report.Warn(
+        rescue.Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, HashBudgetApproximatedDetail);
+        rescue.Warn(
             LayoutWarnings.NumericDrawnInsideHintingBudget,
             LayoutWarnings.Severity(LayoutWarnings.NumericDrawnInsideHintingBudget),
-            [cellRef, Points(formattedWidth), Points(innerWidth)],
-            location);
+            [cellRef, Points(formattedWidth), Points(innerWidth)]);
     }
 
     /// <summary>A point value as W3022's holes print it: invariant, no trailing zeros.</summary>
