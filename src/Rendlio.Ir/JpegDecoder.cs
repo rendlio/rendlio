@@ -183,8 +183,8 @@ public static class JpegDecoder
     /// transform everywhere.
     /// </para>
     /// <para>
-    /// <b>The accumulators cannot overflow for any file T.81's 8-bit processes can produce, and
-    /// they are <c>unchecked</c> for the files that can.</b> A conforming 8-bit frame's
+    /// <b>The transform cannot overflow for any file T.81's 8-bit processes can produce, and both
+    /// of its passes are <c>unchecked</c> whole for the files that can.</b> A conforming 8-bit frame's
     /// reconstructed coefficients are bounded by the transform's own range — |S(0,0)| ≤ 8 × 128 and
     /// the AC terms likewise — so a dequantized value stays near a thousand and the two sums stay
     /// twelve orders of magnitude inside <see cref="long"/>. A <em>malformed</em> progressive file
@@ -197,6 +197,21 @@ public static class JpegDecoder
     /// method whose contract is one exception type (FS-12 §14.1's declared refusal set). The result
     /// is still a clamped byte, still the same byte on every host, and still a function of the
     /// input alone, which is all FS-00 §3 R4 asks; the picture is meaningless, but so was the file.
+    /// </para>
+    /// <para>
+    /// <b>Two operations after the accumulation need the same scope, which is why each block
+    /// encloses a whole pass rather than a <c>sum +=</c>.</b> Pass two's descale
+    /// <c>sum + (1L &lt;&lt; 31)</c> is a <see cref="long"/> addition, and it is reached with a
+    /// <c>sum</c> that has already wrapped on the malformed frame above, so it can wrap in turn.
+    /// <c>Clamp((int)scaled + LevelShift)</c> then adds 128 to an <see cref="int"/> that may be
+    /// <see cref="int.MaxValue"/>. Both are evaluated in the enclosing context, so an
+    /// <c>unchecked</c> around the accumulation alone would leave them out and the method's
+    /// single-exception contract would rest on nothing. The narrowing <em>itself</em> is the one
+    /// step that needs no cover and gets it anyway: <c>scaled</c> is a <see cref="long"/> shifted
+    /// right by 32, so it lies in <c>[-2^31, 2^31 - 1]</c> — exactly <see cref="int"/>'s range —
+    /// for every value <c>sum</c> can hold, wrapped or not. That is also what bounds the argument
+    /// to <see cref="Clamp"/> to within 128 of the type, and what makes the wrap harmless rather
+    /// than merely quiet.
     /// </para>
     /// </remarks>
     private static ReadOnlySpan<int> Cosines =>
@@ -1699,52 +1714,60 @@ public static class JpegDecoder
                 // Pass one, along the rows: for each coefficient row v, the 1-D kernel over u.
                 // Nothing is descaled here, so the only rounding in the whole transform is the one
                 // at the end of pass two.
-                for (int v = 0; v < BlockSide; v++)
+                //
+                // Unchecked deliberately, and over the whole pass rather than over the accumulation
+                // alone: see Cosines' remarks. No conforming 8-bit frame comes within twelve orders
+                // of magnitude of this type's range, and the malformed progressive frame that can
+                // is answered by a wrap rather than by an exception type this method's contract
+                // does not declare.
+                unchecked
                 {
-                    for (int x = 0; x < BlockSide; x++)
+                    for (int v = 0; v < BlockSide; v++)
                     {
-                        long sum = 0;
-                        for (int u = 0; u < BlockSide; u++)
+                        for (int x = 0; x < BlockSide; x++)
                         {
-                            int coefficient = coefficients[(v * BlockSide) + u];
-                            if (coefficient != 0)
+                            long sum = 0;
+                            for (int u = 0; u < BlockSide; u++)
                             {
-                                // Unchecked deliberately: see Cosines' remarks. No conforming 8-bit
-                                // frame comes within twelve orders of magnitude of this type's
-                                // range, and the malformed progressive frame that can is answered
-                                // by a wrap rather than by an exception type this method's contract
-                                // does not declare.
-                                unchecked
+                                int coefficient = coefficients[(v * BlockSide) + u];
+                                if (coefficient != 0)
                                 {
                                     sum += (long)coefficient * quantization[(v * BlockSide) + u]
                                         * Cosines[(u * BlockSide) + x];
                                 }
                             }
-                        }
 
-                        rowPass[(v * BlockSide) + x] = sum;
+                            rowPass[(v * BlockSide) + x] = sum;
+                        }
                     }
                 }
 
                 // Pass two, along the columns, then §F.1.2.1's level shift and the clamp to the
                 // 8-bit range the level shift's own arithmetic can leave.
-                for (int y = 0; y < BlockSide; y++)
+                //
+                // The unchecked scope has to reach past the accumulation here: the descale is a
+                // long addition onto a sum that may already have wrapped, and the level shift adds
+                // 128 to an int that may be int.MaxValue. Both sit in the enclosing context, so
+                // wrapping the `sum +=` alone would cover neither. The `(int)scaled` narrowing
+                // between them is the one step that cannot overflow — a long shifted right by 32
+                // is always within int — see Cosines' remarks.
+                unchecked
                 {
-                    int sampleRow = (blockRow * BlockSide) + y;
-                    for (int x = 0; x < BlockSide; x++)
+                    for (int y = 0; y < BlockSide; y++)
                     {
-                        long sum = 0;
-                        for (int v = 0; v < BlockSide; v++)
+                        int sampleRow = (blockRow * BlockSide) + y;
+                        for (int x = 0; x < BlockSide; x++)
                         {
-                            unchecked
+                            long sum = 0;
+                            for (int v = 0; v < BlockSide; v++)
                             {
                                 sum += rowPass[(v * BlockSide) + x] * Cosines[(v * BlockSide) + y];
                             }
-                        }
 
-                        long scaled = (sum + (1L << 31)) >> 32;
-                        samples[(sampleRow * stride) + (blockColumn * BlockSide) + x] =
-                            Clamp((int)scaled + LevelShift);
+                            long scaled = (sum + (1L << 31)) >> 32;
+                            samples[(sampleRow * stride) + (blockColumn * BlockSide) + x] =
+                                Clamp((int)scaled + LevelShift);
+                        }
                     }
                 }
             }
