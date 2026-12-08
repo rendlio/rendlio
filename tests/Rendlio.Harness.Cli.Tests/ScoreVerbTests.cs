@@ -837,11 +837,13 @@ public sealed class ScoreVerbTests
         repo.WriteEntry(ThirdId, IdenticalPair, oracle: true);
         repo.BlockOnRenderOf.Add(SecondId);
 
-        // A budget a sixth of the block — far enough under it that the run cannot still be
-        // waiting when the assertions below are made, and far enough over a healthy file's own
-        // cost that the two identical pairs beside it are not timed out as well. The shipped
-        // figure is `RunBudget.PerFile`, and a suite that waited fifteen minutes out would not
-        // be run — which is why `ExecuteAsync` takes the budget at all.
+        // A budget a sixth of the block — far enough under it that the run cannot still be waiting
+        // when the assertions below are made, and far enough OVER a healthy file's own cost that the
+        // two identical pairs beside it are not timed out as well. That second bound is the one that
+        // bites and it has been measured rather than guessed: `SyntheticRepo.ShortBudget`'s remarks
+        // record both drafts that were too small and what each one did. The shipped figure is
+        // `RunBudget.PerFile`, and a suite that waited fifteen minutes out would not be run — which
+        // is why `ExecuteAsync` takes the budget at all.
         (int exit, string stdout, string stderr) = await repo.Score(SyntheticRepo.ShortBudget);
 
         exit.ShouldBe(Program.ExitInfrastructure, stderr);
@@ -861,7 +863,7 @@ public sealed class ScoreVerbTests
         // was given, so a message that printed the shipped constant instead would be red here.
         stderr.ShouldContain(
             "HRN024: Scoring budget exceeded for " + SecondId + ": FS-13 §3 was still running after"
-                + " the 5 s budget");
+                + " the 20 s budget");
         stderr.ShouldContain(
             "harness score: 1 file could not be measured and has no verdict: " + SecondId + ".");
 
