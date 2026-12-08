@@ -234,6 +234,22 @@ internal sealed class SyntheticRepo : IDisposable
     internal HashSet<string> ThrowOnRenderOf { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Corpus ids whose render ends in an <see cref="OperationCanceledException"/>, keyed by id.
+    /// </summary>
+    /// <remarks>
+    /// <para>The exception the scoring loop's seam must <em>not</em> contain, and the one case
+    /// <see cref="ThrowOnRenderOf"/> cannot model: cancellation is the caller's decision about the
+    /// whole run, so a file it interrupted has no verdict and neither has the file after it. A seam
+    /// that caught this one would answer a cancelled run with an exit code and a list of files it
+    /// "could not measure", which reads as a run that finished.</para>
+    /// <para>Distinct from a run started with an already-cancelled token, which the nightly's own
+    /// row drives: that one never enters FS-13 §3 at all — the scheduled task is created cancelled
+    /// and the loop's guard sees it — so it leaves this seam unexercised. Here the pipeline is entered
+    /// and cancellation is observed inside it, which is where the filter is.</para>
+    /// </remarks>
+    internal HashSet<string> CancelOnRenderOf { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Corpus ids whose render blocks for <see cref="BlockedRender"/> without observing its token.
     /// </summary>
     /// <remarks>
@@ -1255,6 +1271,15 @@ internal sealed class SyntheticRepo : IDisposable
 #pragma warning disable CA2201 // See above: modelling a bare Exception is the point of this fixture.
                 throw new Exception("Unable to allocate pixels for the bitmap.");
 #pragma warning restore CA2201
+            }
+
+            if (repo.CancelOnRenderOf.Contains(id))
+            {
+                // Thrown rather than raised through the token, and the difference is the point: what
+                // the seam has to tell apart is the TYPE, since by the time it catches, the token it
+                // was handed may or may not still be the one that was cancelled. See CancelOnRenderOf.
+                throw new OperationCanceledException(
+                    "the run was cancelled while this file was inside FS-13 §3");
             }
 
             if (repo.BlockOnRenderOf.Contains(id))

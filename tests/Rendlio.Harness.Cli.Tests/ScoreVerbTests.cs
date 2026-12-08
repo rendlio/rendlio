@@ -809,6 +809,41 @@ public sealed class ScoreVerbTests
     }
 
     /// <summary>
+    /// A cancellation raised inside FS-13 §3 is <em>not</em> contained: it ends the run, and the run
+    /// reports no verdict at all.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>The seam that survives a throw has to not survive this one</strong>, and its
+    /// exception filter is the whole of the difference. A cancelled run is the caller's decision
+    /// about the run rather than a fact about a document, so there is nothing to say about the file
+    /// it interrupted and nothing to say about the files after it — whereas a contained
+    /// cancellation would walk the rest of the corpus, cancel on each, and come back with an exit
+    /// code and a list of files it "could not measure", which reads as a run that finished.</para>
+    /// <para><strong>Not the same drive as the cancelled nightly's row.</strong> That one starts
+    /// with an already-cancelled token, so the scheduled task never enters §3 and this filter is
+    /// never reached; here the pipeline is entered and the cancellation is raised inside it, which is the
+    /// only way to the branch. Widening the filter to a bare <c>catch (Exception)</c> — the one edit
+    /// it exists to forbid — turns the throw below into exit 2 and reddens this row alone.</para>
+    /// </remarks>
+    [Fact]
+    public async Task A_cancellation_inside_the_pipeline_ends_the_run_rather_than_being_contained()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true);
+        repo.WriteEntry(SecondId, IdenticalPair, oracle: true);
+        repo.WriteEntry(ThirdId, IdenticalPair, oracle: true);
+        repo.CancelOnRenderOf.Add(SecondId);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => repo.Score());
+
+        // THE ASSERTION, and it is the crash row's read backwards: there, the third id's document on
+        // disk is the proof the loop went on. Here its absence is the proof the loop stopped, which
+        // is what a contained cancellation would have got wrong.
+        File.Exists(repo.RunFile(ThirdId, ScoreDocument.FileName)).ShouldBeFalse();
+        repo.Renders.ShouldBe(2);
+    }
+
+    /// <summary>
     /// One file that outlasts FS-13 §3's per-file budget does not cost the files after it either:
     /// the run abandons it, records <c>HRN024</c>, scores the rest and takes §4.2's exit 2.
     /// </summary>

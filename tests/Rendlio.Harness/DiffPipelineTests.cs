@@ -276,6 +276,61 @@ public sealed class DiffPipelineTests
         }
     }
 
+    /// <summary>
+    /// An <em>oracle</em> past the raster budget is the same refusal, and this is the side on which
+    /// getting it wrong is worst (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>The two sides are two branches, and the row above only exercises one of
+    /// them.</strong> Step 2 rasterises the oracle first and the candidate second, each behind its
+    /// own <c>NotMeasured</c> test; an oracle-side branch that fell through to the failure path
+    /// instead would produce a <c>C-RENDER-FAIL</c> and band D, and would pass every assertion in
+    /// this file. That is precisely the outcome FS-13 <c>OPEN-36</c> and the <c>HRN023</c> row name
+    /// as the thing not to do — on the oracle side the band would be published as a fidelity result
+    /// <em>against Excel</em>, for a page Excel had nothing to do with.</para>
+    /// <para><c>Verdict</c> is not asserted, for the row above's reason: a finding-free state reads
+    /// band A and reading it at all is the mistake. What says band D is impossible is that the
+    /// finding list is empty.</para>
+    /// </remarks>
+    [Fact]
+    public async Task An_oracle_past_the_raster_budget_is_hrn023_with_no_finding_and_no_band()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            string oracle = Path.Combine(temp.FullName, "oracle.pdf");
+
+            File.WriteAllBytes(
+                oracle,
+                MinimalPdf.Write(new MinimalPdfDocument(14400, 14400, [], [MinimalPdfPage.OfText()])));
+
+            DiffPipelineState state = await DiffPipeline.RunAsync(
+                new DiffPipelineRequest(
+                    "harness-oversized-oracle",
+                    oracle,
+                    HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName)),
+                adapter: null);
+
+            HarnessDiagnostic diagnostic = state.Diagnostics.ShouldHaveSingleItem();
+            diagnostic.Code.Id.ShouldBe("HRN023");
+            diagnostic.Message.ShouldContain("oracle.pdf");
+
+            state.NotMeasured.ShouldNotBeNull().ShouldContain("OPEN-36");
+
+            // NO C-RENDER-FAIL, which is the whole difference from the HRN004 row below. An oracle
+            // the harness declined to hold has said nothing about the candidate.
+            state.Findings.ShouldBeEmpty();
+            state.StepsSkipped.ShouldBe([3, 4, 5]);
+
+            // And the candidate was never reached, so the refusal is the oracle's own.
+            state.CandidateRasters.Disposition.ShouldBe(RasterCacheDisposition.NotAttempted);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task An_oracle_that_will_not_rasterise_is_hrn004_against_the_oracle()
     {
