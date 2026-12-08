@@ -681,6 +681,38 @@ indented, because no field of §3.1 can carry them; they are never printed alone
 because a page can only be named when step 4 ran and a run that reached step 4 carries no
 `C-PAGE-COUNT` for the guard to accept.
 
+### The per-file budget — FS-13 §3's amendment of 2026-12-04, `OPEN-37`
+
+**One corpus file gets fifteen minutes of wall-clock for the whole of steps 1–6** (`RunBudget.PerFile`).
+Past it the run stops waiting, writes `HRN024` naming the file and the budget, does not measure the
+document on either side — no band, no finding, no `score.json` — and goes on to the next id, exiting
+`2` like every other file it could not measure. Every caller of §3 gets it: `score`, `run --smoke`,
+`run --nightly` and `competitors`, because a cap carried by one of them would let two verbs disagree
+about whether a file has a verdict.
+
+**It bounds the run and not the work, and the difference is the whole of what it buys.** The
+rasteriser §3 step 2 names takes no cancellation of any kind, so a pathological page cannot be
+interrupted from managed code — a run that threaded a token deeper would observe it at the next step
+boundary and a page that never reaches one would be exactly as unbounded as before. What the budget
+can do is stop the *loop* waiting. So an abandoned file keeps its thread and its memory until the
+process exits; the run contends for no path, because every artefact a scoring run writes is under
+that file's own id; and the file's cancellation **is** signalled, so work that is merely slow rather
+than stuck unwinds at its next step boundary instead of running to completion.
+
+The work starts on its own `LongRunning` thread rather than on the pool. That is not an
+optimisation: a budget measured from a `Task.Run` would measure the pool queue as well, so on a
+saturated pool a file could be reported over budget having never started — a diagnostic about the
+machine wearing a corpus file's name.
+
+**Why fifteen minutes, and why it is not in `spec/harness-config.yaml`.** The number is an apparatus
+decision, not a measurement, and `OPEN-37` carries the measurement that would set it: §2.2 rule 1
+gives one Excel export 300 s, this budgets strictly more work over the same document, and a capped
+pass at 420 s cut off two mirror files that scored cleanly on a quieter machine. It is a constant
+rather than a config key for the reason §3 step 4's SSIM parameters are — §1.2's pin list rejects an
+undeclared key, and a movable face on an unmeasured number invites the one edit a budget must not
+admit, which is moving it until a run comes out. FS-13 §3's amendment names the row that settled
+that for the SSIM parameters; this budget stands on the same argument.
+
 **Step 1 is behind `ICandidateAdapter`, which is why this project still starts no process.** FS-13
 §3 step 1 renders the candidate by invoking the Rendlio Sheets CLI, and §6.2's seam is what crosses
 the line; `ScoreRun` takes the adapter factory as a parameter, so §11 has somewhere to hand a
@@ -1035,18 +1067,20 @@ the auto-update diff a reviewer reads shows the bands that moved and not a reshu
 back to `frozen: false` — rule 3's "until the regression is fixed", mechanised — and "fixed" means
 *compared*, which is stronger than "the run came back green". A whole-run refusal never reaches the
 writer, so a corpus nobody could score cannot end a freeze; but that guard is all-or-nothing, and a
-run completes with a single file missing from its verdict in three ordinary ways:
+run completes with a single file missing from its verdict in four ordinary ways:
 
 | how a file goes unmeasured | what the run does | what clearing the marker would do |
 |---|---|---|
 | its oracle is not exported yet (`HRN002`, **warn**) | skips the file, exits **0** | the file lifts its own freeze by not being looked at |
 | its render errored | fails the run, produces no band | the run fails *and* lifts the freeze |
 | a step of §3 **threw** over it (RE-1432) | names the pair, produces no band, exits **2** | a file nobody could measure lifts its own freeze |
+| it was still inside §3 when §3's per-file budget expired (`HRN024`, RE-1432) | names the pair, produces no band, exits **2** | a file the run gave up waiting for lifts its own freeze |
 
-The third row is the newest and was not reachable before RE-1432: a throw ended the whole run, so
-there was no completed nightly for a file to be missing from. The all-or-nothing guard above is
-unchanged by it — a run that measured *nothing* still returns before the writer — and what changed
-is that a run which measured most of a corpus now gates that part rather than discarding it.
+The last two rows are the newest and neither was reachable before RE-1432: a throw ended the whole
+run, and a file that never finished ended it just as thoroughly by never letting it get to the end —
+so there was no completed nightly for such a file to be missing from. The all-or-nothing guard above
+is unchanged by them — a run that measured *nothing* still returns before the writer — and what
+changed is that a run which measured most of a corpus now gates that part rather than discarding it.
 
 So the marker's `files` is a list of `(fileId, profile)` **keys**, and `NightlyRun.Carried` carries
 forward every pair a live freeze names that this run did not measure. The freeze stays on, the
@@ -1092,11 +1126,16 @@ store.
 
 ### The one clock, and what it costs
 
-`IRunClock` is this project's whole carve-out from "no clock", and it exists because FS-13 §4 asks
-for two things that cannot be data: §4.1's budget is elapsed wall-clock by definition, and §4.2's
-"expired waivers fail the run again" is a comparison against the day the run executes.
-`SystemRunClock` is the only production implementation and the only place `DateTime.UtcNow` or a
-`Stopwatch` appears in this assembly.
+`IRunClock` is the READ half of this project's carve-out from "no clock", and it exists because
+FS-13 §4 asks for two things that cannot be data: §4.1's budget is elapsed wall-clock by
+definition, and §4.2's "expired waivers fail the run again" is a comparison against the day the
+run executes. `SystemRunClock` is the only production implementation and the only place
+`DateTime.UtcNow` or a `Stopwatch` appears in this assembly.
+
+**§3's per-file budget is the other half, and it is a wait rather than a reading** — §10's
+subsection above. It reaches this interface nowhere, because there is no quantity to return:
+`ScoreRun` races the work against a `Task.Delay` and a fixed clock could not drive that. It is
+declared here anyway, because what it costs is the same currency as the two below.
 
 What it costs, exactly, and it is two different things for the two clocks:
 
@@ -1110,7 +1149,14 @@ What it costs, exactly, and it is two different things for the two clocks:
   it. So two smoke runs differ in that one line and their artefacts do not.
   `RunVerbTests.A_smoke_gates_documents_carry_no_elapsed_time` is what holds the second half.
 
-Every other verb is untouched, and `NightlyGate` itself is pure — the day arrives as an argument,
+- **The budget.** A file close to §3's per-file budget can be measured on a quiet machine and
+  abandoned on a busy one, which is the one place a scoring run is not a pure function of its
+  inputs. It is bounded rather than removed: the budget is set far above anything a healthy
+  file costs (FS-13 `OPEN-37` carries the measurement that would tighten it), and `HRN024`
+  names the budget and never an elapsed time, so two runs that both abandoned a file write the
+  same line.
+
+`NightlyGate` itself is pure — the day arrives as an argument,
 which is what lets the whole of §4.2 be tested on synthetic score sets without waiting for midnight.
 
 ### What it answers today

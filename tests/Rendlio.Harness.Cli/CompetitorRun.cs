@@ -183,7 +183,11 @@ internal static class CompetitorRun
                     stdout,
                     stderr,
                     render => PerFile(pin, render, adapters),
-                    ct)
+
+                    // FS-13 §3's per-file budget, not overridden: §6 rule 1 makes a competitor run
+                    // this run with a different step 1, and a sweep that waited longer for a
+                    // competitor than for the engine would be measuring its own patience.
+                    ct: ct)
                 .ConfigureAwait(false);
 
             // The highest code wins. FS-13 §4.2 does not order its three, and this is the repo's own

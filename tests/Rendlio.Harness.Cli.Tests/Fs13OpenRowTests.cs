@@ -57,6 +57,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-34", "Where a confidential band baseline lives", "NightlyRun.cs"),
         ("OPEN-35", "How large the locale bias of a §1.8 battery score is", "BatteryRun.cs"),
         ("OPEN-36", "cannot rasterise for its size", "ScoreRun.cs"),
+        ("OPEN-37", "How long a scoring run gives one corpus file", "ScoreRun.cs"),
     ];
 
     /// <summary>
@@ -67,13 +68,13 @@ public sealed class Fs13OpenRowTests
     /// <para><strong>Why a second list rather than a wider scan.</strong> <see cref="CensusFiles"/>
     /// covers the files whose citations an operator or a maintainer follows, and the equality
     /// assertion over it — every <c>OPEN-n</c> cited under <see cref="Tool"/> is pinned here — is
-    /// what makes a new citation an entry in the same change. The pipeline project cites sixteen of
+    /// what makes a new citation an entry in the same change. The pipeline project cites seventeen of
     /// FS-13's rows as this is written, most of them decisions other fronts took and none of them printed to an
     /// operator, so folding it into that equality would put this suite in the way of every one of
     /// those fronts for no guarantee it does not already have.</para>
     /// <para>What is worth having there is the half uniqueness cannot see, for the rows <em>this</em>
-    /// front owns: <c>OPEN-25</c>, <c>OPEN-27</c> and <c>OPEN-33</c> were each appended at the end of
-    /// the table, which is where a concurrent front appends too and so where a renumber is likeliest
+    /// front owns: <c>OPEN-25</c>, <c>OPEN-27</c>, <c>OPEN-33</c> and <c>OPEN-36</c> were each appended
+    /// at the end of the table, which is where a concurrent front appends too and so where a renumber is likeliest
     /// to land — as one since has, and the row it moved was the newcomer's, now <c>OPEN-28</c> in the
     /// census above. They get the subject pin below and no equality —
     /// so a pipeline-side citation of somebody else's row is out of scope here and stays out, which
@@ -176,7 +177,7 @@ public sealed class Fs13OpenRowTests
         // into Hrn.All, and for the same reason: an id says nothing about what it points at.
         //
         // Scope: `Tool` alone, and deliberately. Open rows implemented elsewhere get no equality
-        // here; the two this front owns in `tests/Rendlio.Harness.Pipeline` get the subject half
+        // here; the four this front owns in `tests/Rendlio.Harness.Pipeline` get the subject half
         // through PipelineImplemented, whose remarks say why the scan is not simply widened.
         string[] cited =
         [
@@ -327,7 +328,7 @@ public sealed class Fs13OpenRowTests
     /// <summary>The files whose Open citations an operator or a maintainer follows.</summary>
     /// <remarks>
     /// <c>tests/Rendlio.Harness.Pipeline</c> is not among them: nothing there is printed to an
-    /// operator, and it cites rows several fronts own. <c>PipelineImplemented</c> covers the three
+    /// operator, and it cites rows several fronts own. <c>PipelineImplemented</c> covers the four
     /// this front owns and says what that leaves uncovered.
     /// </remarks>
     private static string[] CensusFiles()

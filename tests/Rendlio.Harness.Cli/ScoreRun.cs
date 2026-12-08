@@ -66,9 +66,13 @@ internal static class ScoreRun
     /// <summary>What one whole scoring run produced.</summary>
     /// <param name="ExitCode">The FS-13 §4.2 exit code this leg earns on its own.</param>
     /// <param name="Scored">Every file it scored, in the order it scored them.</param>
-    /// <param name="Crashed">
-    /// Every id that ended FS-13 §3 with an unhandled exception, in the order the loop met them.
-    /// Ordinal ids and no profile: a leg runs under one profile and the caller knows which.
+    /// <param name="Unmeasured">
+    /// Every id the leg could not measure, in the order the loop met them: one that ended FS-13 §3
+    /// with an unhandled exception, and one that was still inside §3 when its budget expired. The
+    /// two are one list because a caller does with them the same thing — name them, gate nothing on
+    /// them, carry them forward — and the line that named each one on stderr is where the two
+    /// reasons are told apart. Ordinal ids and no profile: a leg runs under one profile and the
+    /// caller knows which.
     /// </param>
     /// <remarks>
     /// <para>The list is what <c>run --nightly</c> gates on (FS-13 §4.2) and what <c>run --smoke</c>
@@ -80,13 +84,13 @@ internal static class ScoreRun
     /// empty <c>Scored</c>, so "exit 2 ⟹ this leg judged nothing" held by construction and a caller
     /// could branch on the code. It no longer does: a leg that scored 359 files and crashed on one
     /// exits 2 with 359 rows. A caller deciding whether it has anything to gate must ask
-    /// <c>Scored</c>, and <c>Crashed</c> is what it names in its own verdict — <c>NightlyRun</c> is
-    /// the caller where both matter.</para>
+    /// <c>Scored</c>, and <c>Unmeasured</c> is what it names in its own verdict — <c>NightlyRun</c>
+    /// is the caller where both matter.</para>
     /// </remarks>
     internal sealed record Outcome(
         int ExitCode,
         IReadOnlyList<Scored> Scored,
-        IReadOnlyList<string> Crashed);
+        IReadOnlyList<string> Unmeasured);
 
     /// <summary>
     /// Runs the verb.
@@ -103,6 +107,11 @@ internal static class ScoreRun
     /// <param name="stdout">Where the verdict goes.</param>
     /// <param name="stderr">Where diagnostics go.</param>
     /// <param name="adapters">How to build the engine adapter, or null for the Rendlio Sheets CLI.</param>
+    /// <param name="fileBudget">
+    /// FS-13 §3's per-file budget, or null for <see cref="RunBudget.PerFile"/>. A parameter and not
+    /// a constant read in place because the only way to assert the budget is to let one expire, and
+    /// a suite that waited fifteen minutes to do it would not be run.
+    /// </param>
     /// <param name="ct">Cancellation, threaded into every step of every file.</param>
     /// <returns>The FS-13 §4.2 exit code, and every file the run scored.</returns>
     /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
@@ -115,6 +124,7 @@ internal static class ScoreRun
         TextWriter stdout,
         TextWriter stderr,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters = null,
+        TimeSpan? fileBudget = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(repoRoot);
@@ -215,6 +225,7 @@ internal static class ScoreRun
                 stdout,
                 stderr,
                 adapters,
+                fileBudget ?? RunBudget.PerFile,
                 ct)
             .ConfigureAwait(false);
     }
@@ -237,11 +248,12 @@ internal static class ScoreRun
         TextWriter stdout,
         TextWriter stderr,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
+        TimeSpan budget,
         CancellationToken ct)
     {
         string corpusName = roots.CorpusName;
         List<Scored> scored = [];
-        List<string> crashed = [];
+        List<string> unmeasured = [];
         bool failed = false;
         int skipped = 0;
 
@@ -282,19 +294,24 @@ internal static class ScoreRun
                     break;
             }
 
-            (Scored? file, bool errored, bool notMeasurable) = await ScoreOneAsync(
-                    repoRoot,
-                    config,
-                    entry,
-                    baseline,
-                    roots.OracleFor(entry),
-                    roots.RunsFor(entry),
-                    isolation,
-                    profile,
-                    authority,
-                    policy,
+            (Scored? file, bool errored, bool notMeasurable) = await WithinBudgetAsync(
+                    entry.DirectoryName,
+                    budget,
                     stderr,
-                    adapters,
+                    token => ScoreOneAsync(
+                        repoRoot,
+                        config,
+                        entry,
+                        baseline,
+                        roots.OracleFor(entry),
+                        roots.RunsFor(entry),
+                        isolation,
+                        profile,
+                        authority,
+                        policy,
+                        stderr,
+                        adapters,
+                        token),
                     ct)
                 .ConfigureAwait(false);
 
@@ -305,7 +322,7 @@ internal static class ScoreRun
                 // judged and something in it was wrong, and this says part of the corpus was never
                 // judged at all. FS-13 §4.2 gives them exit 1 and exit 2, and the exit code below is
                 // where the distinction is spent.
-                crashed.Add(entry.DirectoryName);
+                unmeasured.Add(entry.DirectoryName);
                 continue;
             }
 
@@ -316,7 +333,7 @@ internal static class ScoreRun
             }
         }
 
-        if (scored.Count == 0 && !failed && crashed.Count == 0)
+        if (scored.Count == 0 && !failed && unmeasured.Count == 0)
         {
             stderr.WriteLine(
                 "harness score: none of " + Count(entries.Count) + " in '" + corpusName + "' has an"
@@ -324,12 +341,17 @@ internal static class ScoreRun
             return Refused();
         }
 
-        if (crashed.Count > 0)
+        if (unmeasured.Count > 0)
         {
+            // The roll-up names the ids and NOT the reason, because there are two of them and each
+            // is already on the line that named its own file above — an unhandled exception, or a
+            // file still inside §3 when the budget expired. A roll-up that picked one reason for
+            // the list would be false of a run that met both.
             stderr.WriteLine(
-                "harness score: " + Count(crashed.Count) + " ended FS-13 §3 with an unhandled"
-                    + " exception and " + (crashed.Count == 1 ? "has" : "have") + " no verdict: "
-                    + string.Join(", ", crashed) + ".");
+                "harness score: " + Count(unmeasured.Count) + " could not be measured and "
+                    + (unmeasured.Count == 1 ? "has" : "have") + " no verdict: "
+                    + string.Join(", ", unmeasured) + ". The reason for each is on the line above"
+                    + " that names it.");
         }
 
         ConfidentialIsolation.WriteLines(
@@ -344,12 +366,149 @@ internal static class ScoreRun
         // judged and found wanting. The aggregate is still written above — an operator reading a
         // crashed run needs the bands of the files that did score, and withholding them would make
         // the one crash cost the whole report a second time.
-        if (crashed.Count > 0)
+        if (unmeasured.Count > 0)
         {
-            return new Outcome(Program.ExitInfrastructure, scored, crashed);
+            return new Outcome(Program.ExitInfrastructure, scored, unmeasured);
         }
 
-        return new Outcome(failed ? Program.ExitGateFailure : Program.ExitPass, scored, crashed);
+        return new Outcome(failed ? Program.ExitGateFailure : Program.ExitPass, scored, unmeasured);
+    }
+
+    /// <summary>
+    /// FS-13 §3's per-file budget: steps 1–6 over one entry, or the run's word that it waited long
+    /// enough.
+    /// </summary>
+    /// <param name="id">The corpus id, for the diagnostic.</param>
+    /// <param name="budget">How long this run gives one file.</param>
+    /// <param name="stderr">Where the diagnostic goes.</param>
+    /// <param name="score">Steps 1–6, given the token this method will cancel if it gives up.</param>
+    /// <param name="ct">The caller's cancellation, which is a different thing entirely.</param>
+    /// <returns>What the file scored, or the not-measurable answer the budget produces.</returns>
+    /// <remarks>
+    /// <para><strong>THE BUDGET IS THE LOOP'S PATIENCE AND NOT A LIMIT ON THE WORK.</strong> Nothing
+    /// here stops the file: <c>PDFtoImage</c>'s <c>Conversion.ToImage</c> takes no
+    /// <see cref="CancellationToken"/> and the page it is inside is not interruptible from managed
+    /// code, so a cooperative token threaded deeper would be observed at the next step boundary and
+    /// a document that never reaches one would be exactly as unbounded as before. What this does is
+    /// give the <em>run</em> a bound: past the budget the loop stops waiting, reports the file as
+    /// unmeasured and moves to the next id, and the abandoned work finishes or does not on its own
+    /// time. That is the whole of what makes a nightly over this corpus terminate (FS-13
+    /// <c>OPEN-37</c>, measured 2026-12-04 on a run that was still on one document twenty-five
+    /// minutes later).</para>
+    /// <para><strong>What abandoning costs, stated rather than hidden.</strong> The work keeps its
+    /// thread, its memory and whatever native call it is inside until the process exits. Three
+    /// things bound the damage and none of them is luck: every artefact a scoring run writes is
+    /// under <c>runs/&lt;version&gt;/&lt;profile&gt;/&lt;id&gt;/</c> or, for the extractions, under a
+    /// directory named for the same id, so an abandoned writer and the files after it never reach
+    /// one path; the token IS cancelled on the way out, so an abandoned file that is merely slow
+    /// rather than stuck unwinds at its next step boundary instead of running to completion; and the
+    /// one thing the two DO share — <paramref name="stderr"/>, which an abandoned file can still
+    /// write a diagnostic to — is <c>Console.Error</c> under the verb, which
+    /// <see cref="TextWriter"/> hands out synchronized. A line may therefore arrive out of order
+    /// after a budget expiry, and cannot arrive interleaved with another.</para>
+    /// <para><strong>Why the cancellation cannot be the caller's.</strong>
+    /// <see cref="ScoreOneAsync"/> deliberately does not contain
+    /// <see cref="OperationCanceledException"/> — a cancelled run is the caller's decision about the
+    /// whole run and has no verdict to give — so a budget that surfaced as one would escape the loop
+    /// and kill the run, which is the behaviour this whole change exists to end. The linked source
+    /// below is therefore never awaited after it is cancelled: its exception is observed and
+    /// dropped, and the only <see cref="OperationCanceledException"/> that can leave this method is
+    /// <paramref name="ct"/>'s own.</para>
+    /// </remarks>
+    private static async Task<(Scored? File, bool Errored, bool NotMeasurable)> WithinBudgetAsync(
+        string id,
+        TimeSpan budget,
+        TextWriter stderr,
+        Func<CancellationToken, Task<(Scored? File, bool Errored, bool NotMeasurable)>> score,
+        CancellationToken ct)
+    {
+        // Two locals for one object, and the pair is CA2000's own prescribed shape for a disposable
+        // whose ownership leaves the method on one path: `owned` is what the `finally` disposes and
+        // is nulled the instant the continuation below takes over, while `abandon` is the non-null
+        // reference everything else — including that continuation's closure — reads.
+        var owned = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            CancellationTokenSource abandon = owned;
+
+            // NOT a bare call, and not `Task.Run` either.
+            //
+            // Not a bare call, because an async method runs SYNCHRONOUSLY until its first await that
+            // actually yields, and steps 1–6 hold long stretches with no yield in them at all — the
+            // rasterisation that provoked this budget is one — so calling `score` on this thread
+            // would block here and the race below would never be reached.
+            //
+            // Not `Task.Run`, because that queues to the thread pool and the budget would then
+            // measure the queue as well as the work: on a saturated pool the pool grows by one
+            // thread every half-second, so a file could be reported over budget having never
+            // started, which is a diagnostic about the machine wearing a corpus file's name. That
+            // is not hypothetical — it is what the first draft of `ScoreVerbTests`'s budget row
+            // measured. `LongRunning` gets a thread of its own and starts on it now.
+            //
+            // What it does NOT do, so that nothing later is built on the stronger reading: hold that
+            // thread for the whole file. The delegate runs on it only as far as the first await that
+            // yields, which in production is step 1 waiting on the engine process — everything after
+            // that resumes on the pool as before. The claim here is about when the work STARTS.
+            Task<(Scored? File, bool Errored, bool NotMeasurable)> work = Task.Factory
+                .StartNew(
+                    () => score(abandon.Token),
+                    abandon.Token,
+                    TaskCreationOptions.LongRunning | TaskCreationOptions.DenyChildAttach,
+                    TaskScheduler.Default)
+                .Unwrap();
+
+            using var timer = new CancellationTokenSource();
+            var expiry = Task.Delay(budget, timer.Token);
+
+            if (await Task.WhenAny(work, expiry).ConfigureAwait(false) == work)
+            {
+                // Cancelled and not left to fire: 360 live fifteen-minute timers is what the other
+                // reading costs, and `timer` is disposed by the `using` either way.
+                await timer.CancelAsync().ConfigureAwait(false);
+                return await work.ConfigureAwait(false);
+            }
+
+            // Let go of the work FIRST, and decide what the expiry meant afterwards. Both exits from
+            // here leave a task running that nobody will await, so both need the same hand-off — and
+            // doing it before the branch is what keeps the caller-cancelled path from disposing a
+            // source out from under work that is still holding its token.
+            await abandon.CancelAsync().ConfigureAwait(false);
+
+            // The abandoned task is never awaited, so its exception would go unobserved and the
+            // source it holds a token from would be disposed under it. One continuation answers
+            // both: it reads `Exception` to mark it observed, and it disposes the source exactly
+            // when the work that held the token is done with it, however long that takes.
+            _ = work.ContinueWith(
+                finished =>
+                {
+                    _ = finished.Exception;
+                    abandon.Dispose();
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+
+            owned = null;
+
+            // The caller's cancellation, on its own terms. `Task.WhenAny` never throws, so without
+            // this a run cancelled while a file was in flight would be reported as a file that spent
+            // its budget — a diagnostic about the corpus for something that was not about it.
+            ct.ThrowIfCancellationRequested();
+
+            stderr.WriteLine(Hrn.ScoringBudget(id, RunBudget.Spell(budget)).Line);
+            stderr.WriteLine(
+                "  The file is not measured on either side and takes no band — a page this run gave"
+                    + " up waiting for is the apparatus meeting a document, not a fidelity result."
+                    + " The run continues to the next id and exits "
+                    + Program.ExitInfrastructure.ToString(CultureInfo.InvariantCulture)
+                    + " (FS-13 §4.2: infrastructure error). FS-13 OPEN-37 carries the budget.");
+
+            return (null, false, true);
+        }
+        finally
+        {
+            owned?.Dispose();
+        }
     }
 
     /// <summary>

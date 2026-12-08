@@ -87,6 +87,12 @@ internal static class NightlyRun
     /// passes it deliberately.</para>
     /// </param>
     /// <param name="adapters">How to build the engine adapter, or null for the Rendlio Sheets CLI.</param>
+    /// <param name="fileBudget">
+    /// FS-13 §3's per-file budget, forwarded to every leg, or null for
+    /// <see cref="RunBudget.PerFile"/>. The nightly has no budget of its own: §3's bounds one file
+    /// and the two gates are the same scoring run under two profiles, so a cap here would let
+    /// <c>harness score</c> and <c>run --nightly</c> disagree about whether a file has a verdict.
+    /// </param>
     /// <param name="ct">Cancellation, threaded into every leg.</param>
     /// <returns>The FS-13 §4.2 exit code.</returns>
     /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
@@ -101,6 +107,7 @@ internal static class NightlyRun
         TextWriter stderr,
         IsolationMode isolation,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters = null,
+        TimeSpan? fileBudget = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(repoRoot);
@@ -177,6 +184,14 @@ internal static class NightlyRun
         // marker and the gate are written in, because the whole point of collecting them is that
         // they are comparable with what the gate DID measure.
         var unmeasured = new List<MergeFreezeEntry>();
+
+        // The profiles whose leg produced no band at all. A leg refuses on its own — §2.5's font
+        // lock is per profile — so one profile's lock can fail while the other scores the whole
+        // corpus, and the gate that follows is then a gate over half the measurements the verdict's
+        // first line implies. Nothing is corrupted by it (the unscored profile's pairs are
+        // unmeasured, so they are carried and cannot lift a freeze), which is exactly why it has to
+        // be SAID: the failure mode is a reader believing a partial gate was a whole one.
+        var silent = new List<string>();
         int legs = Program.ExitPass;
 
         foreach (string profile in config.FontProfiles)
@@ -206,6 +221,7 @@ internal static class NightlyRun
                     stdout,
                     stderr,
                     adapters,
+                    fileBudget,
                     ct)
                 .ConfigureAwait(false);
 
@@ -215,13 +231,18 @@ internal static class NightlyRun
             // that judged nothing never exits 0 — does.
             legs = Math.Max(legs, leg.ExitCode);
 
+            if (leg.Scored.Count == 0)
+            {
+                silent.Add(profile);
+            }
+
             foreach (ScoreRun.Scored file in leg.Scored)
             {
                 measured.Add(new MeasuredBand(file.Id, profile, file.Band, file.Criticals));
                 worst[file.Id + " " + profile] = file.WorstFindings;
             }
 
-            foreach (string id in leg.Crashed)
+            foreach (string id in leg.Unmeasured)
             {
                 unmeasured.Add(new MergeFreezeEntry(id, profile));
             }
@@ -292,7 +313,13 @@ internal static class NightlyRun
         // Built by the legs above and read from here on, so it crosses into its interface once and
         // is typed from here exactly as `freeze.Carried` is — the verdict is handed two lists of the
         // same kind of thing and must not be able to tell them apart by type.
-        IReadOnlyList<MergeFreezeEntry> crashed = unmeasured;
+        IReadOnlyList<MergeFreezeEntry> notMeasured = unmeasured;
+
+        // Frozen into its interface here for `notMeasured`'s reason, and for one of its own: CA1859
+        // reads a `List` argument as a promise that the parameter could be concrete, and the
+        // verdict's other two unmeasured lists are interfaces — a signature mixing the two would
+        // say the lists differ in kind when they differ only in how they were built.
+        IReadOnlyList<string> silentProfiles = silent;
 
         // A run that could not measure part of the corpus is not a passing run, and the job summary
         // says so in the one word it has. It is NOT thereby a gate failure — that distinction is the
@@ -312,7 +339,8 @@ internal static class NightlyRun
                 config,
                 gate,
                 freeze.Carried,
-                crashed,
+                notMeasured,
+                silentProfiles,
                 freeze.Frozen,
                 options.Mode,
                 clock));
@@ -484,13 +512,15 @@ internal static class NightlyRun
     /// <returns>The carried pairs, ordinal, or empty when the marker holds no live freeze.</returns>
     /// <remarks>
     /// <para><strong>The gap this closes.</strong> A run's verdict is over the pairs in its own rows,
-    /// and a nightly can complete with a file missing from them in three ordinary ways: its oracle
+    /// and a nightly can complete with a file missing from them in four ordinary ways: its oracle
     /// has not been exported yet (<c>HRN002</c> at warn — the run stays GREEN), its render errored
-    /// (the run goes red but produces no band), or a step of FS-13 §3 threw over it and the scoring
-    /// loop contained the throw (the run exits 2 — RE-1432). Clearing the marker on any of them would
+    /// (the run goes red but produces no band), a step of FS-13 §3 threw over it and the scoring
+    /// loop contained the throw, or it was still inside §3 when §3's per-file budget expired and the
+    /// loop abandoned it (<c>HRN024</c>) — the last two exit 2, and both are RE-1432. Clearing the
+    /// marker on any of them would
     /// let the file that froze <c>main</c> last night lift its own freeze by not being looked at.
-    /// The third arrives here needing no code of its own, which is the point of keying on what the
-    /// gate MEASURED rather than on why anything else is absent: a pair with no row is carried
+    /// The last two arrive here needing no code of their own, which is the point of keying on what
+    /// the gate MEASURED rather than on why anything else is absent: a pair with no row is carried
     /// however it came to have none.</para>
     /// <para><strong>Carried, not re-measured.</strong> Nothing here re-judges anything: a carried
     /// pair keeps exactly the state a previous run recorded, and it leaves the moment a run measures
@@ -659,12 +689,18 @@ internal static class NightlyRun
 
     /// <summary>The verdict on stdout.</summary>
     /// <remarks>
-    /// <paramref name="carried"/> and <paramref name="crashed"/> are two different unmeasured, and
-    /// the verdict keeps them apart. A carried pair is one a PREVIOUS run froze and this one did not
-    /// look at, so it keeps a freeze it already had; a crashed pair is one THIS run met and could
-    /// not measure, which freezes nothing on its own — FS-13 §4.2 rule 3's freeze is for a
-    /// regression, and a file with no band has not regressed. A pair can be both, and then it is
-    /// named twice, under the two things that are true of it.
+    /// <para><paramref name="carried"/> and <paramref name="notMeasured"/> are two different
+    /// unmeasured, and the verdict keeps them apart. A carried pair is one a PREVIOUS run froze and
+    /// this one did not look at, so it keeps a freeze it already had; a not-measured pair is one
+    /// THIS run met and could not measure, which freezes nothing on its own — FS-13 §4.2 rule 3's
+    /// freeze is for a regression, and a file with no band has not regressed. A pair can be both,
+    /// and then it is named twice, under the two things that are true of it.</para>
+    /// <para><paramref name="silent"/> is a third, and it is about a PROFILE rather than a pair:
+    /// one leg produced no band at all, which is what a font-profile lock failing under one profile
+    /// looks like from here. It cannot be read off the two lists above — the leg refused before it
+    /// met a file, so it names neither a measured pair nor an unmeasured one — and without it the
+    /// first line's "N bands compared" is the whole story a reader gets for a run that scored one
+    /// profile of two.</para>
     /// </remarks>
     private static List<string> Verdict(
         string verb,
@@ -672,7 +708,8 @@ internal static class NightlyRun
         HarnessConfig config,
         GateResult gate,
         IReadOnlyList<MergeFreezeEntry> carried,
-        IReadOnlyList<MergeFreezeEntry> crashed,
+        IReadOnlyList<MergeFreezeEntry> notMeasured,
+        IReadOnlyList<string> silent,
         bool frozen,
         RunMode mode,
         IRunClock clock)
@@ -744,25 +781,51 @@ internal static class NightlyRun
                     + " nobody looked at has not been.");
         }
 
-        if (crashed.Count > 0)
+        if (notMeasured.Count > 0)
         {
             // On stdout beside the bands, because the count on the first line of this verdict is the
             // count of what was compared and a reader has no way to tell a corpus of N from a corpus
-            // of N+1 that lost one. The stack is on stderr where the leg printed it; this is the
-            // verdict saying which pairs the verdict is not about.
+            // of N+1 that lost one. The stack, or the budget line, is on stderr where the leg
+            // printed it; this is the verdict saying which pairs the verdict is not about.
             //
             // Not filtered to the public tier and not counted like a regression: the nightly reads
             // `TierRoots.PublicOnly`, so a confidential id cannot reach here, and
             // `ConfidentialIsolation.WriteLines` refuses the write rather than trusting that
             // sentence — the same arrangement the carried block above is written under.
             lines.Add(
-                "  " + Count(crashed.Count, "pair", "pairs") + " ended FS-13 §3 with an unhandled"
-                    + " exception and " + (crashed.Count == 1 ? "has" : "have") + " no band: "
-                    + string.Join(", ", crashed.Select(entry => entry.Display))
+                "  " + Count(notMeasured.Count, "pair", "pairs") + " could not be measured — FS-13"
+                    + " §3 threw, or the file was still inside it when §3's budget expired — and "
+                    + (notMeasured.Count == 1 ? "has" : "have") + " no band: "
+                    + string.Join(", ", notMeasured.Select(entry => entry.Display))
                     + ". They are not in the counts above, they freeze nothing on their own — a file"
                     + " with no band has not regressed — and this run exits "
                     + Program.ExitInfrastructure.ToString(CultureInfo.InvariantCulture)
                     + " because it did not gate them.");
+        }
+
+        if (silent.Count > 0)
+        {
+            // The disclosure the narrowed early return above made necessary. A leg that scored
+            // nothing used to stop the whole run before anything was written; it no longer does,
+            // because a leg can now exit 2 having measured most of the corpus — so the case where a
+            // leg measured NONE of it has to be reported rather than inferred from a count nobody
+            // can compare against an expected one.
+            lines.Add(
+                "  " + Count(silent.Count, "profile", "profiles") + " produced no band at all: "
+                    + string.Join(", ", silent)
+                    + ". The counts above are a gate over the profiles that did score and not over "
+                    + corpusName + ", and every pair under "
+                    + (silent.Count == 1 ? "the one that did not" : "those that did not")
+                    + " is unmeasured"
+
+                    // The carry-forward is §4.2's and the smoke gate has none: `Write` returns
+                    // before it under any other mode. A fixed clause here would be false of every
+                    // smoke run that met this line.
+                    + (mode == RunMode.Nightly
+                        ? " — carried forward under FS-13 §4.2 rule 4, never ratcheted, and unable"
+                            + " to lift a freeze"
+                        : string.Empty)
+                    + ". The refusal is on stderr, above this verdict.");
         }
 
         if (mode == RunMode.Nightly)

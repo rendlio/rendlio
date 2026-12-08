@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Rendlio.Harness.Cli;
 
 /// <summary>
-/// The two quantities FS-13 makes a harness run read a clock for, and the only two.
+/// The two quantities FS-13 makes a harness run <em>read</em> a clock for, and the only two.
 /// </summary>
 /// <remarks>
 /// <para><strong>This is a named carve-out from "no clock", not a drift into one.</strong> Every
@@ -32,10 +32,18 @@ namespace Rendlio.Harness.Cli;
 /// <see cref="IRunClock"/>, so the places a clock is read are the places this type is passed to, and
 /// a suite can drive the whole of §4.1 and §4.2 without waiting ten minutes or waiting for midnight.
 /// </para>
-/// <para><strong>The one clock this is not.</strong> <c>intake</c>'s guarded parse meets FS-12 §8's
+/// <para><strong>The two clocks this is not, and neither is a reading.</strong>
+/// <c>intake</c>'s guarded parse meets FS-12 §8's
 /// wall-clock deadline, which is the <em>engine's</em> clock inside the limit set the screen runs
 /// under and is recorded as a <c>W8109</c> like any other limit trip. It is not reached through this
-/// interface, it produces no verdict of this project's, and it predates this carve-out.</para>
+/// interface, it produces no verdict of this project's, and it predates this carve-out. FS-13 §3's
+/// per-file budget (<see cref="RunBudget.PerFile"/>, added 2026-12-04 for <c>OPEN-37</c>) is the
+/// second: a scoring run <em>waits</em> the budget out rather than asking what time it is, so there
+/// is no quantity for an <see cref="IRunClock"/> to return and nothing a fixed clock could drive.
+/// What it costs the determinism above is stated where it is enforced and is real — a corpus file
+/// close to the budget can be measured on one run and abandoned on the next — which is why the
+/// budget is set far above anything a healthy file takes and why <c>HRN024</c>'s message carries the
+/// budget rather than the elapsed time.</para>
 /// </remarks>
 internal interface IRunClock
 {
@@ -63,11 +71,31 @@ internal sealed class SystemRunClock : IRunClock
     public TimeSpan Elapsed => Stopwatch.GetElapsedTime(_started);
 }
 
-/// <summary>FS-13 §4.1's budget for the PR-time smoke set, and how a verdict spells a duration.</summary>
+/// <summary>FS-13's two budgets — §4.1's for the PR-time smoke set and §3's per corpus file — and
+/// how a verdict spells a duration.</summary>
 internal static class RunBudget
 {
     /// <summary>FS-13 §4.1 rule 2: "budget &lt; 10 minutes".</summary>
     internal static readonly TimeSpan Smoke = TimeSpan.FromMinutes(10);
+
+    /// <summary>FS-13 §3's per-file budget: the wall-clock one corpus file may spend in steps 1–6.</summary>
+    /// <remarks>
+    /// <para><strong>Fifteen minutes, and the number is an apparatus decision rather than a
+    /// measurement</strong> — FS-13 <c>OPEN-37</c> carries what would settle it. Three readings
+    /// stand behind the choice, all from the 360-entry public mirror on 2026-12-04. A pass that
+    /// capped each file at <strong>420 s</strong> cut off three ids; two of those three
+    /// (<c>PUB-0059</c>, <c>PUB-0255</c>) then scored cleanly on a quieter machine, so 420 s is
+    /// below what a scoreable file can need under load and a budget there would convert a busy box
+    /// into unmeasured corpus. The third never terminated at all. §2.2 rule 1's <strong>300 s</strong>
+    /// is the only other per-file number in FS-13 and is deliberately not reused: it budgets one
+    /// Excel export, while this budgets a render plus two rasterisations plus a window walk plus two
+    /// text extractions plus a score — strictly more work over the same document.</para>
+    /// <para><strong>What it is not:</strong> a claim about any file. A budget this far above the
+    /// corpus's own distribution is a bound on how long a run will wait before it says so, which is
+    /// the only property that makes the nightly terminate. Lowering it to something closer to the
+    /// distribution needs the distribution measured first, which is <c>OPEN-37</c>'s task.</para>
+    /// </remarks>
+    internal static readonly TimeSpan PerFile = TimeSpan.FromMinutes(15);
 
     /// <summary>
     /// Whether an elapsed time has spent the budget.

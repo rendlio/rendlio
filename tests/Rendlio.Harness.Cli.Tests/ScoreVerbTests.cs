@@ -804,8 +804,70 @@ public sealed class ScoreVerbTests
                 + " §4.2: infrastructure error).");
         stderr.ShouldContain("  System.Exception: Unable to allocate pixels for the bitmap.");
         stderr.ShouldContain(
-            "harness score: 1 file ended FS-13 §3 with an unhandled exception and has no verdict: "
-                + SecondId + ".");
+            "harness score: 1 file could not be measured and has no verdict: " + SecondId
+                + ". The reason for each is on the line above that names it.");
+    }
+
+    /// <summary>
+    /// One file that outlasts FS-13 §3's per-file budget does not cost the files after it either:
+    /// the run abandons it, records <c>HRN024</c>, scores the rest and takes §4.2's exit 2.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>The other half of the same measured failure, and the half no throw can
+    /// model.</strong> The 2026-12-04 mirror run produced two presentations of one fault: a page the
+    /// allocator refused, which threw (the row above), and a page that simply never came back — a
+    /// nightly was still on <c>PUB-0289</c> twenty-five minutes later, with nothing to stop it. A
+    /// run that never returns has no verdict, no aggregate and no exit code at all, which is worse
+    /// than the crash rather than milder, and it is why FS-13 <c>OPEN-37</c> gives §3 a budget.</para>
+    /// <para><strong>The fixture blocks WITHOUT observing its token</strong>, because that is what
+    /// the real call does — <c>PDFtoImage</c>'s <c>Conversion.ToImage</c> takes no
+    /// <see cref="CancellationToken"/>, so a block that unwound the moment the loop gave up would
+    /// assert a cooperation the budget cannot rely on. What the run therefore has to do, and what
+    /// this row measures, is stop waiting rather than stop the work.</para>
+    /// <para><strong>Exit 2, for the crash row's reason</strong>, and the budget is the run's
+    /// patience rather than a verdict about the document: the file is not measured on either side,
+    /// so it takes no band, no finding and no <c>score.json</c>.</para>
+    /// </remarks>
+    [Fact]
+    public async Task One_file_that_outlasts_its_budget_does_not_stop_the_files_after_it()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, IdenticalPair, oracle: true);
+        repo.WriteEntry(SecondId, IdenticalPair, oracle: true);
+        repo.WriteEntry(ThirdId, IdenticalPair, oracle: true);
+        repo.BlockOnRenderOf.Add(SecondId);
+
+        // A budget a sixth of the block — far enough under it that the run cannot still be
+        // waiting when the assertions below are made, and far enough over a healthy file's own
+        // cost that the two identical pairs beside it are not timed out as well. The shipped
+        // figure is `RunBudget.PerFile`, and a suite that waited fifteen minutes out would not
+        // be run — which is why `ExecuteAsync` takes the budget at all.
+        (int exit, string stdout, string stderr) = await repo.Score(SyntheticRepo.ShortBudget);
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+
+        // THE ASSERTION, and it is the crash row's: the third id is the one a run still stuck on the
+        // second could never have reached, and its `score.json` on disk is the proof the loop moved.
+        File.Exists(repo.RunFile(ThirdId, ScoreDocument.FileName)).ShouldBeTrue();
+
+        // And no `score.json` for the abandoned one. A run that gave up on a file must not have left
+        // a document behind claiming it measured it.
+        File.Exists(repo.RunFile(SecondId, ScoreDocument.FileName)).ShouldBeFalse();
+
+        stdout.ShouldContain("band A: 2 files");
+        stdout.ShouldNotContain("  " + SecondId + " band");
+
+        // HRN024 names the file and the budget — and the budget in the message is the one this run
+        // was given, so a message that printed the shipped constant instead would be red here.
+        stderr.ShouldContain(
+            "HRN024: Scoring budget exceeded for " + SecondId + ": FS-13 §3 was still running after"
+                + " the 5 s budget");
+        stderr.ShouldContain(
+            "harness score: 1 file could not be measured and has no verdict: " + SecondId + ".");
+
+        // NOT the crash wording. The two reasons share a consequence and a list, and the line that
+        // names each file is where they are told apart.
+        stderr.ShouldNotContain(SecondId + " ended FS-13 §3 with an unhandled");
     }
 
     /// <summary>
