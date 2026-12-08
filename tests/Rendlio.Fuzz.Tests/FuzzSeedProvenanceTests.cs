@@ -915,6 +915,8 @@ public class FuzzSeedProvenanceTests
         // branch that wrote them was merged: every fixture that lands moves that census, and no
         // test reads a comment. Nine, below, is the only cardinal here an assertion defends, and
         // that is the form any number about the tree has to take before it is written down again.
+        // The fitness premise itself now takes that form too, one test down, in
+        // No_fixture_carries_a_shape_interior_small_enough_to_seed.
         //
         // The four SvgTranslate seeds joined the count with FS-01 §2.1.1's translator: its own
         // fixture lands with the pipeline wiring rather than with the translator, so there was no
@@ -928,6 +930,58 @@ public class FuzzSeedProvenanceTests
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();
         }
+    }
+
+    [Fact]
+    public void No_fixture_carries_a_shape_interior_small_enough_to_seed()
+    {
+        // The FITNESS premise the row above rests on, asserted rather than left in prose — the
+        // same move The_generated_image_seeds_are_still_the_only_image_seeds_without_a_fixture
+        // makes for its own premise. The row above records why this one earned it; what matters
+        // here is the form. A COUNT of the tree cannot be the assertion, because it moves whenever
+        // any workbook lands. The DISCRIMINATOR does not move: a drawing part small enough to seed
+        // whose xdr:sp states a geometry, a fill AND a text body. The day a fixture carries one,
+        // this fails and names it, which is the moment those two seeds become derived rows.
+        //
+        // "Nothing qualifies" is only worth asserting if the predicate can say yes, so the corpus
+        // supplies its own control: the hand-authored DrawingXml seeds ARE shape interiors, and
+        // extent-drawing1.xml — the anchor shell derived from LAY/drawing-extent — is not. That is
+        // the exact distinction this test turns on, checked against committed bytes.
+        string[] handAuthoredShapes =
+        [
+            .. HandAuthored.Where(seed => seed.StartsWith("DrawingXml/", StringComparison.Ordinal)),
+        ];
+
+        handAuthoredShapes.ShouldNotBeEmpty(
+            "The DrawingXml rows left HandAuthored, so this test no longer has a positive control.");
+
+        foreach (string seed in handAuthoredShapes)
+        {
+            StatesAShapeInterior(File.ReadAllText(SeedPath(seed))).ShouldBeTrue(
+                $"'{seed}' is hand-authored precisely because it states a shape's interior. If it "
+                    + "no longer reads as one, this test's predicate has stopped working and the "
+                    + "emptiness it asserts below means nothing.");
+        }
+
+        StatesAShapeInterior(File.ReadAllText(SeedPath("DrawingXml/extent-drawing1.xml"))).ShouldBeFalse(
+            "The derived anchor seed is a shell around an xdr:pic, not a painted shape. A predicate "
+                + "that calls it a shape interior would call every anchor one.");
+
+        DrawingPartWalk walk = ShapeInteriorPartsUnderTheCeiling();
+
+        walk.UnderTheCeiling.ShouldBeGreaterThan(
+            0,
+            "The walk found no spec/fixtures/** drawing part under the ceiling at all, so it is "
+                + "asserting emptiness over an empty search. Either the fixture tree moved or the "
+                + "part-name match stopped matching — fix the walk before trusting the result.");
+
+        walk.Qualifying.ShouldBeEmpty(
+            $"spec/fixtures/** now carries a drawing part under the {SeedSizeCeilingBytes}-byte "
+                + "ceiling whose xdr:sp states a geometry, a fill and a text body. FS-12 §14.2 "
+                + "prefers a derived seed to a hand-authored one: extract that part, move the "
+                + "DrawingXml shape row out of HandAuthored into DerivedParts above, and rewrite "
+                + $"the fitness paragraph in {RepoTree.SeedsDirectory}/README.md — which no longer "
+                + "counts the tree, and should not start again.");
     }
 
     [Fact]
@@ -1104,4 +1158,119 @@ public class FuzzSeedProvenanceTests
         part.CopyTo(buffer);
         return buffer.ToArray();
     }
+
+    /// <summary>
+    /// The <c>xl/drawings/drawingN.xml</c> parts in <c>spec/fixtures/**</c> that would fit the
+    /// corpus on size <em>and</em> carry a shape's interior — the combination the two hand-authored
+    /// <c>DrawingXml</c> shape seeds exist because the tree does not supply.
+    /// </summary>
+    /// <remarks>
+    /// Discovered rather than listed, for the reason <see cref="NumFixtureExpectations"/> gives: a
+    /// premise about the tree that named the fixtures it had checked would only ever be true of the
+    /// fixtures that existed when it was written, which is how the prose version of this claim kept
+    /// going stale.
+    /// </remarks>
+    /// <returns>The parts walked and the ones that qualified.</returns>
+    private static DrawingPartWalk ShapeInteriorPartsUnderTheCeiling()
+    {
+        string fixtures = RepoTree.Absolute("spec/fixtures");
+
+        Directory.Exists(fixtures).ShouldBeTrue("'spec/fixtures' is not in this checkout.");
+
+        List<string> qualifying = [];
+        int walked = 0;
+
+        foreach (string workbook in Directory
+            .EnumerateFiles(fixtures, "*.*", SearchOption.AllDirectories)
+            .Where(path => Path.GetExtension(path) is ".xlsx" or ".xlsm"))
+        {
+            using ZipArchive? archive = OpenContainerOrNull(workbook);
+            if (archive is null)
+            {
+                continue;
+            }
+
+            foreach (ZipArchiveEntry entry in archive.Entries)
+            {
+                if (entry.Length >= SeedSizeCeilingBytes
+                    || !Regex.IsMatch(
+                        entry.FullName,
+                        @"^xl/drawings/drawing\d+\.xml$",
+                        RegexOptions.CultureInvariant))
+                {
+                    continue;
+                }
+
+                walked++;
+
+                using var reader = new StreamReader(entry.Open());
+                if (!StatesAShapeInterior(reader.ReadToEnd()))
+                {
+                    continue;
+                }
+
+                string relative = Path.GetRelativePath(RepoTree.Root(), workbook)
+                    .Replace(Path.DirectorySeparatorChar, '/');
+                qualifying.Add($"{relative} ({entry.FullName}, {entry.Length} b)");
+            }
+        }
+
+        return new DrawingPartWalk(walked, [.. qualifying.Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>Opens a fixture container, or gives up if it is not a zip.</summary>
+    /// <param name="workbook">The <c>.xlsx</c>/<c>.xlsm</c> to open.</param>
+    /// <returns>The archive, or <see langword="null"/> when the file is not a zip at all.</returns>
+    /// <remarks>
+    /// SEC and PARSE commit workbooks that are deliberately malformed containers. One no reader can
+    /// open holds no part to extract, so it is skipped rather than failing a test about drawing
+    /// markup — the caller is surveying the tree, not judging these files.
+    /// </remarks>
+    private static ZipArchive? OpenContainerOrNull(string workbook)
+    {
+        try
+        {
+            return ZipFile.OpenRead(workbook);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>What <see cref="ShapeInteriorPartsUnderTheCeiling"/> saw.</summary>
+    /// <param name="UnderTheCeiling">
+    /// How many <c>xl/drawings/drawingN.xml</c> parts fit the seed-size ceiling — the walk's reach,
+    /// kept so an empty result can be told apart from an empty search. Not a figure to quote: it
+    /// moves whenever a workbook lands, which is the whole reason this test exists.
+    /// </param>
+    /// <param name="Qualifying">
+    /// <c>&lt;repo-relative workbook&gt; (&lt;part&gt;, &lt;bytes&gt; b)</c> per part that also
+    /// states a shape interior, ordinal-sorted; empty while the premise holds.
+    /// </param>
+    private sealed record DrawingPartWalk(int UnderTheCeiling, string[] Qualifying);
+
+    /// <summary>
+    /// Whether any <c>xdr:sp</c> in a drawing part states a geometry, a fill and a text body — the
+    /// fitness test <c>spec/fuzz-seeds/README.md</c> closes its <c>DrawingXml</c> paragraph on.
+    /// </summary>
+    /// <param name="drawingXml">The part's text.</param>
+    /// <returns><see langword="true"/> if one shape carries all three.</returns>
+    /// <remarks>
+    /// Scoped to the inside of each <c>xdr:sp</c> on purpose: a part whose <c>xdr:pic</c> states a
+    /// fill while a separate bare shape states a geometry satisfies nothing, and a part-wide test
+    /// for the three elements would call that a hit. Prefixes are the ones every committed drawing
+    /// part uses; a part that bound these namespaces to other prefixes would read as a miss, which
+    /// errs towards keeping the hand-authored seed rather than dropping it.
+    /// </remarks>
+    private static bool StatesAShapeInterior(string drawingXml) =>
+        Regex
+            .Matches(drawingXml, "<xdr:sp[ >].*?</xdr:sp>", RegexOptions.Singleline | RegexOptions.CultureInvariant)
+            .Any(shape =>
+                Regex.IsMatch(shape.Value, "<a:(prstGeom|custGeom)[ >/]", RegexOptions.CultureInvariant)
+                && Regex.IsMatch(
+                    shape.Value,
+                    "<a:(solidFill|gradFill|pattFill|blipFill|grpFill|noFill)[ >/]",
+                    RegexOptions.CultureInvariant)
+                && Regex.IsMatch(shape.Value, "<xdr:txBody[ >]", RegexOptions.CultureInvariant));
 }
