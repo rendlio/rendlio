@@ -88,6 +88,34 @@ public sealed class CliContractTests
         arguments.ShouldNotContain("--max-memory");
     }
 
+    [Theory]
+    // The FS-16 §5 default, narrowed to what the document has.
+    [InlineData("1-3", 1, "1-1")]
+    [InlineData("1-3", 2, "1-2")]
+    [InlineData("1-3", 3, "1-3")]
+    [InlineData("1-3", 40, "1-3")]
+    // The setting's other spellings, which PLAY_THUMB_PAGES admits (WorkerSettings.ReadThumbnailPages).
+    [InlineData("1", 1, "1")]
+    [InlineData("1,2,3", 2, "1-2")]
+    [InlineData("1-5", 4, "1-4")]
+    // `all` is every page this document has, whatever the count — it cannot name a page past the end.
+    [InlineData("all", 1, "all")]
+    [InlineData("all", 40, "all")]
+    // No count to clamp to: a report the worker could not read. The setting goes through untouched,
+    // which is the pre-clamp behaviour and the only one that invents nothing.
+    [InlineData("1-3", 0, "1-3")]
+    public void Given_a_page_count_When_the_C3_selection_is_built_Then_it_names_no_page_past_the_end(
+        string configured,
+        int pageCount,
+        string expected)
+    {
+        // FS-16 §5 step 5's "(N ≤ 3)" reads the selection as an intersection; FS-10 OPEN-10 shipped
+        // the refusal instead — exit 3, nothing written, message naming the smallest page past the
+        // end. So the worker clamps before it invokes, and CONFORMANCE.md §1 states the same rule
+        // for row C3 because the conformance suite and the gallery generator do it too.
+        CliInvocation.ThumbnailSelection(configured, pageCount).ShouldBe(expected);
+    }
+
     [Fact]
     public void Given_the_C3_output_directory_When_the_vector_is_built_Then_no_trailing_separator_is_added()
     {

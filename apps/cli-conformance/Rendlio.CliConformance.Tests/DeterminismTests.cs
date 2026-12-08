@@ -45,8 +45,9 @@ public sealed class DeterminismTests
         using var scratch = ScratchDirectory.ForRow("determinism-c3");
         string input = RepoPaths.Fixture(Fixtures.Valid);
 
-        string[] first = Thumbnails(scratch, input, "first");
-        string[] second = Thumbnails(scratch, input, "second");
+        int pageCount = PageCount(scratch, input);
+        string[] first = Thumbnails(scratch, input, "first", pageCount);
+        string[] second = Thumbnails(scratch, input, "second", pageCount);
 
         // The file names are part of it: --png-pattern decides them, so a run that produced the
         // same images under different names would still break the worker's upload step.
@@ -78,21 +79,46 @@ public sealed class DeterminismTests
         return output;
     }
 
+    /// <summary>The page count a C1 run reported, for C3's clamped selection.</summary>
+    /// <param name="scratch">The row's scratch directory.</param>
+    /// <param name="input">The workbook.</param>
+    /// <returns>The report's <c>pages.count</c>.</returns>
+    private static int PageCount(ScratchDirectory scratch, string input)
+    {
+        string directory = scratch.File("pages");
+        Directory.CreateDirectory(directory);
+        string reportPath = Path.Combine(directory, "report.json");
+
+        CliUnderTest.Result result = CliUnderTest.Run(
+            Invocations.C1(input, Path.Combine(directory, "out.pdf"), reportPath));
+
+        result.ExitCode.ShouldBe(1, result.StdErr);
+        return CompatReport.ReadAndAssertStandingAssertions(reportPath, result, "convert").PageCount;
+    }
+
     /// <summary>Runs C3 into its own sub-directory and returns the thumbnails in name order.</summary>
     /// <param name="scratch">The row's scratch directory.</param>
     /// <param name="input">The workbook.</param>
     /// <param name="run">A name for this run's sub-directory.</param>
+    /// <param name="pageCount">The document's page count, which clamps C3's selection.</param>
     /// <returns>The written images, ordered by name.</returns>
-    private static string[] Thumbnails(ScratchDirectory scratch, string input, string run)
+    private static string[] Thumbnails(ScratchDirectory scratch, string input, string run, int pageCount)
     {
+        // Created by the caller, like row T3's and the worker's: FS-10 OPEN-21 refuses an absent
+        // `-o` directory under `--format png` before the input is opened.
         string directory = scratch.File(run);
+        Directory.CreateDirectory(directory);
 
-        CliUnderTest.Result result = CliUnderTest.Run(Invocations.C3(input, directory));
+        CliUnderTest.Result result = CliUnderTest.Run(
+            Invocations.C3(input, directory, Invocations.ThumbnailPages(pageCount)));
 
         result.ExitCode.ShouldBe(1, result.StdErr);
 
         string[] written = [.. Directory.EnumerateFiles(directory).Order(StringComparer.Ordinal)];
-        written.ShouldNotBeEmpty("C3 selects --pages 1-3, so at least one thumbnail is due.");
+        written.Length.ShouldBe(
+            Math.Min(Invocations.ThumbnailPageLimit, pageCount),
+            "C3 selects the first pages of a document it was told the length of, so every page it "
+            + "names exists (FS-10 OPEN-10 refuses a selection that overruns).");
         return written;
     }
 

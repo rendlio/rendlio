@@ -41,16 +41,45 @@ internal static class Invocations
             "--report", report,
         ];
 
+    /// <summary>
+    /// The ceiling FS-16 §5 step 5 puts on a thumbnail run: at most the first three pages.
+    /// </summary>
+    internal const int ThumbnailPageLimit = 3;
+
     /// <summary>C3 — thumbnails after a successful convert (FS-16 §5 step 5).</summary>
     /// <param name="input">The workbook.</param>
     /// <param name="thumbnailDirectory">The output directory.</param>
+    /// <param name="pages">The <c>--pages</c> selection, from <see cref="ThumbnailPages"/>.</param>
     /// <returns>The argument vector.</returns>
-    internal static string[] C3(string input, string thumbnailDirectory) =>
+    internal static string[] C3(string input, string thumbnailDirectory, string pages) =>
         [
             ProductSegment, "convert", input, "-o", thumbnailDirectory,
             "--format", "png",
             "--dpi", "96",
-            "--pages", "1-3",
+            "--pages", pages,
             "--png-pattern", "thumb-{page}.png",
         ];
+
+    /// <summary>
+    /// C3's <c>--pages</c> selection for a document of <paramref name="pageCount"/> pages: the
+    /// first <see cref="ThumbnailPageLimit"/> pages, or every page when there are fewer.
+    /// </summary>
+    /// <remarks>
+    /// The other half of the copy, and it must stay one for the same reason the vector must: FS-10
+    /// OPEN-10's shipped fallback refuses a selection naming a page the document has not got, so
+    /// the clamp is part of how a C3 caller invokes the CLI rather than a convenience of this tool.
+    /// Measured, on the gallery's own one-page <c>timesheet-wide.xlsx</c>: a literal <c>1-3</c>
+    /// exits 3 and writes nothing.
+    /// </remarks>
+    /// <param name="pageCount">The document's page count, from the C1 report.</param>
+    /// <returns>The selection, e.g. <c>1-2</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageCount"/> is below 1.</exception>
+    internal static string ThumbnailPages(int pageCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageCount, 1);
+
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"1-{Math.Min(ThumbnailPageLimit, pageCount)}");
+    }
 }

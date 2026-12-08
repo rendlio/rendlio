@@ -164,8 +164,13 @@ internal static class SampleGeneration
         // C3 writes into a DIRECTORY, and the assets directory is the one the thumbnails belong in
         // — so the pattern's output lands beside out.pdf and report.json with nothing to move
         // afterwards. Run after C1 for the reason FS-16 §5 orders them that way: thumbnails follow
-        // a successful convert.
-        CliRunner.Result thumbnails = CliRunner.Run(request.CliPath, Invocations.C3(input, assets));
+        // a successful convert — and for a second reason since RE-1037: the selection is clamped to
+        // the page count that run reported, because FS-10 OPEN-10 refuses one that overruns the
+        // document. Unclamped, every one-page sample in this gallery — `timesheet-wide.xlsx` among
+        // them — exited 3 here and produced no thumb-1.png to publish.
+        CliRunner.Result thumbnails = CliRunner.Run(
+            request.CliPath,
+            Invocations.C3(input, assets, Invocations.ThumbnailPages(parsed.Pages)));
         if (thumbnails.ExitCode > 1)
         {
             throw new SampleGenerationException(
@@ -185,8 +190,10 @@ internal static class SampleGeneration
         if (written.Length == 0)
         {
             throw new SampleGenerationException(
-                $"'{thumbnails.CommandLine}' wrote no thumbnail. C3 selects --pages 1-3, so at "
-                + "least one is due.");
+                $"'{thumbnails.CommandLine}' wrote no thumbnail. C3 selects the first "
+                + $"{Invocations.ThumbnailPageLimit.ToString(CultureInfo.InvariantCulture)} pages of "
+                + $"a document this run reported {parsed.Pages.ToString(CultureInfo.InvariantCulture)} "
+                + "pages for, so every page it named exists and at least one is due.");
         }
 
         log.WriteLine(

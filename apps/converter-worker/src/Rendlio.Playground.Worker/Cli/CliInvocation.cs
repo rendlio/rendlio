@@ -29,6 +29,9 @@ internal static class CliInvocation
     /// <summary>The <c>--png-pattern</c> token the CLI substitutes the page number for (FS-10 §2).</summary>
     private const string PageToken = "{page}";
 
+    /// <summary>FS-10 §2's <c>--pages</c> default, and the one selection that can never overrun.</summary>
+    internal const string AllPages = "all";
+
     /// <summary>
     /// The product segment FS-10 §1 requires in the documented grammar:
     /// <c>rendlio sheets &lt;command&gt;</c>.
@@ -170,8 +173,9 @@ internal static class CliInvocation
     /// configurable because FS-16 OPEN-2 may retune it.
     /// </param>
     /// <param name="pages">
-    /// The <c>--pages</c> selection, from <see cref="WorkerSettings.ThumbnailPages"/>. <c>1-3</c> in
-    /// the FS-16 line; same OPEN-2 reason.
+    /// The <c>--pages</c> selection, from <see cref="ThumbnailSelection"/> — which is
+    /// <see cref="WorkerSettings.ThumbnailPages"/> clamped to the document. <c>1-3</c> is the FS-16
+    /// line and the setting's default; same OPEN-2 reason.
     /// </param>
     /// <returns>The argument vector.</returns>
     /// <exception cref="ArgumentNullException">Any path or <paramref name="pages"/> is <see langword="null"/>.</exception>
@@ -189,6 +193,72 @@ internal static class CliInvocation
             "--pages", pages,
             "--png-pattern", ThumbnailPattern,
         ];
+    }
+
+    /// <summary>
+    /// The <c>--pages</c> value row C3 is invoked with for a document of
+    /// <paramref name="pageCount"/> pages: <paramref name="configured"/>, narrowed to the pages the
+    /// document actually has.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>FS-10 OPEN-10 is why this exists.</b> FS-16 §5 step 5's own "(N ≤ 3)" reads a
+    /// <c>--pages</c> selection as an intersection — three pages if there are three, fewer if there
+    /// are not — and OPEN-10 shipped the other reading: a selection naming a page the document has
+    /// not got is <b>refused, exit 3, no document written</b>. So the FS-16 line sent verbatim
+    /// produces no thumbnail whatsoever for any document under three pages, which is most of them,
+    /// and the job's <c>done</c> document would carry <c>"thumbnails": 0</c> for the commonest case
+    /// there is. Measured on the real binary, on a two-page workbook: <c>--pages '1-3' selects page
+    /// 3, and this workbook paginates to 2 pages</c>, exit 3, zero images.</para>
+    /// <para>The count is the C1/C2 run's own <c>pages.count</c>
+    /// (<see cref="Outputs.JobArtefacts.Pages"/>), which step 5 already has because FS-16 §5 runs it
+    /// after step 3. CONFORMANCE.md §1 states the same rule for row C3, and the conformance suite
+    /// and the sample-gallery generator spell the same arithmetic.</para>
+    /// <para><b>Two values are returned unchanged.</b> <see cref="AllPages"/>, because "every page"
+    /// names no page the document has not got whatever the count; and any selection at all when
+    /// <paramref name="pageCount"/> is below 1, because there is then no count to clamp to — a
+    /// convert job that reached step 5 has a document and therefore a page, so that is a report the
+    /// worker could not read rather than a document with no pages (FS-10 OPEN-19 refuses those), and
+    /// guessing a narrower selection from a number that is missing would be inventing one.</para>
+    /// </remarks>
+    /// <param name="configured">
+    /// <see cref="WorkerSettings.ThumbnailPages"/> — <c>all</c>, or a leading contiguous range from
+    /// page 1, which is what that setting's reader admits.
+    /// </param>
+    /// <param name="pageCount">The document's page count, from the report the convert run wrote.</param>
+    /// <returns>The <c>--pages</c> value to invoke row C3 with.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configured"/> is <see langword="null"/>.</exception>
+    internal static string ThumbnailSelection(string configured, int pageCount)
+    {
+        ArgumentNullException.ThrowIfNull(configured);
+
+        if (pageCount < 1 || string.Equals(configured, AllPages, StringComparison.Ordinal))
+        {
+            return configured;
+        }
+
+        return HighestPage(configured) <= pageCount
+            ? configured
+            : string.Create(CultureInfo.InvariantCulture, $"1-{pageCount}");
+    }
+
+    /// <summary>The largest page number a configured selection names.</summary>
+    /// <remarks>
+    /// <see cref="WorkerSettings.ThumbnailPages"/> has already been refused unless it is a leading
+    /// contiguous range from 1, so the largest page is the last token's upper bound and no set has
+    /// to be built. A value this cannot read comes back as 0, which leaves
+    /// <see cref="ThumbnailSelection"/> passing the setting through untouched — the pre-clamp
+    /// behaviour, and the safe direction for a value that reached here without being validated.
+    /// </remarks>
+    /// <param name="selection">The configured selection.</param>
+    /// <returns>Its largest page, or 0.</returns>
+    private static int HighestPage(string selection)
+    {
+        ReadOnlySpan<char> last = selection.AsSpan(selection.LastIndexOf(',') + 1);
+        ReadOnlySpan<char> bound = last[(last.LastIndexOf('-') + 1)..];
+
+        return int.TryParse(bound, NumberStyles.None, CultureInfo.InvariantCulture, out int page)
+            ? page
+            : 0;
     }
 
     /// <summary>The file name <see cref="ThumbnailPattern"/> produces for one page.</summary>

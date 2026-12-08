@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Rendlio.Playground.Worker.Cli;
@@ -241,6 +242,41 @@ public sealed class JobOutputsTests
         ]);
     }
 
+    [Theory]
+    [InlineData(1, "1-1")]
+    [InlineData(2, "1-2")]
+    [InlineData(3, "1-3")]
+    [InlineData(40, "1-3")]
+    public async Task Given_a_document_shorter_than_the_selection_When_step_5_runs_Then_the_selection_is_clamped_to_it(
+        int pages,
+        string expected)
+    {
+        // FS-10 OPEN-10 refuses a `--pages` selection naming a page the document has not got —
+        // exit 3, nothing written — so the FS-16 §5 step 5 line sent verbatim published
+        // `"thumbnails": 0` for every one- and two-page workbook, which are the commonest sizes
+        // there are. Measured on the real binary before this: `--pages '1-3' selects page 3, and
+        // this workbook paginates to 2 pages`, zero images. The count comes from the report the
+        // convert run already wrote, which is why no second CLI call is needed to learn it.
+        using var work = new ScratchJob(
+            nameof(Given_a_document_shorter_than_the_selection_When_step_5_runs_Then_the_selection_is_clamped_to_it)
+            + pages.ToString(CultureInfo.InvariantCulture));
+
+        var runner = new WritingCliRunner(Math.Min(3, pages), ExitCodes.Warnings, hardKilled: false);
+
+        int thumbnails = await work.PublishAsync(runner, pages);
+
+        thumbnails.ShouldBe(Math.Min(3, pages));
+
+        IReadOnlyList<string> vector = runner.Vector.ShouldNotBeNull();
+        int at = vector.ToList().IndexOf("--pages");
+        at.ShouldBeGreaterThanOrEqualTo(0, "the C3 vector carries no --pages");
+        vector[at + 1].ShouldBe(expected);
+
+        // The acceptance half a count alone would not carry: a job whose document the CLI converted
+        // must not log the incomplete-thumbnails warning, because nothing about it was incomplete.
+        work.Logs.Lines.ShouldNotContain(line => line.Contains("thumbnails incomplete", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Given_a_successful_thumbnail_run_that_wrote_nothing_When_the_job_is_published_Then_the_count_is_zero()
     {
@@ -285,7 +321,9 @@ public sealed class JobOutputsTests
         await cancelled.CancelAsync();
 
         await Should.ThrowAsync<OperationCanceledException>(
-            () => work.PublishAsync(new FixedCliRunner(ExitCodes.Warnings, hardKilled: false), cancelled.Token));
+            () => work.PublishAsync(
+                new FixedCliRunner(ExitCodes.Warnings, hardKilled: false),
+                cancellationToken: cancelled.Token));
 
         work.Blobs.Uploads.ShouldBeEmpty();
     }
@@ -829,9 +867,17 @@ internal sealed class ScratchJob : IDisposable
 
     /// <summary>Publishes this job through the real <see cref="JobOutputs"/>.</summary>
     /// <param name="thumbnailCli">The step 5 runner to substitute.</param>
+    /// <param name="pages">
+    /// The <c>pages.count</c> the convert run reported. Three unless a row is about the clamp —
+    /// step 5 narrows its <c>--pages</c> selection to this (FS-10 OPEN-10), so it is the one field
+    /// of <see cref="JobArtefacts"/> a row can need to move.
+    /// </param>
     /// <param name="cancellationToken">Passed straight through.</param>
     /// <returns>The thumbnail count the publisher reported.</returns>
-    internal async Task<int> PublishAsync(ICliRunner thumbnailCli, CancellationToken cancellationToken = default)
+    internal async Task<int> PublishAsync(
+        ICliRunner thumbnailCli,
+        int pages = 3,
+        CancellationToken cancellationToken = default)
     {
         using ILoggerFactory factory = Factory();
 
@@ -842,7 +888,7 @@ internal sealed class ScratchJob : IDisposable
                     Path.Combine(JobDirectory, CliInvocation.OutputFileName),
                     Path.Combine(JobDirectory, CliInvocation.ReportFileName),
                     ExitCodes.Warnings,
-                    Pages: 3),
+                    Pages: pages),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -951,6 +997,9 @@ internal sealed class WritingCliRunner : ICliRunner
     private readonly IReadOnlyList<string> _alsoWrite;
     private readonly CliResult _result;
 
+    /// <summary>The argument vector step 5 was invoked with, or null if it never ran.</summary>
+    internal IReadOnlyList<string>? Vector { get; private set; }
+
     /// <summary>Creates the runner.</summary>
     /// <param name="pages">How many <c>thumb-N.png</c> files to write, from page 1 upwards.</param>
     /// <param name="exitCode">What to report as the exit code.</param>
@@ -979,6 +1028,8 @@ internal sealed class WritingCliRunner : ICliRunner
     {
         ArgumentNullException.ThrowIfNull(arguments);
         cancellationToken.ThrowIfCancellationRequested();
+
+        Vector = [.. arguments];
 
         int output = arguments.ToList().IndexOf("-o");
         output.ShouldBeGreaterThanOrEqualTo(0, "the C3 vector carries no -o");

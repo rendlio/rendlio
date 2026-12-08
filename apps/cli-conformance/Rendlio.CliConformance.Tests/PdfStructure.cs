@@ -64,7 +64,7 @@ internal sealed class PdfStructure
         pdf.ReadCrossReferenceTable(xrefOffset, path);
 
         int root = pdf.TrailerReference("/Root", path);
-        pdf.Dictionary(root).ShouldContain("/Type /Catalog", Case.Sensitive);
+        ShouldDeclareType(pdf.Dictionary(root), "Catalog", $"'{path}'s catalogue");
 
         return pdf;
     }
@@ -86,7 +86,10 @@ internal sealed class PdfStructure
 
         foreach (int kid in Kids(pages))
         {
-            Dictionary(kid).ShouldContain("/Type /Page", Case.Sensitive);
+            ShouldDeclareType(
+                Dictionary(kid),
+                "Page",
+                $"page-tree kid {kid.ToString(CultureInfo.InvariantCulture)}");
         }
     }
 
@@ -136,6 +139,47 @@ internal sealed class PdfStructure
             _inUse[number] = offset;
         }
     }
+
+    /// <summary>Asserts a dictionary's <c>/Type</c> is the named one.</summary>
+    /// <remarks>
+    /// <para><b>The white space between a key and a name value is optional, so this cannot be a
+    /// substring search for <c>"/Type /Catalog"</c>.</b> A PDF name is self-delimiting
+    /// (ISO 32000-1 §7.3.5), and writers differ: the stub writes the space, PdfSharp — which the
+    /// engine emits through — writes <c>/Type/Catalog</c>. The spaced spelling was what this reader
+    /// asked for until RE-1037, so a perfectly ordinary catalogue read as an unparseable document,
+    /// and the failure was a property of the writer rather than of anything the contract
+    /// states.</para>
+    /// <para>The name's end is checked as well as its start, so <c>/Type/Pages</c> is not a
+    /// <c>/Page</c>: the two live in one page tree and the difference is the whole of what
+    /// <see cref="ShouldHavePageCount"/> is counting.</para>
+    /// </remarks>
+    /// <param name="dictionary">The dictionary text.</param>
+    /// <param name="type">The type name, without its leading solidus.</param>
+    /// <param name="subject">What to call the dictionary in a failure message.</param>
+    private static void ShouldDeclareType(string dictionary, string type, string subject)
+    {
+        int at = dictionary.IndexOf("/Type", StringComparison.Ordinal);
+        at.ShouldBeGreaterThan(-1, $"{subject} declares no /Type: {dictionary}");
+
+        int value = at + "/Type".Length;
+        while (value < dictionary.Length && char.IsWhiteSpace(dictionary[value]))
+        {
+            value++;
+        }
+
+        string name = "/" + type;
+        int end = value + name.Length;
+        bool declared = dictionary.AsSpan(value).StartsWith(name, StringComparison.Ordinal)
+            && (end >= dictionary.Length || IsNameBoundary(dictionary[end]));
+
+        declared.ShouldBeTrue($"{subject} should declare /Type {name} and reads: {dictionary}");
+    }
+
+    /// <summary>Whether a character ends a PDF name — white space, or an ISO 32000-1 §7.2.2 delimiter.</summary>
+    /// <param name="character">The character after the name.</param>
+    /// <returns>Whether the name ends there.</returns>
+    private static bool IsNameBoundary(char character) =>
+        char.IsWhiteSpace(character) || "()<>[]{}/%".Contains(character, StringComparison.Ordinal);
 
     /// <summary>One object's dictionary text, between <c>&lt;&lt;</c> and its matching <c>&gt;&gt;</c>.</summary>
     private string Dictionary(int number)

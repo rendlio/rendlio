@@ -34,6 +34,19 @@ namespace Rendlio.CliConformance.Tests;
 /// </remarks>
 public sealed class ContractMatrixTests
 {
+    /// <summary>
+    /// Row T16's <c>--pages</c> value: a selection that overruns every fixture in this lane, on
+    /// either binary.
+    /// </summary>
+    /// <remarks>
+    /// Far past the end rather than one page past it, so the row needs no page count of its own and
+    /// says the same thing to two binaries that paginate the same workbook differently — the stub's
+    /// document is three pages, the engine's two. FS-10 OPEN-10 names the <b>smallest</b> page the
+    /// selection reaches past the end, which is why the row asserts the value it typed and not the
+    /// number in the message: that number is a property of the document and differs per binary.
+    /// </remarks>
+    private const string OverrunningSelection = "1-99";
+
     // ---- T1: valid xlsx -> exit 0 -----------------------------------------------------------
 
     [Fact]
@@ -59,7 +72,7 @@ public sealed class ContractMatrixTests
         report.InputSha256.ShouldBe(Sha256Of(input));
         report.InputSizeBytes.ShouldBe(new FileInfo(input).Length);
         report.Option("deterministic").GetBoolean().ShouldBeTrue();
-        report.Option("timeout").GetInt32().ShouldBe(60);
+        AssertTheLimitsAreEchoedInTheFS10Spelling(report);
 
         var pdf = PdfStructure.ReadAndAssertParseable(output);
         pdf.ShouldHavePageCount(report.PageCount);
@@ -90,7 +103,7 @@ public sealed class ContractMatrixTests
         report.SheetNames.ShouldBe(Fixtures.ValidSheetNames);
         report.InputSha256.ShouldBe(Sha256Of(input));
         report.Option("deterministic").GetBoolean().ShouldBeTrue();
-        report.Option("timeout").GetInt32().ShouldBe(60);
+        AssertTheLimitsAreEchoedInTheFS10Spelling(report);
 
         // The row's own assertion: "options echoes format pdfa". There is no --pdfa flag.
         report.Option("format").GetString().ShouldBe("pdfa");
@@ -102,41 +115,104 @@ public sealed class ContractMatrixTests
 
     [Fact]
     [Trait("Row", "T3")]
-    public void T3_thumbnails_are_written_one_png_per_selected_page()
+    public void T3_thumbnails_are_written_one_png_per_page_the_selection_reaches()
     {
         using var scratch = ScratchDirectory.ForRow("T3");
         string input = RepoPaths.Fixture(Fixtures.Valid);
-        string thumbnails = scratch.File("thumbs");
 
-        CliUnderTest.Result run = CliUnderTest.Run(Invocations.C3(input, thumbnails));
+        // C1 first, and not as scenery: FS-16 §5 runs step 5 after the convert of step 3, and
+        // `pages.count` is the one thing step 5 needs from that report. C3's selection is clamped
+        // to it (Invocations.ThumbnailPages) because FS-10 OPEN-10 refuses one that overruns the
+        // document — row T16 is that refusal. Reading the count rather than assuming a fixture
+        // property is also what keeps this row binary-agnostic: the same two sheets paginate to
+        // three pages on the stub and to two on the engine, and the row holds on both.
+        string reportPath = scratch.File("report.json");
+        CliUnderTest.Result convert = CliUnderTest.Run(
+            Invocations.C1(input, scratch.File("out.pdf"), reportPath));
+
+        convert.ExitCode.ShouldBe(1, convert.StdErr);
+        int pageCount = CompatReport
+            .ReadAndAssertStandingAssertions(reportPath, convert, "convert")
+            .PageCount;
+
+        // The directory is the caller's to create. FS-10 OPEN-21's shipped fallback makes an absent
+        // `-o` directory invalid input under `--format png`, refused before the input is opened —
+        // so every C3 caller creates it, the worker (FS-16 §5 step 5) included.
+        string thumbnails = scratch.File("thumbs");
+        Directory.CreateDirectory(thumbnails);
+
+        CliUnderTest.Result run = CliUnderTest.Run(
+            Invocations.C3(input, thumbnails, Invocations.ThumbnailPages(pageCount)));
 
         run.ExitCode.ShouldBe(1, run.StdErr);
         AssertStreamContract(run, thumbnails);
 
-        // "thumb-1.png..thumb-N.png exist (N <= 3), each a valid PNG (signature + decode)".
+        // "`thumb-1.png`..`thumb-N.png` exist, N = min(3, pages.count)". Equality and not an upper
+        // bound: with the selection clamped to what the document has, every page it names exists,
+        // so a run that wrote fewer wrote fewer than it was asked for.
+        int expected = Math.Min(Invocations.ThumbnailPageLimit, pageCount);
         string[] written = [.. Directory.EnumerateFiles(thumbnails).Order(StringComparer.Ordinal)];
-        written.ShouldNotBeEmpty("C3 selects --pages 1-3, so at least one thumbnail is due.");
-        written.Length.ShouldBeLessThanOrEqualTo(3);
 
-        for (int page = 1; page <= written.Length; page++)
+        written.Length.ShouldBe(
+            expected,
+            $"C3 selected the first {expected.ToString(CultureInfo.InvariantCulture)} of this "
+            + $"document's {pageCount.ToString(CultureInfo.InvariantCulture)} pages. Written: "
+            + string.Join(", ", written.Select(Path.GetFileName)));
+
+        for (int page = 1; page <= expected; page++)
         {
-            string expected = Path.Combine(
+            string image = Path.Combine(
                 thumbnails,
                 $"thumb-{page.ToString(CultureInfo.InvariantCulture)}.png");
 
-            File.Exists(expected).ShouldBeTrue(
-                $"--png-pattern \"thumb-{{page}}.png\" should have produced '{expected}'. Written: "
+            File.Exists(image).ShouldBeTrue(
+                $"--png-pattern \"thumb-{{page}}.png\" should have produced '{image}'. Written: "
                 + string.Join(", ", written.Select(Path.GetFileName)));
 
-            (int width, int height) = PngStructure.ReadAndAssertDecodes(expected);
+            (int width, int height) = PngStructure.ReadAndAssertDecodes(image);
             width.ShouldBeGreaterThan(0);
             height.ShouldBeGreaterThan(0);
         }
 
         // No report is requested by C3, so nothing may appear beside the images. C3 is also the one
         // §2 row exempt from assertion 1 for that reason rather than T13's: the pipeline ran, it was
-        // simply never asked for a report.
+        // simply never asked for a report. (The C1 run above wrote its report into the row's scratch
+        // directory, not into this one.)
         written.ShouldAllBe(file => file.EndsWith(".png", StringComparison.Ordinal));
+    }
+
+    // ---- T16: a page selection past the end of the document -> exit 3, no image ---------------
+
+    [Fact]
+    [Trait("Row", "T16")]
+    public void T16_a_page_selection_past_the_end_of_the_document_is_refused()
+    {
+        using var scratch = ScratchDirectory.ForRow("T16");
+        string thumbnails = scratch.File("thumbs");
+        Directory.CreateDirectory(thumbnails);
+
+        CliUnderTest.Result run = CliUnderTest.Run(
+            Invocations.C3(RepoPaths.Fixture(Fixtures.Valid), thumbnails, OverrunningSelection));
+
+        run.ExitCode.ShouldBe(3, run.StdErr);
+
+        // Not AssertStreamContract's output-path half, and the difference is whose directory it is:
+        // the row created this one because FS-10 OPEN-21 refuses an absent one before the input is
+        // opened, so FS-10 §4's "no output on 3" is a claim about what the binary wrote INTO it.
+        run.StdOut.ShouldBeEmpty(
+            $"'{run.CommandLine}' wrote to stdout. FS-10 §1: stdout carries only document bytes, "
+            + "and only when -o is '-'; human text is on stderr.");
+
+        Directory.EnumerateFileSystemEntries(thumbnails).ShouldBeEmpty(
+            $"'{run.CommandLine}' exited 3 and wrote into '{thumbnails}'. FS-10 §4: no output on 3, "
+            + "and FS-10 OPEN-10's shipped fallback writes no document at all for this case.");
+
+        // "stderr names the option and the value" — the FS-10 §4 exit-3 contract's "says exactly
+        // what". The sentence itself is FS-10's and not this file's (CONFORMANCE.md header: where
+        // this document and an FS disagree, the FS governs), so the row asks for the two things a
+        // user has to change and not for the wording around them.
+        run.StdErr.ShouldContain("--pages", Case.Sensitive);
+        run.StdErr.ShouldContain(OverrunningSelection, Case.Sensitive);
     }
 
     // ---- T4/T5/T6: the invalid-input class -> exit 3, report written -------------------------
@@ -590,6 +666,29 @@ public sealed class ContractMatrixTests
             $"'{run.CommandLine}' exited "
             + $"{run.ExitCode.ToString(CultureInfo.InvariantCulture)} but left the output directory "
             + $"'{documentPath}' behind.");
+    }
+
+    /// <summary>
+    /// Rows T1 and T2's "<c>options</c> echoes … timeout 60" — in the two keys FS-10 §7.1 names
+    /// for C1's two limit flags.
+    /// </summary>
+    /// <remarks>
+    /// <para>The spelling is the contract and not this file's: FS-09 §2 makes <c>options</c> "an
+    /// exact echo of FS-10 flag values incl. defaults", and §7.1's table gives <c>--timeout</c> the
+    /// key <c>timeoutSeconds</c> and <c>--max-memory</c> the key <c>maxMemoryBytes</c> — in
+    /// <b>bytes</b>, which that row argues for because <c>RENDLIO_MAX_MEMORY</c> is a byte count and
+    /// megabytes cannot carry it without rounding.</para>
+    /// <para>Shared by the two rows rather than spelled twice, and asserted at all because the two
+    /// binaries once disagreed about it: until RE-1037 the stub echoed <c>timeout</c> and
+    /// <c>maxMemoryMb</c>, which no normative table names, so these rows were green on the stub and
+    /// red the moment they were pointed at a binary implementing §7.1. A key this suite reads is a
+    /// key both binaries have to write.</para>
+    /// </remarks>
+    /// <param name="report">The run's report.</param>
+    private static void AssertTheLimitsAreEchoedInTheFS10Spelling(CompatReport report)
+    {
+        report.Option("timeoutSeconds").GetInt32().ShouldBe(60);
+        report.Option("maxMemoryBytes").GetInt64().ShouldBe(3072L * 1048576);
     }
 
     /// <summary>

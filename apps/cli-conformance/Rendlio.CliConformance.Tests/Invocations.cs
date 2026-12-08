@@ -60,18 +60,54 @@ internal static class Invocations
         return arguments;
     }
 
+    /// <summary>
+    /// The ceiling FS-16 §5 step 5 puts on a thumbnail run: at most the first three pages.
+    /// </summary>
+    internal const int ThumbnailPageLimit = 3;
+
     /// <summary>C3 — thumbnails after a successful convert (FS-16 §5 step 5).</summary>
     /// <param name="input">The workbook.</param>
     /// <param name="thumbnailDirectory">The output directory.</param>
+    /// <param name="pages">
+    /// The <c>--pages</c> selection, from <see cref="ThumbnailPages"/>. A value rather than the
+    /// literal <c>1-3</c> CONFORMANCE.md §1 used to spell, because FS-10 OPEN-10's shipped fallback
+    /// refuses a selection naming a page the document has not got — see that method.
+    /// </param>
     /// <returns>The argument vector.</returns>
-    internal static string[] C3(string input, string thumbnailDirectory) =>
+    internal static string[] C3(string input, string thumbnailDirectory, string pages) =>
         [
             ProductSegment, "convert", input, "-o", thumbnailDirectory,
             "--format", "png",
             "--dpi", "96",
-            "--pages", "1-3",
+            "--pages", pages,
             "--png-pattern", "thumb-{page}.png",
         ];
+
+    /// <summary>
+    /// C3's <c>--pages</c> selection for a document of <paramref name="pageCount"/> pages: the
+    /// first <see cref="ThumbnailPageLimit"/> pages, or every page when there are fewer.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Clamped by the caller, because FS-10 OPEN-10 refuses the alternative.</b> That row's
+    /// shipped fallback makes a selection naming a page the document has not got an exit 3 with no
+    /// document written — measured, on a two-page workbook: <c>--pages '1-3' selects page 3, and
+    /// this workbook paginates to 2 pages</c>. So a literal <c>1-3</c> produces no thumbnail at all
+    /// for any document under three pages, which is most of them.</para>
+    /// <para>The count comes from the C1 report's <c>pages.count</c>, which every C3 caller has
+    /// already read: FS-16 §5 runs step 5 after the convert of step 3, and this is the one thing
+    /// step 5 needs from it.</para>
+    /// </remarks>
+    /// <param name="pageCount">The document's page count, from the C1 report.</param>
+    /// <returns>The selection, e.g. <c>1-2</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageCount"/> is below 1.</exception>
+    internal static string ThumbnailPages(int pageCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageCount, 1);
+
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"1-{Math.Min(ThumbnailPageLimit, pageCount)}");
+    }
 
     /// <summary>C4 — diagnose-only privacy jobs (FS-16 §3.4/§5).</summary>
     /// <param name="input">The workbook.</param>
