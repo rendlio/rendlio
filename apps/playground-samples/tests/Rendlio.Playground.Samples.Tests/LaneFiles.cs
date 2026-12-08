@@ -60,6 +60,13 @@ internal static class LaneFiles
     internal static string ToolInvocations => Path.Combine(
         Lane, "src", "Rendlio.Playground.Samples", "Invocations.cs");
 
+    /// <summary>
+    /// The generator itself — the only place the vectors above are actually invoked, read as text
+    /// because one of its arguments cannot be observed from a run.
+    /// </summary>
+    internal static string ToolGeneration => Path.Combine(
+        Lane, "src", "Rendlio.Playground.Samples", "SampleGeneration.cs");
+
     /// <summary>The committed gallery document the playground API embeds and serves.</summary>
     internal static string ServedDocument => Path.Combine(
         Root, "apps", "playground-api", "src", "Rendlio.Playground.Api", "Samples", "samples.v1.json");

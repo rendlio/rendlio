@@ -535,12 +535,15 @@ jobs:
       # Deliberately NOT `selftest` or `determinism`. Their original reason — both drive a full C1
       # convert, which a diagnose-only engine build cannot do — expired with RE-992's convert
       # cutover, and T1, T2, T3 and T16 joined the leg on the strength of it (RE-1037). What keeps
-      # these two out now is what each of them additionally claims: `selftest` converts from a
-      # [MemberData] factory, and `determinism` asserts byte-identical output across two runs of the
-      # engine, which is FS-00 §3 R4 held against the real binary rather than a seam property. Both
-      # arrive with B2-20. Nor `doc`, which checks CONFORMANCE.md's own cross-references and so says
-      # the same thing on every leg: the stub leg above runs it on every PR, and running it twice
-      # would only cost a second engine build.
+      # these two out now is what each of them additionally claims: the `selftest` classes that
+      # convert do it from a [MemberData] factory, and `determinism` asserts byte-identical output
+      # across two runs of the engine, which is FS-00 §3 R4 held against the real binary rather than
+      # a seam property. Both arrive with B2-20. Nor `doc`, which checks CONFORMANCE.md's own
+      # cross-references and so says the same thing on every leg: the stub leg above runs it on
+      # every PR, and running it twice would only cost a second engine build. That last reason is
+      # also why the rest of `selftest` stays out and does not arrive with B2-20 —
+      # PdfStructureSelfTests runs no binary at all, reading hand-built documents, so it says the
+      # same thing on either leg exactly as `doc` does.
       #
       # The `selftest` exclusion only holds because those two theories carry
       # `DisableDiscoveryEnumeration = true`: a [MemberData] factory otherwise runs at DISCOVERY,

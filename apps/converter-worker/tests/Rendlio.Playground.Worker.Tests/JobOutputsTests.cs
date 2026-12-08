@@ -280,9 +280,14 @@ public sealed class JobOutputsTests
     [Fact]
     public async Task Given_a_successful_thumbnail_run_that_wrote_nothing_When_the_job_is_published_Then_the_count_is_zero()
     {
-        // FS-16 §5 step 5's own "(N <= 3)": the CLI may write fewer than --pages selected, because a
-        // two-page document has no third page — down to none. The count in the done document is what
-        // exists, so the site never offers a thumbnail it cannot fetch, and this is still a done job.
+        // An ANOMALY of the binary, and no longer a consequence of the selection: the row above
+        // clamps --pages to the page count step 3 reported, so every page this run was asked for
+        // exists and a successful exit that wrote nothing is the CLI disagreeing with its own
+        // report. That is exactly why the count in the done document is read off the directory
+        // rather than taken from the selection — the site never offers a thumbnail it cannot fetch
+        // — and why this run KEEPS the incomplete-thumbnails log line the clamped row forbids:
+        // there, fewer was expected; here, nothing was. Still a done job either way, because FS-16
+        // makes step 5 non-fatal.
         using var work = new ScratchJob(nameof(Given_a_successful_thumbnail_run_that_wrote_nothing_When_the_job_is_published_Then_the_count_is_zero));
 
         int thumbnails = await work.PublishAsync(

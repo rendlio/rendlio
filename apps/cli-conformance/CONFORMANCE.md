@@ -205,5 +205,7 @@ gained `Row=T1|Row=T2|Row=T3|Row=T16` in the same commit; nothing joins the rost
 the four is a decline.
 
 The playground's privacy mode is now exercising real engine parsing, months before swap day. What
-is left for B2-20 is the rest of the convert half: rows T7 and T14, the `selftest` and
-`determinism` groups, and the OPEN-B rows.
+is left for B2-20 is the rest of the convert half: rows T7 and T14, the `selftest` rows that
+convert, the `determinism` group, and the OPEN-B rows. Not all of `selftest` is waiting on a
+binary — `PdfStructureSelfTests` runs none, reading hand-built documents instead — so like `doc` it
+says the same thing on either leg, and the stub leg is where it says it.

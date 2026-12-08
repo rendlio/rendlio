@@ -152,13 +152,22 @@ internal sealed class PdfStructure
     /// <para>The name's end is checked as well as its start, so <c>/Type/Pages</c> is not a
     /// <c>/Page</c>: the two live in one page tree and the difference is the whole of what
     /// <see cref="ShouldHavePageCount"/> is counting.</para>
+    /// <para><b>And the KEY is found the same way the value is read — boundary-terminated, at the
+    /// top level.</b> <c>/Type</c> is a prefix of <c>/Type1</c>, and a page's own
+    /// <c>/Resources &lt;&lt; /Font &lt;&lt; … /Subtype /Type1 &gt;&gt; &gt;&gt;</c> may be written
+    /// before its <c>/Type /Page</c> — nothing in ISO 32000-1 orders a dictionary's keys — so a
+    /// first-match search would read a font subtype, or a nested dictionary's own <c>/Type</c>, as
+    /// this dictionary's and fail for a reason nothing states. Depth is counted over
+    /// <c>&lt;&lt;</c> and <c>&gt;&gt;</c> exactly as <see cref="Dictionary"/> counts it, and
+    /// shares its one limitation: a literal string containing an unbalanced <c>&lt;&lt;</c> would
+    /// throw the count off. No fixture or engine output in this suite has one.</para>
     /// </remarks>
     /// <param name="dictionary">The dictionary text.</param>
     /// <param name="type">The type name, without its leading solidus.</param>
     /// <param name="subject">What to call the dictionary in a failure message.</param>
     private static void ShouldDeclareType(string dictionary, string type, string subject)
     {
-        int at = dictionary.IndexOf("/Type", StringComparison.Ordinal);
+        int at = TopLevelKey(dictionary, "/Type");
         at.ShouldBeGreaterThan(-1, $"{subject} declares no /Type: {dictionary}");
 
         int value = at + "/Type".Length;
@@ -180,6 +189,49 @@ internal sealed class PdfStructure
     /// <returns>Whether the name ends there.</returns>
     private static bool IsNameBoundary(char character) =>
         char.IsWhiteSpace(character) || "()<>[]{}/%".Contains(character, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Where <paramref name="key"/> appears as a key of <paramref name="dictionary"/> itself: a
+    /// complete name, outside every sub-dictionary.
+    /// </summary>
+    /// <param name="dictionary">The dictionary text, as <see cref="Dictionary"/> returns it.</param>
+    /// <param name="key">The key, leading solidus included.</param>
+    /// <returns>The index, or <c>-1</c>.</returns>
+    private static int TopLevelKey(string dictionary, string key)
+    {
+        // `Dictionary` returns the outer `<<` and `>>` as part of the text, so this dictionary's own
+        // keys sit one pair in. Skipping the pair it opens with is what makes "top level" mean this
+        // dictionary and not the one wrapping it — count from index 0 and every key here is nested.
+        int start = dictionary.StartsWith("<<", StringComparison.Ordinal) ? 2 : 0;
+
+        int depth = 0;
+        for (int index = start; index < dictionary.Length; index++)
+        {
+            if (index < dictionary.Length - 1 && dictionary[index] == '<' && dictionary[index + 1] == '<')
+            {
+                depth++;
+                index++;
+                continue;
+            }
+
+            if (index < dictionary.Length - 1 && dictionary[index] == '>' && dictionary[index + 1] == '>')
+            {
+                depth--;
+                index++;
+                continue;
+            }
+
+            int end = index + key.Length;
+            if (depth == 0
+                && dictionary.AsSpan(index).StartsWith(key, StringComparison.Ordinal)
+                && (end >= dictionary.Length || IsNameBoundary(dictionary[end])))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
 
     /// <summary>One object's dictionary text, between <c>&lt;&lt;</c> and its matching <c>&gt;&gt;</c>.</summary>
     private string Dictionary(int number)
@@ -226,9 +278,14 @@ internal sealed class PdfStructure
         int at = dictionary.IndexOf(key, StringComparison.Ordinal);
         at.ShouldBeGreaterThan(-1, $"no {key} entry.");
 
+        // `>` is a separator here for the same reason it is one in `Count` below, and the same
+        // reason ShouldDeclareType cannot search for "/Type /Catalog": nothing obliges a writer to
+        // put white space before the `>>` that closes the dictionary, so the last token of
+        // `/Pages 2 0 R>>` is `R` and reading it as `R>>` refuses a lawful file. Neither binary in
+        // this suite writes it that way today — this is the reader being right rather than lucky.
         string[] parts = dictionary[(at + key.Length)..]
             .TrimStart()
-            .Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            .Split([' ', '\r', '\n', '>'], StringSplitOptions.RemoveEmptyEntries);
 
         parts.Length.ShouldBeGreaterThanOrEqualTo(3);
         parts[2].ShouldBe("R", $"{key} is not an indirect reference.");

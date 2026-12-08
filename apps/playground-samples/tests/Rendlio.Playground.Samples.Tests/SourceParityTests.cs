@@ -1,7 +1,8 @@
 namespace Rendlio.Playground.Samples.Tests;
 
 /// <summary>
-/// The two files this tool copies from the CLI-conformance suite are still copies.
+/// The two files this tool copies from the CLI-conformance suite are still copies — and the one
+/// call site that decides whether the copy is used.
 /// </summary>
 /// <remarks>
 /// <para>Copying is deliberate and its reason is in each file's header: a release tool may not
@@ -14,6 +15,11 @@ namespace Rendlio.Playground.Samples.Tests;
 /// documents the conformance suite refuses.</para>
 /// <para>Held by comparing what the compiler sees: documentation comments are stripped, so each
 /// file is free to explain itself in its own words, and every line of code has to match.</para>
+/// <para>One row reads a THIRD file — <c>SampleGeneration.cs</c>, which is nobody's copy — for
+/// the reason the others are here at all. A helper that stays in parity and is then not called is
+/// the same drift with none of the evidence, and C3's clamped <c>--pages</c> is exactly that case:
+/// the stub paginates every fixture to three pages, so the clamp is a no-op on the only leg CI
+/// runs and no behavioural row in this lane can see the argument at all.</para>
 /// </remarks>
 public sealed class SourceParityTests
 {
@@ -79,6 +85,33 @@ public sealed class SourceParityTests
     }
 
     [Fact]
+    public void The_generator_asks_ThumbnailPages_for_C3s_selection_rather_than_spelling_one()
+    {
+        // The one C3 argument nothing in this lane can observe. The row above pins the clamp's TEXT
+        // across the two copies and InvocationShapeTests pins what it computes, but neither asks
+        // whether the generator CALLS it — and a literal "1-3" in its place leaves all of this
+        // suite green: the stub paginates every fixture to three pages (apps/stub-cli/Program.cs,
+        // `documentPages`), so on the only leg CI runs the clamp and the literal are the same
+        // string. What the literal breaks is `--kind real`, which runs nowhere: FS-10 OPEN-10
+        // refuses a selection past the end of the document, so C3 exits 3 and writes nothing for
+        // every workbook under three pages — `timesheet-wide.xlsx`, which this gallery ships, is
+        // one page. Hence text, and hence here: the other two C3 callers are pinned by rows that
+        // run (the worker's by its vector assertion, the conformance suite's by T3 on the real
+        // leg), and this is the odd one out.
+        string call = Call(LaneFiles.ToolGeneration, "Invocations.C3(");
+
+        call.ShouldContain(
+            "Invocations.ThumbnailPages(",
+            Case.Sensitive,
+            "SampleGeneration spells row C3's --pages selection itself instead of asking "
+            + "Invocations.ThumbnailPages for it. The selection has to be computed from the page "
+            + "count the C1 report has just given, because FS-10 OPEN-10 refuses one naming a page "
+            + "the document has not got — and no other row in this lane can see it, because the "
+            + "stub paginates every fixture to three pages and the clamp is a no-op against it. "
+            + $"The call reads: {call}");
+    }
+
+    [Fact]
     public void The_tool_produces_no_invocation_shape_it_does_not_need()
     {
         // C2 is --format pdfa and C4 is diagnose; the gallery serves a PDF, a report and
@@ -131,6 +164,43 @@ public sealed class SourceParityTests
 
         end.ShouldBeGreaterThanOrEqualTo(start, $"'{signature}' in {path} is unterminated");
         return string.Join('\n', lines[start..(end + 1)]);
+    }
+
+    /// <summary>
+    /// The argument list of the file's one call to <paramref name="signature"/>, from the opening
+    /// parenthesis to the one that balances it.
+    /// </summary>
+    /// <remarks>
+    /// Parenthesis-balanced text and not a parse, so a string literal containing an unbalanced
+    /// <c>(</c> would fool it — there is none in this file, and the row that reads it says out loud
+    /// which argument it is looking for. The single-call-site check is the part that matters: a
+    /// second, unpinned call would otherwise be invisible to the assertion.
+    /// </remarks>
+    /// <param name="path">The absolute path.</param>
+    /// <param name="signature">The call's text up to and including its <c>(</c>.</param>
+    /// <returns>The call text, <paramref name="signature"/> included.</returns>
+    private static string Call(string path, string signature)
+    {
+        string source = LaneFiles.ReadText(path);
+
+        int start = source.IndexOf(signature, StringComparison.Ordinal);
+        start.ShouldBeGreaterThan(-1, $"{path} never calls '{signature}'");
+        source.IndexOf(signature, start + 1, StringComparison.Ordinal).ShouldBe(
+            -1,
+            $"{path} calls '{signature}' more than once, so pinning one argument of the first call "
+            + "says nothing about the others. Pin them all, or give the row the call it means.");
+
+        int depth = 0;
+        for (int index = start + signature.Length - 1; index < source.Length; index++)
+        {
+            depth += source[index] switch { '(' => 1, ')' => -1, _ => 0 };
+            if (depth == 0)
+            {
+                return source[start..(index + 1)];
+            }
+        }
+
+        throw new ShouldAssertException($"'{signature}' in {path} has an unbalanced argument list");
     }
 
     /// <summary>

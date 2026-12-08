@@ -11,9 +11,10 @@ namespace Rendlio.Playground.Samples;
 /// produced by the same CLI, invoked the same way, as a real playground job — so the vectors are
 /// the conformance matrix's, verbatim. A ProjectReference into the conformance suite would make
 /// this tool depend on a test project, and one into the worker would drag the worker's whole
-/// package graph in; both would cost more than the twenty lines below. <c>InvocationParityTests</c> in this
-/// lane's suite holds the copy to the original by reading that file, so the two cannot drift in
-/// silence.</para>
+/// package graph in; both would cost more than the twenty lines below. <c>SourceParityTests</c> in
+/// this lane's suite holds the copy to the original by reading that file, so the two cannot drift
+/// in silence — and holds the generator to calling it, which is the half a comparison of two copies
+/// cannot see.</para>
 /// <para>C2 (<c>--format pdfa</c>) and C4 (<c>diagnose</c>) are not here because the gallery uses
 /// neither: §3.3 serves a PDF, a report and thumbnails. A shape this tool does not produce is a
 /// shape it must not carry.</para>

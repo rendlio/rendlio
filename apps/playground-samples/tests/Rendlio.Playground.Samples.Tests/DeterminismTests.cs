@@ -31,12 +31,13 @@ public sealed class DeterminismTests
 
         // Self-check, and a LOWER bound rather than a count: an empty tree compares equal to an
         // empty tree, so the row needs a floor — but the number of thumbnails is a fact about the
-        // binary and the workbook, not about determinism. C3 selects `--pages 1-3` and the code
-        // under test accepts any non-empty result (SampleGeneration), so a single-page sample
-        // rendered by an engine that honours its page setup is one thumbnail, not three. Pinning
-        // three here would red this row on the real leg for a reason that says nothing about
-        // determinism. Three files per sample are certain: out.pdf, report.json and at least one
-        // thumbnail, plus the two documents.
+        // binary and the workbook, not about determinism. Since RE-1037 C3's `--pages` is clamped
+        // to the page count the C1 report gives (`Invocations.ThumbnailPages`), so a single-page
+        // sample rendered by an engine that honours its page setup is asked for one page and
+        // yields one thumbnail — three only where the document has three. Pinning three here would
+        // red this row on the real leg for a reason that says nothing about determinism. Three
+        // files per sample are certain: out.pdf, report.json and at least one thumbnail, plus the
+        // two documents.
         relative.Length.ShouldBeGreaterThanOrEqualTo(
             (SampleSet.All.Count * 3) + 2,
             "a run writes out.pdf, report.json and at least one thumbnail per sample plus two "

@@ -196,12 +196,12 @@ public sealed class ContractMatrixTests
 
         run.ExitCode.ShouldBe(3, run.StdErr);
 
-        // Not AssertStreamContract's output-path half, and the difference is whose directory it is:
-        // the row created this one because FS-10 OPEN-21 refuses an absent one before the input is
-        // opened, so FS-10 §4's "no output on 3" is a claim about what the binary wrote INTO it.
-        run.StdOut.ShouldBeEmpty(
-            $"'{run.CommandLine}' wrote to stdout. FS-10 §1: stdout carries only document bytes, "
-            + "and only when -o is '-'; human text is on stderr.");
+        // The stdout half only — `null` is what skips the output-path half — and the difference is
+        // whose directory it is: the row created this one because FS-10 OPEN-21 refuses an absent
+        // one before the input is opened, so the helper's "the path is gone" reading is wrong here
+        // and FS-10 §4's "no output on 3" is a claim about what the binary wrote INTO it, asserted
+        // below instead.
+        AssertStreamContract(run, null);
 
         Directory.EnumerateFileSystemEntries(thumbnails).ShouldBeEmpty(
             $"'{run.CommandLine}' exited 3 and wrote into '{thumbnails}'. FS-10 §4: no output on 3, "
