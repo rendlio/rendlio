@@ -89,11 +89,15 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// The <c>xdr:</c> namespace of <c>xl/drawings/drawing*.xml</c> (ECMA-376 Part 1 §20.5).
     /// </summary>
     /// <remarks>
-    /// Spelled here rather than shared because this project binds no engine assembly at all — the
-    /// constraint the paragraph above costs — so <c>OoxmlNamespaces.SpreadsheetDrawing</c>, which
-    /// <c>Rendlio.Ooxml.DrawingReader</c> dispatches its whole walk on, is not reachable from here.
+    /// <c>OoxmlNamespaces.SpreadsheetDrawing</c> — which <c>Rendlio.Ooxml.DrawingReader</c>
+    /// dispatches its whole walk on — is this same string, and it <em>is</em> reachable: this
+    /// project references <c>src/Rendlio.Ooxml</c> and the constant is <see langword="public"/>.
+    /// It is spelled again rather than imported so that the test can pin it —
     /// <c>WorkbookProbeReaderTests</c> holds both this and <see cref="ChartGraphicUri"/> against the
-    /// committed fixture bytes rather than against a second copy of the string.
+    /// committed fixture bytes, and an assertion written against the engine's constant would read
+    /// the value it is pinning instead of the fixture's. Where a namespace is an <em>input</em> to a
+    /// synthetic drawing those tests import <c>OoxmlNamespaces</c> directly; only these two pinned
+    /// values are local copies.
     /// </remarks>
     internal const string SpreadsheetDrawingNamespace =
         "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
@@ -122,9 +126,11 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// widens <c>OoxmlNamespaces.Understood</c> with <c>cx1</c> <em>and</em>
     /// <c>DrawingReader.Graphic()</c> with the chartEx URI. The first half arrives here for free —
     /// the probe resolves through the engine's own filter, so the <c>xdr:graphicFrame</c> would start
-    /// reaching this walk — but the second does not, because this project binds no engine assembly
-    /// and spells the discriminator itself. Landing RE-1321 without widening this value leaves the
-    /// harness reading a frame the engine calls a chart and calling it something else.</para>
+    /// reaching this walk — but the second does not: the mapping it widens is
+    /// <c>DrawingReader.Graphic()</c>, a <see langword="private"/> method no probe calls, and the
+    /// discriminator is spelled and pinned here instead. Landing RE-1321 without widening this
+    /// value leaves the harness reading a frame the engine calls a chart and calling it something
+    /// else.</para>
     /// </remarks>
     internal const string ChartGraphicUri = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 

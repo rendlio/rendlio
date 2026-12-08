@@ -885,8 +885,9 @@ names — `cx1` into `OoxmlNamespaces.Understood` *and* the `chartEx` URI into
 `DrawingReader.Graphic()` — and its landing, not a re-reading of this section, is what would make the
 rule above wrong. Only its first half reaches here on its own: this probe resolves through
 `Rendlio.Ooxml`'s own filter, so a widened `Understood` set starts handing this walk the
-`xdr:graphicFrame` with nothing in the harness changed, while the discriminator is spelled separately
-in `tests/Rendlio.Harness.Cli` — that project binds no engine assembly — and would go on refusing it.
+`xdr:graphicFrame` with nothing in the harness changed, while the discriminator is spelled and
+pinned separately in `tests/Rendlio.Harness.Cli` — the half RE-1321 widens is the `private`
+`DrawingReader.Graphic()`, which no probe calls — and would go on refusing it.
 **RE-1321 therefore owes this step an edit in the same change: widen the discriminator to the pair and
 say so here.** Half a widening is the one outcome nothing above argues for, because it leaves the
 harness reading a frame the engine calls a chart and calling it something else. No `OPEN-n` row is
