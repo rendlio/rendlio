@@ -1442,6 +1442,62 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
+      "sha256": "2fcf88a413939f2cb445fb7b9d25e8c305b817188da862537d4bbf9f13e815cf",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/format-eval-certify-date/README.md §\"Excel verdict\" — the SAME measurement as this directory's input.xlsx under FS-01 §4.4's OTHER epoch: workbook.xml carries date1904, and the twelve rows whose answer moves with the epoch are repeated, so TODAY() reads 44814 here against 46276 there — exactly 1,462 apart. It is the row that makes the date family's certification a claim about both date systems rather than about one. Desktop Excel AUTHORED these bytes (tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author); nothing in the package is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/format-eval-certify-date/input.xlsx",
+      "sha256": "c96f15284c0c5924974645b42f4dcbe14b4fcbe2bba89cb868ef1e486b2e2d8b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/format-eval-certify-date/README.md §\"Excel verdict\" — FS-11 §6 rule 1's certification fixture for the date family: twenty-six rows over DATE, the three component functions, WEEKDAY at four return types, WEEKNUM, EOMONTH, EDATE, DATEVALUE, WORKDAY and NETWORKDAYS, plus the three clock rows whose helper states DATE(2026,9,11) where the expression states TODAY() or NOW(). Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author — so it opening them is not a surprise; what the row records is that the committed bytes are still the ones Excel wrote. Nothing in the package is meant to be refused. Column E of every row is a cell formula whose SAVED value is the fixture's whole expectation, and column F repeats the expression as a string so the certification suite replays it through the engine without reading the f element; -Verb verify re-derives the README's table from these bytes without Excel. Deflated rather than stored, and carrying docProps/, a theme part and a calc chain — an Excel save writes all four, and tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests lists it beside the FS-06 OPEN-2 sweep for that reason.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/format-eval-certify-logical/input.xlsx",
+      "sha256": "4611220d6d491fceff453bfdd7f8dd5defb4897d6a04449734ae11bf592ec0ae",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/format-eval-certify-logical/README.md §\"Excel verdict\" — FS-11 §6 rule 1's certification fixture for the logical family: twenty-eight rows over AND, OR, NOT, IF, IFERROR, IFNA, the five IS predicates and the two nullary constants, with cached #DIV/0! and #N/A values as inputs. Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author — so it opening them is not a surprise; what the row records is that the committed bytes are still the ones Excel wrote. Nothing in the package is meant to be refused. Column E of every row is a cell formula whose SAVED value is the fixture's whole expectation, and column F repeats the expression as a string so the certification suite replays it through the engine without reading the f element; -Verb verify re-derives the README's table from these bytes without Excel. Deflated rather than stored, and carrying docProps/, a theme part and a calc chain — an Excel save writes all four, and tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests lists it beside the FS-06 OPEN-2 sweep for that reason.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/format-eval-certify-lookup/input.xlsx",
+      "sha256": "dbe423488f357f871ec281e272bd70b85ae88158054188400f22b328b0105044",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/format-eval-certify-lookup/README.md §\"Excel verdict\" — FS-11 §6 rule 1's certification fixture for the lookup family: twenty rows over INDEX, MATCH at all three match types, VLOOKUP and HLOOKUP exact and approximate, the four reference functions and CHOOSE, against a sorted table, an unsorted one, a horizontal one and a descending column. Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author — so it opening them is not a surprise; what the row records is that the committed bytes are still the ones Excel wrote. Nothing in the package is meant to be refused. Column E of every row is a cell formula whose SAVED value is the fixture's whole expectation, and column F repeats the expression as a string so the certification suite replays it through the engine without reading the f element; -Verb verify re-derives the README's table from these bytes without Excel. Deflated rather than stored, and carrying docProps/, a theme part and a calc chain — an Excel save writes all four, and tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests lists it beside the FS-06 OPEN-2 sweep for that reason.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/format-eval-certify-math/input.xlsx",
+      "sha256": "103d36d07a3b9adccd85a29bad88a0f2191c71d7c46827df69a7fa4c45b2a832",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/format-eval-certify-math/README.md §\"Excel verdict\" — FS-11 §6 rule 1's certification fixture for the math family: thirty-three rows over MOD, ABS, the three rounding functions, INT, MIN/MAX/SUM, the four conditional aggregates, SUMPRODUCT, COUNT/COUNTA and AVERAGE, against a shared value/category block at J2:K11 and two whole-column references. Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author — so it opening them is not a surprise; what the row records is that the committed bytes are still the ones Excel wrote. Nothing in the package is meant to be refused. Column E of every row is a cell formula whose SAVED value is the fixture's whole expectation, and column F repeats the expression as a string so the certification suite replays it through the engine without reading the f element; -Verb verify re-derives the README's table from these bytes without Excel. Deflated rather than stored, and carrying docProps/, a theme part and a calc chain — an Excel save writes all four, and tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests lists it beside the FS-06 OPEN-2 sweep for that reason.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/format-eval-certify-operators/input.xlsx",
+      "sha256": "7c2a0341a1578a5cec3213949991dc84bf416f1143b41a7be6fb5c843581c203",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/format-eval-certify-operators/README.md §\"Excel verdict\" — FS-11 §6 rule 1's certification fixture for the operators family: thirty-three rows over every comparison, arithmetic, concatenation and unary operator FS-11 §2.7 reaches, and the Blank/boolean/text/error coercions §2.7 (a) leaves to the engine. Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author — so it opening them is not a surprise; what the row records is that the committed bytes are still the ones Excel wrote. Nothing in the package is meant to be refused. Column E of every row is a cell formula whose SAVED value is the fixture's whole expectation, and column F repeats the expression as a string so the certification suite replays it through the engine without reading the f element; -Verb verify re-derives the README's table from these bytes without Excel. Deflated rather than stored, and carrying docProps/, a theme part and a calc chain — an Excel save writes all four, and tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests lists it beside the FS-06 OPEN-2 sweep for that reason.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/format-eval-certify-text/input.xlsx",
+      "sha256": "6a87b5c894b01327822dcce713cbb1c7b7d4c0b3cab950eff361c29600149c37",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/format-eval-certify-text/README.md §\"Excel verdict\" — FS-11 §6 rule 1's certification fixture for the text family: twenty-nine rows over TEXT at five format strings, the six substring and case functions, TRIM, CONCATENATE, EXACT, FIND, SEARCH, SUBSTITUTE and VALUE. Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author — so it opening them is not a surprise; what the row records is that the committed bytes are still the ones Excel wrote. Nothing in the package is meant to be refused. Column E of every row is a cell formula whose SAVED value is the fixture's whole expectation, and column F repeats the expression as a string so the certification suite replays it through the engine without reading the f element; -Verb verify re-derives the README's table from these bytes without Excel. Deflated rather than stored, and carrying docProps/, a theme part and a calc chain — an Excel save writes all four, and tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests lists it beside the FS-06 OPEN-2 sweep for that reason.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/REC/stale-calcchain/input-absent.xlsx",
       "sha256": "51320bc762d5a98ef6f0793cdc3a2afd918f049f25c488799581ddb8aa84b4f4",
       "verdict": "opens",

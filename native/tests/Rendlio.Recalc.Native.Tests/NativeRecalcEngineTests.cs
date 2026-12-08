@@ -72,10 +72,14 @@ public sealed class NativeRecalcEngineTests
             .FunctionsMissingFrom(supported, RecalcProfile.FormattingScope)
             .ShouldBeEmpty();
 
-        // THE CONTROL, and without it the assertion above is a tautology: FS-11 §6 rule 4 leaves
-        // both scopes of the published document EMPTY until the certification child populates
-        // them, so "nothing is missing" is true of an engine with no functions at all. What the
-        // superset rule is really about is that the registry is real, so the registry is measured.
+        // THE CONTROL, and it earns its place differently now that phase 3e has populated the
+        // formatting scope. It was written when the published document was EMPTY, which made
+        // "nothing is missing" true of an engine with no functions at all; that particular
+        // vacuity is gone. What it still buys is the other half of the superset rule — the
+        // published scope is sixty-four names and the registry is four hundred, so measuring the
+        // registry is what says the engine is REAL rather than merely wide enough for the promise.
+        // A shim that answered with exactly the published sixty-four would satisfy the assertion
+        // above and fail the count below.
         IReadOnlySet<string> registry = supported.FunctionsInScope(RecalcProfile.FormattingScope);
         registry.Count.ShouldBeGreaterThan(100);
         foreach (string function in new[] { "SUM", "AND", "OR", "IF", "WEEKDAY", "TODAY", "NOW" })

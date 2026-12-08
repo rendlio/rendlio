@@ -102,6 +102,80 @@ internal static class NativeShim
     }
 
     /// <summary>
+    /// A committed one-sheet fixture, read through the ordinary FS-01 parse — the same reader
+    /// every conversion uses, not a second one written for a test.
+    /// </summary>
+    /// <param name="fixture">The repo-relative path, with forward slashes.</param>
+    /// <returns>The model, carrying the one worksheet's cells.</returns>
+    /// <remarks>
+    /// <see cref="WorkbookReader"/> alone returns the <em>declared</em> sheets — names, ids and
+    /// visibility — and no cells; the cells come from <see cref="WorksheetReader"/> over the part
+    /// the graph resolves for that sheet. Both halves are here because a test that needs Excel's
+    /// saved values needs the second one, and every caller in this lane wants the same pair.
+    /// </remarks>
+    internal static WorkbookModel Read(string fixture)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+
+        string path = Path.Combine(RepoRoot, fixture.Replace('/', Path.DirectorySeparatorChar));
+        File.Exists(path).ShouldBeTrue(fixture + " is missing");
+
+        var report = new ReportBuilder(Messages);
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var bytes = new MemoryStream(File.ReadAllBytes(path), writable: false);
+        using var package = GuardedPackage.Open(bytes, governor);
+
+        var graph = OpcPartGraph.Build(package, governor, report);
+        WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, report);
+        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
+
+        var strings = new RichTextReader(report, theme, IndexedPalette.Default);
+        IReadOnlyList<RichText> shared = SharedStringReader.Read(package, graph, governor, report, strings);
+
+        Sheet declared = workbook.Sheets.ToList().ShouldHaveSingleItem();
+        OpcPart part = graph.OfRole(PartRole.Worksheet)
+            .Select(static entry => entry.Part)
+            .OfType<OpcPart>()
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        Sheet sheet = WorksheetReader.Read(
+            package,
+            graph,
+            governor,
+            report,
+            UsedRangeBudget.For(ResourceLimits.Defaults),
+            declared,
+            part,
+            theme,
+            palette: null,
+            shared,
+            strings,
+            workbook.DateSystem);
+
+        return workbook with { Sheets = [sheet] };
+    }
+
+    /// <summary>Every cell a sheet carries, by address.</summary>
+    /// <param name="sheet">The parsed sheet.</param>
+    /// <returns>The map.</returns>
+    internal static Dictionary<CellRef, CellValue> Cells(Sheet sheet)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+
+        Dictionary<CellRef, CellValue> cells = [];
+        foreach (Row row in sheet.Rows)
+        {
+            foreach (Cell cell in row.Cells)
+            {
+                cells[cell.Ref] = cell.Value;
+            }
+        }
+
+        return cells;
+    }
+
+    /// <summary>
     /// A one-sheet values-only model, for the tests that need an engine rather than a fixture.
     /// </summary>
     /// <param name="name">The sheet name.</param>

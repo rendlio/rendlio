@@ -52,24 +52,102 @@ public sealed class RecalcProfileTests
     }
 
     /// <summary>
-    /// FS-11 §6 rule 4: both scopes are published and both are empty, so §2.7 (c) row 1 refuses
-    /// every rule with the function named. "An empty published promise promises nothing and refuses
-    /// everything, which is the failure mode this document prefers to a silent approximation."
+    /// FS-11 §6 rule 4, as amended by RE-1185: the formatting scope is populated and strict-v1 is
+    /// not, and the two emptinesses were never the same one.
     /// </summary>
+    /// <param name="scope">The scope name.</param>
     [Theory]
     [InlineData(RecalcProfile.FormattingScope)]
     [InlineData(RecalcProfile.StrictV1Scope)]
-    public void Both_scopes_are_published_and_empty(string scope)
-    {
+    public void Both_scopes_are_published(string scope) =>
         RecalcProfile.Published.Scopes.ShouldContainKey(
             scope,
             $"FS-11 §6 states two scopes and '{scope}' is one of them. A scope the document does "
-            + "not carry promises nothing, but it also cannot be populated by the certification "
-            + "child without a shape to populate.");
+            + "not carry promises nothing, and §2.7 (c) row 1 would then refuse every rule.");
 
-        RecalcProfile.Published.FunctionsInScope(scope).ShouldBeEmpty(
-            "FS-11 §6 rule 4 leaves both scopes empty until a certification fixture exists for "
-            + "each function — the formatting scope's is RE-1185's, strict-v1's is the FS-13 rig's.");
+    /// <summary>
+    /// The formatting scope carries what phase 3e certified, and strict-v1 carries nothing until
+    /// the FS-13 rig has been run at M4.
+    /// </summary>
+    /// <remarks>
+    /// The number is not restated here and could not usefully be: which functions are in the scope
+    /// is a MEASUREMENT, and the assembly that takes it is the native lane's
+    /// <c>FormattingProfileCertificationTests</c>, which asserts the published list equals the set
+    /// of functions with a passing certification row and nothing else. What this row holds is the
+    /// half that survives without an engine — that the scope is not empty, and that strict-v1 is.
+    /// </remarks>
+    [Fact]
+    public void The_formatting_scope_is_populated_and_strict_v1_is_not()
+    {
+        RecalcProfile.Published.FunctionsInScope(RecalcProfile.FormattingScope).ShouldNotBeEmpty(
+            "FS-11 §6 rule 4 as amended: phase 3e (RE-1185) certified this scope against "
+            + "Excel-saved values. An empty scope here would refuse every conditional-formatting "
+            + "expression in the product.");
+
+        RecalcProfile.Published.FunctionsInScope(RecalcProfile.StrictV1Scope).ShouldBeEmpty(
+            "FS-11 §6 rule 1 gives strict-v1 a different oracle — the FS-13 Excel rig — and §3 "
+            + "ships at M4. Nothing has been run against it, so the scope promises nothing.");
+    }
+
+    /// <summary>
+    /// <b>The shape census, and the reason it lives in this assembly rather than in the native
+    /// lane.</b> Every published entry carries <c>argForms</c> and a <c>certifiedBy</c> naming a
+    /// fixture directory that exists.
+    /// </summary>
+    /// <remarks>
+    /// <para>The certification measurement itself needs the Rust shim, so it is in
+    /// <c>native/native.sln</c> and <c>dotnet test rendlio.sln</c> never reaches it. That leaves a
+    /// gap this row closes: without it, a later change could add a function to
+    /// <c>scopes.formatting</c> with no fixture behind it and every gate the tree runs on every
+    /// work item would stay green, while the published promise — which FS-11 §2.7 (c) row 1's
+    /// refusal reads — had grown an uncertified entry. Nothing here evaluates anything, so it costs
+    /// a file-existence check and runs everywhere.</para>
+    /// <para>It is deliberately <b>shape only</b>. It cannot tell whether the named row certifies
+    /// the named function, or whether it passes; that is the native lane's, and the two together
+    /// are what FS-11 §6 rule 1 asks for.</para>
+    /// </remarks>
+    [Fact]
+    public void Every_published_entry_carries_arg_forms_and_a_certification_fixture_that_exists()
+    {
+        List<string> broken = [];
+        foreach ((string scope, IReadOnlyList<ProfileFunction> functions) in RecalcProfile.Published.Scopes)
+        {
+            foreach (ProfileFunction function in functions)
+            {
+                if (function.ArgForms.Count == 0 || function.ArgForms.Any(string.IsNullOrWhiteSpace))
+                {
+                    broken.Add($"{scope}/{function.Name}: states no argForms");
+                }
+
+                // `REC/format-eval-certify-math#row4` — the directory is everything left of the
+                // '#', under spec/fixtures/. The row anchor itself is not resolved here: a row
+                // number is a fact about bytes this assembly does not open.
+                string anchor = function.CertifiedBy;
+                string directory = anchor.Split('#')[0];
+                if (directory.Length == 0)
+                {
+                    broken.Add($"{scope}/{function.Name}: certifiedBy '{anchor}' names no fixture");
+                    continue;
+                }
+
+                string path = Path.Combine(
+                    RepoPaths.Root,
+                    "spec",
+                    "fixtures",
+                    directory.Replace('/', Path.DirectorySeparatorChar));
+
+                if (!Directory.Exists(path))
+                {
+                    broken.Add($"{scope}/{function.Name}: certifiedBy '{anchor}' names "
+                        + $"spec/fixtures/{directory}, which does not exist");
+                }
+            }
+        }
+
+        string.Join("; ", broken).ShouldBeEmpty(
+            "FS-11 §6 rule 1: a function enters a scope only with at least one certification "
+            + "fixture, and §6's format gives every entry argForms as well. An entry failing "
+            + "either is a published promise with nothing behind it.");
     }
 
     /// <summary>
@@ -141,8 +219,9 @@ public sealed class RecalcProfileTests
     /// the formatting scope does not name it" while the scope names it in another case — the false
     /// refusal FS-11 §2.7 (c)'s "names the function or the cause" exists to avoid, and the one
     /// spelling difference between a certified profile and a shim nobody would think to look for.
-    /// <c>RecalcProfile.Published</c> cannot show it while §6 rule 4 keeps both scopes empty, so the
-    /// certifying shape RE-1185 produces is what is asked.
+    /// A constructed profile is asked rather than <c>RecalcProfile.Published</c> so that the three
+    /// spellings are exercised against a scope whose contents this test states — the published one
+    /// is a measurement (RE-1185) and a function leaving it would silently retire this row.
     /// </summary>
     /// <param name="spelling">How the engine reported the function.</param>
     [Theory]
@@ -162,8 +241,11 @@ public sealed class RecalcProfileTests
     /// <summary>
     /// FS-11 §4's superset rule, as the assertion CI makes: the YAML is the published promise, the
     /// engine may support more, and a published function the engine cannot evaluate is a promise
-    /// the build cannot keep. With both scopes empty the assertion is vacuous by construction, so
-    /// it is exercised against a populated profile as well — which is the mechanism RE-1185 turns on.
+    /// the build cannot keep. It is exercised against a CONSTRUCTED pair of profiles as well as
+    /// against the published one, because the published one is compared with a fake engine here —
+    /// the real superset measurement needs the shim and is the native lane's
+    /// <c>The_engine_registry_is_a_superset_of_the_published_formatting_scope</c>. The constructed
+    /// pair is what proves the comparison can report a difference at all.
     /// </summary>
     [Fact]
     public void The_engine_must_be_a_superset_of_the_published_promise()

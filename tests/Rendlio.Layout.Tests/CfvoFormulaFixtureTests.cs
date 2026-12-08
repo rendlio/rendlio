@@ -13,8 +13,10 @@ namespace Rendlio.Layout.Tests;
 /// pins.</b> §4 evaluates a non-literal <c>formula</c> cfvo once per rule, at §5.11's origin,
 /// through the external engine of FS-11 §2.7. This front hands the threshold over; the adapter that
 /// produces an engine and the profile that certifies its functions are two other phases of RE-1153,
-/// so at this merge point there is no native library and <c>scopes.formatting</c> of
-/// <c>spec/recalc-profile-v1.yaml</c> is empty. Every absolute threshold here therefore refuses at
+/// so at this merge point there is no native library. (Phase 3e has since certified
+/// <c>scopes.formatting</c>, so the profile is no longer the reason; <c>artifacts/native/</c> is
+/// git-ignored and no <c>rendlio.sln</c> assembly has a library to load, which is FS-11 §2.7 (g)
+/// case 1 and is reason enough.) Every absolute threshold here therefore refuses at
 /// preflight — with <b>W2502</b>, once per rule, carrying the cause and the cfvo's identification as
 /// §4 states them. No test is skipped: a skipped test records nothing, where a green one that
 /// asserts today's answer turns red the moment the answer moves.</para>

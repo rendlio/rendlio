@@ -37,10 +37,15 @@ public sealed record ProfileFunction(
 /// assert it is a <em>superset</em> of this document — the engine may support more, and Rendlio
 /// still refuses anything outside the YAML. <see cref="FunctionsMissingFrom"/> is that
 /// assertion.</para>
-/// <para><b>Both scopes are empty today</b>, and §6 rule 4 says why that is the honest state rather
-/// than a defect: "an empty published promise promises nothing and refuses everything, which is the
-/// failure mode this document prefers to a silent approximation". The certification child
-/// (RE-1185) populates <c>formatting</c>; <c>strict-v1</c> waits on M4's oracle rig.</para>
+/// <para><b><c>formatting</c> is populated and <c>strict-v1</c> is not</b>, and the two
+/// emptinesses were never the same one. Phase 3e (RE-1185) certified the formatting scope against
+/// the values Excel saved and it now carries the functions that reproduced them, each with the
+/// <c>REC/format-eval-certify-*</c> row that earned it; <c>strict-v1</c> waits on M4's oracle rig,
+/// which is a different oracle (§6 rule 1) and not a later run of the same one. §6 rule 4's
+/// sentence still governs everything the measurement did not reach — "an empty published promise
+/// promises nothing and refuses everything, which is the failure mode this document prefers to a
+/// silent approximation" — so a function with no passing row is outside the scope and every rule
+/// naming it is refused by §2.7 (c) row 1, reported rather than approximated.</para>
 /// </remarks>
 public sealed class RecalcProfile
 {

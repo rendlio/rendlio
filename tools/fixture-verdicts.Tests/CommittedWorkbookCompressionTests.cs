@@ -36,13 +36,14 @@ public sealed class CommittedWorkbookCompressionTests
     private const ushort Stored = 0;
 
     /// <summary>
-    /// The thirty-three workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
+    /// The forty workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
     /// </summary>
     /// <remarks>
-    /// <para>Six groups and one copy of a file in one of them, and in all six each file is a
-    /// reading whose evidence is the bytes Excel produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes the row-height eight against
+    /// <para>Seven groups and one copy of a file in one of them, and in all seven each file is a
+    /// reading whose evidence is the bytes Excel produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes
+    /// the row-height eight against
     /// <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c>, and that class also holds the
-    /// whole of this list against the tree — these thirty-three are the only Excel-authored workbooks
+    /// whole of this list against the tree — these forty are the only Excel-authored workbooks
     /// in it. Re-packing one would destroy the thing it is for.</para>
     /// <para>FS-06 OPEN-2's row-height sweep is the eight under
     /// <c>spec/fixtures/TXT/default-row-height-excel-sweep/</c>; FS-03 OPEN-1's MDW sweep
@@ -72,7 +73,14 @@ public sealed class CommittedWorkbookCompressionTests
     /// LAY fixture for FS-03 §8.1's hinting budget, which needs the <c>@bestFit</c> column width
     /// Excel chose and which re-packing would destroy. Declared here for that reason and not
     /// because a second reading was taken.</para>
-    /// <para>All thirty-three are outside the defect this class exists for: nothing in this
+    /// <para>The seven under <c>spec/fixtures/REC/</c> are FS-11 §6 rule 1's formatting-profile
+    /// certification fixtures (2026-12-04, RE-1185): six family workbooks and one 1904 variant
+    /// whose column E holds, per row, <em>the value Excel computed and saved</em> for an
+    /// expression. That saved value is the oracle the <c>formatting</c> scope of
+    /// <c>spec/recalc-profile-v1.yaml</c> is certified against, so only an Excel save can carry
+    /// one; <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c> is the driver that wrote
+    /// them.</para>
+    /// <para>All forty are outside the defect this class exists for: nothing in this
     /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
     /// </remarks>
     private static readonly string[] ExcelAuthored =
@@ -102,6 +110,13 @@ public sealed class CommittedWorkbookCompressionTests
         "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12-bold.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12.xlsx",
         "spec/fixtures/LAY/mdw-probes/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
+        "spec/fixtures/REC/format-eval-certify-date/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-logical/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-lookup/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-math/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-operators/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-text/input.xlsx",
         "spec/fixtures/TXT/default-row-height-excel-sweep/input-10pt.xlsx",
         "spec/fixtures/TXT/default-row-height-excel-sweep/input-12pt.xlsx",
         "spec/fixtures/TXT/default-row-height-excel-sweep/input-14pt.xlsx",

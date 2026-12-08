@@ -762,11 +762,12 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-12-04, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 248 workbooks under <c>spec/fixtures/</c>, 240 open as packages and
-    /// <strong>thirty-three</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
+    /// Of 255 workbooks under <c>spec/fixtures/</c>, 247 open as packages and
+    /// <strong>forty</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
     /// first two totals move whenever a fixture is added — they last did on 2026-12-04, when
-    /// RE-1246 landed seven Excel-authored M6 chart-family probes under
-    /// <c>spec/fixtures/CHT/</c>, which moved the third with them, a day after
+    /// RE-1185 landed seven Excel-authored formatting-profile certification fixtures under
+    /// <c>spec/fixtures/REC/</c> and RE-1246 landed seven Excel-authored M6 chart-family probes
+    /// under <c>spec/fixtures/CHT/</c>, which moved the third with them, a day after
     /// RE-1233 landed <c>IMG/dangling-blip</c> and <c>SEC/image-100mp</c>, RE-1240 landed
     /// <c>CHT/chartex</c> and RE-1368 landed <c>LAY/hash-hinting-budget</c>, which moved the third
     /// with them too, two days after
@@ -777,32 +778,34 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// directory and RE-1179 added three CF workbooks authored from readings taken in desktop Excel
     /// but written by this tree's own generators, which is why that last one moved these two totals
     /// and not the third — and the third moves only when desktop Excel itself wrote the file, which
-    /// it has done four times: on 2026-11-28, when the FS-03 §2.1 digit-width sweep promoted eight
+    /// it has done five times: on 2026-11-28, when the FS-03 §2.1 digit-width sweep promoted eight
     /// more Excel saves into <c>spec/fixtures/LAY/mdw-probes/</c> and FS-04 §5.11's two
     /// Excel-authored CF fixtures landed beside them, on 2026-11-29, when RE-1163's six
-    /// chart probes did, on 2026-12-03, when RE-1240's <c>CHT/chartex</c> did, and on
-    /// 2026-12-04, when RE-1246's seven M6 family probes did. Those
-    /// fourteen moved all three totals by fourteen, which is what an Excel save looks like from
-    /// here and
+    /// chart probes did, on 2026-12-03, when RE-1240's <c>CHT/chartex</c> did, and twice on
+    /// 2026-12-04, when RE-1246's seven M6 family probes and then RE-1185's seven
+    /// formatting-profile certification fixtures did — six family workbooks and one 1904 variant
+    /// under <c>spec/fixtures/REC/format-eval-certify-*</c>. Those
+    /// twenty-one moved all three totals by twenty-one, which is what an Excel save looks like
+    /// from here and
     /// what RE-1157's four and RE-1228's five generator-authored packages did not do. The third
     /// total is the one the paragraph below rests on, and the paragraph survived the first two
-    /// moves unchanged; the third rewrote part of it and the fourth left that part standing. It
-    /// moved once more on 2026-12-03 without being an authoring run at all: RE-1368 committed
-    /// <c>CHT/date-axis</c>'s bytes a second time as <c>LAY/hash-hinting-budget</c> — same
-    /// SHA-256, two paths, one save — because FS-03 §8.1 needs the <c>@bestFit</c> column width
-    /// Excel chose and re-packing the package would replace it. So one of the thirty-three is a
+    /// moves unchanged; the third rewrote part of it and the fourth and fifth left that part
+    /// standing. It moved once more on 2026-12-03 without being an authoring run at all: RE-1368
+    /// committed <c>CHT/date-axis</c>'s bytes a second time as <c>LAY/hash-hinting-budget</c> —
+    /// same SHA-256, two paths, one save — because FS-03 §8.1 needs the <c>@bestFit</c> column
+    /// width Excel chose and re-packing the package would replace it. So one of the forty is a
     /// copy rather than a reading, and it is the one increment here that gave OPEN-26 no new
     /// chance at a counter-example. All
-    /// thirty-three carry an <c>mc:AlternateContent</c> in
+    /// forty carry an <c>mc:AlternateContent</c> in
     /// <c>xl/workbook.xml</c> — the <c>x15ac:absPath</c> wrapper, a single
     /// <c>mc:Choice Requires="x15"</c> with no <c>mc:Fallback</c> — and <c>x15</c> is not in
     /// <c>OoxmlNamespaces.Understood</c>, so §2.3 drops it and the engine records the
     /// <c>F-PARSE-mc-compat</c> occurrence (W1029 until RE-1148 retired it; the drop itself is
     /// unchanged, and it is the drop this row is about). Every workbook desktop Excel saves
     /// therefore lands on this branch, and it lands on it at the first walk — measured over
-    /// thirty-three of them now, across six authoring runs on <em>one</em> Excel build: all
-    /// thirty-three carry <c>rupBuild="30326"</c>. Six builds would have been six independent
-    /// chances at a counter-example; one build authored six times is the weaker claim, and it is
+    /// forty of them now, across seven authoring runs on <em>one</em> Excel build: all
+    /// forty carry <c>rupBuild="30326"</c>. Seven builds would have been seven independent
+    /// chances at a counter-example; one build authored seven times is the weaker claim, and it is
     /// the one the bytes carry. <strong>Two of the thirty-five</strong> packages in the tree
     /// that hold a drawing part carry the wrapper, and only one of them bears on the sentence this
     /// row rests on. The first is <c>LAY/shapes-basic</c>, which RE-1228 wrote it into on
@@ -834,7 +837,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// RE-1163 the two differ: <c>LAY/drawing-frame-pages</c> holds two and each chart probe holds
     /// between three and eighteen, and every part of each is read for the wrapper even so. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
-    /// <c>spec/fixtures/</c> rather than left as prose, so a thirty-fourth Excel save reddens here —
+    /// <c>spec/fixtures/</c> rather than left as prose, so a forty-first Excel save reddens here —
     /// which is how the ten that arrived on 2026-11-28 were found and checked one by one. FS-13
     /// <c>OPEN-26</c> holds the question that measurement opens: whether a §2.3 drop — content the
     /// <em>engine</em> does not read either — is a short measurement or an agreement with the
