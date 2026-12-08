@@ -101,7 +101,8 @@ public sealed class RealLegRosterTests
         // Which binary, and that it answers at all — every leg runs these whatever else it selects.
         "seam",
         // The suite's own non-vacuity proofs: the fixtures' byte properties, the schema validator,
-        // the standing assertions, this roster, and CONFORMANCE.md §4's own cross-references.
+        // the standing assertions, the version announcement, the PDF reader, this roster, and
+        // CONFORMANCE.md §4's own cross-references. The middle four are `selftest`.
         "fixtures", "selftest", "roster", "doc",
         // Properties that hold across rows rather than within one.
         "determinism",

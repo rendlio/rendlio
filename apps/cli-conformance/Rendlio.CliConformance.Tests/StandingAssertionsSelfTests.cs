@@ -90,13 +90,15 @@ public sealed class StandingAssertionsSelfTests
     [Theory]
     // DisableDiscoveryEnumeration, and it is load-bearing: BrokenReports drives a real C1 convert,
     // and xUnit calls a [MemberData] factory at DISCOVERY, which happens before VSTest applies
-    // --filter. Without this the convert runs on every leg — including the real-CLI leg, whose
-    // whole reason for excluding `Row=selftest` is that a diagnose-only engine build cannot convert
-    // (.github/workflows/apps-ci.yml). Measured: with the binary unavailable the factory threw
-    // during discovery, xUnit fell back to a single non-pre-enumerated case, and the row filter
-    // then dropped it — a swallowed failure reading as a green leg. Deferred to execution, the
-    // filter reaches the theory first and the factory never runs. The stub leg, which excludes
-    // nothing, is unaffected: the cases still run and still report one result each.
+    // --filter. Without this the convert runs on every leg — including the real-CLI leg, which
+    // excludes `Row=selftest` because the classes that convert, this one among them, do it from a
+    // [MemberData] factory (.github/workflows/apps-ci.yml; the diagnose-only reason that file used
+    // to give expired with RE-992's convert cutover, and the flag is what the current one rests
+    // on). Measured: with the binary unavailable the factory threw during discovery, xUnit fell
+    // back to a single non-pre-enumerated case, and the row filter then dropped it — a swallowed
+    // failure reading as a green leg. Deferred to execution, the filter reaches the theory first
+    // and the factory never runs. The stub leg, which excludes nothing, is unaffected: the cases
+    // still run and still report one result each.
     [MemberData(nameof(BrokenReports), DisableDiscoveryEnumeration = true)]
     public void A_report_that_breaks_one_standing_assertion_is_rejected(string assertion, string json)
     {

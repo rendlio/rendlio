@@ -11,12 +11,13 @@ namespace Rendlio.CliConformance.Tests;
 /// <para>Every row of §2 that converts asserts "the document parses and has the page count the
 /// report claims", and this reader is the whole of what that sentence means. Its failures are
 /// therefore two-sided and both are silent: a reader that is too strict reds a lawful document for
-/// a reason no FS states, and one that is too loose lets a malformed one through with eighteen rows
-/// green. The class had neither rows nor a control until RE-1037, and had already shipped one
-/// defect of exactly the first kind — it asked for the substring <c>"/Type /Catalog"</c>, with the
-/// space, which no PdfSharp output has (a PDF name is self-delimiting, ISO 32000-1 §7.3.5), so the
-/// engine's perfectly ordinary catalogue read as an unparseable document. That was found by
-/// pointing the suite at the real binary and nothing here would have found it.</para>
+/// a reason no FS states, and one that is too loose lets a malformed one through with every
+/// converting row green. The class had neither rows nor a control until RE-1037, and had already
+/// shipped one defect of exactly the first kind — it asked for the substring
+/// <c>"/Type /Catalog"</c>, with the space, which no PdfSharp output has (a PDF name is
+/// self-delimiting, ISO 32000-1 §7.3.5), so the engine's perfectly ordinary catalogue read as an
+/// unparseable document. That was found by pointing the suite at the real binary and nothing here
+/// would have found it.</para>
 /// <para><b>Hand-built documents, which is the opposite of what
 /// <see cref="SchemaValidatorSelfTests"/> does, and for the opposite reason.</b> A mutated report
 /// proves the validator rejects one thing about a genuine document; here the question is which
