@@ -1076,11 +1076,11 @@ public sealed class WorkbookProbeReaderTests
         //
         // A census and not a sample. Three normative sentences rest on these cardinals — FS-13
         // OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1, and WorkbookProbeReader.Dropped's
-        // remarks — so a thirty-fourth Excel save, or an Excel build that starts writing an
+        // remarks — so a forty-first Excel save, or an Excel build that starts writing an
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-12-04, and the enumeration is now eighteen landings deep. Six of them moved
+        // Re-counted 2026-12-04, and the enumeration is now nineteen landings deep. Six of them moved
         // the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
@@ -1198,7 +1198,7 @@ public sealed class WorkbookProbeReaderTests
             save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, save.Path);
             save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, save.Path);
 
-            // One build, not six. `Dropped`'s remarks say these thirty-three are six authoring runs
+            // One build, not seven. `Dropped`'s remarks say these forty are seven authoring runs
             // on a SINGLE Excel build — the weaker of the two readings, and the one the bytes carry
             // — so it is held here rather than left as a memory of who authored what.
             // `fileVersion/@rupBuild` is the stamp the saving build writes into this very part.
