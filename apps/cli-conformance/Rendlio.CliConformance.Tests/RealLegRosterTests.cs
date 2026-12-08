@@ -81,8 +81,10 @@ public sealed class RealLegRosterTests
     }
 
     /// <summary>
-    /// The <c>Row</c> trait vocabulary. <c>T1</c>–<c>T14</c> are CONFORMANCE.md §2's row ids; the
-    /// rest name the things this suite asserts that §2 does not have a row for.
+    /// The <c>Row</c> trait vocabulary. The <c>T</c>-prefixed entries are CONFORMANCE.md §2's row
+    /// ids and the array below is their whole extent — the third row named in the remarks holds
+    /// them to §2's own list, so this sentence does not have to count them; the rest name the
+    /// things this suite asserts that §2 does not have a row for.
     /// </summary>
     /// <remarks>
     /// Held from three sides, because a vocabulary checked in one direction only is a list that can

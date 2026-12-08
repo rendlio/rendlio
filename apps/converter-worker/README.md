@@ -148,7 +148,7 @@ once at boot and validated there, so a malformed value fails the revision rather
 | `PLAY_POISON_DEQUEUES` | `3` | FS-16 §4's threshold; a setting because **FS-16 OPEN-5** has not settled between 3 and 5 |
 | `PLAY_HARD_KILL_SECONDS` | `90` | FS-16 §5 step 3's backstop. Refused at or above the 120 s visibility timeout |
 | `PLAY_WORK_ROOT` | `/tmp` | the tmpfs mount per-job directories are created under |
-| `PLAY_THUMB_PAGES` | `1-3` | step 5's `--pages`; a setting because **FS-16 OPEN-2** may retune the count. Must be `all` or a **leading contiguous range from 1** — stricter than FS-10 §2, see below |
+| `PLAY_THUMB_PAGES` | `1-3` | the **ceiling** on step 5's `--pages`, narrowed per document to the page count step 3 reported (see below); a setting because **FS-16 OPEN-2** may retune the count. Must be `all` or a **leading contiguous range from 1** — stricter than FS-10 §2, see below |
 | `PLAY_THUMB_DPI` | `96` | step 5's `--dpi`; same OPEN-2 reason. Refused outside FS-10 §2's 96…600 |
 | `PLAY_CORPUS_INBOX_ENABLED` | `false` | whether the FS-16 §3.1 corpus copy runs at all (**B2-OPEN-1**) |
 | `PLAY_CORPUS_COPY_FAILED` | `false` | whether it also runs for a *failed* conversion (**B2-OPEN-1**'s open half) |
@@ -324,11 +324,23 @@ pairs the token `{thumbs}/` with `/conformance/thumbs` and `Invocations.C3` pass
 verbatim. A worker that appended one would send a command line one character away from the one swap
 day is proven against, and neither suite would notice. `CliContractTests` has the row that says so.
 
-**The thumbnail count is what exists, not what was asked for.** FS-16 §5 step 5's own "(N ≤ 3)" says
-the CLI may write fewer than `--pages` selected, because a two-page document has no third page. So
-the worker reads the produced files back out of `{workRoot}/{jobId}/thumbs/` and the `done`
-document's `thumbnails` is their count — which is what the site can actually fetch. Read off the
-directory rather than probed by index, so nothing here assumes an upper bound on `PLAY_THUMB_PAGES`.
+**The selection is narrowed to the document before the child starts.** FS-16 §5 step 5's own
+"(N ≤ 3)" reads `--pages 1-3` as an *intersection* — the CLI writing fewer than were selected
+because a two-page document has no third page — and FS-10 **OPEN-10** shipped the other reading:
+that selection is refused outright, exit 3, nothing written. `PLAY_THUMB_PAGES` sent verbatim would
+therefore publish `"thumbnails": 0` for every one- and two-page workbook, which are the commonest
+sizes there are. So the worker clamps it to the `pages.count` the step 3 convert run already
+reported — `1-3` becomes `1-1` for a one-page document — and no second CLI call is needed to learn
+the count, because the C1 report is already parsed. RE-1037 is the ruling;
+`CliInvocation.ThumbnailSelection` carries the arithmetic, and `CONFORMANCE.md` row C3 states it as
+the rule for the shape rather than a convenience of this worker.
+
+**The count, though, is still what exists and not what was asked for.** The worker reads the
+produced files back out of `{workRoot}/{jobId}/thumbs/` and the `done` document's `thumbnails` is
+their count — the selection is what the worker asked for, and the count has to be what the site can
+actually fetch. Read off the directory rather than probed by index, so nothing here assumes an upper
+bound on `PLAY_THUMB_PAGES`; after the clamp a successful run that wrote fewer is an anomaly of the
+binary rather than a consequence of the selection, and it is logged as one.
 
 **…but only a successful run's files are read at all.** A run that was hard-killed or that exited
 3/4/5 publishes nothing, whatever it left behind. The reason is the consumer: B2-09's status endpoint
