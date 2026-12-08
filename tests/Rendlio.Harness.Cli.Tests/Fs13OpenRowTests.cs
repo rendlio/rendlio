@@ -56,6 +56,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-32", "Which engine version's runs §5 aggregates", "ExportBenchmarksRun.cs"),
         ("OPEN-34", "Where a confidential band baseline lives", "NightlyRun.cs"),
         ("OPEN-35", "How large the locale bias of a §1.8 battery score is", "BatteryRun.cs"),
+        ("OPEN-36", "cannot rasterise for its size", "ScoreRun.cs"),
     ];
 
     /// <summary>
@@ -66,7 +67,7 @@ public sealed class Fs13OpenRowTests
     /// <para><strong>Why a second list rather than a wider scan.</strong> <see cref="CensusFiles"/>
     /// covers the files whose citations an operator or a maintainer follows, and the equality
     /// assertion over it — every <c>OPEN-n</c> cited under <see cref="Tool"/> is pinned here — is
-    /// what makes a new citation an entry in the same change. The pipeline project cites fifteen of
+    /// what makes a new citation an entry in the same change. The pipeline project cites sixteen of
     /// FS-13's rows as this is written, most of them decisions other fronts took and none of them printed to an
     /// operator, so folding it into that equality would put this suite in the way of every one of
     /// those fronts for no guarantee it does not already have.</para>
@@ -83,6 +84,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-25", "blocks whose @sqref names the same rectangle", "WorkbookProbes.cs"),
         ("OPEN-27", "clips a CF range to the grid metrics it was given", "WorkbookProbes.cs"),
         ("OPEN-33", "answers for a worksheet it did not export", "SheetPageCounts.cs"),
+        ("OPEN-36", "cannot rasterise for its size", "PdfRaster.cs"),
     ];
 
     /// <summary>One row of FS-13's Open-decisions table.</summary>

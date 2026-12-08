@@ -89,6 +89,47 @@ internal static class RasterConstants
     /// </remarks>
     internal static int ToPixels(double points) =>
         (int)Math.Round(points * PixelsPerPoint, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// The largest page this front can pack into one raster, in pixels — FS-13 <c>OPEN-36</c>'s
+    /// ceiling.
+    /// </summary>
+    /// <value>Four bytes per pixel into one <c>byte[]</c>: <see cref="Array.MaxLength"/> / 4.</value>
+    /// <remarks>
+    /// <para><strong>Arithmetic, and deliberately not a memory budget.</strong> <c>PdfRaster.Read</c>
+    /// takes a page through a 32-bit-per-pixel buffer whose length is <c>SKImageInfo.BytesSize</c> —
+    /// an <see langword="int"/> — held in a <c>byte[]</c>, which <see cref="Array.MaxLength"/> caps.
+    /// Four bytes per pixel therefore fixes a ceiling no page can cross on any machine, and that is
+    /// the point: it is the one bound on a page's size that is a property of this code rather than of
+    /// the box it runs on, and FS-13's band for a corpus file has to be the same on both.</para>
+    /// <para><strong>It is not a promise the machine can honour, and <c>OPEN-36</c> says so.</strong>
+    /// One page at this ceiling is two gigabytes of read buffer beside pdfium's own two, so a page
+    /// well under it can still be more memory than the box has. That case is not this rule's — it is
+    /// the scoring loop's, which records the document and goes on to the next id rather than ending
+    /// the run. Which of the two numbers the budget should be is what <c>OPEN-36</c> is open about.
+    /// </para>
+    /// </remarks>
+    internal static readonly int MaxPagePixels = Array.MaxLength / 4;
+
+    /// <summary>
+    /// How many pixels a media box of the given size rasterises to at <see cref="Dpi"/>.
+    /// </summary>
+    /// <param name="widthPt">The media-box width in points, as pdfium reports it.</param>
+    /// <param name="heightPt">The media-box height in points.</param>
+    /// <returns>The pixel count.</returns>
+    /// <remarks>
+    /// <para>In <see langword="double"/> throughout rather than as a product of two
+    /// <see cref="ToPixels"/> calls, because the product is the thing being range-checked and it is
+    /// the half that overflows: the largest page ISO 32000-1 Annex C.2 admits is 14400 pt square,
+    /// whose two factors are 30000 px each — well inside <see langword="int"/> — over a product of
+    /// 900 million that is not inside this ceiling.</para>
+    /// <para>Conservative by up to one row and one column, for the reason <see cref="ToPixels"/>
+    /// gives: the wrapper's own point-to-pixel arithmetic truncates where this rounds. A guard that
+    /// erred the other way would admit the page it exists to refuse.</para>
+    /// </remarks>
+    internal static double PagePixels(double widthPt, double heightPt) =>
+        Math.Round(widthPt * PixelsPerPoint, MidpointRounding.AwayFromZero)
+        * Math.Round(heightPt * PixelsPerPoint, MidpointRounding.AwayFromZero);
 }
 
 /// <summary>One rasterised page: FS-13 §3 step 2's two planes, plus the media box they came from.</summary>
@@ -122,13 +163,35 @@ internal sealed record RasterDocument(IReadOnlyList<RasterPage> Pages)
     internal int PageCount => Pages.Count;
 }
 
-/// <summary>What one rasterisation produced: a document, or the HRN004 that says why not.</summary>
-/// <param name="Document">The rasterised document, or null when pdfium returned an error.</param>
-/// <param name="Diagnostic">The HRN004 occurrence, or null on success.</param>
+/// <summary>What one rasterisation produced: a document, or the HRN that says why not.</summary>
+/// <param name="Document">The rasterised document, or null when it did not come out.</param>
+/// <param name="Diagnostic">
+/// The HRN004 or HRN023 occurrence, or null on success. Which of the two it is, a caller reads off
+/// <see cref="NotMeasured"/> rather than off the code — the two outcomes differ in what the run then
+/// does, not only in what it prints.
+/// </param>
 internal sealed record RasterResult(RasterDocument? Document, HarnessDiagnostic? Diagnostic)
 {
     /// <summary>Whether the document came out.</summary>
     internal bool Ok => Document is not null;
+
+    /// <summary>
+    /// Why this document is not measured at all, or null — which covers both a success and a
+    /// rasterisation FS-13 §3 step 2 <em>failed</em>.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>The two non-success outcomes are not the same outcome.</strong> A rasterisation
+    /// failure is step 2's own sentence — HRN004, band D, stop — and band D is a verdict about the
+    /// document, carried by a <c>C-RENDER-FAIL</c>. A refusal is FS-13 <c>OPEN-36</c>'s: the harness
+    /// declined to rasterise a page it cannot hold, which is a statement about the apparatus and
+    /// about nothing either document did, so it takes no finding, no band and no <c>score.json</c>.
+    /// Scoring one as the other would publish the harness's own ceiling as a fidelity result — on the
+    /// oracle side, as a fidelity result against Excel.</para>
+    /// <para>A string rather than a flag because the run owes the reader the "why" beside the
+    /// refusal, and the HRN023 line above it names the page and the extent but not the ceiling it is
+    /// measured against.</para>
+    /// </remarks>
+    internal string? NotMeasured { get; init; }
 }
 
 /// <summary>
@@ -176,7 +239,11 @@ internal static class PdfRaster
     /// of work and this is where nearly all of it is, so a token the caller can set and this loop
     /// does not read is a pipeline that cannot be stopped mid-file.
     /// </param>
-    /// <returns>The rasterised document, or the HRN004 that says which page did not come out.</returns>
+    /// <returns>
+    /// The rasterised document; the HRN004 that says which page did not come out; or the HRN023
+    /// refusal of a page past <see cref="RasterConstants.MaxPagePixels"/>, which
+    /// <see cref="RasterResult.NotMeasured"/> tells apart from the other two.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     /// <exception cref="PlatformNotSupportedException">
@@ -249,6 +316,26 @@ internal static class PdfRaster
             // a page-count *difference* to be scored — it is a document that produced no raster,
             // which is what HRN004 is for.
             return Failed(name, 1);
+        }
+
+        // FS-13 `OPEN-36`'s budget, over every page and before any of them is rasterised. Off the
+        // media boxes, which pdfium has already reported, so nothing is allocated to find out —
+        // which is the whole of the guard's value: `PDFtoImage` 5.1.1 answers a page it cannot
+        // allocate with a bare `System.Exception("Unable to allocate pixels for the bitmap.")` out
+        // of `PdfDocument.RenderSubset`, and a bare Exception is not a type `IsRasterFailure` can
+        // admit without admitting the apparatus failing beside it.
+        //
+        // Ahead of the loop rather than inside it, because a refusal is the same refusal whichever
+        // page earns it and a document is not measured page by page: forty pages of raster before
+        // page forty-one refuses is forty pages of work thrown away, and the run would still emit
+        // nothing for the file.
+        for (int index = 0; index < pageCount; index++)
+        {
+            double pixels = RasterConstants.PagePixels(widthsPt[index], heightsPt[index]);
+            if (pixels > RasterConstants.MaxPagePixels)
+            {
+                return Refused(name, index + 1, widthsPt[index], heightsPt[index]);
+            }
         }
 
         var pages = new List<RasterPage>(pageCount);
@@ -521,6 +608,31 @@ internal static class PdfRaster
     /// <returns>The failed result.</returns>
     private static RasterResult Failed(string name, int page) =>
         new(null, Hrn.Rasterisation(name, page));
+
+    /// <summary>
+    /// An HRN023 result: the page is past <see cref="RasterConstants.MaxPagePixels"/>, so the
+    /// document is not measured (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <param name="name">The document, as the run names it.</param>
+    /// <param name="page">The 1-based page that is over the budget — the first one, in page order.</param>
+    /// <param name="widthPt">Its media-box width in points.</param>
+    /// <param name="heightPt">Its media-box height in points.</param>
+    /// <returns>The refusal, with the reason a run prints beneath the HRN line.</returns>
+    private static RasterResult Refused(string name, int page, double widthPt, double heightPt) =>
+        new(null, Hrn.RasterBudget(name, page, widthPt, heightPt))
+        {
+            NotMeasured =
+                "FS-13 OPEN-36: page " + page.ToString(CultureInfo.InvariantCulture) + " of " + name
+                    + " is "
+                    + Math.Round(widthPt, 1).ToString(CultureInfo.InvariantCulture) + " x "
+                    + Math.Round(heightPt, 1).ToString(CultureInfo.InvariantCulture)
+                    + " pt, which at " + RasterConstants.Dpi.ToString(CultureInfo.InvariantCulture)
+                    + " dpi is past the "
+                    + RasterConstants.MaxPagePixels.ToString(CultureInfo.InvariantCulture)
+                    + "-pixel page budget. Neither side of this document is measured and no"
+                    + " score.json is emitted for it: the ceiling is the harness's and scoring it as"
+                    + " a band would publish an apparatus limit as a fidelity result.",
+        };
 
     /// <summary>
     /// Whether an exception out of the wrapper is "pdfium returned an error" — FS-13's HRN004 "When".

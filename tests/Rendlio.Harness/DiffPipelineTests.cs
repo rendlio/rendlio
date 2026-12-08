@@ -222,6 +222,60 @@ public sealed class DiffPipelineTests
         }
     }
 
+    /// <summary>
+    /// A candidate whose page is past the raster budget is HRN023 with <em>no</em> finding and no
+    /// band: the file is not measured (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para>The row directly above is the contrast this one exists against, and the two differ in
+    /// every field a reader acts on. A rasterisation <em>failure</em> is step 2's own sentence —
+    /// HRN004, a <c>C-RENDER-FAIL</c>, band D — and it is a verdict about a render. A refusal is the
+    /// harness declining to allocate a raster it cannot hold, which says nothing about either
+    /// document: a band D here would publish this front's ceiling as a fidelity result, and against
+    /// an oracle it would publish it as one against Excel.</para>
+    /// <para><strong><c>Verdict</c> is deliberately not asserted.</strong> A finding-free state reads
+    /// band A, and reading it at all is the mistake <see cref="DiffPipelineState.NotMeasured"/>
+    /// exists to stop — so what is asserted is that the property is set and the finding list is
+    /// empty, which is what the caller composing <c>score.json</c> branches on.</para>
+    /// </remarks>
+    [Fact]
+    public async Task A_candidate_past_the_raster_budget_is_hrn023_with_no_finding_and_no_score()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            string candidate = Path.Combine(temp.FullName, "candidate.pdf");
+
+            // 14400 pt square is the largest page ISO 32000-1 Annex C.2 admits, and at 150 dpi it is
+            // 900 million pixels against a budget of `Array.MaxLength / 4`.
+            File.WriteAllBytes(
+                candidate,
+                MinimalPdf.Write(new MinimalPdfDocument(14400, 14400, [], [MinimalPdfPage.OfText()])));
+
+            DiffPipelineState state = await DiffPipeline.RunAsync(
+                new DiffPipelineRequest(
+                    "harness-oversized-candidate",
+                    HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
+                    candidate),
+                adapter: null);
+
+            HarnessDiagnostic diagnostic = state.Diagnostics.ShouldHaveSingleItem();
+            diagnostic.Code.Id.ShouldBe("HRN023");
+            diagnostic.IsError.ShouldBeTrue();
+            diagnostic.Message.ShouldContain("candidate.pdf");
+            diagnostic.Message.ShouldContain("30000 x 30000 px");
+
+            state.NotMeasured.ShouldNotBeNull().ShouldContain("OPEN-36");
+            state.Findings.ShouldBeEmpty();
+            state.StepsSkipped.ShouldBe([3, 4, 5]);
+            state.Pages.ShouldBeNull();
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task An_oracle_that_will_not_rasterise_is_hrn004_against_the_oracle()
     {

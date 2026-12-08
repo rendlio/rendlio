@@ -155,6 +155,24 @@ internal sealed record DiffPipelineState(
     internal IReadOnlyList<RasterPagePair> Pairs { get; init; } = [];
 
     /// <summary>
+    /// Why this file was not measured at all, or null when it was — FS-13 <c>OPEN-36</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Not a stop.</strong> Every other early return here is a stop: a step recorded a
+    /// finding, the finding decides the band, and FS-13 §3 step 6 emits a <c>score.json</c> saying
+    /// so. This one says no step reached a measurement and none will — so there is no band to emit
+    /// and no <c>score.json</c> to emit it in, which is what makes it a different shape rather than
+    /// a fourth entry in <see cref="StepsSkipped"/>.</para>
+    /// <para><strong>A caller composing <c>score.json</c> must read this before
+    /// <see cref="Verdict"/>.</strong> The verdict of a finding-free state is band A, and a band A
+    /// for a file nobody measured is the one outcome this whole shape exists to prevent. The
+    /// diagnostic is in <see cref="Diagnostics"/> and is error severity, so a run that emitted the
+    /// band anyway would at least fail — but it would fail while publishing a clean score, which is
+    /// worse than failing.</para>
+    /// </remarks>
+    internal string? NotMeasured { get; init; }
+
+    /// <summary>
     /// FS-13 §3 step 4's measurements, or null when step 4 has not run over this state.
     /// </summary>
     /// <value>The per-page SSIM, the per-region metrics and the region provenance.</value>
@@ -344,7 +362,9 @@ internal static class DiffPipeline
 
         if (oracle.Document is null)
         {
-            return RasterFailed(request, candidate, oracle, oracleCache, RasterCacheOutcome.None, "oracle");
+            return oracle.NotMeasured is not null
+                ? RasterRefused(request, candidate, oracle, oracleCache, RasterCacheOutcome.None)
+                : RasterFailed(request, candidate, oracle, oracleCache, RasterCacheOutcome.None, "oracle");
         }
 
         (RasterResult rendered2, RasterCacheOutcome candidateCache) = Rasterise(
@@ -356,7 +376,9 @@ internal static class DiffPipeline
 
         if (rendered2.Document is null)
         {
-            return RasterFailed(request, candidate, rendered2, oracleCache, candidateCache, "candidate");
+            return rendered2.NotMeasured is not null
+                ? RasterRefused(request, candidate, rendered2, oracleCache, candidateCache)
+                : RasterFailed(request, candidate, rendered2, oracleCache, candidateCache, "candidate");
         }
 
         var counts = new PageCounts(oracle.Document.PageCount, rendered2.Document.PageCount);
@@ -549,6 +571,51 @@ internal static class DiffPipeline
             failed.Diagnostic is null ? [] : [failed.Diagnostic],
             oracleCache,
             candidateCache);
+
+    /// <summary>
+    /// The state a rasterisation <em>refusal</em> leaves: HRN023, no finding, no band, no document
+    /// (FS-13 <c>OPEN-36</c>).
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="candidate">Step 1's record, or null.</param>
+    /// <param name="refused">The refused rasterisation.</param>
+    /// <param name="oracleCache">What the cache did for the oracle side.</param>
+    /// <param name="candidateCache">What it did for the candidate side.</param>
+    /// <returns>The run state.</returns>
+    /// <remarks>
+    /// <para><strong>The side is not named, and that is the difference from
+    /// <see cref="RasterFailed"/>.</strong> That one names it because <c>C-RENDER-FAIL</c> is a claim
+    /// about a render and a reader has to be able to tell whose. This one makes no claim about either
+    /// render: the page is past a ceiling of this harness's, so which document happens to carry it
+    /// says nothing about that document — and the <c>HRN023</c> line already names the file and the
+    /// page, which is the whole of what an operator needs to go and look.</para>
+    /// <para><strong>No finding, so no band.</strong> Step 1's record is kept — it cost an engine run
+    /// and it is evidence about the candidate whether or not the pair was ever compared — and
+    /// nothing else is: <see cref="DiffPipelineState.Findings"/> is empty, so
+    /// <see cref="DiffPipelineState.Verdict"/> would read band A, which is exactly why
+    /// <see cref="DiffPipelineState.NotMeasured"/> is set beside it. Reading the one without the
+    /// other is a clean pass for a file nobody measured, and the caller that composes
+    /// <c>score.json</c> checks <c>NotMeasured</c> first for that reason.</para>
+    /// </remarks>
+    private static DiffPipelineState RasterRefused(
+        DiffPipelineRequest request,
+        CandidateRenderRecord? candidate,
+        RasterResult refused,
+        RasterCacheOutcome oracleCache,
+        RasterCacheOutcome candidateCache) =>
+        new(
+            request.CorpusId,
+            candidate,
+            null,
+            [],
+            [(int)DiffStep.PageCount, (int)DiffStep.RegionAnalysis, (int)DiffStep.TextDiff],
+            [],
+            refused.Diagnostic is null ? [] : [refused.Diagnostic],
+            oracleCache,
+            candidateCache)
+        {
+            NotMeasured = refused.NotMeasured,
+        };
 
     /// <summary>The state a stop leaves.</summary>
     /// <param name="request">The request.</param>

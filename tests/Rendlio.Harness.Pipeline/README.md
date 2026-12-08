@@ -372,6 +372,27 @@ D" and a band is a property of a finding list under RUBRIC §6. There is no code
 could not read it", and the honest reading of a document that will not rasterise is that no usable
 PDF came out of the render.
 
+**A rasterisation REFUSAL is a fourth outcome and not a fourth stop** (FS-13 `OPEN-36`,
+`HRN023`). Step 2 reads both documents' media boxes before it rasterises anything and declines a
+document any of whose pages is past `RasterConstants.MaxPagePixels` — `Array.MaxLength / 4`, the
+largest plane `PdfRaster.Read` can address. The three rows above are stops: a step recorded a
+finding, the finding decides the band, and step 6 emits a `score.json` saying so. This one records
+**no finding, no band and no `score.json`** — `DiffPipelineState.NotMeasured` carries the reason
+instead, and the caller composing step 6 branches on it first, because a finding-free state reads
+band A under RUBRIC §6 and a band A for a file nobody measured is the one outcome the shape exists
+to prevent. So the sentence above about `stepsSkipped` is untouched: it is a `score.json` field, and
+a refused document has no `score.json` for it to appear in.
+
+Why not `HRN004` and band D. HRN004's "When" is pdfium *returning an error*, and the band beside it
+is a verdict about a render. A page this front cannot hold is a ceiling of the apparatus — scoring
+it as band D would publish that ceiling as a fidelity result, and on the oracle side as one against
+Excel. §3.1's finding set is closed and holds no member for it, which is `HRN015`'s reason under
+`OPEN-22` and `OPEN-24`'s under a page too small to measure; this is the third of that family. What
+the ceiling is **not** is a promise the machine can honour: it is arithmetic, so the same corpus file
+is refused on every box, and a page well under it can still be more memory than the box has. That
+case belongs to the scoring loop, which records the document, scores every id after it, and takes
+FS-13 §4.2's exit 2 — a corpus front cannot have one file cost every file after it.
+
 ## 10. Step 4 — per-page SSIM, region masks, colour error
 
 `RegionAnalysis.Run(state, sources, ct)` is FS-13 §3 step 4. It is a **separate call** rather than

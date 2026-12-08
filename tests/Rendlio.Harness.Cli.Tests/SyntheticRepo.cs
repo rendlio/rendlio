@@ -183,6 +183,36 @@ internal sealed class SyntheticRepo : IDisposable
         new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Corpus ids whose render throws an exception the scoring loop never predicted, keyed by id.
+    /// </summary>
+    /// <remarks>
+    /// <para>Not <see cref="RenderExitCode"/>, which is a render that <em>returned</em> and said it
+    /// failed — a fidelity result the pipeline classifies. This is the shape the loop has no branch
+    /// for: something inside FS-13 §3 threw. It is a real shape and not a hypothetical one, and the
+    /// throw used here is the framework exception that made it so, because the escape it models came
+    /// out of pdfium's own wrapper as a <see cref="Exception"/> with no type of its own.</para>
+    /// <para>Raised at the adapter because that is the one seam a test owns on the pipeline's
+    /// inside. Which step throws does not matter to what is being asserted: the run's obligation is
+    /// to the ids it has not reached yet, and that obligation is the same wherever the throw
+    /// happened.</para>
+    /// </remarks>
+    internal HashSet<string> ThrowOnRenderOf { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Corpus ids whose render writes a document with an oversized media box instead of the pair's
+    /// candidate half.
+    /// </summary>
+    /// <remarks>
+    /// The one document shape no committed pair under <c>spec/fixtures/HARNESS/</c> holds and none
+    /// should: a page past FS-13 <c>OPEN-36</c>'s raster budget is the input to a refusal, not to a
+    /// comparison, so a pair carrying one would have nothing to be a pair of. The richer writer
+    /// <c>tests/Rendlio.Harness</c> uses to author those pairs is not reachable from this assembly —
+    /// that suite is a test assembly of its own and this project takes no reference to it — so
+    /// <see cref="OversizedPdf"/> writes the little this needs.
+    /// </remarks>
+    internal HashSet<string> OversizedCandidateOf { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// What the fake engine exits with. Zero — a render that succeeded — unless a row sets it.
     /// </summary>
     /// <remarks>
@@ -924,6 +954,56 @@ internal sealed class SyntheticRepo : IDisposable
     }
 
     /// <summary>
+    /// A one-page PDF whose media box is 14400 × 14400 pt — the largest page ISO 32000-1 Annex C.2
+    /// admits, and at FS-13 §3 step 2's 150 dpi some 900 million pixels.
+    /// </summary>
+    /// <returns>The document's bytes.</returns>
+    /// <remarks>
+    /// <para>Written out rather than assembled from a model, because it is one page carrying one
+    /// number and nothing else: no content stream (ISO 32000-1 §7.7.3.3 makes <c>/Contents</c>
+    /// optional), no resources worth naming, no fonts. pdfium has to open it and report that page's
+    /// size, which is all the guard under test reads.</para>
+    /// <para>The cross-reference table's offsets are real, though pdfium would rebuild a broken one.
+    /// A document pdfium has <em>repaired</em> is a document whose refusal could be about the repair,
+    /// and the row this feeds asserts a code — so the bytes must be a PDF rather than something that
+    /// survives being read as one.</para>
+    /// </remarks>
+    private static byte[] OversizedPdf()
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 14400 14400] /Resources << >> >>",
+        ];
+
+        var document = new StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>(objects.Length);
+
+        for (int number = 1; number <= objects.Length; number++)
+        {
+            offsets.Add(document.Length);
+            document.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{objects[number - 1]}\nendobj\n");
+        }
+
+        int startxref = document.Length;
+        document.Append(CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n");
+
+        // Twenty bytes per entry, which ISO 32000-1 §7.5.4 fixes: ten digits, a space, five digits,
+        // a space, the type, and a two-byte end-of-line.
+        document.Append("0000000000 65535 f \n");
+        foreach (int offset in offsets)
+        {
+            document.Append(CultureInfo.InvariantCulture, $"{offset:0000000000} 00000 n \n");
+        }
+
+        document.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\n");
+        document.Append(CultureInfo.InvariantCulture, $"startxref\n{startxref}\n%%EOF\n");
+
+        return Encoding.ASCII.GetBytes(document.ToString());
+    }
+
+    /// <summary>
     /// The instant an export is told it ran at.
     /// </summary>
     /// <remarks>
@@ -1069,11 +1149,25 @@ internal sealed class SyntheticRepo : IDisposable
                         "the synthetic engine failed"));
             }
 
-            File.Copy(Fixture(repo.Pair, CandidatePdf), pdfOutPath, overwrite: true);
-
             // The entry directory's name is the corpus id (FS-13 §1.2), which is the only thing
             // an adapter is told about which file it is rendering.
             string id = Path.GetFileName(Path.GetDirectoryName(xlsxPath)!);
+
+            if (repo.ThrowOnRenderOf.Contains(id))
+            {
+#pragma warning disable CA2201 // The escape this models is a bare Exception; a named type would not be it.
+                throw new Exception("Unable to allocate pixels for the bitmap.");
+#pragma warning restore CA2201
+            }
+
+            if (repo.OversizedCandidateOf.Contains(id))
+            {
+                File.WriteAllBytes(pdfOutPath, OversizedPdf());
+            }
+            else
+            {
+                File.Copy(Fixture(repo.Pair, CandidatePdf), pdfOutPath, overwrite: true);
+            }
 
             return Task.FromResult(
                 new AdapterResult(0, EngineName, EngineVersion, null, string.Empty)
