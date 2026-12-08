@@ -31,11 +31,12 @@ internal static class GalleryDocument
     /// What every description opens with while the gallery is produced from the contract stub.
     /// </summary>
     /// <remarks>
-    /// The word <c>PLACEHOLDER</c> is load-bearing in two places outside this file:
-    /// <c>SampleGalleryTests.The_committed_document_is_still_marked_as_a_placeholder</c> and
-    /// <c>LaneDocumentationTests.The_readmes_gallery_example_is_a_sample_the_service_actually_serves</c>
-    /// both search for it, which is what makes dropping the marker on swap day a deliberate edit in
-    /// the playground-api lane rather than a silent one here.
+    /// The word <c>PLACEHOLDER</c> is load-bearing outside this file too: this lane's
+    /// <c>PlaceholderMarkingTests</c> asserts every stub-built description opens with it, and since
+    /// the playground-api lane's committed document became real engine output (2026-12-04)
+    /// <c>SampleGalleryTests.The_committed_document_is_real_engine_output_and_carries_no_placeholder_marker</c>
+    /// asserts its absence there — so a stub-built gallery committed over real output is a red row,
+    /// not a silent one.
     /// </remarks>
     internal const string PlaceholderMarker =
         "PLACEHOLDER — not a real conversion. Produced by the contract stub, not the Rendlio Sheets "

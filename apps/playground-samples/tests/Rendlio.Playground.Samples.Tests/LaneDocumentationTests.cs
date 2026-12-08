@@ -416,14 +416,15 @@ public sealed partial class LaneDocumentationTests
     }
 
     [Fact]
-    public void The_committed_served_document_is_still_the_marked_placeholder()
+    public void The_committed_served_document_is_real_engine_output_and_still_host_free()
     {
-        // The flip is swap day's, coordinated with B1 — not this lane's to make quietly. Until then
-        // the document the service embeds stays the placeholder, and this is the row that notices
-        // if a generated gallery is ever committed over it without that coordination.
+        // Until 2026-12-04 this row held the served document to the placeholder marker, because the
+        // flip was swap day's to make with B1. The document now carries real engine output (the
+        // playground-api README says whose), so what this row notices is the reverse mistake — a
+        // stub-built gallery committed over it — and the one property that did not move: no host.
         string document = LaneFiles.ReadText(LaneFiles.ServedDocument);
 
-        document.ShouldContain("PLACEHOLDER", Case.Sensitive);
+        document.ShouldNotContain("PLACEHOLDER", Case.Sensitive);
         document.ShouldNotContain("https://", Case.Sensitive);
     }
 

@@ -425,8 +425,7 @@ public sealed partial class LaneDocumentationTests
 
         // The description is abridged in the README, so it is not compared — but it must carry the
         // same marker, or the README would be presenting placeholder metadata as real output.
-        documented.GetProperty("description").GetString().ShouldNotBeNull()
-            .ShouldContain("PLACEHOLDER", Case.Sensitive);
+        documented.GetProperty("description").GetString().ShouldBe(sample.Description);
     }
 
     /// <summary>
