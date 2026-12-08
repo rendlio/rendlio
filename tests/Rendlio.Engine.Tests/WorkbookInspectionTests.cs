@@ -40,6 +40,18 @@ public sealed class WorkbookInspectionTests
     private const string DetectedCf = "CF/expression-detect";
 
     /// <summary>
+    /// A workbook whose only unsupported constructs are FS-04 §9 sparklines — three refusals and a
+    /// drawn control, and not a <c>cfRule</c> among them. Its README has the five groups.
+    /// </summary>
+    private const string RefusedSparklines = "CF/sparkline-unsupported";
+
+    /// <summary>
+    /// A workbook whose sparklines this build draws, so §9.6 grades every one of them
+    /// <c>approximated</c> and the ladder stops one rung lower.
+    /// </summary>
+    private const string DrawnSparklines = "CF/sparkline-column";
+
+    /// <summary>
     /// A cap no sample can reach, so a checkpoint's memory probe is called — FS-12 §7 samples only
     /// when a cap is set, and <see cref="ResourceLimits.Defaults"/> sets none — and returns without
     /// forcing a collection. The value, and the reason it is not <see cref="long.MaxValue"/>, are
@@ -219,6 +231,87 @@ public sealed class WorkbookInspectionTests
                 string.Equals(feature.Id, Features.F_CF_Expression, StringComparison.Ordinal))
             .ToList()
             .ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void One_files_sparklines_reach_the_same_rung_from_diagnose_and_from_convert()
+    {
+        // RE-1395's thesis, and the same claim the test above makes for a cfRule, over the one
+        // construct FS-09 §5 used to leave out. A sparkline is NOT a cfRule — it rides in the
+        // worksheet's own extLst and reaches the model by a path CfEvaluator.Create never touches —
+        // so the collection this pipeline already ran did not reach it, and this fixture's bytes
+        // came out at exit 2 from convert and exit 0 from diagnose.
+        //
+        // The whole §9.6 entry set is compared and not just the verdict: the ladder is a maximum
+        // over statuses, so two reports could agree on exit 2 while disagreeing about which
+        // sparkline earned it, and a status is what a reader acts on.
+        string input = FixtureInput(RefusedSparklines);
+
+        using ConversionRunResult converted = ConversionRun.Run(path: input);
+        ConversionOutcome diagnosed = Inspect(input);
+
+        IReadOnlyList<FeatureEntry> expected = Sparklines(converted.Report);
+        IReadOnlyList<FeatureEntry> actual = Sparklines(diagnosed.Report);
+
+        expected.ShouldNotBeEmpty("the fixture states five sparklines across two group types.");
+        actual.Count.ShouldBe(expected.Count);
+
+        for (int index = 0; index < expected.Count; index++)
+        {
+            actual[index].Id.ShouldBe(expected[index].Id);
+            actual[index].Status.ShouldBe(
+                expected[index].Status,
+                "FS-04 §9.6's status is a fact about the sparkline, which the verb that read it "
+                + "does not get to change.");
+            actual[index].Count.ShouldBe(expected[index].Count);
+            actual[index].Detail.ShouldBe(expected[index].Detail);
+        }
+
+        diagnosed.Status.ShouldBe(
+            converted.Outcome.Status,
+            "FS-09 §4's exit 2 is 'this file contains content Rendlio Sheets would not fully "
+            + "render' — a property of the file, not of the command that asked about it.");
+
+        diagnosed.ExitCode.ShouldBe(converted.Outcome.ExitCode);
+
+        // Stated outright, so the equalities cannot be satisfied by both verbs sliding together.
+        diagnosed.Status.ShouldBe(ReportStatus.UnsupportedContent);
+    }
+
+    [Fact]
+    public void A_sparkline_this_build_draws_is_approximated_rather_than_flagged_unsupported()
+    {
+        // The other half, and the one that keeps the test above from passing on a build that had
+        // simply started flagging every sparkline: §9.6 grades a drawn one `approximated` — never
+        // `rendered`, because "faithful per the FS rule" would claim a calibration no run has
+        // performed — and that stops the ladder at exit 1 rather than exit 2. A diagnose that
+        // classified them all `unsupported` would satisfy the parity claim and misdescribe the file.
+        ConversionOutcome outcome = Inspect(FixtureInput(DrawnSparklines));
+
+        Sparklines(outcome.Report).ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated);
+
+        outcome.Status.ShouldBe(ReportStatus.Warnings);
+        outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
+    }
+
+    [Fact]
+    public void The_sparkline_classification_asks_no_engine_and_so_moves_no_schema_minor()
+    {
+        // FS-09 §5's first consequence, read against §9 rather than §3, and the half a consumer's
+        // parser can see. An xm:f reaches the model as a parsed REFERENCE (§9.1) and §9.3 reads
+        // cached values only, so nothing in this pass asks FS-11 §2.7's evaluator anything — which
+        // is why a workbook stating sparklines and no conditional formatting still serializes at
+        // the minor it did before the pass ran, while its report gains the §9.6 occurrences. Both
+        // halves, because either alone reads as the opposite claim.
+        CompatibilityReport report = Inspect(FixtureInput(RefusedSparklines)).Report;
+
+        report.Formulas.ExpressionEvaluator.ShouldBeNull(
+            "this workbook states no conditional formatting at all, so nothing asked the engine.");
+
+        CompatibilityReportSerializer.ToJson(report)
+            .ShouldContain($"\"schemaVersion\": \"{CompatibilityReport.SchemaVersion}\"");
+
+        Sparklines(report).ShouldNotBeEmpty("and the document is not what it was, all the same.");
     }
 
     [Fact]
@@ -403,6 +496,23 @@ public sealed class WorkbookInspectionTests
         Should.Throw<ArgumentException>(static () => WorkbookInspection.ForFile(string.Empty));
         Should.Throw<ArgumentNullException>(static () => WorkbookInspection.WouldPrint(null!));
     }
+
+    /// <summary>
+    /// A report's FS-04 §9.6 entries, in report order, by the three ids §9.6's table names.
+    /// </summary>
+    /// <remarks>
+    /// The three constants are named one by one rather than matched on a shared prefix, for
+    /// <c>Rendlio.Layout.Tests.SparklineLayerTests</c>' reason: <c>gen-features validate</c> scans
+    /// source for anything shaped like a feature id and REG001 refuses a truncated one, and naming
+    /// the constants also keeps the filter from silently starting to match a fourth.
+    /// </remarks>
+    private static IReadOnlyList<FeatureEntry> Sparklines(CompatibilityReport report) =>
+    [
+        .. report.Features.Where(static entry =>
+            entry.Id == Features.F_CF_SparklineLine
+            || entry.Id == Features.F_CF_SparklineColumn
+            || entry.Id == Features.F_CF_SparklineWinloss),
+    ];
 
     /// <summary>A committed fixture's workbook.</summary>
     private static string FixtureInput(string fixture) =>
