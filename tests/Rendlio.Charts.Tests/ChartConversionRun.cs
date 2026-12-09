@@ -13,7 +13,12 @@ namespace Rendlio.Charts.Tests;
 /// <param name="Canonical">The canonical IR bytes — the golden's contents (FS-08 §6).</param>
 /// <param name="Document">The parsed IR.</param>
 /// <param name="Report">The FS-09 report.</param>
-internal sealed record ChartConversion(byte[] Canonical, DocumentIr Document, CompatibilityReport Report)
+/// <param name="Pdf">The PDF the same run wrote, byte for byte.</param>
+internal sealed record ChartConversion(
+    byte[] Canonical,
+    DocumentIr Document,
+    CompatibilityReport Report,
+    byte[] Pdf)
 {
     /// <summary>Every op on every page, in paint order.</summary>
     internal IReadOnlyList<IrOp> Ops => [.. Document.Pages.SelectMany(static page => page.Ops)];
@@ -120,7 +125,11 @@ internal static class ChartConversionRun
                 static _ => { });
 
             byte[] canonical = File.ReadAllBytes(ir);
-            return new ChartConversion(canonical, Parse(canonical), outcome.Report);
+            return new ChartConversion(
+                canonical,
+                Parse(canonical),
+                outcome.Report,
+                File.ReadAllBytes(document));
         }
         finally
         {
