@@ -50,40 +50,59 @@ than the file's.
 theme's bg1 and strokes its border at 0.75 pt sRGB(217,217,217), then insets 6 pt on all sides.
 Step 2's title band, step 3's legend reserve and step 4's axis bands leave
 
-    rect_plot = (97.4186, 172.8) 196.208 × 188.95 pt
+    rect_plot = (93.9417, 172.8) 205.1222 × 190.15 pt
 
-which is the `clipRect` §4 step 7 wraps the series in.
+which is the `clipRect` §4 step 7 wraps the series in. Each band, from the section:
+
+| band | §4 | arithmetic | pt |
+|---|---|---|---|
+| title, top | step 2 | `wrappedTextHeight + 6` = `1.2 × 14 + 6` | 22.8 |
+| legend, right | step 3 | widest entry + 8, under the 0.30 × 276 cap — `4.94 + 2.15 + 18.2461 + 8` | 33.3361 |
+| value labels, left | step 4 | widest label + 2 + 2.25 — `1,800` at 9 pt is 20.4917 | 24.7417 |
+| value-axis title, left | step 4 | one line height + 2 = `1.2 × 9 + 2` | 12.8 |
+| category labels, bottom | step 4 | `1.2 × 9 + 2 + 2.25` | 15.05 |
+
+— which leaves `276 − 33.3361 − 24.7417 − 12.8 =` **205.1222** wide and
+`228 − 22.8 − 15.05 =` **190.15** tall. **Every one of those bands is computed from §7's 9 pt**, so
+a chart's whole geometry moves with that one number and not just its glyphs.
 
 ### §5 — the value axis
 
 Plotted data spans **720 … 1600**. Step 3's include-zero pulls the floor to **0**; step 4 pads only
 the end that is not zero, `pad = 0.05 × 1600 = 80` → **1680**. Step 5: `span = 1680`,
-`rough = 336`, `k = floor(log10 336) = 2`, `f = 3.36`, so `u = 5 × 10² =` **500**. Step 6 snaps to
-`[0, 2000]` and `d = 4`, which is already inside §5 step 7's 4–9 band.
+`rough = span/10 = 168`, `k = floor(log10 168) = 2`, `f = 1.68 ≤ 2`, so `u = 2 × 10² =` **200**.
+Step 6 snaps to `[0, 1800]` — `ceil(1680/200) = 9` — and `d = 9`, which is inside §5 step 7's
+5–10 band, so the ladder stops there.
 
 | axisMin | axisMax | unit | ticks |
 |---|---|---|---|
-| 0 | 2000 | 500 | 0, 500, 1000, 1500, 2000 |
+| 0 | 1800 | 200 | 0, 200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800 |
+
+**The divisor is ten and there is no walk back down**, which is what this row is worth reading
+twice: `rough = span/5` would give `f = 3.36` and `u = 500`, snapping to `[0, 2000]` at `d = 4` — a
+different axis, a different plot rectangle and a different height for every bar on the page. §5 step
+5 measured the ten (42 of the rig's 45 readings against 21), and step 7 measured the absence of the
+lower clause (it fired on none of fifteen cases).
 
 Through the axis's own `#,##0` (§5's explicit-`@formatCode` arm) the labels read
-**`0`, `500`, `1,000`, `1,500`, `2,000`**, and `c:majorGridlines` draws one 0.75 pt sRGB(217,217,217)
-line across the plot at each. The category axis's line lies at the value axis's zero crossing, which
-here is the same y as the first gridline — so the golden holds **six** such lines and **five**
-distinct tick positions.
+**`0`, `200`, `400`, `600`, `800`, `1,000`, `1,200`, `1,400`, `1,600`, `1,800`**, and
+`c:majorGridlines` draws one 0.75 pt sRGB(217,217,217) line across the plot at each. The category
+axis's line lies at the value axis's zero crossing, which here is the same y as the first gridline —
+so the golden holds **eleven** such lines and **ten** distinct tick positions.
 
 ### §3.1 — the bars
 
-`m = 3`, `g = gapWidth/100 = 0.5`, `o = overlap/100 = −0.2`, `S = W/n = 196.208/4 =` **49.052**.
+`m = 3`, `g = gapWidth/100 = 0.5`, `o = overlap/100 = −0.2`, `S = W/n = 205.1222/4 =` **51.28055**.
 
-1. `b = S / (m − (m−1)·o + g) = 49.052 / (3 + 0.4 + 0.5) = 49.052 / 3.9 = 12.577436`, which the
-   golden holds as **12.5774**
-2. `gw = b × (m − (m−1)·o) = 12.577436 × 3.4 = 42.763282`; `x0 = P.left + (S − gw)/2
-   = 97.4186 + 3.144359 = 100.562959`, which the golden holds as **100.5629**
-3. `x_j = x0 + j·b·(1−o) = x0 + j × 15.092923` → **100.5629, 115.6558, 130.7488** in slot 0
-4. bar extent from `y(0)` to `y(v)`; `y(v) = P.bottom − v/2000 × 188.95`
+1. `b = S / (m − (m−1)·o + g) = 51.28055 / (3 + 0.4 + 0.5) = 51.28055 / 3.9 = 13.148859`, which
+   the golden holds as **13.1489**
+2. `gw = b × (m − (m−1)·o) = 13.148859 × 3.4 = 44.706121`; `x0 = P.left + (S − gw)/2
+   = 93.9417 + 3.287214 = 97.228914`, which the golden holds as **97.2289**
+3. `x_j = x0 + j·b·(1−o) = x0 + j × 15.778631` → **97.2289, 113.0075, 128.7862** in slot 0
+4. bar extent from `y(0)` to `y(v)`; `y(v) = P.bottom − v/1800 × 190.15`
 
-So `2024`'s North bar is `1200/2000 × 188.95 =` **113.37** pt tall with its top at
-`361.75 − 113.37 =` **248.38**, which is what the golden holds.
+So `2024`'s North bar is `1200/1800 × 190.15 =` **126.7667** pt tall with its top at
+`362.95 − 126.7667 =` **236.1833**, which is what the golden holds.
 
 **Carry the full quotient, not the printed one.** Every operand above is shown at the precision the
 IR prints it and the chain is computed at full precision — rounding `b` to `12.5774` before
@@ -100,15 +119,20 @@ system colour.
 
 ### §9 — the legend
 
-`c:legendPos val="r"`, so a single column on the right: one 7.5 pt filled square per series in
-document order, a 3 pt gap to the text, an entry line height of `1.3 × 10 =` 13 pt. The three
-samples share an x (**293.6266**) and step 13 pt apart.
+`c:legendPos val="r"`, so a single column on the right: one **4.94 pt** filled square per series in
+document order, a **2.15 pt** gap to the text, and a row pitch of **16.875 pt** — §9's measured
+`Legend.Height` for one row at the 9 pt text §7 gives it. The three samples share an x
+(**299.0639**) and step 16.875 pt apart: 256.055, 272.93, 289.805.
+
+No entry wraps here. The widest of `2024`/`2025`/`2026` is 18.2461 pt at 9 pt, so the column is
+`4.94 + 2.15 + 18.2461 + 8 =` 33.3361 pt against a cap of `0.30 × 276 =` 82.8 — well under it, and
+§9's wrap arm (`CHT/`… none yet; `ChartRendererTests` is what exercises it) is not reached.
 
 ### §10 — the value-axis title
 
 The IR carries no rotation op at this milestone, so `revenue` is drawn as an upright stack: one
-`text` op per grapheme cluster, each centred on one axis, baselines descending by `1.1 × 10 =`
-**11 pt**. The occurrence is reported with **W4010**, which is the only code this fixture raises.
+`text` op per grapheme cluster, each centred on one axis, baselines descending by `1.1 × 9 =`
+**9.9 pt**. The occurrence is reported with **W4010**, which is the only code this fixture raises.
 
 ## Expected report
 

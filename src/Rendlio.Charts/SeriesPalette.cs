@@ -3,14 +3,27 @@ using Rendlio.Model;
 namespace Rendlio.Charts;
 
 /// <summary>
-/// FS-05 §7's series colour cycle: <c>k = j mod 6</c> over the theme accents, with the lighter and
-/// darker variants of <c>r = floor(j/6) mod 3</c> above them.
+/// FS-05 §7's series colour cycle: <c>k = j mod 6</c> over the theme accents, with the darker and
+/// lighter luminance variants of <c>r = floor(j/6) mod 3</c> above them.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The cycle's period is eighteen</b> — six accents by three variants — and §7's <b>Open 3</b>
-/// carries the factors, which are assumed at 0.40 lighter and 0.75 darker until an 18-series chart
-/// is eyedropped in Excel. Both live on <see cref="ChartDefaults"/> so that ruling is one line.
+/// <b>The cycle's period is eighteen</b> — six accents by three variants — and §7's <b>Open 3</b>,
+/// which asked for the two variants' factors, is struck: an 18-series line chart was drawn on the
+/// rig at build 16.0.20326 and all twelve variant colours reproduce exactly
+/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §6). The rule that fits them is
+/// <b>DrawingML's own <c>a:lumMod</c>/<c>a:lumOff</c></b> — convert to HSL, scale the luminance,
+/// keep hue and saturation, convert back — which is why this type calls FS-01 §6.7.2's
+/// implementation of that step rather than carrying arithmetic of its own. §7's table gives the
+/// markup beside the transform for the same reason: the two are one operation.
+/// </para>
+/// <para>
+/// <b>Darker comes before lighter, and the transform is not per-channel.</b> Both were the other way
+/// round here until the rig ran, and both were wrong by more than a rounding: §7's superseded
+/// formulas applied to accent1 <c>#156082</c> give <c>#73A0B4</c> and <c>#104862</c> where Excel
+/// draws <c>#0D3A4E</c> and <c>#1F8EC0</c>. The measurement is also, in passing, a data point FS-01
+/// <b>OPEN-3</b> does not have: the fit is computed directly on the sRGB byte values with no
+/// linearisation, and had Excel linearised, accent2's <c>r = 1</c> would not be <c>#994010</c>.
 /// </para>
 /// <para>
 /// <b>A workbook with no theme is FS-05 <c>OPEN-26</c>.</b> §7 names the accents and FS-05 states no
@@ -54,8 +67,8 @@ internal static class SeriesPalette
         return variant switch
         {
             0 => baseColor,
-            1 => Lighter(baseColor),
-            _ => Darker(baseColor),
+            1 => Darker(baseColor),
+            _ => Lighter(baseColor),
         };
     }
 
@@ -84,28 +97,15 @@ internal static class SeriesPalette
         return true;
     }
 
-    /// <summary>§7's <c>r = 1</c>: <c>c' = round(c + (255 − c) × 0.40)</c> per channel.</summary>
-    private static Rgba Lighter(Rgba color) => Rgba.FromRgb(
-        Channel(color.R, static c => c + ((255.0 - c) * ChartDefaults.LighterFactor)),
-        Channel(color.G, static c => c + ((255.0 - c) * ChartDefaults.LighterFactor)),
-        Channel(color.B, static c => c + ((255.0 - c) * ChartDefaults.LighterFactor)));
+    /// <summary>§7's <c>r = 1</c>, series 7–12: <c>L' = 0.60 × L</c>, an <c>a:lumMod</c> of 60%.</summary>
+    private static Rgba Darker(Rgba color) => DrawingMlColorTransforms.LuminanceModulation(
+        color,
+        ChartDefaults.DarkerLuminanceModulation,
+        luminanceOffset: null);
 
-    /// <summary>§7's <c>r = 2</c>: <c>c' = round(c × 0.75)</c> per channel.</summary>
-    private static Rgba Darker(Rgba color) => Rgba.FromRgb(
-        Channel(color.R, static c => c * ChartDefaults.DarkerFactor),
-        Channel(color.G, static c => c * ChartDefaults.DarkerFactor),
-        Channel(color.B, static c => c * ChartDefaults.DarkerFactor));
-
-    /// <summary>One channel through one of §7's two transforms, rounded and clamped to a byte.</summary>
-    /// <remarks>
-    /// Away-from-zero rather than banker's: §7 says "round", and a half-up reading is the one a
-    /// hand-computation of the table in a fixture README will produce. The clamp cannot fire for
-    /// either factor over a byte input and is there so a later factor cannot make this a wrapping
-    /// cast.
-    /// </remarks>
-    private static byte Channel(byte channel, Func<double, double> transform)
-    {
-        double value = Math.Round(transform(channel), MidpointRounding.AwayFromZero);
-        return (byte)Math.Clamp(value, 0.0, 255.0);
-    }
+    /// <summary>§7's <c>r = 2</c>, series 13–18: <c>L' = 0.80 × L + 0.20</c>, <c>a:lumMod</c> 80% with <c>a:lumOff</c> 20%.</summary>
+    private static Rgba Lighter(Rgba color) => DrawingMlColorTransforms.LuminanceModulation(
+        color,
+        ChartDefaults.LighterLuminanceModulation,
+        ChartDefaults.LighterLuminanceOffset);
 }

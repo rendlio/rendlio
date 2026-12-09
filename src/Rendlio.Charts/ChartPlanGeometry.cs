@@ -18,10 +18,19 @@ internal sealed partial class ChartPlanBuilder
     /// where each one is drawn.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>Positions are decided here and not at paint time.</b> §9's two arms each have an overflow
     /// rule that decides how many entries are drawn (W4012), and a painter that re-derived the
     /// packing would be a second implementation of the same wrapping — which is how a reserve and
     /// the box inside it come to disagree.
+    /// </para>
+    /// <para>
+    /// <b>An over-wide entry wraps; it is not shortened.</b> §9 says so twice — "an entry too wide
+    /// for the reserve wraps onto further lines rather than being truncated", and the measurement
+    /// beside it, where a 39-character name doubled the row pitch and no ellipsis was drawn. So an
+    /// entry is a list of lines rather than a string, its height is its own, and both arms below
+    /// pack by that height rather than by a count of entries.
+    /// </para>
     /// </remarks>
     private LegendPlan? PlanLegend(IrRect inner, IReadOnlyList<PlottedSeries> series)
     {
@@ -39,19 +48,6 @@ internal sealed partial class ChartPlanBuilder
         double lineHeight = ChartDefaults.LegendLineHeightFactor * sizePt;
         double sample = ChartDefaults.LegendSampleSizePt + ChartDefaults.LegendSampleGapPt;
 
-        var entries = new List<LegendEntry>(series.Count);
-        bool truncated = false;
-        foreach (PlottedSeries one in series)
-        {
-            (string text, bool cut) = _text.Truncate(
-                one.Name,
-                font,
-                sizePt,
-                ChartDefaults.LegendTextCap * inner.W);
-            truncated |= cut;
-            entries.Add(new LegendEntry(text, one.Color, sample + _text.Measure(text, font, sizePt)));
-        }
-
         // §4 step 3's "default position r". An out-of-vocabulary token reads the same way: the model
         // carries Unknown for one (FS-05 Open 16(b)) and the file has named no position this section
         // knows, which is the case §4 states the default for.
@@ -64,7 +60,50 @@ internal sealed partial class ChartPlanBuilder
             _ => LegendPosition.Right,
         };
 
-        LegendPlan plan = position is LegendPosition.Top or LegendPosition.Bottom
+        bool rows = position is LegendPosition.Top or LegendPosition.Bottom;
+
+        // The width one entry's TEXT may take, which is the width §9 wraps it to. In the r/l/tr arm
+        // that is the column §4 step 3 reserves — the widest entry plus its pad, capped at 0.30 of
+        // the inner width — so nothing wraps until the cap bites and then everything wraps to it.
+        // The t/b arm has no column: a row is at most the inner width, and that is its analogue of
+        // "the reserve" across the axis the entries run along (OPEN-26(r)).
+        double widestText = 0.0;
+        foreach (PlottedSeries one in series)
+        {
+            widestText = Math.Max(widestText, _text.Measure(one.Name, font, sizePt));
+        }
+
+        double textWidth = rows
+            ? inner.W - sample
+            : Math.Min(
+                widestText,
+                (ChartDefaults.LegendReserveCap * inner.W) - ChartDefaults.LegendWidthPadPt - sample);
+        textWidth = Math.Max(0.0, textWidth);
+
+        var entries = new List<LegendEntry>(series.Count);
+        bool wrapped = false;
+        foreach (PlottedSeries one in series)
+        {
+            IReadOnlyList<string> lines = _text.Wrap(one.Name, font, sizePt, textWidth);
+            wrapped |= lines.Count > 1;
+
+            double widest = 0.0;
+            foreach (string line in lines)
+            {
+                widest = Math.Max(widest, _text.Measure(line, font, sizePt));
+            }
+
+            entries.Add(new LegendEntry(
+                lines,
+                one.Color,
+                sample + widest,
+
+                // An entry with no text at all still occupies its line: §9 gives one entry per
+                // series and the sample is drawn whether the series is named or not.
+                Math.Max(1, lines.Count) * lineHeight));
+        }
+
+        LegendPlan plan = rows
             ? RowLegend(inner, legend, entries, position, font, sizePt, color, lineHeight)
             : ColumnLegend(inner, legend, entries, position, font, sizePt, color, lineHeight);
 
@@ -73,9 +112,9 @@ internal sealed partial class ChartPlanBuilder
             Warn(ChartWarnings.LegendEntriesClipped, [plan.Placed.Count]);
             Record(ChartConstruct.Legend, FeatureStatus.Approximated, LegendClippedDetail);
         }
-        else if (truncated)
+        else if (wrapped)
         {
-            Record(ChartConstruct.Legend, FeatureStatus.Approximated, LegendTruncatedDetail);
+            Record(ChartConstruct.Legend, FeatureStatus.Approximated, LegendWrappedDetail);
         }
 
         return plan;
@@ -98,21 +137,47 @@ internal sealed partial class ChartPlanBuilder
             widest = Math.Max(widest, entry.WidthPt);
         }
 
-        double columnWidth = widest + ChartDefaults.LegendWidthPadPt;
+        // §4 step 3's reserve is one column's, capped at 0.30 of the inner width; §9's "additional
+        // columns while total width ≤ reserve cap" is what lets it grow, and the cap is the same
+        // 0.30 either way. PlanLegend wrapped the entries to exactly this column, so the cap bounds
+        // the column rather than the column overhanging the cap.
         double cap = ChartDefaults.LegendReserveCap * inner.W;
+        double columnWidth = Math.Min(widest + ChartDefaults.LegendWidthPadPt, cap);
         double available = Math.Max(0.0, inner.H - (2.0 * ChartDefaults.LegendPaddingPt));
-        int perColumn = Math.Max(1, (int)Math.Floor(available / lineHeight));
-        int needed = (int)Math.Ceiling((double)entries.Count / perColumn);
+        int maxColumns = columnWidth > 0.0 ? Math.Max(1, (int)Math.Floor(cap / columnWidth)) : 1;
 
-        // §4 step 3's reserve is one column's; §9's "additional columns while total width ≤ reserve
-        // cap" is what lets it grow, and the cap is the same 0.30 either way.
-        double reserve = Math.Min(needed * columnWidth, cap);
-        int columns = columnWidth > 0.0
-            ? Math.Max(1, Math.Min(needed, (int)Math.Floor(reserve / columnWidth)))
-            : 1;
-        int drawn = Math.Min(entries.Count, columns * perColumn);
+        // The packing, once, in coordinates relative to the box's top-left. An entry starts a new
+        // column when it would run past the band's height; an entry past the last column the cap
+        // admits is not drawn at all (W4012 counts what was). An entry taller than the whole band
+        // still takes a column of its own rather than being dropped — the same answer FS-03 §8.5
+        // gives a wrap unit that fits on no line.
+        var packed = new List<PlacedEntry>(entries.Count);
+        int column = 0;
+        double used = 0.0;
+        double tallest = 0.0;
 
-        double boxHeight = (Math.Min(drawn, perColumn) * lineHeight) + (2.0 * ChartDefaults.LegendPaddingPt);
+        for (int index = 0; index < entries.Count; index++)
+        {
+            double height = entries[index].HeightPt;
+            if (used > 0.0 && used + height > available)
+            {
+                column++;
+                used = 0.0;
+            }
+
+            if (column >= maxColumns)
+            {
+                break;
+            }
+
+            packed.Add(new PlacedEntry(index, column * columnWidth, used));
+            used += height;
+            tallest = Math.Max(tallest, used);
+        }
+
+        int columnsUsed = packed.Count == 0 ? 0 : column + 1;
+        double reserve = Math.Min(columnsUsed * columnWidth, cap);
+        double boxHeight = tallest + (2.0 * ChartDefaults.LegendPaddingPt);
         double left = position == LegendPosition.Left ? inner.X : inner.X + inner.W - reserve;
 
         // §9 gives `tr` its own anchor — "legend box anchored to the top of the band" — and states
@@ -122,13 +187,14 @@ internal sealed partial class ChartPlanBuilder
             ? inner.Y
             : inner.Y + ((inner.H - boxHeight) / 2.0);
 
-        var placed = new List<PlacedEntry>(drawn);
-        for (int index = 0; index < drawn; index++)
+        var placed = new List<PlacedEntry>(packed.Count);
+        foreach (PlacedEntry entry in packed)
         {
-            placed.Add(new PlacedEntry(
-                index,
-                left + ((index / perColumn) * columnWidth),
-                top + ChartDefaults.LegendPaddingPt + ((index % perColumn) * lineHeight)));
+            placed.Add(entry with
+            {
+                LeftPt = left + entry.LeftPt,
+                TopPt = top + ChartDefaults.LegendPaddingPt + entry.TopPt,
+            });
         }
 
         IrRect remaining = legend.Overlay
@@ -140,7 +206,7 @@ internal sealed partial class ChartPlanBuilder
         return new LegendPlan(remaining, entries, placed, font, sizePt, color, lineHeight);
     }
 
-    /// <summary>§9's <c>t</c>/<c>b</c> arm: rows filled left to right with 10 pt gaps, wrapping.</summary>
+    /// <summary>§9's <c>t</c>/<c>b</c> arm: rows filled left to right with 2.87 pt gaps, wrapping.</summary>
     private static LegendPlan RowLegend(
         IrRect inner,
         ChartLegend legend,
@@ -152,15 +218,15 @@ internal sealed partial class ChartPlanBuilder
         double lineHeight)
     {
         double cap = ChartDefaults.LegendReserveCap * inner.H;
-        int maxRows = Math.Max(
-            1,
-            (int)Math.Floor((cap - ChartDefaults.LegendHeightPadPt) / lineHeight));
 
         // The packing, once: an entry starts a new row when it would run past the inner width, and
-        // a row past the cap is not drawn at all (W4012 counts what was).
+        // a row is as tall as its tallest entry, because an entry §9 wrapped is several lines tall
+        // and the entries beside it are not.
         var rows = new List<List<int>>();
+        var heights = new List<double>();
         var current = new List<int>();
         double x = 0.0;
+        double rowHeight = 0.0;
 
         for (int index = 0; index < entries.Count; index++)
         {
@@ -168,25 +234,46 @@ internal sealed partial class ChartPlanBuilder
             if (current.Count > 0 && x + advance > inner.W)
             {
                 rows.Add(current);
+                heights.Add(rowHeight);
                 current = [];
                 x = 0.0;
+                rowHeight = 0.0;
                 advance = entries[index].WidthPt;
             }
 
             current.Add(index);
             x += advance;
+            rowHeight = Math.Max(rowHeight, entries[index].HeightPt);
         }
 
         if (current.Count > 0)
         {
             rows.Add(current);
+            heights.Add(rowHeight);
         }
 
-        int drawnRows = Math.Min(rows.Count, maxRows);
-        double reserve = Math.Min((drawnRows * lineHeight) + ChartDefaults.LegendHeightPadPt, cap);
+        // Rows while they fit under §4 step 3's 0.30 height cap, and always the first one: a legend
+        // whose single row is taller than the cap is clipped by the chart area rather than dropped
+        // whole, which is what leaves W4012 counting entries that were drawn.
+        int drawnRows = 0;
+        double stacked = 0.0;
+        for (int row = 0; row < rows.Count; row++)
+        {
+            double next = stacked + heights[row];
+            if (row > 0 && next + ChartDefaults.LegendHeightPadPt > cap)
+            {
+                break;
+            }
+
+            stacked = next;
+            drawnRows++;
+        }
+
+        double reserve = Math.Min(stacked + ChartDefaults.LegendHeightPadPt, cap);
         double top = position == LegendPosition.Top ? inner.Y : inner.Y + inner.H - reserve;
 
         var placed = new List<PlacedEntry>();
+        double y = 0.0;
         for (int row = 0; row < drawnRows; row++)
         {
             double at = inner.X;
@@ -195,9 +282,11 @@ internal sealed partial class ChartPlanBuilder
                 placed.Add(new PlacedEntry(
                     index,
                     at,
-                    top + ChartDefaults.LegendPaddingPt + (row * lineHeight)));
+                    top + ChartDefaults.LegendPaddingPt + y));
                 at += entries[index].WidthPt + ChartDefaults.LegendRowGapPt;
             }
+
+            y += heights[row];
         }
 
         IrRect remaining = legend.Overlay
@@ -210,6 +299,12 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>§4 step 7's legend, painted last of all. No box fill and no border (§9).</summary>
+    /// <remarks>
+    /// The sample is centred on the entry's <b>first</b> line and not on the entry, so a name §9
+    /// wrapped keeps its swatch beside the line the reader starts at rather than floating halfway
+    /// down the entry. §9 measures the swatch against one-line entries only and states nothing for
+    /// a wrapped one (<c>OPEN-26</c>(r)).
+    /// </remarks>
     private void PaintLegend(LegendPlan? plan)
     {
         if (plan is not { } legend)
@@ -222,7 +317,7 @@ internal sealed partial class ChartPlanBuilder
             LegendEntry entry = legend.Entries[placed.Index];
             double centre = placed.TopPt + (legend.LineHeightPt / 2.0);
 
-            // §9: "bar/area/pie → 7.5 pt filled square", centred on the entry's line.
+            // §9: "sample, bar/area/pie — 4.94 pt filled square, no outline".
             _ops.Add(new IrFillRectOp(
                 new IrRect(
                     placed.LeftPt,
@@ -231,13 +326,19 @@ internal sealed partial class ChartPlanBuilder
                     ChartDefaults.LegendSampleSizePt),
                 entry.Color.Value));
 
-            _ops.AddRange(_text.Draw(
-                entry.Text,
-                legend.Font,
-                legend.SizePt,
-                legend.Color,
-                placed.LeftPt + ChartDefaults.LegendSampleSizePt + ChartDefaults.LegendSampleGapPt,
-                _text.CentredBaseline(legend.Font, legend.SizePt, centre)));
+            for (int line = 0; line < entry.Lines.Count; line++)
+            {
+                _ops.AddRange(_text.Draw(
+                    entry.Lines[line],
+                    legend.Font,
+                    legend.SizePt,
+                    legend.Color,
+                    placed.LeftPt + ChartDefaults.LegendSampleSizePt + ChartDefaults.LegendSampleGapPt,
+                    _text.CentredBaseline(
+                        legend.Font,
+                        legend.SizePt,
+                        centre + (line * legend.LineHeightPt))));
+            }
         }
     }
 
@@ -800,16 +901,32 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>§5's tick-mark tokens, as lengths outward from and inward past the axis line.</summary>
     /// <remarks>
-    /// "out default: 2.25 pt outward; in / cross / none honoured literally". <c>cross</c> is the one
-    /// the section names and does not measure, and a mark that crossed the line would have to be on
-    /// both sides of it — implemented as 2.25 pt each way, recorded in FS-05 <c>OPEN-26</c>.
+    /// <para>
+    /// <b>The absent element is <c>cross</c>, not <c>out</c></b> — measured on the rig at build
+    /// 16.0.20326 by stripping <c>c:majorTickMark</c> and reading back <c>xlTickMarkCross</c>, and
+    /// so the arm every file that writes no tick element takes. <c>out</c>, <c>in</c> and
+    /// <c>none</c> are honoured literally as §5 says.
+    /// </para>
+    /// <para>
+    /// §5 measures <c>cross</c> as a rule <b>5.63 pt long across the axis line</b> and states
+    /// neither how that length straddles the line nor what <c>in</c>'s length is. Half each side,
+    /// and <c>out</c>'s own 2.25 pt for <c>in</c>, are both <c>OPEN-26</c>(d)'s readings: a rule
+    /// "across" a line with no side named is the symmetric one, and the only inward length the
+    /// section states anywhere is the one it gives <c>out</c>.
+    /// </para>
+    /// <para>
+    /// The default arm therefore catches three things at once: the absent element, an explicit
+    /// <c>cross</c>, and <see cref="TickMark.Unknown"/> — a token outside §5's vocabulary, which
+    /// FS-05 <b>Open 16</b>(b) reads as the case the section states the default for, the same way
+    /// <c>PlanLegend</c> reads an unknown <c>c:legendPos</c>.
+    /// </para>
     /// </remarks>
     private static (double Outward, double Inward) TickExtents(TickMark? mark) => mark switch
     {
         TickMark.None => (0.0, 0.0),
         TickMark.Inside => (0.0, ChartDefaults.TickLengthPt),
-        TickMark.Cross => (ChartDefaults.TickLengthPt, ChartDefaults.TickLengthPt),
-        _ => (ChartDefaults.TickLengthPt, 0.0),
+        TickMark.Outside => (ChartDefaults.TickLengthPt, 0.0),
+        _ => (ChartDefaults.CrossTickLengthPt / 2.0, ChartDefaults.CrossTickLengthPt / 2.0),
     };
 
     /// <summary>§4 step 4's axis title, horizontal below its axis or §10's upright stack beside it.</summary>
@@ -885,15 +1002,23 @@ internal sealed partial class ChartPlanBuilder
 }
 
 /// <summary>One legend entry as §9 measures it.</summary>
-/// <param name="Text">The entry's text, already truncated to §9's cap.</param>
+/// <param name="Lines">
+/// The entry's text, wrapped to the width §9 gives it — one line for all but a name too wide for
+/// the reserve, and empty for a series with no name at all.
+/// </param>
 /// <param name="Color">The series' colour — the sample's fill.</param>
-/// <param name="WidthPt">Sample + gap + text, in points.</param>
-internal readonly record struct LegendEntry(string Text, Rgba Color, double WidthPt);
+/// <param name="WidthPt">Sample + gap + the widest line, in points.</param>
+/// <param name="HeightPt">One line pitch per line, in points, and never less than one.</param>
+internal readonly record struct LegendEntry(
+    IReadOnlyList<string> Lines,
+    Rgba Color,
+    double WidthPt,
+    double HeightPt);
 
 /// <summary>Where §9's packing put one entry.</summary>
 /// <param name="Index">Its position in the entry list.</param>
 /// <param name="LeftPt">The sample's left edge, in sheet points.</param>
-/// <param name="TopPt">The top of the entry's line box, in sheet points.</param>
+/// <param name="TopPt">The top of the entry's FIRST line box, in sheet points.</param>
 internal readonly record struct PlacedEntry(int Index, double LeftPt, double TopPt);
 
 /// <summary>§9's legend after §4 step 3 has reserved for it.</summary>
@@ -903,7 +1028,7 @@ internal readonly record struct PlacedEntry(int Index, double LeftPt, double Top
 /// <param name="Font">The font §7 gives the entries.</param>
 /// <param name="SizePt">Its size, in points.</param>
 /// <param name="Color">Its colour.</param>
-/// <param name="LineHeightPt">§9's 1.3 × size.</param>
+/// <param name="LineHeightPt">§9's row pitch — 16.875 pt at the 9 pt text §7 gives it.</param>
 internal sealed record LegendPlan(
     IrRect Remaining,
     IReadOnlyList<LegendEntry> Entries,

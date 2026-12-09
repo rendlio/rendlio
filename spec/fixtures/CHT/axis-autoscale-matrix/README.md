@@ -21,52 +21,63 @@ carries the tick labels and `ChartRenderFixtureTests.S4_…` asserts them off th
 
 | sheet | data | axisMin | axisMax | unit | which step it is about |
 |---|---|---|---|---|---|
-| `Single` | 42 | 0 | 80 | 20 | step 2's expansion |
-| `Negatives` | −50, −20, −35 | −60 | 0 | 10 | step 3's second arm, then step 7 walking down |
-| `Crossing` | −15, 40, 5 | −20 | 60 | 20 | step 3 changing nothing |
+| `Single` | 42 | 0 | 45 | 5 | step 2's expansion **to zero** |
+| `Negatives` | −50, −20, −35 | −60 | 0 | 10 | step 3's second arm |
+| `Crossing` | −15, 40, 5 | −20 | 50 | 10 | step 3 changing nothing |
 | `Tiny` | 0.001, 0.0025, 0.0018 | 0 | 0.003 | 0.0005 | step 5's ladder three decades down |
 | `Huge` | 1e6, 2.4e6, 1.8e6 | 0 | 3 000 000 | 500 000 | and six decades up |
 | `Explicit` | 20, 55, 80 | 10 | 90 | 40 | step 8's three overrides |
 | `Logarithmic` | 1, 10, 100 | 0 | 120 | 20 | step 8's `c:logBase` — **W4016**, `unsupported` |
-| `NoData` | *(a cache stating `ptCount 0`)* | 0 | 1 | 0.2 | step 1 |
+| `NoData` | *(a cache stating `ptCount 0`)* | 0 | 1 | 0.1 | step 1 |
+
+**Every `rough` below is `span/10`, and no row walks back down.** §5 step 5 measured the divisor as
+ten (steps 1–7 with it reproduce Excel's minimum, maximum and unit together on 42 of the rig's 45
+readings; with five, 21) and step 7 measured the absence of a lower clause (the `while d < 5` it used
+to carry fired on none of fifteen cases). Five of these eight rows are the same table either way —
+which is exactly why the three that are not are worth having in a fixture.
 
 ### The arithmetic, row by row
 
-**`Single`.** Step 2: `dMin = dMax = 42`, so each moves by `max(|42|/2, 0.5) = 21` → `[21, 63]`.
-Step 3 pulls the floor to 0. Step 4 pads only the end that is not zero: `0.05 × 63 = 3.15` →
-`[0, 66.15]`. Step 5: `rough = 13.23`, `k = 1`, `f = 1.323 ≤ 2` → `u = 2 × 10 = 20`. Step 6 snaps to
-`[0, 80]`, `d = 4`, inside the band.
+**`Single`.** Step 2 expands the single value **to zero** rather than about itself:
+`dMin = min(0, 42) = 0`, `dMax = max(0, 42) = 42`. Step 3 is then a no-op. Step 4 pads only the end
+that is not zero: `0.05 × 42 = 2.1` → `[0, 44.1]`. Step 5: `rough = 4.41`, `k = 0`, `f = 4.41 ≤ 5`
+→ `u = 5`. Step 6 snaps to `[0, 45]` — `ceil(44.1/5) = 9` — at `d = 9`, inside the band.
+
+This is §5 step 2's **own worked example** ("a single point of 42 → 0 … 45 at unit 5"), and the row
+that separates the two readings at a glance: the superseded symmetric expansion gave `[21, 63]`, then
+`[0, 80]` at unit 20, an axis on which the one bar reaches barely half the plot.
 
 **`Negatives`.** Step 3's second arm: every value is negative, so `dMax` is pulled **up** to 0. Step
-4 pads the floor alone: `0.05 × 50 = 2.5` → `[−52.5, 0]`. Step 5: `rough = 10.5`, `k = 1`,
-`f = 1.05 ≤ 2` → `u = 20`; step 6 gives `[−60, 0]` at `d = 3`, below the band, so step 7 steps down
-to `u' = 10` → `[−60, 0]` at `d = 6`.
+4 pads the floor alone: `0.05 × 50 = 2.5` → `[−52.5, 0]`. Step 5: `rough = 5.25`, `k = 0`,
+`f = 5.25 > 5` → `u = 10 × 10⁰ = 10`; step 6 gives `[−60, 0]` at `d = 6`. The divisor of ten lands
+the unit on 10 in one step, where five reached 20 and needed a walk back down to get here.
 
 **`Crossing`.** The data already straddles zero, so step 3 is a no-op. `pad = 0.05 × 55 = 2.75` →
-`[−17.75, 42.75]`; `rough = 12.1`, `k = 1`, `f = 1.21` → `u = 20`; snap `[−20, 60]`, `d = 4`.
+`[−17.75, 42.75]`; `rough = 6.05`, `k = 0`, `f = 6.05 > 5` → `u = 10`; snap
+`[−20, 50]` — `floor(−17.75/10) = −2`, `ceil(42.75/10) = 5` — at `d = 7`.
 
 **`Tiny`.** Step 3 → `[0, 0.0025]`; `pad = 0.000125` → `[0, 0.002625]`. Step 5:
-`rough = 0.000525`, and this is where the table in `ChartMath` earns its place —
-`floor(log10 0.000525)` is **−4** because `1e-4 ≤ 0.000525 < 1e-3`, and a `log10` a step off would
-make it −5 and the unit ten times too small. `f = 5.25 > 5` → `u = 10 × 10⁻⁴ = 0.001`; snap
-`[0, 0.003]` at `d = 3`, below the band, so step 7 steps down to `5 × 10⁻⁴` → `d = 6`.
+`rough = 0.0002625`, and this is where the table in `ChartMath` earns its place —
+`floor(log10 0.0002625)` is **−4** because `1e-4 ≤ 0.0002625 < 1e-3`, and a `log10` a step off would
+make it −5 and the unit ten times too small. `f = 2.625 ≤ 5` → `u = 5 × 10⁻⁴ = 0.0005`; snap
+`[0, 0.003]` — `ceil(0.002625/0.0005) = 6` — at `d = 6`.
 
 **`Huge`.** The mirror image: step 3 → `[0, 2.4e6]`; `pad = 120 000` → `[0, 2 520 000]`;
-`rough = 504 000`, `k = 5`, `f = 5.04 > 5` → `u = 10⁶`; snap `[0, 3e6]` at `d = 3`; step down to
-`5 × 10⁵` → `d = 6`.
+`rough = 252 000`, `k = 5`, `f = 2.52 ≤ 5` → `u = 5 × 10⁵`; snap `[0, 3e6]` —
+`ceil(2 520 000 / 500 000) = 6` — at `d = 6`.
 
 **`Explicit`.** `c:min val="10"`, `c:max val="90"` and `c:majorUnit val="40"` each replace their
 computed value (step 8). Three ticks, and the last lands exactly on the maximum.
 
 **`Logarithmic`.** `c:logBase val="10"` → §5 step 8: *"linear scale used, W4016, occurrence
 unsupported"*. So the axis is the one the data would have had anyway — step 3 → `[0, 100]`,
-`pad = 5` → `[0, 105]`, `rough = 21`, `u = 50`, snap `[0, 150]` at `d = 3`, step down to `u' = 20` →
-`[0, 120]` at `d = 6` — and **every plotted position is wrong**, which is what the occurrence's
-`detail` says rather than leaving it to be noticed.
+`pad = 5` → `[0, 105]`, `rough = 10.5`, `k = 1`, `f = 1.05 ≤ 2` → `u = 20`, snap `[0, 120]` at
+`d = 6` — and **every plotted position is wrong**, which is what the occurrence's `detail` says
+rather than leaving it to be noticed.
 
 **`NoData`.** The series' `c:numCache` states `ptCount 0` and holds no `c:pt`. That is a cache with
 no points, **not** a series with no cache: W4001 is not raised (`CHT/no-cache-detect` is where that
-lives) and §5 step 1 gives the axis `0 … 1` at `0.2`, going straight to step 8.
+lives) and §5 step 1 gives the axis `0 … 1` at `0.1`, going straight to step 8 — eleven ticks.
 
 ## Expected report
 
@@ -98,5 +109,8 @@ and not a loading one.
   read off that sheet's own page.
 - `A_logarithmic_axis_is_reported_unsupported_and_drawn_linear`.
 
-`tests/Rendlio.Charts.Tests/ValueScaleTests.cs` asserts the same eight cases as **numbers** rather
-than as labels, which is what says *which step* moved when one of them does.
+`tests/Rendlio.Charts.Tests/ValueScaleTests.cs` asserts the same shapes as **numbers** rather than as
+labels, which is what says *which step* moved when one of them does, and
+`tests/Rendlio.Charts.Tests/Fs05Section5MeasuredScaleTests.cs` replays the nine triples §5 states in
+its own prose — each measured on the rig — so that a drift between the section and this engine is
+witnessed by a suite rather than by a golden that quietly re-baselines.

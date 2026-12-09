@@ -5,9 +5,18 @@ namespace Rendlio.Charts.Tests;
 /// them.
 /// </summary>
 /// <remarks>
+/// <para>
 /// <b>Not a second copy of the fixtures' table.</b> <c>CHT/axis-autoscale-matrix</c> asserts the
 /// ladder through a whole conversion, where a label is what a reader sees; this asserts the numbers
 /// the ladder produced, which is what says <em>which step</em> was wrong when one of them moves.
+/// </para>
+/// <para>
+/// <b>Nor a second copy of <see cref="Fs05Section5MeasuredScaleTests"/>.</b> That suite replays the
+/// nine <c>(dMin, dMax) → (axisMin, axisMax, unit)</c> triples §5 states in its own prose, each one
+/// measured on the FS-13 rig, and its expectations are transcribed from the section. These rows are
+/// chosen to isolate a step instead, so a drift shows up as "step 4 stopped skipping the zero end"
+/// rather than as eight failing triples with one cause.
+/// </para>
 /// </remarks>
 public sealed class ValueScaleTests
 {
@@ -15,54 +24,81 @@ public sealed class ValueScaleTests
     [Fact]
     public void Step_1_gives_an_axis_with_no_data_the_zero_to_one_scale()
     {
-        ValueScale scale = ValueScaleFactory.Create(null, includeZero: true, null, null).Scale;
+        ValueScale scale = ValueScaleFactory.Create(null, null, null).Scale;
 
         scale.Min.ShouldBe(0.0);
         scale.Max.ShouldBe(1.0);
-        scale.Unit.ShouldBe(0.2);
-        scale.TickCount.ShouldBe(6);
+        scale.Unit.ShouldBe(0.1);
+        scale.TickCount.ShouldBe(11);
     }
 
-    /// <summary>Step 2: a single value expands by <c>max(|v|/2, 0.5)</c> each way.</summary>
+    /// <summary>
+    /// Step 2: a single value is expanded <em>to zero</em> — <c>dMin = min(0, v)</c>,
+    /// <c>dMax = max(0, v)</c> — and never symmetrically about itself.
+    /// </summary>
+    /// <remarks>
+    /// The 42 row is §5 step 2's own worked example, and it is the one that tells the two readings
+    /// apart at a glance: expanding to zero gives 0 … 45 at unit 5, expanding by <c>|v|/2</c> each
+    /// way gives 0 … 80 at unit 20 — a scale on which the single bar reaches barely half the plot.
+    /// </remarks>
     [Theory]
-    [InlineData(42.0, 0.0, 80.0, 20.0)]
-    [InlineData(0.0, -1.0, 1.0, 0.5)]
-    public void Step_2_expands_a_single_value_around_itself(
+    [InlineData(42.0, 0.0, 45.0, 5.0)]
+    [InlineData(-42.0, -45.0, 0.0, 5.0)]
+    public void Step_2_expands_a_single_value_to_zero(
         double value,
         double min,
         double max,
         double unit)
     {
-        ValueScale scale = ValueScaleFactory.Create(
-            new ValueRange(value, value),
-            includeZero: true,
-            null,
-            null).Scale;
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(value, value), null, null).Scale;
 
         scale.Min.ShouldBe(min, 1e-9);
         scale.Max.ShouldBe(max, 1e-9);
         scale.Unit.ShouldBe(unit, 1e-9);
     }
 
-    /// <summary>Step 3: include-zero is the bar/column/area rule and nobody else's.</summary>
+    /// <summary>
+    /// Step 2's <c>v = 0</c>: expanding to zero leaves no span at all, and §5 sends that case to
+    /// step 1.
+    /// </summary>
+    /// <remarks>
+    /// The one arm of step 2 with no extent of its own, and the reason it cannot be left to the
+    /// finiteness guard further down: zero is a perfectly finite span. Measured on the rig as part
+    /// of the same matrix — data that is all zeros gives 0 … 1 at unit 0.1 on all three families.
+    /// </remarks>
     [Fact]
-    public void Step_3_pulls_the_floor_to_zero_for_a_bar_family_and_leaves_it_for_a_line()
+    public void Step_2_sends_a_single_zero_to_step_1s_empty_scale()
     {
-        var data = new ValueRange(95.0, 210.0);
+        ValueScaleFactory.Create(new ValueRange(0.0, 0.0), null, null)
+            .Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.1, false));
+    }
 
-        ValueScaleFactory.Create(data, includeZero: true, null, null).Scale.Min.ShouldBe(0.0);
-        ValueScaleFactory.Create(data, includeZero: false, null, null).Scale.Min.ShouldBeGreaterThan(0.0);
+    /// <summary>
+    /// Step 3: include-zero applies on <em>every</em> family, which is why this method takes no
+    /// family argument to get wrong.
+    /// </summary>
+    /// <remarks>
+    /// The "bar/column/area only; line/scatter never" reading was measured false: withholding the
+    /// step from line and scatter reproduces 33 of the rig's 45 readings where applying it to all
+    /// three reproduces 42 (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §8). The strongest
+    /// pin available for a rule with no flag is the signature itself, so this row asserts the
+    /// number and <see cref="ValueScaleFactory.Create"/>'s parameter list asserts the rest.
+    /// </remarks>
+    [Fact]
+    public void Step_3_pulls_the_floor_to_zero_whatever_family_is_being_drawn()
+    {
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(95.0, 210.0), null, null).Scale;
+
+        scale.Min.ShouldBe(0.0);
+        scale.Max.ShouldBe(250.0, 1e-9);
+        scale.Unit.ShouldBe(50.0, 1e-9);
     }
 
     /// <summary>Step 3's second arm: all-negative data has its ceiling pulled to zero.</summary>
     [Fact]
     public void Step_3_pulls_the_ceiling_to_zero_when_every_value_is_negative()
     {
-        ValueScale scale = ValueScaleFactory.Create(
-            new ValueRange(-50.0, -20.0),
-            includeZero: true,
-            null,
-            null).Scale;
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(-50.0, -20.0), null, null).Scale;
 
         scale.Max.ShouldBe(0.0);
         scale.Min.ShouldBe(-60.0, 1e-9);
@@ -73,44 +109,36 @@ public sealed class ValueScaleTests
     [Fact]
     public void Step_4_does_not_pad_an_end_that_is_already_zero()
     {
-        ValueScale scale = ValueScaleFactory.Create(
-            new ValueRange(720.0, 1600.0),
-            includeZero: true,
-            null,
-            null).Scale;
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(720.0, 1600.0), null, null).Scale;
 
         scale.Min.ShouldBe(0.0);
-        scale.Max.ShouldBe(2000.0, 1e-9);
-        scale.Unit.ShouldBe(500.0, 1e-9);
-        scale.TickCount.ShouldBe(5);
+        scale.Max.ShouldBe(1800.0, 1e-9);
+        scale.Unit.ShouldBe(200.0, 1e-9);
+        scale.TickCount.ShouldBe(10);
     }
 
     /// <summary>Steps 5–7 across six decades, which is the whole reason <see cref="ChartMath"/> exists.</summary>
     [Theory]
     [InlineData(0.001, 0.0025, 0.0, 0.003, 0.0005)]
     [InlineData(1000000.0, 2400000.0, 0.0, 3000000.0, 500000.0)]
-    [InlineData(-15.0, 40.0, -20.0, 60.0, 20.0)]
+    [InlineData(-15.0, 40.0, -20.0, 50.0, 10.0)]
     [InlineData(-400.0, 600.0, -600.0, 800.0, 200.0)]
-    public void Steps_5_to_7_walk_the_one_two_five_ladder_into_the_four_to_nine_band(
+    public void Steps_5_to_7_walk_the_one_two_five_ladder_into_the_five_to_ten_band(
         double dataMin,
         double dataMax,
         double min,
         double max,
         double unit)
     {
-        ValueScale scale = ValueScaleFactory.Create(
-            new ValueRange(dataMin, dataMax),
-            includeZero: true,
-            null,
-            null).Scale;
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(dataMin, dataMax), null, null).Scale;
 
         scale.Min.ShouldBe(min, Math.Abs(unit) * 1e-9);
         scale.Max.ShouldBe(max, Math.Abs(unit) * 1e-9);
         scale.Unit.ShouldBe(unit, Math.Abs(unit) * 1e-9);
 
         int divisions = scale.TickCount - 1;
-        divisions.ShouldBeGreaterThanOrEqualTo(4);
-        divisions.ShouldBeLessThanOrEqualTo(9);
+        divisions.ShouldBeGreaterThanOrEqualTo(5);
+        divisions.ShouldBeLessThanOrEqualTo(10);
     }
 
     /// <summary>Step 8: each explicit value replaces its computed one and the others stand.</summary>
@@ -119,13 +147,12 @@ public sealed class ValueScaleTests
     {
         var data = new ValueRange(20.0, 80.0);
 
-        ValueScaleFactory.Create(data, includeZero: true, new AxisScaling(10.0, 90.0, null, false), 40.0)
+        ValueScaleFactory.Create(data, new AxisScaling(10.0, 90.0, null, false), 40.0)
             .Scale.ShouldBe(new ValueScale(10.0, 90.0, 40.0, false));
 
         // Only the max stated: the min and the unit are still §5's.
         ValueScale partial = ValueScaleFactory.Create(
             data,
-            includeZero: true,
             new AxisScaling(null, 90.0, null, false),
             null).Scale;
         partial.Max.ShouldBe(90.0);
@@ -138,7 +165,6 @@ public sealed class ValueScaleTests
     {
         ValueScale forward = ValueScaleFactory.Create(
             new ValueRange(0.0, 100.0),
-            includeZero: true,
             new AxisScaling(null, null, null, false),
             null).Scale;
         ValueScale mirrored = forward with { MaxMin = true };
@@ -158,7 +184,6 @@ public sealed class ValueScaleTests
     {
         ValueScale scale = ValueScaleFactory.Create(
             new ValueRange(0.0, 100.0),
-            includeZero: true,
             new AxisScaling(0.0, 100.0, null, false),
             30.0).Scale;
 
@@ -189,30 +214,24 @@ public sealed class ValueScaleTests
     public void A_span_that_is_not_a_finite_number_falls_back_to_step_1s_empty_scale()
     {
         // The cache route: two ordinary c:v values, no axis attribute anywhere.
-        ScaleDecision cached = ValueScaleFactory.Create(
-            new ValueRange(-1e308, 1e308),
-            includeZero: true,
-            null,
-            null);
+        ScaleDecision cached = ValueScaleFactory.Create(new ValueRange(-1e308, 1e308), null, null);
 
         cached.SpanNotFinite.ShouldBeTrue();
-        cached.Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.2, false));
+        cached.Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.1, false));
 
         // Step 8's route: each bound is finite and their difference is not.
         ScaleDecision stated = ValueScaleFactory.Create(
             new ValueRange(10.0, 20.0),
-            includeZero: true,
             new AxisScaling(-1e308, 1e308, null, false),
             null);
 
         stated.SpanNotFinite.ShouldBeTrue();
-        stated.Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.2, false));
+        stated.Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.1, false));
 
         // c:orientation is about the axis's direction and survives: the empty scale is drawn the
         // way round the file asked for.
         ValueScaleFactory.Create(
             new ValueRange(-1e308, 1e308),
-            includeZero: true,
             new AxisScaling(null, null, null, true),
             null)
             .Scale.MaxMin.ShouldBeTrue();
@@ -226,19 +245,15 @@ public sealed class ValueScaleTests
     [Fact]
     public void Bounds_whose_difference_is_finite_are_scaled_however_large_they_are()
     {
-        ScaleDecision decision = ValueScaleFactory.Create(
-            new ValueRange(-1e300, 1e300),
-            includeZero: true,
-            null,
-            null);
+        ScaleDecision decision = ValueScaleFactory.Create(new ValueRange(-1e300, 1e300), null, null);
 
         decision.SpanNotFinite.ShouldBeFalse();
         decision.Scale.Min.ShouldBeLessThan(0.0);
         decision.Scale.Max.ShouldBeGreaterThan(0.0);
 
         int divisions = decision.Scale.TickCount - 1;
-        divisions.ShouldBeGreaterThanOrEqualTo(4);
-        divisions.ShouldBeLessThanOrEqualTo(9);
+        divisions.ShouldBeGreaterThanOrEqualTo(5);
+        divisions.ShouldBeLessThanOrEqualTo(10);
     }
 
     /// <summary>

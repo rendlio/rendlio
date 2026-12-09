@@ -42,13 +42,19 @@ and a `c:valAx` at `b` whose `c:scaling` states `c:orientation val="maxMin"`.
 
 ## What FS-05 says the output is
 
-### §5 — the value axis, and why the ladder walks twice
+### §5 — the value axis, and the rung the divisor lands on
 
 Plotted data spans **−400 … 600**. Step 3's include-zero changes nothing (the data already crosses
 zero). Step 4 pads both ends, `pad = 0.05 × 1000 = 50` → **[−450, 650]**. Step 5: `span = 1100`,
-`rough = 220`, `k = 2`, `f = 2.2`, so `u = 5 × 10² =` **500**. Step 6 snaps to `[−500, 1000]`, which
-is `d = 3` — **below** §5 step 7's band of 4, so the ladder steps *down* to `u' = 200`: `[−600, 800]`
-at `d = 7`, which is inside 4–9 and therefore adopted.
+`rough = span/10 = 110`, `k = 2`, `f = 1.1 ≤ 2`, so `u = 2 × 10² =` **200**. Step 6 snaps to
+`[−600, 800]` — `floor(−450/200) = −3` and `ceil(650/200) = 4` — at `d = 7`, inside §5 step 7's
+5–10 band, so the ladder does not walk at all.
+
+**The same table by a shorter route, which is the point.** With `rough = span/5` this row reached
+`u = 500` and `d = 3`, and only a `while d < 4` walk-down brought it back to 200. §5 step 7 measured
+that clause firing on none of the rig's fifteen cases and struck it; the divisor of ten is what puts
+the unit on the right rung directly, and this fixture is where the two readings happen to agree on
+the answer while disagreeing on every step of the way to it.
 
 | axisMin | axisMax | unit | ticks |
 |---|---|---|---|
@@ -59,20 +65,21 @@ its right**, and the labels read left to right in that order under the plot — 
 
 ### §3.1 — the bars, transposed
 
-`rect_plot` = **(86.4469, 172.8) 245.9531 × 171.95 pt**. The category axis is the vertical one, so
-`S = H/n = 171.95/4 =` **42.9875**, and with `m = 2`, `g = 1.5`, `o = 0`:
+`rect_plot` = **(84.0672, 172.8) 248.3328 × 169.275 pt**. The category axis is the vertical one, so
+`S = H/n = 169.275/4 =` **42.31875**, and with `m = 2`, `g = 1.5`, `o = 0`:
 
-1. `b = S / (m − (m−1)·o + g) = 42.9875 / 3.5 =` **12.2821** — the bar's **height**
-2. `gw = b × 2 =` **24.5642**; the group starts `(S − gw)/2 = 9.2117` into its slot
-3. the two series step by `b·(1−o) =` 12.2821 along the slot
-4. the bar runs from `x(0)` to `x(v)`, `x(v) = P.left + (1 − (v + 600)/1400) × 245.9531`
+1. `b = S / (m − (m−1)·o + g) = 42.31875 / 3.5 =` **12.0911** — the bar's **height**
+2. `gw = b × 2 =` **24.1821**; the group starts `(S − gw)/2 = 9.0683` into its slot
+3. the two series step by `b·(1−o) =` 12.0911 along the slot
+4. the bar runs from `x(0)` to `x(v)`, `x(v) = P.left + (1 − (v + 600)/1400) × 248.3328`
 
-Measured against the golden: `x(0) =` **226.9915**, and Q1's `Plan` of −400 runs from there to
-`226.9915 + 70.2723 =` 297.26, i.e. **to the right** of zero, because the axis is mirrored. Q3's
-`Plan` of +600 runs from 121.583 **left** of zero. That sign flip is §11's F5 and F7 together.
+Measured against the golden: `x(0) = 84.0672 + (1 − 600/1400) × 248.3328 =` **225.9717**, and Q1's
+`Plan` of −400 runs from there to `225.9717 + 70.9522 =` 296.9239, i.e. **to the right** of zero,
+because the axis is mirrored. Q3's `Plan` of +600 runs from 119.5433, which is 106.4283 **left** of
+zero. That sign flip is §11's F5 and F7 together.
 
-**First category at the bottom.** Q1's bars have the largest y (323.2562 and 310.9741) and Q4's the
-smallest (194.2938 and 182.0116).
+**First category at the bottom.** Q1's bars have the largest y (320.9156 and 308.8246) and Q4's the
+smallest (193.9594 and 181.8683).
 
 **Series order within a slot is §3.1's transposition, and this project has not measured Excel's.**
 §3.1 step 3 puts series `j` at an increasing along-axis coordinate, and the along-axis here runs
@@ -82,15 +89,19 @@ discovery task, and nothing here infers it.
 
 ### §9 — the row legend
 
-`c:legendPos val="b"`, so §9's other arm: entries fill a row left→right with 10 pt gaps, wrapping,
-and rows past the 0.30-of-inner-height cap are clipped with W4012. Two entries fit one row, so
-nothing is clipped and no code fires — the samples sit at x **56.4** and **94.4049**, sharing a y.
+`c:legendPos val="b"`, so §9's other arm: entries fill a row left→right with **2.87 pt** gaps
+(§9's measured stride of 21.984 pt over an entry of 19.116 pt), wrapping, and rows past the
+0.30-of-inner-height cap are clipped with W4012. Two entries fit one row, so nothing is clipped and
+no code fires — the samples sit at x **56.4** and **82.1144**, sharing a y of 365.0925.
+
+The step between them is `4.94 + 2.15 + 15.7544 + 2.87 =` **25.7144**: §9's swatch, its gap to the
+text, `Plan` at 9 pt, and the entry gap.
 
 ### §10 — the category-axis title
 
 On a `barDir=bar` chart the **category** axis is the vertical one, so it is `quarter` that becomes
 §10's upright stack and raises **W4010** — the exact transposition of the column fixture, where the
-value-axis title does. One `text` op per grapheme cluster at an 11 pt pitch.
+value-axis title does. One `text` op per grapheme cluster at a `1.1 × 9 =` **9.9 pt** pitch.
 
 ## Expected report
 

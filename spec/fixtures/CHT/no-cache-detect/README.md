@@ -36,8 +36,9 @@ cache behind it, which is what a workbook saved by a producer that did not write
 A `c:legend` at `r`, so the kept entry is visible.
 
 **What §5 makes of it.** Only the first series is plotted, so the data spans 95 … 210; step 3 pulls
-the floor to 0, step 4 pads the ceiling by `0.05 × 210 = 10.5` → `[0, 220.5]`; `rough = 44.1`,
-`k = 1`, `f = 4.41 ≤ 5` → `u = 50`; snap `[0, 250]` at `d = 5`, inside the band.
+the floor to 0, step 4 pads the ceiling by `0.05 × 210 = 10.5` → `[0, 220.5]`;
+`rough = span/10 = 22.05`, `k = 1`, `f = 2.205 ≤ 5` → `u = 5 × 10 =` **50**; snap `[0, 250]` at
+`d = 5`, inside §5 step 7's 5–10 band.
 
 | axisMin | axisMax | unit | ticks |
 |---|---|---|---|
@@ -45,14 +46,16 @@ the floor to 0, step 4 pads the ceiling by `0.05 × 210 = 10.5` → `[0, 220.5]`
 
 **What §7 makes of it.** The no-data series still takes its slot in the cycle: `measured` is
 accent 1 (`4472C4`) and `forecast` is accent 2 (`ED7D31`). The only `ED7D31` rectangle in the
-document is its 7.5 pt legend sample — it draws a swatch and no bars, which is exactly §2's sentence
+document is its 4.94 pt legend sample — it draws a swatch and no bars, which is exactly §2's sentence
 rendered.
 
 ### Sheet `Empty` — §5 step 1
 
 One `c:barChart` with **no `c:ser`**, a `c:catAx` and a `c:valAx`, and no legend (there is nothing to
-put in one). §5 step 1: `axisMin 0`, `axisMax 1`, `unit 0.2`, straight to step 8 — six ticks reading
-`0`, `0.2`, `0.4`, `0.6`, `0.8`, `1`. The category axis has no slots, so no category tick and no
+put in one). §5 step 1: `axisMin 0`, `axisMax 1`, `unit 0.1`, straight to step 8 — eleven ticks
+reading `0`, `0.1`, `0.2`, `0.3`, `0.4`, `0.5`, `0.6`, `0.7`, `0.8`, `0.9`, `1`. The unit is the one
+§5 step 1 measures ("data that is all zeros gives 0 … 1 at unit 0.1 on all three families"), and it
+is the same number the two documented fallbacks below step 1 fall back to. The category axis has no slots, so no category tick and no
 category label is drawn, and the plot rectangle is empty.
 
 The frame, its fill, its border and both axes are still drawn: §4 steps 1–6 do not depend on there
