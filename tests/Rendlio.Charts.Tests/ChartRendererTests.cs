@@ -351,8 +351,9 @@ public sealed class ChartRendererTests : IDisposable
 
         ChartPlan plan = Plan(Chart(plot, axes)).ShouldNotBeNull();
 
-        // The empty scale is 0..1 by 0.2, so six ticks — not the int.MaxValue the saturated count
-        // named, and not the 361 a bound taken from the frame would have formatted past axisMax.
+        // The empty scale is 0..1 by 0.1, so eleven ticks — not the int.MaxValue the saturated
+        // count named, and not the 361 a bound taken from the frame would have formatted past
+        // axisMax.
         plan.OpCount.ShouldBeLessThan(3 * 362);
 
         FeatureEntry axis = Report().Features
@@ -362,7 +363,7 @@ public sealed class ChartRendererTests : IDisposable
 
         axis.Status.ShouldBe(FeatureStatus.Approximated);
         axis.Detail.ShouldNotBeNull();
-        axis.Detail.ShouldContain("0 to 1 by 0.2");
+        axis.Detail.ShouldContain("0 to 1 by 0.1");
     }
 
     /// <summary>
@@ -457,21 +458,21 @@ public sealed class ChartRendererTests : IDisposable
     }
 
     /// <summary>
-    /// §9's ellipsis arm and its clipping arm are different deviations, and the detail a reader
+    /// §9's wrapping arm and its clipping arm are different deviations, and the detail a reader
     /// filters on says which one happened.
     /// </summary>
     /// <remarks>
-    /// Truncation shortens a name and draws every entry; clipping drops entries and raises W4012.
-    /// Both report <c>F-CHT-legend</c> <c>approximated</c>, so the <c>detail</c> is the only thing
-    /// that tells them apart — and it used to say entries had gone missing when one had merely been
-    /// shortened.
+    /// Wrapping folds a name over more lines and draws every entry; clipping drops entries and
+    /// raises W4012. Both report <c>F-CHT-legend</c> <c>approximated</c>, so the <c>detail</c> is
+    /// the only thing that tells them apart — and it used to say entries had gone missing when one
+    /// had merely been reshaped.
     /// </remarks>
     [Fact]
-    public void A_legend_entry_wider_than_section_9s_cap_is_truncated_and_says_that_rather_than_clipped()
+    public void A_legend_entry_wider_than_its_reserve_is_wrapped_and_says_that_rather_than_clipped()
     {
         ChartPlot plot = ColumnPlot() with
         {
-            Series = [Series(0, new string('W', 80), [10.0, 20.0, 30.0])],
+            Series = [Series(0, string.Join(' ', Enumerable.Repeat("wide", 20)), [10.0, 20.0, 30.0])],
         };
 
         ChartSpace chart = Chart(plot, Axes()) with
@@ -483,14 +484,26 @@ public sealed class ChartRendererTests : IDisposable
             .ShouldNotBeNull()
             .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
 
-        // The one entry IS drawn — its sample square is on the page — and its text ends in §9's mark.
+        // The one entry IS drawn — one sample square, §9's 4.94 pt — and its name is on several
+        // lines rather than shortened onto one.
         ops.OfType<IrFillRectOp>()
-            .Count(static op => Math.Abs(op.Rect.W - 7.5) < 0.001 && Math.Abs(op.Rect.H - 7.5) < 0.001)
+            .Count(static op => Math.Abs(op.Rect.W - 4.94) < 0.001 && Math.Abs(op.Rect.H - 4.94) < 0.001)
             .ShouldBe(1, "§9 draws every entry it did not clip");
 
-        ops.OfType<IrTextOp>()
-            .Select(static op => op.Unicode)
-            .ShouldContain(static text => text.StartsWith('W') && text.EndsWith('\u2026'));
+        List<IrTextOp> lines =
+        [
+            .. ops.OfType<IrTextOp>().Where(static op => op.Unicode.Contains("wide", StringComparison.Ordinal)),
+        ];
+
+        lines.Count.ShouldBeGreaterThan(1, "§9 wraps an over-wide entry onto further lines");
+        lines.Select(static op => op.XPt).Distinct().Count()
+            .ShouldBe(1, "the lines of one entry share the x its sample set");
+        lines.ShouldAllBe(static op => !op.Unicode.Contains('\u2026'));
+
+        // Every word survives: §9's "rather than being truncated" is the load-bearing half, and a
+        // count of the pieces is what says none of them was thrown away.
+        lines.Sum(static op => op.Unicode.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length)
+            .ShouldBe(20, "no word of the name was dropped");
 
         CompatibilityReport report = Report();
 
@@ -506,11 +519,44 @@ public sealed class ChartRendererTests : IDisposable
 
         legend.Status.ShouldBe(FeatureStatus.Approximated);
         legend.Detail.ShouldNotBeNull();
-        legend.Detail.ShouldContain("ellipsis-truncated");
+        legend.Detail.ShouldContain("wraps it onto further lines");
         legend.Detail.ShouldNotContain(
             "are not drawn",
             Case.Sensitive,
             "that is the CLIPPING arm's sentence, and nothing was clipped here");
+    }
+
+    /// <summary>
+    /// A name with no break opportunity in it is still drawn whole, on one line of its own.
+    /// </summary>
+    /// <remarks>
+    /// The hardest input §9's "rather than being truncated" has: one 80-character word has exactly
+    /// one wrap unit, so there is nowhere to fold it and the old arm would have cut it to an
+    /// ellipsis. FS-03 §8.5's fill — which §9's wrap cites rather than re-deriving — gives a unit
+    /// that fits on no line a line of its own, and that is what leaves the name readable and the
+    /// legend one entry tall. It overhangs its reserve and is clipped by the chart area, which is
+    /// the same consequence §5's outermost value label has (<c>OPEN-26</c>(e)).
+    /// </remarks>
+    [Fact]
+    public void A_legend_entry_with_no_break_opportunity_is_drawn_whole_on_one_line()
+    {
+        ChartSpace chart = Chart(
+            ColumnPlot() with { Series = [Series(0, new string('W', 80), [10.0, 20.0, 30.0])] },
+            Axes()) with
+        {
+            Legend = new ChartLegend(LegendPosition.Right, Overlay: false, Layout: null, Fill: null, Line: null, TxPr: null),
+        };
+
+        IReadOnlyList<IrOp> ops = Plan(chart)
+            .ShouldNotBeNull()
+            .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
+
+        ops.OfType<IrTextOp>()
+            .Select(static op => op.Unicode)
+            .Where(static text => text.StartsWith('W'))
+            .ToList()
+            .ShouldHaveSingleItem()
+            .ShouldBe(new string('W', 80));
     }
 
     /// <summary>One axis <c>c:title</c> carrying one run.</summary>

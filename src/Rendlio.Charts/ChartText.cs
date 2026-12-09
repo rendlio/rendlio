@@ -7,7 +7,7 @@ namespace Rendlio.Charts;
 
 /// <summary>
 /// Every string a chart draws, shaped through the conversion's own <see cref="TextShaper"/>: FS-05
-/// §7's text defaults, §4 step 2's wrapping, §9's truncation and §10's upright stack.
+/// §7's text defaults, §4 step 2's and §9's wrapping, and §10's upright stack.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -225,84 +225,6 @@ internal sealed class ChartText
         }
 
         return lines;
-    }
-
-    /// <summary>
-    /// §9's "entry text wider than 0.30 × inner.width → ellipsis-truncated".
-    /// </summary>
-    /// <param name="text">The entry's text.</param>
-    /// <param name="key">The font request.</param>
-    /// <param name="sizePt">The size, in points.</param>
-    /// <param name="widthPt">The cap, in points.</param>
-    /// <returns>The text as it will be drawn, and whether it was cut.</returns>
-    /// <remarks>
-    /// Cut at a <em>break opportunity</em> rather than at a code unit, by walking
-    /// <see cref="LineBreaker"/>'s units down from the whole string: a cut between a surrogate pair
-    /// or before a combining mark would produce a string no shaping can draw as the text says, and a
-    /// cut mid-word is not what a reader expects an ellipsis to have eaten either. §9 states the cap
-    /// and not the unit, which is the reading recorded in FS-05 <c>OPEN-26</c>.
-    /// </remarks>
-    internal (string Text, bool Truncated) Truncate(string text, FontKey key, double sizePt, double widthPt)
-    {
-        if (text.Length == 0 || Measure(text, key, sizePt) <= widthPt)
-        {
-            return (text, false);
-        }
-
-        IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(text);
-        for (int count = units.Count - 1; count > 0; count--)
-        {
-            string candidate = Trimmed(text, 0, units[count - 1].Start + units[count - 1].Length)
-                + ChartDefaults.LegendEllipsis;
-            if (Measure(candidate, key, sizePt) <= widthPt)
-            {
-                return (candidate, true);
-            }
-        }
-
-        // Not one break opportunity fits, which is what a single long word IS — it has exactly one
-        // unit, so the loop above never ran. Cutting at a break opportunity alone would leave the
-        // mark by itself and throw away every character of a name that had one; walking back by code
-        // point keeps the prefix that fits. FS-05 OPEN-26(i) carries the unit §9 does not state.
-        for (int end = LastCodePointBoundary(text, text.Length); end > 0; end = LastCodePointBoundary(text, end))
-        {
-            string candidate = text[..end] + ChartDefaults.LegendEllipsis;
-            if (Measure(candidate, key, sizePt) <= widthPt)
-            {
-                return (candidate, true);
-            }
-        }
-
-        // Not even one code point plus the mark fits, which is a cap narrower than one glyph. The
-        // mark alone is what §9's "ellipsis-truncated" leaves, and it is still the honest sentence:
-        // something was there and is not drawn.
-        return (ChartDefaults.LegendEllipsis, true);
-    }
-
-    /// <summary>
-    /// The largest index below <paramref name="end"/> that does not split a UTF-16 surrogate pair.
-    /// </summary>
-    /// <param name="text">The string being cut.</param>
-    /// <param name="end">The exclusive end to step back from.</param>
-    /// <returns>The new exclusive end, or 0 when there is nothing left to keep.</returns>
-    /// <remarks>
-    /// Code points rather than grapheme clusters: a cut here can separate a combining mark from the
-    /// base it sits on, which is a visual artefact in a legend entry that had no break opportunity
-    /// in it at all — and is a great deal better than dropping the name. The cheaper unit is also
-    /// the one with no Unicode table behind it, so it cannot move between platforms, which is what
-    /// the byte-identical golden acceptance asks of everything in this front.
-    /// </remarks>
-    private static int LastCodePointBoundary(string text, int end)
-    {
-        if (end <= 0)
-        {
-            return 0;
-        }
-
-        int next = end - 1;
-        return next > 0 && char.IsLowSurrogate(text[next]) && char.IsHighSurrogate(text[next - 1])
-            ? next - 1
-            : next;
     }
 
     /// <summary>

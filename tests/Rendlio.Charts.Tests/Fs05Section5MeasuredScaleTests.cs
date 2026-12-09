@@ -74,9 +74,10 @@ public sealed class Fs05Section5MeasuredScaleTests
     {
         ValueRange? data = dataMin is { } low && dataMax is { } high ? new ValueRange(low, high) : null;
 
-        // §5 step 3 as it now reads — "Include-zero, on every family" — so the flag is true for the
-        // scatter and line rows the section's own sentence covers as well as for the bar ones.
-        ValueScale scale = ValueScaleFactory.Create(data, includeZero: true, null, null).Scale;
+        // §5 step 3 as it now reads — "Include-zero, on every family" — so there is no family flag
+        // to pass, and the scatter and line rows the section's own sentence covers take the same
+        // call as the bar ones.
+        ValueScale scale = ValueScaleFactory.Create(data, null, null).Scale;
 
         double tolerance = Math.Abs(unit) * 1e-9;
         scale.Unit.ShouldBe(unit, tolerance, because);
@@ -108,7 +109,7 @@ public sealed class Fs05Section5MeasuredScaleTests
         _ = unit;
 
         ValueRange? data = dataMin is { } low && dataMax is { } high ? new ValueRange(low, high) : null;
-        ValueScale scale = ValueScaleFactory.Create(data, includeZero: true, null, null).Scale;
+        ValueScale scale = ValueScaleFactory.Create(data, null, null).Scale;
 
         int divisions = scale.TickCount - 1;
         divisions.ShouldBeGreaterThanOrEqualTo(5, because);

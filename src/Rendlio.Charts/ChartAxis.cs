@@ -44,7 +44,7 @@ public enum TickMark
     /// <summary><c>in</c> — inside the plot.</summary>
     Inside,
 
-    /// <summary><c>out</c> — outside the plot; §5's default for major ticks.</summary>
+    /// <summary><c>out</c> — outside the plot.</summary>
     Outside,
 
     /// <summary><c>cross</c> — across the axis line.</summary>
@@ -133,7 +133,7 @@ public sealed record NumberFormat(string FormatCode, bool SourceLinked);
 /// <param name="MinorGridlines">Whether <c>c:minorGridlines</c> is present (§5's W4011).</param>
 /// <param name="Title">The axis title, or <see langword="null"/> when the axis states none (§4.4, §10).</param>
 /// <param name="NumberFormat"><c>c:numFmt</c>, or <see langword="null"/> when absent — §5 treats absence as <c>sourceLinked</c>.</param>
-/// <param name="MajorTickMark"><c>c:majorTickMark/@val</c>, or <see langword="null"/> when absent (§5's default <c>out</c> is the renderer's).</param>
+/// <param name="MajorTickMark"><c>c:majorTickMark/@val</c>, or <see langword="null"/> when absent — which §5 measures as <c>cross</c>, so null is a token and not an absence the renderer invents one for.</param>
 /// <param name="MinorTickMark"><c>c:minorTickMark/@val</c>, or <see langword="null"/> when absent.</param>
 /// <param name="TickLabelPosition"><c>c:tickLblPos/@val</c>, or <see langword="null"/> when absent.</param>
 /// <param name="CrossBetween"><c>c:crossBetween/@val</c>, or <see langword="null"/> when absent (value axes).</param>

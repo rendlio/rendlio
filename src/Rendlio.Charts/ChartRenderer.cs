@@ -126,19 +126,21 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The detail §7's no-theme arm carries — FS-05 OPEN-26.</summary>
     private const string NoThemeDetail =
         "This workbook declares no theme, so FS-05 §7's accent cycle has no colours to take a base "
-        + "from; the series are drawn in the chart text colour with §7's lighter and darker "
-        + "variants (FS-05 OPEN-26).";
+        + "from; the series are drawn in the chart text colour with §7's darker and lighter "
+        + "luminance variants (FS-05 OPEN-26).";
 
     /// <summary>The detail §9's overflow arm carries.</summary>
     private const string LegendClippedDetail =
         "The legend does not fit the reserve FS-05 §4 step 3 caps at 0.30 of the chart's inner "
         + "rectangle, and the entries past it are not drawn (FS-05 §9).";
 
-    /// <summary>The detail §9's truncation arm carries — a name shortened, not an entry dropped.</summary>
-    private const string LegendTruncatedDetail =
-        "A legend entry's text is wider than §9's cap of 0.30 of the chart's inner rectangle, so it "
-        + "is drawn ellipsis-truncated. Every entry the legend has is drawn; what is shortened is a "
-        + "name (FS-05 §9).";
+    /// <summary>The detail §9's wrapping arm carries — a name folded, not an entry dropped.</summary>
+    private const string LegendWrappedDetail =
+        "A legend entry's text is wider than the reserve FS-05 §4 step 3 caps at 0.30 of the chart's "
+        + "inner rectangle, so §9 wraps it onto further lines rather than shortening it. Every entry "
+        + "is drawn whole; what moves is the entries after it, and the plot, because the legend is "
+        + "taller than one line per series. §9 states the wrap and not the pitch of the lines it "
+        + "makes (FS-05 OPEN-26).";
 
     /// <summary>The detail §5's dense-category arm carries — FS-05 OPEN-26(p).</summary>
     private const string DenseCategoryAxisDetail =
@@ -192,7 +194,7 @@ internal sealed partial class ChartPlanBuilder
         "The bounds FS-05 §5 arrived at for this axis are a pair whose difference is not a finite "
         + "number — two cached values at opposite ends of the double range are enough, as is a "
         + "c:min/c:max pair — and §3's mapping divides by that span. They were dropped and §5 step "
-        + "1's empty scale, 0 to 1 by 0.2, drawn in their place, so the axis is labelled 0 to 1 and "
+        + "1's empty scale, 0 to 1 by 0.1, drawn in their place, so the axis is labelled 0 to 1 and "
         + "every plotted value is clamped onto it. FS-05 states no rule for this (OPEN-26).";
 
     /// <summary>The detail §2's clamped-count arm carries — FS-05 OPEN-26(n).</summary>
@@ -593,11 +595,11 @@ internal sealed partial class ChartPlanBuilder
             plotted.AddRange(one.Values.Plotted);
         }
 
-        // §5 step 3: include-zero is the bar, column and area families' rule, and this renderer
-        // draws two of the three.
+        // §5 step 3's include-zero applies on every family, so there is no family argument to pass
+        // it: the measurement that struck the bar/column/area-only reading is in ValueScaleFactory's
+        // own comment, where the next family will read it.
         (ValueScale scale, bool spanNotFinite) = ValueScaleFactory.Create(
             ValueRange.Of(plotted),
-            includeZero: true,
             axes.Value?.Scaling,
             axes.Value?.MajorUnit);
 

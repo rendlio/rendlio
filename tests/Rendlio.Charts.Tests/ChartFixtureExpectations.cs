@@ -46,6 +46,18 @@ internal static class ChartFixtureExpectations
     /// <summary>§7's chart text colour.</summary>
     internal static Rgba TextColor { get; } = Rgba.FromRgb(89, 89, 89);
 
+    /// <summary>§7's size for every chart text that is not the title, in points.</summary>
+    internal const double TextSizePt = 9.0;
+
+    /// <summary>§9's legend sample square, in points.</summary>
+    /// <remarks>
+    /// Stated here as well as in the renderer because it is the discriminator these assertions read
+    /// a chart by: a legend sample and a plotted bar are both a filled rectangle in the series'
+    /// colour, and the sample is the one whose side is this. 4.94 pt is §9's measured swatch, so a
+    /// row below that still said 7.5 would silently stop matching anything and count zero bars.
+    /// </remarks>
+    internal const double LegendSamplePt = 4.94;
+
     // ------------------------------------------- CHT/column-clustered-basic ---
 
     /// <summary>The column fixture's chart title.</summary>
@@ -61,10 +73,11 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<string> ColumnSeriesNames => ["2024", "2025", "2026"];
 
     /// <summary>
-    /// Its value-axis labels: §5 over 720…1600 gives <c>axisMin 0</c>, <c>axisMax 2000</c>,
-    /// <c>unit 500</c>, formatted through the axis's own <c>#,##0</c>.
+    /// Its value-axis labels: §5 over 720…1600 gives <c>axisMin 0</c>, <c>axisMax 1800</c>,
+    /// <c>unit 200</c>, formatted through the axis's own <c>#,##0</c>.
     /// </summary>
-    internal static IReadOnlyList<string> ColumnValueLabels => ["0", "500", "1,000", "1,500", "2,000"];
+    internal static IReadOnlyList<string> ColumnValueLabels =>
+        ["0", "200", "400", "600", "800", "1,000", "1,200", "1,400", "1,600", "1,800"];
 
     // ------------------------------------------- CHT/bar-clustered-negative ---
 
@@ -93,20 +106,22 @@ internal static class ChartFixtureExpectations
     /// </summary>
     internal static TheoryData<string, string[]> AutoscaleTable => new()
     {
-        // Step 2's expansion: 42 → [21, 63], step 3 pulls the floor to 0, step 4 pads to 66.15,
-        // step 5 gives u = 20 and step 6 snaps to 0…80.
-        { "Single", ["0", "20", "40", "60", "80"] },
+        // Step 2's expansion TO ZERO: 42 → [0, 42], step 3 is then a no-op, step 4 pads the
+        // non-zero end to 44.1, step 5 gives u = 5 and step 6 snaps to 0…45 at d = 9. This is §5
+        // step 2's own worked example, and the row that tells the two expansions apart: the
+        // superseded symmetric one gave 0…80 at 20.
+        { "Single", ["0", "5", "10", "15", "20", "25", "30", "35", "40", "45"] },
 
-        // Step 3's second arm: dMax < 0 → 0. Step 7 walks down from d = 3 to u = 10.
+        // Step 3's second arm: dMax < 0 → 0. rough = 5.25 puts u on the ladder's 10 directly.
         { "Negatives", ["-60", "-50", "-40", "-30", "-20", "-10", "0"] },
 
-        // Data on both sides of zero: step 3 changes nothing and step 6 snaps to −20…60 at 20.
-        { "Crossing", ["-20", "0", "20", "40", "60"] },
+        // Data on both sides of zero: step 3 changes nothing and step 6 snaps to −20…50 at 10.
+        { "Crossing", ["-20", "-10", "0", "10", "20", "30", "40", "50"] },
 
-        // Step 5's ladder three decades down: u = 5e-4 after step 7's walk, 0…0.003.
+        // Step 5's ladder three decades down: u = 5e-4, 0…0.003.
         { "Tiny", ["0", "0.0005", "0.001", "0.0015", "0.002", "0.0025", "0.003"] },
 
-        // And six decades up: u = 5e5 after the same walk, 0…3,000,000.
+        // And six decades up: u = 5e5, 0…3,000,000.
         { "Huge", ["0", "500000", "1000000", "1500000", "2000000", "2500000", "3000000"] },
 
         // Step 8's three overrides, each replacing its computed value.
@@ -116,7 +131,7 @@ internal static class ChartFixtureExpectations
         { "Logarithmic", ["0", "20", "40", "60", "80", "100", "120"] },
 
         // Step 1: a cache that states ptCount 0 is a cache with no points.
-        { "NoData", ["0", "0.2", "0.4", "0.6", "0.8", "1"] },
+        { "NoData", ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"] },
     };
 
     // ------------------------------------------------- CHT/no-cache-detect ---
@@ -124,6 +139,7 @@ internal static class ChartFixtureExpectations
     /// <summary>The name of the series §2 reads as no-data.</summary>
     internal const string NoCacheSeriesName = "forecast";
 
-    /// <summary>The empty chart's value-axis labels — §5 step 1's 0…1 at 0.2.</summary>
-    internal static IReadOnlyList<string> EmptyChartLabels => ["0", "0.2", "0.4", "0.6", "0.8", "1"];
+    /// <summary>The empty chart's value-axis labels — §5 step 1's 0…1 at 0.1.</summary>
+    internal static IReadOnlyList<string> EmptyChartLabels =>
+        ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"];
 }

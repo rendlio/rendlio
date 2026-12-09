@@ -139,7 +139,7 @@ public sealed class ChartRenderFixtureTests
         for (int at = 1; at < stack.Count; at++)
         {
             (stack[at].YBaselinePt - stack[at - 1].YBaselinePt).ShouldBe(
-                1.1 * 10.0,
+                1.1 * ChartFixtureExpectations.TextSizePt,
                 0.001,
                 "§10's pitch is 1.1 x the font size");
         }
@@ -151,12 +151,13 @@ public sealed class ChartRenderFixtureTests
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.ColumnClusteredBasic);
 
-        // §9: one 7.5 pt square per series, in document order, each in that series' colour.
+        // §9: one 4.94 pt square per series, in document order, each in that series' colour.
         var samples = new List<IrRect>();
         for (int series = 0; series < Accents.Length && series < 3; series++)
         {
             IrRect square = run.FillsOf(Accents[series].Value)
-                .Where(static rect => Math.Abs(rect.W - 7.5) < 0.001 && Math.Abs(rect.H - 7.5) < 0.001)
+                .Where(static rect => Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) < 0.001
+                    && Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) < 0.001)
                 .ToList()
                 .ShouldHaveSingleItem($"one legend sample for series {series}");
             samples.Add(square);
@@ -231,13 +232,14 @@ public sealed class ChartRenderFixtureTests
                     && Math.Abs(op.X2 - op.X1) > 50.0),
         ];
 
-        // 0, 500, 1,000, 1,500, 2,000 — five ticks for the 0..2000 unit-500 scale the README
-        // derives. Counted by DISTINCT y: the category axis's own line is the same colour and the
-        // same width and lies along the value axis's zero crossing (§5), which is the y the first
-        // gridline is already at, so the op count is six and the tick count is five.
+        // 0, 200, …, 1,800 — ten ticks for the 0..1800 unit-200 scale the README derives.
+        // Counted by DISTINCT y: the category axis's own line is the same colour and the same width
+        // and lies along the value axis's zero crossing (§5), which is the y the first gridline is
+        // already at, so the op count is eleven and the tick count is ten.
         List<double> ticks = [.. gridlines.Select(static op => op.Y1).Distinct().Order()];
-        ticks.Count.ShouldBe(5);
-        gridlines.Count.ShouldBe(6, "the category axis line shares the zero tick's y");
+        ticks.Count.ShouldBe(ChartFixtureExpectations.ColumnValueLabels.Count);
+        ticks.Count.ShouldBe(10);
+        gridlines.Count.ShouldBe(11, "the category axis line shares the zero tick's y");
 
         for (int at = 1; at < ticks.Count; at++)
         {
@@ -259,7 +261,7 @@ public sealed class ChartRenderFixtureTests
             // Four categories, so four bars per series — plus the one legend sample, which is the
             // same colour and a different size.
             run.FillsOf(Accents[series].Value)
-                .Count(static rect => rect.W > 1.0 && Math.Abs(rect.W - 7.5) > 0.001)
+                .Count(static rect => rect.W > 1.0 && Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) > 0.001)
                 .ShouldBe(4, $"series {series} plots four bars");
         }
 
@@ -284,15 +286,15 @@ public sealed class ChartRenderFixtureTests
         // The slot is kept: the plotted series is accent1 and the no-data one is accent2, so the
         // second series' colour is NOT reassigned to the first.
         run.FillsOf(Accents[0].Value)
-            .Count(static rect => rect.W > 1.0 && Math.Abs(rect.W - 7.5) > 0.001)
+            .Count(static rect => rect.W > 1.0 && Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) > 0.001)
             .ShouldBe(3, "the plotted series draws its three bars");
         run.FillsOf(Accents[1].Value)
-            .Count(static rect => rect.W > 1.0 && Math.Abs(rect.W - 7.5) > 0.001)
+            .Count(static rect => rect.W > 1.0 && Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) > 0.001)
             .ShouldBe(0, "the no-data series plots nothing");
 
         // The legend entry is kept — its sample is the only accent2 rectangle on the page.
         run.FillsOf(Accents[1].Value)
-            .Count(static rect => Math.Abs(rect.W - 7.5) < 0.001 && Math.Abs(rect.H - 7.5) < 0.001)
+            .Count(static rect => Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) < 0.001 && Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) < 0.001)
             .ShouldBe(1, "§2: a no-data series occupies a legend entry");
 
         run.Feature(Features.F_CHT_SeriesColors).Status.ShouldBe(FeatureStatus.Approximated);
@@ -304,7 +306,7 @@ public sealed class ChartRenderFixtureTests
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.NoCacheDetect);
 
-        // The second sheet is the empty chart's, and its axis labels are step 1's 0..1 at 0.2.
+        // The second sheet is the empty chart's, and its axis labels are step 1's 0..1 at 0.1.
         IReadOnlyList<string> drawn = [.. run.Page(1).OfType<IrTextOp>().Select(static op => op.Unicode)];
         foreach (string label in ChartFixtureExpectations.EmptyChartLabels)
         {
@@ -327,7 +329,7 @@ public sealed class ChartRenderFixtureTests
         [
             .. Enumerable.Range(0, 3)
                 .SelectMany(series => run.FillsOf(Accents[series].Value)
-                    .Where(static rect => Math.Abs(rect.W - 7.5) > 0.001)),
+                    .Where(static rect => Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) > 0.001)),
         ];
 
         // F1: one bar per numeric point — three series of four.
@@ -345,7 +347,7 @@ public sealed class ChartRenderFixtureTests
         [
             .. Enumerable.Range(0, 3)
                 .Select(series => run.FillsOf(Accents[series].Value)
-                    .Where(static rect => Math.Abs(rect.W - 7.5) > 0.001)
+                    .Where(static rect => Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) > 0.001)
                     .OrderBy(static rect => rect.X)
                     .First()
                     .X),
@@ -361,7 +363,7 @@ public sealed class ChartRenderFixtureTests
         List<IrRect> first =
         [
             .. run.FillsOf(Accents[0].Value)
-                .Where(static rect => Math.Abs(rect.W - 7.5) > 0.001)
+                .Where(static rect => Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) > 0.001)
                 .OrderBy(static rect => rect.X),
         ];
 
@@ -370,11 +372,11 @@ public sealed class ChartRenderFixtureTests
         // F6: an explicit gapWidth and overlap were honoured — the group of three spans
         // b × (m − (m−1)·o) = 3.4·b, and the slot is that plus g·b = 0.5·b wider.
         double slot = run.FillsOf(Accents[0].Value)
-            .Where(static rect => Math.Abs(rect.W - 7.5) > 0.001)
+            .Where(static rect => Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) > 0.001)
             .OrderBy(static rect => rect.X)
             .Zip(
                 run.FillsOf(Accents[0].Value)
-                    .Where(static rect => Math.Abs(rect.W - 7.5) > 0.001)
+                    .Where(static rect => Math.Abs(rect.W - ChartFixtureExpectations.LegendSamplePt) > 0.001)
                     .OrderBy(static rect => rect.X)
                     .Skip(1),
                 static (a, b) => b.X - a.X)
@@ -404,11 +406,11 @@ public sealed class ChartRenderFixtureTests
 
         List<IrRect> plan =
         [
-            .. run.FillsOf(Accents[0].Value).Where(static rect => Math.Abs(rect.H - 7.5) > 0.001),
+            .. run.FillsOf(Accents[0].Value).Where(static rect => Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) > 0.001),
         ];
         List<IrRect> actual =
         [
-            .. run.FillsOf(Accents[1].Value).Where(static rect => Math.Abs(rect.H - 7.5) > 0.001),
+            .. run.FillsOf(Accents[1].Value).Where(static rect => Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) > 0.001),
         ];
 
         plan.Count.ShouldBe(4);
@@ -448,7 +450,7 @@ public sealed class ChartRenderFixtureTests
         List<IrRect> plan =
         [
             .. run.FillsOf(Accents[0].Value)
-                .Where(static rect => Math.Abs(rect.H - 7.5) > 0.001)
+                .Where(static rect => Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) > 0.001)
                 .OrderByDescending(static rect => rect.Y),
         ];
 

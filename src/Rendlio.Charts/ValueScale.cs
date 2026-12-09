@@ -54,7 +54,7 @@ internal sealed record ValueScale(double Min, double Max, double Unit, bool MaxM
     /// </para>
     /// <para>
     /// <b>Saturating, because step 8's three overrides are the file's numbers.</b> §5 steps 5–7 can
-    /// only produce four to nine divisions, but step 8 replaces <c>c:min</c>, <c>c:max</c> and
+    /// only produce five to ten divisions, but step 8 replaces <c>c:min</c>, <c>c:max</c> and
     /// <c>c:majorUnit</c> with whatever the part states — and <c>majorUnit="1e-9"</c> over a span of
     /// 100 is 10<sup>11</sup> divisions, which <c>(int)</c> wraps to a large negative number. A
     /// wrapped count reached <c>new string[…]</c> and took the whole conversion out as an
@@ -128,10 +128,6 @@ internal static class ValueScaleFactory
     /// The union of plotted numeric values on this axis (§5's <c>dMin</c>/<c>dMax</c>), or
     /// <see langword="null"/> when no series on it has any — §5 step 1.
     /// </param>
-    /// <param name="includeZero">
-    /// §5 step 3's rule: <see langword="true"/> for the bar, column and area families,
-    /// <see langword="false"/> for line and scatter.
-    /// </param>
     /// <param name="scaling">
     /// <c>c:scaling</c> as the file states it — step 8's <c>c:min</c>, <c>c:max</c> and
     /// <c>c:orientation</c>. <c>c:logBase</c> is the caller's to report (W4016); this method uses a
@@ -141,13 +137,12 @@ internal static class ValueScaleFactory
     /// <returns>The scale, and whether a documented fallback was taken to reach it.</returns>
     internal static ScaleDecision Create(
         ValueRange? data,
-        bool includeZero,
         AxisScaling? scaling,
         double? majorUnit)
     {
         bool maxMin = scaling?.MaxMin ?? false;
 
-        ValueScale computed = Computed(data, includeZero, maxMin, out bool spanNotFinite);
+        ValueScale computed = Computed(data, maxMin, out bool spanNotFinite);
         ValueScale scale = Override(computed, scaling, majorUnit);
 
         // Step 8's three overrides are the file's own numbers and each is tested for finiteness on
@@ -174,7 +169,6 @@ internal static class ValueScaleFactory
 
     /// <summary>§5 steps 1–7: everything the plotted data decides, before step 8's overrides.</summary>
     /// <param name="data">§5's <c>dMin</c>/<c>dMax</c>, or <see langword="null"/>.</param>
-    /// <param name="includeZero">Step 3's family rule.</param>
     /// <param name="maxMin">Step 8's <c>c:orientation</c>, carried through.</param>
     /// <param name="spanNotFinite">
     /// Whether the bounds steps 2–4 arrived at name a span that is not a finite number, so that step
@@ -183,7 +177,6 @@ internal static class ValueScaleFactory
     /// <returns>The computed scale.</returns>
     private static ValueScale Computed(
         ValueRange? data,
-        bool includeZero,
         bool maxMin,
         out bool spanNotFinite)
     {
@@ -198,26 +191,48 @@ internal static class ValueScaleFactory
         double min = range.Min;
         double max = range.Max;
 
-        // Step 2. A single value, expanded around itself.
+        // Step 2. A single value, expanded TO ZERO rather than symmetrically about itself:
+        // dMin = min(0, v), dMax = max(0, v). Measured on the rig — 7 gives 0 … 8 at unit 1, 1500
+        // gives 0 … 1600 at 200, 42 gives 0 … 45 at 5 — and the symmetric reading this step used to
+        // carry reproduces none of the three.
         if (min == max)
         {
-            double half = Math.Max(Math.Abs(min) / 2.0, ChartDefaults.SingleValueHalfSpanFloor);
-            min -= half;
-            max += half;
+            // v = 0 is the case the same measurement sends to step 1: min and max are both zero,
+            // so there is no span for steps 4–7 to walk and the empty scale is what §5 states for
+            // an axis with nothing to be scaled to. The later IsFiniteSpan guard would not catch it
+            // — zero is a perfectly finite span — and FirstUnit's own zero arm would leave step 6
+            // snapping 0 to 0 for a scale with no extent at all.
+            if (min == 0.0)
+            {
+                return Empty(maxMin);
+            }
+
+            min = Math.Min(0.0, min);
+            max = Math.Max(0.0, max);
         }
 
-        // Step 3. Include-zero, bar/column/area only.
-        if (includeZero)
+        // Step 3. Include-zero, on EVERY family. The "bar/column/area only; line/scatter never"
+        // reading this step used to carry is measured false: withholding it from line and scatter
+        // reproduces 33 of the rig's 45 readings where applying it to all three reproduces 42, and
+        // it is this step that puts 0 … 45 under data of 10 … 40 on a scatter exactly as on a
+        // column. So there is no family flag here to get wrong when the next family lands.
+        //
+        // §5 step 3 also records that ONE case refutes the forced zero itself — positive-offset,
+        // 1010 … 1040, measured 995 … 1045 where this step gives 0 … 1200 — and that what separates
+        // it from the fourteen that do start at zero is a ratio one case cannot write down. The
+        // section forces the zero meanwhile and calls the gap a documented deviation; the entry that
+        // deviation owes is deliberately NOT raised here, because at the moment of decision this
+        // code cannot tell the deviating case from the fourteen faithful ones and a code that fired
+        // on every axis pulled to zero would report a deviation on all fifteen. RE-1314 carries the
+        // threshold and the entry together.
+        if (min > 0.0)
         {
-            if (min > 0.0)
-            {
-                min = 0.0;
-            }
+            min = 0.0;
+        }
 
-            if (max < 0.0)
-            {
-                max = 0.0;
-            }
+        if (max < 0.0)
+        {
+            max = 0.0;
         }
 
         // Step 4. Pad — and only the end that is not already zero, which is what keeps step 3's
@@ -252,25 +267,16 @@ internal static class ValueScaleFactory
         double span = max - min;
         double unit = FirstUnit(span);
 
-        // Steps 6 and 7. Snap, then walk the ladder until the division count is in §5's band.
+        // Steps 6 and 7. Snap, then walk the ladder UP until the division count is inside §5's
+        // band. There is no walk down: §5 step 7 says so in as many words, and says why — step 5
+        // leaves u below 2.5 × rough, so span/u > 4 and hence d ≥ 5 before any snap widens it. The
+        // band's lower end is a consequence of the divisor above and not a clause here, and the
+        // `while d < 5` this loop used to carry fired on none of the rig's fifteen cases.
         (double snappedMin, double snappedMax, int divisions) = Snap(min, max, unit);
         while (divisions > ChartDefaults.MaxDivisions)
         {
             unit = Step(unit, up: true);
             (snappedMin, snappedMax, divisions) = Snap(min, max, unit);
-        }
-
-        while (divisions < ChartDefaults.MinDivisions)
-        {
-            double candidate = Step(unit, up: false);
-            (double candidateMin, double candidateMax, int candidateDivisions) = Snap(min, max, candidate);
-            if (candidateDivisions > ChartDefaults.MaxDivisions)
-            {
-                break;
-            }
-
-            unit = candidate;
-            (snappedMin, snappedMax, divisions) = (candidateMin, candidateMax, candidateDivisions);
         }
 
         return new ValueScale(snappedMin, snappedMax, unit, maxMin);
