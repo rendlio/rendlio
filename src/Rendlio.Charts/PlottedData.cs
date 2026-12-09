@@ -120,7 +120,7 @@ internal sealed class CategoryLabels
     /// <remarks>
     /// The <em>first</em> series that states a <c>c:cat</c> is the one read. §2 gives the category
     /// axis one set of labels and does not say which series' cache wins when two disagree; document
-    /// order is the reading, recorded in FS-05 <c>OPEN-27</c>, and it matches what §2's <c>n</c>
+    /// order is the reading, recorded in FS-05 <c>OPEN-32</c>, and it matches what §2's <c>n</c>
     /// already does by taking a maximum over all of them rather than trusting one.
     /// </remarks>
     internal static CategoryLabels Of(
@@ -264,7 +264,7 @@ internal static class PlottedData
     /// <param name="series">The plot's series, in document order.</param>
     /// <returns>The count and whether the clamp bit.</returns>
     /// <remarks>
-    /// <b>The clamp is FS-05 <c>OPEN-27</c>(n)'s documented fallback.</b> §2 states no bound on
+    /// <b>The clamp is FS-05 <c>OPEN-32</c>(n)'s documented fallback.</b> §2 states no bound on
     /// <c>c:ptCount</c> and FS-05 <b>Open 15</b> records that FS-12 §5 caps nothing in a chart at
     /// all. <see cref="ChartDefaults.MaxCategorySlots"/> is the format's own column height, which is
     /// the most cells a <c>c:numRef</c> range can address, so no cache a producer wrote can reach

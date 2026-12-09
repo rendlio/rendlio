@@ -26,7 +26,7 @@ namespace Rendlio.Charts;
 /// linearisation, and had Excel linearised, accent2's <c>r = 1</c> would not be <c>#994010</c>.
 /// </para>
 /// <para>
-/// <b>A workbook with no theme is FS-05 <c>OPEN-27</c>.</b> §7 names the accents and FS-05 states no
+/// <b>A workbook with no theme is FS-05 <c>OPEN-32</c>.</b> §7 names the accents and FS-05 states no
 /// fallback for a package that declares no theme part — <c>spec/fixtures/CHT/detect-families</c> is
 /// one, and FS-01 §6.7 rule 5 answers only for a <em>colour</em> that references a slot, not for a
 /// rule whose whole input is the scheme. The documented fallback, implemented here: the cycle keeps
@@ -76,7 +76,7 @@ internal static class SeriesPalette
     /// <param name="theme">The workbook's theme, or <see langword="null"/>.</param>
     /// <returns>
     /// <see langword="false"/> when the theme is absent or declares no accent the cycle reaches —
-    /// the <c>OPEN-27</c> arm the type's remarks describe, and the condition
+    /// the <c>OPEN-32</c> arm the type's remarks describe, and the condition
     /// <see cref="ChartRenderer"/> reports on.
     /// </returns>
     internal static bool HasAccents(ResolvedTheme? theme)

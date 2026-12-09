@@ -225,7 +225,7 @@ public static class WorkbookInspection
                 // runs no LAYOUT and offers no chart to a renderer, so every chart part is
                 // unconsumed by construction — what the deferral buys is the chance to say SO,
                 // in a detail that names the verb rather than implying a render that was never
-                // attempted. FS-05 OPEN-27's second policy question, and its documented
+                // attempted. FS-05 OPEN-32's second policy question, and its documented
                 // fallback.
                 deferChartSentence: true);
         }
