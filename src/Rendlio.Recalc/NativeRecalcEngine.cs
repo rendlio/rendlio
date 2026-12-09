@@ -237,7 +237,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
             // this build imports: a truncated artefact, the wrong architecture, a shim built from
             // sources that do not carry these symbols. All three are §2.7 (g) case 1 — no engine
             // instance was ever produced — and none of them is this adapter's caller's to handle.
-            unavailableDetail = failure.Message;
+            unavailableDetail = LoadFailureDetail(failure);
             return false;
         }
         catch (RecalcEngineException failure)
@@ -719,6 +719,52 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// <returns><see langword="true"/> for FS-11 §2.7 (g) case 1's three shapes.</returns>
     private static bool IsLoadFailure(Exception failure) =>
         failure is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException;
+
+    /// <summary>
+    /// FS-11 §2.7 (g) case 1's detail for a library that resolved as a file and then would not
+    /// load — <b>composed here rather than taken from the exception</b>.
+    /// </summary>
+    /// <param name="failure">One of <see cref="IsLoadFailure"/>'s three shapes.</param>
+    /// <returns>The text FS-04's W2502 prints after <c>engine unavailable:</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="failure"/> is null.</exception>
+    /// <remarks>
+    /// <para><b>The runtime's own message carries host paths, and this string is published.</b>
+    /// <c>Rendlio.Engine</c>'s composition (RE-1460) carries it into the compat report as FS-04
+    /// §5.11's <c>{reason}</c>. On Unix a <see cref="DllNotFoundException"/> raised by the default
+    /// probing appends <c>dlerror()</c>'s text, every entry of which begins with the absolute path
+    /// that was tried, so <c>failure.Message</c> would put
+    /// <c>/home/…/librendlio_recalc_shim.so: cannot open shared object file</c> into a
+    /// user-facing artefact that FS-10 §7.1 keeps every other path out of, and would make one
+    /// file's report differ between two machines against FS-00 §3 R4. Windows' message for the same
+    /// exception names no path at all, so the leak is invisible to a Windows-only gate — the
+    /// platform class CONTRIBUTING.md's gate section describes.</para>
+    /// <para><b>Sanitising was the alternative and is not enough</b>: <c>dlerror()</c> names every
+    /// dependency it tried, which includes paths under no directory this assembly knows to strip.
+    /// So nothing of the exception's text is carried and the kind alone is named — deterministic,
+    /// never localised, and enough to tell the three apart. The same reasoning is already in
+    /// <see cref="ShimLibrary.TryResolvePath"/>'s remark for the case where nothing was found at
+    /// all; this is the branch that reaches it with a file in hand.</para>
+    /// </remarks>
+    internal static string LoadFailureDetail(Exception failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+
+        string cause = failure switch
+        {
+            EntryPointNotFoundException =>
+                "it loaded and does not export the rendlio_recalc_v1_* entry points this build "
+                + "imports (FS-11 §5.2), so it was built from sources that do not carry them",
+            BadImageFormatException =>
+                "the file is not a library this process can load — a truncated artefact, or one "
+                + "built for another architecture",
+            _ =>
+                "the operating system would not load it or one of its dependencies",
+        };
+
+        return "the native formula-engine shim (" + ShimLibrary.FileName() + ") is beside this "
+            + "build and could not be used: " + cause + " (" + failure.GetType().Name + "). "
+            + "Rebuild it with `" + ShimLibrary.BuildCommand + "`.";
+    }
 
     private static NotSupportedException StrictV1NotExported(string member, string entryPoint) =>
         new(member + " is FS-11 §3's strict-v1 member and " + entryPoint + " is not exported by "

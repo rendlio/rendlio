@@ -34,10 +34,18 @@ Targeted assertions in `tests/Rendlio.Layout.Tests/CellIsOperatorsFixtureTests.c
 
 §5.1's grammar has stopped being a refusal — "an operand outside that grammar is not refused: it is
 a formula, and the engine evaluates it" — so `SUM(A1:A2)` in column D goes to FS-11 §2.7's per-rule
-preflight rather than being turned away for its shape. **No formula engine is loaded in this
-build**, so that preflight refuses on its **first** cause, and the rule at priority 31 is still
+preflight rather than being turned away for its shape. **The runs below compose no formula engine at
+all**, so that preflight refuses on its **first** cause, and the rule at priority 31 is still
 refused whole, before any cell of `D1:D3` is looked at. That refusal is what this fixture asserts
 below.
+
+*Since RE-1460 that is a statement about these runs and no longer about the build.*
+`RecalcCfExpressionEvaluator.Create` composes FS-11 §4's native adapter whenever its caller supplies
+no factory, so both shipped pipelines probe FS-11 §5.3's `runtimes/<rid>/native/` and a staged
+library reaches them. `CellIsOperatorsFixtureTests` passes no `ICfExpressionEvaluator` to `CfRun.Of`,
+so its runs take `CfUnavailableExpressionEvaluator` whatever is on disk — and on the shipped path
+`artifacts/native/` is git-ignored, which is what keeps the absent library the ordinary case there
+too.
 
 What the seam moved is the code and the wording, not the disposition. The code is **W2502**, settled
 by FS-04's Warning-codes table under *"Which code a refused computed operand draws, and why it is
@@ -50,9 +58,11 @@ fine" (§5.11) — so on an engine-less run **no operand is quoted** and nothing
 evaluator, and is asserted that way below.
 
 **The change that flips this fixture is the engine itself:** `SUM` is on none of FS-11 §3.4's
-excluded-by-design lists, so once an engine is loaded and `SUM` is certified into the `formatting`
-scope of `spec/recalc-profile-v1.yaml` — empty today — the operand is evaluated, column D's two
-rules both run, and `F-CF-cellis-expr` counts `rendered` rather than `unsupported`.
+excluded-by-design lists, and RE-1153 phase 3e has since certified it into the `formatting` scope of
+`spec/recalc-profile-v1.yaml` — the scope was empty when this paragraph was first written and is
+not now. What is left is a run that composes the shipped evaluator over a staged library; then the
+operand is evaluated, column D's two rules both run, and `F-CF-cellis-expr` counts `rendered` rather
+than `unsupported`.
 
 **Gate G1's second criterion is pass/fail on column D** — URS §2 requires the compat report to
 "correctly flag 100% of deliberately-unsupported fixtures" — so the three halves of that claim are

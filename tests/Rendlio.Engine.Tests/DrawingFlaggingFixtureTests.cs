@@ -248,7 +248,7 @@ public sealed class DrawingFlaggingFixtureTests
                 // as though a run had established it.
                 Options = new ConvertOptions { ReferenceDate = ConversionRun.ReferenceDate },
             },
-            WorkbookInspection.ForFile(input),
+            WorkbookInspection.ForFile(input, RecalcEngineSources.None),
             static _ => { });
     }
 }
