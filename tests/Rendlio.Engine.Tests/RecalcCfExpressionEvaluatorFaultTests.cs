@@ -11,12 +11,20 @@ namespace Rendlio.Engine.Tests;
 /// </summary>
 /// <remarks>
 /// <para><b>Why this needs an engine where
-/// <see cref="RecalcCfExpressionEvaluatorContractTests"/> deliberately has none.</b> That class
-/// pins what the shipped composition does on this build, where no <see cref="IRecalcEngine"/> ships
-/// and every formula is refused at preflight — so neither evaluating member is ever reached there,
-/// and the mapping below is unreachable from it. (g) case 2 is by definition the state where a
-/// handle exists, so the only way to assert it is to hand <see cref="RecalcCfExpressionEvaluator"/>
-/// a factory, which its signature takes for exactly this.</para>
+/// <see cref="RecalcCfExpressionEvaluatorContractTests"/> deliberately has none.</b> Every
+/// evaluator that class exercises but one is composed over <see cref="RecalcEngineSources.None"/>
+/// — a factory that answers nothing, which is FS-11 §2.7 (g) case 1 <em>by construction</em> — so
+/// every formula it prepares is refused at preflight whatever is on the box; the exception, its
+/// guard on the shipped default composition, prepares and asks for no evaluation either. Both
+/// evaluating members are called in that class, but only to be turned back by an argument or a
+/// lifetime guard standing in front of the engine, so the mapping below is unreachable from it.
+/// That refusal is a property of the source that class injects and not of this build: the shipped
+/// default composes FS-11 §4's native adapter and probes for the library, which is absent on a
+/// fresh checkout and present in CI, and <see cref="RecalcEngineSources"/> sets out why a suite
+/// inside <c>rendlio.sln</c> may not let that decide a verdict. (g) case 2 is by definition the
+/// state where a handle exists, so the only way to assert it is to hand
+/// <see cref="RecalcCfExpressionEvaluator"/> a factory, which its signature takes for exactly
+/// this.</para>
 /// <para><b>What it is asserting, and why a fake engine is enough for it.</b> Not that a native
 /// shim faults on anything — that is the native lane's, and nothing in <c>rendlio.sln</c> may need
 /// the library present. What is under test is the adapter's own translation: an

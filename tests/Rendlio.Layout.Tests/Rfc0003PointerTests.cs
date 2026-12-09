@@ -40,7 +40,7 @@ namespace Rendlio.Layout.Tests;
 /// recommends — moves that site by its edit (d), so the theory reddens on the ruling itself, before
 /// it has read a byte of the document, and no rewording of §2.6 clears it. It is still not a second
 /// tripwire beside <see cref="CapFixtureTests"/>'s verdict theory: it is a census whose question
-/// the ruling answers, §2.6's sixteen-against-one turning from a live count into a record of the
+/// the ruling answers, §2.6's call-sites-against-one turning from a live count into a record of the
 /// tree as it stood at filing. §2.7 carries it as edit <b>(f)</b> to be retired in the ruling's own
 /// commit, and names Option A and Option C as leaving this class alone.</para>
 /// </remarks>
@@ -69,13 +69,14 @@ public sealed partial class Rfc0003PointerTests
     /// number in the assertion read out of the source rather than typed into it.
     /// </summary>
     /// <remarks>
-    /// The list runs well past the sixteen this front currently holds, and that headroom is the
-    /// point. The guard below turns a count no cardinal here can spell into a failure, so a list
-    /// ending at the census's present value would red on the very change the census invites — a
-    /// fifteenth site added with §2.6's cardinal moved to match, which is a tree and a document
-    /// that agree. Ending it here instead reds on a count this translation genuinely cannot
-    /// express, and not on the front growing by one. It has already done its job once: RE-1183's
-    /// engine seam took the count from twelve to sixteen and the sentence moved with it.
+    /// The list runs well past what this front currently holds, and that headroom is the point.
+    /// The guard below turns a count no cardinal here can spell into a failure, so a list ending
+    /// at the census's present value would red on the very change the census invites — one more
+    /// site added with §2.6's cardinal moved to match, which is a tree and a document that agree.
+    /// Ending it here instead reds on a count this translation genuinely cannot express, and not
+    /// on the front growing by one. It has already done its job twice: RE-1183's engine seam took
+    /// the count from twelve to sixteen and RE-1462's later moment took it from sixteen to
+    /// eighteen, and §2.6's sentence moved with it both times.
     /// </remarks>
     private static readonly string[] NumberWords =
     [
@@ -163,14 +164,21 @@ public sealed partial class Rfc0003PointerTests
     [Fact]
     public void The_convention_the_recommendation_rests_on_still_counts_what_it_says()
     {
-        // §2.6's second ground for recommending Option B is a census of this front — "sixteen call
-        // sites against one" — and it is the one part of the argument that a later commit can
-        // falsify without touching the document. Adding a seventeenth `unsupported` site, or a
-        // second `skipped` one, leaves the RFC asserting a ratio the tree no longer has, and the
-        // ruling would then be taken on a stale measurement.
+        // §2.6's second ground for recommending Option B is a census of this front — its
+        // `unsupported` call sites against the one `skipped` — and it is the one part of the
+        // argument that a later commit can falsify without touching the document. One more
+        // `unsupported` site, or a second `skipped` one, leaves the RFC asserting a ratio the tree
+        // no longer has, and the ruling would then be taken on a stale measurement.
+        //
+        // That is also why the count is spelled out in §2.6 and in `CfCaps.Trip`'s remarks and
+        // nowhere else: every other sentence that names this census — §5's pointer row, §2.7's
+        // edits (b) and (f), this class's own remarks — calls it "call-sites-against-one" and
+        // states no cardinal, so a change to the front moves the sentence this theory watches and
+        // does not quietly falsify a handful it does not. RE-1462 arrived at that the expensive
+        // way, its two new `unsupported` sites having falsified every one of them at once.
         //
         // Both sides are read out of the tree: the counts off the sources, the words off the RFC.
-        // So a seventeenth site lands green if the sentence moves with it — but only while the site
+        // So a new site lands green if the sentence moves with it — but only while the site
         // is in one of the two files §2.6 names, because what is pinned is not the ratio, it is the
         // word "every". A site in a third file falsifies that wherever the document's cardinals end
         // up. Option B's edit (d) is exactly such a site, which is why this theory is not neutral on
