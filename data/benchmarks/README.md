@@ -27,33 +27,57 @@ dotnet run --project tests/Rendlio.Harness.Cli -- export-benchmarks
 which aggregates the `runs/<engineVersion>/<profile>/<id>/score.json` documents `harness score` wrote
 (FS-13 §1.2, §5.1). A developer can run it over a local run tree, and should not commit the result:
 an aggregate over whatever happened to be scored on one machine is not a nightly. The one aggregate
-committed here to date is the exception that names itself — `2026-12-04.json`, written on the
-registered confidential store under RE-1275, deliberately committed because the store is the only
-place its population can be scored at all and because a first measurement nobody can see is not a
-measurement. The section below says what it is and what it is not.
+committed here is the exception that names itself — `2026-12-04.json`, written on the registered rig
+under RE-1155, deliberately committed because the rig is the only place a population can be scored
+at all and because a first measurement nobody can see is not a measurement. The section below says
+what it is and what it is not.
 
 The nightly is where it belongs and `.github/workflows/corpus-nightly.yml` does not run it yet: the
-step ahead of it is `harness run --nightly`, which still refuses over any corpus with exit 2, and a
-workflow step after a step that exits 2 is a step nobody sees. The reason moved twice on 2026-11-27.
-It used to be `docs/RUBRIC.md` §12's blank signature rows, and §12 was signed (RE-1144); then it was
-the unpinned `oracle.build` in `spec/harness-config.yaml`, and the rig was commissioned and the
-build pinned the same day (RE-1143). What refuses now is the gate behind both — FS-13 §2.5's
-font-profile lock, with `ms-fonts` unregistered and its committed lock recording no font. So the
-wiring still waits on a precondition rather than
-on an implementation — every verb of FS-13 §7 is implemented.
+step ahead of it is `harness run --nightly`, which still exits 2, and a workflow step after a step
+that exits 2 is a step nobody sees. **The reason has moved four times and is now two reasons.** It
+used to be `docs/RUBRIC.md` §12's blank signature rows, and §12 was signed on 2026-11-27 (RE-1144);
+then the unpinned `oracle.build` in `spec/harness-config.yaml`, and the rig was commissioned and the
+build pinned the same day (RE-1143); then FS-13 §2.5's font-profile lock alone. What refuses now is:
+
+- **`ms-fonts` is unregistered** — its committed lock records no font, so `harness score` stops at
+  `FNT003` without opening a workbook and FS-13 §4.2's "both profiles" is one profile. Registering
+  it needs `Aptos` on the rig, which is not installed. Still a precondition rather than an
+  implementation.
+- **the scoring pipeline does not survive the corpus** — a document whose page raster the allocator
+  will not give raises an unhandled `Unable to allocate pixels for the bitmap` out of the
+  rasteriser, and `ScoreAllAsync` walks the corpus in id order, so that document costs every
+  document after it. The same shape also presents as unbounded time rather than a throw, depending
+  on what else the machine is doing: a `--nightly` attempt spent 25 minutes on one document and had
+  no cap to stop it. This one IS an implementation gap, it was found by running the thing, and it is
+  filed with both symptoms. `docs/internal/fidelity/first-score/README.md` §4 has the trace and the
+  ids.
+
+Every verb of FS-13 §7 is still implemented; what the nightly waits on is a font on a machine and a
+rasteriser that survives a document.
 
 ## What IS in here, and what it is not
 
-`2026-12-04.json` is the first aggregate this tree has ever held. It was written by the command above
-on the registered confidential store (RE-1275), and every number in it is worth reading against what
-the file does **not** contain.
+`2026-12-04.json` is **the first fidelity score this project has ever taken over its own corpus**.
+The full record, with the per-code counts and the ids that could not be scored, is
+`docs/internal/fidelity/first-score/README.md`; this section is what a reader of the aggregate
+itself needs.
 
-**Its population is 35 confidential files under one profile.** `profiles.ofl-only.files` is 35 —
-the third-party template batch taken into FS-13 §1.6's registered store on 2026-12-04 — and
-`profiles.ofl-only.perFile` is `[]`, because §1.6 admits a confidential file into aggregate counts
-and into nothing else. The counts name none of them and the isolation guard reads the whole rendered
-document before a byte reaches this directory, so that is a property of the file rather than a
-convention its author kept.
+**It replaced an earlier file of the same name, and both were real.** RE-1275 wrote one that morning
+over the registered store's 35 confidential templates. `export-benchmarks` names the dated file
+after the day it runs and excludes that stem from its own `previous` lookup, so a second run on one
+day supersedes the first rather than chaining to it — which is why `run.previous` is `null` here and
+why there is one file and not two. The second population contains the first.
+
+**Its population is 385 files under one profile: 349 public and 36 in the registered store.**
+`profiles.ofl-only.perFile` holds **349** rows and they are all `PUB-`, because FS-13 §1.6 admits a
+confidential file into aggregate counts and into nothing else. The counts name none of them and the
+isolation guard reads the whole rendered document before a byte reaches this directory, so that is a
+property of the file rather than a convention its author kept.
+
+**The numbers, so they are legible without opening the JSON:** bands A/B/C/D **57/96/18/214**,
+acceptable **39.7 %**, G1 **110 of 217 = 50.7 %**, honest flagging **130 of 168 = 77.4 %**. It is a
+low number and it was expected to be. 98.7 % of the 8,294 CRITICAL findings over the public tier are
+three text-layer codes — `C-TEXT-NUM`, `C-TEXT-MISSING`, `C-TEXT-EXTRA`.
 
 **`ms-fonts` is all zeroes and nulls, and that is the profile refusing rather than passing.** Its
 lock records no font, so it is not the closed set of locked bytes FS-13 §2.5 requires and
@@ -62,18 +86,24 @@ every percentage under it is `null` — never 0 and never 100 — so a scoreboar
 "no measurement" rather than "a measurement of zero". Registering the profile needs `Aptos` on the
 rig, which is not installed; `font-profiles record` refuses with `FNT007` and says so.
 
-**The public tier's oracles are still unexported.** There is no public-tier score in this aggregate
-because there is no public-tier oracle: `oracle/<build>-<channelCode>/` holds this batch's 35
-baselines and nothing else, and the 360-entry public mirror has never been through the rig. So
-`g1.denominator` is 0 under both profiles — RUBRIC §7.1's denominator counts corpus files all of
-whose tags are M1, and every file in this aggregate carries at least one tag beyond it.
+**11 of the 360 public entries are not in it, and each is named rather than dropped quietly.** Ten
+have no oracle because desktop Excel declined to print them (`HRN001` at export, `HRN002` at score) —
+the Apache POI half of the mirror is a parser test-suite and holds files chosen to be malformed. One,
+`PUB-0289`, could not be rasterised: an allocation failure in the rasteriser, filed as its own change.
+No waiver was written for any of them; `spec/corpus-waivers.yaml` is still empty, because a waiver is
+for a band regression and none of the eleven produced a band.
 
-**The scoreboard's reproducibility claim is NOT met by this file.** FS-13 §1.7 requires the public
-tier alone to satisfy the M1 coverage rule precisely so that the published scoreboard can be
-reproduced from public data; an aggregate whose whole population is confidential cannot be
-reproduced by anybody outside the registered machine. This file is a measurement, and a real one,
-but it is not yet the scoreboard M2 publishes. What closes the gap is a public-tier oracle export
-and a public-tier scored run, not another edit here.
+**The scoreboard's reproducibility claim is closer and not met.** FS-13 §1.7 requires the public tier
+alone to satisfy the M1 coverage rule precisely so that the published scoreboard can be reproduced
+from public data. The two things this file's predecessor named as missing — a public-tier oracle
+export and a public-tier scored run — have both now happened, and the population is 91 % public. What
+is still open is the M1 coverage rule itself, which RFC-0004 holds (FS-13 `OPEN-18`), and `ms-fonts`,
+without which "both profiles" is one profile. Neither is closed by another edit here.
+
+**Nothing here was gated.** FS-13 §4.2's band-regression gate belongs to `harness run --nightly`, and
+that cannot complete over this corpus for the two reasons in "Who writes it" above. The bands in
+`spec/corpus-baseline.json` are this run's, composed from the same `score.json` documents this file
+aggregates; the first armed nightly is what will compare anything against them.
 
 ## Two consecutive runs
 
@@ -82,6 +112,14 @@ Each aggregate names the dated file that preceded it, in `run.previous` (FS-13 �
 open the newest, read `run.previous`, open that one, and compare the numbers a reader is judging by —
 `profiles.<p>.g1.pct` and `profiles.<p>.honestFlagging.pct` are the two the M1 evidence pack quotes,
 and both are copied from here rather than recomputed.
+
+**Two runs on one day are one file, and the second one wins.** The lookup excludes the day's own
+stem, so a re-run overwrites its dated file and points `previous` at the newest stem strictly before
+it — never at itself. That is what makes a re-run idempotent rather than self-chaining, and it is not
+hypothetical: it happened on the first day this directory held anything, 2026-12-04, when RE-1155's
+corpus-wide aggregate replaced RE-1275's store-only one. The consequence to know before relying on a
+history: **a day's file is that day's LAST run, not its first**, so a chain read backwards through
+`previous` is one row per day and not one row per run.
 
 The aggregate does **not** carry a boolean saying a run was clean. The thing that decides that is
 FS-13 §4.2's band-regression gate over `spec/corpus-baseline.json`, which belongs to

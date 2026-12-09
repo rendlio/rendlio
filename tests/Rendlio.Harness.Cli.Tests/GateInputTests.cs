@@ -12,34 +12,71 @@ namespace Rendlio.Harness.Cli.Tests;
 /// A reader with a suite of synthetic inputs proves the reader; it does not prove the files a run
 /// will read at 02:30, which are these. Each of the three is loaded through the exact call the verb
 /// makes, from the real repo root.</para>
-/// <para><strong>Empty is the honest state and is asserted as such.</strong> No corpus file has ever
-/// been scored — until RE-1144 because RUBRIC §12 was unsigned, then because no oracle build was
-/// pinned, and since both were cleared on 2026-11-27 because the <c>ms-fonts</c> font profile is
-/// unregistered, so <c>harness score</c> still refuses every corpus file two gates later
-/// (FS-13 §2.5). Either way a baseline row or a waiver here today would be a record of a measurement
-/// nobody took. The rows below say that out loud, so the first real population arrives as a
-/// deliberate diff rather than as a file quietly filling up.</para>
+/// <para><strong>The baseline was empty until 2026-12-04 and is not any more.</strong> It stayed
+/// empty because no corpus file had ever been scored — until RE-1144 because RUBRIC §12 was
+/// unsigned, then because no oracle build was pinned, and after both were cleared on 2026-11-27
+/// because there was no oracle to score against: the mirror had never been through the rig. RE-1155
+/// exported it and scored it, and the rows below now assert the **population** rather than the
+/// absence. That is the deliberate diff the old wording asked for, arriving.</para>
+/// <para><strong>The waiver file and the freeze marker are still empty, and still for their own
+/// reasons</strong> — a waiver today would be two maintainers' signatures for a regression nobody
+/// has seen, and the marker is what a nightly sets. A first population is not a regression.</para>
+/// <para><strong>`ms-fonts` remains unscorable</strong>, so every row here is `ofl-only` and there is
+/// no second column: the profile's lock records no font, `harness score` stops at `FNT003` without
+/// opening a workbook, and registering it needs `Aptos` on the rig (FS-13 §2.5,
+/// <c>spec/font-profiles/ms-fonts/README.md</c>).</para>
 /// </remarks>
 public sealed class GateInputTests
 {
     private static readonly string[] Profiles = ["ms-fonts", "ofl-only"];
 
     [Fact]
-    public void The_committed_baseline_reads_and_is_empty()
+    public void The_committed_baseline_reads_and_holds_the_first_score()
     {
         BandBaseline.Result loaded = BandBaseline.Load(TestCorpus.RepoRoot);
 
         loaded.Findings.ShouldBeEmpty();
         BandBaselineDocument document = loaded.Document.ShouldNotBeNull();
         document.SchemaVersion.ShouldBe(BandBaseline.SupportedVersion);
-        document.Entries.ShouldBeEmpty(
-            "no PUBLIC-tier corpus file has been scored, and a confidential one cannot be recorded "
-                + "here at all: this file is committed, so a CNF- row would be the per-file record "
-                + "FS-13 §1.6 forbids and `BandBaseline` refuses one (FS-13 OPEN-34). The 35 store "
-                + "entries scored under `ofl-only` on 2026-12-04 (RE-1275) are therefore scored and "
-                + "still ungated. The `ms-fonts` profile is unregistered besides, so `harness score` "
-                + "refuses every file under it and there is no second column to record either "
-                + "(FS-13 §2.5, §4.2).");
+
+        // The population rather than a count: a number here would be a second place to edit every
+        // time the corpus grows, and what the rows have to satisfy is not "how many" but "which
+        // kind". The count that IS pinned is the one nothing else can state — that the file is not
+        // empty, which is what distinguishes a scored corpus from the state this file was in until
+        // 2026-12-04.
+        document.Entries.ShouldNotBeEmpty(
+            "the public mirror was exported and scored on 2026-12-04 (RE-1155), so an empty baseline "
+                + "now means the rows were lost rather than never taken. FS-13 §4.2 rule 2 gates on "
+                + "them; with none, every file is new on every run and no regression is detectable.");
+
+        document.Entries
+            .Select(entry => entry.FileId)
+            .ShouldAllBe(id => id.StartsWith("PUB-", StringComparison.Ordinal),
+                "this file is committed, so a CNF- row would be the per-file record FS-13 §1.6 "
+                    + "forbids and `BandBaseline` refuses one (FS-13 OPEN-34). The store's entries "
+                    + "are scored and still ungated, which is OPEN-34's gap and not a defect here.");
+
+        document.Entries
+            .Select(entry => entry.Profile)
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe(
+                ["ofl-only"],
+                "`ms-fonts` is unregistered, so `harness score` refuses every file under it "
+                    + "(FS-13 §2.5) and there is no second column to record");
+
+        document.Entries
+            .Select(entry => entry.RubricVersion)
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe(
+                ["1.0.0"],
+                "FS-13 §4.2 rule 2 keys the comparison on the rubric version, so rows from two "
+                    + "rubrics in one file are two answers to two questions");
+
+        document.Entries
+            .Select(entry => (entry.FileId, entry.Profile))
+            .Distinct()
+            .Count()
+            .ShouldBe(document.Entries.Count, "one row per (fileId, profile)");
     }
 
     [Fact]
@@ -71,8 +108,18 @@ public sealed class GateInputTests
         // diff on the first armed run that nobody asked for — indentation, key order, trailing
         // newline. Rendered and compared rather than eyeballed, which is the same rule
         // `tools/gen-features check` applies to the generated registry.
+        //
+        // The baseline is round-tripped through its own reader rather than compared against a
+        // literal. It held `entries: []` until 2026-12-04 and a rendered empty document was the
+        // whole assertion; it holds a real population now, and re-rendering a 347-row document from
+        // a literal would be this file carrying a second copy of the corpus. Reading it back and
+        // rendering what was read tests the same property — that the committed bytes are the bytes
+        // `Render` produces — and keeps testing it as rows come and go. The read itself is asserted
+        // by `The_committed_baseline_reads_and_holds_the_first_score`, so a file that will not parse
+        // reddens there and not only here.
+        BandBaseline.Result baseline = BandBaseline.Load(TestCorpus.RepoRoot);
         Committed(BandBaseline.RelativePath).ShouldBe(
-            BandBaseline.Render(new BandBaselineDocument(BandBaseline.SupportedVersion, [])));
+            BandBaseline.Render(baseline.Document.ShouldNotBeNull()));
 
         Committed(MergeFreeze.RelativePath).ShouldBe(MergeFreeze.Render(MergeFreeze.Clear));
     }

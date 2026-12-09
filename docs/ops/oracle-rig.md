@@ -941,9 +941,18 @@ the way §7.2 step 4 requires, and the palette hash and the regional block are a
 `ExcelOracleRig.SheetPages` returns null rather than a short list when any part of the per-worksheet
 `PageSetup.Pages` read fails, so a v1-shaped sidecar is a handled state and not a crash. It is
 recorded here because §7.2 step 4 asks the reader to check the per-sheet counts against the PDF and
-on this rig there is nothing to check them with. Nothing consumes the field today — there is no
-corpus and no FS-13 §3 comparison running — so it blocks nothing, and it is tracked as its own
-change rather than diagnosed here.
+on this rig there is nothing to check them with.
+
+**The sentence that used to follow — "nothing consumes the field today … so it blocks nothing" — was
+true when this section was written and is false as of 2026-12-04.** There is a corpus now, and FS-13
+§3's comparison does run over it: §7.5 below exported 350 public baselines and **not one of them
+carries the field either**, so `harness pagecount` answers `HRN005` per id, compares nothing and
+exits 1 over every input this project holds. What has also changed is what the absence means. One
+batch of 35 could be a property of those workbooks; 385 of 385 across two tiers and every shape in
+the mirror cannot be, and RE-1275 drove the same COM sequence by hand on this machine and got a
+reading for every sheet of every file. So the null is the runner's read failing universally, it is
+filed against the oracle-runner front as its own change, and the fix carries a re-export of the
+whole corpus with it — FS-13 §2.2 rule 3's fields are written at export time and nowhere else.
 
 **What this section is NOT.** The PDF's text was read to confirm that Excel printed *this workbook*
 — seventeen values, one column, sheet-row order. It is **not** a reading of FS-02 §18: that battery
@@ -957,6 +966,70 @@ files in it were deleted when the run finished. The reason is §7.3's, unchanged
 corpus-shaped id for a workbook that is not a corpus entry, and a PDF sitting in the pinned tree
 under such a name is a baseline claimed for a file nobody exported. The rows above are the record of
 it.
+
+### 7.5 The first full-corpus export, 2026-12-04
+
+**The smoke of §7.2 is one file; this is the corpus.** Run under RE-1155 on the 360-entry public
+mirror, on this machine, under the pin §1 registers, with the `excel-oracle-rig` lock held. It is
+the first time any dataset this project holds has reached the rendering path, and it is the export
+every fidelity number published from here rests on.
+
+| Reading | Value |
+| --- | --- |
+| Mirror | 360 public entries, rebuilt from the two committed records (`rebuild-poi-batch-1.ps1` → 328, the `RENDLIO_WRITE_CORPUS=1` regeneration test → 32) |
+| `harness intake` | 395 candidates, 395 admitted, 0 refused, 0 rejected; **360 queued** (the other 35 are the store's, already exported under RE-1275) |
+| `oracle-runner export` | **350 exported, 10 failed**, exit **1**, into `oracle/16.0.20326.20144-CC/` |
+| Wall clock | about 80 minutes, 13:25–14:45 local, unattended |
+| `EXCEL.EXE` left running | none — the PID list was empty after the run |
+| Sidecars | 350, **every one v1** — see the finding in §7.4, which this run turned from a property of one batch into a property of the rig's read |
+
+**The ten failures, with the code the runner recorded.** All `HRN001`, all "Excel will not produce a
+PDF from these bytes", which is the observation that code exists for. Eight are `Open method of
+Workbooks class failed` — `PUB-0002`, `PUB-0056`, `PUB-0168`, `PUB-0263`, `PUB-0270`, `PUB-0290`,
+`PUB-0296`, `PUB-0298`. One is `PUB-0327`, `the file format or file extension is not valid`. One is
+`PUB-0207`, which **timed out twice at 300 s each** — FS-13 §2.2 rule 1's timeout, kill and single
+retry, working as written and recorded as a failure rather than as a wait.
+
+These are not a defect in this tree and are not treated as one. The mirror's Apache POI half is a
+parser test-suite: it holds files chosen because they are malformed, truncated or hostile, and a
+desktop Excel declining nine of 328 of them is the corpus behaving as its source intends. What the
+run buys is that the declining is now *recorded per id* rather than assumed — `harness score` skips
+each with `HRN002` ("oracle baseline missing … queued") and scores everything else.
+
+**The retry cost is worth knowing before the next full export is scheduled.** A file Excel will not
+open fails in seconds; the one that timed out cost 300 s twice plus two Excel restarts, about ten
+minutes on its own — roughly an eighth of the whole run for one file out of 360.
+
+### 7.6 Running FS-13 §4.1's smoke gate by hand, until the runner exists
+
+§4.1 puts a smoke run on every PR. It does not run: that needs the self-hosted Windows runner with
+Excel on it (RE-80, the operator's), and GitHub's hosted runners have no licensed Excel. Until then
+the gate is available **here**, by hand, and this is the invocation — recorded so that "the PR gate
+does not run" never has to mean "nobody can run it".
+
+```powershell
+# 1. The mirror. Git-ignored (FS-13 §1.1), so a fresh checkout has none.
+pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi>\test-data\spreadsheet
+$env:RENDLIO_WRITE_CORPUS = '1'
+dotnet test tests/Rendlio.Harness --filter FullyQualifiedName~CorpusBatchRegeneration
+Remove-Item env:RENDLIO_WRITE_CORPUS
+
+# 2. The font profile. ~51 MB, fetched against the lock, also git-ignored.
+pwsh -File tools/font-profiles/fetch.ps1 -ProfileName ofl-only
+
+# 3. The oracles, if this build has none. Needs the rig and the lock; ~80 minutes for 360.
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- export
+
+# 4. The gate itself: the `smoke: true` set, both profiles, against the committed baseline.
+dotnet run --project tests/Rendlio.Harness.Cli -- run --smoke
+```
+
+Step 4 is the one that is §4.1. Steps 1–3 are preconditions a hosted runner would also have to meet,
+and they are why the gate is not simply "turn the workflow on": the corpus has to arrive, the fonts
+have to arrive, and the oracles need a licensed Excel. **`--smoke` refuses under `ms-fonts` today**
+(`FNT003`, exit 2 — §1's `fontListHash` row and `spec/font-profiles/ms-fonts/README.md` say why
+`Aptos` is the blocker), so a hand run gives the `ofl-only` half of §4.1's "both profiles" and says
+so rather than reporting a pass.
 
 ## 8. Reserving the rig for a hand session
 

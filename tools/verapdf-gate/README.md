@@ -100,11 +100,14 @@ artefact directory's contents rather than assuming them.
 ## What this gate does not cover
 
 **The corpus sample.** §7's sentence names "every PdfA2b fixture **and the corpus sample**". The
-corpus is not in this repository (`.github/workflows/corpus-nightly.yml`'s header says why) and the
-sample is FS-13's front to define — FS-13 OPEN-20 holds that gap, and `Fs07DoubleRunGateTests`
-carries the guards that watch for a definition landing. This gate runs the fixture half, and
-`summary.json` says so in its own `corpusSample` field rather than leaving a reader of the artefact
-to assume otherwise.
+sample is defined — FS-13 OPEN-20 was ruled on 2026-12-04 (RE-1155) and `spec/corpus-sample.json`
+lists the thirty-one public ids it resolved to — but the corpus itself is not in this repository
+(`.github/workflows/corpus-nightly.yml`'s header says why), so this gate has no document rendered
+from those files to validate. That is the whole of what is missing now, and it is a fetch rather
+than a decision. `Fs07DoubleRunGateTests` still carries the guards: one holds the definition to
+exactly that file, the other reddens when a workflow starts reading it. This gate runs the fixture
+half, and `summary.json` says so in its own `corpusSample` field rather than leaving a reader of the
+artefact to assume otherwise.
 
 **§7 row 5.** `.notdef` never referenced is `F-PDF-embed-subset`'s next child, and no fixture in this
 tree draws a missing glyph — so no document here reaches the rule and veraPDF cannot report on it.

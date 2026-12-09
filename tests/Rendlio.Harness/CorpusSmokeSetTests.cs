@@ -159,6 +159,61 @@ public sealed class CorpusSmokeSetTests
         }
     }
 
+    /// <summary>
+    /// <c>spec/corpus-sample.json</c> is the smoke set's ids and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// <para>The fourth copy, and the first one outside this front: FS-13 <c>OPEN-20</c> was ruled
+    /// on 2026-12-04 (RE-1155) and "the corpus sample" FS-07 §7 and §8 both consume is the
+    /// <c>smoke: true</c> set. The ruling put it in a committed file of its own rather than in
+    /// <c>spec/harness-config.yaml</c>, because that file's own header calls every value in it a pin
+    /// "whose movement is a reviewed procedure" and a thirty-one-id list is data a batch moves, not
+    /// a pin a run may not choose.</para>
+    /// <para>Committed as an explicit list and not as a derivation, which is what the row asked
+    /// for — FS-07 §8 cross-compares the sample's renders on two operating systems, so a definition
+    /// that moved as the corpus grew would be a constant that is not one. The cost of an explicit
+    /// list is that it can go stale, and that is the whole of what this test stops: the file is
+    /// compared against <see cref="CorpusBatch.SmokeIds"/>, which
+    /// <see cref="The_summary_table_reproduces_the_smoke_set"/> and
+    /// <c>CorpusBatchRegeneration</c> already hold to the other two copies.</para>
+    /// <para>Ids only. The area and the justification stay in the three places that already carry
+    /// them; a fourth copy of the prose would be a fourth thing to drift, and no consumer of the
+    /// sample reads a justification.</para>
+    /// <para><strong>Public tier only</strong>, which the <c>tier</c> field states and this test
+    /// asserts id by id: FS-13 §1.6 keeps a confidential file out of public CI logs and artefacts,
+    /// and FS-07 §8's cross-OS compare publishes a digest derived from every file in the sample.
+    /// <c>OPEN-20</c>'s third question, asked and answered.</para>
+    /// </remarks>
+    [Fact]
+    public void The_committed_corpus_sample_is_the_smoke_set()
+    {
+        string path = Path.Combine(HarnessFixturePaths.Root, "spec", "corpus-sample.json");
+        File.Exists(path).ShouldBeTrue(
+            "spec/corpus-sample.json is the corpus sample FS-13 OPEN-20 ruled on and FS-07 §7 and §8 "
+            + "consume. Deleting it re-opens that row; moving it wants this test moved in the same change.");
+
+        using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+        JsonElement root = document.RootElement;
+
+        root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
+        root.GetProperty("tier").GetString().ShouldBe(
+            "public",
+            "FS-13 §1.6 confines the sample to the public tier — OPEN-20's third question");
+
+        string[] ids = [.. root.GetProperty("ids").EnumerateArray().Select(id => id.GetString() ?? string.Empty)];
+
+        ids.ShouldBe(
+            CorpusBatch.SmokeIds,
+            "spec/corpus-sample.json no longer lists the smoke set. The sample IS the `smoke: true` "
+            + "entries (FS-13 OPEN-20, ruled 2026-12-04), so a pick added to or dropped from "
+            + "CorpusBatch.SmokeSet moves this file too, in the same change.");
+
+        ids.ShouldAllBe(
+            id => id.StartsWith("PUB-", StringComparison.Ordinal),
+            "a non-PUB id in the sample would put a confidential file's render digest into a public "
+            + "cross-OS compare, which FS-13 §1.6 forbids");
+    }
+
     /// <summary>Every area a row claims is one the registry declares.</summary>
     [Fact]
     public void Every_area_the_smoke_set_names_is_a_registry_area()
