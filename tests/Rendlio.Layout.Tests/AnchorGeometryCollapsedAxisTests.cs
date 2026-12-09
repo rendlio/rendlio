@@ -304,9 +304,13 @@ public sealed class AnchorGeometryCollapsedAxisTests
         anchored.Areas.ShouldBe(control.Areas);
         anchored.Areas.ShouldBeEmpty("§4.2 prints no rectangle whose every column is hidden");
 
-        // The same frame on the same cell, with the one span that hid every column removed.
+        // The same frame on the same cell, with the one span that hid every column removed. The
+        // rectangle is PINNED rather than merely differenced from A1:A1: a ShouldNotBe passes for
+        // every rectangle but one, so it would guard the empty-equals-empty vacuity above and
+        // nothing else. Over the default grid the 100 pt square at the origin reaches into column
+        // C and row 7 — measured, and it is what §4.2(e) unions with the one cell at A1.
         SheetPrintRegions withWidth = Paginate(sheet with { Columns = [] }, LayoutReport.Builder()).Regions;
-        withWidth.Areas.ShouldHaveSingleItem().ShouldNotBe(TestSheets.Range("A1", "A1"));
+        withWidth.Areas.ShouldHaveSingleItem().ShouldBe(TestSheets.Range("A1", "C7"));
     }
 
     /// <summary>Every column hidden by one span, which is the one element Excel writes for it.</summary>

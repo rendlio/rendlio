@@ -338,11 +338,16 @@ public sealed class PrintRegionsTests
         // The rig separated the two rules that both fit "a sheet of hidden rows prints nothing",
         // and this is the cell that did it. `hidden-above-visible` — one cell in a hidden row 1,
         // one in a visible row 5, rows 2-4 visible and empty — printed its row-5 content three
-        // row-heights below the top of the body on BOTH sides. That is the rectangle A1:A5. A rule
-        // that dropped a hidden cell from §4.2's significance clauses would have produced A5:A5 and
-        // put that content at the top of the body, and it is falsified.
+        // row-heights below the top of the body on BOTH sides, so the rectangle reaches ABOVE row
+        // 5. A rule that dropped a hidden cell from §4.2's significance clauses would have produced
+        // A5:A5 and put that content at the top of the body, and it is falsified.
+        //
+        // A1:A5 rather than A2:A5 is NOT what that arm measured — row 1 is 0 pt under either, so
+        // the export cannot tell them apart. It is §4.2's five clauses applied unchanged, which is
+        // the point: this guard counts the rectangle's rows, it does not re-decide which cells made
+        // it. The distinction ships, because the two are different `F-LAY-used-range` locations.
         Box(Of([HiddenRow(1, Number("A1", 1)), PlainRow(5, Number("A5", 5))]))
-            .ShouldBe(Range("A1", "A5"), "a hidden row keeps its place in the bounding box");
+            .ShouldBe(Range("A1", "A5"), "§4.2's bounding box over both significant cells");
 
         // And the plain one-visible-row sheet, whose Excel answer is one page.
         Box(Of([HiddenRow(1, Number("A1", 1)), PlainRow(3, Number("A3", 3)), HiddenRow(4, Number("A4", 4))]))
@@ -388,6 +393,14 @@ public sealed class PrintRegionsTests
         // §3.1's second hidden bullet, and the only rule whose subject is a row that is not in the
         // file at all. Rows 2-4 are unstated in both sheets and are the only thing that can carry
         // the rectangle, because rows 1 and 5 are hidden.
+        //
+        // The zeroHeight arm is UNMEASURED and it SUPPRESSES — FS-03 OPEN-58's first row, and the
+        // one that is easy to mis-read as a conservative default. The guard reads the bullet
+        // because it is §3.1's own definition of a row with no height, exactly as `width="0"` is
+        // §2.4 step 2's for a column, and because both are the predicates the GRID applies; a
+        // trimming that read only the two spellings the rig saw would keep a rectangle the grid
+        // then gives no extent to. If Excel prints one page for this sheet, OPEN-58 narrows the
+        // guard and `SheetGridBuilder.RowIsHidden` with it.
         Row[] rows = [HiddenRow(1, Number("A1", 1)), HiddenRow(5, Number("A5", 5))];
 
         Box(Of(rows)).ShouldBe(Range("A1", "A5"), "without zeroHeight the unstated rows have height");
@@ -400,8 +413,12 @@ public sealed class PrintRegionsTests
         // FS-03 OPEN-58's implemented reading, pinned so that widening the guard to this spelling
         // is a deliberate act with a measurement behind it rather than a quiet one. §3.1 gives rows
         // no counterpart to §2.4 step 2's width="0" rule, so a row carrying ht="0" and no @hidden
-        // is zero-height and NOT hidden; the rig was not asked about it, and the guard can only
-        // ever suppress a page, so the unmeasured spelling keeps the page it emits today.
+        // is zero-height and NOT hidden — the owning section put it outside the four tests the
+        // guard reads, and the rig was not asked about it.
+        //
+        // This is one of OPEN-58's two arms where "narrow is safe" is actually true: the sheet
+        // still prints, so being wrong costs a blank page rather than a page Excel prints. The
+        // other two arms of that row suppress, and there the asymmetry runs the other way.
         Box(Of([RowOfHeight(1, 0.0, Number("A1", 1)), RowOfHeight(2, 0.0, Number("A2", 2))]))
             .ShouldBe(Range("A1", "A2"));
     }

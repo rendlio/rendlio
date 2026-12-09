@@ -212,7 +212,7 @@ $script:Workbooks = @(
     [pscustomobject] @{
         Id = 'hidden-above-visible'
         MustPrint = $true
-        Question = "Separates the two rules that fit every row above. A1 in a HIDDEN row 1, A5 in a VISIBLE row 5, rows 2-4 visible and empty. 'A cell in a hidden row is not significant' puts the range at A5:A5 and the 5 at the top of the body; 'the bounding box met with the visible rows' puts it at A2:A5 and the 5 three row-heights lower. Read by -Verb text against `plain`."
+        Question = "Separates the two rules that fit every row above. A1 in a HIDDEN row 1, A5 in a VISIBLE row 5, rows 2-4 visible and empty. 'A cell in a hidden row is not significant' puts the range at A5:A5 and the 5 at the TOP of the body; 'the bounding box keeps it' puts the range above row 5 and the 5 three row-heights lower. Read by -Verb text against `plain`. NOTE the limit of this arm: it does NOT separate A1:A5 from A2:A5, because row 1 is hidden and so 0 pt under either, and no export observable tells them apart — which of the two FS-03 §4.2 produces is that section's own arithmetic and not a reading this rig can take."
         Build = {
             param([object] $Sheet)
             $Sheet.Range('A1').Value2 = [int] 1

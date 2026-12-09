@@ -33,12 +33,15 @@ things this workbook deliberately does **not** state:
 Each of those reaches "nothing to print" by a different rule, and a workbook stating more than one
 of them could not say which rule carried it.
 
-**What the hidden rows do *not* do is leave the rectangle.** The same batch printed a sheet whose
-`A1` is in a hidden row, whose `A5` is in a visible one and whose rows 2–4 are visible and empty:
-the `5` landed three row-heights below the top of the body on both sides, which is the rectangle
-`A1:A5`. A rule that dropped a hidden cell from §4.2's significance clauses would have produced
-`A5:A5` and put that content at the top of the body, and it is falsified. So the fixture's subject
-is the rectangle being *empty of extent*, never the cells being insignificant.
+**What the hidden rows do *not* do is stop being significant.** The same batch printed a sheet
+whose `A1` is in a hidden row, whose `A5` is in a visible one and whose rows 2–4 are visible and
+empty: the `5` landed three row-heights below the top of the body on both sides, so the rectangle
+reaches above row 5. A rule that dropped a hidden cell from §4.2's significance clauses would have
+produced `A5:A5` and put that content at the top of the body, and it is falsified. That arm does
+**not** separate `A1:A5` from `A2:A5` — row 1 is hidden and so 0 pt under either — and `A1:A5`,
+which this fixture's own A/B asserts, is §4.2's five unchanged clauses rather than something the
+rig read. So the fixture's subject is the rectangle being *empty of extent*, never the cells being
+insignificant.
 
 ## Provenance
 
