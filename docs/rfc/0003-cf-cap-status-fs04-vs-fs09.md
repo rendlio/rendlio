@@ -123,7 +123,7 @@ exit is measured rather than argued:
 | `spec/fixtures/CF/cap-rules/README.md` | expected outcome `status: skipped`; the only one of the three carrying a `## Exit code — FS-04 Open 29` section, which states the conflict and the number this run returns |
 | `spec/fixtures/CF/cap-stats-domain/README.md`, `CF/cap-evaluations/README.md` | expected outcome `status: skipped`; neither states an exit code |
 | `tests/Rendlio.Layout.Tests/Fs04FixtureWiringTests` — `FS_04s_open_decision_for_section_8s_cadences_and_the_FS_09_conflict_records_them`, `The_cap_rows_number_is_the_one_every_document_citing_it_prints` | the row exists, names `CfCaps.Trip`, says `skipped`, cites FS-09 §4 and all three fixtures; and every document citing the row prints the same number |
-| `tests/Rendlio.Layout.Tests/Rfc0003PointerTests` | §5's four pointers, which had no assertion among them when this was filed: this document exists at the path all four print, no second RFC has taken its number, both `<remarks>` claim the §2.7 letter the list actually gives them, and §2.6's sixteen-against-one still counts what the front holds. Every number and letter read out of the file that prints it. §2.7(f) says what the ruling does to it |
+| `tests/Rendlio.Layout.Tests/Rfc0003PointerTests` | §5's four pointers, which had no assertion among them when this was filed: this document exists at the path all four print, no second RFC has taken its number, both `<remarks>` claim the §2.7 letter the list actually gives them, and §2.6's call-sites-against-one still counts what the front holds. Every number and letter read out of the file that prints it. §2.7(f) says what the ruling does to it |
 
 *The backticked symbol on each row is the durable half of the citation; nothing here is addressed by
 line number, and the row above that pins the open row is addressed by the marker its own text
@@ -342,7 +342,7 @@ with the ruled behaviour, and drop the sentence promising that settling the row 
 > the `unsupported` occurrence.
 
 (b) FS-04 Open 29 — strike the row through and append the ruling, its two grounds (FS-01 §7's
-policy; FS-04's own sixteen-against-one convention) and its evidence, keeping the row's existing
+policy; FS-04's own call-sites-against-one convention) and its evidence, keeping the row's existing
 citation of `CfCaps`, `skipped`, FS-09 §4 and the three fixtures so the pins above it stay readable.
 
 (c) `spec/fixtures/CF/cap-rules/README.md` §"Exit code" → the ruled behaviour, exit 2; and the
@@ -361,7 +361,7 @@ written to fail on exactly this change and is the assertion that proves the ruli
 commit**. It asserts that the two files §2.6 names hold the whole of the front's `unsupported`
 sites and that `CfCaps` holds the one `skipped` site, and edit (d) falsifies both — before that
 theory has read a byte of this document, so no rewording of §2.6 clears it. That is not a defect in
-the theory. §2.6's sixteen-against-one is an argument about the tree as it stood when this was
+the theory. §2.6's call-sites-against-one is an argument about the tree as it stood when this was
 filed; once (d) lands it is a record of that tree rather than a live count, and the question the
 census exists to ask has been answered by the ruling. The class's other three theories are
 **re-pointed, not deleted**: they hold under every option, and what they ask of (b)–(e) is that
