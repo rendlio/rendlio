@@ -304,11 +304,13 @@ internal sealed class ExcelOracleRig : IOracleRig
     /// <see cref="BindingFlags.GetProperty"/> returns the sheet. <c>Workbooks.Open</c>,
     /// <c>ExportAsFixedFormat</c> and <c>Close</c> are real methods and are unaffected, which is why
     /// the export path worked and this read did not.</para>
-    /// <para><strong>The all-or-nothing null is why that cost 385 exports to notice.</strong> The
-    /// degraded v1 sidecar is correct behaviour for a read that failed and says nothing about which
-    /// member failed, so a universal binding fault and a workbook Excel could not paginate produce
-    /// the same artefact. Anything added to the five members below is measured on the rig before it
-    /// is written here, for that reason.</para>
+    /// <para><strong>The all-or-nothing null is why it went unnoticed for the life of the rig</strong>
+    /// — every sidecar written before this change is a v1, on both tiers; the record's §6 carries
+    /// the populations and which of them was re-measured. The degraded v1 sidecar is correct
+    /// behaviour for a read that failed and says nothing about which member failed, so a universal
+    /// binding fault and a workbook Excel could not paginate produce the same artefact. Anything
+    /// added to the five members below is measured on the rig before it is written here, for that
+    /// reason.</para>
     /// </remarks>
     private static List<OracleSheetPages>? SheetPages(object workbook)
     {

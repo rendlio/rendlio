@@ -962,6 +962,17 @@ reading for every sheet of every file. So the null is the runner's read failing 
 filed against the oracle-runner front as its own change, and the fix carries a re-export of the
 whole corpus with it — FS-13 §2.2 rule 3's fields are written at export time and nowhere else.
 
+**That finding is now diagnosed and fixed; both of its clauses have been overtaken.** The change it
+defers to is **RE-1433**: the per-sheet read reached `Worksheets(i)` with a method call, and Excel
+declares that member a property get, so it failed with `DISP_E_MEMBERNOTFOUND` on every worksheet of
+every workbook and degraded every sidecar to a v1 — `docs/internal/oracle-probes/FS-13-sheetpages-item-binding.md`
+carries the readings and the end-to-end confirmation. A re-run of this section on a fixed runner sees
+**eleven** fields, and one that sees ten on this build is reporting the fault again. The second
+clause — "nothing consumes the field today … so it blocks nothing" — was true when no corpus
+existed and stopped being true once one did; `docs/internal/corpus-intake/templates-batch-3.md` §5
+corrects it in terms, and the sidecars already on disk do not heal, because rule 3's fields are
+written at export time and nowhere else.
+
 **What this section is NOT.** The PDF's text was read to confirm that Excel printed *this workbook*
 — seventeen values, one column, sheet-row order. It is **not** a reading of FS-02 §18: that battery
 needs a read-out path and an answer to its column-width question, neither of which exists
