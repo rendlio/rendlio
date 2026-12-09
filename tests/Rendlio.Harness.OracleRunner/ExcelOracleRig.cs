@@ -293,6 +293,22 @@ internal sealed class ExcelOracleRig : IOracleRig
     /// missing ones would show up as a candidate that invented sheets. The whole reading is
     /// therefore all-or-nothing, and <see cref="ExportRun"/> writes a v1 sidecar when it is
     /// nothing.</para>
+    /// <para><strong><c>Item</c> is read as a property, not called as a method</strong> —
+    /// <see cref="Get(object, string, object?[])"/> rather than <see cref="Invoke"/>, which is the
+    /// one difference between this method answering and this method answering nothing. Measured on
+    /// the registered rig on 2026-12-04 (RE-1433, <c>docs/internal/oracle-probes/FS-13-sheetpages-item-binding.md</c>):
+    /// <c>Worksheets.Item</c> is declared <c>propget</c> in Excel's type library, so
+    /// <c>IDispatch::Invoke</c> with <c>DISPATCH_METHOD</c> alone — which is what
+    /// <see cref="BindingFlags.InvokeMethod"/> maps to — returns
+    /// <c>DISP_E_MEMBERNOTFOUND</c> (0x80020003) for every ordinal of every workbook, while
+    /// <see cref="BindingFlags.GetProperty"/> returns the sheet. <c>Workbooks.Open</c>,
+    /// <c>ExportAsFixedFormat</c> and <c>Close</c> are real methods and are unaffected, which is why
+    /// the export path worked and this read did not.</para>
+    /// <para><strong>The all-or-nothing null is why that cost 385 exports to notice.</strong> The
+    /// degraded v1 sidecar is correct behaviour for a read that failed and says nothing about which
+    /// member failed, so a universal binding fault and a workbook Excel could not paginate produce
+    /// the same artefact. Anything added to the five members below is measured on the rig before it
+    /// is written here, for that reason.</para>
     /// </remarks>
     private static List<OracleSheetPages>? SheetPages(object workbook)
     {
@@ -317,7 +333,7 @@ internal sealed class ExcelOracleRig : IOracleRig
 
                 try
                 {
-                    sheet = Invoke(worksheets, "Item", [ordinal]);
+                    sheet = Get(worksheets, "Item", [ordinal]);
                     if (sheet is null)
                     {
                         return null;
@@ -635,6 +651,17 @@ internal sealed class ExcelOracleRig : IOracleRig
 
     private static object? Get(object target, string property) =>
         target.GetType().InvokeMember(property, BindingFlags.GetProperty, null, target, null);
+
+    /// <summary>Reads a property that takes arguments — an Excel collection's <c>Item</c>.</summary>
+    /// <remarks>
+    /// Separate from <see cref="Invoke"/> because the distinction is not cosmetic over IDispatch: a
+    /// <c>propget</c> member is unreachable with <see cref="BindingFlags.InvokeMethod"/> and a
+    /// <c>func</c> member is unreachable with <see cref="BindingFlags.GetProperty"/>, and either
+    /// mistake arrives as <c>DISP_E_MEMBERNOTFOUND</c> at run time on the rig rather than as a
+    /// compile error anywhere. <see cref="SheetPages"/>'s remarks carry the measurement.
+    /// </remarks>
+    private static object? Get(object target, string property, object?[] arguments) =>
+        target.GetType().InvokeMember(property, BindingFlags.GetProperty, null, target, arguments);
 
     private static void Set(object target, string property, object value) =>
         target.GetType().InvokeMember(property, BindingFlags.SetProperty, null, target, [value]);

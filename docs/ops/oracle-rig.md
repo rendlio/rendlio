@@ -806,6 +806,14 @@ window appeared, nothing prompted, and no `EXCEL.EXE` was left running. Eight se
 | Operator | Dimitrie Vatra |
 | Date | 2026-11-27 |
 
+**Read the "nine fields" row against §7.2 step 4, which asks for eleven.** The smoke saw nine
+because `sheetPages` was not written, and that was a defect rather than a rig that could not answer:
+the per-sheet read reached `Worksheets(i)` with a method call, and Excel declares that member a
+property get, so it failed with `DISP_E_MEMBERNOTFOUND` on every worksheet of every workbook and
+degraded every sidecar to a v1. Measured and fixed under RE-1433 —
+`docs/internal/oracle-probes/FS-13-sheetpages-item-binding.md` carries the readings. A smoke run on
+a fixed runner sees eleven, and a run that sees nine on this build is reporting the fault again.
+
 **What was exported, and why it is not a corpus entry.** The workbook is `Simple invoice1.xlsx` from
 the operator's 2026-11-27 template set — a genuine Excel-written package, saved on this machine from
 Microsoft's template gallery, and therefore a far better smoke than a synthetic file: it carries a
