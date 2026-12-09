@@ -64,7 +64,7 @@ public sealed class Fs12OpenDecisionTests
     /// them names a file every checkout of this repository has.
     /// </summary>
     private static readonly string[] PublishedInternalDirectories =
-        ["corpus-intake", "discovery", "design-notes", "oracle-probes", "zoo-sweep"];
+        ["corpus-intake", "discovery", "fidelity", "design-notes", "oracle-probes", "zoo-sweep"];
 
     /// <summary>
     /// The <c>docs/internal/</c> directories publication drops: the per-round ledgers each front

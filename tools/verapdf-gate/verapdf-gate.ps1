@@ -31,11 +31,13 @@
     and `artifacts/verapdf/summary.json` is the failed-rule count as data — the artefact FS-07 §7's
     evidence-pack row can be pointed at, rather than a line in a log that scrolls away.
 
-    THE CORPUS HALF IS NOT CLAIMED. §7's sentence names "every PdfA2b fixture **and the corpus
-    sample**". The corpus is not in this repository (`.github/workflows/corpus-nightly.yml`'s header
-    says why) and the sample is FS-13's front to define — FS-13 OPEN-20 is the row that holds the
-    gap, and `Fs07DoubleRunGateTests` carries the guards that watch for it landing. This gate runs
-    the fixture half, really, and says so; it does not pretend to the other.
+    THE CORPUS HALF IS NOT CLAIMED, AND THE REASON IS NARROWER THAN IT WAS. §7's sentence names
+    "every PdfA2b fixture **and the corpus sample**". The sample is DEFINED now — FS-13 OPEN-20 was
+    ruled on 2026-12-04 (RE-1155) and `spec/corpus-sample.json` lists its thirty-one public ids — so
+    what stops this gate reaching it is no longer a missing definition but the files: the corpus is
+    not in this repository (`.github/workflows/corpus-nightly.yml`'s header says why), so a run has
+    to fetch the mirror before it can validate a document rendered from it. This gate runs the
+    fixture half, really, and says so; it does not pretend to the other.
 
 .PARAMETER Documents
     The directory of PDF/A-2b documents to validate, searched recursively. Defaults to
@@ -344,8 +346,9 @@ $summary = [ordered]@{
 
     # Stated in the artefact rather than only in this script's help, because the artefact is what an
     # evidence-pack review reads: this run is the fixture half of FS-07 §7's sentence and not the
-    # corpus half, and FS-13 OPEN-20 is where the other half's definition is owed.
-    corpusSample = 'not claimed — FS-13 OPEN-20 owes the sample definition; this run is the fixture half of FS-07 §7'
+    # corpus half. The sample is defined (FS-13 OPEN-20, ruled 2026-12-04 by RE-1155); what this run
+    # does not have is the mirror the ids name, which a CI job has to fetch first.
+    corpusSample = 'not validated here — spec/corpus-sample.json defines the 31 ids (FS-13 OPEN-20, RE-1155); this run is the fixture half of FS-07 §7 and fetches no corpus'
     files = $records
 }
 

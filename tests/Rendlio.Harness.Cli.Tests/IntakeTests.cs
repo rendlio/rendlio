@@ -338,15 +338,24 @@ public sealed class IntakeTests
         // because HRN002's message names the build a baseline is missing UNDER and there is now one
         // to name. While the pin was null the queue was identical and the diagnostic was withheld,
         // rather than rendered with an invented build token no rig had produced.
+        //
+        // The id is deliberately ABOVE the corpus of record's range. TestCorpus isolates the corpus
+        // and not the repo root, so `paths.oracle` resolves to the real `oracle/` tree — which is
+        // git-ignored and empty on CI and on a fresh checkout, and holds a baseline per corpus id on
+        // any machine that has run an export. This test asserts an oracle is ABSENT, so with a
+        // real id it passed on one of those machines and failed on the other, and it failed for the
+        // first time on 2026-12-04 when RE-1155 exported the whole public mirror. Four digits is
+        // what `CorpusValidator.IsWellFormedId` requires; 9002 is what no entry has, which is the
+        // same throwaway convention `docs/ops/oracle-rig.md` §7.4 uses and for the same reason.
         using var corpus = new TestCorpus();
-        corpus.WriteValidPublicEntry("PUB-0001", HostileFileFactory.BuildBenign());
+        corpus.WriteValidPublicEntry("PUB-9002", HostileFileFactory.BuildBenign());
 
         ToolRun run = corpus.Intake("--report", corpus.ReportPath);
 
         run.ExitCode.ShouldBe(Program.ExitPass);
         run.Stdout.ShouldContain("1 queued for oracle export");
         run.Codes.ShouldContain("HRN002");
-        corpus.Report().ShouldContain("\"oracleQueue\": [\n    \"PUB-0001\"\n  ]");
+        corpus.Report().ShouldContain("\"oracleQueue\": [\n    \"PUB-9002\"\n  ]");
     }
 
     [Fact]

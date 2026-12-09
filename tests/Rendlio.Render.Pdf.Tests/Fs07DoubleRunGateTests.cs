@@ -84,6 +84,18 @@ public class Fs07DoubleRunGateTests
     private const string HarnessConfig = "spec/harness-config.yaml";
 
     /// <summary>
+    /// The corpus sample FS-07 §7 and §8 consume, defined by FS-13 <c>OPEN-20</c>'s ruling.
+    /// </summary>
+    /// <remarks>
+    /// Ruled 2026-12-04 (RE-1155) at the first ≥ 100-file intake, which is the trigger the row named:
+    /// the sample is the <c>smoke: true</c> set of FS-13 §4.1, thirty-one public entries, written as
+    /// an explicit id list because FS-07 §8 cross-compares it on two operating systems and a
+    /// derivation that moved as the corpus grew would not be a constant. This class asserts that the
+    /// declaration is here and nowhere else; emitting it is still owed (RE-906, RE-980).
+    /// </remarks>
+    private const string CorpusSample = "spec/corpus-sample.json";
+
+    /// <summary>
     /// Every top-level key <see cref="HarnessConfig"/> declares today — the whole set, not a
     /// selection. FS-13 §1.2 annotates the file with the same list in prose.
     /// </summary>
@@ -438,20 +450,28 @@ public class Fs07DoubleRunGateTests
         // fixtures and NOT over the corpus, and this test is what stops that distinction from being
         // lost the next time someone reads the acceptance paragraph and sees a passing suite.
         //
-        // It asserts the absence rather than describing it, so the day a corpus sample does land in
-        // the tree the assertion reddens and whoever landed it is told to extend the compare rather
-        // than to delete this test.
+        // RE-1155 MOVED THE HALF THIS TEST WATCHES, and did not close it. FS-13 OPEN-20 is ruled:
+        // the sample is the `smoke: true` set, thirty-one public entries, committed as an explicit
+        // id list at spec/corpus-sample.json. So the thing this test used to assert — that nothing
+        // in the tree declares a sample — is false now, deliberately, and asserting it would redden
+        // on the landing it was written to announce.
         //
-        // What "lands in the tree" has to mean here is a COMMITTED declaration of the sample — the
-        // thing an extended compare would read to learn which corpus files it covers — and not the
-        // corpus itself. corpus/ is the git-ignored local mirror FS-13 §1.2 describes and CONTRIBUTING.md
-        // tells a reader to check out before running tests/Rendlio.Harness, so keying on its
-        // presence made the documented local action a red row, with a message that was wrong about
-        // what had happened. Nothing defines the sample yet — FS-13 OPEN-20 is the row that holds
-        // that gap — so the key is where a definition would be declared: spec/harness-config.yaml,
-        // the file FS-13 §1.2 gives the pins a run may not choose for itself (its keys at any depth,
-        // list entries included, for either word the sources use), or a committed entry beside it
-        // under spec/. Both are read here; the mirror is not.
+        // What is still true is the half the class exists for: a sample now EXISTS and is still not
+        // EMITTED. FS-07 §8 wants every file of it rendered on linux-x64 and win-x64 and the bytes
+        // cross-compared, and nothing does that — the corpus is git-ignored (FS-13 §1.1), so a CI
+        // job has to fetch it before it can render anything, which is .github/workflows/
+        // corpus-nightly.yml's business and not this front's. RE-906 is FS-07 §8's corpus half and
+        // RE-980 is the promotion the ruling unblocks.
+        //
+        // So the needle is re-aimed rather than removed, exactly as the old message asked of
+        // whoever landed something that was not the sample: the definition is now pinned to ONE
+        // committed declaration, and a SECOND one — a sample key in spec/harness-config.yaml, or a
+        // second sample-shaped file under spec/ — reddens, because two definitions of a set two
+        // FS-07 rows consume is the gap this row held reopened under another name. Delete this test
+        // in the change that extends the compare over the sample, and not before.
+        //
+        // The mirror is still not read: corpus/ is the git-ignored local checkout CONTRIBUTING.md tells a
+        // reader to make, and its presence is not the sample landing.
         string config = SpecFixtures.ReadRepositoryText(HarnessConfig);
 
         // The absence is policy rather than accident, and it is what makes committed content the
@@ -491,21 +511,44 @@ public class Fs07DoubleRunGateTests
                 .OrderBy(name => name, StringComparer.Ordinal),
         ];
 
-        Assert.True(
-            sampleKeys.Length == 0 && samplePaths.Length == 0,
-            $"""
-             A corpus sample is now declared in the tree — {HarnessConfig} key(s) [{string.Join(", ", sampleKeys)}],
-             committed path(s) [{string.Join(", ", samplePaths)}] — so FS-07 §8's acceptance can be met in
-             full and the cross-platform compare in this class should be extended over the sample rather
-             than running on this front's fixtures alone. FS-13 OPEN-20 is the row that holds the
-             definition and names that extension as its discovery task — RE-906, the follow-up RE-689
-             filed against the FS-13 front, found no sample to define and left the row instead — FS-13
-             §1.6 decides whether a sampled file's digest may be committed at all, and
-             .github/workflows/corpus-nightly.yml is where the corpus is fetched.
+        Assert.Equal([CorpusSample], samplePaths);
 
-             If what landed is not the corpus sample, re-aim this test's needle at whatever the sample
-             will be declared by, in the same change. Delete this test only in the change that extends
-             the compare — not before.
+        // The definition is a file of its own, so the pins file still names no sample — and that is
+        // the ruling rather than an accident, which is why it is asserted here beside the file that
+        // does carry it. A key appearing there later would be a second definition.
+        Assert.True(
+            sampleKeys.Length == 0,
+            $"""
+             {HarnessConfig} now declares sample-shaped key(s) [{string.Join(", ", sampleKeys)}] beside the
+             committed {CorpusSample}. FS-13 OPEN-20 was ruled with the definition in ONE place (RE-1155):
+             the `smoke: true` set, as an explicit id list in that file, because this file's own header
+             calls every value in it a pin whose movement is a reviewed procedure and a thirty-one-id list
+             is not one. Two declarations of a set FS-07 §7 and §8 both consume is the gap that row held,
+             reopened under another name — fold the key into {CorpusSample}, or move the definition there
+             wholesale and re-aim this assertion in the same change.
+             """);
+
+        // The sample exists; the emission does not. This is the half of FS-07 §8 that is still owed,
+        // and the assertion is what stops "a sample landed" from being read as "§8 is met".
+        string[] emitted =
+        [
+            .. Directory.EnumerateFiles(
+                    SpecFixtures.ResolveRepositoryPath(".github/workflows"), "*.yml")
+                .Where(path => File.ReadAllText(path)
+                    .Contains("corpus-sample.json", StringComparison.Ordinal))
+                .Select(path => ".github/workflows/" + Path.GetFileName(path))
+                .OrderBy(name => name, StringComparer.Ordinal),
+        ];
+
+        Assert.True(
+            emitted.Length == 0,
+            $"""
+             A workflow now reads {CorpusSample} — [{string.Join(", ", emitted)}]. That is FS-07 §8's corpus
+             half starting to run, so the cross-platform compare in this class should be extended over the
+             sample rather than running on this front's fixtures alone, and this test replaced by it.
+             RE-906 is FS-07 §8's corpus half; RE-980 is the promotion FS-13 OPEN-20's ruling unblocked.
+             FS-13 §1.6 is why the sample is public-tier only, so every id in it may carry a committed
+             digest.
              """);
     }
 
@@ -522,6 +565,15 @@ public class Fs07DoubleRunGateTests
     /// movement is a reviewed procedure" — and it costs an unrelated key one line here, in the change
     /// that adds it. The nesting arm is the weaker half by necessity: a <c>sample:</c> under
     /// <c>paths:</c> is invisible to a top-level set, so it is caught by name, and by name only.
+    /// <para><strong>Its reason moved on 2026-12-04 and its assertion did not.</strong> This test
+    /// was written while FS-13 <c>OPEN-20</c> held the definition open, so "no sample key here"
+    /// meant "no sample anywhere". The row is ruled now (RE-1155) and the sample IS defined — as
+    /// <see cref="CorpusSample"/>, a committed file of its own — so what this test still guards is
+    /// narrower and worth stating: the pins file is where a sample must NOT be declared, because
+    /// the ruling put the definition in exactly one place and a second one would make "the corpus
+    /// sample" ambiguous for the two FS-07 rows that consume it. The messages below are written
+    /// for that reading; <see cref="The_corpus_sample_half_of_the_row_is_not_claimed"/> is the test
+    /// that now holds the definition itself.</para>
     /// </remarks>
     [Fact]
     public void The_harness_config_names_no_corpus_sample()
@@ -546,14 +598,12 @@ public class Fs07DoubleRunGateTests
         Assert.True(
             added.Length == 0,
             $"{HarnessConfig} declares top-level keys this file does not pin: {string.Join(", ", added)}. "
-            + "If one of them is the corpus sample, that is the definition FS-07 §8's acceptance and "
-            + "§7's veraPDF CI gate both consume and neither defines — FS-13 OPEN-20 is the row that "
-            + "holds the gap and names the emission and the cross-compare over it as its discovery task "
-            + "(RE-906, the follow-up RE-689 filed against the FS-13 front, found no sample to define and "
-            + "left the row), and this test is what that change replaces: read this class's "
-            + "remarks for the shape the compare has to take and for FS-13 §1.6, which decides whether "
-            + "a sampled file's digest may be committed at all. If it is something else, add it to this "
-            + "pin in the same change, so what is left here still means what it says.");
+            + "If one of them is the corpus sample, it is a SECOND definition: FS-13 OPEN-20 was ruled "
+            + $"on 2026-12-04 (RE-1155) with the sample in one committed file, {CorpusSample}, and FS-07 "
+            + "§8's acceptance and §7's veraPDF CI gate both consume that one set — two declarations of "
+            + "it is the ambiguity that row existed to prevent. Fold it into that file instead. If it is "
+            + "something else, add it to this pin in the same change, so what is left here still means "
+            + "what it says.");
 
         string? nested = KeyNames(yaml).FirstOrDefault(key =>
             SampleWords.Any(word => key.Contains(word, StringComparison.OrdinalIgnoreCase)));
@@ -561,9 +611,10 @@ public class Fs07DoubleRunGateTests
         Assert.True(
             nested is null,
             $"{HarnessConfig} declares '{nested}' somewhere below the top level. Nested or not, that "
-            + "is the named subset FS-07 §8's acceptance emits on linux-x64 and win-x64 and "
-            + "cross-compares, filed as FS-13 OPEN-20 for want of a definition. Write the compare and "
-            + "replace this test with it.");
+            + "is a second declaration of the set FS-07 §8's acceptance emits on linux-x64 and win-x64 "
+            + $"and cross-compares — FS-13 OPEN-20 ruled it to be {CorpusSample} and nothing else "
+            + "(RE-1155). Fold it into that file, or move the definition here wholesale and re-aim both "
+            + "this test and The_corpus_sample_half_of_the_row_is_not_claimed in the same change.");
     }
 
     /// <summary>
