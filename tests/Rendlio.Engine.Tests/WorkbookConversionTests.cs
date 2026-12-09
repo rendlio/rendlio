@@ -90,7 +90,8 @@ public sealed class WorkbookConversionTests
                 WorkbookConversion.ForFile(
                     ConversionRun.InputPath,
                     ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-                    ConversionRun.Unlicensed),
+                    ConversionRun.Unlicensed,
+                    RecalcEngineSources.None),
                 static _ => { }))
             .ParamName.ShouldBe("format");
 
@@ -388,7 +389,8 @@ public sealed class WorkbookConversionTests
             WorkbookConversion.ForFile(
                 ConversionRun.InputPath,
                 ConversionDestination.ToDirectory(output.FullPath),
-                ConversionRun.Unlicensed),
+                ConversionRun.Unlicensed,
+                RecalcEngineSources.None),
             static _ => { });
 
         outcome.Failure.ShouldBeNull("a raster run needs no document id, so it needs no entropy.");
@@ -745,7 +747,8 @@ public sealed class WorkbookConversionTests
                 format == OutputFormat.Png
                     ? ConversionDestination.ToDirectory(output.FullPath)
                     : ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-                ConversionRun.Unlicensed),
+                ConversionRun.Unlicensed,
+                RecalcEngineSources.None),
             static _ => { });
 
         return outcome.Failure is UnsupportedOutputFormatException;
@@ -763,7 +766,8 @@ public sealed class WorkbookConversionTests
             WorkbookConversion.ForFile(
                 ConversionRun.InputPath,
                 ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-                ConversionRun.Unlicensed),
+                ConversionRun.Unlicensed,
+                RecalcEngineSources.None),
             static _ => { });
 
     private static ConversionOutcome ToStream(Stream destination, ConvertOptions options) =>
@@ -772,6 +776,7 @@ public sealed class WorkbookConversionTests
             WorkbookConversion.ForFile(
                 ConversionRun.InputPath,
                 ConversionDestination.ToStream(destination),
-                ConversionRun.Unlicensed),
+                ConversionRun.Unlicensed,
+                RecalcEngineSources.None),
             static _ => { });
 }

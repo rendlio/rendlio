@@ -304,7 +304,8 @@ public sealed class SyntheticStyleConversionTests
             WorkbookConversion.ForFile(
                 InputPath(fixture),
                 ConversionDestination.ToDirectory(output.FullPath),
-                ConversionRun.Unlicensed),
+                ConversionRun.Unlicensed,
+                RecalcEngineSources.None),
             static _ => { });
 
         outcome.Failure.ShouldBeNull();

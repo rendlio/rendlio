@@ -670,7 +670,13 @@ public sealed class WorkbookToPngFixtureTests
             WorkbookConversion.ForFile(
                 InputPath,
                 ConversionDestination.ToDirectory(output.FullPath),
-                ConversionRun.Unlicensed),
+                ConversionRun.Unlicensed,
+
+                // FS-11 §2.7's engine source stated rather than inherited. This class pins SHA-256
+                // page digests, so it is the one place a probe deciding differently on a fresh
+                // checkout and on a runner would show up as a byte difference — see
+                // RecalcEngineSources.
+                RecalcEngineSources.None),
             static _ => { });
 
         outcome.Failure.ShouldBeNull();
@@ -808,7 +814,11 @@ public sealed class WorkbookToPngFixtureTests
         string? fileName) =>
         ConversionEngine.Convert(
             ConversionRun.Request(InputPath, options, fileName),
-            WorkbookConversion.ForFile(InputPath, destination, ConversionRun.Unlicensed),
+            WorkbookConversion.ForFile(
+                InputPath,
+                destination,
+                ConversionRun.Unlicensed,
+                RecalcEngineSources.None),
             static _ => { });
 
     /// <summary>Lower-case hex SHA-256, the spelling every digest in this repo is written in.</summary>

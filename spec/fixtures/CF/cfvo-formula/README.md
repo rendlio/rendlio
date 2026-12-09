@@ -123,12 +123,19 @@ RE-1153. Nothing below is a guess about a third.
 
 ### At phase 3d — what is asserted today
 
-The seam exists and the engine behind it does not, so §4 hands each of the five **absolute**
+The seam exists and nothing is composed behind it, so §4 hands each of the five **absolute**
 thresholds to FS-11 §2.7's preflight and each is refused there; the one carrying a relative
 reference never reaches an engine at all. All four rules are **not applied**. The exact shape is
 asserted in `CfvoFormulaFixtureTests` and is worth reading carefully, because two things about it do
 not follow from §4 alone: what the twinned block `C` does, and which of the two codes each block
 draws.
+
+*Since RE-1460 that is a statement about these runs and no longer about the build.* The shipped
+pipelines compose FS-11 §4's native adapter and probe §5.3's `runtimes/<rid>/native/`, so a staged
+library reaches them. Neither run this section is taken from goes near that: `CfvoFormulaFixtureTests`
+passes no `ICfExpressionEvaluator` to `CfRun.Of`, and `CfExpressionConversionTests` — which converts
+this workbook end to end — states `RecalcEngineSources.None`. Both are FS-11 §2.7 (g) case 1 by
+construction, on any box.
 
 **Three W2502s and one W2501** — the preflight's cadence is **once per rule** ("a formula §5.11's
 preflight refuses is W2502, once per rule"), so blocks `C` and `E` state two refused thresholds each

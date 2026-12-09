@@ -10,10 +10,15 @@ namespace Rendlio.Recalc.Native.Tests;
 /// adapter contract and §5.2's C ABI, driven end to end.
 /// </summary>
 /// <remarks>
-/// Nothing here is a double. The whole point of this lane is that the managed side's reading of the
-/// wire format, the buffer ownership, the status mapping and the clock binding are measured against
-/// the library that ships, because every one of them is a claim about a foreign ABI that a fake
-/// would restate rather than test.
+/// <para>Nothing here is a double. The whole point of this lane is that the managed side's reading
+/// of the wire format, the buffer ownership, the status mapping and the clock binding are measured
+/// against the library that ships, because every one of them is a claim about a foreign ABI that a
+/// fake would restate rather than test.</para>
+/// <para><b>One stated exception</b>, and it is the case the rule cannot cover:
+/// <see cref="The_detail_for_a_library_that_will_not_load_names_no_path_from_the_runtimes_message"/>
+/// puts a synthetic exception in front of <c>NativeRecalcEngine.LoadFailureDetail</c>, because
+/// driving that arm for real means corrupting the very library every other test here loads. What it
+/// measures is not the ABI but what this assembly PUBLISHES about a failure of it.</para>
 /// </remarks>
 public sealed class NativeRecalcEngineTests
 {
@@ -599,6 +604,61 @@ public sealed class NativeRecalcEngineTests
         finally
         {
             empty.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_detail_for_a_library_that_will_not_load_names_no_path_from_the_runtimes_message()
+    {
+        // The sibling of the test above, on the one arm no probe can reach: the file IS where the
+        // layout wants it and the load fails anyway — a truncated artefact, the wrong architecture,
+        // a shim built from sources that do not carry these symbols. Reaching it for real means
+        // corrupting the library this lane's own build staged, so the three shapes go in front of
+        // the composer directly and the runtime's messages below are written out by hand.
+        //
+        // WHY THE GUARD EXISTS. Since RE-1460 wired the factory at both composition roots this
+        // string reaches the compat report as FS-04 §5.11's {reason}. On Unix the runtime's own
+        // DllNotFoundException appends dlerror()'s text, and every entry of that begins with the
+        // absolute path that was tried — so reporting `failure.Message` would put a host path into a
+        // user-facing artefact FS-10 §7.1 keeps every other path out of, and would make one
+        // file's report differ between two machines against FS-00 §3 R4. Windows' message for the
+        // same exception names no path at all, so the leak is invisible to every Windows gate this
+        // branch has (CONTRIBUTING.md, "Platform-sensitivity gate"), which is the second reason the
+        // messages are literals here: the assertion then holds on either operating system.
+        const string unixProbe =
+            "Unable to load shared library 'rendlio_recalc_shim' or one of its dependencies. In "
+            + "order to help diagnose loading problems, consider setting the LD_DEBUG environment "
+            + "variable: /home/runner/work/rendlio/rendlio/tests/Rendlio.Recalc.Native.Tests/bin/"
+            + "Debug/net10.0/librendlio_recalc_shim.so: cannot open shared object file: No such "
+            + "file or directory";
+
+        const string staged = "/opt/rendlio/runtimes/linux-x64/native/librendlio_recalc_shim.so";
+
+        Exception[] shapes =
+        [
+            new DllNotFoundException(unixProbe),
+            new EntryPointNotFoundException(
+                "Unable to find an entry point named 'rendlio_recalc_v1_create' in DLL '"
+                + staged + "'."),
+            new BadImageFormatException("Bad IL format.", staged),
+        ];
+
+        foreach (Exception shape in shapes)
+        {
+            string detail = NativeRecalcEngine.LoadFailureDetail(shape);
+
+            // What a reader can act on, every part of it this assembly's own.
+            detail.ShouldContain(ShimLibrary.FileName());
+            detail.ShouldContain("tools/recalc-shim/build.ps1");
+            detail.ShouldContain(shape.GetType().Name);
+
+            // And nothing of the runtime's. The whole message rather than only its paths, because
+            // the decision is to carry NONE of it: dlerror() names every dependency it tried, which
+            // includes paths under no directory this assembly could know to strip, so sanitising
+            // was rejected in favour of composing the detail outright.
+            detail.ShouldNotContain(shape.Message);
+            detail.ShouldNotContain("/home/runner");
+            detail.ShouldNotContain(staged);
         }
     }
 
