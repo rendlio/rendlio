@@ -291,7 +291,12 @@ public sealed class ChartPartsTests
         // construct at a time, because over a whole package only the union of the ids is
         // observable and a union cannot see two arms whose ids were swapped.
         var builder = new ReportBuilder(ChartRun.Messages);
-        ChartParts.Add(builder, ReportLocation.ForObject(null, "xl/charts/chart1.xml"), construct);
+        ChartParts.Add(
+            builder,
+            ReportLocation.ForObject(null, "xl/charts/chart1.xml"),
+            construct,
+            FeatureStatus.Unsupported,
+            ChartParts.NotRenderedDetail);
 
         FeatureEntry entry = builder.Build(Envelope()).Features.ShouldHaveSingleItem();
         entry.Id.ShouldBe(featureId, label);
@@ -351,7 +356,12 @@ public sealed class ChartPartsTests
         foreach (ChartConstruct construct in declared)
         {
             var builder = new ReportBuilder(ChartRun.Messages);
-            ChartParts.Add(builder, ReportLocation.ForObject(null, "xl/charts/chart1.xml"), construct);
+            ChartParts.Add(
+                builder,
+                ReportLocation.ForObject(null, "xl/charts/chart1.xml"),
+                construct,
+                FeatureStatus.Unsupported,
+                ChartParts.NotRenderedDetail);
             ids.Add(builder.Build(Envelope()).Features.ShouldHaveSingleItem().Id);
         }
 
@@ -369,7 +379,9 @@ public sealed class ChartPartsTests
         Should.Throw<ArgumentOutOfRangeException>(() => ChartParts.Add(
                 builder,
                 ReportLocation.ForObject(null, "xl/charts/chart1.xml"),
-                (ChartConstruct)9999))
+                (ChartConstruct)9999,
+                FeatureStatus.Unsupported,
+                ChartParts.NotRenderedDetail))
             .ParamName.ShouldBe("construct");
     }
 
